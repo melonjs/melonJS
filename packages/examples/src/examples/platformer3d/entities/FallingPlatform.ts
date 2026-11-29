@@ -68,7 +68,7 @@ export class FallingPlatform extends Platform {
 		this.depth = this.rest.z;
 		new Tween(this.pos)
 			.to(
-				{ y: this.rest.y + 900 },
+				{ y: this.rest.y + 1100 },
 				{ duration: 950, easing: Tween.Easing.Quadratic.In },
 			)
 			.start();

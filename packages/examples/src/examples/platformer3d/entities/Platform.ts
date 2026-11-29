@@ -49,7 +49,8 @@ export class Platform extends Mesh {
 			yOf(def.top) + m[5] * top,
 			def.z * UNIT + m[6] * top,
 		);
-		this.pos.set(this.rest.x, this.rest.y, this.rest.z);
+		this.pos.set(this.rest.x, this.rest.y);
+		this.depth = this.rest.z;
 		// its feet a little over the surface, to settle onto it
 		this.respawn = new Vector3d(def.x * UNIT, yOf(def.top) - 8, def.z * UNIT);
 

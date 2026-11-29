@@ -1,0 +1,122 @@
+/**
+ * melonJS — 3D Platformer: the card shown at the flag.
+ *
+ * The time, the coins found, and a PLAY AGAIN button, which builds the stage
+ * again with `state.reload()`. A blocking `UIPanel`, so a press on it never
+ * reaches the game behind; the button is pressed by a click, a touch, or the
+ * jump key or button it is bound to (`bindKey`).
+ *
+ * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
+ * See `packages/examples/LICENSE.md` for full license + asset credits.
+ */
+import { state, Text, Tween, UIPanel, UITextButton } from "melonjs";
+import { INK } from "../constants";
+import { formatTime } from "./Hud";
+
+/** how a run ended */
+export interface RunResult {
+	time: number;
+	coins: number;
+	coinCount: number;
+	falls: number;
+}
+
+const WIDTH = 300;
+const HEIGHT = 286;
+
+export class EndCard extends UIPanel {
+	/**
+	 * @param result - how the run ended
+	 */
+	constructor(result: RunResult) {
+		super(0, 0, {
+			width: WIDTH,
+			height: HEIGHT,
+			fillColor: "#5a4fcf",
+			borderColor: "#ffd84a",
+			borderWidth: 4,
+			radius: 22,
+			shadowColor: "rgba(40, 20, 90, 0.35)",
+			shadowOffsetY: 8,
+			shadowBlur: 16,
+			blocking: true,
+		});
+		const { time, coins, coinCount, falls } = result;
+		const all = coins === coinCount;
+
+		this.line(22, all ? "PERFECT RUN!" : "YOU MADE IT!", 32);
+		this.line(76, formatTime(time), 46, "#ffd84a");
+		this.line(140, `coins ${coins} / ${coinCount}`, 22);
+		this.line(
+			172,
+			falls === 0 ? "without a fall" : `${falls} fall${falls > 1 ? "s" : ""}`,
+			17,
+			"#d6d0ff",
+		);
+
+		this.addChild(
+			new UITextButton(WIDTH / 2 - 105, 214, {
+				width: 210,
+				height: 50,
+				font: "sans-serif",
+				fontSize: 22,
+				text: "PLAY AGAIN",
+				labelFillStyle: "#ffffff",
+				hoverOffColor: "#f08a3c",
+				hoverOnColor: "#f6a23f",
+				pressedColor: "#c86e1c",
+				borderColor: "#8a4310",
+				hoverScale: 1.05,
+				pressScale: 0.95,
+				// the jump key, and so the pad's and the touch button too
+				bindKey: "jump",
+				// the stage is built again, once this frame is done with the world
+				onClick: () => {
+					state.reload();
+				},
+			}),
+		);
+	}
+
+	/**
+	 * Centre the card in a view of this size.
+	 * @param width - the view's width
+	 * @param height - the view's height
+	 */
+	centreIn(width: number, height: number) {
+		this.pos.x = (width - WIDTH) / 2;
+		this.pos.y = (height - HEIGHT) / 2;
+	}
+
+	/** Drop in from above the view. */
+	dropIn() {
+		const to = this.pos.y;
+		this.pos.y = -HEIGHT;
+		new Tween(this.pos)
+			.to({ y: to }, { duration: 520, easing: Tween.Easing.Back.Out })
+			.start();
+	}
+
+	/**
+	 * A line of text, centred on the card.
+	 * @param y - how far down the card
+	 * @param text - what it says
+	 * @param size - its size, in pixels
+	 * @param fill - its colour
+	 */
+	private line(y: number, text: string, size: number, fill = "#ffffff") {
+		this.addChild(
+			new Text(WIDTH / 2, y, {
+				font: "sans-serif",
+				bold: true,
+				size,
+				fillStyle: fill,
+				strokeStyle: INK,
+				// an outline on the big lines only
+				lineWidth: size > 30 ? 6 : 0,
+				textAlign: "center",
+				text,
+			}),
+		);
+	}
+}

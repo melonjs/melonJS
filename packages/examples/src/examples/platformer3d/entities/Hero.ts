@@ -49,8 +49,8 @@ export interface HeroHost {
 	adapter: PhysicsAdapter;
 	// the camera's forward and right along the ground: the stick is read
 	// against them, so "up" walks away from the camera wherever it looks
-	forward: Vector3d;
-	right: Vector3d;
+	cameraForward: Vector3d;
+	cameraRight: Vector3d;
 	/** a puff of dust at the hero's feet */
 	dust(at: Vector3d, count: number): void;
 	/** the floor under a point, for the hero's shadow */
@@ -61,6 +61,7 @@ export interface HeroHost {
 const REST_HEADING = Math.PI;
 // scratch
 const velocity = new Vector3d();
+const feet = new Vector3d();
 
 export class Hero extends GLTFModel {
 	/** where it is put back after a fall: the last safe platform it stood on */
@@ -140,6 +141,14 @@ export class Hero extends GLTFModel {
 		this.jumpBuffer = 0;
 	}
 
+	/**
+	 * Where the hero stands: its `pos` and its depth, as one vector.
+	 * @returns a scratch vector, good until the next call
+	 */
+	feet() {
+		return feet.set(this.pos.x, this.pos.y, this.depth);
+	}
+
 	/** Thrown up by a bouncy cloud, with both jumps to use on the way. */
 	bounce() {
 		const { adapter } = this.host;
@@ -172,17 +181,17 @@ export class Hero extends GLTFModel {
 	}
 
 	override update(dt: number) {
-		const { adapter, forward, right } = this.host;
+		const { adapter, cameraForward: forward, cameraRight: right } = this.host;
 		const seconds = dt / 1000;
 		const wasGrounded = this.grounded;
-		this.grounded = adapter.isGrounded(this);
+		this.grounded = adapter.isGrounded?.(this) === true;
 		adapter.getVelocity3d?.(this, velocity);
 
 		if (this.grounded) {
 			if (!wasGrounded && this.airSteps > 8) {
 				// back on the ground after a jump or a drop
 				audio.play("land", false, null, 0.6);
-				this.host.dust(this.pos, 7);
+				this.host.dust(this.feet(), 7);
 			}
 			this.airSteps = 0;
 			this.jumpsLeft = 2;
@@ -259,7 +268,7 @@ export class Hero extends GLTFModel {
 		this.airSteps = COYOTE_STEPS + 1;
 		audio.play("jump", false, null, 0.7);
 		audio.rate("jump", pitch);
-		this.host.dust(this.pos, 5);
+		this.host.dust(this.feet(), 5);
 		if (this.isCurrentAnimation("jump")) {
 			this.setAnimationTime(0);
 		}
@@ -315,7 +324,7 @@ export class Hero extends GLTFModel {
 
 	/** Lay the shadow on whatever is under the hero, level or not. */
 	private castShadow() {
-		const ground = this.host.groundUnder(this.pos);
+		const ground = this.host.groundUnder(this.feet());
 		for (const part of this.parts) {
 			if (part.castGroundShadow !== true) {
 				continue;

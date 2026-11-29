@@ -193,6 +193,11 @@ const ExampleSlingshot = lazy(() =>
 		default: m.ExampleSlingshot,
 	})),
 );
+const ExamplePlatformer3d = lazy(() =>
+	import("./examples/platformer3d/ExamplePlatformer3d").then((m) => ({
+		default: m.ExamplePlatformer3d,
+	})),
+);
 const ExampleSkinnedCharacter = lazy(() =>
 	import("./examples/skinnedCharacter/ExampleSkinnedCharacter").then((m) => ({
 		default: m.ExampleSkinnedCharacter,
@@ -612,6 +617,14 @@ const examples: {
 		sourceDir: "slingshot",
 		description:
 			"3D physics with @melonjs/rapier3d-adapter: launch Kenney Cube Pets (CC0) from a slingshot into towers of wood and stone that topple and tumble, and knock out every rival animal perched on top.",
+	},
+	{
+		component: <ExamplePlatformer3d />,
+		label: "3D Platformer",
+		path: "platformer-3d",
+		sourceDir: "platformer3d",
+		description:
+			"A 3D platformer on the built-in physics, no adapter: a Kenney character (CC0) on a Capsule3d walks islands, ramps and falling platforms made of TriangleMesh3d, with a double jump, coins, blocks to bump, a follow camera, and touch controls from @melonjs/gamepad-plugin.",
 	},
 	{
 		component: <ExampleSkinnedCharacter />,
