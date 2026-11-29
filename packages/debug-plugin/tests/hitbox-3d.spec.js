@@ -11,6 +11,7 @@ import {
 	Mesh,
 	plugin,
 	Renderable,
+	TriangleMesh3d,
 	video,
 } from "melonjs";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -236,6 +237,70 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		const width = Math.max(...xs) - Math.min(...xs);
 		const height = Math.max(...ys) - Math.min(...ys);
 		expect(height).toBeGreaterThan(width * 2);
+	});
+
+	it("draws a TriangleMesh3d as its own triangles, each edge once", () => {
+		// melonJS 20.19 keeps a mesh as a body shape of its own on the
+		// built-in physics: a character walks on its triangles, so the
+		// overlay shows them, not the box around them
+		const subject = mesh();
+		subject.bodyDef = {
+			type: "static",
+			// two triangles sharing an edge: a tilted quad, a ramp
+			shapes: [
+				new TriangleMesh3d(
+					[-40, 20, -30, 40, -20, -30, 40, -20, 30, -40, 20, 30],
+					[0, 1, 2, 0, 2, 3],
+				),
+			],
+		};
+		place(subject);
+		const { renderer, lines, strokes } = recorder();
+
+		subject.postDraw(renderer);
+
+		const red = lines.filter((line) => {
+			return line.color === "red";
+		});
+		// four sides and the one diagonal, drawn once though two triangles
+		// share it; a box would have been twelve
+		expect(red).toHaveLength(5);
+		expect(strokes).toHaveLength(0);
+		// it is tilted on screen: its four corners are not a level rectangle
+		const ys = new Set(
+			red.flatMap((line) => {
+				return [Math.round(line.y0), Math.round(line.y1)];
+			}),
+		);
+		expect(ys.size).toBeGreaterThan(2);
+	});
+
+	it("draws a mesh of too many triangles as the box around it", () => {
+		const vertices = [];
+		const indices = [];
+		// a strip of 4000 triangles: more than 6000 edges
+		for (let i = 0; i <= 2001; i++) {
+			vertices.push(i * 0.05 - 50, 0, -10, i * 0.05 - 50, 0, 10);
+		}
+		for (let i = 0; i < 2000; i++) {
+			const a = i * 2;
+			indices.push(a, a + 2, a + 3, a, a + 3, a + 1);
+		}
+		const subject = mesh();
+		subject.bodyDef = {
+			type: "static",
+			shapes: [new TriangleMesh3d(vertices, indices)],
+		};
+		place(subject);
+		const { renderer, lines } = recorder();
+
+		subject.postDraw(renderer);
+
+		expect(
+			lines.filter((line) => {
+				return line.color === "red";
+			}),
+		).toHaveLength(BOX_EDGE_COUNT);
 	});
 
 	it("draws any other shape with depth as the box around it, at its depth", () => {

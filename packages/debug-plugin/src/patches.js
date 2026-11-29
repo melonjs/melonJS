@@ -60,6 +60,16 @@ const _loopScreen = Array.from(
 	},
 );
 const _loopDrawable = [false, false, false, false];
+// Scratch for the TriangleMesh3d wireframe. A mesh's edges are found once
+// (each one once, though two triangles share it) and kept with the mesh; its
+// vertices are projected each frame into `_wireScreen`, grown to fit.
+const _wireEdges = new WeakMap();
+const _wireScreenPoint = new Vector2d();
+let _wireScreen = new Float32Array(0);
+let _wireSeen = new Uint8Array(0);
+// Past this many edges the wireframe would cost more than the scene it is
+// drawn over: such a mesh is drawn as the box around it
+const WIRE_EDGE_LIMIT = 6000;
 
 // the 12 edges of a box, indexing the 8 corners laid out by
 // `strokeMeshWireframe`: near face (z=min) 0-3, far face (z=max) 4-7.
@@ -327,6 +337,109 @@ function strokeCapsuleWireframe(
 }
 
 /**
+ * The edges of a triangle mesh, each once, as pairs of vertex indices.
+ * @param {import("melonjs").TriangleMesh3d} mesh
+ * @returns {Uint32Array}
+ */
+function edgesOf(mesh) {
+	const cached = _wireEdges.get(mesh);
+	if (cached !== undefined && cached.indices === mesh.indices) {
+		return cached.edges;
+	}
+	const idx = mesh.indices;
+	const count = mesh.vertices.length / 3;
+	const seen = new Set();
+	const edges = [];
+	for (let t = 0; t + 2 < idx.length; t += 3) {
+		for (let k = 0; k < 3; k++) {
+			const a = idx[t + k];
+			const b = idx[t + ((k + 1) % 3)];
+			const key = a < b ? a * count + b : b * count + a;
+			if (!seen.has(key)) {
+				seen.add(key);
+				edges.push(a, b);
+			}
+		}
+	}
+	const list = Uint32Array.from(edges);
+	_wireEdges.set(mesh, { indices: idx, edges: list });
+	return list;
+}
+
+/**
+ * Stroke a triangle mesh's own triangles: the surface a body lands on and
+ * walks, which the box around it says nothing about (a ramp and the air
+ * above it are the same box).
+ * @param {*} renderer
+ * @param {import("./index").DebugPanelPlugin} panel
+ * @param {Camera3d} camera
+ * @param {import("melonjs").TriangleMesh3d} mesh
+ * @param {number} ox - world position of the mesh's own origin
+ * @param {number} oy
+ * @param {number} oz
+ * @param {string} color - the stroke colour
+ * @returns {boolean} false when the mesh has too many edges to draw
+ */
+function strokeMeshShapeWireframe(
+	renderer,
+	panel,
+	camera,
+	mesh,
+	ox,
+	oy,
+	oz,
+	color,
+) {
+	const edges = edgesOf(mesh);
+	if (edges.length / 2 > WIRE_EDGE_LIMIT) {
+		return false;
+	}
+	const v = mesh.vertices;
+	const count = v.length / 3;
+	if (_wireScreen.length < count * 2) {
+		_wireScreen = new Float32Array(count * 2);
+		_wireSeen = new Uint8Array(count);
+	}
+	// each vertex projected once, before any renderer state is touched; one
+	// at or behind the camera is marked, and its edges are left out
+	for (let i = 0; i < count; i++) {
+		_ringWorld.set(ox + v[i * 3], oy + v[i * 3 + 1], oz + v[i * 3 + 2]);
+		if (camera.worldToScreen(_ringWorld, _wireScreenPoint) === null) {
+			_wireSeen[i] = 0;
+		} else {
+			_wireSeen[i] = 1;
+			_wireScreen[i * 2] = _wireScreenPoint.x;
+			_wireScreen[i * 2 + 1] = _wireScreenPoint.y;
+		}
+	}
+
+	renderer.save();
+	_meshSavedProj.copy(renderer.projectionMatrix);
+	renderer.currentTransform.identity();
+	_meshScreenProj.ortho(0, camera.width, camera.height, 0, -1, 1);
+	renderer.setProjection(_meshScreenProj);
+	renderer.setColor(color);
+	renderer.lineWidth = 1;
+	for (let e = 0; e < edges.length; e += 2) {
+		const a = edges[e];
+		const b = edges[e + 1];
+		if (_wireSeen[a] === 1 && _wireSeen[b] === 1) {
+			renderer.strokeLine(
+				_wireScreen[a * 2],
+				_wireScreen[a * 2 + 1],
+				_wireScreen[b * 2],
+				_wireScreen[b * 2 + 1],
+			);
+		}
+	}
+	renderer.flush();
+	renderer.setProjection(_meshSavedProj);
+	renderer.restore();
+	panel.counters.inc("shapes");
+	return true;
+}
+
+/**
  * Stroke a renderable's collision shapes as 3D wireframes, for a scene under a
  * `Camera3d`.
  *
@@ -397,9 +510,25 @@ function strokeBodyShapes3d(renderer, panel, adapter, renderable, camera) {
 				"red",
 			);
 			continue;
+		} else if (
+			shape.type === "TriangleMesh3d" &&
+			strokeMeshShapeWireframe(
+				renderer,
+				panel,
+				camera,
+				shape,
+				origin.x + shape.pos.x,
+				origin.y + shape.pos.y,
+				originZ + shape.pos.z,
+				"red",
+			)
+		) {
+			// drawn as its own triangles
+			continue;
 		} else if (typeof shape.getBounds3d === "function") {
-			// any other shape with depth (a hull, a triangle mesh, on a 3D
-			// physics adapter): the box around it, at its own depth
+			// any other shape with depth (a hull, on a 3D physics adapter, or
+			// a mesh of too many triangles to draw): the box around it, at
+			// its own depth
 			const box = shape.getBounds3d();
 			_bodyMin.set(
 				origin.x + box.min.x,
