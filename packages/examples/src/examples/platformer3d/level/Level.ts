@@ -10,21 +10,14 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import {
-	Light3d,
-	Mesh,
-	type MeshHit,
-	Ray3d,
-	Vector3d,
-	type World,
-} from "melonjs";
-import { piece } from "../assets";
+import { Light3d, type MeshHit, Ray3d, Vector3d, type World } from "melonjs";
 import { AXIS_Y, HERO_HEIGHT, UNIT, yOf } from "../constants";
 import { Block, type BlockHost } from "../entities/Block";
 import { BouncyCloud, Cloud } from "../entities/Cloud";
 import { Coin, type CoinHost } from "../entities/Coin";
 import { FallingPlatform } from "../entities/FallingPlatform";
 import { Flag, type FlagHost } from "../entities/Flag";
+import { Piece } from "../entities/Piece";
 import { Platform } from "../entities/Platform";
 import { Sky } from "../ui/Sky";
 import {
@@ -92,10 +85,7 @@ export class Level {
 
 		// scenery, with no body: grass on the islands, clouds all round
 		for (const spot of GRASS_SPOTS) {
-			const grass = new Mesh(spot.x * UNIT, yOf(spot.top), {
-				...piece("grass"),
-				castGroundShadow: false,
-			});
+			const grass = new Piece(spot.x * UNIT, yOf(spot.top), "grass");
 			grass.rotate(spot.x * 2.1 + spot.z, AXIS_Y);
 			world.addChild(grass, spot.z * UNIT);
 		}

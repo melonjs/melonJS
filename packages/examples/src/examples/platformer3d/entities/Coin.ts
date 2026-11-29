@@ -10,15 +10,14 @@
  */
 import {
 	type Container,
-	Mesh,
 	type Renderable,
 	Sphere,
 	Tween,
 	Vector3d,
 } from "melonjs";
-import { piece } from "../assets";
 import { AXIS_Y, COIN_RADIUS, COIN_SCALE, UNIT, yOf } from "../constants";
 import type { Spot } from "../level/layout";
+import { Piece } from "./Piece";
 
 /** what a coin needs from the run it is in */
 export interface CoinHost {
@@ -31,7 +30,7 @@ const MIDDLE = 0.21 * COIN_SCALE * UNIT;
 // and it hovers this far over the ground
 const HOVER = 0.4 * UNIT;
 
-export class Coin extends Mesh {
+export class Coin extends Piece {
 	private readonly host: CoinHost;
 	private readonly restY: number;
 	private time: number;
@@ -42,10 +41,7 @@ export class Coin extends Mesh {
 	 * @param host - the run it is in
 	 */
 	constructor(spot: Spot, host: CoinHost) {
-		super(spot.x * UNIT, yOf(spot.top) - HOVER, {
-			...piece("coin", COIN_SCALE),
-			castGroundShadow: false,
-		});
+		super(spot.x * UNIT, yOf(spot.top) - HOVER, "coin", COIN_SCALE);
 		this.host = host;
 		this.restY = this.pos.y;
 		// each coin turns and bobs out of step with its neighbours

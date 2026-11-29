@@ -6,10 +6,10 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { Box3d, Mesh, type Renderable } from "melonjs";
-import { piece } from "../assets";
+import { Box3d, type Renderable } from "melonjs";
 import { AXIS_Y, UNIT, yOf } from "../constants";
 import type { Spot } from "../level/layout";
+import { Piece } from "./Piece";
 
 /** what the flag needs from the run it is in */
 export interface FlagHost {
@@ -20,7 +20,7 @@ export interface FlagHost {
 // drawn larger than its model, to be seen from the far end of the level
 const FLAG_SIZE = 1.6;
 
-export class Flag extends Mesh {
+export class Flag extends Piece {
 	private readonly host: FlagHost;
 	private time = 0;
 
@@ -29,10 +29,7 @@ export class Flag extends Mesh {
 	 * @param host - the run it is in
 	 */
 	constructor(spot: Spot, host: FlagHost) {
-		super(spot.x * UNIT, yOf(spot.top), {
-			...piece("flag", FLAG_SIZE),
-			castGroundShadow: false,
-		});
+		super(spot.x * UNIT, yOf(spot.top), "flag", FLAG_SIZE);
 		this.host = host;
 		const height = 1.2 * FLAG_SIZE * UNIT;
 		this.bodyDef = {

@@ -14,14 +14,13 @@ import {
 	Box3d,
 	type CollisionResponse,
 	type Container,
-	Mesh,
 	type Renderable,
 	Tween,
 	Vector3d,
 } from "melonjs";
-import { piece } from "../assets";
 import { COIN_SCALE, UNIT, yOf } from "../constants";
 import type { Spot } from "../level/layout";
+import { Piece } from "./Piece";
 
 /** what a block needs from the run it is in */
 export interface BlockHost {
@@ -31,7 +30,7 @@ export interface BlockHost {
 	crumble(at: Vector3d): void;
 }
 
-export class Block extends Mesh {
+export class Block extends Piece {
 	private readonly host: BlockHost;
 	private readonly kind: "coin" | "brick";
 	private readonly restY: number;
@@ -45,10 +44,11 @@ export class Block extends Mesh {
 	 * @param host - the run it is in
 	 */
 	constructor(spot: Spot, kind: "coin" | "brick", host: BlockHost) {
-		super(spot.x * UNIT, yOf(spot.top), {
-			...piece(kind === "coin" ? "block-coin" : "brick"),
-			castGroundShadow: false,
-		});
+		super(
+			spot.x * UNIT,
+			yOf(spot.top),
+			kind === "coin" ? "block-coin" : "brick",
+		);
 		this.host = host;
 		this.kind = kind;
 		this.restY = this.pos.y;
@@ -102,10 +102,7 @@ export class Block extends Mesh {
 
 	/** A coin flies out of the top, and is counted. */
 	private popCoin() {
-		const coin = new Mesh(this.pos.x, this.restY - UNIT, {
-			...piece("coin", COIN_SCALE),
-			castGroundShadow: false,
-		});
+		const coin = new Piece(this.pos.x, this.restY - UNIT, "coin", COIN_SCALE);
 		const world = this.ancestor as Container;
 		world.addChild(coin, this.depth);
 		this.host.collect(new Vector3d(coin.pos.x, coin.pos.y, this.depth));

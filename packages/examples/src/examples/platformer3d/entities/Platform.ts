@@ -9,12 +9,12 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { Mesh, TriangleMesh3d, Vector3d } from "melonjs";
-import { piece } from "../assets";
+import { TriangleMesh3d, Vector3d } from "melonjs";
 import { AXIS_X, AXIS_Y, UNIT, yOf } from "../constants";
 import { PLATFORMS, type PlatformDef } from "../level/layout";
+import { Piece } from "./Piece";
 
-export class Platform extends Mesh {
+export class Platform extends Piece {
 	/** where a hero that fell off is put back: standing on its middle */
 	readonly respawn: Vector3d;
 	/** a hero is not put back on a platform that falls away */
@@ -26,8 +26,7 @@ export class Platform extends Mesh {
 	 * @param def - which model, where, and how it is tilted
 	 */
 	constructor(def: PlatformDef) {
-		super(0, 0, { ...piece(def.model), castGroundShadow: false });
-		this.name = def.model;
+		super(0, 0, def.model);
 
 		// A mesh turns about its model's origin, in the model's own Y-up
 		// space: about Y to face the way it rises, then about X to rise.

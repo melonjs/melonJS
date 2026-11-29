@@ -8,17 +8,17 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { Box3d, Mesh, type Renderable, Tween } from "melonjs";
-import { piece } from "../assets";
+import { Box3d, type Renderable, Tween } from "melonjs";
 import { AXIS_Y, UNIT, yOf } from "../constants";
 import type { Spot } from "../level/layout";
 import type { Hero } from "./Hero";
+import { Piece } from "./Piece";
 
 // a drifting cloud turns back this far from where it started, in units
 const DRIFT_RANGE = 6;
 
 /** A cloud that drifts back and forth along x: scenery. */
-export class Cloud extends Mesh {
+export class Cloud extends Piece {
 	private readonly startX: number;
 	private readonly speed: number;
 	private time: number;
@@ -29,10 +29,7 @@ export class Cloud extends Mesh {
 	 * @param drift - how fast it drifts
 	 */
 	constructor(spot: Spot, size: number, drift: number) {
-		super(spot.x * UNIT, yOf(spot.top - size), {
-			...piece("cloud", size),
-			castGroundShadow: false,
-		});
+		super(spot.x * UNIT, yOf(spot.top - size), "cloud", size);
 		this.startX = this.pos.x;
 		this.speed = drift;
 		this.time = spot.z * 700;
@@ -54,17 +51,19 @@ export class Cloud extends Mesh {
 const BOUNCY_SIZE = 1.7;
 
 /** The cloud that throws the hero up. */
-export class BouncyCloud extends Mesh {
+export class BouncyCloud extends Piece {
 	private squashing = false;
 
 	/**
 	 * @param spot - where it is; `top` is the height of its top
 	 */
 	constructor(spot: Spot) {
-		super(spot.x * UNIT, yOf(spot.top - BOUNCY_SIZE * 0.6), {
-			...piece("cloud", BOUNCY_SIZE),
-			castGroundShadow: false,
-		});
+		super(
+			spot.x * UNIT,
+			yOf(spot.top - BOUNCY_SIZE * 0.6),
+			"cloud",
+			BOUNCY_SIZE,
+		);
 		// a little flatter than the others: a cushion
 		this.scale(1, 0.6, 1);
 		// rosy, to tell it from the scenery

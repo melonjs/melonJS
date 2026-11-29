@@ -167,19 +167,6 @@ export class Hero extends GLTFModel {
 	 * @param other - what it touches
 	 */
 	onCollisionActive(response: CollisionResponse, other: Renderable) {
-		if ((globalThis as any).__n === undefined) (globalThis as any).__n = 0;
-		if ((globalThis as any).__n++ < 12)
-			console.log(
-				"COLL",
-				other.name,
-				JSON.stringify(response.normal),
-				(response as any).normalZ,
-				response.depth,
-				(response as any).floor,
-				this.pos.x,
-				this.pos.y,
-				this.depth,
-			);
 		// pushed up out of it: it is standing on it
 		if (other instanceof Platform && other.safe && response.normal.y < -0.7) {
 			this.checkpoint.copy(other.respawn);
@@ -196,16 +183,6 @@ export class Hero extends GLTFModel {
 	override update(dt: number) {
 		const { adapter, cameraForward: forward, cameraRight: right } = this.host;
 		const seconds = dt / 1000;
-		if ((globalThis as any).__u === undefined) (globalThis as any).__u = 0;
-		if ((globalThis as any).__u++ < 8)
-			console.log(
-				"UPD",
-				dt,
-				this.pos.x,
-				this.pos.y,
-				this.depth,
-				JSON.stringify(this.host.adapter.getVelocity3d?.(this)),
-			);
 		const wasGrounded = this.grounded;
 		this.grounded = adapter.isGrounded?.(this) === true;
 		adapter.getVelocity3d?.(this, velocity);
