@@ -22,8 +22,13 @@
  *   `Block.ts`). A coin is a sensor `Sphere`, the flag and the bouncy cloud
  *   sensor `Box3d`s; a block is a solid `Box3d`, and its `onCollisionStart`
  *   reads the contact's `normal` to tell a bump from below from a landing.
- * - **A static body that moves** (`entities/FallingPlatform.ts`): tweens move
- *   the mesh, and the floor goes with it.
+ *   On a mesh, where a body touches a floor and walls at once, the contact's
+ *   `floor` says whether it is stood on (`Hero.ts`, `FallingPlatform.ts`).
+ * - **Collision types and masks** (`BODIES` in `constants.ts`): every body
+ *   says what it is and what it meets, so only the hero reaches a coin's or
+ *   the flag's handler.
+ * - **A static body that moves** (`entities/FallingPlatform.ts`): chained
+ *   tweens move the mesh, and the floor goes with it.
  * - **A follow camera** (`camera/FollowCamera.ts`): `Camera3d#orbit` round a
  *   point that chases the hero with `math.damp`, turning behind it; distance
  *   fog fades the far end of the level into the sky.
@@ -34,10 +39,15 @@
  * - **One set of actions, three ways to press them** (`input/controls.ts`):
  *   keys, a gamepad, and on a touch screen the stick and button of
  *   `@melonjs/gamepad-plugin`, which answer to the same `bindGamepad` calls.
+ * - **A view for any screen** (`createGame.ts`): a square design under
+ *   `scaleMethod: "fill-min"` keeps the same number of pixels across the
+ *   shorter side of the page, a wide desktop or a phone held upright.
  * - **Built-in juice**: an animated `GLTFModel` crossfading between its
  *   clips, `ParticleEmitter` bursts in 3D (`fx/Puffs.ts`), `Tween`s, the
- *   camera's `shake` and fades, a `UIPanel` card with a `UITextButton` bound
- *   to the jump action (`ui/EndCard.ts`), and `state.reload()` to play again.
+ *   camera's `shake` and fades, grass drawn as one `InstancedMesh`
+ *   (`level/Level.ts`), a `UIPanel` card that lays itself out, with a
+ *   `UITextButton` bound to the jump action (`ui/EndCard.ts`), and
+ *   `state.reload()` to play again.
  *
  * The models, sounds and sprites are Kenney's Starter Kit 3D Platformer
  * (CC0, see `packages/examples/LICENSE.md`).

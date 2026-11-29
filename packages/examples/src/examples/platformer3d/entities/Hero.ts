@@ -23,11 +23,13 @@ import {
 	math,
 	type PhysicsAdapter,
 	type Renderable,
+	Vector2d,
 	Vector3d,
 } from "melonjs";
 import {
 	AIR_GRIP,
 	AXIS_Y,
+	BODIES,
 	BOUNCE_SPEED,
 	COYOTE_STEPS,
 	DOUBLE_JUMP_SPEED,
@@ -57,11 +59,11 @@ export interface HeroHost {
 	groundUnder(at: Vector3d): { point: Vector3d; normal: Vector3d } | null;
 }
 
-// the model faces the camera as it is loaded: toward -Z
-const REST_HEADING = Math.PI;
 // scratch
 const velocity = new Vector3d();
 const feet = new Vector3d();
+const asked = new Vector2d();
+const before = new Vector2d();
 
 export class Hero extends GLTFModel {
 	/** where it is put back after a fall: the last safe platform it stood on */
@@ -72,10 +74,11 @@ export class Hero extends GLTFModel {
 	grounded = false;
 
 	private readonly host: HeroHost;
-	// the parts that cast the shadow
-	private readonly parts: Mesh[] = [];
-	// which way the model faces, as an angle about the vertical axis
-	private heading = REST_HEADING;
+	// the part that casts the shadow
+	private shadow: Mesh | null = null;
+	// which way the model faces along the ground, as (x, z): toward the
+	// camera as it is loaded, down -Z
+	private readonly facing = new Vector2d(0, -1);
 	// steps since it left the ground, and jumps it still has
 	private airSteps = 0;
 	private jumpsLeft = 2;
@@ -100,7 +103,10 @@ export class Hero extends GLTFModel {
 			lit: true,
 			// every change of clip blends over this long
 			crossfade: 120,
+			// a soft, wide shadow, which `castShadow` lays on the floor
 			castGroundShadow: true,
+			shadowScale: 1.5,
+			shadowOpacity: 0.55,
 		});
 		this.host = host;
 		this.name = "hero";
@@ -111,18 +117,20 @@ export class Hero extends GLTFModel {
 		// there: the capsule's middle is half its height up (-Y).
 		this.bodyDef = {
 			type: "dynamic",
+			...BODIES.hero,
 			shapes: [new Capsule3d(0, -HERO_HEIGHT / 2, 0, HERO_RADIUS, HERO_HEIGHT)],
 			// a cap on the fall keeps it from passing a thin platform
 			maxVelocity: { x: WALK_SPEED * 2, y: MAX_FALL },
 		};
 
-		// one soft shadow under it, from the torso alone
+		// one shadow under it, the torso's: the other parts cast none
 		for (const part of this.getChildren()) {
 			if (part instanceof Mesh) {
-				part.castGroundShadow = part.name === "torso";
-				part.shadowScale = 1.5;
-				part.shadowOpacity = 0.55;
-				this.parts.push(part);
+				if (part.name === "torso") {
+					this.shadow = part;
+				} else {
+					part.castGroundShadow = false;
+				}
 			}
 		}
 		this.setCurrentAnimation("idle");
@@ -167,8 +175,9 @@ export class Hero extends GLTFModel {
 	 * @param other - what it touches
 	 */
 	onCollisionActive(response: CollisionResponse, other: Renderable) {
-		// pushed up out of it: it is standing on it
-		if (other instanceof Platform && other.safe && response.normal.y < -0.7) {
+		// `floor` says one of the contacts with the mesh is a floor: it is
+		// standing on it, not leaning against its side
+		if (other instanceof Platform && other.safe && response.floor === true) {
 			this.checkpoint.copy(other.respawn);
 		}
 	}
@@ -285,14 +294,21 @@ export class Hero extends GLTFModel {
 		if (!moving) {
 			return;
 		}
-		// the angle from +Z toward +X, as the camera's yaw is measured
-		const target = Math.atan2(x, z);
-		let turn = target - this.heading;
-		turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-		const step = turn * (1 - Math.exp(-TURN_GRIP * seconds));
-		this.heading += step;
-		// `rotate` is relative, and the body does not turn with the model
-		this.rotate(step, AXIS_Y);
+		// `slerp` swings one direction onto another along the shorter arc,
+		// by a share of the way that `math.damp` makes the same at any
+		// frame rate
+		before.copy(this.facing);
+		this.facing.slerp(
+			asked.set(x, z).normalize(),
+			math.damp(0, 1, TURN_GRIP, seconds),
+		);
+		// `rotate` is relative, and the body does not turn with the model:
+		// the model turns by the angle its facing just swung through, from
+		// +Z toward +X as the camera's yaw is measured
+		this.rotate(
+			Math.atan2(-before.cross(this.facing), before.dot(this.facing)),
+			AXIS_Y,
+		);
 	}
 
 	/**
@@ -324,19 +340,15 @@ export class Hero extends GLTFModel {
 
 	/** Lay the shadow on whatever is under the hero, level or not. */
 	private castShadow() {
+		if (this.shadow === null) {
+			return;
+		}
 		const ground = this.host.groundUnder(this.feet());
-		for (const part of this.parts) {
-			if (part.castGroundShadow !== true) {
-				continue;
-			}
-			if (ground === null) {
-				// nothing below but sky
-				part.shadowScale = 0;
-			} else {
-				part.shadowScale = 1.5;
-				part.shadowGroundPoint = ground.point;
-				part.shadowGroundNormal = ground.normal;
-			}
+		// nothing below but sky: no shadow
+		this.shadow.castGroundShadow = ground !== null;
+		if (ground !== null) {
+			this.shadow.shadowGroundPoint = ground.point;
+			this.shadow.shadowGroundNormal = ground.normal;
 		}
 	}
 }

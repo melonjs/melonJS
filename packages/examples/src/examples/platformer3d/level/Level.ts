@@ -10,14 +10,22 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { Light3d, type MeshHit, Ray3d, Vector3d, type World } from "melonjs";
-import { AXIS_Y, HERO_HEIGHT, UNIT, yOf } from "../constants";
+import {
+	InstancedMesh,
+	Light3d,
+	Matrix3d,
+	type MeshHit,
+	Ray3d,
+	Vector3d,
+	type World,
+} from "melonjs";
+import { piece } from "../assets";
+import { AXIS_Y, HERO_HEIGHT, UNIT } from "../constants";
 import { Block, type BlockHost } from "../entities/Block";
 import { BouncyCloud, Cloud } from "../entities/Cloud";
 import { Coin, type CoinHost } from "../entities/Coin";
 import { FallingPlatform } from "../entities/FallingPlatform";
 import { Flag, type FlagHost } from "../entities/Flag";
-import { Piece } from "../entities/Piece";
 import { Platform } from "../entities/Platform";
 import { Sky } from "../ui/Sky";
 import {
@@ -32,9 +40,6 @@ import {
 
 /** what the pieces of a level need from the run they are in */
 export type LevelHost = CoinHost & BlockHost & FlagHost;
-
-// a platform further than this from a point, along the ground, is not under it
-const REACH = 4 * UNIT;
 
 export class Level {
 	private readonly platforms: Platform[] = [];
@@ -83,12 +88,25 @@ export class Level {
 		world.addChild(new BouncyCloud(BOUNCY_CLOUD), BOUNCY_CLOUD.z * UNIT);
 		world.addChild(new Flag(FLAG, host), FLAG.z * UNIT);
 
-		// scenery, with no body: grass on the islands, clouds all round
-		for (const spot of GRASS_SPOTS) {
-			const grass = new Piece(spot.x * UNIT, yOf(spot.top), "grass");
-			grass.rotate(spot.x * 2.1 + spot.z, AXIS_Y);
-			world.addChild(grass, spot.z * UNIT);
-		}
+		// Scenery, with no body. The grass is one mesh drawn once per tuft
+		// (`InstancedMesh`): each tuft is a placement in the model's own
+		// space, which is in units, Y-UP, and (glTF being right-handed) has
+		// its z toward the viewer.
+		const grass = new InstancedMesh(0, 0, {
+			...piece("grass"),
+			castGroundShadow: false,
+			instanceCount: GRASS_SPOTS.length,
+		});
+		const placement = new Matrix3d();
+		GRASS_SPOTS.forEach((spot, i) => {
+			placement
+				.identity()
+				.translate(spot.x, spot.top, -spot.z)
+				.rotate(spot.x * 2.1 + spot.z, AXIS_Y);
+			grass.setInstance(i, placement);
+		});
+		world.addChild(grass, 0);
+
 		for (const cloud of CLOUDS) {
 			world.addChild(new Cloud(cloud, cloud.size, cloud.drift), cloud.z * UNIT);
 		}
@@ -103,13 +121,8 @@ export class Level {
 		// from the hero's middle, so the floor it stands on is below the start
 		this.ray.set(at.x, at.y - HERO_HEIGHT / 2, at.z, 0, 1, 0);
 		let nearest = Infinity;
+		// a miss costs little: each mesh tries the box round it first
 		for (const platform of this.platforms) {
-			if (
-				Math.abs(platform.pos.x - at.x) > REACH ||
-				Math.abs(platform.depth - at.z) > REACH
-			) {
-				continue;
-			}
 			const hit = platform.intersectRay(this.ray, this.hit);
 			if (hit === null) {
 				continue;

@@ -14,11 +14,10 @@ import {
 	Box3d,
 	type CollisionResponse,
 	type Container,
-	type Renderable,
 	Tween,
 	Vector3d,
 } from "melonjs";
-import { COIN_SCALE, UNIT, yOf } from "../constants";
+import { BODIES, COIN_SCALE, UNIT, yOf } from "../constants";
 import type { Spot } from "../level/layout";
 import { Piece } from "./Piece";
 
@@ -55,18 +54,19 @@ export class Block extends Piece {
 		// a cube one unit across, standing on the model's origin
 		this.bodyDef = {
 			type: "static",
+			...BODIES.level,
 			shapes: [new Box3d(0, -UNIT / 2, 0, UNIT, UNIT, UNIT)],
 		};
 	}
 
 	/**
-	 * Struck from below by the hero.
+	 * Struck from below: only the hero's body meets a block's (see `BODIES`).
 	 * @param response - the contact
-	 * @param other - what touches it
 	 */
-	onCollisionStart(response: CollisionResponse, other: Renderable) {
-		// pushed up out of what struck it: the hero is underneath
-		if (other.name !== "hero" || response.normal.y > -0.7 || this.bumping) {
+	onCollisionStart(response: CollisionResponse) {
+		// pushed up out of what struck it: the hero is underneath. (A box
+		// pair has one contact, and its `normal` says it all.)
+		if (response.normal.y > -0.7 || this.bumping) {
 			return;
 		}
 		if (this.kind === "brick") {

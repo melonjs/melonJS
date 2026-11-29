@@ -13,6 +13,9 @@ import { platformerAssets } from "./assets";
 import { PlayStage } from "./game/PlayStage";
 import { addTouchControls } from "./input/controls";
 
+// how many pixels the view has across its shorter side
+const SHORT_SIDE = 720;
+
 /**
  * Start the game in the page's `#screen` element.
  * @returns the running application
@@ -20,13 +23,15 @@ import { addTouchControls } from "./input/controls";
 export const createGame = async () => {
 	let app: Application;
 	try {
-		app = new Application(1280, 720, {
+		app = new Application(SHORT_SIDE, SHORT_SIDE, {
 			parent: "screen",
 			renderer: video.AUTO,
-			// The view keeps its height and takes the width of the page: wide
-			// on a desktop, narrow on a phone held upright. The HUD is laid
+			// A square design that "fill-min" grows along the longer side of
+			// the page: the view keeps `SHORT_SIDE` pixels across its
+			// shorter side, wide on a desktop and tall on a phone held
+			// upright, and as sharp one way up as the other. The HUD is laid
 			// out for whatever it gets (`Run#layout`).
-			scaleMethod: "flex-width",
+			scaleMethod: "fill-min",
 			// the opt-in to 3D. No `physic` adapter is given: the world is
 			// the built-in one
 			cameraClass: Camera3d,

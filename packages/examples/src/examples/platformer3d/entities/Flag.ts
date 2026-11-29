@@ -6,8 +6,8 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { Box3d, type Renderable } from "melonjs";
-import { AXIS_Y, UNIT, yOf } from "../constants";
+import { Box3d } from "melonjs";
+import { AXIS_Y, BODIES, UNIT, yOf } from "../constants";
 import type { Spot } from "../level/layout";
 import { Piece } from "./Piece";
 
@@ -35,19 +35,14 @@ export class Flag extends Piece {
 		this.bodyDef = {
 			type: "static",
 			isSensor: true,
+			...BODIES.trigger,
 			shapes: [new Box3d(0, -height / 2, 0, UNIT * 0.9, height, UNIT * 0.9)],
 		};
 	}
 
-	/**
-	 * Reached by the hero.
-	 * @param _response - the contact
-	 * @param other - what touches it
-	 */
-	onCollisionStart(_response: unknown, other: Renderable) {
-		if (other.name === "hero") {
-			this.host.finish();
-		}
+	/** Reached: only the hero's body meets the flag's (see `BODIES`). */
+	onCollisionStart() {
+		this.host.finish();
 	}
 
 	override update(dt: number) {

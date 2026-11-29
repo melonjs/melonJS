@@ -2,9 +2,10 @@
  * melonJS — 3D Platformer: the card shown at the flag.
  *
  * The time, the coins found, and a PLAY AGAIN button, which builds the stage
- * again with `state.reload()`. A blocking `UIPanel`, so a press on it never
- * reaches the game behind; the button is pressed by a click, a touch, or the
- * jump key or button it is bound to (`bindKey`).
+ * again with `state.reload()`. A `UIPanel` that lays its own children out
+ * (`layout: "column"`) and sizes itself to them (`autoSize`); it is blocking,
+ * so a press on it never reaches the game behind. The button is pressed by a
+ * click, a touch, or the jump key or button it is bound to (`bindKey`).
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
@@ -21,8 +22,6 @@ export interface RunResult {
 	falls: number;
 }
 
-const WIDTH = 300;
-const HEIGHT = 286;
 // a view this wide has room for the card beside the hero
 const WIDE_VIEW = 860;
 
@@ -32,8 +31,15 @@ export class EndCard extends UIPanel {
 	 */
 	constructor(result: RunResult) {
 		super(0, 0, {
-			width: WIDTH,
-			height: HEIGHT,
+			// the panel lays its children out in a column, centred, and takes
+			// the size they need: these two are where it starts from
+			width: 0,
+			height: 0,
+			layout: "column",
+			align: "center",
+			padding: 22,
+			gap: 12,
+			autoSize: true,
 			fillColor: "#5a4fcf",
 			borderColor: "#ffd84a",
 			borderWidth: 4,
@@ -50,19 +56,18 @@ export class EndCard extends UIPanel {
 			title = falls === 0 ? "PERFECT RUN!" : "EVERY COIN!";
 		}
 
-		this.line(22, title, 32);
-		this.line(76, formatTime(time), 46, "#ffd84a");
-		this.line(140, `coins ${coins} / ${coinCount}`, 22);
+		// added top to bottom: the layout places them in that order
+		this.line(title, 32);
+		this.line(formatTime(time), 46, "#ffd84a");
+		this.line(`coins ${coins} / ${coinCount}`, 22);
 		this.line(
-			172,
 			falls === 0 ? "without a fall" : `${falls} fall${falls > 1 ? "s" : ""}`,
 			17,
 			"#d6d0ff",
 		);
-
 		this.addChild(
-			new UITextButton(WIDTH / 2 - 105, 214, {
-				width: 210,
+			new UITextButton(0, 0, {
+				width: 230,
 				height: 50,
 				font: "sans-serif",
 				fontSize: 22,
@@ -91,11 +96,12 @@ export class EndCard extends UIPanel {
 	 * @param height - the view's height
 	 */
 	place(width: number, height: number) {
+		// `width` and `height` are what the layout sized the card to
 		if (width >= WIDE_VIEW) {
 			this.pos.x = width / 2 + 120;
-			this.pos.y = (height - HEIGHT) / 2;
+			this.pos.y = (height - this.height) / 2;
 		} else {
-			this.pos.x = (width - WIDTH) / 2;
+			this.pos.x = (width - this.width) / 2;
 			this.pos.y = 84;
 		}
 	}
@@ -103,22 +109,21 @@ export class EndCard extends UIPanel {
 	/** Drop in from above the view. */
 	dropIn() {
 		const to = this.pos.y;
-		this.pos.y = -HEIGHT;
+		this.pos.y = -this.height;
 		new Tween(this.pos)
 			.to({ y: to }, { duration: 520, easing: Tween.Easing.Back.Out })
 			.start();
 	}
 
 	/**
-	 * A line of text, centred on the card.
-	 * @param y - how far down the card
+	 * A line of text, the next one down the card.
 	 * @param text - what it says
 	 * @param size - its size, in pixels
 	 * @param fill - its colour
 	 */
-	private line(y: number, text: string, size: number, fill = "#ffffff") {
+	private line(text: string, size: number, fill = "#ffffff") {
 		this.addChild(
-			new Text(WIDTH / 2, y, {
+			new Text(0, 0, {
 				font: "sans-serif",
 				bold: true,
 				size,
@@ -126,7 +131,6 @@ export class EndCard extends UIPanel {
 				strokeStyle: INK,
 				// an outline on the big lines only
 				lineWidth: size > 30 ? 6 : 0,
-				textAlign: "center",
 				text,
 			}),
 		);

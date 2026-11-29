@@ -91,12 +91,18 @@ export class FollowCamera {
 
 	/** Put the camera where the yaw says, looking at the focus. */
 	private place() {
-		const { yaw } = this;
-		this.forward.set(Math.sin(yaw), 0, Math.cos(yaw));
-		this.right.set(Math.cos(yaw), 0, -Math.sin(yaw));
 		// a narrow view (a phone held upright) stands further back
 		const aspect = this.camera.width / this.camera.height;
 		const distance = CAMERA_DISTANCE * (aspect < 1 ? 1.2 + (1 - aspect) : 1);
-		this.camera.orbit(this.focus, yaw, CAMERA_PITCH, distance);
+		this.camera.orbit(this.focus, this.yaw, CAMERA_PITCH, distance);
+
+		// the camera's own axes, laid flat: it looks down on the hero, and
+		// the hero walks along the ground
+		this.camera.getForward(this.forward);
+		this.camera.getRight(this.right);
+		for (const axis of [this.forward, this.right]) {
+			axis.y = 0;
+			axis.normalize();
+		}
 	}
 }

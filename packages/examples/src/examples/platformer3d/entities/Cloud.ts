@@ -9,9 +9,9 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 import { Box3d, type Renderable, Tween } from "melonjs";
-import { AXIS_Y, UNIT, yOf } from "../constants";
+import { AXIS_Y, BODIES, UNIT, yOf } from "../constants";
 import type { Spot } from "../level/layout";
-import type { Hero } from "./Hero";
+import { Hero } from "./Hero";
 import { Piece } from "./Piece";
 
 // a drifting cloud turns back this far from where it started, in units
@@ -73,6 +73,7 @@ export class BouncyCloud extends Piece {
 		this.bodyDef = {
 			type: "static",
 			isSensor: true,
+			...BODIES.trigger,
 			shapes: [
 				new Box3d(0, -height / 2, 0, across * 0.9, height, across * 0.9),
 			],
@@ -85,10 +86,10 @@ export class BouncyCloud extends Piece {
 	 * @param other - what touches it
 	 */
 	onCollisionActive(_response: unknown, other: Renderable) {
-		if (other.name !== "hero" || this.squashing) {
+		if (!(other instanceof Hero) || this.squashing) {
 			return;
 		}
-		(other as Hero).bounce();
+		other.bounce();
 		// squashed by the landing, and springing back
 		this.squashing = true;
 		const squash = { amount: 1 };

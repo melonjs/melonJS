@@ -8,14 +8,15 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
+import { type Container, Sphere, Tween, Vector3d } from "melonjs";
 import {
-	type Container,
-	type Renderable,
-	Sphere,
-	Tween,
-	Vector3d,
-} from "melonjs";
-import { AXIS_Y, COIN_RADIUS, COIN_SCALE, UNIT, yOf } from "../constants";
+	AXIS_Y,
+	BODIES,
+	COIN_RADIUS,
+	COIN_SCALE,
+	UNIT,
+	yOf,
+} from "../constants";
 import type { Spot } from "../level/layout";
 import { Piece } from "./Piece";
 
@@ -50,17 +51,16 @@ export class Coin extends Piece {
 		this.bodyDef = {
 			type: "static",
 			isSensor: true,
+			...BODIES.pickup,
 			shapes: [new Sphere(0, -MIDDLE, 0, COIN_RADIUS)],
 		};
 	}
 
 	/**
-	 * Picked up by the hero, once.
-	 * @param _response - the contact
-	 * @param other - what touches it
+	 * Picked up, once: only the hero's body meets a coin's (see `BODIES`).
 	 */
-	onCollisionStart(_response: unknown, other: Renderable) {
-		if (this.taken || other.name !== "hero") {
+	onCollisionStart() {
+		if (this.taken) {
 			return;
 		}
 		this.taken = true;

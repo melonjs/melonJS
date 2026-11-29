@@ -10,7 +10,7 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 import { TriangleMesh3d, Vector3d } from "melonjs";
-import { AXIS_X, AXIS_Y, UNIT, yOf } from "../constants";
+import { AXIS_X, AXIS_Y, BODIES, UNIT, yOf } from "../constants";
 import { PLATFORMS, type PlatformDef } from "../level/layout";
 import { Piece } from "./Piece";
 
@@ -56,6 +56,7 @@ export class Platform extends Piece {
 		// the model itself is the collision shape, as it is turned and scaled
 		this.bodyDef = {
 			type: "static",
+			...BODIES.level,
 			shapes: [TriangleMesh3d.fromMesh(this)],
 		};
 	}

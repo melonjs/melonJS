@@ -16,6 +16,7 @@ import {
 	input,
 	type PhysicsAdapter,
 	Renderable,
+	timer,
 	Vector3d,
 	type World,
 } from "melonjs";
@@ -57,7 +58,6 @@ export class Run extends Renderable implements HeroHost, LevelHost {
 	time = 0;
 	over = false;
 
-	private readonly app: Application;
 	private readonly world: World;
 	private readonly camera: Camera3d;
 	private readonly follow: FollowCamera;
@@ -65,14 +65,12 @@ export class Run extends Renderable implements HeroHost, LevelHost {
 	private readonly puffs: Puffs;
 	private readonly hud: Hud;
 	private card: EndCard | null = null;
-	// the credit's parts, to put back in the corner when the view changes
-	private credit: Renderable[] = [];
 	// the clock starts with the hero's first move
 	private started = false;
 	// a hero being put back after a fall
 	private returning = false;
-	// time left before the card is shown, once the flag is reached
-	private cardDelay = 0;
+	// the timer that shows the card, a moment after the flag is reached
+	private cardTimer: number | null = null;
 	private readonly onResize = (width: number, height: number) => {
 		this.layout(width, height);
 	};
@@ -87,7 +85,6 @@ export class Run extends Renderable implements HeroHost, LevelHost {
 		// it referees every frame, wherever the camera looks
 		this.alwaysUpdate = true;
 
-		this.app = app;
 		this.world = app.world;
 		// the built-in physics: the Application was given no `physic` adapter
 		this.adapter = this.world.adapter;
@@ -114,6 +111,9 @@ export class Run extends Renderable implements HeroHost, LevelHost {
 		this.follow.snapTo(this.hero.feet());
 
 		this.hud = new Hud(this.world);
+		// the credit keeps to its corner by itself; it is given the HUD's
+		// depth, since under a Camera3d the small depth is the one in front
+		addKenneyCredit(app, INK, HUD_DEPTH);
 		this.layout(camera.width, camera.height);
 		this.hud.show(0, COIN_COUNT, 0);
 		// the scene fades in from the sky's colour
@@ -139,6 +139,10 @@ export class Run extends Renderable implements HeroHost, LevelHost {
 	override onDeactivateEvent() {
 		unbindControls();
 		event.off(event.VIEWPORT_ONRESIZE, this.onResize);
+		if (this.cardTimer !== null) {
+			timer.clearTimeout(this.cardTimer);
+			this.cardTimer = null;
+		}
 	}
 
 	// ── what the hero and the pieces ask ──────────────────────────────────
@@ -169,7 +173,15 @@ export class Run extends Renderable implements HeroHost, LevelHost {
 		}
 		this.over = true;
 		this.hero.frozen = true;
-		this.cardDelay = CARD_DELAY;
+		// a timer of the engine's, which waits while the game is paused
+		this.cardTimer = timer.setTimeout(
+			() => {
+				this.cardTimer = null;
+				this.showCard();
+			},
+			CARD_DELAY,
+			true,
+		);
 		// confetti, of a sort, and a cheer
 		const at = new Vector3d();
 		for (const [dx, dy] of [
@@ -225,13 +237,6 @@ export class Run extends Renderable implements HeroHost, LevelHost {
 			this.follow.update(hero.feet(), dt, hero.grounded && !this.over);
 		}
 
-		if (this.cardDelay > 0) {
-			this.cardDelay -= dt;
-			if (this.cardDelay <= 0) {
-				this.showCard();
-			}
-		}
-
 		this.hud.show(this.coins, COIN_COUNT, this.time);
 		return true;
 	}
@@ -260,20 +265,5 @@ export class Run extends Renderable implements HeroHost, LevelHost {
 			touchControlsShown() || width < HINT_MIN_WIDTH ? "" : KEYS_HINT,
 		);
 		this.card?.place(width, height);
-
-		// The credit pins itself to the corner of the view as it is when it
-		// is added: add it again for the new corner. It is given the HUD's
-		// depth, since under a Camera3d the small depth is the one in front.
-		for (const part of this.credit) {
-			this.world.removeChild(part);
-		}
-		const before = new Set(this.world.getChildren());
-		addKenneyCredit(this.app, INK);
-		this.credit = this.world.getChildren().filter((child) => {
-			return !before.has(child);
-		});
-		for (const part of this.credit) {
-			part.depth = HUD_DEPTH;
-		}
 	}
 }

@@ -21,10 +21,5 @@ export class Piece extends Mesh {
 		// floating in the sky: there is no ground for a shadow to land on
 		super(x, y, { ...piece(model, size), castGroundShadow: false });
 		this.name = model;
-		// A mesh under a Camera3d turns about its model's origin, with no
-		// anchor, and says so the first time it is DRAWN. Its body is tested
-		// before that, and for as long as it stays out of view: said here,
-		// its shapes are where the mesh is from the first step.
-		this.applyAnchorTransform = false;
 	}
 }
