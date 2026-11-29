@@ -10,6 +10,9 @@
 - Physics: `TriangleMesh3d#backfaceCollision`. On the built-in physics a triangle stops a body from its front only, the side the model is drawn from, which `TriangleMesh3d.fromMesh` reads; set it for a mesh whose triangles do not all face the same way
 - Physics: a collision response has `floor`, true when one of the contacts of a body with a `TriangleMesh3d` is a floor, and `contactCount` / `contactNormals`, the directions the body was stopped along
 
+### Fixed
+- Physics: under a `Camera3d`, the body of a `Mesh` was tested half the mesh's bounds away from it until the mesh was first drawn, and for as long as it stayed out of view; a mesh drops its anchor offset when it enters the world
+
 ### Changed
 - Physics: between two bodies with depth, `isGrounded()` on the built-in physics counts a surface as ground up to 45° from level, where it counted anything short of about 84°: a sphere resting against a steep bank or the side of a box is no longer grounded. Nothing changes for a 2D body
 - Physics: a `Box3d`, a `ConvexHull3d` or a 2D shape against a `TriangleMesh3d` still meets the mesh's bounding box on the built-in physics; the console now says so when such a pair meets, not when the mesh's body is made

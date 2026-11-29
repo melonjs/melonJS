@@ -1454,7 +1454,7 @@ if (!app.renderer.supportsDepthBuffer) {
 | an orthographic camera shows nothing, or half a scene | it sits inside the scene: stand it back like a perspective camera, since `near` / `far` are measured from its position |
 | zooming an orthographic camera does nothing | `fov` does not apply to it: set `zoom` (or `orthoHeight`) |
 | a crate under physics slides and stacks but never tips over | the built-in bodies never turn in 3D; use `@melonjs/rapier3d-adapter` |
-| a body falls through a flat `TriangleMesh3d` floor | the built-in makes it a box of no thickness; use a thick `Box3d`, or the Rapier 3D adapter |
+| a body falls through a flat `TriangleMesh3d` floor (built-in, before 20.19) | the built-in made it a box of no thickness. Since 20.19 a `Sphere` or a `Capsule3d` lands on its triangles; give the mover one of those, or use the Rapier 3D adapter |
 | a physics mesh snaps back after its `currentTransform` is changed | the adapter writes the body's turn every step; use `setRotation` |
 | a mesh tumbles about the wrong point, or drawn off its collider | the shapes are relative to `pos`: build them with `fromMesh(mesh)`, or centre them on the model |
 | on a phone held upright the sides of an orthographic view are cut off | the height is what is kept across resizes; set `orthoWidth` to keep the width instead |

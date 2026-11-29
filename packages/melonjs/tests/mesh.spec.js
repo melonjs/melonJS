@@ -1097,6 +1097,18 @@ describe("Mesh × Camera3d world-space path", () => {
 		expect(m._useWorldSpace).toBe(true);
 	});
 
+	it("activation under Camera3d drops the anchor offset, before any draw", () => {
+		// A world-space mesh pivots about its own origin, and the built-in
+		// physics measures its collision shapes from there. The flag used to
+		// be cleared at the first draw only: a body was tested half its
+		// mesh's bounds away from it until then, and for as long as the mesh
+		// stayed out of view.
+		const m = new Mesh(0, 0, buildPyramidSettings());
+		expect(m.applyAnchorTransform).toBe(true);
+		m.onActivateEvent();
+		expect(m.applyAnchorTransform).toBe(false);
+	});
+
 	it("first draw under Camera3d swaps indices to a winding-reversed copy", () => {
 		const m = new Mesh(0, 0, buildPyramidSettings());
 		m.onActivateEvent();

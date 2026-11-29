@@ -2179,6 +2179,14 @@ export default class Mesh extends Renderable {
 		 * @internal
 		 */
 		this._useWorldSpace = game.viewport instanceof Camera3d;
+		// The anchor rule `preDraw` applies each frame, applied now as well.
+		// A world-space mesh pivots about its own origin, and its collision
+		// shapes are measured from there (the narrowphase reads this flag).
+		// Left to the first draw, a body was tested half its mesh's bounds
+		// away from the mesh for every step before that draw, and for as
+		// long as the mesh stayed out of view.
+		this.applyAnchorTransform =
+			this._useWorldSpace !== true && this._anchorBaked !== true;
 	}
 
 	/**

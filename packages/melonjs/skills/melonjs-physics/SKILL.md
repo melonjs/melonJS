@@ -747,7 +747,9 @@ app.world.addChild(crate, crate.depth);   // the depth, or autoDepth renumbers i
   // each frame: adapter.setVelocity(hero, ...), adapter.isGrounded(hero)
   ```
 
-  What it does not do: step up onto a ledge (give stairs a ramp), turn a body,
+  What it does not do: step up onto a ledge (a rounded foot rides over a rise
+  of up to about half its radius, a kerb or a pebble; anything taller is a
+  wall, so give stairs a ramp), turn a body,
   or resolve a mesh against anything but those two shapes: a `Box3d` or a hull
   against a mesh meets its bounding box, and the console says so once. Use the
   Rapier 3D adapter for those.
@@ -1415,8 +1417,8 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | a spin never settles after `adapter.setFrictionAir()` (planck) | planck-adapter < 1.7.0 damped movement only there; upgrade |
 | `onCollisionEnd` arrives before `onCollisionStart`, or no end comes, when a hook removes one of the pair (matter, planck, Rapier) | matter-adapter < 1.7.2 and rapier2d-adapter < 1.1.2 told the partner of the end in the middle of the start; planck-adapter < 1.8.2 never told it, for a body removed in a start hook. Upgrade, or use `removeChild()` |
 | bodies freeze (Rapier) or vanish to a `NaN` position (matter, planck) after one step with a bad `dt`, or a capped body's velocity turns `NaN` | matter-adapter < 1.7.2, planck-adapter < 1.8.2 and rapier2d-adapter < 1.1.2 stepped a `NaN` or infinite `dt`, and clamped by a `NaN` `maxVelocity`; upgrade |
-| a body falls through a `TriangleMesh3d` floor (built-in) | the built-in resolves it as its bounding box, of no thickness for a flat floor; use a thick `Box3d` slab, or the Rapier 3D adapter |
-| a `Capsule3d` or `ConvexHull3d` body collides as a box and never tips over (built-in) | the built-in approximates both by an upright bounding box; the Rapier 3D adapter builds them exactly |
+| a body falls through a `TriangleMesh3d` floor (built-in, before 20.19) | the built-in resolved it as its bounding box, of no thickness for a flat floor. Since 20.19 a `Sphere` or a `Capsule3d` lands on its triangles; a `Box3d` or a hull still meets the box, so give that mover a `Sphere` or a `Capsule3d`, or use the Rapier 3D adapter |
+| a `ConvexHull3d` body collides as a box, and no body ever tips over (built-in) | the built-in approximates a hull by an upright bounding box (a `Capsule3d` too before 20.19) and never turns a body; the Rapier 3D adapter builds them exactly and turns them |
 | "unsupported shape type Rect" from the Rapier 3D adapter | a 2D shape has no depth; give the body a `Box3d` (or a `Sphere` for an `Ellipse`) |
 | a mesh under the Rapier 3D adapter snaps back after its `currentTransform` is changed | the adapter writes the turn every step, from the transform the mesh had when its body was made; turn it with `setRotation` |
 | 3D bodies start one behind the other along Z | added without a depth, so `autoDepth` numbered them; `addChild(child, child.depth)` |
@@ -1426,7 +1428,8 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | a body falls through a mesh floor written by hand, or through part of it (built-in, 20.19) | those triangles face down: a triangle stops a body from its front, the way `(v1 - v0) × (v2 - v0)` points (up is `-Y`). Swap two corners of each, or set `mesh.backfaceCollision = true` |
 | the console says the built-in "resolves a TriangleMesh3d exactly against a Sphere and a Capsule3d only" | a `Box3d`, a hull, a 2D shape or another mesh met a mesh, and collided with its bounding box. Give the mover a `Sphere` or a `Capsule3d`, or use the Rapier 3D adapter |
 | `isGrounded()` is false on a steep slope where it was true (3D bodies, 20.19; Rapier 3D adapter 1.1.0) | ground is now a surface within 45° of level between two bodies with depth; it was anything short of about 84° |
-| a character cannot get up a step or a kerb on a mesh level (built-in) | there is no step-up: a rise is a wall. Model stairs with a ramp for collision, or use the Rapier 3D adapter's character controller |
+| a character cannot get up a step on a mesh level (built-in) | there is no step-up: its rounded foot rides over a rise of up to about half its radius, and anything taller is a wall. Model stairs with a ramp for collision, or use the Rapier 3D adapter's character controller |
+| a mesh's body is half its size off to one side until the mesh is first drawn, or while it is out of view (built-in, a `Mesh` under a `Camera3d`, before 20.19) | the mesh dropped its anchor offset at its first draw only, and the narrowphase reads it before; since 20.19 it does when it enters the world. On an older engine, set `mesh.applyAnchorTransform = false` when you make it |
 | `setPosition` with a `Vector3d` leaves the depth as it was (built-in) | the body has no 3D shape: a flat body keeps its depth, which is its draw order; set `renderable.depth` yourself, or give it a `Box3d` |
 | `raycast3d` or `querySphere` finds nothing right after the body is added (Rapier 3D) | Rapier indexes bodies when its world steps; query from the next frame |
 | a blank page for seconds before the loading screen appears (Rapier) | the adapter was made with `await X.create()` in the `Application` settings; load it through the preloader with `loader.setParser`, then `world.setAdapter()` |
