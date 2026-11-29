@@ -1450,6 +1450,38 @@ describe("Rapier3dAdapter, adversarially", () => {
 			}
 		});
 
+		it("on a bank steeper than 45°, no: it is a wall to stand against", () => {
+			const bank = make(400, 300, 0, {
+				type: "static",
+				friction: 1,
+				shapes: [new Box3d(0, 0, 0, 600, 40, 600)],
+			});
+			const b = cube(400, 200, 0, { friction: 1, fixedRotation: true });
+			// 40° is ground; 50° is not, though the body rests against it
+			for (const [angle, ground] of [
+				[(40 * Math.PI) / 180, true],
+				[(50 * Math.PI) / 180, false],
+			] as const) {
+				adapter.setRotation(bank, turn(Z, angle));
+				adapter.setRotation(b, turn(Z, angle));
+				adapter.setPosition(b, new Vector3d(400, 200, 0));
+				adapter.setVelocity(b, new Vector3d(0, 0, 0));
+				let grounded = 0;
+				let touching = 0;
+				for (let i = 0; i < 60; i++) {
+					run(1);
+					if (adapter.isGrounded(b)) grounded++;
+					if (adapter.getVelocity3d(b).length() < 400) touching++;
+				}
+				if (ground) {
+					expect(grounded).toBeGreaterThan(30);
+				} else {
+					expect(grounded).toBe(0);
+				}
+				expect(touching).toBeGreaterThan(0);
+			}
+		});
+
 		it("over a sensor, when the sensor is below", () => {
 			const below = make(400, 300, 0, {
 				type: "static",

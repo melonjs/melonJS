@@ -15,7 +15,8 @@ import { Box3d } from "./box3d.ts";
  * with its body.
  *
  * The built-in physics resolves it exactly against another capsule, a
- * {@link Sphere} and a {@link Box3d}, standing upright: its bodies never turn.
+ * {@link Sphere}, a {@link Box3d} and a {@link TriangleMesh3d} (a level),
+ * standing upright: its bodies never turn.
  * A 3D physics adapter (`@melonjs/rapier3d-adapter`) builds it exactly too,
  * and turns it with its body. The 2D adapters refuse it.
  * @category Geometry

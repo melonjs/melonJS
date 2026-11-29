@@ -1304,8 +1304,11 @@ resolved in three dimensions; the response carries `overlapNZ` / `overlapZ`
 for the depth axis.
 
 **Which physics.** The built-in resolves `Box3d`, `Sphere` and an upright
-`Capsule3d` exactly (the capsule since 20.19), and a hull or triangle mesh as
-its bounding box, and its bodies never turn in 3D: right for 2.5D games and for collision that only has to detect. When
+`Capsule3d` exactly, and since 20.19 a sphere or a capsule against a
+`TriangleMesh3d`: a character lands on a level, walks its slopes and stops
+against its walls, with nothing to download. A hull is its bounding box, a
+mesh too against anything but those two shapes, and its bodies never turn in
+3D: right for 2.5D games and for collision that only has to detect. When
 props must tumble, stack and topple, or roll over uneven terrain, use
 `@melonjs/rapier3d-adapter`: Rapier's 3D solver, every 3D shape exact, and the
 body's turn written onto the mesh each frame, on top of the transform it had

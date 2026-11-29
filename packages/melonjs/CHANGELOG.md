@@ -2,8 +2,17 @@
 
 ## [20.19.0] (melonJS 2) - _unreleased_
 
+**Highlights:** a character walks on a 3D level with the built-in physics: a `Sphere` or a `Capsule3d` lands on a `TriangleMesh3d`, climbs its slopes, stands still on them and stops against its walls, with no physics adapter to download.
+
 ### Added
-- Physics: the built-in physics resolves a `Capsule3d` exactly against another capsule, a `Sphere` and a `Box3d`, where it collided as its bounding box: a character rounds the corner of a wall, and two of them touch at their radius. A capsule stays upright, as every built-in body does ([#1893](https://github.com/melonjs/melonJS/issues/1893))
+- Physics: the built-in physics resolves a `Sphere` and a `Capsule3d` exactly against a static `TriangleMesh3d`, where the mesh collided as its bounding box: a body lands on a level loaded from a model, walks up a slope of up to 45°, stands still on it, stays on the ground walking down, and stops against walls ([#1893](https://github.com/melonjs/melonJS/issues/1893))
+- Physics: the built-in physics resolves a `Capsule3d` exactly against another capsule, a `Sphere` and a `Box3d`, where it collided as its bounding box: a character rounds the corner of a wall, and two of them touch at their radius. A capsule stays upright, as every built-in body does
+- Physics: `TriangleMesh3d#backfaceCollision`. On the built-in physics a triangle stops a body from its front only, the side the model is drawn from, which `TriangleMesh3d.fromMesh` reads; set it for a mesh whose triangles do not all face the same way
+- Physics: a collision response has `floor`, true when one of the contacts of a body with a `TriangleMesh3d` is a floor, and `contactCount` / `contactNormals`, the directions the body was stopped along
+
+### Changed
+- Physics: between two bodies with depth, `isGrounded()` on the built-in physics counts a surface as ground up to 45° from level, where it counted anything short of about 84°: a sphere resting against a steep bank or the side of a box is no longer grounded. Nothing changes for a 2D body
+- Physics: a `Box3d`, a `ConvexHull3d` or a 2D shape against a `TriangleMesh3d` still meets the mesh's bounding box on the built-in physics; the console now says so when such a pair meets, not when the mesh's body is made
 
 ## [20.18.0] (melonJS 2) - _2026-11-26_
 

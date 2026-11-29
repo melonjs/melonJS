@@ -4,6 +4,7 @@ import type { Ellipse } from "../../geometries/ellipse.ts";
 import { linePool } from "../../geometries/line.ts";
 import type { Polygon } from "../../geometries/polygon.ts";
 import type { Sphere } from "../../geometries/sphere.ts";
+import type { TriangleMesh3d } from "../../geometries/trianglemesh3d.ts";
 import { warnOnce } from "../../lang/console.js";
 import { Vector2d } from "../../math/vector2d.ts";
 import type Renderable from "../../renderable/renderable.js";
@@ -12,6 +13,7 @@ import type World from "../world.js";
 import Body from "./body.js";
 import { anchorOffsetX, anchorOffsetY } from "./sat.js";
 import { boxOfCapsule } from "./sat3d.js";
+import { boxOfMesh } from "./trimesh.js";
 
 /**
  * Shared internal raycast walker for the built-in physics path. Used by
@@ -323,6 +325,20 @@ function _raycastShape(
 			// the XY footprint the mixed SAT pairs test against: its `pos`
 			// is the footprint's min corner, its points offsets from it
 			const footprint = (shape as Box3d)._footprint;
+			_computeShapeAbsPos(renderable, footprint, _shapeAbs);
+			return _raycastPolygon(
+				fromX,
+				fromY,
+				dx,
+				dy,
+				footprint,
+				_shapeAbs.x,
+				_shapeAbs.y,
+			);
+		}
+		case "TriangleMesh3d": {
+			// the rectangle around it in X and Y
+			const footprint = boxOfMesh(shape as TriangleMesh3d)._footprint;
 			_computeShapeAbsPos(renderable, footprint, _shapeAbs);
 			return _raycastPolygon(
 				fromX,

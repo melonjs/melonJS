@@ -15,10 +15,13 @@ import type { Simulation } from "../Simulation";
 
 /**
  * How far UP a contact normal must point for {@link isGrounded} to count the
- * contact as ground, as on the 2D adapters: the upward component (`-y`, the
- * engine being Y-down) of the unit normal the body is pushed along.
+ * contact as ground: the upward component (`-y`, the engine being Y-down) of
+ * the unit normal the body is pushed along. A surface within 45° of level,
+ * and a hundredth of a radian more so that one of exactly 45° is ground: the
+ * limit the built-in physics has between two bodies with depth, so that a
+ * game reads the same ground on either.
  */
-const GROUND_NORMAL_Y = 0.1;
+const GROUND_NORMAL_Y = Math.cos(Math.PI / 4 + 0.01);
 
 /**
  * Half the depth `queryAABB` searches through, in meters: a 2D rectangle

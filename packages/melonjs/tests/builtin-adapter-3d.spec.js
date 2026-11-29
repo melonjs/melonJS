@@ -392,14 +392,15 @@ describe("Physics : BuiltinAdapter 3D interface", () => {
 		});
 
 		it("names the 3D adapter for a shape it can only approximate, once per shape type", () => {
-			// a capsule is resolved as itself, so it says nothing
+			// a capsule and a mesh are kept as themselves, so they say
+			// nothing when their body is made
 			make(new Capsule3d(0, 0, 0, 8, 40));
-			make(new ConvexHull3d([0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 9]));
-			make(new ConvexHull3d([0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 9]));
 			make(new TriangleMesh3d([0, 0, 0, 9, 0, 0, 0, 0, 9], [0, 1, 2]));
+			make(new ConvexHull3d([0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 9]));
+			make(new ConvexHull3d([0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 9]));
 			const said = warnings();
-			expect(said).toHaveLength(2);
-			for (const [i, type] of ["ConvexHull3d", "TriangleMesh3d"].entries()) {
+			expect(said).toHaveLength(1);
+			for (const [i, type] of ["ConvexHull3d"].entries()) {
 				expect(said[i]).toContain(type);
 				expect(said[i]).toContain("@melonjs/rapier3d-adapter");
 			}

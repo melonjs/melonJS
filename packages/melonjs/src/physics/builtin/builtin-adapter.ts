@@ -1,5 +1,6 @@
 import type { Rect } from "../../geometries/rectangle.ts";
 import { Sphere } from "../../geometries/sphere.ts";
+import type { TriangleMesh3d } from "../../geometries/trianglemesh3d.ts";
 import { warnOnce } from "../../lang/console.js";
 import { Quaternion } from "../../math/quaternion.ts";
 import { Vector2d } from "../../math/vector2d.ts";
@@ -22,6 +23,7 @@ import type World from "../world.js";
 import Body from "./body.js";
 import Detector from "./detector.js";
 import { raycastQuery } from "./raycast.ts";
+import { boxOfMesh } from "./trimesh.js";
 
 /**
  * The body of a renderable this adapter manages. `Renderable#body` is the
@@ -108,13 +110,20 @@ function worldBox3d(
 		halfSegment: number;
 	}[];
 	for (let i = 0, len = shapes.length; i < len; i++) {
-		const shape = shapes[i];
+		const source = shapes[i];
+		// an inactive shape is out of collision, and raycast3d is a collision
+		// query — skip it rather than let it contribute a depth extent (#1590)
+		if (source.isActive === false) continue;
+		// a mesh by the box around it, which holds its own offset
+		const shape =
+			source.type === "TriangleMesh3d"
+				? (boxOfMesh(
+						source as unknown as TriangleMesh3d,
+					) as unknown as typeof source)
+				: source;
 		const isSphere = shape.type === "Sphere";
 		const isCapsule = shape.type === "Capsule3d";
 		if (shape.type !== "Box3d" && !isSphere && !isCapsule) continue;
-		// an inactive shape is out of collision, and raycast3d is a collision
-		// query — skip it rather than let it contribute a depth extent (#1590)
-		if (shape.isActive === false) continue;
 		// a sphere's extent is its radius on all three axes, and a capsule's
 		// too, with the half length of its straight part added along Y
 		const round = isSphere || isCapsule;

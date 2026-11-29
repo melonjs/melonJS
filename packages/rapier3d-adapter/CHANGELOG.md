@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 - _unreleased_
+
+### Changed
+- `isGrounded()` counts a surface as ground up to 45° from level, where it counted anything short of about 84°: a body resting against a steep bank or the rounded side of another body is no longer grounded. The built-in physics has the same limit between bodies with depth from melonJS 20.19, so a game reads the same ground on either. A game that lets a character jump from a slope steeper than 45° has to decide that itself
+
 ## 1.0.1 - _2026-11-17_
 
 ### Fixed

@@ -2788,7 +2788,7 @@ export default class Renderer {
 
 	/**
 	 * stroke the given shape
-	 * @param {Rect|RoundRect|Polygon|Line|Ellipse|Bounds|Box3d|Sphere|Capsule3d} [shape] - a shape object to stroke
+	 * @param {Rect|RoundRect|Polygon|Line|Ellipse|Bounds|Box3d|Sphere|Capsule3d|TriangleMesh3d} [shape] - a shape object to stroke
 	 * @param {boolean} [fill=false] - fill the shape with the current color if true
 	 */
 	stroke(shape, fill) {
@@ -2871,6 +2871,18 @@ export default class Renderer {
 						h * 2,
 						r,
 					);
+				}
+				break;
+			}
+
+			// TriangleMesh3d — the rectangle around it in X and Y: its
+			// triangles are a level's worth, and the overlay is of bounds
+			case "TriangleMesh3d": {
+				const b = shape.getBounds();
+				if (fill) {
+					this.fillRect(b.left, b.top, b.width, b.height);
+				} else {
+					this.strokeRect(b.left, b.top, b.width, b.height);
 				}
 				break;
 			}

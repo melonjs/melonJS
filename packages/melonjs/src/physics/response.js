@@ -79,6 +79,38 @@ class ResponseObject {
 		this.isTriggerContact = false;
 		/** Magnitude of the overlap on the shortest colliding axis */
 		this.overlap = Number.MAX_VALUE;
+
+		/**
+		 * Whether one of the contacts of this pair is a floor: a surface
+		 * whose normal is within 45° of up, under the first object.
+		 *
+		 * Set for a {@link Sphere} or a {@link Capsule3d} against a
+		 * {@link TriangleMesh3d}, the one pair that touches in several
+		 * places at once: a character in a corner stands on the floor and
+		 * leans on two walls, and `overlapN`, the direction of the whole
+		 * push-out, then points between them. `false` for every other pair,
+		 * where `overlapN` says it all.
+		 * @type {boolean}
+		 */
+		this.floor = false;
+
+		/**
+		 * How many directions {@link ResponseObject#contactNormals} holds:
+		 * `0` for every pair but a {@link Sphere} or a {@link Capsule3d}
+		 * against a {@link TriangleMesh3d}.
+		 * @type {number}
+		 */
+		this.contactCount = 0;
+
+		/**
+		 * The directions the first object was stopped along, three numbers
+		 * each (`x`, `y`, `z`), from the first object toward the second as
+		 * `overlapN` is: one for the floor, which is straight down whatever
+		 * its slope, and one for each wall or ceiling. Only the first
+		 * `contactCount` are of this pair.
+		 * @type {number[]}
+		 */
+		this.contactNormals = [];
 	}
 
 	/**
@@ -101,6 +133,8 @@ class ResponseObject {
 		// be a Z push that no shape in the test has any depth to justify.
 		this.overlapNZ = 0;
 		this.overlapZ = 0;
+		this.floor = false;
+		this.contactCount = 0;
 		return this;
 	}
 }

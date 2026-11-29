@@ -31,6 +31,19 @@ import {
 	testSpherePolygon,
 	testSphereSphere,
 } from "./sat3d.js";
+import {
+	testBox3dTriangleMesh3d,
+	testCapsule3dTriangleMesh3d,
+	testEllipseTriangleMesh3d,
+	testPolygonTriangleMesh3d,
+	testSphereTriangleMesh3d,
+	testTriangleMesh3dBox3d,
+	testTriangleMesh3dCapsule3d,
+	testTriangleMesh3dEllipse,
+	testTriangleMesh3dPolygon,
+	testTriangleMesh3dSphere,
+	testTriangleMesh3dTriangleMesh3d,
+} from "./trimesh.js";
 
 // pre-built lookup table for SAT collision tests to avoid string concatenation
 // Rect and RoundRect extend Polygon, so they reuse the Polygon SAT tests
@@ -100,6 +113,24 @@ const SAT_LOOKUP = {
 	RoundRectCapsule3d: testPolygonCapsule3d,
 	Capsule3dEllipse: testCapsule3dEllipse,
 	EllipseCapsule3d: testEllipseCapsule3d,
+	// TriangleMesh3d is the level: exact, triangle by triangle, against the
+	// two shapes a character is made of, and its bounding box against the
+	// rest (which is said once in the console).
+	SphereTriangleMesh3d: testSphereTriangleMesh3d,
+	TriangleMesh3dSphere: testTriangleMesh3dSphere,
+	Capsule3dTriangleMesh3d: testCapsule3dTriangleMesh3d,
+	TriangleMesh3dCapsule3d: testTriangleMesh3dCapsule3d,
+	Box3dTriangleMesh3d: testBox3dTriangleMesh3d,
+	TriangleMesh3dBox3d: testTriangleMesh3dBox3d,
+	TriangleMesh3dTriangleMesh3d: testTriangleMesh3dTriangleMesh3d,
+	TriangleMesh3dPolygon: testTriangleMesh3dPolygon,
+	PolygonTriangleMesh3d: testPolygonTriangleMesh3d,
+	TriangleMesh3dRectangle: testTriangleMesh3dPolygon,
+	RectangleTriangleMesh3d: testPolygonTriangleMesh3d,
+	TriangleMesh3dRoundRect: testTriangleMesh3dPolygon,
+	RoundRectTriangleMesh3d: testPolygonTriangleMesh3d,
+	TriangleMesh3dEllipse: testTriangleMesh3dEllipse,
+	EllipseTriangleMesh3d: testEllipseTriangleMesh3d,
 };
 
 /**

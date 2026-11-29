@@ -60,6 +60,26 @@ export function bakeMeshVertices(mesh: MeshGeometrySource): Float32Array {
 }
 
 /**
+ * Whether {@link bakeMeshVertices} mirrors a mesh: its transform, then the
+ * Y-up → Y-down bridge, which turns Y over and, for a right-handed source,
+ * Z too.
+ * @param mesh - the mesh to read
+ * @returns true when the baked vertices are a mirror image of the source's
+ * @ignore
+ */
+export function bakeMirrors(mesh: MeshGeometrySource): boolean {
+	const m = mesh.currentTransform.val;
+	const det =
+		m[0] * (m[5] * m[10] - m[9] * m[6]) -
+		m[4] * (m[1] * m[10] - m[9] * m[2]) +
+		m[8] * (m[1] * m[6] - m[5] * m[2]);
+	// the bridge alone: a mirror (Y) for a left-handed source, a half turn
+	// (Y and Z) for a right-handed one
+	const bridge = mesh.rightHanded === true ? 1 : -1;
+	return det * bridge * mesh.meshScale < 0;
+}
+
+/**
  * The 3D bounds of a vertex list, moved by an offset. A vertex with a
  * component that is not a finite number is left out.
  * @param vertices - `[x, y, z, ...]`
@@ -121,9 +141,14 @@ export function boundsOfVertices(
  * {@link TriangleMesh3d.fromMesh} builds one from a {@link Mesh} as it is
  * drawn, a glTF part included.
  *
- * A 3D physics adapter (`@melonjs/rapier3d-adapter`) builds it exactly. The
- * built-in physics approximates it by its bounding {@link Box3d}, and the 2D
- * adapters refuse it.
+ * The built-in physics resolves it exactly against a {@link Sphere} and a
+ * {@link Capsule3d}, the shapes of a character and a ball: they land on it,
+ * walk up its slopes (one within 45° of level is ground, and a body stands
+ * still on it) and stop against its walls. A triangle stops them from its
+ * front; see {@link TriangleMesh3d#backfaceCollision}. Against any other
+ * shape it is its bounding {@link Box3d} there. A 3D physics adapter
+ * (`@melonjs/rapier3d-adapter`) builds it exactly against every shape, and
+ * the 2D adapters refuse it.
  * @category Geometry
  * @example
  * // a loaded level's ground, which the player walks on
@@ -139,6 +164,31 @@ export class TriangleMesh3d {
 
 	/** three vertex indices per triangle */
 	indices: Uint32Array;
+
+	/**
+	 * Whether a triangle stops a body from behind as well as from its front.
+	 *
+	 * The built-in physics stops a body from a triangle's **front** only:
+	 * the side its three vertices `v0`, `v1`, `v2` run round
+	 * `(v1 - v0) × (v2 - v0)` towards. {@link TriangleMesh3d.fromMesh} takes
+	 * every triangle's front from the model as it is drawn, so a level stops
+	 * a character from where it is seen, and lets back in one that got
+	 * behind a wall. Set it for a mesh written by hand whose triangles do not all
+	 * face the same way, or for a thin sheet reached from both sides.
+	 *
+	 * `@melonjs/rapier3d-adapter` stops a body from both sides whatever this
+	 * says.
+	 * @default false
+	 */
+	backfaceCollision = false;
+
+	/**
+	 * `-1` when the fronts are the other way round: a shape baked from a
+	 * mirrored model (see {@link TriangleMesh3d.fromMesh}).
+	 * @ignore
+	 * @internal
+	 */
+	_frontSign = 1;
 
 	/**
 	 * the shape type (used internally)
@@ -214,7 +264,14 @@ export class TriangleMesh3d {
 	 */
 	static fromMesh(mesh: MeshGeometrySource): TriangleMesh3d {
 		const indices = mesh._indicesOriginal ?? mesh.indices;
-		return new TriangleMesh3d(bakeMeshVertices(mesh), indices);
+		const shape = new TriangleMesh3d(bakeMeshVertices(mesh), indices);
+		// A model's triangles face out of it by `(v1 - v0) × (v2 - v0)` in
+		// its own space. Baking mirrors that space when the whole map from
+		// it has a negative determinant, and in a mirror that product points
+		// into the model: note it, so that the shape's fronts are the
+		// model's, with its triangles left in the order they were loaded in.
+		shape._frontSign = bakeMirrors(mesh) ? -1 : 1;
+		return shape;
 	}
 
 	/** the number of triangles */
@@ -273,6 +330,8 @@ export class TriangleMesh3d {
 	clone(): TriangleMesh3d {
 		const copy = new TriangleMesh3d(this.vertices, this.indices);
 		copy.pos.set(this.pos.x, this.pos.y, this.pos.z);
+		copy.backfaceCollision = this.backfaceCollision;
+		copy._frontSign = this._frontSign;
 		return copy;
 	}
 }

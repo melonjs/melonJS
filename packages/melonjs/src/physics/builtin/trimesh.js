@@ -1,0 +1,1041 @@
+import { boxOf } from "../../geometries/trianglemesh3d.ts";
+import { warnOnce } from "../../lang/console.js";
+import {
+	absCenter,
+	testBox3dBox3d,
+	testBox3dEllipse,
+	testBox3dPolygon,
+	testEllipseBox3d,
+	testPolygonBox3d,
+	writeContact,
+} from "./sat3d.js";
+
+/**
+ * @import {Box3d} from "../../geometries/box3d.ts";
+ * @import {Capsule3d} from "../../geometries/capsule3d.ts";
+ * @import {Sphere} from "../../geometries/sphere.ts";
+ * @import {TriangleMesh3d} from "../../geometries/trianglemesh3d.ts";
+ * @import Renderable from "../../renderable/renderable.js";
+ */
+
+/**
+ * A sphere or an upright capsule against a static {@link TriangleMesh3d}: a
+ * character on a level.
+ *
+ * A level is one body, so the broadphase says nothing about which part of it
+ * a character is near; and it is one shape pair, where a character in a
+ * corner touches the floor and two walls at once. So this narrowphase does
+ * what the rest of the built-in leaves to the pipeline:
+ *
+ * - a uniform grid of the triangles, built once per mesh, gives the few a body
+ *   is near;
+ * - each of those gives its own contact, and the body is moved out of them
+ *   over a few passes, deepest first, each depth measured again after the
+ *   contacts before it, which is what lets a floor and two walls settle
+ *   without one pushing the body back into another;
+ * - the pair is still reported as one push-out, the sum of those moves, with
+ *   beside it whether one of the contacts was a floor and the directions the
+ *   body was stopped along (see {@link ResponseObject#floor}).
+ *
+ * A contact is a floor when its normal is within 45° of up, and a floor moves
+ * the body straight up rather than along its normal: gravity then never turns
+ * into a drift down a slope, and a body walking into a slope climbs it.
+ *
+ * A triangle stops a body from its front only, the side its vertices run
+ * round `(v1 - v0) × (v2 - v0)` towards (the other for a shape baked from a
+ * mirrored model), unless the mesh says otherwise
+ * ({@link TriangleMesh3d#backfaceCollision}).
+ */
+
+/**
+ * How far up a contact normal points for the contact to be a floor: within
+ * 45° of up, and a hundredth of a radian more so that a slope of exactly 45°
+ * is one.
+ * @ignore
+ */
+export const FLOOR_NORMAL_UP = Math.cos(Math.PI / 4 + 0.01);
+
+/** the most cells along one axis of a mesh's grid */
+const GRID_MAX = 64;
+/** how many times a body is moved out of the triangles it touches */
+const PASSES = 4;
+/** the most contacts kept in one pass: the deepest */
+const MAX_CONTACTS = 32;
+/** a depth below which a contact needs no move */
+const EPSILON = 1e-6;
+/** the most directions reported for one pair */
+const MAX_NORMALS = 6;
+
+/** the grid of each mesh, built the first time a body comes near */
+const _grids = new WeakMap();
+
+/**
+ * The grid of a mesh: for each cell, the triangles whose bounds reach it.
+ * Built once, and again if the mesh is given other vertices or indices.
+ * @param {TriangleMesh3d} mesh - the mesh
+ * @returns {object} its grid
+ * @ignore
+ */
+function gridOf(mesh) {
+	const cached = _grids.get(mesh);
+	if (
+		cached !== undefined &&
+		cached.vertices === mesh.vertices &&
+		cached.indices === mesh.indices &&
+		cached.frontSign === mesh._frontSign
+	) {
+		return cached;
+	}
+	const frontSign = mesh._frontSign === -1 ? -1 : 1;
+	const v = mesh.vertices;
+	const idx = mesh.indices;
+	const count = idx.length / 3;
+
+	// each triangle's front normal; a triangle with no area has none and is
+	// left out of the grid
+	const normals = new Float64Array(count * 3);
+	const usable = new Uint8Array(count);
+	let minX = Infinity;
+	let minY = Infinity;
+	let minZ = Infinity;
+	let maxX = -Infinity;
+	let maxY = -Infinity;
+	let maxZ = -Infinity;
+	let used = 0;
+	for (let t = 0; t < count; t++) {
+		const a = idx[t * 3] * 3;
+		const b = idx[t * 3 + 1] * 3;
+		const c = idx[t * 3 + 2] * 3;
+		const e1x = v[b] - v[a];
+		const e1y = v[b + 1] - v[a + 1];
+		const e1z = v[b + 2] - v[a + 2];
+		const e2x = v[c] - v[a];
+		const e2y = v[c + 1] - v[a + 1];
+		const e2z = v[c + 2] - v[a + 2];
+		const nx = e1y * e2z - e1z * e2y;
+		const ny = e1z * e2x - e1x * e2z;
+		const nz = e1x * e2y - e1y * e2x;
+		const len = Math.hypot(nx, ny, nz);
+		// also false for a vertex that is not a number
+		if (!(len > 1e-12)) {
+			continue;
+		}
+		usable[t] = 1;
+		used++;
+		normals[t * 3] = (nx / len) * frontSign;
+		normals[t * 3 + 1] = (ny / len) * frontSign;
+		normals[t * 3 + 2] = (nz / len) * frontSign;
+		for (const k of [a, b, c]) {
+			if (v[k] < minX) minX = v[k];
+			if (v[k] > maxX) maxX = v[k];
+			if (v[k + 1] < minY) minY = v[k + 1];
+			if (v[k + 1] > maxY) maxY = v[k + 1];
+			if (v[k + 2] < minZ) minZ = v[k + 2];
+			if (v[k + 2] > maxZ) maxZ = v[k + 2];
+		}
+	}
+	if (used === 0) {
+		minX = minY = minZ = maxX = maxY = maxZ = 0;
+	}
+
+	// a level is a surface more than a volume: about as many cells along its
+	// longest side as the square root of its triangles, so that a cell holds
+	// a few of them
+	const extent = Math.max(maxX - minX, maxY - minY, maxZ - minZ);
+	const along = Math.min(Math.max(Math.ceil(Math.sqrt(used / 2)), 1), GRID_MAX);
+	const cell = extent > 0 ? extent / along : 1;
+	const nx = Math.min(Math.max(Math.ceil((maxX - minX) / cell), 1), GRID_MAX);
+	const ny = Math.min(Math.max(Math.ceil((maxY - minY) / cell), 1), GRID_MAX);
+	const nz = Math.min(Math.max(Math.ceil((maxZ - minZ) / cell), 1), GRID_MAX);
+	const cells = new Map();
+	const grid = {
+		vertices: v,
+		indices: idx,
+		frontSign,
+		normals,
+		cells,
+		cell,
+		minX,
+		minY,
+		minZ,
+		nx,
+		ny,
+		nz,
+		// which query last saw each triangle, so one that spans several
+		// cells is tested once
+		seen: new Uint32Array(count),
+		stamp: 0,
+	};
+	for (let t = 0; t < count; t++) {
+		if (usable[t] === 0) {
+			continue;
+		}
+		const a = idx[t * 3] * 3;
+		const b = idx[t * 3 + 1] * 3;
+		const c = idx[t * 3 + 2] * 3;
+		const x0 = cellOf(Math.min(v[a], v[b], v[c]), minX, cell, nx);
+		const x1 = cellOf(Math.max(v[a], v[b], v[c]), minX, cell, nx);
+		const y0 = cellOf(Math.min(v[a + 1], v[b + 1], v[c + 1]), minY, cell, ny);
+		const y1 = cellOf(Math.max(v[a + 1], v[b + 1], v[c + 1]), minY, cell, ny);
+		const z0 = cellOf(Math.min(v[a + 2], v[b + 2], v[c + 2]), minZ, cell, nz);
+		const z1 = cellOf(Math.max(v[a + 2], v[b + 2], v[c + 2]), minZ, cell, nz);
+		for (let z = z0; z <= z1; z++) {
+			for (let y = y0; y <= y1; y++) {
+				for (let x = x0; x <= x1; x++) {
+					const key = x + nx * (y + ny * z);
+					const list = cells.get(key);
+					if (list === undefined) {
+						cells.set(key, [t]);
+					} else {
+						list.push(t);
+					}
+				}
+			}
+		}
+	}
+	_grids.set(mesh, grid);
+	return grid;
+}
+
+/**
+ * The cell a coordinate falls in along one axis, kept inside the grid.
+ * @ignore
+ */
+function cellOf(value, min, cell, count) {
+	const i = Math.floor((value - min) / cell);
+	return i < 0 ? 0 : i >= count ? count - 1 : i;
+}
+
+// the contacts of one pass, `STRIDE` numbers each: normal (from the mesh to
+// the body), depth, whether it is a floor, then the point of the triangle
+// that is touched, the triangle, and whether that point is on its rim
+const STRIDE = 10;
+const _contacts = new Float64Array(MAX_CONTACTS * STRIDE);
+let _contactCount = 0;
+// the order to resolve them in, deepest first
+const _order = new Uint8Array(MAX_CONTACTS);
+
+/**
+ * Keep a contact, in place of the shallowest when there is no room left.
+ * @ignore
+ */
+function keepContact(nx, ny, nz, depth, qx, qy, qz, triangle, onRim) {
+	let slot = _contactCount;
+	if (slot === MAX_CONTACTS) {
+		slot = 0;
+		for (let i = 1; i < MAX_CONTACTS; i++) {
+			if (_contacts[i * STRIDE + 3] < _contacts[slot * STRIDE + 3]) {
+				slot = i;
+			}
+		}
+		if (_contacts[slot * STRIDE + 3] >= depth) {
+			return;
+		}
+	} else {
+		_contactCount++;
+	}
+	const o = slot * STRIDE;
+	_contacts[o] = nx;
+	_contacts[o + 1] = ny;
+	_contacts[o + 2] = nz;
+	_contacts[o + 3] = depth;
+	// up is -Y
+	_contacts[o + 4] = -ny >= FLOOR_NORMAL_UP ? 1 : 0;
+	_contacts[o + 5] = qx;
+	_contacts[o + 6] = qy;
+	_contacts[o + 7] = qz;
+	_contacts[o + 8] = triangle;
+	_contacts[o + 9] = onRim ? 1 : 0;
+}
+
+/**
+ * Leave out the contacts that are only the rim of a triangle inside a
+ * surface.
+ *
+ * A level is triangles side by side, and a body resting on one is also
+ * within reach of the edge it shares with the next. That edge gives a
+ * contact of its own, leaning away from it, as if it stuck out of the floor:
+ * moved out of both, a body crossing a flat floor is nudged sideways at
+ * every seam. So a contact on the rim of a triangle is dropped when the
+ * point it touches is also a point of another triangle the body touches at
+ * least as deeply: that one already says what the surface is there.
+ * @param {object} grid - the mesh's grid
+ * @ignore
+ */
+function dropInnerRims(grid) {
+	const v = grid.vertices;
+	const idx = grid.indices;
+	let kept = 0;
+	for (let i = 0; i < _contactCount; i++) {
+		const o = i * STRIDE;
+		let inner = false;
+		if (_contacts[o + 9] === 1) {
+			for (let j = 0; j < _contactCount && !inner; j++) {
+				const p = j * STRIDE;
+				const deeper = _contacts[p + 3] - _contacts[o + 3];
+				// as deep, to within a rounding; of two that touch the same
+				// point equally (a seam met head on), the first stays
+				if (j === i || deeper < -1e-9 || (deeper <= 1e-9 && j > i)) {
+					continue;
+				}
+				const t = _contacts[p + 8];
+				closestOnTriangle(
+					_contacts[o + 5],
+					_contacts[o + 6],
+					_contacts[o + 7],
+					v,
+					idx[t * 3] * 3,
+					idx[t * 3 + 1] * 3,
+					idx[t * 3 + 2] * 3,
+				);
+				const dx = _contacts[o + 5] - _q[0];
+				const dy = _contacts[o + 6] - _q[1];
+				const dz = _contacts[o + 7] - _q[2];
+				inner = dx * dx + dy * dy + dz * dz <= 1e-8;
+			}
+		}
+		if (!inner) {
+			if (kept !== i) {
+				_contacts.copyWithin(kept * STRIDE, o, o + STRIDE);
+			}
+			kept++;
+		}
+	}
+	_contactCount = kept;
+}
+
+// the closest point of a triangle, written by `closestOnTriangle`, and
+// whether it is on the triangle's rim (an edge or a corner)
+const _q = [0, 0, 0];
+let _onRim = false;
+
+/**
+ * The point of a triangle closest to a point (Ericson, Real-Time Collision
+ * Detection, 5.1.5), written into `_q`.
+ * @ignore
+ */
+function closestOnTriangle(px, py, pz, v, a, b, c) {
+	_onRim = true;
+	const ax = v[a];
+	const ay = v[a + 1];
+	const az = v[a + 2];
+	const abx = v[b] - ax;
+	const aby = v[b + 1] - ay;
+	const abz = v[b + 2] - az;
+	const acx = v[c] - ax;
+	const acy = v[c + 1] - ay;
+	const acz = v[c + 2] - az;
+	const apx = px - ax;
+	const apy = py - ay;
+	const apz = pz - az;
+	const d1 = abx * apx + aby * apy + abz * apz;
+	const d2 = acx * apx + acy * apy + acz * apz;
+	if (d1 <= 0 && d2 <= 0) {
+		_q[0] = ax;
+		_q[1] = ay;
+		_q[2] = az;
+		return;
+	}
+	const bpx = px - v[b];
+	const bpy = py - v[b + 1];
+	const bpz = pz - v[b + 2];
+	const d3 = abx * bpx + aby * bpy + abz * bpz;
+	const d4 = acx * bpx + acy * bpy + acz * bpz;
+	if (d3 >= 0 && d4 <= d3) {
+		_q[0] = v[b];
+		_q[1] = v[b + 1];
+		_q[2] = v[b + 2];
+		return;
+	}
+	const vc = d1 * d4 - d3 * d2;
+	if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+		const t = d1 / (d1 - d3);
+		_q[0] = ax + abx * t;
+		_q[1] = ay + aby * t;
+		_q[2] = az + abz * t;
+		return;
+	}
+	const cpx = px - v[c];
+	const cpy = py - v[c + 1];
+	const cpz = pz - v[c + 2];
+	const d5 = abx * cpx + aby * cpy + abz * cpz;
+	const d6 = acx * cpx + acy * cpy + acz * cpz;
+	if (d6 >= 0 && d5 <= d6) {
+		_q[0] = v[c];
+		_q[1] = v[c + 1];
+		_q[2] = v[c + 2];
+		return;
+	}
+	const vb = d5 * d2 - d1 * d6;
+	if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+		const t = d2 / (d2 - d6);
+		_q[0] = ax + acx * t;
+		_q[1] = ay + acy * t;
+		_q[2] = az + acz * t;
+		return;
+	}
+	const va = d3 * d6 - d5 * d4;
+	if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+		const t = (d4 - d3) / (d4 - d3 + (d5 - d6));
+		_q[0] = v[b] + (v[c] - v[b]) * t;
+		_q[1] = v[b + 1] + (v[c + 1] - v[b + 1]) * t;
+		_q[2] = v[b + 2] + (v[c + 2] - v[b + 2]) * t;
+		return;
+	}
+	_onRim = false;
+	const denom = 1 / (va + vb + vc);
+	const s = vb * denom;
+	const t = vc * denom;
+	_q[0] = ax + abx * s + acx * t;
+	_q[1] = ay + aby * s + acy * t;
+	_q[2] = az + abz * s + acz * t;
+}
+
+// the closest points of the capsule's axis and of a triangle's edge, written
+// by `closestAxisEdge`: on the axis, then on the edge
+const _s = [0, 0, 0];
+const _e = [0, 0, 0];
+
+/**
+ * The closest points of an upright segment (the capsule's axis, from `y0` to
+ * `y1` at `x`, `z`) and of a triangle's edge, into `_s` and `_e`; returns the
+ * square of the distance between them (Ericson, 5.1.9, with the first
+ * segment along Y).
+ * @ignore
+ */
+function closestAxisEdge(x, y0, y1, z, v, a, b) {
+	const d1y = y1 - y0;
+	const d2x = v[b] - v[a];
+	const d2y = v[b + 1] - v[a + 1];
+	const d2z = v[b + 2] - v[a + 2];
+	const rx = x - v[a];
+	const ry = y0 - v[a + 1];
+	const rz = z - v[a + 2];
+	const aa = d1y * d1y;
+	const ee = d2x * d2x + d2y * d2y + d2z * d2z;
+	const f = d2x * rx + d2y * ry + d2z * rz;
+	let s = 0;
+	let t = 0;
+	if (aa <= 1e-12 && ee <= 1e-12) {
+		// two points
+	} else if (aa <= 1e-12) {
+		t = Math.min(Math.max(f / ee, 0), 1);
+	} else {
+		const c = d1y * ry;
+		if (ee <= 1e-12) {
+			s = Math.min(Math.max(-c / aa, 0), 1);
+		} else {
+			const b2 = d1y * d2y;
+			const denom = aa * ee - b2 * b2;
+			s =
+				denom > 1e-12 ? Math.min(Math.max((b2 * f - c * ee) / denom, 0), 1) : 0;
+			t = (b2 * s + f) / ee;
+			if (t < 0) {
+				t = 0;
+				s = Math.min(Math.max(-c / aa, 0), 1);
+			} else if (t > 1) {
+				t = 1;
+				s = Math.min(Math.max((b2 - c) / aa, 0), 1);
+			}
+		}
+	}
+	_s[0] = x;
+	_s[1] = y0 + d1y * s;
+	_s[2] = z;
+	_e[0] = v[a] + d2x * t;
+	_e[1] = v[a + 1] + d2y * t;
+	_e[2] = v[a + 2] + d2z * t;
+	const dx = _s[0] - _e[0];
+	const dy = _s[1] - _e[1];
+	const dz = _s[2] - _e[2];
+	return dx * dx + dy * dy + dz * dz;
+}
+
+/**
+ * The contact of a body with one triangle, kept if there is one.
+ *
+ * `half` is half the length of the body's axis: `0` for a sphere, whose axis
+ * is its centre.
+ * @ignore
+ */
+function contactWithTriangle(grid, t, twoSided, cx, cy, cz, radius, half) {
+	const v = grid.vertices;
+	const idx = grid.indices;
+	const a = idx[t * 3] * 3;
+	const b = idx[t * 3 + 1] * 3;
+	const c = idx[t * 3 + 2] * 3;
+	const tnx = grid.normals[t * 3];
+	const tny = grid.normals[t * 3 + 1];
+	const tnz = grid.normals[t * 3 + 2];
+
+	// which side of the triangle the body's centre is on: a triangle stops a
+	// body from its front
+	const side =
+		(cx - v[a]) * tnx + (cy - v[a + 1]) * tny + (cz - v[a + 2]) * tnz;
+	if (side < 0 && !twoSided) {
+		// Behind it. Unless it came through this very step: a body moving
+		// further in a step than its centre stands off a surface is behind
+		// it before it has ever touched it, and a triangle that only stops
+		// what is in front would let it fall through the floor. Where it was
+		// a step ago says so, and it is put back out by the way it came in.
+		const before =
+			side - (_travel[0] * tnx + _travel[1] * tny + _travel[2] * tnz);
+		if (before > 0) {
+			closestOnTriangle(
+				cx - tnx * side,
+				cy - tny * side,
+				cz - tnz * side,
+				v,
+				a,
+				b,
+				c,
+			);
+			const ox = cx - tnx * side - _q[0];
+			const oy = cy - tny * side - _q[1];
+			const oz = cz - tnz * side - _q[2];
+			if (ox * ox + oy * oy + oz * oz <= radius * radius) {
+				keepContact(
+					tnx,
+					tny,
+					tnz,
+					radius - side,
+					_q[0],
+					_q[1],
+					_q[2],
+					t,
+					false,
+				);
+			}
+		}
+		return;
+	}
+	const facing = side < 0 ? -1 : 1;
+
+	// the point of the axis closest to the triangle, and the triangle's
+	const sx = cx;
+	let sy = cy;
+	const sz = cz;
+	if (half > 0) {
+		const y0 = cy - half;
+		const y1 = cy + half;
+		// the axis through the triangle: the body is moved out by its
+		// radius and by how far the end behind the triangle has gone
+		const d0 = side - half * tny;
+		const d1 = side + half * tny;
+		if (d0 * d1 < 0) {
+			const k = d0 / (d0 - d1);
+			const py = y0 + (y1 - y0) * k;
+			closestOnTriangle(cx, py, cz, v, a, b, c);
+			const ex = cx - _q[0];
+			const ey = py - _q[1];
+			const ez = cz - _q[2];
+			if (ex * ex + ey * ey + ez * ez < 1e-12) {
+				const behind = facing > 0 ? -Math.min(d0, d1) : Math.max(d0, d1);
+				keepContact(
+					tnx * facing,
+					tny * facing,
+					tnz * facing,
+					radius + behind,
+					_q[0],
+					_q[1],
+					_q[2],
+					t,
+					false,
+				);
+				return;
+			}
+		}
+		// otherwise the closest of: each end against the triangle, and the
+		// axis against each edge
+		closestOnTriangle(cx, y0, cz, v, a, b, c);
+		let best = (cx - _q[0]) ** 2 + (y0 - _q[1]) ** 2 + (cz - _q[2]) ** 2;
+		sy = y0;
+		let qx = _q[0];
+		let qy = _q[1];
+		let qz = _q[2];
+		let rim = _onRim;
+		closestOnTriangle(cx, y1, cz, v, a, b, c);
+		let d = (cx - _q[0]) ** 2 + (y1 - _q[1]) ** 2 + (cz - _q[2]) ** 2;
+		if (d < best) {
+			best = d;
+			sy = y1;
+			qx = _q[0];
+			qy = _q[1];
+			qz = _q[2];
+			rim = _onRim;
+		}
+		for (let edge = 0; edge < 3; edge++) {
+			const p = edge === 0 ? a : edge === 1 ? b : c;
+			const q = edge === 0 ? b : edge === 1 ? c : a;
+			d = closestAxisEdge(cx, y0, y1, cz, v, p, q);
+			if (d < best) {
+				best = d;
+				sy = _s[1];
+				qx = _e[0];
+				qy = _e[1];
+				qz = _e[2];
+				rim = true;
+			}
+		}
+		_q[0] = qx;
+		_q[1] = qy;
+		_q[2] = qz;
+		_onRim = rim;
+	} else {
+		closestOnTriangle(cx, cy, cz, v, a, b, c);
+	}
+
+	const dx = sx - _q[0];
+	const dy = sy - _q[1];
+	const dz = sz - _q[2];
+	const distSq = dx * dx + dy * dy + dz * dz;
+	if (distSq >= radius * radius) {
+		return;
+	}
+	if (distSq > 1e-12) {
+		const dist = Math.sqrt(distSq);
+		keepContact(
+			dx / dist,
+			dy / dist,
+			dz / dist,
+			radius - dist,
+			_q[0],
+			_q[1],
+			_q[2],
+			t,
+			_onRim,
+		);
+	} else {
+		// on the triangle itself: out through its face
+		keepContact(
+			tnx * facing,
+			tny * facing,
+			tnz * facing,
+			radius,
+			_q[0],
+			_q[1],
+			_q[2],
+			t,
+			false,
+		);
+	}
+}
+
+/**
+ * Collect the contacts of a body at a position, in the mesh's own space.
+ * @ignore
+ */
+function collectContacts(grid, twoSided, cx, cy, cz, radius, half) {
+	_contactCount = 0;
+	const reach = radius + half;
+	const x0 = cellOf(cx - radius, grid.minX, grid.cell, grid.nx);
+	const x1 = cellOf(cx + radius, grid.minX, grid.cell, grid.nx);
+	const y0 = cellOf(cy - reach, grid.minY, grid.cell, grid.ny);
+	const y1 = cellOf(cy + reach, grid.minY, grid.cell, grid.ny);
+	const z0 = cellOf(cz - radius, grid.minZ, grid.cell, grid.nz);
+	const z1 = cellOf(cz + radius, grid.minZ, grid.cell, grid.nz);
+	// a stamp per query; back to 1 before it wraps, forgetting every mark
+	if (grid.stamp === 0xffffffff) {
+		grid.seen.fill(0);
+		grid.stamp = 0;
+	}
+	const stamp = ++grid.stamp;
+	for (let z = z0; z <= z1; z++) {
+		for (let y = y0; y <= y1; y++) {
+			for (let x = x0; x <= x1; x++) {
+				const list = grid.cells.get(x + grid.nx * (y + grid.ny * z));
+				if (list === undefined) {
+					continue;
+				}
+				for (let i = 0; i < list.length; i++) {
+					const t = list[i];
+					if (grid.seen[t] !== stamp) {
+						grid.seen[t] = stamp;
+						contactWithTriangle(grid, t, twoSided, cx, cy, cz, radius, half);
+					}
+				}
+			}
+		}
+	}
+	dropInnerRims(grid);
+}
+
+// how far the body moved this step, in the mesh's space: its velocity, the
+// built-in moving a body by its velocity once a step
+const _travel = [0, 0, 0];
+// module scratch for the two world positions
+const _body = [0, 0, 0];
+const _mesh = [0, 0, 0];
+// the directions the body was stopped along, from the mesh to the body
+const _normals = new Float64Array(MAX_NORMALS * 3);
+
+/**
+ * Move a sphere or an upright capsule out of a mesh, and write the response.
+ * @param {Renderable} a - the body's renderable
+ * @param {Sphere|Capsule3d} shape - its shape
+ * @param {number} half - half the length of the shape's axis (`0` for a sphere)
+ * @param {Renderable} b - the mesh's renderable
+ * @param {TriangleMesh3d} mesh - the mesh
+ * @param {object} [response] - the response to write into
+ * @returns {boolean} true when the body touches the mesh
+ * @ignore
+ */
+function testRoundMesh(a, shape, half, b, mesh, response) {
+	const grid = gridOf(mesh);
+	const ca = absCenter(a, shape, _body);
+	const cb = absCenter(b, mesh, _mesh);
+	const radius = Math.abs(shape.radius);
+	const twoSided = mesh.backfaceCollision === true;
+	const body = a.body;
+	const moving = body !== undefined && body.vel !== undefined;
+	_travel[0] = moving ? body.vel.x : 0;
+	_travel[1] = moving ? body.vel.y : 0;
+	_travel[2] = moving ? (body.velZ ?? 0) : 0;
+
+	// the body's centre in the mesh's own space, and how far it has been
+	// moved out so far
+	const x = ca[0] - cb[0];
+	const y = ca[1] - cb[1];
+	const z = ca[2] - cb[2];
+	let mx = 0;
+	let my = 0;
+	let mz = 0;
+	let hit = false;
+	let floor = false;
+	let normalCount = 0;
+	// the deepest contact of the first pass, for a body that touches and
+	// needs no move
+	let firstX = 0;
+	let firstY = 0;
+	let firstZ = 0;
+
+	for (let pass = 0; pass < PASSES; pass++) {
+		collectContacts(grid, twoSided, x + mx, y + my, z + mz, radius, half);
+		if (_contactCount === 0) {
+			break;
+		}
+		if (!response) {
+			return true;
+		}
+		// deepest first
+		for (let i = 0; i < _contactCount; i++) {
+			_order[i] = i;
+		}
+		for (let i = 1; i < _contactCount; i++) {
+			const k = _order[i];
+			let j = i - 1;
+			while (
+				j >= 0 &&
+				_contacts[_order[j] * STRIDE + 3] < _contacts[k * STRIDE + 3]
+			) {
+				_order[j + 1] = _order[j];
+				j--;
+			}
+			_order[j + 1] = k;
+		}
+		if (!hit) {
+			hit = true;
+			const o = _order[0] * STRIDE;
+			firstX = _contacts[o];
+			firstY = _contacts[o + 1];
+			firstZ = _contacts[o + 2];
+		}
+
+		// this pass's move
+		let px = 0;
+		let py = 0;
+		let pz = 0;
+		for (let i = 0; i < _contactCount; i++) {
+			const o = _order[i] * STRIDE;
+			let nx = _contacts[o];
+			let ny = _contacts[o + 1];
+			let nz = _contacts[o + 2];
+			const isFloor = _contacts[o + 4] === 1;
+			floor = floor || isFloor;
+			// what is left of its depth after the contacts before it
+			const depth = _contacts[o + 3] - (nx * px + ny * py + nz * pz);
+			if (depth <= EPSILON) {
+				continue;
+			}
+			if (isFloor) {
+				// straight up, by what takes the body out along the normal
+				py += depth / ny;
+				nx = 0;
+				ny = -1;
+				nz = 0;
+			} else {
+				px += nx * depth;
+				py += ny * depth;
+				pz += nz * depth;
+			}
+			// one of the directions the body was stopped along
+			let known = false;
+			for (let n = 0; n < normalCount; n++) {
+				if (
+					_normals[n * 3] * nx +
+						_normals[n * 3 + 1] * ny +
+						_normals[n * 3 + 2] * nz >
+					0.999
+				) {
+					known = true;
+					break;
+				}
+			}
+			if (!known && normalCount < MAX_NORMALS) {
+				_normals[normalCount * 3] = nx;
+				_normals[normalCount * 3 + 1] = ny;
+				_normals[normalCount * 3 + 2] = nz;
+				normalCount++;
+			}
+		}
+		mx += px;
+		my += py;
+		mz += pz;
+		if (px * px + py * py + pz * pz <= EPSILON * EPSILON) {
+			break;
+		}
+	}
+
+	// Kept on the floor going down a slope. A body that walked on a floor a
+	// step ago and has none under it now, without having jumped, has only
+	// walked past where the slope fell away: the floor is still within what
+	// it travelled, and it is set back down on it, as a foot is. Without
+	// this it would fall and land again at every step down a slope, in the
+	// air half the time.
+	if (
+		response &&
+		!floor &&
+		moving &&
+		body.wasOnSurface === true &&
+		body.jumping !== true &&
+		_travel[1] >= 0
+	) {
+		const reach = Math.hypot(_travel[0], _travel[2]);
+		if (reach > EPSILON) {
+			collectContacts(
+				grid,
+				twoSided,
+				x + mx,
+				y + my + reach,
+				z + mz,
+				radius,
+				half,
+			);
+			// how far back up the floor it finds would push it
+			let lift = -1;
+			for (let i = 0; i < _contactCount; i++) {
+				if (_contacts[i * STRIDE + 4] === 1) {
+					lift = Math.max(
+						lift,
+						_contacts[i * STRIDE + 3] / -_contacts[i * STRIDE + 1],
+					);
+				}
+			}
+			if (lift >= 0 && lift <= reach) {
+				my += reach - lift;
+				floor = true;
+				hit = true;
+				if (normalCount < MAX_NORMALS) {
+					_normals[normalCount * 3] = 0;
+					_normals[normalCount * 3 + 1] = -1;
+					_normals[normalCount * 3 + 2] = 0;
+					normalCount++;
+				}
+				firstX = 0;
+				firstY = -1;
+				firstZ = 0;
+			}
+		}
+	}
+
+	if (!hit) {
+		return false;
+	}
+
+	response.a = a;
+	response.b = b;
+	const moved = Math.hypot(mx, my, mz);
+	if (moved > EPSILON) {
+		// the normal runs from A toward B: against the way the body leaves
+		writeContact(response, -mx / moved, -my / moved, -mz / moved, moved);
+	} else {
+		writeContact(response, -firstX, -firstY, -firstZ, 0);
+	}
+	response.aInB = false;
+	response.bInA = false;
+	response.floor = floor;
+	response.contactCount = normalCount;
+	for (let n = 0; n < normalCount * 3; n++) {
+		// from A toward B, as `overlapN` is
+		// (`|| 0`: a plain 0, not the -0 a negated 0 is)
+		response.contactNormals[n] = -_normals[n] || 0;
+	}
+	return true;
+}
+
+/**
+ * Turn a response written for (B, A) round to (A, B).
+ * @ignore
+ */
+function turnRound(response, a, b) {
+	response.a = a;
+	response.b = b;
+	writeContact(
+		response,
+		-response.overlapN.x,
+		-response.overlapN.y,
+		-response.overlapNZ,
+		response.overlap,
+	);
+	for (let n = 0; n < response.contactCount * 3; n++) {
+		response.contactNormals[n] = -response.contactNormals[n] || 0;
+	}
+}
+
+/**
+ * Check whether a {@link Sphere} touches a {@link TriangleMesh3d}.
+ * @param {Renderable} a - a reference to the object A.
+ * @param {Sphere} sphereA - a reference to the object A Sphere to be tested
+ * @param {Renderable} b - a reference to the object B.
+ * @param {TriangleMesh3d} meshB - a reference to the object B mesh to be tested
+ * @param {object} [response] - Response object that will be populated if they intersect.
+ * @returns {boolean} true if they intersect, false if they don't.
+ * @ignore
+ * @internal
+ */
+export function testSphereTriangleMesh3d(a, sphereA, b, meshB, response) {
+	return testRoundMesh(a, sphereA, 0, b, meshB, response);
+}
+
+/**
+ * Mesh-first form of {@link testSphereTriangleMesh3d}.
+ * @ignore
+ * @internal
+ */
+export function testTriangleMesh3dSphere(a, meshA, b, sphereB, response) {
+	const hit = testRoundMesh(b, sphereB, 0, a, meshA, response);
+	if (hit && response) {
+		turnRound(response, a, b);
+	}
+	return hit;
+}
+
+/**
+ * Check whether an upright {@link Capsule3d} touches a {@link TriangleMesh3d}.
+ * @param {Renderable} a - a reference to the object A.
+ * @param {Capsule3d} capsuleA - a reference to the object A Capsule3d to be tested
+ * @param {Renderable} b - a reference to the object B.
+ * @param {TriangleMesh3d} meshB - a reference to the object B mesh to be tested
+ * @param {object} [response] - Response object that will be populated if they intersect.
+ * @returns {boolean} true if they intersect, false if they don't.
+ * @ignore
+ * @internal
+ */
+export function testCapsule3dTriangleMesh3d(a, capsuleA, b, meshB, response) {
+	return testRoundMesh(a, capsuleA, capsuleA.halfSegment, b, meshB, response);
+}
+
+/**
+ * Mesh-first form of {@link testCapsule3dTriangleMesh3d}.
+ * @ignore
+ * @internal
+ */
+export function testTriangleMesh3dCapsule3d(a, meshA, b, capsuleB, response) {
+	const hit = testRoundMesh(
+		b,
+		capsuleB,
+		capsuleB.halfSegment,
+		a,
+		meshA,
+		response,
+	);
+	if (hit && response) {
+		turnRound(response, a, b);
+	}
+	return hit;
+}
+
+/** the bounding box of each mesh, for the pairs that are not resolved exactly */
+const _boxes = new WeakMap();
+
+/**
+ * The bounding box of a mesh: what it collides as against anything but a
+ * sphere or a capsule, which the built-in physics resolves exactly. Said once
+ * in the console, with the adapter that resolves every pair.
+ * @param {TriangleMesh3d} mesh - the mesh
+ * @returns {Box3d} its bounding box
+ * @ignore
+ */
+export function boxOfMesh(mesh) {
+	let cached = _boxes.get(mesh);
+	if (
+		cached === undefined ||
+		cached.vertices !== mesh.vertices ||
+		cached.x !== mesh.pos.x ||
+		cached.y !== mesh.pos.y ||
+		cached.z !== mesh.pos.z
+	) {
+		const box = boxOf(mesh.getBounds3d());
+		cached = {
+			box,
+			vertices: mesh.vertices,
+			x: mesh.pos.x,
+			y: mesh.pos.y,
+			z: mesh.pos.z,
+		};
+		_boxes.set(mesh, cached);
+	}
+	return cached.box;
+}
+
+/**
+ * Say, once, that a pair with a mesh is resolved by the mesh's bounding box.
+ * @ignore
+ */
+function warnBox(other) {
+	warnOnce(
+		`melonJS: the built-in physics resolves a TriangleMesh3d exactly against a Sphere and a Capsule3d only; against a ${other} it collides as its bounding Box3d. For every pair exact, use @melonjs/rapier3d-adapter.`,
+	);
+}
+
+/** @ignore */
+export function testBox3dTriangleMesh3d(a, boxA, b, meshB, response) {
+	warnBox("Box3d");
+	return testBox3dBox3d(a, boxA, b, boxOfMesh(meshB), response);
+}
+
+/** @ignore */
+export function testTriangleMesh3dBox3d(a, meshA, b, boxB, response) {
+	warnBox("Box3d");
+	return testBox3dBox3d(a, boxOfMesh(meshA), b, boxB, response);
+}
+
+/** @ignore */
+export function testTriangleMesh3dTriangleMesh3d(a, meshA, b, meshB, response) {
+	warnBox("TriangleMesh3d");
+	return testBox3dBox3d(a, boxOfMesh(meshA), b, boxOfMesh(meshB), response);
+}
+
+/** @ignore */
+export function testTriangleMesh3dPolygon(a, meshA, b, polyB, response) {
+	warnBox("2D shape");
+	return testBox3dPolygon(a, boxOfMesh(meshA), b, polyB, response);
+}
+
+/** @ignore */
+export function testPolygonTriangleMesh3d(a, polyA, b, meshB, response) {
+	warnBox("2D shape");
+	return testPolygonBox3d(a, polyA, b, boxOfMesh(meshB), response);
+}
+
+/** @ignore */
+export function testTriangleMesh3dEllipse(a, meshA, b, ellipseB, response) {
+	warnBox("2D shape");
+	return testBox3dEllipse(a, boxOfMesh(meshA), b, ellipseB, response);
+}
+
+/** @ignore */
+export function testEllipseTriangleMesh3d(a, ellipseA, b, meshB, response) {
+	warnBox("2D shape");
+	return testEllipseBox3d(a, ellipseA, b, boxOfMesh(meshB), response);
+}

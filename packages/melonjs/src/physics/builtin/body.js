@@ -19,6 +19,7 @@ import { Bounds, boundsPool } from "../bounds.ts";
 import { collision } from "../collision.js";
 import { isShapeEntry } from "../physicseditor.js";
 import { anchorOffsetX, anchorOffsetY } from "./sat.js";
+import { FLOOR_NORMAL_UP } from "./trimesh.js";
 
 /**
  * Direction bits for {@link Body#immovableBlock}. One per cardinal direction a
@@ -355,7 +356,8 @@ export default class Body {
 			return (
 				shape.type === "Box3d" ||
 				shape.type === "Sphere" ||
-				shape.type === "Capsule3d"
+				shape.type === "Capsule3d" ||
+				shape.type === "TriangleMesh3d"
 			);
 		});
 
@@ -441,6 +443,14 @@ export default class Body {
 		 * @type {boolean}
 		 */
 		this.onSurface = false;
+
+		/**
+		 * `onSurface` as the step before left it: whether the body stood on
+		 * something when this step began.
+		 * @ignore
+		 * @internal
+		 */
+		this.wasOnSurface = false;
 
 		if (typeof onBodyUpdate === "function") {
 			this.onBodyUpdate = onBodyUpdate;
@@ -906,7 +916,7 @@ export default class Body {
 	 * per body only and ignores these. Note that under planck, the body-wide
 	 * setters (`setCollisionType`, `setCollisionMask`, `setSensor`) write every
 	 * fixture and so overwrite per-shape values.
-	 * @param {Rect|Polygon|Line|Ellipse|Point|Point[]|Bounds|Box3d|Sphere|Capsule3d|ConvexHull3d|TriangleMesh3d|object} shape - a shape or JSON object. A `ConvexHull3d` or `TriangleMesh3d` is stored as its bounding `Box3d` ({@link ConvexHull3d#toBox3d}), as a `Rect` is stored as a `Polygon`
+	 * @param {Rect|Polygon|Line|Ellipse|Point|Point[]|Bounds|Box3d|Sphere|Capsule3d|ConvexHull3d|TriangleMesh3d|object} shape - a shape or JSON object. A `ConvexHull3d` is stored as its bounding `Box3d` ({@link ConvexHull3d#toBox3d}), as a `Rect` is stored as a `Polygon`
 	 * @returns {number} the shape array length
 	 * @example
 	 * // add a rectangle shape
@@ -1012,14 +1022,22 @@ export default class Body {
 				shape.pos.y + h,
 			);
 			this.hasDepth = true;
-		} else if (
-			shape instanceof TriangleMesh3d ||
-			shape instanceof ConvexHull3d
-		) {
-			// The built-in narrowphase resolves boxes, spheres and upright
-			// capsules only: the shape's bounding Box3d stands in for it, as
-			// a Rect becomes a Polygon above. Exact on a 3D physics adapter,
-			// which the warning points to, once per shape type and page.
+		} else if (shape instanceof TriangleMesh3d) {
+			if (!this.shapes.includes(shape)) {
+				// see removeShape
+				this.shapes.push(shape);
+			}
+			// Kept as itself: a sphere and a capsule are resolved against
+			// its triangles (see `trimesh.js`), and anything else against
+			// its bounding box, which the narrowphase says when it happens.
+			// Its XY footprint only, as for the other shapes with depth.
+			this.bounds.addBounds(shape.getBounds());
+			this.hasDepth = true;
+		} else if (shape instanceof ConvexHull3d) {
+			// The built-in narrowphase has no test for a hull: its bounding
+			// Box3d stands in for it, as a Rect becomes a Polygon above.
+			// Exact on a 3D physics adapter, which the warning points to,
+			// once per page.
 			warnOnce(
 				`melonJS: the built-in physics resolves a ${shape.type} as its bounding Box3d, which never turns. For exact 3D shapes and bodies that tumble and stack, use @melonjs/rapier3d-adapter.`,
 			);
@@ -1408,14 +1426,32 @@ export default class Body {
 		// below — read by the falling/jumping update at the end
 		const arrivingVelY = this.vel.y;
 
-		// pushed up out of something below: a surface under the body this
-		// step, by the same rule as the other adapters' contact normal (an
-		// upward component above a tenth, so a wall never counts)
-		if (
-			mtvY > 0 &&
-			Math.abs(mtvY) >= Math.abs(mtvZ) &&
-			mtvY > 0.1 * Math.hypot(mtvX, mtvY)
-		) {
+		// What this contact is to the body: a floor under it, a ceiling over
+		// it, or neither.
+		//
+		// Between two bodies with depth, by the angle of the contact: a
+		// floor is a surface within 45° of level, as on the Rapier 3D
+		// adapter, so a ramp is ground and a wall is not, whichever way the
+		// wall faces. A mesh says it of its own contacts (`response.floor`),
+		// since its push-out is the sum of several: in a corner it points
+		// between the floor and the walls.
+		//
+		// Otherwise, as it always was: pushed up out of something below, by
+		// an upward component above a tenth (so a wall never counts), and
+		// more along Y than along depth.
+		const deep = this.hasDepth && otherBody?.hasDepth === true;
+		let onFloor;
+		let onCeiling;
+		if (deep) {
+			const up = mtvY / (Math.hypot(mtvX, mtvY, mtvZ) || 1);
+			onFloor = response.floor === true || up >= FLOOR_NORMAL_UP;
+			onCeiling = !onFloor && -up >= FLOOR_NORMAL_UP;
+		} else {
+			const along = Math.abs(mtvY) >= Math.abs(mtvZ);
+			onFloor = along && mtvY > 0;
+			onCeiling = along && mtvY < 0;
+		}
+		if (deep ? onFloor : onFloor && mtvY > 0.1 * Math.hypot(mtvX, mtvY)) {
 			this.onSurface = true;
 		}
 
@@ -1426,21 +1462,23 @@ export default class Body {
 			this.ancestor.pos.z - mtvZ * ratio,
 		);
 
-		// cancel the velocity component along the collision normal
-		const projVel =
-			this.vel.x * normalX + this.vel.y * normalY + this.velZ * normalZ;
-		if (projVel > 0) {
-			if (this.bounce > 0) {
-				// reflect velocity along normal with bounce damping
-				this.vel.x -= (1 + this.bounce) * projVel * ratio * normalX;
-				this.vel.y -= (1 + this.bounce) * projVel * ratio * normalY;
-				this.velZ -= (1 + this.bounce) * projVel * ratio * normalZ;
-			} else {
-				// remove the velocity component along the collision normal
-				this.vel.x -= projVel * ratio * normalX;
-				this.vel.y -= projVel * ratio * normalY;
-				this.velZ -= projVel * ratio * normalZ;
+		// cancel the velocity component along the collision normal: along
+		// each of them, for a pair that touches in several places (a mesh),
+		// where the one normal of the whole push-out is none of the surfaces
+		// the body met. Cancelling along that one would turn a walk into a
+		// wall into a hop.
+		const contacts = response.contactCount ?? 0;
+		if (contacts > 0) {
+			for (let i = 0; i < contacts; i++) {
+				this._cancelVelocityAlong(
+					response.contactNormals[i * 3] * sign,
+					response.contactNormals[i * 3 + 1] * sign,
+					response.contactNormals[i * 3 + 2] * sign,
+					ratio,
+				);
 			}
+		} else {
+			this._cancelVelocityAlong(normalX, normalY, normalZ, ratio);
 		}
 
 		// Update falling/jumping flags only for gravity-affected bodies.
@@ -1462,13 +1500,12 @@ export default class Body {
 		// `mtvY >= 1` test kept any body sinking a pixel or more per step —
 		// heavier gravity or mass, or a low frame rate — `falling` forever.
 		if (
-			Math.abs(mtvY) >= Math.abs(mtvZ) &&
-			mtvY !== 0 &&
+			(onFloor || onCeiling) &&
 			!this.ignoreGravity &&
 			this.gravityScale !== 0
 		) {
 			const rising = arrivingVelY < 0;
-			if (mtvY > 0) {
+			if (onFloor) {
 				if (!rising) {
 					// pushed up out of a floor while not moving away from it:
 					// landed
@@ -1486,6 +1523,27 @@ export default class Body {
 				this.falling = true;
 				this.jumping = false;
 			}
+		}
+	}
+
+	/**
+	 * Remove what there is of the velocity along a direction, or turn it
+	 * back by `bounce`.
+	 * @param {number} nx - the direction, a unit vector
+	 * @param {number} ny - the direction, a unit vector
+	 * @param {number} nz - the direction, a unit vector
+	 * @param {number} ratio - this body's share of the response
+	 * @ignore
+	 * @internal
+	 */
+	_cancelVelocityAlong(nx, ny, nz, ratio) {
+		const projVel = this.vel.x * nx + this.vel.y * ny + this.velZ * nz;
+		if (projVel > 0) {
+			// with a bounce, reflected along the normal and damped
+			const k = (this.bounce > 0 ? 1 + this.bounce : 1) * projVel * ratio;
+			this.vel.x -= k * nx;
+			this.vel.y -= k * ny;
+			this.velZ -= k * nz;
 		}
 	}
 
@@ -1639,6 +1697,7 @@ export default class Body {
 	 */
 	update() {
 		// a new step: what the body stands on is found again by its collisions
+		this.wasOnSurface = this.onSurface;
 		this.onSurface = false;
 
 		// apply timer.tick to delta time for linear interpolation (when enabled)
@@ -1799,8 +1858,8 @@ export default class Body {
 			}
 			// No fallback branch, deliberately. `addShape` can only ever store
 			// a Polygon (Line, RoundRect and user subclasses included), an
-			// Ellipse, a Point, a Box3d, a Sphere or a Capsule3d (which has no
-			// pool to go back to): a Rect and a Bounds are
+			// Ellipse, a Point, a Box3d, a Sphere, a Capsule3d or a TriangleMesh3d
+			// (the last two have no pool to go back to): a Rect and a Bounds are
 			// converted on the way in, and anything else is refused there
 			// rather than stored. Every one of those is caught above, so an
 			// `else` here would be unreachable. It used to hand the shape to the legacy

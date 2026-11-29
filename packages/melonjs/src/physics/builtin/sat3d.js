@@ -25,7 +25,7 @@ import {
  * @ignore
  * @internal
  */
-function absCenter(renderable, box, out) {
+export function absCenter(renderable, box, out) {
 	const anc = renderable.ancestor.getAbsolutePosition();
 	// `anchorPoint` moves the drawn frame in XY; shapes are measured from
 	// it, so the same offset comes off here. It has no Z term.
@@ -175,7 +175,7 @@ const _centerT = [0, 0, 0];
  * @ignore
  * @internal
  */
-function writeContact(response, nx, ny, nz, depth) {
+export function writeContact(response, nx, ny, nz, depth) {
 	response.overlap = depth;
 	response.overlapN.set(nx, ny);
 	response.overlapV.set(nx * depth, ny * depth);
