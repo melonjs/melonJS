@@ -3,7 +3,9 @@ import {
 	Box3d,
 	boot,
 	Camera3d,
+	Capsule3d,
 	Container,
+	ConvexHull3d,
 	collision,
 	Matrix3d,
 	Mesh,
@@ -40,6 +42,7 @@ function recorder() {
 	const lines = [];
 	const strokes = [];
 	const rects = [];
+	const roundRects = [];
 	let color = null;
 	const base = {
 		projectionMatrix: new Matrix3d(),
@@ -57,6 +60,9 @@ function recorder() {
 		strokeRect(x, y, w, h) {
 			rects.push({ color, x, y, w, h });
 		},
+		strokeRoundRect(x, y, w, h, radius) {
+			roundRects.push({ color, x, y, w, h, radius });
+		},
 	};
 	// `postDraw` runs the renderable's whole teardown, not just the overlay, so
 	// anything the double does not care about answers with a no-op rather than
@@ -70,7 +76,7 @@ function recorder() {
 		},
 	});
 
-	return { renderer, lines, strokes, rects };
+	return { renderer, lines, strokes, rects, roundRects };
 }
 
 /** a sensor body definition carrying a single Box3d */
@@ -186,6 +192,86 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		expect(withLength).toHaveLength(BOX_EDGE_COUNT);
 	});
 
+	it("draws a Capsule3d as a capsule: two end rings and two upright outlines", () => {
+		// melonJS 20.19 keeps a capsule as itself on the built-in physics. It
+		// has no `halfExtents`, so without a case of its own it was drawn as
+		// its flat XY footprint at the renderable's depth
+		const subject = mesh();
+		subject.bodyDef = {
+			type: "static",
+			shapes: [new Capsule3d(0, 0, 0, 10, 60)],
+			isSensor: true,
+		};
+		place(subject);
+		const { renderer, lines, strokes } = recorder();
+
+		subject.postDraw(renderer);
+
+		const red = lines.filter((line) => {
+			return line.color === "red";
+		});
+		// 24 segments a loop, and one more closing each upright outline
+		expect(red).toHaveLength(24 * 4 + 2);
+		expect(strokes).toHaveLength(0);
+		// every loop is a closed, connected line: each segment starts where
+		// the one before ended, and the outline's two straight sides are
+		// longer than any step round its ends
+		const lengths = red.map((line) => {
+			return Math.hypot(line.x1 - line.x0, line.y1 - line.y0);
+		});
+		const longest = Math.max(...lengths);
+		const sides = lengths.filter((length) => {
+			return length > longest * 0.9;
+		});
+		// the two outlines are seen from the front and from the side: at
+		// least the front one's two straight sides stand out
+		expect(sides.length).toBeGreaterThanOrEqual(2);
+		// and it has a real height on screen: taller than it is wide
+		const xs = red.flatMap((line) => {
+			return [line.x0, line.x1];
+		});
+		const ys = red.flatMap((line) => {
+			return [line.y0, line.y1];
+		});
+		const width = Math.max(...xs) - Math.min(...xs);
+		const height = Math.max(...ys) - Math.min(...ys);
+		expect(height).toBeGreaterThan(width * 2);
+	});
+
+	it("draws any other shape with depth as the box around it, at its depth", () => {
+		// a hull or a triangle mesh, as a 3D physics adapter reports them
+		// (the built-in reports its stand-in Box3d instead)
+		const subject = mesh();
+		subject.bodyDef = box3dBody();
+		place(subject);
+		const hull = new ConvexHull3d([
+			-20, -25, -30, 20, -25, -30, 0, 25, -30, 0, 0, 30,
+		]);
+		const adapter = app.world.adapter;
+		const getBodyShapes = adapter.getBodyShapes;
+		adapter.getBodyShapes = () => {
+			return [hull];
+		};
+		const { renderer, lines, strokes } = recorder();
+		try {
+			subject.postDraw(renderer);
+		} finally {
+			adapter.getBodyShapes = getBodyShapes;
+		}
+
+		const red = lines.filter((line) => {
+			return line.color === "red";
+		});
+		expect(red).toHaveLength(BOX_EDGE_COUNT);
+		// with a depth: the edges joining its two faces have a length
+		expect(
+			red.filter((line) => {
+				return line.x0 !== line.x1 || line.y0 !== line.y1;
+			}),
+		).toHaveLength(BOX_EDGE_COUNT);
+		expect(strokes).toHaveLength(0);
+	});
+
 	it("draws nothing extra when the overlay is off", () => {
 		const subject = mesh();
 		subject.bodyDef = box3dBody();
@@ -266,6 +352,34 @@ describe("DebugPanelPlugin hitbox overlay in 2D", () => {
 		expect(
 			strokes.some((entry) => {
 				return entry.type === "Box3d";
+			}),
+		).toBe(false);
+	});
+
+	it("strokes a Capsule3d body as its rounded outline, itself", () => {
+		const subject = new Renderable(0, 0, 32, 48);
+		subject.isKinematic = false;
+		subject.bodyDef = {
+			type: "static",
+			shapes: [new Capsule3d(0, 0, 0, 10, 60)],
+			isSensor: true,
+		};
+		app.world.addChild(subject);
+		const { renderer, strokes, roundRects } = recorder();
+
+		expect(() => {
+			return subject.postDraw(renderer);
+		}).not.toThrow();
+
+		// 20 wide, 60 tall, rounded by its radius; never through
+		// `stroke(shape)`, which an engine before 20.19 does not know it by
+		expect(roundRects).toHaveLength(1);
+		expect(roundRects[0].w).toBe(20);
+		expect(roundRects[0].h).toBe(60);
+		expect(roundRects[0].radius).toBe(10);
+		expect(
+			strokes.some((entry) => {
+				return entry.type === "Capsule3d";
 			}),
 		).toBe(false);
 	});

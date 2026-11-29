@@ -50,6 +50,16 @@ const _ringScreen = Array.from({ length: 3 * (SPHERE_SEGMENTS + 1) }, () => {
 	return new Vector2d();
 });
 const _ringDrawable = [false, false, false];
+// Scratch for the Capsule3d wireframe: its two end rings and its outline in
+// the two upright planes, projected like the sphere's rings.
+const CAPSULE_LOOPS = 4;
+const _loopScreen = Array.from(
+	{ length: CAPSULE_LOOPS * (SPHERE_SEGMENTS + 1) },
+	() => {
+		return new Vector2d();
+	},
+);
+const _loopDrawable = [false, false, false, false];
 
 // the 12 edges of a box, indexing the 8 corners laid out by
 // `strokeMeshWireframe`: near face (z=min) 0-3, far face (z=max) 4-7.
@@ -224,6 +234,99 @@ function strokeSphereWireframe(renderer, panel, camera, centre, radius, color) {
 }
 
 /**
+ * Stroke an upright capsule: the ring at each end of its straight part, and
+ * its outline in the two upright world planes.
+ *
+ * As for a sphere, the box around it would say the wrong thing: a capsule is
+ * what a character uses BECAUSE it has no corners, and the overlay is where
+ * one checks that it clears the corner of a wall.
+ * @param {*} renderer
+ * @param {import("./index").DebugPanelPlugin} panel
+ * @param {Camera3d} camera
+ * @param {Vector3d} centre - the capsule's world centre
+ * @param {number} radius - its radius in world units
+ * @param {number} halfSegment - half the length of its straight part
+ * @param {string} color - the stroke colour
+ */
+function strokeCapsuleWireframe(
+	renderer,
+	panel,
+	camera,
+	centre,
+	radius,
+	halfSegment,
+	color,
+) {
+	for (let loop = 0; loop < CAPSULE_LOOPS; loop++) {
+		_loopDrawable[loop] = true;
+		for (let i = 0; i <= SPHERE_SEGMENTS; i++) {
+			const a = (i / SPHERE_SEGMENTS) * Math.PI * 2;
+			const c = Math.cos(a) * radius;
+			const s2 = Math.sin(a) * radius;
+			if (loop < 2) {
+				// the ring round each end of the straight part
+				const y = centre.y + (loop === 0 ? -halfSegment : halfSegment);
+				_ringWorld.set(centre.x + c, y, centre.z + s2);
+			} else {
+				// a half circle on each end; closing the loop from one half
+				// to the other draws the two straight sides
+				const y =
+					centre.y + s2 + (i < SPHERE_SEGMENTS / 2 ? 1 : -1) * halfSegment;
+				if (loop === 2) {
+					_ringWorld.set(centre.x + c, y, centre.z);
+				} else {
+					_ringWorld.set(centre.x, y, centre.z + c);
+				}
+			}
+			const out = _loopScreen[loop * (SPHERE_SEGMENTS + 1) + i];
+			// a point at or behind the camera: drop the loop, as for a sphere
+			if (camera.worldToScreen(_ringWorld, out) === null) {
+				_loopDrawable[loop] = false;
+				break;
+			}
+		}
+	}
+	if (
+		!_loopDrawable.some((drawable) => {
+			return drawable;
+		})
+	) {
+		return;
+	}
+
+	renderer.save();
+	_meshSavedProj.copy(renderer.projectionMatrix);
+	renderer.currentTransform.identity();
+	_meshScreenProj.ortho(0, camera.width, camera.height, 0, -1, 1);
+	renderer.setProjection(_meshScreenProj);
+	renderer.setColor(color);
+	renderer.lineWidth = 1;
+	for (let loop = 0; loop < CAPSULE_LOOPS; loop++) {
+		if (!_loopDrawable[loop]) {
+			continue;
+		}
+		const base = loop * (SPHERE_SEGMENTS + 1);
+		for (let i = 0; i < SPHERE_SEGMENTS; i++) {
+			const a = _loopScreen[base + i];
+			const b = _loopScreen[base + i + 1];
+			renderer.strokeLine(a.x, a.y, b.x, b.y);
+		}
+		if (loop >= 2) {
+			// the two half circles are 2 × halfSegment apart: stepping from
+			// one to the other half way round drew one straight side, and
+			// the last point back to the first is the other
+			const a = _loopScreen[base + SPHERE_SEGMENTS];
+			const b = _loopScreen[base];
+			renderer.strokeLine(a.x, a.y, b.x, b.y);
+		}
+	}
+	renderer.flush();
+	renderer.setProjection(_meshSavedProj);
+	renderer.restore();
+	panel.counters.inc("shapes");
+}
+
+/**
  * Stroke a renderable's collision shapes as 3D wireframes, for a scene under a
  * `Camera3d`.
  *
@@ -277,6 +380,37 @@ function strokeBodyShapes3d(renderer, panel, adapter, renderable, camera) {
 				"red",
 			);
 			continue;
+		} else if (shape.type === "Capsule3d") {
+			// drawn as a capsule, not as the box around it
+			_bodyMin.set(
+				origin.x + shape.pos.x,
+				origin.y + shape.pos.y,
+				originZ + shape.pos.z,
+			);
+			strokeCapsuleWireframe(
+				renderer,
+				panel,
+				camera,
+				_bodyMin,
+				Math.abs(shape.radius),
+				shape.halfSegment,
+				"red",
+			);
+			continue;
+		} else if (typeof shape.getBounds3d === "function") {
+			// any other shape with depth (a hull, a triangle mesh, on a 3D
+			// physics adapter): the box around it, at its own depth
+			const box = shape.getBounds3d();
+			_bodyMin.set(
+				origin.x + box.min.x,
+				origin.y + box.min.y,
+				originZ + box.min.z,
+			);
+			_bodyMax.set(
+				origin.x + box.max.x,
+				origin.y + box.max.y,
+				originZ + box.max.z,
+			);
 		} else {
 			// flat: its footprint, sitting at the renderable's own depth
 			const box = shape.getBounds();
@@ -327,6 +461,19 @@ function strokeBodyHitbox(renderer, panel, adapter, renderable, aabb) {
 			// outline rather than a bounding approximation.
 			const r = Math.abs(shape.radius);
 			renderer.strokeEllipse(shape.pos.x, shape.pos.y, r, r);
+		} else if (shape.type === "Capsule3d") {
+			// A body shape of its own since melonJS 20.19, which is also when
+			// `stroke` learned it. Its XY outline, exact: a rectangle rounded
+			// by its radius.
+			const r = Math.abs(shape.radius);
+			const h = shape.halfSegment + r;
+			renderer.strokeRoundRect(
+				shape.pos.x - r,
+				shape.pos.y - h,
+				r * 2,
+				h * 2,
+				r,
+			);
 		} else {
 			renderer.stroke(shape);
 		}
