@@ -35,7 +35,15 @@ export const createGame = async () => {
 			// the opt-in to 3D. No `physic` adapter is given: the world is
 			// the built-in one
 			cameraClass: Camera3d,
-			antiAlias: true,
+			// Off, for a crisp picture. `antiAlias` is three things at once:
+			// it smooths the models' edges (MSAA), it makes the default
+			// texture filter linear, and it has the browser SMOOTH the frame
+			// as the canvas is stretched to the page, which blurs the whole
+			// game on any screen larger or denser than the design size. Off,
+			// the frame is stretched with hard edges, as the pixel-art
+			// examples are. The textures stay linear, asked for by name.
+			antiAlias: false,
+			textureFilter: "linear",
 		});
 		await app.init();
 		if (!app.renderer.supportsDepthBuffer) {
