@@ -154,6 +154,29 @@ export function boundsOfVertices(
  * // a loaded level's ground, which the player walks on
  * const ground = app.world.getChildByName("ground")[0];
  * ground.bodyDef = { type: "static", shapes: [TriangleMesh3d.fromMesh(ground)] };
+ * @example
+ * // a character on a level, with the built-in physics (no adapter): it lands
+ * // on the platform, walks up the ramp, and stands still on it
+ * platform.bodyDef = { type: "static", shapes: [TriangleMesh3d.fromMesh(platform)] };
+ * // a piece tilted before its shape is made is a ramp: fromMesh bakes it in
+ * ramp.rotate(Math.PI / 9, new Vector3d(0, 0, 1));
+ * ramp.bodyDef = { type: "static", shapes: [TriangleMesh3d.fromMesh(ramp)] };
+ * hero.bodyDef = { type: "dynamic", shapes: [new Capsule3d(0, -45, 0, 15, 90)] };
+ *
+ * // each frame: walk, and jump when there is ground under it
+ * const v = app.world.adapter.getVelocity3d(hero);
+ * v.x = speed;
+ * if (app.world.adapter.isGrounded(hero) && input.isKeyPressed("jump")) {
+ *     v.y = -jump;    // up is -Y
+ * }
+ * app.world.adapter.setVelocity(hero, v);
+ * @example
+ * // a floor written by hand: two triangles whose corners run round so that
+ * // (v1 - v0) × (v2 - v0) points up, which is -Y
+ * const floor = new TriangleMesh3d(
+ *     [-200, 0, -200,   200, 0, -200,   200, 0, 200,   -200, 0, 200],
+ *     [0, 1, 2,   0, 2, 3],
+ * );
  */
 export class TriangleMesh3d {
 	/** an offset from the owning body's position, added to every vertex */
@@ -179,6 +202,11 @@ export class TriangleMesh3d {
 	 * `@melonjs/rapier3d-adapter` stops a body from both sides whatever this
 	 * says.
 	 * @default false
+	 * @example
+	 * // a sheet of cloth, a sign, a fence: walked up to from either side
+	 * const fence = TriangleMesh3d.fromMesh(fenceModel);
+	 * fence.backfaceCollision = true;
+	 * fenceModel.bodyDef = { type: "static", shapes: [fence] };
 	 */
 	backfaceCollision = false;
 
@@ -261,6 +289,11 @@ export class TriangleMesh3d {
 	 * there.
 	 * @param mesh - the mesh, a glTF part included
 	 * @returns a new TriangleMesh3d
+	 * @example
+	 * // every part of a loaded glTF level, as a static body of its own
+	 * for (const part of level.getChildByType(Mesh)) {
+	 *     part.bodyDef = { type: "static", shapes: [TriangleMesh3d.fromMesh(part)] };
+	 * }
 	 */
 	static fromMesh(mesh: MeshGeometrySource): TriangleMesh3d {
 		const indices = mesh._indicesOriginal ?? mesh.indices;

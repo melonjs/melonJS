@@ -23,6 +23,14 @@ import { Box3d } from "./box3d.ts";
  * @example
  * // a character 180 units tall, 30 across, centered on its own position
  * hero.bodyDef = { type: "dynamic", shapes: [new Capsule3d(0, 0, 0, 15, 180)] };
+ * @example
+ * // its feet at the model's origin (y grows downward): the capsule's center
+ * // half its height up, so that the model stands on what the body stands on
+ * hero.bodyDef = { type: "dynamic", shapes: [new Capsule3d(0, -90, 0, 15, 180)] };
+ * // on the built-in physics it walks a level made with TriangleMesh3d.fromMesh
+ * if (app.world.adapter.isGrounded(hero)) {
+ *     app.world.adapter.setVelocity(hero, new Vector3d(0, -jump, 0));
+ * }
  */
 export class Capsule3d {
 	/** the center of the capsule, as an offset from the owning body's position */

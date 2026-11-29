@@ -176,6 +176,13 @@ export interface CollisionResponse {
 	 * direction of the whole push-out, between the floor and the walls, and
 	 * says of neither what it is. Absent or `false` everywhere else, where
 	 * `normal` says it all.
+	 * @example
+	 * // on the hero: landed on the level, whatever else it is touching
+	 * onCollisionStart(response, other) {
+	 *     if (response.floor) {
+	 *         audio.play("land");
+	 *     }
+	 * }
 	 */
 	floor?: boolean;
 	/**
@@ -1025,6 +1032,15 @@ export interface PhysicsAdapter {
 	 * {@link AdapterCapabilities.isGrounded}. melonJS extension — Matter
 	 * has no direct equivalent and the MatterAdapter implements it by
 	 * scanning active pairs each call.
+	 *
+	 * Between two bodies with depth (the built-in physics and the Rapier 3D
+	 * adapter) a surface is ground when it is within 45° of level: a ramp
+	 * is, a wall or a steep bank is not.
+	 * @example
+	 * // jump only from the ground: a floor, a platform, a slope
+	 * if (input.isKeyPressed("jump") && world.adapter.isGrounded?.(hero)) {
+	 *     world.adapter.applyImpulse(hero, new Vector2d(0, -12));
+	 * }
 	 */
 	isGrounded?(renderable: Renderable): boolean;
 

@@ -91,6 +91,14 @@ class ResponseObject {
 		 * push-out, then points between them. `false` for every other pair,
 		 * where `overlapN` says it all.
 		 * @type {boolean}
+		 * @example
+		 * // a platform that falls once something stands on it, and not when
+		 * // something only brushes its side
+		 * platform.onCollisionStart = (response) => {
+		 *     if (response.floor) {
+		 *         startFalling(platform);
+		 *     }
+		 * };
 		 */
 		this.floor = false;
 

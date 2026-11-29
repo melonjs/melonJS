@@ -91,6 +91,7 @@ an import change and a gravity re-tune.
 | top-down RPG or adventure, grid or tile puzzle | built-in | collision is "did these touch" plus a push-out; no dependency, smallest bundle |
 | shoot-'em-up, bullet hell | built-in | bullets need detection, not a physical response |
 | 2.5D with height: isometric, beat-'em-up lanes | built-in | `Box3d`, `Sphere` and `Capsule3d` that never turn; the 2D engines refuse them |
+| 3D platformer or adventure under `Camera3d`: a character that walks, jumps and collects on a level made of models | built-in | a `Capsule3d` or a `Sphere` is exact on a `TriangleMesh3d` since 20.19: it lands, climbs slopes up to 45°, stands still on them and stops at walls, with nothing to download. See `melonjs-3d`, "A character on a level" |
 | 3D under `Camera3d`: props that tumble, towers that topple, a ball rolling over terrain | Rapier 3D | bodies turn in 3D and collide as turned; exact capsules, convex hulls and triangle-mesh terrain, continuous collision. The built-in keeps every 3D shape an upright box |
 | fighting game or brawler, hitboxes and hurtboxes on one body | built-in, planck or Rapier | matter ignores a shape's own `collisionType`, `collisionMask` and `isTrigger` |
 | stacking, towers, catapult and destruction puzzles | planck, or Rapier for many pieces | an iterative solver keeps a pile crisp; Rapier is built for many bodies at once |

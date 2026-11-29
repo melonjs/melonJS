@@ -1333,6 +1333,104 @@ Move such a body with `setPosition` / `setRotation`, not by writing `pos` or
 `currentTransform`, which the next step writes back. The physics skill has the
 `Vector3d` API in full.
 
+### A character on a level
+
+A 3D platformer needs no adapter: on the built-in (since 20.19) a `Capsule3d`
+walks a level made of models. The whole of it:
+
+```js
+import {
+    Application, Camera3d, Capsule3d, Sphere, TriangleMesh3d, Vector3d,
+    collision, input,
+} from "melonjs";
+
+// no `physic` option: the built-in world, gravity {x: 0, y: 0.98} a step
+const app = new Application(1280, 720, { parent: "screen", cameraClass: Camera3d });
+await app.init();
+const adapter = app.world.adapter;
+
+// the level: each piece a static body of its own triangles, as it is drawn.
+// A piece turned or tilted BEFORE this line is a ramp: fromMesh bakes it in
+platform.bodyDef = {
+    type: "static",
+    shapes: [TriangleMesh3d.fromMesh(platform)],
+    collisionType: collision.types.WORLD_SHAPE,
+};
+app.world.addChild(platform, platform.depth);
+
+// the character: an upright capsule, its feet at the model's origin
+hero.bodyDef = {
+    type: "dynamic",
+    shapes: [new Capsule3d(0, -HEIGHT / 2, 0, RADIUS, HEIGHT)],
+    collisionType: collision.types.PLAYER_OBJECT,
+    // fall speed under a couple of radii a step: a thin platform has no
+    // thickness to stop a faster body (there is no continuous collision)
+    maxVelocity: { x: SPEED * 2, y: RADIUS },
+};
+app.world.addChild(hero, hero.depth);
+
+// a pickup: a sensor, told of the hero by a collision callback
+coin.bodyDef = {
+    type: "static",
+    isSensor: true,
+    shapes: [new Sphere(0, 0, 0, 20)],
+    collisionType: collision.types.COLLECTABLE_OBJECT,
+    collisionMask: collision.types.PLAYER_OBJECT,
+};
+coin.onCollisionStart = () => { app.world.removeChild(coin); };
+```
+
+Each frame, in the hero's `update(dt)`: read the velocity, replace its level
+part from the input, jump when on the ground, write it back.
+
+```js
+const velocity = new Vector3d();   // kept, not made each frame
+
+adapter.getVelocity3d(hero, velocity);
+// stick or keys, turned by the camera so that "up" walks away from it
+const x = (input.isKeyPressed("right") ? 1 : 0) - (input.isKeyPressed("left") ? 1 : 0);
+const z = (input.isKeyPressed("up") ? 1 : 0) - (input.isKeyPressed("down") ? 1 : 0);
+camera.getRight(right);                        // level already
+camera.getForward(forward); forward.y = 0; forward.normalize();
+velocity.x = (right.x * x + forward.x * z) * SPEED;
+velocity.z = (right.z * x + forward.z * z) * SPEED;
+if (adapter.isGrounded(hero) && input.isKeyPressed("jump")) {
+    velocity.y = -JUMP;                        // up is -Y
+}
+adapter.setVelocity(hero, velocity);           // y is left to gravity
+```
+
+What the built-in does for that body, so that you do not write it:
+
+- **Ground is a surface within 45° of level.** `isGrounded()` is true on a
+  ramp and false against a wall. The body stands still on a slope (gravity
+  does not slide it), climbs it at the speed it walks, and stays on the
+  ground walking down. Do not cast a ray under the feet to ask.
+- **Walls, corners and edges.** It stops against a wall and slides along it,
+  rounds an outside corner, and falls past the edge of a platform it misses.
+- **Small rises.** Its rounded foot rides over a kerb or a pebble of up to
+  about half its radius. Anything taller is a wall: there is no step-up, so
+  join heights with a ramp or a jump.
+- **Fronts only.** A triangle stops it from the side the model is drawn from.
+  A level stops a character from where it is seen; a mesh written by hand
+  whose floor it falls through faces down (`mesh.backfaceCollision = true`).
+- **A body never turns.** Turn the model yourself to face the way it walks
+  (`rotate` by the difference each frame), and keep the capsule upright.
+
+A mesh is exact against a `Sphere` and a `Capsule3d` only. A `Box3d` crate
+meets a mesh as the mesh's bounding box, and the console says so once: stand
+crates on `Box3d` floors, or use the Rapier 3D adapter. In a collision handler
+on a mesh, `response.floor` says whether the body stands on it (a falling
+platform asks that); `response.normal` is the direction of the whole
+push-out, which in a corner points between the floor and the walls.
+
+The engine has no "floor under a point" query that is exact on a mesh
+(`raycast3d` reads a mesh as its bounding box): for a blob shadow or a
+respawn point, cast a `Ray3d` at the pieces with `Mesh#intersectRay`. The
+[3D Platformer](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/platformer3d)
+example is the whole game: a follow camera on `orbit`, coins, blocks to bump
+from below, falling platforms, touch controls with `@melonjs/gamepad-plugin`.
+
 On the built-in, pick by whether the thing turns. `Box3d` is world-axis-aligned and cannot be
 oriented, so it fits walls, floors and crates and misfits anything that
 tumbles. `Sphere` has no orientation at all, which makes it the shape for
@@ -1454,6 +1552,7 @@ if (!app.renderer.supportsDepthBuffer) {
 | an orthographic camera shows nothing, or half a scene | it sits inside the scene: stand it back like a perspective camera, since `near` / `far` are measured from its position |
 | zooming an orthographic camera does nothing | `fov` does not apply to it: set `zoom` (or `orthoHeight`) |
 | a crate under physics slides and stacks but never tips over | the built-in bodies never turn in 3D; use `@melonjs/rapier3d-adapter` |
+| the hero cannot jump on a slope, or slides down it, or its `isGrounded()` flickers going downhill (built-in, 3D) | on 20.19 none of these happen for a `Sphere` or a `Capsule3d` on a `TriangleMesh3d` up to 45°. Check the body's shape (a `Box3d` hero meets a mesh as a box), that the level's bodies come from `TriangleMesh3d.fromMesh`, and that the slope is not steeper than 45° |
 | a body falls through a flat `TriangleMesh3d` floor (built-in, before 20.19) | the built-in made it a box of no thickness. Since 20.19 a `Sphere` or a `Capsule3d` lands on its triangles; give the mover one of those, or use the Rapier 3D adapter |
 | a physics mesh snaps back after its `currentTransform` is changed | the adapter writes the body's turn every step; use `setRotation` |
 | a mesh tumbles about the wrong point, or drawn off its collider | the shapes are relative to `pos`: build them with `fromMesh(mesh)`, or centre them on the model |
