@@ -126,12 +126,24 @@ function gridOf(mesh) {
 		normals[t * 3 + 1] = (ny / len) * frontSign;
 		normals[t * 3 + 2] = (nz / len) * frontSign;
 		for (const k of [a, b, c]) {
-			if (v[k] < minX) minX = v[k];
-			if (v[k] > maxX) maxX = v[k];
-			if (v[k + 1] < minY) minY = v[k + 1];
-			if (v[k + 1] > maxY) maxY = v[k + 1];
-			if (v[k + 2] < minZ) minZ = v[k + 2];
-			if (v[k + 2] > maxZ) maxZ = v[k + 2];
+			if (v[k] < minX) {
+				minX = v[k];
+			}
+			if (v[k] > maxX) {
+				maxX = v[k];
+			}
+			if (v[k + 1] < minY) {
+				minY = v[k + 1];
+			}
+			if (v[k + 1] > maxY) {
+				maxY = v[k + 1];
+			}
+			if (v[k + 2] < minZ) {
+				minZ = v[k + 2];
+			}
+			if (v[k + 2] > maxZ) {
+				maxZ = v[k + 2];
+			}
 		}
 	}
 	if (used === 0) {

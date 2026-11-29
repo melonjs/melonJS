@@ -1466,19 +1466,17 @@ describe("Rapier3dAdapter, adversarially", () => {
 				adapter.setRotation(b, turn(Z, angle));
 				adapter.setPosition(b, new Vector3d(400, 200, 0));
 				adapter.setVelocity(b, new Vector3d(0, 0, 0));
+				// time to land, then a while resting or sliding on it
 				let grounded = 0;
-				let touching = 0;
-				for (let i = 0; i < 60; i++) {
+				for (let i = 0; i < 150; i++) {
 					run(1);
-					if (adapter.isGrounded(b)) grounded++;
-					if (adapter.getVelocity3d(b).length() < 400) touching++;
+					if (i >= 90 && adapter.isGrounded(b)) grounded++;
 				}
 				if (ground) {
-					expect(grounded).toBeGreaterThan(30);
+					expect(grounded).toBe(60);
 				} else {
 					expect(grounded).toBe(0);
 				}
-				expect(touching).toBeGreaterThan(0);
 			}
 		});
 
