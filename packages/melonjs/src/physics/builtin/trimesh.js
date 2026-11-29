@@ -493,19 +493,18 @@ function contactWithTriangle(grid, t, twoSided, cx, cy, cz, radius, half) {
 		const before =
 			side - (_travel[0] * tnx + _travel[1] * tny + _travel[2] * tnz);
 		if (before > 0) {
-			closestOnTriangle(
-				cx - tnx * side,
-				cy - tny * side,
-				cz - tnz * side,
-				v,
-				a,
-				b,
-				c,
-			);
-			const ox = cx - tnx * side - _q[0];
-			const oy = cy - tny * side - _q[1];
-			const oz = cz - tnz * side - _q[2];
-			if (ox * ox + oy * oy + oz * oz <= radius * radius) {
+			// where its centre came through the triangle's plane, which has
+			// to be a point of the triangle: a body that only fell past its
+			// edge went through nothing
+			const back = -side / (before - side);
+			const px = cx - _travel[0] * back;
+			const py = cy - _travel[1] * back;
+			const pz = cz - _travel[2] * back;
+			closestOnTriangle(px, py, pz, v, a, b, c);
+			const ox = px - _q[0];
+			const oy = py - _q[1];
+			const oz = pz - _q[2];
+			if (ox * ox + oy * oy + oz * oz <= 1e-8) {
 				keepContact(
 					tnx,
 					tny,

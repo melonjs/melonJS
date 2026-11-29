@@ -55,6 +55,6 @@ export const ExamplePlatformer3d = createExampleComponent(async () => {
 	plugin.register(DebugPanelPlugin, "debugPanel");
 	// in development, let a test harness read the game's state
 	if (import.meta.env.DEV) {
-		Object.assign(globalThis, { app });
+		Object.assign(globalThis, { app, plugin });
 	}
 });

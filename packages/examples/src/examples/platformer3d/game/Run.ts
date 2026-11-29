@@ -244,7 +244,7 @@ export class Run extends Renderable implements HeroHost, LevelHost {
 			coinCount: COIN_COUNT,
 			falls: this.falls,
 		});
-		this.card.centreIn(this.camera.width, this.camera.height);
+		this.card.place(this.camera.width, this.camera.height);
 		this.world.addChild(this.card, CARD_DEPTH);
 		this.card.dropIn();
 	}
@@ -259,7 +259,7 @@ export class Run extends Renderable implements HeroHost, LevelHost {
 		this.hud.setHint(
 			touchControlsShown() || width < HINT_MIN_WIDTH ? "" : KEYS_HINT,
 		);
-		this.card?.centreIn(width, height);
+		this.card?.place(width, height);
 
 		// The credit pins itself to the corner of the view as it is when it
 		// is added: add it again for the new corner. It is given the HUD's

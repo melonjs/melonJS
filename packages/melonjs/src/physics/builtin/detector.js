@@ -160,6 +160,26 @@ const boundsA = new Bounds();
 const boundsB = new Bounds();
 
 /**
+ * Carry what a pair that touches in several places says of its contacts
+ * (a body on a `TriangleMesh3d`: see {@link ResponseObject#floor}) into a
+ * handler's view of it, turned round for the second object's.
+ * @param {object} view - the view to write into
+ * @param {object} satResponse - the response of the pair
+ * @param {boolean} flip - true for the second object's view
+ * @ignore
+ */
+function copyContacts(view, satResponse, flip) {
+	view.floor = satResponse.floor === true;
+	const count = satResponse.contactCount ?? 0;
+	view.contactCount = count;
+	for (let i = 0; i < count * 3; i++) {
+		const value = satResponse.contactNormals[i];
+		// (`|| 0`: a plain 0, not the -0 a negated 0 is)
+		view.contactNormals[i] = flip ? -value || 0 : value;
+	}
+}
+
+/**
  * the Detector class contains methods for detecting collisions between bodies using a broadphase algorithm.
  */
 class Detector {
@@ -237,6 +257,9 @@ class Detector {
 				overlapNZ: 0,
 				overlapZ: 0,
 				normalZ: 0,
+				floor: false,
+				contactCount: 0,
+				contactNormals: [],
 				// which shape of `a` / `b` produced this contact (#1590), and
 				// whether the contact exists only through trigger shapes.
 				// Swapped alongside `a`/`b` so a receiver always reads its OWN
@@ -256,6 +279,9 @@ class Detector {
 				overlapNZ: 0,
 				overlapZ: 0,
 				normalZ: 0,
+				floor: false,
+				contactCount: 0,
+				contactNormals: [],
 				indexShapeA: -1,
 				indexShapeB: -1,
 				isTriggerContact: false,
@@ -299,6 +325,9 @@ class Detector {
 				overlapNZ: 0,
 				overlapZ: 0,
 				normalZ: 0,
+				floor: false,
+				contactCount: 0,
+				contactNormals: [],
 				indexShapeA: -1,
 				indexShapeB: -1,
 				isTrigger: false,
@@ -316,6 +345,9 @@ class Detector {
 				overlapNZ: 0,
 				overlapZ: 0,
 				normalZ: 0,
+				floor: false,
+				contactCount: 0,
+				contactNormals: [],
 				indexShapeA: -1,
 				indexShapeB: -1,
 				isTrigger: false,
@@ -395,6 +427,7 @@ class Detector {
 		view.overlap = satResponse.overlap;
 		view.depth = satResponse.overlap;
 		view.isTriggerContact = satResponse.isTriggerContact === true;
+		copyContacts(view, satResponse, flip);
 		return view;
 	}
 
@@ -668,6 +701,7 @@ class Detector {
 			view.normal.y = -oN.y;
 			view.normalZ = -oNZ;
 		}
+		copyContacts(view, satResponse, flip);
 		return view;
 	}
 

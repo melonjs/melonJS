@@ -23,6 +23,8 @@ export interface RunResult {
 
 const WIDTH = 300;
 const HEIGHT = 286;
+// a view this wide has room for the card beside the hero
+const WIDE_VIEW = 860;
 
 export class EndCard extends UIPanel {
 	/**
@@ -42,9 +44,13 @@ export class EndCard extends UIPanel {
 			blocking: true,
 		});
 		const { time, coins, coinCount, falls } = result;
-		const all = coins === coinCount;
+		// the flag alone, every coin, or every coin and never a fall
+		let title = "YOU MADE IT!";
+		if (coins === coinCount) {
+			title = falls === 0 ? "PERFECT RUN!" : "EVERY COIN!";
+		}
 
-		this.line(22, all ? "PERFECT RUN!" : "YOU MADE IT!", 32);
+		this.line(22, title, 32);
 		this.line(76, formatTime(time), 46, "#ffd84a");
 		this.line(140, `coins ${coins} / ${coinCount}`, 22);
 		this.line(
@@ -79,13 +85,19 @@ export class EndCard extends UIPanel {
 	}
 
 	/**
-	 * Centre the card in a view of this size.
+	 * Place the card in a view of this size, clear of the hero in the middle
+	 * of it: to its right in a wide view, above it in a narrow one.
 	 * @param width - the view's width
 	 * @param height - the view's height
 	 */
-	centreIn(width: number, height: number) {
-		this.pos.x = (width - WIDTH) / 2;
-		this.pos.y = (height - HEIGHT) / 2;
+	place(width: number, height: number) {
+		if (width >= WIDE_VIEW) {
+			this.pos.x = width / 2 + 120;
+			this.pos.y = (height - HEIGHT) / 2;
+		} else {
+			this.pos.x = (width - WIDTH) / 2;
+			this.pos.y = 84;
+		}
 	}
 
 	/** Drop in from above the view. */

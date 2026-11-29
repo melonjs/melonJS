@@ -11,12 +11,15 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 
-/** the platform models: how wide each is, and how high its top is over its origin */
+/**
+ * The platform models: how wide each is, and how high the surface the hero
+ * walks on is over the model's origin (the pebbles on it rise a little more).
+ */
 export const PLATFORMS = {
 	"platform-grass-large-round": { size: 5, top: 0.5 },
-	"platform-large": { size: 5, top: 0.55 },
-	"platform-medium": { size: 3, top: 0.55 },
-	platform: { size: 2, top: 0.55 },
+	"platform-large": { size: 5, top: 0.5 },
+	"platform-medium": { size: 3, top: 0.5 },
+	platform: { size: 2, top: 0.5 },
 	"platform-falling": { size: 2.2, top: 0.5 },
 } as const;
 
@@ -116,7 +119,7 @@ export const PLATFORM_DEFS: PlatformDef[] = [
 	// the wide platform under the blocks
 	{ model: "platform-large", x: 11.8, z: 12.3, top: 1.6 },
 	// a ledge high over the bouncy cloud, with a few coins on it
-	{ model: "platform", x: 11.8, z: 18.6, top: 4.3 },
+	{ model: "platform-medium", x: 11.8, z: 18.2, top: 4.3 },
 	LAST_RAMP,
 	// the summit, where the flag stands
 	{ model: "platform-grass-large-round", x: 20.75, z: 12.3, top: 4 },
@@ -137,9 +140,9 @@ export const COIN_SPOTS: Spot[] = [
 	{ x: 6.95, z: 12.3, top: 1.6 },
 	{ x: 11.8, z: 13.7, top: 1.6 },
 	// on the high ledge
-	{ x: 11.1, z: 18.6, top: 4.3 },
-	{ x: 11.8, z: 18.6, top: 4.3 },
-	{ x: 12.5, z: 18.6, top: 4.3 },
+	{ x: 11, z: 18.2, top: 4.3 },
+	{ x: 11.8, z: 18.2, top: 4.3 },
+	{ x: 12.6, z: 18.2, top: 4.3 },
 	onRamp(LAST_RAMP, 0.25),
 	onRamp(LAST_RAMP, 0.5),
 	onRamp(LAST_RAMP, 0.75),
@@ -177,16 +180,20 @@ export const GRASS_SPOTS: Spot[] = [
 	{ x: 22.3, z: 13.3, top: 4 },
 ];
 
-/** clouds drifting round the level: where, how big, and how fast along x */
+/**
+ * Clouds drifting round the level, clear of the route: where each starts
+ * (`top` is the height of its top), how big it is, and how fast it drifts
+ * along x.
+ */
 export const CLOUDS: (Spot & { size: number; drift: number })[] = [
-	{ x: -7, z: 5, top: -1.5, size: 3, drift: 0.12 },
-	{ x: 6, z: 3, top: -3, size: 4, drift: -0.08 },
-	{ x: -5, z: 15, top: 2.5, size: 2.4, drift: 0.1 },
-	{ x: 5, z: 21, top: 0.5, size: 3.6, drift: -0.14 },
-	{ x: 17, z: 5, top: 0, size: 3.2, drift: 0.09 },
-	{ x: 16, z: 20, top: 5, size: 2.6, drift: -0.11 },
-	{ x: 27, z: 16, top: 2, size: 4, drift: 0.07 },
-	{ x: 26, z: 7, top: 6, size: 2.8, drift: -0.1 },
-	{ x: 8, z: 30, top: 6, size: 5, drift: 0.06 },
-	{ x: -12, z: 26, top: 4, size: 4.4, drift: 0.09 },
+	{ x: -8, z: 4, top: -2, size: 3, drift: 0.12 },
+	{ x: 8, z: 2, top: -3.5, size: 4, drift: -0.08 },
+	{ x: -7, z: 14, top: 0.5, size: 2.4, drift: 0.1 },
+	{ x: 4, z: 24, top: 2, size: 3.6, drift: -0.14 },
+	{ x: 17, z: 4, top: -1, size: 3.2, drift: 0.09 },
+	{ x: 19, z: 22, top: 4, size: 2.6, drift: -0.11 },
+	{ x: 29, z: 17, top: 1, size: 4, drift: 0.07 },
+	{ x: 28, z: 6, top: 5, size: 2.8, drift: -0.1 },
+	{ x: 9, z: 32, top: 6, size: 5, drift: 0.06 },
+	{ x: -13, z: 27, top: 4, size: 4.4, drift: 0.09 },
 ];

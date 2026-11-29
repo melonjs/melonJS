@@ -86,7 +86,7 @@ export const CAMERA_HEIGHT_GRIP = 4;
 
 // ── the pieces ────────────────────────────────────────────────────────────
 /** a falling platform shakes this long once stood on, then drops */
-export const FALL_DELAY = 550;
+export const FALL_DELAY = 700;
 /** and comes back this long after */
 export const FALL_RETURN = 3200;
 /** how much larger than its model a coin is drawn, and how near picks it up */

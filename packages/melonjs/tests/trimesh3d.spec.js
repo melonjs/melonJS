@@ -1015,6 +1015,129 @@ describe("a body on a mesh level, through the world", () => {
 		});
 	});
 
+	describe("beside the edge of a platform", () => {
+		/**
+		 * A platform as a model has one: a top from x = -100 to 100 at
+		 * y = 0, and a side at x = 100 going down, facing +x. Placed at
+		 * (500, 500, 0).
+		 */
+		const platform = () => {
+			return new TriangleMesh3d(
+				[
+					-100, 0, -100, 100, 0, -100, 100, 0, 100, -100, 0, 100,
+					// the side, from its foot up
+					100, 300, -100, 100, 0, -100, 100, 0, 100, 100, 300, 100,
+				],
+				[0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6],
+			);
+		};
+
+		const drop = (shape, x, vx = 0, y = 380, steps = 70) => {
+			adapter = new BuiltinAdapter({ gravity: new Vector2d(0, 0.98) });
+			world = new World(0, 0, 2000, 2000, adapter);
+			world.sortOn = "depth";
+			const level = new Renderable(0, 0, 10, 10);
+			level.applyAnchorTransform = false;
+			level.bodyDef = { type: "static", shapes: [platform()] };
+			world.addChild(level, 0);
+			level.pos.set(500, 500, 0);
+			walker = new Renderable(0, 0, 10, 40);
+			walker.applyAnchorTransform = false;
+			walker.alwaysUpdate = true;
+			walker.bodyDef = {
+				type: "dynamic",
+				shapes: [shape],
+				maxVelocity: { x: 8, y: 20 },
+			};
+			world.addChild(walker, 0);
+			walker.pos.set(x, y, 0);
+			return walk(steps, vx);
+		};
+
+		it.each([
+			{ name: "a sphere", shape: ball, radius: 10 },
+			{ name: "a capsule", shape: hero, radius: 10 },
+		])(
+			"$name falling past it within its radius falls on, and is never grounded",
+			({ shape, radius }) => {
+				// its centre outside the edge (x = 600) by less than its radius,
+				// by its radius, and by more: beside the platform, not over it
+				for (const outside of [
+					radius * 0.3,
+					radius * 0.8,
+					radius,
+					radius + 5,
+				]) {
+					const seen = drop(shape(), 600 + outside);
+					// past the top (y = 500) and far below it
+					expect(walker.pos.y).toBeGreaterThan(700);
+					expect(seen.grounded).toBe(0);
+					// pushed off the side it grazed, never back over the top
+					expect(walker.pos.x).toBeGreaterThanOrEqual(600 + radius - 0.001);
+				}
+			},
+		);
+
+		it("pressing into the side on the way down does not lift it onto the top", () => {
+			// from beside the platform, a little below its top (y = 500), at
+			// each height a missed jump arrives at
+			for (const shape of [ball, hero]) {
+				for (const below of [5, 20, 40]) {
+					// 15 steps: still beside the side, which goes 300 down
+					const seen = drop(shape(), 630, -6, 500 + below, 15);
+					expect(walker.pos.y).toBeGreaterThan(500 + below + 80);
+					expect(walker.pos.y).toBeLessThan(800);
+					expect(seen.grounded).toBe(0);
+					// held off the side by its radius, all the way down it
+					expect(walker.pos.x).toBeCloseTo(610, 3);
+				}
+			}
+		});
+
+		it("over the edge by its centre, it still lands on the top", () => {
+			for (const [shape, foot] of [
+				[ball, 10],
+				[hero, 30],
+			]) {
+				drop(shape(), 598);
+				expect(walker.pos.y).toBeCloseTo(500 - foot, 3);
+				expect(adapter.isGrounded(walker)).toBe(true);
+			}
+		});
+	});
+
+	it("a collision handler is told of the floor, and is not in a corner's diagonal", () => {
+		build(hero());
+		const seen = [];
+		walker.onCollisionActive = (response) => {
+			seen.push({ floor: response.floor, ny: response.normal.y });
+		};
+		walk(120);
+		expect(seen.length).toBeGreaterThan(0);
+		expect(seen.at(-1).floor).toBe(true);
+		// into the wall, on the floor: the push-out is mostly sideways, and
+		// the floor is still said
+		seen.length = 0;
+		walk(100, -2);
+		const last = seen.at(-1);
+		expect(last.floor).toBe(true);
+		expect(Math.abs(last.ny)).toBeLessThan(0.7);
+		// against the wall with nothing under it: no floor
+		build(hero(), { gravity: 0 });
+		const air = [];
+		walker.onCollisionActive = (response) => {
+			air.push(response.floor);
+		};
+		walker.pos.set(215, 300, 0);
+		walk(30, -2);
+		expect(air.length).toBeGreaterThan(0);
+		expect(
+			air.every((floor) => {
+				return floor === false;
+			}),
+		).toBe(true);
+	});
+
 	it("a jump leaves the ground, and lands again", () => {
 		build(hero());
 		walk(120);

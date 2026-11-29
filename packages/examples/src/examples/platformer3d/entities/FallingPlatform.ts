@@ -30,12 +30,13 @@ export class FallingPlatform extends Platform {
 	}
 
 	/**
-	 * It starts to give way once something stands on it.
+	 * It starts to give way once the hero stands on it.
 	 * @param response - the contact
 	 * @param other - what touches it
 	 */
-	onCollisionStart(response: CollisionResponse, other: Renderable) {
-		// pushed down by what it carries: `other` is on top of it
+	onCollisionActive(response: CollisionResponse, other: Renderable) {
+		// pushed down out of what it carries: `other` is on top of it, not
+		// against its side
 		if (
 			this.stage === "resting" &&
 			other.name === "hero" &&

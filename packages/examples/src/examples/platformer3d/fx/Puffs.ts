@@ -10,7 +10,8 @@
  */
 import { loader, ParticleEmitter, type Vector3d, type World } from "melonjs";
 
-// what the three kinds of burst share
+// what the three kinds of burst share (the particle is the kit's little
+// four-pointed star)
 const BURST = {
 	// an emitter's area is centred where it is put
 	width: 24,
@@ -51,8 +52,8 @@ export class Puffs {
 			maxLife: 520,
 			speed: 1.6,
 			speedVariation: 1,
-			minStartScale: 0.12,
-			maxStartScale: 0.26,
+			minStartScale: 0.2,
+			maxStartScale: 0.4,
 			gravity: -0.02,
 		});
 		// a ring of gold where a coin was
@@ -65,8 +66,8 @@ export class Puffs {
 			maxLife: 650,
 			speed: 3.4,
 			speedVariation: 1.5,
-			minStartScale: 0.08,
-			maxStartScale: 0.2,
+			minStartScale: 0.22,
+			maxStartScale: 0.45,
 		});
 		// brick-coloured crumbs, which fall
 		this.crumbEmitter = new ParticleEmitter(0, 0, {
@@ -78,8 +79,8 @@ export class Puffs {
 			maxLife: 900,
 			speed: 4.5,
 			speedVariation: 2,
-			minStartScale: 0.14,
-			maxStartScale: 0.34,
+			minStartScale: 0.25,
+			maxStartScale: 0.55,
 			gravity: 0.25,
 		});
 		for (const emitter of [

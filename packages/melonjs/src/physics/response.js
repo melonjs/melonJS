@@ -82,7 +82,7 @@ class ResponseObject {
 
 		/**
 		 * Whether one of the contacts of this pair is a floor: a surface
-		 * whose normal is within 45° of up, under the first object.
+		 * whose normal is within 45° of up, under the body standing on it.
 		 *
 		 * Set for a {@link Sphere} or a {@link Capsule3d} against a
 		 * {@link TriangleMesh3d}, the one pair that touches in several

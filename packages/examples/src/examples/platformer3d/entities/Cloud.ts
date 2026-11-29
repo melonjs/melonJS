@@ -15,7 +15,7 @@ import type { Hero } from "./Hero";
 import { Piece } from "./Piece";
 
 // a drifting cloud turns back this far from where it started, in units
-const DRIFT_RANGE = 6;
+const DRIFT_RANGE = 2;
 
 /** A cloud that drifts back and forth along x: scenery. */
 export class Cloud extends Piece {

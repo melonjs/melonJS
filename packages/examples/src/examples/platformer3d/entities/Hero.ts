@@ -121,7 +121,7 @@ export class Hero extends GLTFModel {
 			if (part instanceof Mesh) {
 				part.castGroundShadow = part.name === "torso";
 				part.shadowScale = 1.5;
-				part.shadowOpacity = 0.4;
+				part.shadowOpacity = 0.55;
 				this.parts.push(part);
 			}
 		}

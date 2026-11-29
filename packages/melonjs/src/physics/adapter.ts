@@ -169,6 +169,16 @@ export interface CollisionResponse {
 	/** Penetration depth along the shortest-separation axis (always positive). */
 	depth: number;
 	/**
+	 * Whether one of the contacts of this pair is a floor: a surface within
+	 * 45° of level under the body standing on it. Set by the built-in physics
+	 * for a `Sphere` or a `Capsule3d` on a `TriangleMesh3d`, the one pair
+	 * that touches in several places at once: in a corner `normal` is the
+	 * direction of the whole push-out, between the floor and the walls, and
+	 * says of neither what it is. Absent or `false` everywhere else, where
+	 * `normal` says it all.
+	 */
+	floor?: boolean;
+	/**
 	 * Engine-native contact pair object. **Shape is adapter-specific** —
 	 * `Matter.Pair` under `@melonjs/matter-adapter`, a planck `Contact` under
 	 * `@melonjs/planck-adapter`, `{ collider1, collider2 }` (the two collider
