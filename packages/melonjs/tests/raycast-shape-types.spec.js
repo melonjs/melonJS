@@ -34,6 +34,7 @@ import {
 	Box3d,
 	BuiltinAdapter,
 	boot,
+	Capsule3d,
 	collision,
 	Ellipse,
 	Line,
@@ -272,6 +273,24 @@ describe("Raycast : every shape type", () => {
 			expect(fromLeft(119)).toBeUndefined();
 			expect(fromLeft(179)).toBeDefined();
 			expect(fromLeft(181)).toBeUndefined();
+		});
+
+		it("Capsule3d: its bounding rectangle", () => {
+			// centred on (50, 50), radius 10 and 60 tall: x 40..60, y 20..80
+			body([new Capsule3d(50, 50, 0, 10, 60)]);
+			let hit;
+			expect(() => {
+				hit = fromLeft(150);
+			}).not.toThrow();
+			expect(hit.point.x).toBeCloseTo(140, 6);
+			expect(hit.normal.x).toBeCloseTo(-1, 6);
+			// rows just inside and just outside its height
+			expect(fromLeft(121)).toBeDefined();
+			expect(fromLeft(119)).toBeUndefined();
+			expect(fromLeft(179)).toBeDefined();
+			expect(fromLeft(181)).toBeUndefined();
+			// and it warned of nothing
+			expect(warn).not.toHaveBeenCalled();
 		});
 
 		it("a body mixing a Box3d and a Rect reports the nearer", () => {

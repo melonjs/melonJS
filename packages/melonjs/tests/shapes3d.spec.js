@@ -18,7 +18,8 @@ import {
 /**
  * The three 3D shapes a 3D physics adapter builds exactly: Capsule3d,
  * TriangleMesh3d and ConvexHull3d. Their own geometry here; what the built-in
- * physics does with them (stands their bounding Box3d in for them) at the end.
+ * physics does with them at the end: a capsule as itself (capsule3d.spec.js),
+ * the other two as their bounding Box3d.
  */
 
 let app;
@@ -230,9 +231,8 @@ describe("the built-in physics and the 3D shapes", () => {
 		return r;
 	};
 
-	it("stands each one's bounding Box3d in for it, with its collision settings", () => {
+	it("stands a hull's and a mesh's bounding Box3d in for it, with its collision settings", () => {
 		for (const shape of [
-			new Capsule3d(0, 0, 0, 5, 40),
 			new TriangleMesh3d([0, 0, 0, 10, 0, 0, 0, 20, 5], [0, 1, 2]),
 			new ConvexHull3d([0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10]),
 		]) {

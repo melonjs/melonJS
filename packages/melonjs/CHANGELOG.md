@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.19.0] (melonJS 2) - _unreleased_
+
+### Added
+- Physics: the built-in physics resolves a `Capsule3d` exactly against another capsule, a `Sphere` and a `Box3d`, where it collided as its bounding box: a character rounds the corner of a wall, and two of them touch at their radius. A capsule stays upright, as every built-in body does ([#1893](https://github.com/melonjs/melonJS/issues/1893))
+
 ## [20.18.0] (melonJS 2) - _2026-11-26_
 
 **Highlights:** [LDtk](https://ldtk.io) levels and [Sprite Fusion](https://www.spritefusion.com) maps now load with `level.load`, as Tiled maps do. Sprites take about **45%** less CPU time to update and draw on WebGL and WebGPU. `TextureAtlas` is more generic: it reads more formats and tools, such as [spritesheet.dev](https://spritesheet.dev/).

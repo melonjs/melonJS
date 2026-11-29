@@ -14,9 +14,10 @@ import { Box3d } from "./box3d.ts";
  * forward. It stands along Y; a physics engine that turns bodies turns it
  * with its body.
  *
- * A 3D physics adapter (`@melonjs/rapier3d-adapter`) builds it exactly. The
- * built-in physics approximates it by its bounding {@link Box3d}, and the 2D
- * adapters refuse it.
+ * The built-in physics resolves it exactly against another capsule, a
+ * {@link Sphere} and a {@link Box3d}, standing upright: its bodies never turn.
+ * A 3D physics adapter (`@melonjs/rapier3d-adapter`) builds it exactly too,
+ * and turns it with its body. The 2D adapters refuse it.
  * @category Geometry
  * @example
  * // a character 180 units tall, 30 across, centered on its own position

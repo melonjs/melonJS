@@ -1,4 +1,5 @@
 import type { Box3d } from "../../geometries/box3d.ts";
+import type { Capsule3d } from "../../geometries/capsule3d.ts";
 import type { Ellipse } from "../../geometries/ellipse.ts";
 import { linePool } from "../../geometries/line.ts";
 import type { Polygon } from "../../geometries/polygon.ts";
@@ -10,6 +11,7 @@ import type { RaycastHit } from "../adapter.ts";
 import type World from "../world.js";
 import Body from "./body.js";
 import { anchorOffsetX, anchorOffsetY } from "./sat.js";
+import { boxOfCapsule } from "./sat3d.js";
 
 /**
  * Shared internal raycast walker for the built-in physics path. Used by
@@ -321,6 +323,20 @@ function _raycastShape(
 			// the XY footprint the mixed SAT pairs test against: its `pos`
 			// is the footprint's min corner, its points offsets from it
 			const footprint = (shape as Box3d)._footprint;
+			_computeShapeAbsPos(renderable, footprint, _shapeAbs);
+			return _raycastPolygon(
+				fromX,
+				fromY,
+				dx,
+				dy,
+				footprint,
+				_shapeAbs.x,
+				_shapeAbs.y,
+			);
+		}
+		case "Capsule3d": {
+			// its bounding rectangle, the outline its mixed SAT pairs use
+			const footprint = boxOfCapsule(shape as Capsule3d)._footprint;
 			_computeShapeAbsPos(renderable, footprint, _shapeAbs);
 			return _raycastPolygon(
 				fromX,

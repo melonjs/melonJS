@@ -10,14 +10,23 @@ import {
 } from "./sat.js";
 import {
 	testBox3dBox3d,
+	testBox3dCapsule3d,
 	testBox3dEllipse,
 	testBox3dPolygon,
 	testBox3dSphere,
+	testCapsule3dBox3d,
+	testCapsule3dCapsule3d,
+	testCapsule3dEllipse,
+	testCapsule3dPolygon,
+	testCapsule3dSphere,
 	testEllipseBox3d,
+	testEllipseCapsule3d,
 	testEllipseSphere,
 	testPolygonBox3d,
+	testPolygonCapsule3d,
 	testPolygonSphere,
 	testSphereBox3d,
+	testSphereCapsule3d,
 	testSphereEllipse,
 	testSpherePolygon,
 	testSphereSphere,
@@ -74,6 +83,23 @@ const SAT_LOOKUP = {
 	RoundRectSphere: testPolygonSphere,
 	SphereEllipse: testSphereEllipse,
 	EllipseSphere: testEllipseSphere,
+	// Capsule3d is the character shape: upright, so its axis is a vertical
+	// segment and it is exact against the other two shapes that do not turn
+	// and against itself. Its mixed pairs degrade as the box's do, against
+	// its bounding rectangle.
+	Capsule3dCapsule3d: testCapsule3dCapsule3d,
+	Capsule3dSphere: testCapsule3dSphere,
+	SphereCapsule3d: testSphereCapsule3d,
+	Capsule3dBox3d: testCapsule3dBox3d,
+	Box3dCapsule3d: testBox3dCapsule3d,
+	Capsule3dPolygon: testCapsule3dPolygon,
+	PolygonCapsule3d: testPolygonCapsule3d,
+	Capsule3dRectangle: testCapsule3dPolygon,
+	RectangleCapsule3d: testPolygonCapsule3d,
+	Capsule3dRoundRect: testCapsule3dPolygon,
+	RoundRectCapsule3d: testPolygonCapsule3d,
+	Capsule3dEllipse: testCapsule3dEllipse,
+	EllipseCapsule3d: testEllipseCapsule3d,
 };
 
 /**

@@ -352,7 +352,11 @@ export default class Body {
 		// allocated when undefined, so a pooled body handed back for reuse
 		// still carries its previous shapes at this point.
 		this.hasDepth = this.shapes.some((shape) => {
-			return shape.type === "Box3d" || shape.type === "Sphere";
+			return (
+				shape.type === "Box3d" ||
+				shape.type === "Sphere" ||
+				shape.type === "Capsule3d"
+			);
 		});
 
 		/**
@@ -902,7 +906,7 @@ export default class Body {
 	 * per body only and ignores these. Note that under planck, the body-wide
 	 * setters (`setCollisionType`, `setCollisionMask`, `setSensor`) write every
 	 * fixture and so overwrite per-shape values.
-	 * @param {Rect|Polygon|Line|Ellipse|Point|Point[]|Bounds|Box3d|Sphere|Capsule3d|ConvexHull3d|TriangleMesh3d|object} shape - a shape or JSON object. A `Capsule3d`, `ConvexHull3d` or `TriangleMesh3d` is stored as its bounding `Box3d` ({@link Capsule3d#toBox3d}), as a `Rect` is stored as a `Polygon`
+	 * @param {Rect|Polygon|Line|Ellipse|Point|Point[]|Bounds|Box3d|Sphere|Capsule3d|ConvexHull3d|TriangleMesh3d|object} shape - a shape or JSON object. A `ConvexHull3d` or `TriangleMesh3d` is stored as its bounding `Box3d` ({@link ConvexHull3d#toBox3d}), as a `Rect` is stored as a `Polygon`
 	 * @returns {number} the shape array length
 	 * @example
 	 * // add a rectangle shape
@@ -992,15 +996,30 @@ export default class Body {
 				shape.pos.y + r,
 			);
 			this.hasDepth = true;
+		} else if (shape instanceof Capsule3d) {
+			if (!this.shapes.includes(shape)) {
+				// see removeShape
+				this.shapes.push(shape);
+			}
+			// its XY outline only, as for a Sphere above: a circle of its
+			// radius swept over the height of its straight part
+			const r = Math.abs(shape.radius);
+			const h = shape.halfSegment + r;
+			this.bounds.addFrame(
+				shape.pos.x - r,
+				shape.pos.y - h,
+				shape.pos.x + r,
+				shape.pos.y + h,
+			);
+			this.hasDepth = true;
 		} else if (
-			shape instanceof Capsule3d ||
 			shape instanceof TriangleMesh3d ||
 			shape instanceof ConvexHull3d
 		) {
-			// The built-in narrowphase resolves boxes and spheres only: the
-			// shape's bounding Box3d stands in for it, as a Rect becomes a
-			// Polygon above. Exact on a 3D physics adapter, which the
-			// warning points to, once per shape type and page.
+			// The built-in narrowphase resolves boxes, spheres and upright
+			// capsules only: the shape's bounding Box3d stands in for it, as
+			// a Rect becomes a Polygon above. Exact on a 3D physics adapter,
+			// which the warning points to, once per shape type and page.
 			warnOnce(
 				`melonJS: the built-in physics resolves a ${shape.type} as its bounding Box3d, which never turns. For exact 3D shapes and bodies that tumble and stack, use @melonjs/rapier3d-adapter.`,
 			);
@@ -1780,7 +1799,8 @@ export default class Body {
 			}
 			// No fallback branch, deliberately. `addShape` can only ever store
 			// a Polygon (Line, RoundRect and user subclasses included), an
-			// Ellipse, a Point, a Box3d or a Sphere: a Rect and a Bounds are
+			// Ellipse, a Point, a Box3d, a Sphere or a Capsule3d (which has no
+			// pool to go back to): a Rect and a Bounds are
 			// converted on the way in, and anything else is refused there
 			// rather than stored. Every one of those is caught above, so an
 			// `else` here would be unreachable. It used to hand the shape to the legacy

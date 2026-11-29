@@ -105,18 +105,27 @@ function worldBox3d(
 		pos: { x: number; y: number; z: number };
 		halfExtents: { x: number; y: number; z: number };
 		radius: number;
+		halfSegment: number;
 	}[];
 	for (let i = 0, len = shapes.length; i < len; i++) {
 		const shape = shapes[i];
 		const isSphere = shape.type === "Sphere";
-		if (shape.type !== "Box3d" && !isSphere) continue;
+		const isCapsule = shape.type === "Capsule3d";
+		if (shape.type !== "Box3d" && !isSphere && !isCapsule) continue;
 		// an inactive shape is out of collision, and raycast3d is a collision
 		// query — skip it rather than let it contribute a depth extent (#1590)
 		if (shape.isActive === false) continue;
-		// a sphere's extent is its radius on all three axes
-		const hx = isSphere ? Math.abs(shape.radius) : shape.halfExtents.x;
-		const hy = isSphere ? Math.abs(shape.radius) : shape.halfExtents.y;
-		const hz = isSphere ? Math.abs(shape.radius) : shape.halfExtents.z;
+		// a sphere's extent is its radius on all three axes, and a capsule's
+		// too, with the half length of its straight part added along Y
+		const round = isSphere || isCapsule;
+		const r = round ? Math.abs(shape.radius) : 0;
+		const hx = round ? r : shape.halfExtents.x;
+		const hy = isCapsule
+			? r + shape.halfSegment
+			: round
+				? r
+				: shape.halfExtents.y;
+		const hz = round ? r : shape.halfExtents.z;
 		const minX = ox + shape.pos.x - hx;
 		const minY = oy + shape.pos.y - hy;
 		const minZ = cz + shape.pos.z - hz;

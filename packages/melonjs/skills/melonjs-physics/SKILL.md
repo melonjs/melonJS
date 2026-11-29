@@ -90,7 +90,7 @@ an import change and a gravity re-tune.
 | platformer with moving platforms that carry the player | planck or Rapier | true kinematic bodies, moved by their velocity; the built-in and matter build a dynamic body for `kinematic` |
 | top-down RPG or adventure, grid or tile puzzle | built-in | collision is "did these touch" plus a push-out; no dependency, smallest bundle |
 | shoot-'em-up, bullet hell | built-in | bullets need detection, not a physical response |
-| 2.5D with height: isometric, beat-'em-up lanes | built-in | `Box3d` and `Sphere` that never turn; the 2D engines refuse them |
+| 2.5D with height: isometric, beat-'em-up lanes | built-in | `Box3d`, `Sphere` and `Capsule3d` that never turn; the 2D engines refuse them |
 | 3D under `Camera3d`: props that tumble, towers that topple, a ball rolling over terrain | Rapier 3D | bodies turn in 3D and collide as turned; exact capsules, convex hulls and triangle-mesh terrain, continuous collision. The built-in keeps every 3D shape an upright box |
 | fighting game or brawler, hitboxes and hurtboxes on one body | built-in, planck or Rapier | matter ignores a shape's own `collisionType`, `collisionMask` and `isTrigger` |
 | stacking, towers, catapult and destruction puzzles | planck, or Rapier for many pieces | an iterative solver keeps a pile crisp; Rapier is built for many bodies at once |
@@ -426,7 +426,8 @@ built-in-only spelling of this and are deprecated since 20.7.0.
 | `Ellipse` | exact | circle of the average radius | circle of the average radius | circle of the average radius |
 | `Line` | exact | thin quad along the segment | thin quad along the segment | exact segment on a static or kinematic body, thin quad on a dynamic one |
 | `Box3d`, `Sphere` | exact, and in 3D | **throws** | **throws** | **throws** |
-| `Capsule3d`, `ConvexHull3d`, `TriangleMesh3d` | **its bounding `Box3d`** | **throws** | **throws** | **throws** |
+| `Capsule3d` | exact, upright, against a capsule, a sphere and a box (20.19; its bounding `Box3d` before); its bounding rectangle against a 2D shape | **throws** | **throws** | **throws** |
+| `ConvexHull3d`, `TriangleMesh3d` | **its bounding `Box3d`** | **throws** | **throws** | **throws** |
 | `Point` | supported | **throws** | **throws** | **throws** |
 
 `@melonjs/rapier3d-adapter` is the other way round: it builds every 3D shape
@@ -733,10 +734,15 @@ app.world.addChild(crate, crate.depth);   // the depth, or autoDepth renumbers i
   hinge turns about `axis` (default Z, as in 2D), given in `a`'s own space.
   Bodies are joined as they stand, however each is turned. `maxVelocity`
   takes a `z` too; left out, the depth axis has no cap.
-- **On the built-in, a capsule, hull or triangle mesh is its bounding box**,
-  which never turns, and a flat triangle mesh is a box of no thickness that a
-  fast body steps straight through. Give it a thick slab, or use the Rapier 3D
+- **On the built-in, a hull or a triangle mesh is its bounding box**, which
+  never turns, and a flat triangle mesh is a box of no thickness that a fast
+  body steps straight through. Give it a thick slab, or use the Rapier 3D
   adapter, which has continuous collision (`enableCcd`).
+- **On the built-in, a `Capsule3d` is exact against another capsule, a `Sphere`
+  and a `Box3d`** (since 20.19): a character rounds the corner of a wall and
+  two characters touch at their radius, where a box caught and touched early.
+  It stays upright, and `isGrounded()` is true on a box floor. Before 20.19 it
+  was its bounding box too.
 
 ## Joints: hinges, ropes, welds and sliders
 
@@ -1382,7 +1388,8 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | "unsupported shape type Rect" from the Rapier 3D adapter | a 2D shape has no depth; give the body a `Box3d` (or a `Sphere` for an `Ellipse`) |
 | a mesh under the Rapier 3D adapter snaps back after its `currentTransform` is changed | the adapter writes the turn every step, from the transform the mesh had when its body was made; turn it with `setRotation` |
 | 3D bodies start one behind the other along Z | added without a depth, so `autoDepth` numbered them; `addChild(child, child.depth)` |
-| the console says the built-in "resolves a Capsule3d as its bounding Box3d", or keeps only the turn or spin about Z, and names `@melonjs/rapier3d-adapter` | the game asks the built-in for real 3D it can only approximate: a capsule, hull or triangle-mesh shape, or a turn or spin about X or Y. Once per page. Use the Rapier 3D adapter, or a `Box3d` / `Sphere` and turns about Z, which the built-in resolves exactly and never warns about |
+| the console says the built-in "resolves a ConvexHull3d as its bounding Box3d" (or a TriangleMesh3d; before 20.19 a Capsule3d too), or keeps only the turn or spin about Z, and names `@melonjs/rapier3d-adapter` | the game asks the built-in for real 3D it can only approximate: a hull or triangle-mesh shape, or a turn or spin about X or Y. Once per page. Use the Rapier 3D adapter, or a `Box3d` / `Sphere` / `Capsule3d` and turns about Z, which the built-in resolves exactly and never warns about |
+| a character with a `Capsule3d` catches on the corner of a wall, or two of them stop a little apart on the diagonal (before 20.19) | the built-in collided a capsule as its bounding box; exact since 20.19 |
 | `setPosition` with a `Vector3d` leaves the depth as it was (built-in) | the body has no 3D shape: a flat body keeps its depth, which is its draw order; set `renderable.depth` yourself, or give it a `Box3d` |
 | `raycast3d` or `querySphere` finds nothing right after the body is added (Rapier 3D) | Rapier indexes bodies when its world steps; query from the next frame |
 | a blank page for seconds before the loading screen appears (Rapier) | the adapter was made with `await X.create()` in the `Application` settings; load it through the preloader with `loader.setParser`, then `world.setAdapter()` |

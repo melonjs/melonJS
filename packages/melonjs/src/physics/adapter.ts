@@ -43,8 +43,8 @@ export type BodyType = "static" | "dynamic" | "kinematic";
  * **The 3D shapes need a 3D adapter.** `Box3d`, `Sphere`, {@link Capsule3d},
  * {@link TriangleMesh3d} and {@link ConvexHull3d} have depth. A 3D adapter
  * (`@melonjs/rapier3d-adapter`) builds every one of them exactly. The builtin
- * solver resolves `Box3d` and `Sphere` along Z, and stands the bounding
- * `Box3d` in for the other three. The matter, planck and Rapier 2D adapters
+ * solver resolves `Box3d`, `Sphere` and an upright `Capsule3d` along Z, and
+ * stands the bounding `Box3d` in for the other two. The matter, planck and Rapier 2D adapters
  * are 2D engines with no depth to resolve, and THROW when handed any of them.
  * They are in this union because a body definition is otherwise portable, not
  * because every adapter accepts them: a 2D game that wants to stay

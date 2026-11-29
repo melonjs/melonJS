@@ -2788,7 +2788,7 @@ export default class Renderer {
 
 	/**
 	 * stroke the given shape
-	 * @param {Rect|RoundRect|Polygon|Line|Ellipse|Bounds|Box3d|Sphere} [shape] - a shape object to stroke
+	 * @param {Rect|RoundRect|Polygon|Line|Ellipse|Bounds|Box3d|Sphere|Capsule3d} [shape] - a shape object to stroke
 	 * @param {boolean} [fill=false] - fill the shape with the current color if true
 	 */
 	stroke(shape, fill) {
@@ -2852,6 +2852,25 @@ export default class Renderer {
 					this.fillEllipse(shape.pos.x, shape.pos.y, r, r);
 				} else {
 					this.strokeEllipse(shape.pos.x, shape.pos.y, r, r);
+				}
+				break;
+			}
+
+			// Capsule3d — its XY outline, exact as a sphere's is: a rounded
+			// rectangle whose corners are the capsule's radius
+			case "Capsule3d": {
+				const r = Math.abs(shape.radius);
+				const h = shape.halfSegment + r;
+				if (fill) {
+					this.fillRoundRect(shape.pos.x - r, shape.pos.y - h, r * 2, h * 2, r);
+				} else {
+					this.strokeRoundRect(
+						shape.pos.x - r,
+						shape.pos.y - h,
+						r * 2,
+						h * 2,
+						r,
+					);
 				}
 				break;
 			}

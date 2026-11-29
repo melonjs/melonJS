@@ -1303,9 +1303,9 @@ two are built from a model as drawn with `fromMesh(mesh)`. Any pair is
 resolved in three dimensions; the response carries `overlapNZ` / `overlapZ`
 for the depth axis.
 
-**Which physics.** The built-in resolves `Box3d` and `Sphere` exactly, and a
-capsule, hull or triangle mesh as its bounding box, and its bodies never turn
-in 3D: right for 2.5D games and for collision that only has to detect. When
+**Which physics.** The built-in resolves `Box3d`, `Sphere` and an upright
+`Capsule3d` exactly (the capsule since 20.19), and a hull or triangle mesh as
+its bounding box, and its bodies never turn in 3D: right for 2.5D games and for collision that only has to detect. When
 props must tumble, stack and topple, or roll over uneven terrain, use
 `@melonjs/rapier3d-adapter`: Rapier's 3D solver, every 3D shape exact, and the
 body's turn written onto the mesh each frame, on top of the transform it had
