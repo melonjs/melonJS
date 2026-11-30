@@ -1,8 +1,13 @@
 import { rayTriangle } from "../../geometries/ray3d.ts";
-import { boxOf } from "../../geometries/trianglemesh3d.ts";
+import { boundsOfVertices } from "../../geometries/trianglemesh3d.ts";
 import { warnOnce } from "../../lang/console.js";
+import { clamp } from "../../math/math.ts";
+import { Vector3d } from "../../math/vector3d.ts";
+import { AABB3d } from "../broadphase/aabb3d.ts";
 import {
 	absCenter,
+	FLOOR_NORMAL_UP,
+	mirrored,
 	testBox3dBox3d,
 	testBox3dEllipse,
 	testBox3dPolygon,
@@ -53,14 +58,6 @@ import {
  * ({@link TriangleMesh3d#backfaceCollision}).
  */
 
-/**
- * How far up a contact normal points for the contact to be a floor: within
- * 45° of up, and a hundredth of a radian more so that a slope of exactly 45°
- * is one.
- * @ignore
- */
-export const FLOOR_NORMAL_UP = Math.cos(Math.PI / 4 + 0.01);
-
 /** the most cells along one axis of a mesh's grid */
 const GRID_MAX = 64;
 /** how many times a body is moved out of the triangles it touches */
@@ -71,6 +68,10 @@ const MAX_CONTACTS = 32;
 const EPSILON = 1e-6;
 /** the most directions reported for one pair */
 const MAX_NORMALS = 6;
+
+// scratch for the bounds a grid is made over, and no offset to add to them
+const _gridBounds = new AABB3d();
+const _origin = new Vector3d();
 
 /** the grid of each mesh, built the first time a body comes near */
 const _grids = new WeakMap();
@@ -98,17 +99,9 @@ function gridOf(mesh) {
 	const count = idx.length / 3;
 
 	// each triangle's front normal; a triangle with no area has none and is
-	// left out of the grid
+	// left out of the grid, in which the others are listed
 	const normals = new Float64Array(count * 3);
-	const usable = new Uint8Array(count);
-	// those that have one, in a list of their own
 	const triangles = new Uint32Array(count);
-	let minX = Infinity;
-	let minY = Infinity;
-	let minZ = Infinity;
-	let maxX = -Infinity;
-	let maxY = -Infinity;
-	let maxZ = -Infinity;
 	let used = 0;
 	for (let t = 0; t < count; t++) {
 		const a = idx[t * 3] * 3;
@@ -124,49 +117,35 @@ function gridOf(mesh) {
 		const ny = e1z * e2x - e1x * e2z;
 		const nz = e1x * e2y - e1y * e2x;
 		const len = Math.hypot(nx, ny, nz);
-		// also false for a vertex that is not a number
-		if (!(len > 1e-12)) {
+		// also false for a vertex that is not a number; and one that is
+		// infinite has no place in the grid either
+		if (!(len > 1e-12) || len === Infinity) {
 			continue;
 		}
-		usable[t] = 1;
 		triangles[used++] = t;
 		normals[t * 3] = (nx / len) * frontSign;
 		normals[t * 3 + 1] = (ny / len) * frontSign;
 		normals[t * 3 + 2] = (nz / len) * frontSign;
-		for (const k of [a, b, c]) {
-			if (v[k] < minX) {
-				minX = v[k];
-			}
-			if (v[k] > maxX) {
-				maxX = v[k];
-			}
-			if (v[k + 1] < minY) {
-				minY = v[k + 1];
-			}
-			if (v[k + 1] > maxY) {
-				maxY = v[k + 1];
-			}
-			if (v[k + 2] < minZ) {
-				minZ = v[k + 2];
-			}
-			if (v[k + 2] > maxZ) {
-				maxZ = v[k + 2];
-			}
-		}
 	}
-	if (used === 0) {
-		minX = minY = minZ = maxX = maxY = maxZ = 0;
-	}
+	// the box around the mesh's vertices, which the grid divides: the one
+	// its own bounds are, less the shape's offset
+	const box = boundsOfVertices(v, _origin, _gridBounds);
+	const minX = box.min.x;
+	const minY = box.min.y;
+	const minZ = box.min.z;
+	const maxX = box.max.x;
+	const maxY = box.max.y;
+	const maxZ = box.max.z;
 
 	// a level is a surface more than a volume: about as many cells along its
 	// longest side as the square root of its triangles, so that a cell holds
 	// a few of them
 	const extent = Math.max(maxX - minX, maxY - minY, maxZ - minZ);
-	const along = Math.min(Math.max(Math.ceil(Math.sqrt(used / 2)), 1), GRID_MAX);
+	const along = clamp(Math.ceil(Math.sqrt(used / 2)), 1, GRID_MAX);
 	const cell = extent > 0 ? extent / along : 1;
-	const nx = Math.min(Math.max(Math.ceil((maxX - minX) / cell), 1), GRID_MAX);
-	const ny = Math.min(Math.max(Math.ceil((maxY - minY) / cell), 1), GRID_MAX);
-	const nz = Math.min(Math.max(Math.ceil((maxZ - minZ) / cell), 1), GRID_MAX);
+	const nx = clamp(Math.ceil((maxX - minX) / cell), 1, GRID_MAX);
+	const ny = clamp(Math.ceil((maxY - minY) / cell), 1, GRID_MAX);
+	const nz = clamp(Math.ceil((maxZ - minZ) / cell), 1, GRID_MAX);
 	const cells = new Map();
 	const grid = {
 		vertices: v,
@@ -190,10 +169,8 @@ function gridOf(mesh) {
 		seen: new Uint32Array(count),
 		stamp: 0,
 	};
-	for (let t = 0; t < count; t++) {
-		if (usable[t] === 0) {
-			continue;
-		}
+	for (let i = 0; i < used; i++) {
+		const t = triangles[i];
 		const a = idx[t * 3] * 3;
 		const b = idx[t * 3 + 1] * 3;
 		const c = idx[t * 3 + 2] * 3;
@@ -226,8 +203,7 @@ function gridOf(mesh) {
  * @ignore
  */
 function cellOf(value, min, cell, count) {
-	const i = Math.floor((value - min) / cell);
-	return i < 0 ? 0 : i >= count ? count - 1 : i;
+	return clamp(Math.floor((value - min) / cell), 0, count - 1);
 }
 
 // the contacts of one pass, `STRIDE` numbers each: normal (from the mesh to
@@ -440,27 +416,23 @@ function closestAxisEdge(x, y0, y1, z, v, a, b) {
 	const f = d2x * rx + d2y * ry + d2z * rz;
 	let s = 0;
 	let t = 0;
-	if (aa <= 1e-12 && ee <= 1e-12) {
-		// two points
-	} else if (aa <= 1e-12) {
-		t = Math.min(Math.max(f / ee, 0), 1);
+	// (the axis has a length: a capsule whose straight part has none is
+	// tested as a sphere)
+	const c = d1y * ry;
+	if (ee <= 1e-12) {
+		// an edge with no length: a point
+		s = clamp(-c / aa, 0, 1);
 	} else {
-		const c = d1y * ry;
-		if (ee <= 1e-12) {
-			s = Math.min(Math.max(-c / aa, 0), 1);
-		} else {
-			const b2 = d1y * d2y;
-			const denom = aa * ee - b2 * b2;
-			s =
-				denom > 1e-12 ? Math.min(Math.max((b2 * f - c * ee) / denom, 0), 1) : 0;
-			t = (b2 * s + f) / ee;
-			if (t < 0) {
-				t = 0;
-				s = Math.min(Math.max(-c / aa, 0), 1);
-			} else if (t > 1) {
-				t = 1;
-				s = Math.min(Math.max((b2 - c) / aa, 0), 1);
-			}
+		const b2 = d1y * d2y;
+		const denom = aa * ee - b2 * b2;
+		s = denom > 1e-12 ? clamp((b2 * f - c * ee) / denom, 0, 1) : 0;
+		t = (b2 * s + f) / ee;
+		if (t < 0) {
+			t = 0;
+			s = clamp(-c / aa, 0, 1);
+		} else if (t > 1) {
+			t = 1;
+			s = clamp((b2 - c) / aa, 0, 1);
 		}
 	}
 	_s[0] = x;
@@ -551,7 +523,8 @@ function contactWithTriangle(grid, t, twoSided, cx, cy, cz, radius, half) {
 	const sx = cx;
 	let sy = cy;
 	const sz = cz;
-	if (half > 0) {
+	// (a straight part shorter than this is none: a sphere)
+	if (half > EPSILON) {
 		const y0 = cy - half;
 		const y1 = cy + half;
 		// the axis through the triangle: the body is moved out by its
@@ -1084,25 +1057,6 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 }
 
 /**
- * Turn a response written for (B, A) round to (A, B).
- * @ignore
- */
-function turnRound(response, a, b) {
-	response.a = a;
-	response.b = b;
-	writeContact(
-		response,
-		-response.overlapN.x,
-		-response.overlapN.y,
-		-response.overlapNZ,
-		response.overlap,
-	);
-	for (let n = 0; n < response.contactCount * 3; n++) {
-		response.contactNormals[n] = -response.contactNormals[n] || 0;
-	}
-}
-
-/**
  * Check whether a {@link Sphere} touches a {@link TriangleMesh3d}.
  * @param {Renderable} a - a reference to the object A.
  * @param {Sphere} sphereA - a reference to the object A Sphere to be tested
@@ -1123,11 +1077,7 @@ export function testSphereTriangleMesh3d(a, sphereA, b, meshB, response) {
  * @internal
  */
 export function testTriangleMesh3dSphere(a, meshA, b, sphereB, response) {
-	const hit = testRoundMesh(b, sphereB, 0, a, meshA, response);
-	if (hit && response) {
-		turnRound(response, a, b);
-	}
-	return hit;
+	return mirrored(testSphereTriangleMesh3d, a, meshA, b, sphereB, response);
 }
 
 /**
@@ -1151,18 +1101,7 @@ export function testCapsule3dTriangleMesh3d(a, capsuleA, b, meshB, response) {
  * @internal
  */
 export function testTriangleMesh3dCapsule3d(a, meshA, b, capsuleB, response) {
-	const hit = testRoundMesh(
-		b,
-		capsuleB,
-		capsuleB.halfSegment,
-		a,
-		meshA,
-		response,
-	);
-	if (hit && response) {
-		turnRound(response, a, b);
-	}
-	return hit;
+	return mirrored(testCapsule3dTriangleMesh3d, a, meshA, b, capsuleB, response);
 }
 
 /** the bounding box of each mesh, for the pairs that are not resolved exactly */
@@ -1185,7 +1124,7 @@ export function boxOfMesh(mesh) {
 		cached.y !== mesh.pos.y ||
 		cached.z !== mesh.pos.z
 	) {
-		const box = boxOf(mesh.getBounds3d());
+		const box = mesh.toBox3d(cached?.box);
 		cached = {
 			box,
 			vertices: mesh.vertices,

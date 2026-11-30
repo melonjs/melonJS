@@ -33,8 +33,8 @@ import {
 	World,
 } from "../src/index.js";
 import { resetWarnOnce } from "../src/lang/console.js";
+import { FLOOR_NORMAL_UP } from "../src/physics/builtin/sat3d.js";
 import {
-	FLOOR_NORMAL_UP,
 	testBox3dTriangleMesh3d,
 	testCapsule3dTriangleMesh3d,
 	testSphereTriangleMesh3d,
@@ -712,6 +712,36 @@ describe("a mesh of many triangles", () => {
 		expect(testSphereTriangleMesh3d(at(0, 92, 0), ball(), level, mesh)).toBe(
 			true,
 		);
+	});
+
+	it("a vertex that is infinite takes its triangle out, and leaves the others to be found", () => {
+		// the floor, and one more triangle with a corner nowhere
+		const mesh = new TriangleMesh3d(
+			[
+				-200,
+				0,
+				-200,
+				200,
+				0,
+				-200,
+				200,
+				0,
+				200,
+				-200,
+				0,
+				200,
+				0,
+				Number.POSITIVE_INFINITY,
+				0,
+			],
+			[...QUAD, 0, 1, 4],
+		);
+		const res = new ResponseObject();
+		expect(
+			testSphereTriangleMesh3d(at(50, -8, -50), ball(), at(0, 0, 0), mesh, res),
+		).toBe(true);
+		expect(res.floor).toBe(true);
+		expectPush(res, 0, -2, 0);
 	});
 
 	it("a triangle with no area, or a vertex that is not a number, is left out", () => {

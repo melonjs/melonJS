@@ -85,6 +85,17 @@ describe("Capsule3d", () => {
 		expect([box.pos.x, box.pos.y, box.pos.z]).toEqual([1, 2, 3]);
 		expect([box.width, box.height, box.depth]).toEqual([10, 40, 10]);
 	});
+
+	it("writes the box into one it is given, footprint and all", () => {
+		const out = new Box3d(9, 9, 9, 1, 1, 1);
+		const box = new Capsule3d(1, 2, 3, 5, 40).toBox3d(out);
+		expect(box).toBe(out);
+		expect([box.pos.x, box.pos.y, box.pos.z]).toEqual([1, 2, 3]);
+		expect([box.width, box.height, box.depth]).toEqual([10, 40, 10]);
+		// the outline its 2D tests read is the new box's
+		const f = box.getBounds();
+		expect([f.min.x, f.min.y, f.max.x, f.max.y]).toEqual([-4, -18, 6, 22]);
+	});
 });
 
 /** a mesh of one triangle, as a loaded glTF part would be */
@@ -173,6 +184,11 @@ describe("TriangleMesh3d", () => {
 		expect([f.min.x, f.max.y]).toEqual([1, 21]);
 		const box = t.toBox3d();
 		expect([box.width, box.height, box.depth]).toEqual([10, 20, 5]);
+		// and into a box it is given
+		const out = new Box3d(9, 9, 9, 1, 1, 1);
+		expect(t.toBox3d(out)).toBe(out);
+		expect([out.pos.x, out.pos.y, out.pos.z]).toEqual([6, 11, 3.5]);
+		expect([out.width, out.height, out.depth]).toEqual([10, 20, 5]);
 	});
 });
 

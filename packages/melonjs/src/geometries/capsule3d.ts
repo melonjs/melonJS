@@ -185,18 +185,23 @@ export class Capsule3d {
 	 * The axis-aligned box around this capsule: what the built-in physics
 	 * tests in its place against a 2D shape, the one pair it has no capsule
 	 * test for.
-	 * @returns a new Box3d
+	 * @param [out] - an existing Box3d to write into, to avoid allocating
+	 * @returns the box: `out`, or a new Box3d
 	 */
-	toBox3d(): Box3d {
+	toBox3d(out?: Box3d): Box3d {
 		const r = Math.abs(this.radius);
-		return new Box3d(
-			this.pos.x,
-			this.pos.y,
-			this.pos.z,
-			r * 2,
-			(this.halfSegment + r) * 2,
-			r * 2,
-		);
+		const height = (this.halfSegment + r) * 2;
+		if (out !== undefined) {
+			return out.setShape(
+				this.pos.x,
+				this.pos.y,
+				this.pos.z,
+				r * 2,
+				height,
+				r * 2,
+			);
+		}
+		return new Box3d(this.pos.x, this.pos.y, this.pos.z, r * 2, height, r * 2);
 	}
 
 	/**

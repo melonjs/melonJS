@@ -1,3 +1,5 @@
+import type { Box3d } from "../../geometries/box3d.ts";
+import type { Capsule3d } from "../../geometries/capsule3d.ts";
 import type { Rect } from "../../geometries/rectangle.ts";
 import { Sphere } from "../../geometries/sphere.ts";
 import type { TriangleMesh3d } from "../../geometries/trianglemesh3d.ts";
@@ -18,6 +20,7 @@ import type {
 	RaycastHit3d,
 } from "../adapter.ts";
 import type { Bounds } from "../bounds.ts";
+import { AABB3d } from "../broadphase/aabb3d.ts";
 import Octree from "../broadphase/octree.ts";
 import type World from "../world.js";
 import Body from "./body.js";
@@ -57,19 +60,25 @@ const _rayBox = {
 	maxZ: 0,
 };
 
+/** scratch for one shape's bounds in `worldBox3d`; never escapes it */
+const _shapeBounds = new AABB3d();
+
 /** reusable hit record for `rayAABB3d`; never escapes `raycast3d` */
 const _rayHit = { t: 0, nx: 0, ny: 0, nz: 0 };
 
 /**
- * Fill `out` with the world-space AABB of a renderable's 3D shapes
- * ({@link Box3d} and {@link Sphere}), unioned. Returns `false` when the
- * renderable has no body, or a body with no 3D shape in it — those keep the
- * bounding-sphere path, so no existing `raycast3d` result changes.
+ * Fill `out` with the world-space AABB of a renderable's 3D shapes, unioned:
+ * a {@link Box3d}, a {@link Sphere}, a {@link Capsule3d} and a
+ * {@link TriangleMesh3d} (a `ConvexHull3d` is stored as a `Box3d`). Returns
+ * `false` when the renderable has no body, or a body with no 3D shape in it —
+ * those keep the bounding-sphere path, so no existing `raycast3d` result
+ * changes.
  *
- * A sphere contributes the AABB that contains it. A body that is nothing but
- * ONE sphere is measured exactly instead, by {@link worldSphere}, which the
- * ray tries first; this box is what a body mixing the two shapes, or carrying
- * several spheres, degrades to.
+ * A sphere and a capsule contribute the AABB that contains them, and a mesh
+ * the box around its triangles: a ray is answered by a level's bounding box,
+ * not by its surface. A body that is nothing but ONE sphere is measured
+ * exactly instead, by {@link worldSphere}, which the ray tries first; this
+ * box is what a body mixing shapes, or carrying several spheres, degrades to.
  *
  * A shape's world position follows the same convention the SAT narrowphase
  * uses: the renderable's absolute position plus the shape's local offset.
@@ -104,43 +113,40 @@ function worldBox3d(
 	const shapes = body.shapes as unknown as {
 		type: string;
 		isActive?: boolean;
-		pos: { x: number; y: number; z: number };
-		halfExtents: { x: number; y: number; z: number };
-		radius: number;
-		halfSegment: number;
 	}[];
 	for (let i = 0, len = shapes.length; i < len; i++) {
-		const source = shapes[i];
+		const shape = shapes[i];
 		// an inactive shape is out of collision, and raycast3d is a collision
 		// query — skip it rather than let it contribute a depth extent (#1590)
-		if (source.isActive === false) continue;
-		// a mesh by the box around it, which holds its own offset
-		const shape =
-			source.type === "TriangleMesh3d"
-				? (boxOfMesh(
-						source as unknown as TriangleMesh3d,
-					) as unknown as typeof source)
-				: source;
-		const isSphere = shape.type === "Sphere";
-		const isCapsule = shape.type === "Capsule3d";
-		if (shape.type !== "Box3d" && !isSphere && !isCapsule) continue;
-		// a sphere's extent is its radius on all three axes, and a capsule's
-		// too, with the half length of its straight part added along Y
-		const round = isSphere || isCapsule;
-		const r = round ? Math.abs(shape.radius) : 0;
-		const hx = round ? r : shape.halfExtents.x;
-		const hy = isCapsule
-			? r + shape.halfSegment
-			: round
-				? r
-				: shape.halfExtents.y;
-		const hz = round ? r : shape.halfExtents.z;
-		const minX = ox + shape.pos.x - hx;
-		const minY = oy + shape.pos.y - hy;
-		const minZ = cz + shape.pos.z - hz;
-		const maxX = ox + shape.pos.x + hx;
-		const maxY = oy + shape.pos.y + hy;
-		const maxZ = cz + shape.pos.z + hz;
+		if (shape.isActive === false) continue;
+		// each shape's own 3D bounds, in the body's space: a box's, the box
+		// around a sphere or a capsule, and for a mesh the box that stands in
+		// for it (kept by the narrowphase, where measuring it is not free)
+		let bounds: AABB3d;
+		switch (shape.type) {
+			case "Box3d":
+				bounds = (shape as unknown as Box3d).getBounds3d(_shapeBounds);
+				break;
+			case "Capsule3d":
+				bounds = (shape as unknown as Capsule3d).getBounds3d(_shapeBounds);
+				break;
+			case "Sphere":
+				bounds = (shape as unknown as Sphere).getBounds();
+				break;
+			case "TriangleMesh3d":
+				bounds = boxOfMesh(shape as unknown as TriangleMesh3d).getBounds3d(
+					_shapeBounds,
+				);
+				break;
+			default:
+				continue;
+		}
+		const minX = ox + bounds.min.x;
+		const minY = oy + bounds.min.y;
+		const minZ = cz + bounds.min.z;
+		const maxX = ox + bounds.max.x;
+		const maxY = oy + bounds.max.y;
+		const maxZ = cz + bounds.max.z;
 		if (!found) {
 			found = true;
 			out.minX = minX;

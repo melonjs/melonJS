@@ -16,6 +16,16 @@ import {
  */
 
 /**
+ * How far up a contact normal points for the contact to be a floor: within
+ * 45° of up, and a hundredth of a radian more so that a slope of exactly 45°
+ * is one. The one rule of what is ground between two bodies with depth:
+ * {@link Body#respondToCollision} reads the direction of a push-out by it,
+ * and the mesh narrowphase each of its contacts.
+ * @ignore
+ */
+export const FLOOR_NORMAL_UP = Math.cos(Math.PI / 4 + 0.01);
+
+/**
  * Absolute (world) center of a {@link Box3d} shape on one axis.
  *
  * Mirrors the convention the 2D SAT tests use — a shape's world position is
@@ -321,22 +331,7 @@ export function testSphereBox3d(a, sphereA, b, boxB, response) {
  * @returns {boolean} true if they intersect, false if they don't.
  */
 export function testBox3dSphere(a, boxA, b, sphereB, response) {
-	const hit = testSphereBox3d(b, sphereB, a, boxA, response);
-	if (hit && response) {
-		response.a = a;
-		response.b = b;
-		writeContact(
-			response,
-			-response.overlapN.x,
-			-response.overlapN.y,
-			-response.overlapNZ,
-			response.overlap,
-		);
-		const aInB = response.aInB;
-		response.aInB = response.bInA;
-		response.bInA = aInB;
-	}
-	return hit;
+	return mirrored(testSphereBox3d, a, boxA, b, sphereB, response);
 }
 
 /**
@@ -740,7 +735,10 @@ export function testBox3dCapsule3d(a, boxA, b, capsuleB, response) {
 
 /**
  * Run a test written for (B, A) on (A, B): the response comes back from B's
- * point of view, so the normal and the two "inside" flags are turned round.
+ * point of view, so everything in it that has a direction is turned round.
+ * That is the normal, the two "inside" flags, and the directions a body was
+ * stopped along by a mesh (see {@link ResponseObject#contactNormals}), which
+ * run from the first object toward the second as the normal does.
  * @param {Function} test - the test, taking the second shape first
  * @param {Renderable} a - a reference to the object A.
  * @param {object} shapeA - the shape of A
@@ -751,7 +749,7 @@ export function testBox3dCapsule3d(a, boxA, b, capsuleB, response) {
  * @ignore
  * @internal
  */
-function mirrored(test, a, shapeA, b, shapeB, response) {
+export function mirrored(test, a, shapeA, b, shapeB, response) {
 	const hit = test(b, shapeB, a, shapeA, response);
 	if (hit && response) {
 		response.a = a;
@@ -766,6 +764,10 @@ function mirrored(test, a, shapeA, b, shapeB, response) {
 		const aInB = response.aInB;
 		response.aInB = response.bInA;
 		response.bInA = aInB;
+		for (let n = 0; n < response.contactCount * 3; n++) {
+			// (`|| 0`: a plain 0, not the -0 a negated 0 is)
+			response.contactNormals[n] = -response.contactNormals[n] || 0;
+		}
 	}
 	return hit;
 }
@@ -791,15 +793,7 @@ const _capsuleBox = new Box3d(0, 0, 0, 1, 1, 1);
  * @internal
  */
 export function boxOfCapsule(capsule) {
-	const r = Math.abs(capsule.radius);
-	return _capsuleBox.setShape(
-		capsule.pos.x,
-		capsule.pos.y,
-		capsule.pos.z,
-		r * 2,
-		(capsule.halfSegment + r) * 2,
-		r * 2,
-	);
+	return capsule.toBox3d(_capsuleBox);
 }
 
 /**

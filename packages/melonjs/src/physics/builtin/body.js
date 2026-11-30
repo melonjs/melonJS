@@ -19,7 +19,7 @@ import { Bounds, boundsPool } from "../bounds.ts";
 import { collision } from "../collision.js";
 import { isShapeEntry } from "../physicseditor.js";
 import { anchorOffsetX, anchorOffsetY } from "./sat.js";
-import { FLOOR_NORMAL_UP } from "./trimesh.js";
+import { FLOOR_NORMAL_UP } from "./sat3d.js";
 
 /**
  * Direction bits for {@link Body#immovableBlock}. One per cardinal direction a
@@ -1013,14 +1013,7 @@ export default class Body {
 			}
 			// its XY outline only, as for a Sphere above: a circle of its
 			// radius swept over the height of its straight part
-			const r = Math.abs(shape.radius);
-			const h = shape.halfSegment + r;
-			this.bounds.addFrame(
-				shape.pos.x - r,
-				shape.pos.y - h,
-				shape.pos.x + r,
-				shape.pos.y + h,
-			);
+			this.bounds.addBounds(shape.getBounds());
 			this.hasDepth = true;
 		} else if (shape instanceof TriangleMesh3d) {
 			if (!this.shapes.includes(shape)) {

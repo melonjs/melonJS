@@ -386,10 +386,11 @@ export class TriangleMesh3d {
 	 * The axis-aligned box around this shape: what the built-in physics
 	 * tests in its place against anything but a {@link Sphere} or a
 	 * {@link Capsule3d}, which meet its triangles.
-	 * @returns a new Box3d
+	 * @param [out] - an existing Box3d to write into, to avoid allocating
+	 * @returns the box: `out`, or a new Box3d
 	 */
-	toBox3d(): Box3d {
-		return boxOf(this.getBounds3d(this._bounds3d));
+	toBox3d(out?: Box3d): Box3d {
+		return boxOf(this.getBounds3d(this._bounds3d), out);
 	}
 
 	/**
@@ -408,16 +409,18 @@ export class TriangleMesh3d {
 /**
  * The Box3d spanning a 3D bounds.
  * @param b - the bounds
- * @returns a new Box3d
+ * @param [out] - an existing Box3d to write into, to avoid allocating
+ * @returns the box: `out`, or a new Box3d
  * @ignore
  */
-export function boxOf(b: AABB3d): Box3d {
-	return new Box3d(
-		(b.min.x + b.max.x) / 2,
-		(b.min.y + b.max.y) / 2,
-		(b.min.z + b.max.z) / 2,
-		b.max.x - b.min.x,
-		b.max.y - b.min.y,
-		b.max.z - b.min.z,
-	);
+export function boxOf(b: AABB3d, out?: Box3d): Box3d {
+	const x = (b.min.x + b.max.x) / 2;
+	const y = (b.min.y + b.max.y) / 2;
+	const z = (b.min.z + b.max.z) / 2;
+	const width = b.max.x - b.min.x;
+	const height = b.max.y - b.min.y;
+	const depth = b.max.z - b.min.z;
+	return out !== undefined
+		? out.setShape(x, y, z, width, height, depth)
+		: new Box3d(x, y, z, width, height, depth);
 }
