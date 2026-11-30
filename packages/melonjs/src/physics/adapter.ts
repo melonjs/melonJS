@@ -169,6 +169,27 @@ export interface CollisionResponse {
 	/** Penetration depth along the shortest-separation axis (always positive). */
 	depth: number;
 	/**
+	 * The depth (z) part of `normal`, which holds x and y only: with it, the
+	 * three are the unit direction `a` must move in to separate from `b`.
+	 * `normalZ < -0.7` pushes me toward the viewer, out of something further
+	 * away; `normalZ > 0.7` away from the viewer.
+	 *
+	 * Set by the built-in physics, on `onCollisionStart` and
+	 * `onCollisionActive` (`onCollisionEnd` is handed no response): `0` for
+	 * a contact with no depth to it, which is every pair with a 2D shape in
+	 * it. `undefined` under the other adapters; `@melonjs/rapier3d-adapter`
+	 * gives the same number as `normal.z`.
+	 * @example
+	 * // on the hero: stopped along the depth axis ⇒ a wall ahead of it or
+	 * // behind it, not one to its side
+	 * onCollisionActive(response) {
+	 *     if (Math.abs(response.normalZ ?? 0) > 0.7) {
+	 *         this.againstFarWall = true;
+	 *     }
+	 * }
+	 */
+	normalZ?: number;
+	/**
 	 * Whether one of the contacts of this pair is a floor: a surface within
 	 * 45° of level under the body standing on it. Set by the built-in physics
 	 * for a `Sphere` or a `Capsule3d` on a `TriangleMesh3d`, the one pair
@@ -239,6 +260,18 @@ export interface CollisionResponse {
 	 * Flipped per receiver. `undefined` under `@melonjs/matter-adapter`.
 	 */
 	overlapV?: { x: number; y: number };
+	/**
+	 * The depth (z) part of `overlapN`, the built-in SAT legacy normal, in
+	 * the same convention: `-normalZ`. Use `normalZ`. `0` for a contact with
+	 * no depth to it; `undefined` under the other adapters.
+	 */
+	overlapNZ?: number;
+	/**
+	 * The depth (z) part of `overlapV`, the built-in SAT legacy push-out:
+	 * `overlapNZ × depth`. `0` for a contact with no depth to it; `undefined`
+	 * under the other adapters.
+	 */
+	overlapZ?: number;
 }
 
 /**

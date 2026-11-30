@@ -1732,6 +1732,64 @@ describe("a level that is a body like any other", () => {
 		expect(raftGrounded).toBe(0);
 	});
 
+	it("a handler reads the depth of a contact: normalZ, overlapNZ and overlapZ", () => {
+		// a wall across the depth axis at z = 60, facing the viewer (-z)
+		const wall = new TriangleMesh3d(
+			[-200, 200, 60, -200, -200, 60, 200, -200, 60, 200, 200, 60],
+			[0, 2, 1, 0, 3, 2],
+		);
+		const { world, walker } = scene({ type: "static", shapes: [wall] });
+		world.adapter.gravity.set(0, 0);
+		walker.pos.set(500, 500, 0);
+		const heard = [];
+		for (const name of ["onCollisionStart", "onCollisionActive"]) {
+			walker[name] = (response) => {
+				heard.push({
+					name,
+					normal: [response.normal.x, response.normal.y, response.normalZ],
+					overlapN: [
+						response.overlapN.x,
+						response.overlapN.y,
+						response.overlapNZ,
+					],
+					overlapZ: response.overlapZ,
+					depth: response.depth,
+				});
+			};
+		}
+		const ended = [];
+		walker.onCollisionEnd = (response) => {
+			ended.push(response);
+		};
+		// away from the viewer, into the wall: 4 a step, radius 10
+		for (let i = 0; i < 14 && heard.length === 0; i++) {
+			walker.body.velZ = 4;
+			world.update(1000 / 60);
+		}
+		expect(
+			heard.map((contact) => {
+				return contact.name;
+			}),
+		).toEqual(["onCollisionStart", "onCollisionActive"]);
+		for (const contact of heard) {
+			// the way out is toward the viewer, and nowhere across the screen
+			expect(contact.normal[0]).toBeCloseTo(0, 9);
+			expect(contact.normal[1]).toBeCloseTo(0, 9);
+			expect(contact.normal[2]).toBeCloseTo(-1, 9);
+			// the legacy pair of them: the other way, and by the depth
+			expect(contact.overlapN[2]).toBeCloseTo(1, 9);
+			expect(contact.depth).toBeGreaterThan(0);
+			expect(contact.overlapZ).toBeCloseTo(contact.depth, 9);
+		}
+		// held a radius off the wall
+		expect(walker.pos.z).toBeCloseTo(50, 6);
+		// and when it leaves, there is no response to read them from
+		walker.pos.set(500, 500, -200);
+		walker.body.velZ = 0;
+		world.update(1000 / 60);
+		expect(ended).toEqual([undefined]);
+	});
+
 	it("a contact of shapes that has ended says nothing of a floor", () => {
 		const { world, level, walker } = scene({
 			type: "static",

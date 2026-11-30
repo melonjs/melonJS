@@ -182,10 +182,30 @@ export class TriangleMesh3d {
 	/** an offset from the owning body's position, added to every vertex */
 	pos: Vector3d;
 
-	/** the vertices, `[x, y, z, ...]`, relative to `pos` */
+	/**
+	 * the vertices, `[x, y, z, ...]`, relative to `pos`.
+	 *
+	 * To change the shape, give it another array: the built-in physics sorts
+	 * the triangles into a grid, and keeps the box around them, the first
+	 * time a body comes near, and makes them again only when `vertices` or
+	 * `indices` is a different array. Numbers written into the same array
+	 * are not seen, and a body then meets the shape as it was. Moving the
+	 * shape needs neither: `pos`, and the position of the renderable that
+	 * carries the body, are read at every step.
+	 * @example
+	 * // lower a stretch of terrain by 20 (y grows downward)
+	 * const next = Float32Array.from(terrain.vertices);
+	 * for (let i = 1; i < next.length; i += 3) {
+	 *     next[i] += 20;
+	 * }
+	 * terrain.vertices = next;
+	 */
 	vertices: Float32Array;
 
-	/** three vertex indices per triangle */
+	/**
+	 * three vertex indices per triangle. Replaced, not written into, for the
+	 * built-in physics to see a change: see {@link TriangleMesh3d#vertices}.
+	 */
 	indices: Uint32Array;
 
 	/**

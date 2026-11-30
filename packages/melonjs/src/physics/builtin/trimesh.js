@@ -78,7 +78,11 @@ const _grids = new WeakMap();
 
 /**
  * The grid of a mesh: for each cell, the triangles whose bounds reach it.
- * Built once, and again if the mesh is given other vertices or indices.
+ * Built once, and again if the mesh is given other vertices or indices:
+ * another array, that is. The check is of which array it is, not of what is
+ * in it (comparing the numbers would cost what building costs), so numbers
+ * written into the same array leave the grid as it was, with its normals
+ * and its bounds: see {@link TriangleMesh3d#vertices}, which says so.
  * @param {TriangleMesh3d} mesh - the mesh
  * @returns {object} its grid
  * @ignore
@@ -1104,7 +1108,11 @@ export function testTriangleMesh3dCapsule3d(a, meshA, b, capsuleB, response) {
 	return mirrored(testCapsule3dTriangleMesh3d, a, meshA, b, capsuleB, response);
 }
 
-/** the bounding box of each mesh, for the pairs that are not resolved exactly */
+/**
+ * the bounding box of each mesh, for the pairs that are not resolved exactly;
+ * measured again for another `vertices` array or another `pos`, and, like the
+ * grid, not for numbers written into the same array
+ */
 const _boxes = new WeakMap();
 
 /**

@@ -13,6 +13,7 @@ import {
 	type BodyShape,
 	type Bounds,
 	Capsule3d,
+	type CollisionResponse,
 	ConvexHull3d,
 	type PhysicsAdapter,
 	type PhysicsBody,
@@ -158,6 +159,33 @@ describe("PhysicsAdapter, as a 2D adapter implements it", () => {
 		// and a Vector3d may be given to an adapter that takes one
 		adapter.gravity = new Vector3d(0, 1, 2);
 		expect("z" in adapter.gravity ? adapter.gravity.z : 0).toBe(2);
+	});
+
+	it("a collision response may carry the depth of its contact", () => {
+		// what a handler does with it compiles: the three are numbers when
+		// they are there, and a response without them is still one
+		const depthOf = (response: CollisionResponse): number[] => {
+			return [
+				response.normalZ ?? 0,
+				response.overlapNZ ?? 0,
+				response.overlapZ ?? 0,
+			];
+		};
+		const flat: CollisionResponse = {
+			a: new Renderable(0, 0, 1, 1),
+			b: new Renderable(0, 0, 1, 1),
+			normal: { x: 0, y: -1 },
+			depth: 2,
+		};
+		expect(depthOf(flat)).toEqual([0, 0, 0]);
+		const deep: CollisionResponse = {
+			...flat,
+			normal: { x: 0, y: 0 },
+			normalZ: -1,
+			overlapNZ: 1,
+			overlapZ: 2,
+		};
+		expect(depthOf(deep)).toEqual([-1, 1, 2]);
 	});
 
 	it("the 3D shapes are body shapes, in a definition anyone can write", () => {
