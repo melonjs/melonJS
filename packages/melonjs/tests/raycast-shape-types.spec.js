@@ -44,6 +44,7 @@ import {
 	Renderable,
 	RoundRect,
 	Sphere,
+	TriangleMesh3d,
 	Vector2d,
 	video,
 	World,
@@ -290,6 +291,53 @@ describe("Raycast : every shape type", () => {
 			expect(fromLeft(179)).toBeDefined();
 			expect(fromLeft(181)).toBeUndefined();
 			// and it warned of nothing
+			expect(warn).not.toHaveBeenCalled();
+		});
+
+		it("TriangleMesh3d: the rectangle around it, wherever it is moved to", () => {
+			// a ramp from (30, 80) up to (70, 20), 20 deep: the rectangle
+			// around it spans x 30..70, y 20..80
+			const ramp = new TriangleMesh3d(
+				[30, 80, -10, 70, 20, -10, 70, 20, 10, 30, 80, 10],
+				[0, 1, 2, 0, 2, 3],
+			);
+			body([ramp]);
+			let hit;
+			expect(() => {
+				hit = fromLeft(150);
+			}).not.toThrow();
+			// the side of the rectangle, not the ramp itself, which that row
+			// meets 20 further on
+			expect(hit.point.x).toBeCloseTo(130, 6);
+			expect(hit.normal.x).toBeCloseTo(-1, 6);
+			// rows just inside and just outside its height
+			expect(fromLeft(121)).toBeDefined();
+			expect(fromLeft(119)).toBeUndefined();
+			expect(fromLeft(179)).toBeDefined();
+			expect(fromLeft(181)).toBeUndefined();
+
+			// the shape moved on its body: the rectangle is where it is now,
+			// not where the first ray found it
+			ramp.shift(10, 5, 0);
+			expect(fromLeft(150).point.x).toBeCloseTo(140, 6);
+			expect(fromLeft(124)).toBeUndefined();
+			expect(fromLeft(126)).toBeDefined();
+			expect(fromLeft(184)).toBeDefined();
+			expect(fromLeft(186)).toBeUndefined();
+
+			// and given other vertices: half as wide, half as tall
+			ramp.vertices = Float32Array.from([
+				30, 50, -10, 50, 20, -10, 50, 20, 10, 30, 50, 10,
+			]);
+			expect(fromLeft(150).point.x).toBeCloseTo(140, 6);
+			expect(fromLeft(154)).toBeDefined();
+			expect(fromLeft(156)).toBeUndefined();
+			// from the right, its far side: x 40..60 once moved
+			expect(raycastQuery(world, 400, 150, 0, 150)[0].point.x).toBeCloseTo(
+				160,
+				6,
+			);
+			// and it warned of nothing: a ray is not a pair of shapes
 			expect(warn).not.toHaveBeenCalled();
 		});
 
