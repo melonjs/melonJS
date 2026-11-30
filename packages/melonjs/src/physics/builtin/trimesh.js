@@ -680,6 +680,72 @@ const _mesh = [0, 0, 0];
 // the directions the body was stopped along, from the mesh to the body
 const _normals = new Float64Array(MAX_NORMALS * 3);
 
+// the body the detector has set down on a mesh, and that mesh's body: the
+// two renderables, for the one test that follows (see `standOn`)
+const _standing = { a: null, b: null };
+
+/**
+ * Say that a body has just been set down on the floor of a mesh, for the
+ * test of that pair that follows; `standOn(null, null)` takes it back.
+ *
+ * The detector keeps a body on the floor going down a slope by moving it
+ * down onto it ({@link Detector#keepOnFloor}), once all of its pairs are
+ * known. The pair is then measured here as any other, and this is how it
+ * comes out as a floor under the body: the move leaves the two touching,
+ * which is no overlap to find.
+ * @param {Renderable|null} a - the body's renderable
+ * @param {Renderable|null} b - the mesh's renderable
+ * @ignore
+ */
+export function standOn(a, b) {
+	_standing.a = a;
+	_standing.b = b;
+}
+
+/**
+ * How far up the floor of a mesh would push a sphere or an upright capsule
+ * set `reach` lower than it is: where the floor under it is, for a body that
+ * has none at its feet.
+ * @param {Renderable} a - the body's renderable
+ * @param {Sphere|Capsule3d} shape - its shape
+ * @param {Renderable} b - the mesh's renderable
+ * @param {TriangleMesh3d} mesh - the mesh
+ * @param {number} reach - how far down to look
+ * @returns {number} the lift, from 0 to `reach`, or -1 with no floor there
+ * @ignore
+ */
+export function floorWithin(a, shape, b, mesh, reach) {
+	const grid = gridOf(mesh);
+	const ca = absCenter(a, shape, _body);
+	const cb = absCenter(b, mesh, _mesh);
+	const half = shape.type === "Capsule3d" ? shape.halfSegment : 0;
+	// the way down, as a step's travel: a floor the centre goes through on
+	// the way is one it is put back out of
+	_travel[0] = 0;
+	_travel[1] = reach;
+	_travel[2] = 0;
+	collectContacts(
+		grid,
+		mesh.backfaceCollision === true,
+		ca[0] - cb[0],
+		ca[1] - cb[1] + reach,
+		ca[2] - cb[2],
+		Math.abs(shape.radius),
+		half,
+	);
+	// how far back up the floor it finds would push it
+	let lift = -1;
+	for (let i = 0; i < _contactCount; i++) {
+		if (_contacts[i * STRIDE + 4] === 1) {
+			lift = Math.max(
+				lift,
+				_contacts[i * STRIDE + 3] / -_contacts[i * STRIDE + 1],
+			);
+		}
+	}
+	return lift <= reach ? lift : -1;
+}
+
 /**
  * Move a sphere or an upright capsule out of a mesh, and write the response.
  * @param {Renderable} a - the body's renderable
@@ -807,55 +873,29 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 		}
 	}
 
-	// Kept on the floor going down a slope. A body that walked on a floor a
-	// step ago and has none under it now, without having jumped, has only
-	// walked past where the slope fell away: the floor is still within what
-	// it travelled, and it is set back down on it, as a foot is. Without
-	// this it would fall and land again at every step down a slope, in the
-	// air half the time.
-	if (
-		response &&
-		!floor &&
-		moving &&
-		body.wasOnSurface === true &&
-		body.jumping !== true &&
-		_travel[1] >= 0
-	) {
-		const reach = Math.hypot(_travel[0], _travel[2]);
-		if (reach > EPSILON) {
-			collectContacts(
-				grid,
-				twoSided,
-				x + mx,
-				y + my + reach,
-				z + mz,
-				radius,
-				half,
-			);
-			// how far back up the floor it finds would push it
-			let lift = -1;
-			for (let i = 0; i < _contactCount; i++) {
-				if (_contacts[i * STRIDE + 4] === 1) {
-					lift = Math.max(
-						lift,
-						_contacts[i * STRIDE + 3] / -_contacts[i * STRIDE + 1],
-					);
-				}
+	// Set down on this mesh by the detector, which has just moved it there
+	// (see `standOn`): on its floor, whether or not a rounding leaves the
+	// two touching.
+	if (response && !floor && _standing.a === a && _standing.b === b) {
+		floor = true;
+		if (!hit) {
+			hit = true;
+			firstX = 0;
+			firstY = -1;
+			firstZ = 0;
+		}
+		let known = false;
+		for (let n = 0; n < normalCount; n++) {
+			if (-_normals[n * 3 + 1] > 0.999) {
+				known = true;
+				break;
 			}
-			if (lift >= 0 && lift <= reach) {
-				my += reach - lift;
-				floor = true;
-				hit = true;
-				if (normalCount < MAX_NORMALS) {
-					_normals[normalCount * 3] = 0;
-					_normals[normalCount * 3 + 1] = -1;
-					_normals[normalCount * 3 + 2] = 0;
-					normalCount++;
-				}
-				firstX = 0;
-				firstY = -1;
-				firstZ = 0;
-			}
+		}
+		if (!known && normalCount < MAX_NORMALS) {
+			_normals[normalCount * 3] = 0;
+			_normals[normalCount * 3 + 1] = -1;
+			_normals[normalCount * 3 + 2] = 0;
+			normalCount++;
 		}
 	}
 

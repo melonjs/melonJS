@@ -32,6 +32,8 @@ import {
 	testSphereSphere,
 } from "./sat3d.js";
 import {
+	floorWithin,
+	standOn,
 	testBox3dTriangleMesh3d,
 	testCapsule3dTriangleMesh3d,
 	testEllipseTriangleMesh3d,
@@ -146,6 +148,9 @@ const SAT_LOOKUP = {
  */
 const COMPOUND_SEPARATION_PASSES = 3;
 
+/** a walk shorter than this in a step sets no body back down on its floor */
+const STRIDE_EPSILON = 1e-6;
+
 /**
  * @import Entity from "../../renderable/entity/entity.js";
  * @import Container from "../../renderable/container.js";
@@ -177,6 +182,44 @@ function copyContacts(view, satResponse, flip) {
 		// (`|| 0`: a plain 0, not the -0 a negated 0 is)
 		view.contactNormals[i] = flip ? -value || 0 : value;
 	}
+}
+
+/**
+ * How far a body walked across the ground this step, when it is one that may
+ * be set back down on the floor it walked off (see
+ * {@link Detector#keepOnFloor}): it has depth, it stood on something when the
+ * step began, and it is not on its way up. `0` for any other body.
+ * @param {Body} body - the body being stepped
+ * @returns {number} the horizontal length of its velocity, or 0
+ * @ignore
+ */
+function strideOf(body) {
+	if (
+		body.hasDepth !== true ||
+		body.wasOnSurface !== true ||
+		body.jumping === true ||
+		!(body.vel.y >= 0)
+	) {
+		return 0;
+	}
+	const stride = Math.hypot(body.vel.x, body.velZ);
+	return stride > STRIDE_EPSILON ? stride : 0;
+}
+
+/**
+ * Whether a body carries a `TriangleMesh3d`: a level, something to walk on.
+ * @param {Body} body - the body to look at
+ * @returns {boolean} true when one of its shapes is a mesh
+ * @ignore
+ */
+function hasMeshShape(body) {
+	const shapes = body.shapes;
+	for (let i = 0; i < shapes.length; i++) {
+		if (shapes[i].type === "TriangleMesh3d") {
+			return true;
+		}
+	}
+	return false;
 }
 
 /**
@@ -353,6 +396,21 @@ class Detector {
 				isTrigger: false,
 			},
 		];
+
+		/**
+		 * The levels (bodies with a `TriangleMesh3d`) near the body being
+		 * stepped, and those of them whose contact waits for
+		 * {@link Detector#keepOnFloor}. Filled and emptied within one
+		 * `collisions` call, and only for a body that walks on a level.
+		 * @ignore
+		 * @internal
+		 */
+		this.floorCandidates = [];
+		/**
+		 * @ignore
+		 * @internal
+		 */
+		this.deferredPairs = [];
 
 		/**
 		 * The pair currently being enumerated, so the contact callback can be a
@@ -1115,6 +1173,316 @@ class Detector {
 	}
 
 	/**
+	 * Keep a body on the floor going down a slope.
+	 *
+	 * A body that walked on a floor a step ago and has none under it now,
+	 * without having jumped, has only walked past where the slope fell away:
+	 * the floor is still within what it travelled, and it is set back down on
+	 * it, as a foot is. Without this it would fall and land again at every
+	 * step down a slope, in the air half the time.
+	 *
+	 * This is decided once for the body, after all of its pairs, and not by
+	 * each pair for itself. A pair knows one level; the body may stand on
+	 * another, and the edge of the level beside it is then within reach under
+	 * it. So the body is only set down when none of its pairs gave it a floor
+	 * this step, and on the highest of the floors within reach, whichever
+	 * level that is on.
+	 *
+	 * The drop is a correction of the body's position. The level it is set
+	 * down on is then measured as any pair is, with the body marked as
+	 * standing on it ({@link standOn}), so its handlers and the solver are
+	 * told of a floor under the body: `floor` is true and the normal is the
+	 * floor's.
+	 * @ignore
+	 * @internal
+	 * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} objA - the object being stepped
+	 * @param {number} stride - how far it walked this step (see `strideOf`)
+	 * @returns {number} how many of the pairs left for this collide
+	 */
+	keepOnFloor(objA, stride) {
+		const floors = this.floorCandidates;
+		const deferred = this.deferredPairs;
+		let collided = 0;
+		let under = null;
+		const bodyA = objA.body;
+		if (
+			bodyA !== undefined &&
+			bodyA.onSurface !== true &&
+			bodyA.isSensor !== true
+		) {
+			let best = -1;
+			for (let i = 0; i < floors.length; i++) {
+				const lift = this.floorUnder(objA, floors[i], stride);
+				if (lift > best) {
+					best = lift;
+					under = floors[i];
+				}
+			}
+			if (under !== null) {
+				objA.pos.set(objA.pos.x, objA.pos.y + (stride - best), objA.pos.z);
+			}
+		}
+		try {
+			if (under !== null) {
+				standOn(objA, under);
+				if (this.collidePair(objA, under)) {
+					collided++;
+				}
+				standOn(null, null);
+			}
+			// the levels that stopped the body without being a floor under it
+			for (let i = 0; i < deferred.length; i++) {
+				const objB = deferred[i];
+				if (objA.body === undefined) {
+					break;
+				}
+				if (objB !== under && objB.body !== undefined) {
+					if (this.collidePair(objA, objB)) {
+						collided++;
+					}
+				}
+			}
+		} finally {
+			// a handler that throws must not leave the mark, or the lists, behind
+			standOn(null, null);
+			floors.length = 0;
+			deferred.length = 0;
+		}
+		return collided;
+	}
+
+	/**
+	 * How far up the highest floor of a level would push a body set `reach`
+	 * lower than it is, over every pair of their shapes that may collide.
+	 * @ignore
+	 * @internal
+	 * @param {Renderable} objA - the body's renderable
+	 * @param {Renderable} objB - the level's renderable
+	 * @param {number} reach - how far down to look
+	 * @returns {number} the lift, from 0 to `reach`, or -1 with no floor there
+	 */
+	floorUnder(objA, objB, reach) {
+		const bodyA = objA.body;
+		const bodyB = objB.body;
+		if (bodyB === undefined || bodyB.isSensor === true) {
+			return -1;
+		}
+		let best = -1;
+		for (let a = 0; a < bodyA.shapes.length; a++) {
+			const shapeA = bodyA.shapes[a];
+			if (
+				(shapeA.type !== "Sphere" && shapeA.type !== "Capsule3d") ||
+				shapeA.isTrigger === true
+			) {
+				continue;
+			}
+			for (let b = 0; b < bodyB.shapes.length; b++) {
+				const shapeB = bodyB.shapes[b];
+				if (
+					shapeB.type !== "TriangleMesh3d" ||
+					shapeB.isTrigger === true ||
+					!this.shapesShouldCollide(bodyA, shapeA, bodyB, shapeB)
+				) {
+					continue;
+				}
+				const lift = floorWithin(objA, shapeA, objB, shapeB, reach);
+				if (lift > best) {
+					best = lift;
+				}
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * Measure one pair of objects whose bounds overlap, tell their collision
+	 * handlers, and move them apart: everything `collisions` does for a
+	 * candidate once the broadphase and the bounds have let it through.
+	 * @ignore
+	 * @internal
+	 * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} objA - the object being stepped
+	 * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} objB - the candidate
+	 * @param {boolean} [tested=false] - true when `this.response` already holds this pair
+	 * @returns {boolean} true when the two collide
+	 */
+	collidePair(objA, objB, tested = false) {
+		// Opt-in shape-contact enumeration (#1596). Resolved once
+		// per candidate pair, and when neither side subscribes the
+		// callback stays undefined so `collides()` takes exactly the
+		// path it took before this feature existed.
+		const wantsContacts =
+			this.wantsShapeContacts(objA) || this.wantsShapeContacts(objB);
+		let onContact;
+		if (wantsContacts === true) {
+			this.contactObjA = objA;
+			this.contactObjB = objB;
+			onContact = this.onShapeContact;
+		}
+		// A pair `collisions` has just measured, with no listener to tell of
+		// its shapes, is not measured again: `this.response` holds it.
+		const didCollide =
+			(tested === true && wantsContacts === false) ||
+			this.collides(objA.body, objB.body, this.response, onContact);
+		if (wantsContacts === true) {
+			this.clearContactPair();
+		}
+		if (didCollide) {
+			// Frame-diff bookkeeping for the modern lifecycle
+			// handlers (`onCollisionStart` / `onCollisionActive` /
+			// `onCollisionEnd`). Each pair is dispatched at most
+			// once per frame to these handlers (regardless of
+			// the SAT detector visiting it twice across the two
+			// outer iterations — once with objA as outer, once
+			// with objB as outer). `frameSeen` is the per-frame
+			// dedup; `activePairs` carries pair state across
+			// frames so we can fire onCollisionStart on entry and
+			// onCollisionEnd on separation.
+			//
+			// IMPORTANT: the new handlers receive a
+			// receiver-symmetric view (response.a === this,
+			// response.b === other, response.normal is the MTV
+			// of `this`). The legacy `onCollision` dispatch
+			// below uses the unmodified SAT response (fixed
+			// a/b, fixed sign) for 19.4 backward compatibility.
+			const pairKey = this.pairKey(objA, objB);
+			const firstVisitThisFrame =
+				pairKey !== undefined && !this.frameSeen.has(pairKey);
+			if (firstVisitThisFrame) {
+				this.frameSeen.set(pairKey, [objA, objB]);
+				const isEntry = !this.activePairs.has(pairKey);
+				const viewA = this.fillSymView(0, this.response, false);
+				const viewB = this.fillSymView(1, this.response, true);
+				// each handler is user code, and may remove either object:
+				// one whose body is gone is no longer part of this contact
+				if (isEntry) {
+					if (typeof objA.onCollisionStart === "function") {
+						objA.onCollisionStart(viewA, objB);
+					}
+					if (
+						objB.body !== undefined &&
+						typeof objB.onCollisionStart === "function"
+					) {
+						objB.onCollisionStart(viewB, objA);
+					}
+				}
+				if (
+					objA.body !== undefined &&
+					typeof objA.onCollisionActive === "function"
+				) {
+					objA.onCollisionActive(viewA, objB);
+				}
+				if (
+					objB.body !== undefined &&
+					typeof objB.onCollisionActive === "function"
+				) {
+					objB.onCollisionActive(viewB, objA);
+				}
+			}
+
+			// Legacy `onCollision` dispatch + SAT push-out.
+			//
+			// Two contracts coexist on this branch, gated by
+			// whether the renderable defines an `onCollision`
+			// handler at all:
+			//
+			//  - **Legacy gate (19.4 contract)** — if
+			//    `onCollision` IS defined, push-out is gated on
+			//    its return value. `return false` opts out;
+			//    anything else (true / undefined / no return)
+			//    applies push-out. `onCollision` itself fires
+			//    twice per frame for dynamic-dynamic pairs (one
+			//    per outer-loop visit), receives the unmodified
+			//    SAT response. Bit-for-bit compatible with
+			//    pre-19.5 behavior.
+			//
+			//  - **Modern default (matter-aligned)** — if
+			//    `onCollision` is NOT defined, push-out happens
+			//    by default for dynamic non-sensor bodies. This
+			//    matches matter-js's "the solver always
+			//    resolves contacts unless you flag the body as
+			//    a sensor" model and removes the migration
+			//    footgun for users who drop `onCollision` in
+			//    favor of `onCollisionActive`.
+			//
+			// Sensor (`body.isSensor === true`) and static
+			// (`body.isStatic === true`) bodies skip push-out
+			// in both contracts, matching matter.
+			// A trigger shape collides and reports normally; only the
+			// position correction is skipped. `isTriggerContact` is
+			// set by `collides` and means "this contact exists ONLY
+			// through trigger shapes" — it is false whenever any
+			// solid pair overlaps, so a trigger can never suppress
+			// a solid sibling's push-out.
+			// The Start / Active dispatch above is user code too, and may
+			// have destroyed either object before the solver reads `body`.
+			if (objA.body === undefined || objB.body === undefined) {
+				return true;
+			}
+			const eitherSensor =
+				objA.body.isSensor === true ||
+				objB.body.isSensor === true ||
+				this.response.isTriggerContact === true;
+			// "supersedes" rule: if a renderable defines the
+			// modern `onCollisionActive`, suppress its legacy
+			// `onCollision` dispatch entirely. They are the
+			// same every-frame contact handler in two API
+			// styles; firing both would invoke two handlers
+			// for one overlap with different response shapes.
+			// Per-side so A and B can migrate independently.
+			const aHasModern = typeof objA.onCollisionActive === "function";
+			const bHasModern = typeof objB.onCollisionActive === "function";
+			const aOptsOut =
+				!aHasModern &&
+				typeof objA.onCollision === "function" &&
+				objA.onCollision(this.response, objB) === false;
+			// `onCollision` is user code and may have torn either object
+			// down: "remove it on pickup" is the commonest reaction there
+			// is, and `Renderable.destroy()` sets `body = undefined`.
+			// Everything below reads `body`, so a destroyed pair has no
+			// collision left to resolve and the step moves on rather than
+			// throwing out of `world.update()`. The deferred
+			// `removeChild()` was always safe; `removeChildNow()` was not.
+			if (objA.body === undefined || objB.body === undefined) {
+				return true;
+			}
+			if (!aOptsOut && objA.body.isStatic === false && !eitherSensor) {
+				objA.body.respondToCollision.call(objA.body, this.response);
+			}
+			const bOptsOut =
+				!bHasModern &&
+				typeof objB.onCollision === "function" &&
+				objB.onCollision(this.response, objA) === false;
+			// B's handler carries the same exposure as A's above
+			if (objA.body === undefined || objB.body === undefined) {
+				return true;
+			}
+			if (!bOptsOut && objB.body.isStatic === false && !eitherSensor) {
+				objB.body.respondToCollision.call(objB.body, this.response);
+			}
+
+			// For multi-shape bodies (e.g. polylines), push out of every
+			// OTHER overlapping shape pair too: `collides` above reported
+			// only the first one it found, and the siblings it stopped
+			// short of are the junctions a body falls through.
+			//
+			// `!eitherSensor` matters as much here as it does above: the
+			// sweep writes positions DIRECTLY (`ancestor.pos.set(...)`)
+			// rather than going through `respondToCollision`, and it used
+			// to gate only on `isStatic`. A sensor with a single shape was
+			// therefore held in place correctly, and the same sensor with
+			// a second shape was pushed out anyway — the flag silently
+			// stopped working the moment a body became compound.
+			if (
+				!eitherSensor &&
+				(objA.body.shapes.length > 1 || objB.body.shapes.length > 1)
+			) {
+				this.separateCompound(objA, objB);
+			}
+		}
+		return didCollide;
+	}
+
+	/**
 	 * find all the collisions for the specified object using a broadphase algorithm
 	 * @ignore
 	 * @internal
@@ -1129,6 +1497,11 @@ class Detector {
 		boundsA.addBounds(objA.getBounds(), true);
 		boundsA.addBounds(objA.body.getBounds());
 
+		// how far the body walked this step, when it is one that may be set
+		// back down on the floor it walked off (see `keepOnFloor`); 0 for
+		// every other body, a 2D one included, and nothing below is done
+		const stride = strideOf(objA.body);
+
 		for (let i = 0, len = candidates.length; i < len; i++) {
 			const objB = candidates[i];
 			// check if both objects "should" collide
@@ -1138,185 +1511,41 @@ class Detector {
 
 				// fast AABB check if both bounding boxes are overlaping
 				if (boundsA.overlaps(boundsB)) {
-					// Opt-in shape-contact enumeration (#1596). Resolved once
-					// per candidate pair, and when neither side subscribes the
-					// callback stays undefined so `collides()` takes exactly the
-					// path it took before this feature existed.
-					const wantsContacts =
-						this.wantsShapeContacts(objA) || this.wantsShapeContacts(objB);
-					let onContact;
-					if (wantsContacts === true) {
-						this.contactObjA = objA;
-						this.contactObjB = objB;
-						onContact = this.onShapeContact;
+					let tested = false;
+					if (stride > 0 && hasMeshShape(objB.body)) {
+						// a level the body may be set back down on, once all of
+						// its pairs are known (see `keepOnFloor`)
+						this.floorCandidates.push(objB);
+						if (objA.body.onSurface !== true) {
+							// Measured first without telling anyone. A level that
+							// stops the body and is not a floor under it (a wall
+							// it walks along) waits for that decision: set down
+							// on the same level, the body meets its floor and
+							// its wall as one contact, as on every other step.
+							if (this.collides(objA.body, objB.body, this.response) !== true) {
+								continue;
+							}
+							if (
+								this.response.floor !== true &&
+								this.response.isTriggerContact !== true &&
+								objB.body.shapes[this.response.indexShapeB]?.type ===
+									"TriangleMesh3d"
+							) {
+								this.deferredPairs.push(objB);
+								continue;
+							}
+							tested = true;
+						}
 					}
-					const didCollide = this.collides(
-						objA.body,
-						objB.body,
-						this.response,
-						onContact,
-					);
-					if (wantsContacts === true) {
-						this.clearContactPair();
-					}
-					if (didCollide) {
+					if (this.collidePair(objA, objB, tested)) {
 						// we touched something !
 						collisionCounter++;
-
-						// Frame-diff bookkeeping for the modern lifecycle
-						// handlers (`onCollisionStart` / `onCollisionActive` /
-						// `onCollisionEnd`). Each pair is dispatched at most
-						// once per frame to these handlers (regardless of
-						// the SAT detector visiting it twice across the two
-						// outer iterations — once with objA as outer, once
-						// with objB as outer). `frameSeen` is the per-frame
-						// dedup; `activePairs` carries pair state across
-						// frames so we can fire onCollisionStart on entry and
-						// onCollisionEnd on separation.
-						//
-						// IMPORTANT: the new handlers receive a
-						// receiver-symmetric view (response.a === this,
-						// response.b === other, response.normal is the MTV
-						// of `this`). The legacy `onCollision` dispatch
-						// below uses the unmodified SAT response (fixed
-						// a/b, fixed sign) for 19.4 backward compatibility.
-						const pairKey = this.pairKey(objA, objB);
-						const firstVisitThisFrame =
-							pairKey !== undefined && !this.frameSeen.has(pairKey);
-						if (firstVisitThisFrame) {
-							this.frameSeen.set(pairKey, [objA, objB]);
-							const isEntry = !this.activePairs.has(pairKey);
-							const viewA = this.fillSymView(0, this.response, false);
-							const viewB = this.fillSymView(1, this.response, true);
-							// each handler is user code, and may remove either object:
-							// one whose body is gone is no longer part of this contact
-							if (isEntry) {
-								if (typeof objA.onCollisionStart === "function") {
-									objA.onCollisionStart(viewA, objB);
-								}
-								if (
-									objB.body !== undefined &&
-									typeof objB.onCollisionStart === "function"
-								) {
-									objB.onCollisionStart(viewB, objA);
-								}
-							}
-							if (
-								objA.body !== undefined &&
-								typeof objA.onCollisionActive === "function"
-							) {
-								objA.onCollisionActive(viewA, objB);
-							}
-							if (
-								objB.body !== undefined &&
-								typeof objB.onCollisionActive === "function"
-							) {
-								objB.onCollisionActive(viewB, objA);
-							}
-						}
-
-						// Legacy `onCollision` dispatch + SAT push-out.
-						//
-						// Two contracts coexist on this branch, gated by
-						// whether the renderable defines an `onCollision`
-						// handler at all:
-						//
-						//  - **Legacy gate (19.4 contract)** — if
-						//    `onCollision` IS defined, push-out is gated on
-						//    its return value. `return false` opts out;
-						//    anything else (true / undefined / no return)
-						//    applies push-out. `onCollision` itself fires
-						//    twice per frame for dynamic-dynamic pairs (one
-						//    per outer-loop visit), receives the unmodified
-						//    SAT response. Bit-for-bit compatible with
-						//    pre-19.5 behavior.
-						//
-						//  - **Modern default (matter-aligned)** — if
-						//    `onCollision` is NOT defined, push-out happens
-						//    by default for dynamic non-sensor bodies. This
-						//    matches matter-js's "the solver always
-						//    resolves contacts unless you flag the body as
-						//    a sensor" model and removes the migration
-						//    footgun for users who drop `onCollision` in
-						//    favor of `onCollisionActive`.
-						//
-						// Sensor (`body.isSensor === true`) and static
-						// (`body.isStatic === true`) bodies skip push-out
-						// in both contracts, matching matter.
-						// A trigger shape collides and reports normally; only the
-						// position correction is skipped. `isTriggerContact` is
-						// set by `collides` and means "this contact exists ONLY
-						// through trigger shapes" — it is false whenever any
-						// solid pair overlaps, so a trigger can never suppress
-						// a solid sibling's push-out.
-						// The Start / Active dispatch above is user code too, and may
-						// have destroyed either object before the solver reads `body`.
-						if (objA.body === undefined || objB.body === undefined) {
-							continue;
-						}
-						const eitherSensor =
-							objA.body.isSensor === true ||
-							objB.body.isSensor === true ||
-							this.response.isTriggerContact === true;
-						// "supersedes" rule: if a renderable defines the
-						// modern `onCollisionActive`, suppress its legacy
-						// `onCollision` dispatch entirely. They are the
-						// same every-frame contact handler in two API
-						// styles; firing both would invoke two handlers
-						// for one overlap with different response shapes.
-						// Per-side so A and B can migrate independently.
-						const aHasModern = typeof objA.onCollisionActive === "function";
-						const bHasModern = typeof objB.onCollisionActive === "function";
-						const aOptsOut =
-							!aHasModern &&
-							typeof objA.onCollision === "function" &&
-							objA.onCollision(this.response, objB) === false;
-						// `onCollision` is user code and may have torn either object
-						// down: "remove it on pickup" is the commonest reaction there
-						// is, and `Renderable.destroy()` sets `body = undefined`.
-						// Everything below reads `body`, so a destroyed pair has no
-						// collision left to resolve and the step moves on rather than
-						// throwing out of `world.update()`. The deferred
-						// `removeChild()` was always safe; `removeChildNow()` was not.
-						if (objA.body === undefined || objB.body === undefined) {
-							continue;
-						}
-						if (!aOptsOut && objA.body.isStatic === false && !eitherSensor) {
-							objA.body.respondToCollision.call(objA.body, this.response);
-						}
-						const bOptsOut =
-							!bHasModern &&
-							typeof objB.onCollision === "function" &&
-							objB.onCollision(this.response, objA) === false;
-						// B's handler carries the same exposure as A's above
-						if (objA.body === undefined || objB.body === undefined) {
-							continue;
-						}
-						if (!bOptsOut && objB.body.isStatic === false && !eitherSensor) {
-							objB.body.respondToCollision.call(objB.body, this.response);
-						}
-
-						// For multi-shape bodies (e.g. polylines), push out of every
-						// OTHER overlapping shape pair too: `collides` above reported
-						// only the first one it found, and the siblings it stopped
-						// short of are the junctions a body falls through.
-						//
-						// `!eitherSensor` matters as much here as it does above: the
-						// sweep writes positions DIRECTLY (`ancestor.pos.set(...)`)
-						// rather than going through `respondToCollision`, and it used
-						// to gate only on `isStatic`. A sensor with a single shape was
-						// therefore held in place correctly, and the same sensor with
-						// a second shape was pushed out anyway — the flag silently
-						// stopped working the moment a body became compound.
-						if (
-							!eitherSensor &&
-							(objA.body.shapes.length > 1 || objB.body.shapes.length > 1)
-						) {
-							this.separateCompound(objA, objB);
-						}
 					}
 				}
 			}
+		}
+		if (stride > 0) {
+			collisionCounter += this.keepOnFloor(objA, stride);
 		}
 		// we could return the amount of objects we collided with ?
 		return collisionCounter > 0;

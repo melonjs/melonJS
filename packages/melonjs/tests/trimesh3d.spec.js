@@ -1165,6 +1165,220 @@ describe("a body on a mesh level, through the world", () => {
 	});
 });
 
+describe("a level in several bodies, and the floor a walker is kept on", () => {
+	const RISE = 400 * Math.tan(Math.PI / 6);
+
+	/** a level floor at y = 0 from `x0` to `x1`, 400 deep, facing up */
+	const tile = (x0, x1) => {
+		return new TriangleMesh3d(
+			[x0, 0, -200, x1, 0, -200, x1, 0, 200, x0, 0, 200],
+			QUAD,
+		);
+	};
+
+	/** a slope of 30° down from x = -400 to the ground at x = 0 */
+	const downhill = () => {
+		return new TriangleMesh3d(
+			[-400, -RISE, -200, 0, 0, -200, 0, 0, 200, -400, -RISE, 200],
+			QUAD,
+		);
+	};
+
+	let adapter;
+	let world;
+	let walker;
+	let parts;
+
+	/** each mesh a static body of its own at (500, 500, 0), and a walker */
+	const build = (meshes, shape, x, y) => {
+		adapter = new BuiltinAdapter({ gravity: new Vector2d(0, 1) });
+		world = new World(0, 0, 2000, 2000, adapter);
+		world.sortOn = "depth";
+		parts = meshes.map((mesh) => {
+			const part = new Renderable(0, 0, 10, 10);
+			part.applyAnchorTransform = false;
+			part.bodyDef = { type: "static", shapes: [mesh] };
+			world.addChild(part, 0);
+			part.pos.set(500, 500, 0);
+			return part;
+		});
+		walker = new Renderable(0, 0, 10, 40);
+		walker.applyAnchorTransform = false;
+		walker.alwaysUpdate = true;
+		walker.bodyDef = {
+			type: "dynamic",
+			shapes: [shape],
+			maxVelocity: { x: 6, y: 12 },
+		};
+		world.addChild(walker, 0);
+		walker.pos.set(x, y, 0);
+	};
+
+	const walk = (steps, vx = 0, vz = 0, each = undefined) => {
+		const seen = { grounded: 0, minY: Infinity, maxY: -Infinity };
+		for (let i = 0; i < steps; i++) {
+			walker.body.vel.x = vx;
+			walker.body.velZ = vz;
+			world.update(1000 / 60);
+			if (adapter.isGrounded(walker)) {
+				seen.grounded++;
+			}
+			seen.minY = Math.min(seen.minY, walker.pos.y);
+			seen.maxY = Math.max(seen.maxY, walker.pos.y);
+			each?.();
+		}
+		return seen;
+	};
+
+	describe.each([
+		{ name: "a sphere", shape: ball, foot: 10 },
+		{ name: "a capsule", shape: hero, foot: 30 },
+	])("$name", ({ shape, foot }) => {
+		it("crosses the seam of two levels side by side without sinking into the one it stands on", () => {
+			// either body first in the world, walking either way across x = 500
+			for (const order of ["left first", "right first"]) {
+				for (const way of [1, -1]) {
+					const meshes = [tile(-200, 0), tile(0, 200)];
+					if (order === "right first") {
+						meshes.reverse();
+					}
+					build(meshes, shape(), 500 - 60 * way, 400);
+					walk(120);
+					expect(walker.pos.y).toBeCloseTo(500 - foot, 6);
+					const seen = walk(40, 3 * way);
+					expect(walker.pos.x).toBeCloseTo(500 + 60 * way, 6);
+					// never lower than it stands, nor higher
+					expect(seen.maxY).toBeCloseTo(500 - foot, 6);
+					expect(seen.minY).toBeCloseTo(500 - foot, 6);
+					expect(seen.grounded).toBe(40);
+				}
+			}
+		});
+
+		it("walks beside another level without touching it", () => {
+			for (const order of ["left first", "right first"]) {
+				const meshes = [tile(-200, 0), tile(0, 200)];
+				if (order === "right first") {
+					meshes.reverse();
+				}
+				// on the left one, 5 from the seam: further from the edge of
+				// the right one than its radius, all the way along
+				build(meshes, shape(), 495, 400);
+				const beside = parts[order === "right first" ? 0 : 1];
+				walk(120);
+				const heard = [];
+				beside.onCollisionActive = (response) => {
+					heard.push(response.floor);
+				};
+				const seen = walk(40, 0, 3);
+				expect(heard).toEqual([]);
+				expect(seen.maxY).toBeCloseTo(500 - foot, 6);
+				expect(seen.grounded).toBe(40);
+			}
+		});
+
+		it("walks downhill off one level onto the next, on the ground all the way", () => {
+			for (const order of ["slope first", "ground first"]) {
+				const meshes = [downhill(), tile(0, 400)];
+				if (order === "ground first") {
+					meshes.reverse();
+				}
+				// over the slope, 300 up it
+				build(
+					meshes,
+					shape(),
+					200,
+					500 - foot - 300 * Math.tan(Math.PI / 6) - 40,
+				);
+				walk(120);
+				expect(adapter.isGrounded(walker)).toBe(true);
+				const seen = walk(250, 2);
+				expect(walker.pos.x).toBeCloseTo(700, 6);
+				expect(walker.pos.y).toBeCloseTo(500 - foot, 3);
+				expect(seen.grounded).toBe(250);
+			}
+		});
+
+		it("set down on a slope, it is on a floor and under nothing: so its handlers hear", () => {
+			build([downhill(), tile(0, 400)], shape(), 200, 300);
+			const heard = [];
+			walker.onCollisionActive = (response) => {
+				heard.push({ floor: response.floor, ny: response.normal.y });
+			};
+			walk(120);
+			heard.length = 0;
+			let blockedUp = 0;
+			const seen = walk(100, 2, 0, () => {
+				// BLOCKED_UP: pushed down out of something over it
+				if ((walker.body.immovableBlock & 4) !== 0) {
+					blockedUp++;
+				}
+			});
+			expect(seen.grounded).toBe(100);
+			// every step of the way down, one contact, with the slope
+			expect(heard).toHaveLength(100);
+			for (const contact of heard) {
+				expect(contact.floor).toBe(true);
+				// the way out is up: never "under the level"
+				expect(contact.ny).toBeLessThan(-0.7);
+			}
+			expect(blockedUp).toBe(0);
+		});
+
+		it("downhill along a wall of the same level: floor and wall, in one contact a step", () => {
+			// the slope, with a wall along its far side facing the walker
+			const mesh = new TriangleMesh3d(
+				[
+					-400,
+					-RISE,
+					-200,
+					0,
+					0,
+					-200,
+					0,
+					0,
+					200,
+					-400,
+					-RISE,
+					200,
+					// the wall at z = 100, facing -z, from under the slope up
+					-400,
+					100,
+					100,
+					0,
+					100,
+					100,
+					0,
+					-400,
+					100,
+					-400,
+					-400,
+					100,
+				],
+				[...QUAD, 4, 5, 6, 4, 6, 7],
+			);
+			build([mesh], shape(), 200, 300);
+			walker.pos.z = 80;
+			const heard = [];
+			walker.onCollisionActive = (response) => {
+				heard.push(response.floor);
+			};
+			walk(120);
+			heard.length = 0;
+			// down the slope, pressing into the wall
+			const seen = walk(100, 2, 1);
+			expect(walker.pos.z).toBeCloseTo(90, 3);
+			expect(seen.grounded).toBe(100);
+			expect(heard).toHaveLength(100);
+			expect(
+				heard.every((floor) => {
+					return floor === true;
+				}),
+			).toBe(true);
+		});
+	});
+});
+
 describe("a floor of boxes: 45° is the limit there too", () => {
 	it("a sphere resting on the corner of a box is grounded while it is more on than off", () => {
 		const settle = (offset) => {
