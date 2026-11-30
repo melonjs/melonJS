@@ -605,18 +605,13 @@ describe("a mesh of many triangles", () => {
 
 	/** how many times a call looks a cell up in a grid (a `Map`) */
 	const lookups = (call) => {
-		const get = Map.prototype.get;
-		let count = 0;
-		Map.prototype.get = function (key) {
-			count++;
-			return get.call(this, key);
-		};
+		const get = vi.spyOn(Map.prototype, "get");
 		try {
 			call();
+			return get.mock.calls.length;
 		} finally {
-			Map.prototype.get = get;
+			get.mockRestore();
 		}
-		return count;
 	};
 
 	it("a body away from the mesh's box is turned back before its grid", () => {

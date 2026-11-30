@@ -418,7 +418,7 @@ function closestAxisEdge(x, y0, y1, z, v, a, b) {
 	const aa = d1y * d1y;
 	const ee = d2x * d2x + d2y * d2y + d2z * d2z;
 	const f = d2x * rx + d2y * ry + d2z * rz;
-	let s = 0;
+	let s;
 	let t = 0;
 	// (the axis has a length: a capsule whose straight part has none is
 	// tested as a sphere)
