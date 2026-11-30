@@ -12,18 +12,22 @@
  *     `overlapN`, the push-out, the number of position writes) has to come
  *     out bit-for-bit the same as before.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	Body,
 	Box3d,
+	Capsule3d,
 	Ellipse,
 	Polygon,
 	Rect,
 	Renderable,
 	Renderer,
 	RoundRect,
+	Sphere,
+	TriangleMesh3d,
 	Vector2d,
 } from "../src/index.js";
+import { resetWarnOnce } from "../src/lang/console.js";
 import Detector from "../src/physics/builtin/detector.js";
 import { testBox3dBox3d } from "../src/physics/builtin/sat3d.js";
 import ResponseObject from "../src/physics/response.js";
@@ -458,6 +462,18 @@ describe("Box3d — mixing with 2D shapes", () => {
 		Box3d: () => {
 			return new Box3d(8, 8, 0, 16, 16, 16);
 		},
+		Sphere: () => {
+			return new Sphere(8, 8, 0, 8);
+		},
+		Capsule3d: () => {
+			return new Capsule3d(8, 8, 0, 4, 16);
+		},
+		TriangleMesh3d: () => {
+			return new TriangleMesh3d(
+				[0, 12, -8, 16, 12, -8, 16, 12, 8, 0, 12, 8],
+				[0, 1, 2, 0, 2, 3],
+			);
+		},
 	};
 
 	it("dispatches every shape-type pair without throwing", () => {
@@ -470,6 +486,8 @@ describe("Box3d — mixing with 2D shapes", () => {
 		});
 		const names = Object.keys(shapeFactories);
 		const failures = [];
+		// (a mesh against a box or a 2D shape says what it collides as)
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
 		for (const nameA of names) {
 			for (const nameB of names) {
@@ -485,7 +503,214 @@ describe("Box3d — mixing with 2D shapes", () => {
 			}
 		}
 
+		warn.mockRestore();
 		expect(failures).toEqual([]);
+	});
+
+	/**
+	 * The same pairs, measured. Every shape here is centred on its renderable,
+	 * so that one placement serves them all: the second 3 right and 1 up of
+	 * the first is a hit for every pair, with no two axes tied.
+	 *
+	 * The mesh is a ramp facing up (Y is down), 16 square and 4 high, its
+	 * middle 2 under the origin: a ball or a capsule at the origin is in front
+	 * of it and into it, which is what its two exact pairs need, and the box
+	 * around it has a thickness, which is what the others meet.
+	 */
+	const centred = {
+		Polygon: () => {
+			return new Polygon(0, 0, [
+				new Vector2d(-8, -8),
+				new Vector2d(8, -8),
+				new Vector2d(8, 8),
+				new Vector2d(-8, 8),
+			]);
+		},
+		Rectangle: () => {
+			return new Rect(-8, -8, 16, 16);
+		},
+		RoundRect: () => {
+			return new RoundRect(-8, -8, 16, 16, 4);
+		},
+		Ellipse: () => {
+			return new Ellipse(0, 0, 16, 16);
+		},
+		Box3d: () => {
+			return new Box3d(0, 0, 0, 16, 16, 16);
+		},
+		Sphere: () => {
+			return new Sphere(0, 0, 0, 8);
+		},
+		Capsule3d: () => {
+			return new Capsule3d(0, 0, 0, 4, 16);
+		},
+		TriangleMesh3d: () => {
+			return new TriangleMesh3d(
+				[-8, 4, -8, 8, 0, -8, 8, 0, 8, -8, 4, 8],
+				[0, 1, 2, 0, 2, 3],
+			);
+		},
+	};
+	const deep = ["Box3d", "Sphere", "Capsule3d", "TriangleMesh3d"];
+	const added = ["Sphere", "Capsule3d", "TriangleMesh3d"];
+	const detectorAlone = () => {
+		return new Detector({
+			broadphase: {
+				retrieve: () => {
+					return [];
+				},
+			},
+		});
+	};
+	/** the contact of `nameA` at the origin with `nameB` at a position */
+	const measure = (nameA, nameB, x, y, z) => {
+		const detector = detectorAlone();
+		const rA = makeRenderable(0, 0, 0);
+		const rB = makeRenderable(x, y, z);
+		const hit = detector.collides(
+			new Body(rA, centred[nameA]()),
+			new Body(rB, centred[nameB]()),
+		);
+		const res = detector.response;
+		return {
+			hit,
+			a: res.a === rA && res.b === rB,
+			floor: res.floor,
+			overlap: res.overlap,
+			n: [res.overlapN.x, res.overlapN.y, res.overlapNZ],
+		};
+	};
+	/** the same two the other way round: `nameB`, still there, listed first */
+	const measureTurned = (nameA, nameB, x, y, z) => {
+		const detector = detectorAlone();
+		const rA = makeRenderable(0, 0, 0);
+		const rB = makeRenderable(x, y, z);
+		const hit = detector.collides(
+			new Body(rB, centred[nameB]()),
+			new Body(rA, centred[nameA]()),
+		);
+		const res = detector.response;
+		return {
+			hit,
+			a: res.a === rB && res.b === rA,
+			floor: res.floor,
+			overlap: res.overlap,
+			n: [res.overlapN.x, res.overlapN.y, res.overlapNZ],
+		};
+	};
+	/** every pair with a sphere, a capsule or a mesh in it, each way round */
+	const pairsAdded = () => {
+		const pairs = [];
+		for (const nameA of Object.keys(centred)) {
+			for (const nameB of Object.keys(centred)) {
+				if (added.includes(nameA) || added.includes(nameB)) {
+					pairs.push([nameA, nameB]);
+				}
+			}
+		}
+		return pairs;
+	};
+
+	describe("every pair with a Sphere, a Capsule3d or a TriangleMesh3d, through the detector", () => {
+		let warn;
+
+		beforeEach(() => {
+			warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+			return () => {
+				warn.mockRestore();
+			};
+		});
+
+		it.each(pairsAdded())(
+			"%s / %s: a hit where they overlap, a miss where they are apart",
+			(nameA, nameB) => {
+				const near = measure(nameA, nameB, 3, -1, 0);
+				expect(near.hit).toBe(true);
+				// the response is of these two, in the order they were given
+				expect(near.a).toBe(true);
+				expect(near.overlap).toBeGreaterThan(0);
+				expect(Math.hypot(...near.n)).toBeCloseTo(1, 6);
+				// well clear across the screen: a miss for any pair
+				expect(measure(nameA, nameB, 100, -1, 0).hit).toBe(false);
+				// well clear in depth: a miss between two shapes that have a
+				// depth, and still a hit with one that has none
+				expect(measure(nameA, nameB, 3, -1, 100).hit).toBe(
+					!(deep.includes(nameA) && deep.includes(nameB)),
+				);
+			},
+		);
+
+		it.each(pairsAdded())(
+			"%s / %s: the other way round, the same contact turned round",
+			(nameA, nameB) => {
+				const one = measure(nameA, nameB, 3, -1, 0);
+				const other = measureTurned(nameA, nameB, 3, -1, 0);
+				expect(other.hit).toBe(true);
+				expect(other.a).toBe(true);
+				expect(other.overlap).toBeCloseTo(one.overlap, 6);
+				for (let k = 0; k < 3; k++) {
+					expect(other.n[k]).toBeCloseTo(-one.n[k], 6);
+				}
+			},
+		);
+
+		it("a mesh against a sphere or a capsule is exact, and says nothing", () => {
+			resetWarnOnce();
+			// the ramp rises toward +x by 4 in 16: how far up its normal
+			// points, and how far in front of it the origin is
+			const up = 16 / Math.hypot(4, 16);
+			const off = (3 * 4 + 1 * 16) / Math.hypot(4, 16);
+			for (const [round, radius, half] of [
+				["Sphere", 8, 0],
+				["Capsule3d", 4, 4],
+			]) {
+				// in front of the ramp and into it: a floor, so straight up,
+				// by what clears the ramp itself and not the box around it
+				const res = measure(round, "TriangleMesh3d", 3, -1, 0);
+				expect(res.hit).toBe(true);
+				expect(res.floor).toBe(true);
+				expect(res.n[0]).toBeCloseTo(0, 9);
+				expect(res.n[1]).toBeCloseTo(1, 9);
+				expect(res.n[2]).toBeCloseTo(0, 9);
+				expect(res.overlap).toBeCloseTo((radius + half * up - off) / up, 5);
+				// behind it, the centre under the ramp: not stopped, though
+				// still inside the box around it
+				expect(measure(round, "TriangleMesh3d", 0, -12, 0).hit).toBe(false);
+				expect(measureTurned(round, "TriangleMesh3d", 0, -12, 0).hit).toBe(
+					false,
+				);
+			}
+			expect(warn).not.toHaveBeenCalled();
+		});
+
+		it.each([
+			["Box3d", "Box3d"],
+			["TriangleMesh3d", "TriangleMesh3d"],
+			["Polygon", "2D shape"],
+			["Rectangle", "2D shape"],
+			["RoundRect", "2D shape"],
+			["Ellipse", "2D shape"],
+		])(
+			"a mesh against a %s meets the box around it, and says so once",
+			(name, said) => {
+				const message = `melonJS: the built-in physics resolves a TriangleMesh3d exactly against a Sphere and a Capsule3d only; against a ${said} it collides as its bounding Box3d. For every pair exact, use @melonjs/rapier3d-adapter.`;
+				for (const turned of [false, true]) {
+					resetWarnOnce();
+					warn.mockClear();
+					const run = turned ? measureTurned : measure;
+					// under the ramp, inside the box around it: only the box
+					// stops what is there
+					expect(run(name, "TriangleMesh3d", 0, -3, 0).hit).toBe(true);
+					expect(run(name, "TriangleMesh3d", 3, -1, 0).hit).toBe(true);
+					expect(run(name, "TriangleMesh3d", 100, -1, 0).hit).toBe(false);
+					expect(
+						warn.mock.calls.map((call) => {
+							return call[0];
+						}),
+					).toEqual([message]);
+				}
+			},
+		);
 	});
 
 	it("treats a planar shape as unbounded along Z", () => {
