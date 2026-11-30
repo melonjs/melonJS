@@ -634,17 +634,47 @@ function contactWithTriangle(grid, t, twoSided, cx, cy, cz, radius, half) {
 
 /**
  * Collect the contacts of a body at a position, in the mesh's own space.
+ * `swept` is true for the position its step ended at, which `_travel` led to.
  * @ignore
  */
-function collectContacts(grid, twoSided, cx, cy, cz, radius, half) {
+function collectContacts(grid, twoSided, cx, cy, cz, radius, half, swept) {
 	_contactCount = 0;
 	const reach = radius + half;
-	const x0 = cellOf(cx - radius, grid.minX, grid.cell, grid.nx);
-	const x1 = cellOf(cx + radius, grid.minX, grid.cell, grid.nx);
-	const y0 = cellOf(cy - reach, grid.minY, grid.cell, grid.ny);
-	const y1 = cellOf(cy + reach, grid.minY, grid.cell, grid.ny);
-	const z0 = cellOf(cz - radius, grid.minZ, grid.cell, grid.nz);
-	const z1 = cellOf(cz + radius, grid.minZ, grid.cell, grid.nz);
+	// The box the body is in. For the position a step ends at (`swept`), the
+	// box is drawn back to where its centre set out from as well: a triangle
+	// the centre has gone through this step (see `contactWithTriangle`) is
+	// between the two, and beyond the body's own reach once it has travelled
+	// further than that. A body that moved less than its radius set out from
+	// inside its box, and looks at no more cells for this.
+	const fromX = swept ? cx - _travel[0] : cx;
+	const fromY = swept ? cy - _travel[1] : cy;
+	const fromZ = swept ? cz - _travel[2] : cz;
+	const x0 = cellOf(
+		Math.min(cx - radius, fromX),
+		grid.minX,
+		grid.cell,
+		grid.nx,
+	);
+	const x1 = cellOf(
+		Math.max(cx + radius, fromX),
+		grid.minX,
+		grid.cell,
+		grid.nx,
+	);
+	const y0 = cellOf(Math.min(cy - reach, fromY), grid.minY, grid.cell, grid.ny);
+	const y1 = cellOf(Math.max(cy + reach, fromY), grid.minY, grid.cell, grid.ny);
+	const z0 = cellOf(
+		Math.min(cz - radius, fromZ),
+		grid.minZ,
+		grid.cell,
+		grid.nz,
+	);
+	const z1 = cellOf(
+		Math.max(cz + radius, fromZ),
+		grid.minZ,
+		grid.cell,
+		grid.nz,
+	);
 	// a stamp per query; back to 1 before it wraps, forgetting every mark
 	if (grid.stamp === 0xffffffff) {
 		grid.seen.fill(0);
@@ -732,6 +762,7 @@ export function floorWithin(a, shape, b, mesh, reach) {
 		ca[2] - cb[2],
 		Math.abs(shape.radius),
 		half,
+		true,
 	);
 	// how far back up the floor it finds would push it
 	let lift = -1;
@@ -787,7 +818,18 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 	let firstZ = 0;
 
 	for (let pass = 0; pass < PASSES; pass++) {
-		collectContacts(grid, twoSided, x + mx, y + my, z + mz, radius, half);
+		collectContacts(
+			grid,
+			twoSided,
+			x + mx,
+			y + my,
+			z + mz,
+			radius,
+			half,
+			// the first is where the step ended; the others, where the
+			// contacts before them moved the body to
+			pass === 0,
+		);
 		if (_contactCount === 0) {
 			break;
 		}

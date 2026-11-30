@@ -1379,6 +1379,89 @@ describe("a level in several bodies, and the floor a walker is kept on", () => {
 	});
 });
 
+describe("a body that travels further in a step than it is thick", () => {
+	/**
+	 * A floor at y = 0 cut into 20 × 20 squares, with a wall standing 400 on
+	 * one side of it and a shelf 400 under it: a level with height to it, so
+	 * that its triangles are sorted into cells of 20 a side, above and below
+	 * the floor as well as across it.
+	 */
+	const cutFloor = () => {
+		const vertices = [];
+		const indices = [];
+		const n = 20;
+		for (let j = 0; j <= n; j++) {
+			for (let i = 0; i <= n; i++) {
+				vertices.push(-200 + i * 20, 0, -200 + j * 20);
+			}
+		}
+		for (let j = 0; j < n; j++) {
+			for (let i = 0; i < n; i++) {
+				const a = j * (n + 1) + i;
+				indices.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1);
+			}
+		}
+		const w = vertices.length / 3;
+		vertices.push(-200, 0, -200, -200, -400, -200, -200, -400, 200);
+		vertices.push(-200, 0, 200, -200, 400, -200, 200, 400, -200, 200, 400, 200);
+		indices.push(w, w + 2, w + 1, w, w + 3, w + 2, w + 4, w + 5, w + 6);
+		return new TriangleMesh3d(vertices, indices);
+	};
+
+	/**
+	 * Send a ball of radius 10 at a mesh at (500, 500, 0), `speed` a step
+	 * along `axis` with no gravity, from 16 starts spread over one step's
+	 * travel, and say where each ends.
+	 */
+	const send = (mesh, speed, axis, from) => {
+		const ends = [];
+		for (let k = 0; k < 16; k++) {
+			const adapter = new BuiltinAdapter({ gravity: new Vector2d(0, 0) });
+			const world = new World(0, 0, 4000, 4000, adapter);
+			world.sortOn = "depth";
+			const level = new Renderable(0, 0, 0, 0);
+			level.applyAnchorTransform = false;
+			level.bodyDef = { type: "static", shapes: [mesh] };
+			world.addChild(level, 0);
+			level.pos.set(500, 500, 0);
+			const walker = new Renderable(0, 0, 0, 0);
+			walker.applyAnchorTransform = false;
+			walker.alwaysUpdate = true;
+			walker.bodyDef = {
+				type: "dynamic",
+				shapes: [ball()],
+				maxVelocity: { x: 500, y: 500 },
+			};
+			world.addChild(walker, 0);
+			const start = from - 10 * speed - (k * speed) / 16 - 0.001;
+			if (axis === "y") {
+				walker.pos.set(530, start, 30);
+			} else {
+				walker.pos.set(start, 470, 30);
+			}
+			for (let i = 0; i < 30; i++) {
+				// on its way until something stops it
+				if (walker.pos[axis] < from - 20) {
+					walker.body.vel[axis] = speed;
+				}
+				world.update(1000 / 60);
+			}
+			ends.push(walker.pos[axis]);
+		}
+		return ends;
+	};
+
+	it.each([25, 60, 150])(
+		"lands on a finely cut floor at %i a step, from wherever in its step it meets it",
+		(speed) => {
+			// the floor is at y = 500: at rest on it, the ball's centre is at 490
+			for (const end of send(cutFloor(), speed, "y", 500)) {
+				expect(end).toBeCloseTo(490, 3);
+			}
+		},
+	);
+});
+
 describe("a floor of boxes: 45° is the limit there too", () => {
 	it("a sphere resting on the corner of a box is grounded while it is more on than off", () => {
 		const settle = (offset) => {
