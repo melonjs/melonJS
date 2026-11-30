@@ -1480,6 +1480,46 @@ describe("Rapier3dAdapter, adversarially", () => {
 			}
 		});
 
+		it("the limit is at 45°: a degree under is ground, a degree over is not, whichever way it leans", () => {
+			const bank = make(400, 300, 0, {
+				type: "static",
+				friction: 1,
+				shapes: [new Box3d(0, 0, 0, 600, 40, 600)],
+			});
+			const b = cube(400, 200, 0, { friction: 1, fixedRotation: true });
+			let touching = 0;
+			b.onCollisionActive = () => {
+				touching++;
+			};
+			// across the screen (about Z), then in depth (about X)
+			for (const [axis, way] of [
+				[Z, 1],
+				[X, -1],
+			] as const) {
+				for (const [degrees, ground] of [
+					[44, true],
+					[46, false],
+				] as const) {
+					const tilt = turn(axis, (way * degrees * Math.PI) / 180);
+					adapter.setRotation(bank, tilt);
+					adapter.setRotation(b, tilt);
+					adapter.setPosition(b, new Vector3d(400, 200, 0));
+					adapter.setVelocity(b, new Vector3d(0, 0, 0));
+					// time to land, then a while resting or sliding on it
+					let grounded = 0;
+					for (let i = 0; i < 150; i++) {
+						if (i === 90) touching = 0;
+						run(1);
+						if (i >= 90 && adapter.isGrounded(b)) grounded++;
+					}
+					// on the bank all the while, at either angle: what
+					// differs is only whether that is ground
+					expect(touching).toBe(60);
+					expect(grounded).toBe(ground ? 60 : 0);
+				}
+			}
+		});
+
 		it("over a sensor, when the sensor is below", () => {
 			const below = make(400, 300, 0, {
 				type: "static",
