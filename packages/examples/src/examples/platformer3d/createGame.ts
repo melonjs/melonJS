@@ -41,11 +41,9 @@ export const createGame = async () => {
 			// as the canvas is stretched to the page, which blurs the whole
 			// game on any screen larger or denser than the design size. Off,
 			// the frame is stretched with hard edges, as the pixel-art
-			// examples are. The textures stay smooth, asked for by name, and
-			// what is drawn smaller than its picture (the HUD's coin, the
-			// particles, the credit) is read from the picture's mipmaps.
+			// examples are. The textures stay linear, asked for by name.
 			antiAlias: false,
-			textureFilter: "linear-mipmap",
+			textureFilter: "linear",
 		});
 		await app.init();
 		if (!app.renderer.supportsDepthBuffer) {
