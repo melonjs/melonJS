@@ -1460,6 +1460,36 @@ describe("a body that travels further in a step than it is thick", () => {
 			}
 		},
 	);
+
+	it("lands on a floor that stops a body from both sides, and stays above it", () => {
+		const sheet = floor();
+		sheet.backfaceCollision = true;
+		for (const speed of [12, 25, 60]) {
+			for (const end of send(sheet, speed, "y", 500)) {
+				expect(end).toBeCloseTo(490, 3);
+			}
+		}
+	});
+
+	it("is stopped by the back of a wall that stops both ways, on the side it came from", () => {
+		// a wall at x = 500 whose front faces +x: the ball comes at its back
+		const fence = new TriangleMesh3d(
+			[0, 200, -200, 0, -200, -200, 0, -200, 200, 0, 200, 200],
+			[0, 2, 1, 0, 3, 2],
+		);
+		fence.backfaceCollision = true;
+		for (const speed of [12, 25, 60]) {
+			for (const end of send(fence, speed, "x", 500)) {
+				expect(end).toBeCloseTo(490, 3);
+			}
+		}
+		// the same wall stopping from its front only lets it through
+		const oneWay = fence.clone();
+		oneWay.backfaceCollision = false;
+		for (const end of send(oneWay, 25, "x", 500)) {
+			expect(end).toBeGreaterThan(520);
+		}
+	});
 });
 
 describe("a floor of boxes: 45° is the limit there too", () => {

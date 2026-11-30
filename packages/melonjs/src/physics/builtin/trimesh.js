@@ -1,3 +1,4 @@
+import { rayTriangle } from "../../geometries/ray3d.ts";
 import { boxOf } from "../../geometries/trianglemesh3d.ts";
 import { warnOnce } from "../../lang/console.js";
 import {
@@ -484,40 +485,53 @@ function contactWithTriangle(grid, t, twoSided, cx, cy, cz, radius, half) {
 	// body from its front
 	const side =
 		(cx - v[a]) * tnx + (cy - v[a + 1]) * tny + (cz - v[a + 2]) * tnz;
-	if (side < 0 && !twoSided) {
-		// Behind it. Unless it came through this very step: a body moving
-		// further in a step than its centre stands off a surface is behind
-		// it before it has ever touched it, and a triangle that only stops
-		// what is in front would let it fall through the floor. Where it was
-		// a step ago says so, and it is put back out by the way it came in.
-		const before =
-			side - (_travel[0] * tnx + _travel[1] * tny + _travel[2] * tnz);
-		if (before > 0) {
-			// where its centre came through the triangle's plane, which has
-			// to be a point of the triangle: a body that only fell past its
-			// edge went through nothing
-			const back = -side / (before - side);
-			const px = cx - _travel[0] * back;
-			const py = cy - _travel[1] * back;
-			const pz = cz - _travel[2] * back;
-			closestOnTriangle(px, py, pz, v, a, b, c);
-			const ox = px - _q[0];
-			const oy = py - _q[1];
-			const oz = pz - _q[2];
-			if (ox * ox + oy * oy + oz * oz <= 1e-8) {
-				keepContact(
-					tnx,
-					tny,
-					tnz,
-					radius - side,
-					_q[0],
-					_q[1],
-					_q[2],
-					t,
-					false,
-				);
-			}
+	// Through it this very step. A body moving further in a step than its
+	// centre stands off a surface is on the other side of it before it has
+	// ever touched it: behind a triangle that only stops what is in front,
+	// which would let it fall through the floor, or on the far side of one
+	// that stops both ways, which would push it on through. Where its
+	// centre was a step ago says so, and it is put back out by the way it
+	// came in. The centre's path has to cross the triangle itself: a body
+	// that only fell past its edge went through nothing.
+	const before =
+		side - (_travel[0] * tnx + _travel[1] * tny + _travel[2] * tnz);
+	if (before * side < 0 && (twoSided || before > 0)) {
+		const crossed = rayTriangle(
+			cx - _travel[0],
+			cy - _travel[1],
+			cz - _travel[2],
+			_travel[0],
+			_travel[1],
+			_travel[2],
+			v[a],
+			v[a + 1],
+			v[a + 2],
+			v[b],
+			v[b + 1],
+			v[b + 2],
+			v[c],
+			v[c + 1],
+			v[c + 2],
+		);
+		if (crossed !== null && crossed <= 1) {
+			// out of the side it was on
+			const was = before > 0 ? 1 : -1;
+			keepContact(
+				tnx * was,
+				tny * was,
+				tnz * was,
+				radius + Math.abs(side),
+				cx - _travel[0] * (1 - crossed),
+				cy - _travel[1] * (1 - crossed),
+				cz - _travel[2] * (1 - crossed),
+				t,
+				false,
+			);
+			return;
 		}
+	}
+	if (side < 0 && !twoSided) {
+		// behind it: a triangle stops a body from its front
 		return;
 	}
 	const facing = side < 0 ? -1 : 1;
