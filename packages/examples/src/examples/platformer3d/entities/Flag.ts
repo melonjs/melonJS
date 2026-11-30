@@ -7,8 +7,9 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 import { Box3d } from "melonjs";
-import { AXIS_Y, BODIES, UNIT, yOf } from "../constants";
-import type { Spot } from "../level/layout";
+import { BODIES } from "../constants/collision";
+import { AXIS_Y, UNIT, yOf } from "../constants/world";
+import type { Spot } from "../level/layout/types";
 import { Piece } from "./Piece";
 
 /** what the flag needs from the run it is in */

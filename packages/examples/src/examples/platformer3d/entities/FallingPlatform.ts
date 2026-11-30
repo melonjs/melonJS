@@ -11,7 +11,7 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 import { audio, type CollisionResponse, Tween } from "melonjs";
-import { FALL_DELAY, FALL_RETURN } from "../constants";
+import { FALL_DELAY, FALL_RETURN } from "../constants/pieces";
 import { Platform } from "./Platform";
 
 export class FallingPlatform extends Platform {

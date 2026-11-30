@@ -10,32 +10,12 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 import { Sprite, Text, Tween, type World } from "melonjs";
-import { HUD_DEPTH, INK } from "../constants";
-
-/** the look the HUD and the end-of-run card share */
-export const HUD_STYLE = {
-	font: "sans-serif",
-	bold: true,
-	size: 30,
-	fillStyle: "#ffffff",
-	strokeStyle: INK,
-	lineWidth: 6,
-};
+import { HUD_DEPTH } from "../constants/look";
+import { formatTime } from "./formatTime";
+import { HUD_STYLE } from "./style";
 
 const MARGIN = 18;
 const ICON = 44;
-
-/**
- * A time, as minutes and seconds.
- * @param ms - the time, in milliseconds
- * @returns for example "1:07.4"
- */
-export const formatTime = (ms: number) => {
-	const tenths = Math.floor(ms / 100);
-	const minutes = Math.floor(tenths / 600);
-	const seconds = Math.floor(tenths / 10) % 60;
-	return `${minutes}:${String(seconds).padStart(2, "0")}.${tenths % 10}`;
-};
 
 export class Hud {
 	private readonly icon: Sprite;
@@ -43,6 +23,9 @@ export class Hud {
 	private readonly time: Text;
 	private readonly hint: Text;
 	private hintShown = true;
+	// what the counter and the clock say now
+	private shownCount = "";
+	private shownTime = "";
 
 	/**
 	 * Add the HUD to the world.
@@ -93,8 +76,17 @@ export class Hud {
 	 * @param ms - the time, in milliseconds
 	 */
 	show(coins: number, coinCount: number, ms: number) {
-		this.coins.setText(`${coins} / ${coinCount}`);
-		this.time.setText(formatTime(ms));
+		// a `Text` is drawn again each time it is set: only when it changes
+		const count = `${coins} / ${coinCount}`;
+		if (count !== this.shownCount) {
+			this.shownCount = count;
+			this.coins.setText(count);
+		}
+		const time = formatTime(ms);
+		if (time !== this.shownTime) {
+			this.shownTime = time;
+			this.time.setText(time);
+		}
 	}
 
 	/**

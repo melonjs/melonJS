@@ -8,7 +8,7 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 import { Mesh } from "melonjs";
-import { piece } from "../assets";
+import { piece } from "../assets/piece";
 
 export class Piece extends Mesh {
 	/**

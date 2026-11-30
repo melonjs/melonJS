@@ -10,8 +10,10 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 import { TriangleMesh3d, Vector3d } from "melonjs";
-import { AXIS_X, AXIS_Y, BODIES, UNIT, yOf } from "../constants";
-import { PLATFORMS, type PlatformDef } from "../level/layout";
+import { BODIES } from "../constants/collision";
+import { AXIS_X, AXIS_Y, UNIT, yOf } from "../constants/world";
+import { PLATFORMS } from "../level/layout/platformModels";
+import type { PlatformDef } from "../level/layout/types";
 import { Piece } from "./Piece";
 
 export class Platform extends Piece {

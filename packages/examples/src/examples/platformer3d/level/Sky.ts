@@ -14,7 +14,7 @@ import {
 	Renderable,
 	type WebGLRenderer,
 } from "melonjs";
-import { SKY_HORIZON, SKY_TOP } from "../constants";
+import { SKY_HORIZON, SKY_TOP } from "../constants/look";
 
 export class Sky extends Renderable {
 	private gradient: Gradient | null = null;

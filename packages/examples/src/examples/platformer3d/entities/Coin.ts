@@ -9,15 +9,10 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 import { type Container, Sphere, Tween, Vector3d } from "melonjs";
-import {
-	AXIS_Y,
-	BODIES,
-	COIN_RADIUS,
-	COIN_SCALE,
-	UNIT,
-	yOf,
-} from "../constants";
-import type { Spot } from "../level/layout";
+import { BODIES } from "../constants/collision";
+import { COIN_RADIUS, COIN_SCALE } from "../constants/pieces";
+import { AXIS_Y, UNIT, yOf } from "../constants/world";
+import type { Spot } from "../level/layout/types";
 import { Piece } from "./Piece";
 
 /** what a coin needs from the run it is in */

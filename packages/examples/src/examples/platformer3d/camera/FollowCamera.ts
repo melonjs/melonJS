@@ -10,7 +10,7 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { type Camera3d, input, math, Vector3d } from "melonjs";
+import { type Camera3d, math, Vector3d } from "melonjs";
 import {
 	CAMERA_DISTANCE,
 	CAMERA_FOLLOW_GRIP,
@@ -20,8 +20,9 @@ import {
 	CAMERA_STEER,
 	CAMERA_TURN,
 	CAMERA_TURN_GRIP,
-	SKY_HORIZON,
-} from "../constants";
+} from "../constants/camera";
+import { SKY_HORIZON } from "../constants/look";
+import { axis } from "../input/axis";
 
 export class FollowCamera {
 	/** the camera's forward and right, along the ground */
@@ -63,15 +64,11 @@ export class FollowCamera {
 	update(target: Vector3d, dt: number, steering: boolean) {
 		const seconds = dt / 1000;
 		// asked to turn: Q and E, or the right stick
-		let turn =
-			(input.isKeyPressed("turnRight") ? 1 : 0) -
-			(input.isKeyPressed("turnLeft") ? 1 : 0);
+		let turn = axis("turnLeft", "turnRight");
 		let rate = CAMERA_TURN;
 		if (turn === 0 && steering) {
 			// not asked: swing behind a hero walking across the view
-			turn =
-				(input.isKeyPressed("right") ? 1 : 0) -
-				(input.isKeyPressed("left") ? 1 : 0);
+			turn = axis("left", "right");
 			rate = CAMERA_STEER;
 		}
 		this.wantYaw += turn * rate * seconds;

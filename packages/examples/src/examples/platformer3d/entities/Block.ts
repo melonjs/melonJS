@@ -17,8 +17,10 @@ import {
 	Tween,
 	Vector3d,
 } from "melonjs";
-import { BODIES, COIN_SCALE, UNIT, yOf } from "../constants";
-import type { Spot } from "../level/layout";
+import { BODIES } from "../constants/collision";
+import { COIN_SCALE } from "../constants/pieces";
+import { UNIT, yOf } from "../constants/world";
+import type { Spot } from "../level/layout/types";
 import { Piece } from "./Piece";
 
 /** what a block needs from the run it is in */

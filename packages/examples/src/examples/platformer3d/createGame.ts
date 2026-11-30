@@ -9,9 +9,9 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 import { Application, audio, Camera3d, loader, state, video } from "melonjs";
-import { platformerAssets } from "./assets";
+import { platformerAssets } from "./assets/manifest";
 import { PlayStage } from "./game/PlayStage";
-import { addTouchControls } from "./input/controls";
+import { addTouchControls } from "./input/touch";
 
 // how many pixels the view has across its shorter side
 const SHORT_SIDE = 720;
@@ -30,7 +30,7 @@ export const createGame = async () => {
 			// the page: the view keeps `SHORT_SIDE` pixels across its
 			// shorter side, wide on a desktop and tall on a phone held
 			// upright, and as sharp one way up as the other. The HUD is laid
-			// out for whatever it gets (`Run#layout`).
+			// out for whatever it gets (`ui/Overlay.ts`).
 			scaleMethod: "fill-min",
 			// the opt-in to 3D. No `physic` adapter is given: the world is
 			// the built-in one
@@ -41,9 +41,11 @@ export const createGame = async () => {
 			// as the canvas is stretched to the page, which blurs the whole
 			// game on any screen larger or denser than the design size. Off,
 			// the frame is stretched with hard edges, as the pixel-art
-			// examples are. The textures stay linear, asked for by name.
+			// examples are. The textures stay smooth, asked for by name, and
+			// what is drawn smaller than its picture (the HUD's coin, the
+			// particles, the credit) is read from the picture's mipmaps.
 			antiAlias: false,
-			textureFilter: "linear",
+			textureFilter: "linear-mipmap",
 		});
 		await app.init();
 		if (!app.renderer.supportsDepthBuffer) {

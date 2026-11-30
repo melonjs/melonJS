@@ -11,8 +11,8 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 import { state, Text, Tween, UIPanel, UITextButton } from "melonjs";
-import { INK } from "../constants";
-import { formatTime } from "./Hud";
+import { INK } from "../constants/look";
+import { formatTime } from "./formatTime";
 
 /** how a run ended */
 export interface RunResult {
