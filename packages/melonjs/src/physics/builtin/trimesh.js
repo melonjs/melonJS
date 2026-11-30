@@ -96,6 +96,8 @@ function gridOf(mesh) {
 	// left out of the grid
 	const normals = new Float64Array(count * 3);
 	const usable = new Uint8Array(count);
+	// those that have one, in a list of their own
+	const triangles = new Uint32Array(count);
 	let minX = Infinity;
 	let minY = Infinity;
 	let minZ = Infinity;
@@ -122,7 +124,7 @@ function gridOf(mesh) {
 			continue;
 		}
 		usable[t] = 1;
-		used++;
+		triangles[used++] = t;
 		normals[t * 3] = (nx / len) * frontSign;
 		normals[t * 3 + 1] = (ny / len) * frontSign;
 		normals[t * 3 + 2] = (nz / len) * frontSign;
@@ -171,9 +173,13 @@ function gridOf(mesh) {
 		minX,
 		minY,
 		minZ,
+		maxX,
+		maxY,
+		maxZ,
 		nx,
 		ny,
 		nz,
+		triangles: triangles.subarray(0, used),
 		// which query last saw each triangle, so one that spans several
 		// cells is tested once
 		seen: new Uint32Array(count),
@@ -689,6 +695,27 @@ function collectContacts(grid, twoSided, cx, cy, cz, radius, half, swept) {
 		grid.cell,
 		grid.nz,
 	);
+	// A body that reaches over as many cells as the mesh has triangles (one
+	// much larger than the level, or thrown a long way in a step) is tested
+	// against each triangle once instead: the cells are mostly empty, and
+	// there can be 64³ of them to walk.
+	const triangles = grid.triangles;
+	if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) >= triangles.length) {
+		for (let i = 0; i < triangles.length; i++) {
+			contactWithTriangle(
+				grid,
+				triangles[i],
+				twoSided,
+				cx,
+				cy,
+				cz,
+				radius,
+				half,
+			);
+		}
+		dropInnerRims(grid);
+		return;
+	}
 	// a stamp per query; back to 1 before it wraps, forgetting every mark
 	if (grid.stamp === 0xffffffff) {
 		grid.seen.fill(0);
@@ -723,6 +750,30 @@ const _body = [0, 0, 0];
 const _mesh = [0, 0, 0];
 // the directions the body was stopped along, from the mesh to the body
 const _normals = new Float64Array(MAX_NORMALS * 3);
+
+/**
+ * Whether a body can touch a mesh at all: its box, drawn back to where its
+ * centre set out from this step (see `collectContacts`), against the box
+ * around the mesh's triangles. Every contact there is to find is inside
+ * both, so a body beside, above or behind a level stops here, before the
+ * grid; the detector's own check before the narrowphase is of bounds in X
+ * and Y only.
+ * @ignore
+ */
+function reaches(grid, cx, cy, cz, radius, half) {
+	const reach = radius + half;
+	const fromX = cx - _travel[0];
+	const fromY = cy - _travel[1];
+	const fromZ = cz - _travel[2];
+	return (
+		Math.max(cx + radius, fromX) >= grid.minX &&
+		Math.min(cx - radius, fromX) <= grid.maxX &&
+		Math.max(cy + reach, fromY) >= grid.minY &&
+		Math.min(cy - reach, fromY) <= grid.maxY &&
+		Math.max(cz + radius, fromZ) >= grid.minZ &&
+		Math.min(cz - radius, fromZ) <= grid.maxZ
+	);
+}
 
 // the body the detector has set down on a mesh, and that mesh's body: the
 // two renderables, for the one test that follows (see `standOn`)
@@ -768,13 +819,20 @@ export function floorWithin(a, shape, b, mesh, reach) {
 	_travel[0] = 0;
 	_travel[1] = reach;
 	_travel[2] = 0;
+	const x = ca[0] - cb[0];
+	const y = ca[1] - cb[1] + reach;
+	const z = ca[2] - cb[2];
+	const radius = Math.abs(shape.radius);
+	if (!reaches(grid, x, y, z, radius, half)) {
+		return -1;
+	}
 	collectContacts(
 		grid,
 		mesh.backfaceCollision === true,
-		ca[0] - cb[0],
-		ca[1] - cb[1] + reach,
-		ca[2] - cb[2],
-		Math.abs(shape.radius),
+		x,
+		y,
+		z,
+		radius,
 		half,
 		true,
 	);
@@ -819,6 +877,11 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 	const x = ca[0] - cb[0];
 	const y = ca[1] - cb[1];
 	const z = ca[2] - cb[2];
+	// (a body the detector has just set down on this mesh is on it: see below)
+	const standing = _standing.a === a && _standing.b === b;
+	if (!standing && !reaches(grid, x, y, z, radius, half)) {
+		return false;
+	}
 	let mx = 0;
 	let my = 0;
 	let mz = 0;
@@ -932,7 +995,7 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 	// Set down on this mesh by the detector, which has just moved it there
 	// (see `standOn`): on its floor, whether or not a rounding leaves the
 	// two touching.
-	if (response && !floor && _standing.a === a && _standing.b === b) {
+	if (response && !floor && standing) {
 		floor = true;
 		if (!hit) {
 			hit = true;

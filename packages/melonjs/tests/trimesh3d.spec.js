@@ -603,6 +603,99 @@ describe("a mesh of many triangles", () => {
 		).toBe(false);
 	});
 
+	/** how many times a call looks a cell up in a grid (a `Map`) */
+	const lookups = (call) => {
+		const get = Map.prototype.get;
+		let count = 0;
+		Map.prototype.get = function (key) {
+			count++;
+			return get.call(this, key);
+		};
+		try {
+			call();
+		} finally {
+			Map.prototype.get = get;
+		}
+		return count;
+	};
+
+	it("a body away from the mesh's box is turned back before its grid", () => {
+		const mesh = terrain();
+		const res = new ResponseObject();
+		const level = at(0, 0, 0);
+		// over it once, so that its grid is made
+		testSphereTriangleMesh3d(
+			at(1000, -500, 1000),
+			ball(),
+			level,
+			mesh,
+			res.clear(),
+		);
+		// far in depth, far above, far to the side: the detector's own check
+		// is of X and Y, so a body at another depth comes this far every step
+		for (const [x, y, z] of [
+			[1000, 0, 7000],
+			[1000, -5000, 1000],
+			[7000, 0, 1000],
+		]) {
+			let hit = true;
+			const cells = lookups(() => {
+				hit = testCapsule3dTriangleMesh3d(
+					at(x, y, z),
+					hero(),
+					level,
+					mesh,
+					res.clear(),
+				);
+			});
+			expect(hit).toBe(false);
+			expect(cells).toBe(0);
+		}
+		// a step that began on the other side of it is not one of those
+		const far = at(1000, 5000, 1000);
+		far.body = { vel: { x: 0, y: 10000 }, velZ: 0 };
+		expect(
+			testSphereTriangleMesh3d(far, ball(), level, mesh, res.clear()),
+		).toBe(true);
+	});
+
+	it("a body larger than the mesh meets its triangles, not every cell of its grid", () => {
+		const mesh = terrain();
+		const res = new ResponseObject();
+		const level = at(0, 0, 0);
+		const giant = new Sphere(0, 0, 0, 5000);
+		// over it once, so that its grid is made
+		testSphereTriangleMesh3d(
+			at(1000, -500, 1000),
+			ball(),
+			level,
+			mesh,
+			res.clear(),
+		);
+		// what it is to find: the same as a ball of that size finds one
+		// triangle at a time
+		let hit = false;
+		const cells = lookups(() => {
+			hit = testSphereTriangleMesh3d(
+				at(1000, -4960, 1000),
+				giant,
+				level,
+				mesh,
+				res.clear(),
+			);
+		});
+		expect(hit).toBe(true);
+		expect(res.floor).toBe(true);
+		expect(-res.overlapV.y).toBeLessThan(0);
+		// The grid of this mesh has as many cells as it has triangles, and
+		// a larger one far more, most of them empty. A body that covers
+		// them all is tested against the triangles instead, so no search
+		// looks up as many cells as there are triangles: here the first is
+		// of the triangles, and the second, once the ball is moved up out
+		// of the lower cells, of half the grid.
+		expect(cells).toBeLessThan(mesh.triangleCount);
+	});
+
 	it("is searched again when the mesh is given other triangles", () => {
 		const mesh = floor();
 		const level = at(0, 0, 0);
