@@ -1363,8 +1363,9 @@ hero.bodyDef = {
     type: "dynamic",
     shapes: [new Capsule3d(0, -HEIGHT / 2, 0, RADIUS, HEIGHT)],
     collisionType: collision.types.PLAYER_OBJECT,
-    // fall speed under a couple of radii a step: a thin platform has no
-    // thickness to stop a faster body (there is no continuous collision)
+    // a cap on the fall. A body that crosses a thin platform within a step
+    // is put back on it, but not one that also leaves the platform's
+    // outline in that step: well under two radii a step keeps it safe
     maxVelocity: { x: SPEED * 2, y: RADIUS },
 };
 app.world.addChild(hero, hero.depth);
@@ -1409,7 +1410,8 @@ What the built-in does for that body, so that you do not write it:
 - **Walls, corners and edges.** It stops against a wall and slides along it,
   rounds an outside corner, and falls past the edge of a platform it misses.
 - **Small rises.** Its rounded foot rides over a kerb or a pebble of up to
-  about half its radius. Anything taller is a wall: there is no step-up, so
+  about half its radius at walking speed (it is how a round foot meets an
+  edge, not a setting: slower, less). Anything taller is a wall: there is no step-up, so
   join heights with a ramp or a jump.
 - **Fronts only.** A triangle stops it from the side the model is drawn from.
   A level stops a character from where it is seen; a mesh written by hand

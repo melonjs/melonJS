@@ -349,7 +349,8 @@ export class TriangleMesh3d {
 
 	/**
 	 * The axis-aligned box around this shape: what the built-in physics
-	 * resolves it as.
+	 * tests in its place against anything but a {@link Sphere} or a
+	 * {@link Capsule3d}, which meet its triangles.
 	 * @returns a new Box3d
 	 */
 	toBox3d(): Box3d {

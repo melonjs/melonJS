@@ -8,13 +8,14 @@
 - Physics: the built-in physics resolves a `Sphere` and a `Capsule3d` exactly against a static `TriangleMesh3d`, where the mesh collided as its bounding box: a body lands on a level loaded from a model, walks up a slope of up to 45°, stands still on it, stays on the ground walking down, and stops against walls ([#1893](https://github.com/melonjs/melonJS/issues/1893))
 - Physics: the built-in physics resolves a `Capsule3d` exactly against another capsule, a `Sphere` and a `Box3d`, where it collided as its bounding box: a character rounds the corner of a wall, and two of them touch at their radius. A capsule stays upright, as every built-in body does
 - Physics: `TriangleMesh3d#backfaceCollision`. On the built-in physics a triangle stops a body from its front only, the side the model is drawn from, which `TriangleMesh3d.fromMesh` reads; set it for a mesh whose triangles do not all face the same way
-- Physics: a collision response has `floor`, true when one of the contacts of a body with a `TriangleMesh3d` is a floor, and `contactCount` / `contactNormals`, the directions the body was stopped along
+- Physics: a collision response has `floor`, true when one of the contacts of a body with a `TriangleMesh3d` is a floor, and `contactCount` / `contactNormals`, the directions the body was stopped along; `CollisionResponse` types all three
 
 ### Fixed
 - Physics: under a `Camera3d`, the body of a `Mesh` was tested half the mesh's bounds away from it until the mesh was first drawn, and for as long as it stayed out of view; a mesh drops its anchor offset when it enters the world
 
 ### Changed
-- Physics: between two bodies with depth, `isGrounded()` on the built-in physics counts a surface as ground up to 45° from level, where it counted anything short of about 84°: a sphere resting against a steep bank or the side of a box is no longer grounded. Nothing changes for a 2D body
+- Physics: between two bodies with depth, `isGrounded()` on the built-in physics counts a surface as ground up to 45° from level, where it counted anything short of about 84° across the screen (45° toward depth): a sphere resting against a steep bank or the side of a box is no longer grounded. Nothing changes for a 2D body. A game that jumped from a steeper bank decides from the contact's `normal` in a collision handler
+- Physics: on the built-in physics the body of a `Capsule3d` or a `TriangleMesh3d` keeps the shape itself, where it kept the `Box3d` around it: `body.shapes` and `adapter.getBodyShapes()` give a capsule or a mesh, and `shape.toBox3d()` the box
 - Physics: a `Box3d`, a `ConvexHull3d` or a 2D shape against a `TriangleMesh3d` still meets the mesh's bounding box on the built-in physics; the console now says so when such a pair meets, not when the mesh's body is made
 
 ## [20.18.0] (melonJS 2) - _2026-11-26_

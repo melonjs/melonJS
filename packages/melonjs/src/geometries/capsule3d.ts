@@ -183,7 +183,8 @@ export class Capsule3d {
 
 	/**
 	 * The axis-aligned box around this capsule: what the built-in physics
-	 * resolves it as.
+	 * tests in its place against a 2D shape, the one pair it has no capsule
+	 * test for.
 	 * @returns a new Box3d
 	 */
 	toBox3d(): Box3d {

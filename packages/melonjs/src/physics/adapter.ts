@@ -186,6 +186,29 @@ export interface CollisionResponse {
 	 */
 	floor?: boolean;
 	/**
+	 * How many directions `contactNormals` holds. Set by the built-in
+	 * physics, with `floor`, for a `Sphere` or a `Capsule3d` on a
+	 * `TriangleMesh3d`; absent or `0` everywhere else.
+	 */
+	contactCount?: number;
+	/**
+	 * The directions the body was stopped along by a `TriangleMesh3d`, three
+	 * numbers each (`x`, `y`, `z`): one for the floor, which is straight down
+	 * whatever its slope, and one for each wall or ceiling. Only the first
+	 * `contactCount` triples are of this contact.
+	 * @example
+	 * // on the hero: did it run into a wall of the level?
+	 * onCollisionActive(response) {
+	 *     for (let i = 0; i < (response.contactCount ?? 0); i++) {
+	 *         // a direction with little of the vertical in it is a wall's
+	 *         if (Math.abs(response.contactNormals[i * 3 + 1]) < 0.3) {
+	 *             this.touchingWall = true;
+	 *         }
+	 *     }
+	 * }
+	 */
+	contactNormals?: number[];
+	/**
 	 * Engine-native contact pair object. **Shape is adapter-specific** —
 	 * `Matter.Pair` under `@melonjs/matter-adapter`, a planck `Contact` under
 	 * `@melonjs/planck-adapter`, `{ collider1, collider2 }` (the two collider
