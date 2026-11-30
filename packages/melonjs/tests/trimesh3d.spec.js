@@ -1497,6 +1497,160 @@ describe("a level in several bodies, and the floor a walker is kept on", () => {
 	});
 });
 
+describe("a bank too steep to walk on", () => {
+	/**
+	 * A floor at y = 0 from x = -600 to 0, and from there a bank rising
+	 * toward +x by `degrees`, 600 across. Placed at (1000, 1000, 0).
+	 */
+	const bank = (degrees) => {
+		const rise = 600 * Math.tan((degrees * Math.PI) / 180);
+		return new TriangleMesh3d(
+			[
+				-600,
+				0,
+				-300,
+				0,
+				0,
+				-300,
+				0,
+				0,
+				300,
+				-600,
+				0,
+				300,
+				600,
+				-rise,
+				-300,
+				600,
+				-rise,
+				300,
+			],
+			[0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2],
+		);
+	};
+
+	let adapter;
+	let world;
+	let walker;
+	let rest;
+
+	/** the default gravity, and a walker at rest on the floor 150 from the bank */
+	const build = (degrees, shape, foot) => {
+		adapter = new BuiltinAdapter();
+		world = new World(0, 0, 4000, 4000, adapter);
+		world.sortOn = "depth";
+		const level = new Renderable(0, 0, 10, 10);
+		level.applyAnchorTransform = false;
+		level.bodyDef = { type: "static", shapes: [bank(degrees)] };
+		world.addChild(level, 0);
+		level.pos.set(1000, 1000, 0);
+		walker = new Renderable(0, 0, 10, 40);
+		walker.applyAnchorTransform = false;
+		walker.alwaysUpdate = true;
+		walker.bodyDef = {
+			type: "dynamic",
+			shapes: [shape],
+			maxVelocity: { x: 11, y: 34 },
+		};
+		world.addChild(walker, 0);
+		walker.pos.set(850, 1000 - foot - 5, 0);
+		for (let i = 0; i < 60; i++) {
+			world.update(1000 / 60);
+		}
+		rest = walker.pos.y;
+		expect(rest).toBeCloseTo(1000 - foot, 3);
+	};
+
+	/** walk toward the bank at 5.5 a step, and say what was seen */
+	const push = (steps) => {
+		const seen = { grounded: 0, highest: 0 };
+		for (let i = 0; i < steps; i++) {
+			walker.body.vel.x = 5.5;
+			world.update(1000 / 60);
+			if (adapter.isGrounded(walker)) {
+				seen.grounded++;
+			}
+			seen.highest = Math.max(seen.highest, rest - walker.pos.y);
+		}
+		return seen;
+	};
+
+	describe.each([
+		{ name: "a sphere", shape: ball, foot: 10 },
+		{ name: "a capsule", shape: hero, foot: 30 },
+	])("$name", ({ shape, foot }) => {
+		it.each([46, 50, 60, 75])(
+			"walking into a bank of %i° is stopped at its foot, on the ground",
+			(degrees) => {
+				build(degrees, shape(), foot);
+				const seen = push(120);
+				// not lifted by it at all, and on the floor every step
+				expect(seen.highest).toBeCloseTo(0, 6);
+				expect(seen.grounded).toBe(120);
+				// at the foot: short of where the bank starts, within its radius
+				const x = walker.pos.x;
+				expect(x).toBeLessThan(1000);
+				expect(x).toBeGreaterThan(1000 - 10);
+				// and there it stays, however long it pushes
+				push(120);
+				expect(walker.pos.x).toBeCloseTo(x, 6);
+				expect(walker.pos.y).toBeCloseTo(rest, 6);
+			},
+		);
+
+		it("a jump at the bank gains nothing: it comes back down to the foot", () => {
+			for (const degrees of [50, 60]) {
+				build(degrees, shape(), foot);
+				push(60);
+				const x = walker.pos.x;
+				// 14 up, against a gravity of 0.98: a jump of about 93
+				walker.body.vel.y = -14;
+				const seen = push(200);
+				expect(seen.highest).toBeLessThan(95);
+				expect(walker.pos.y).toBeCloseTo(rest, 3);
+				expect(walker.pos.x).toBeCloseTo(x, 3);
+				expect(adapter.isGrounded(walker)).toBe(true);
+			}
+		});
+
+		it("dropped onto the bank, it is held by it and slides down to the floor", () => {
+			build(60, shape(), foot);
+			// over the bank, 100 in from its foot: the bank is 173 up there
+			walker.pos.set(1100, 1000 - 173 - foot - 40, 0);
+			walker.body.vel.set(0, 0);
+			let lowest = -Infinity;
+			let onBank = 0;
+			// until it is on the floor (it slides on along it from there)
+			for (let i = 0; i < 200; i++) {
+				world.update(1000 / 60);
+				lowest = Math.max(lowest, walker.pos.y);
+				if (adapter.isGrounded(walker)) {
+					break;
+				}
+				if (walker.pos.x > 1000) {
+					onBank++;
+				}
+			}
+			// it came down the bank, not through it: many steps on its face,
+			// none of them lower than the floor
+			expect(onBank).toBeGreaterThan(10);
+			expect(lowest).toBeLessThan(rest + 0.001);
+			expect(walker.pos.y).toBeCloseTo(rest, 3);
+			expect(walker.pos.x).toBeLessThan(1000);
+			expect(adapter.isGrounded(walker)).toBe(true);
+		});
+
+		it("a slope under 45° is still walked up, at the speed it walks", () => {
+			build(44, shape(), foot);
+			const seen = push(100);
+			expect(seen.grounded).toBe(100);
+			// 150 to the bank, then 400 up it
+			expect(walker.pos.x).toBeCloseTo(850 + 550, 3);
+			expect(seen.highest).toBeGreaterThan(380);
+		});
+	});
+});
+
 describe("a level that is a body like any other", () => {
 	/** a level at (500, 500, 0) and a ball above it, in a world with gravity */
 	const scene = (levelDef) => {

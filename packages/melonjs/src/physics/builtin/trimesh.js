@@ -42,6 +42,11 @@ import {
  * the body straight up rather than along its normal: gravity then never turns
  * into a drift down a slope, and a body walking into a slope climbs it.
  *
+ * A steeper face that leans back from the body is a bank. What the body
+ * walked into it this step is undone level, as against a wall, and only what
+ * is left along its normal: a body is stopped at the foot of a bank and does
+ * not walk up it, and one that lands on a bank is held by it and slides down.
+ *
  * A triangle stops a body from its front only, the side its vertices run
  * round `(v1 - v0) × (v2 - v0)` towards (the other for a shape baked from a
  * mirrored model), unless the mesh says otherwise
@@ -752,6 +757,36 @@ const _mesh = [0, 0, 0];
 const _normals = new Float64Array(MAX_NORMALS * 3);
 
 /**
+ * Keep one of the directions a body was stopped along, in `_normals`, unless
+ * it is already there or there is no room left.
+ * @param {number} count - how many are kept so far
+ * @param {number} nx - the direction, from the mesh to the body
+ * @param {number} ny - the direction, from the mesh to the body
+ * @param {number} nz - the direction, from the mesh to the body
+ * @returns {number} how many are kept now
+ * @ignore
+ */
+function noteNormal(count, nx, ny, nz) {
+	for (let n = 0; n < count; n++) {
+		if (
+			_normals[n * 3] * nx +
+				_normals[n * 3 + 1] * ny +
+				_normals[n * 3 + 2] * nz >
+			0.999
+		) {
+			return count;
+		}
+	}
+	if (count < MAX_NORMALS) {
+		_normals[count * 3] = nx;
+		_normals[count * 3 + 1] = ny;
+		_normals[count * 3 + 2] = nz;
+		return count + 1;
+	}
+	return count;
+}
+
+/**
  * Whether a body can touch a mesh at all: its box, drawn back to where its
  * centre set out from this step (see `collectContacts`), against the box
  * around the mesh's triangles. Every contact there is to find is inside
@@ -943,46 +978,63 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 		let pz = 0;
 		for (let i = 0; i < _contactCount; i++) {
 			const o = _order[i] * STRIDE;
-			let nx = _contacts[o];
-			let ny = _contacts[o + 1];
-			let nz = _contacts[o + 2];
+			const nx = _contacts[o];
+			const ny = _contacts[o + 1];
+			const nz = _contacts[o + 2];
 			const isFloor = _contacts[o + 4] === 1;
 			floor = floor || isFloor;
 			// what is left of its depth after the contacts before it
-			const depth = _contacts[o + 3] - (nx * px + ny * py + nz * pz);
+			let depth = _contacts[o + 3] - (nx * px + ny * py + nz * pz);
 			if (depth <= EPSILON) {
 				continue;
 			}
 			if (isFloor) {
 				// straight up, by what takes the body out along the normal
 				py += depth / ny;
-				nx = 0;
-				ny = -1;
-				nz = 0;
-			} else {
-				px += nx * depth;
-				py += ny * depth;
-				pz += nz * depth;
+				normalCount = noteNormal(normalCount, 0, -1, 0);
+				continue;
 			}
-			// one of the directions the body was stopped along
-			let known = false;
-			for (let n = 0; n < normalCount; n++) {
-				if (
-					_normals[n * 3] * nx +
-						_normals[n * 3 + 1] * ny +
-						_normals[n * 3 + 2] * nz >
-					0.999
-				) {
-					known = true;
-					break;
+			if (ny < 0) {
+				// A bank: a face that leans back from the body, too steep to
+				// be a floor. Pushed out along its normal alone, a body
+				// walking into it would be lifted a little at every step and
+				// keep what is left of its speed along the bank: it would
+				// walk up it. So what the body walked into the bank this
+				// step is undone level, as against a wall, and only what is
+				// left (how far it fell onto it) along the normal, as on a
+				// slope: a body is stopped at the foot of a bank, and one
+				// that lands on it is held, and slides down.
+				//
+				// The face itself only: the rim of a step leans back from
+				// the foot that meets it too, and that is how a round foot
+				// rides over a kerb.
+				const t = _contacts[o + 8];
+				const onFace =
+					Math.abs(
+						nx * grid.normals[t * 3] +
+							ny * grid.normals[t * 3 + 1] +
+							nz * grid.normals[t * 3 + 2],
+					) > 0.999;
+				const level = Math.hypot(nx, nz);
+				const hx = nx / level;
+				const hz = nz / level;
+				const into = -(_travel[0] * hx + _travel[2] * hz);
+				if (onFace && into > EPSILON) {
+					// moved back by `back`, the body is out by `back × level`
+					const back = Math.min(into, depth / level);
+					px += hx * back;
+					pz += hz * back;
+					depth -= back * level;
+					normalCount = noteNormal(normalCount, hx, 0, hz);
+					if (depth <= EPSILON) {
+						continue;
+					}
 				}
 			}
-			if (!known && normalCount < MAX_NORMALS) {
-				_normals[normalCount * 3] = nx;
-				_normals[normalCount * 3 + 1] = ny;
-				_normals[normalCount * 3 + 2] = nz;
-				normalCount++;
-			}
+			px += nx * depth;
+			py += ny * depth;
+			pz += nz * depth;
+			normalCount = noteNormal(normalCount, nx, ny, nz);
 		}
 		mx += px;
 		my += py;
@@ -1003,19 +1055,7 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 			firstY = -1;
 			firstZ = 0;
 		}
-		let known = false;
-		for (let n = 0; n < normalCount; n++) {
-			if (-_normals[n * 3 + 1] > 0.999) {
-				known = true;
-				break;
-			}
-		}
-		if (!known && normalCount < MAX_NORMALS) {
-			_normals[normalCount * 3] = 0;
-			_normals[normalCount * 3 + 1] = -1;
-			_normals[normalCount * 3 + 2] = 0;
-			normalCount++;
-		}
+		normalCount = noteNormal(normalCount, 0, -1, 0);
 	}
 
 	if (!hit) {
