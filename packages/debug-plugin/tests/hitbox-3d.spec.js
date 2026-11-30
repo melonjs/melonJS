@@ -275,6 +275,95 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		expect(ys.size).toBeGreaterThan(2);
 	});
 
+	describe.each([
+		{
+			name: "a Capsule3d",
+			at: (x, y, z) => {
+				return new Capsule3d(x, y, z, 10, 60);
+			},
+		},
+		{
+			name: "a TriangleMesh3d",
+			at: (x, y, z) => {
+				// a ramp, as above
+				return new TriangleMesh3d(
+					[-40, 20, -30, 40, -20, -30, 40, -20, 30, -40, 20, 30],
+					[0, 1, 2, 0, 2, 3],
+				).shift(x, y, z);
+			},
+		},
+	])("$name off its body's origin", ({ at }) => {
+		/** the red lines of a body carrying the shape at an offset */
+		const drawn = (x, y, z) => {
+			app.world.reset();
+			const subject = mesh();
+			subject.bodyDef = { type: "static", shapes: [at(x, y, z)] };
+			place(subject);
+			const { renderer, lines } = recorder();
+			subject.postDraw(renderer);
+			return lines.filter((line) => {
+				return line.color === "red";
+			});
+		};
+		/** how far each end of each line moved from one drawing to another */
+		const moved = (from, to) => {
+			expect(to).toHaveLength(from.length);
+			const dx = [];
+			const dy = [];
+			from.forEach((line, i) => {
+				dx.push(to[i].x0 - line.x0, to[i].x1 - line.x1);
+				dy.push(to[i].y0 - line.y0, to[i].y1 - line.y1);
+			});
+			return { dx, dy };
+		};
+		const span = (lines, a, b) => {
+			const values = lines.flatMap((line) => {
+				return [line[a], line[b]];
+			});
+			return Math.max(...values) - Math.min(...values);
+		};
+
+		it("is drawn where the shape is, across and down the screen", () => {
+			const centred = drawn(0, 0, 0);
+			expect(centred.length).toBeGreaterThan(0);
+
+			// to the right: every point of it by the same amount, none up
+			// or down
+			const right = moved(centred, drawn(20, 0, 0));
+			expect(Math.min(...right.dx)).toBeGreaterThan(1);
+			expect(Math.max(...right.dx) - Math.min(...right.dx)).toBeLessThan(
+				Math.min(...right.dx),
+			);
+			for (const d of right.dy) {
+				expect(d).toBeCloseTo(0, 3);
+			}
+
+			// down (Y grows downward): the same, the other way about
+			const down = moved(centred, drawn(0, 20, 0));
+			expect(Math.min(...down.dy)).toBeGreaterThan(1);
+			for (const d of down.dx) {
+				expect(d).toBeCloseTo(0, 3);
+			}
+		});
+
+		it("is drawn at the shape's depth: smaller further away", () => {
+			const centred = drawn(0, 0, 0);
+			// the body is 400 from the camera: its shape 400 further is
+			// half the size on screen
+			const far = drawn(0, 0, 400);
+			expect(far).toHaveLength(centred.length);
+			expect(span(far, "x0", "x1")).toBeLessThan(
+				span(centred, "x0", "x1") * 0.75,
+			);
+			expect(span(far, "y0", "y1")).toBeLessThan(
+				span(centred, "y0", "y1") * 0.75,
+			);
+			expect(span(far, "x0", "x1")).toBeGreaterThan(
+				span(centred, "x0", "x1") * 0.25,
+			);
+		});
+	});
+
 	it("draws a mesh of too many triangles as the box around it", () => {
 		const vertices = [];
 		const indices = [];
@@ -447,6 +536,42 @@ describe("DebugPanelPlugin hitbox overlay in 2D", () => {
 				return entry.type === "Capsule3d";
 			}),
 		).toBe(false);
+	});
+
+	it("strokes a Capsule3d where it is on its body, by the size of its radius", () => {
+		/** the rounded rectangles stroked for a body carrying one capsule */
+		const stroked = (capsule, anchor) => {
+			app.world.reset();
+			const subject = new Renderable(0, 0, 32, 48);
+			subject.anchorPoint.set(anchor, anchor);
+			subject.isKinematic = false;
+			subject.bodyDef = { type: "static", shapes: [capsule], isSensor: true };
+			app.world.addChild(subject);
+			const { renderer, roundRects } = recorder();
+			subject.postDraw(renderer);
+			return roundRects.map(({ x, y, w, h, radius }) => {
+				return { x, y, w, h, radius };
+			});
+		};
+		// On a renderable anchored at its corner, the overlay's frame is the
+		// body's. About its origin: 10 either side of it, 30 above and below
+		expect(stroked(new Capsule3d(0, 0, 0, 10, 60), 0)).toEqual([
+			{ x: -10, y: -30, w: 20, h: 60, radius: 10 },
+		]);
+		// centred on (30, 40) of its body, wherever it is in depth
+		expect(stroked(new Capsule3d(30, 40, 500, 10, 60), 0)).toEqual([
+			{ x: 20, y: 10, w: 20, h: 60, radius: 10 },
+		]);
+		// a radius given negative is its size all the same
+		expect(stroked(new Capsule3d(-5, 8, 0, -4, 20), 0)).toEqual([
+			{ x: -9, y: -2, w: 8, h: 20, radius: 4 },
+		]);
+		// On one anchored at its middle (32 × 48), the frame it is drawn in
+		// starts half its size before the body: the same capsule, 16 and 24
+		// earlier, as the adapter reports its shapes
+		expect(stroked(new Capsule3d(30, 40, 500, 10, 60), 0.5)).toEqual([
+			{ x: 20 - 16, y: 10 - 24, w: 20, h: 60, radius: 10 },
+		]);
 	});
 
 	it("still strokes the flat bounds under a Camera2d", () => {
