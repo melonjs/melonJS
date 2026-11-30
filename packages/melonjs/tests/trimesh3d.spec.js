@@ -1455,6 +1455,46 @@ describe("a level that is a body like any other", () => {
 		expect(raftGrounded).toBe(0);
 	});
 
+	it("a contact of shapes that has ended says nothing of a floor", () => {
+		const { world, level, walker } = scene({
+			type: "static",
+			shapes: [floor()],
+		});
+		const active = [];
+		const ended = [];
+		for (const [object, name] of [
+			[walker, "walker"],
+			[level, "level"],
+		]) {
+			object.onShapeCollisionActive = (contact) => {
+				active.push({
+					name,
+					floor: contact.floor,
+					count: contact.contactCount,
+				});
+			};
+			object.onShapeCollisionEnd = (contact) => {
+				ended.push({ name, floor: contact.floor, count: contact.contactCount });
+			};
+		}
+		for (let i = 0; i < 60; i++) {
+			world.update(1000 / 60);
+		}
+		// standing on it: both hear of the floor, and of one direction
+		expect(active.at(-1)).toEqual(
+			expect.objectContaining({ floor: true, count: 1 }),
+		);
+		expect(ended).toEqual([]);
+		// lifted off: the contact ends, with nothing left of what it was
+		walker.pos.set(500, 100, 0);
+		walker.body.vel.y = 0;
+		world.update(1000 / 60);
+		expect(ended).toEqual([
+			{ name: "walker", floor: false, count: 0 },
+			{ name: "level", floor: false, count: 0 },
+		]);
+	});
+
 	it("a level of two meshes in one body: on the floor of one against the wall of the other", () => {
 		// a wall at x = -100 facing +x, a mesh of its own
 		const wall = () => {

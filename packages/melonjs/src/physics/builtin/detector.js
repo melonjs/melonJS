@@ -626,6 +626,9 @@ class Detector {
 		view.overlapNZ = 0;
 		view.overlapZ = 0;
 		view.normalZ = 0;
+		// and what a mesh said of its contacts, with the rest
+		view.floor = false;
+		view.contactCount = 0;
 		return view;
 	}
 
