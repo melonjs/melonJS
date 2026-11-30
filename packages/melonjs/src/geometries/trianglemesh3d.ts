@@ -348,6 +348,41 @@ export class TriangleMesh3d {
 	}
 
 	/**
+	 * true if the box around this shape contains the given point: the same
+	 * question a {@link Box3d} answers, asked of this shape's 3D bounds. A
+	 * mesh is a skin of triangles with no inside to be in, so its bounds are
+	 * what a point is tested against; it is what {@link Body#contains} asks
+	 * of each of a body's shapes, with `z` left at `0`.
+	 *
+	 * The bounds are measured from the vertices at each call.
+	 * @param x - point x, or a vector carrying the whole point
+	 * @param [y] - point y
+	 * @param [z] - point z
+	 * @returns true when the point is within the bounds, edges included
+	 * @example
+	 * // is the marker anywhere over, in or under the terrain's extent?
+	 * const terrain = TriangleMesh3d.fromMesh(ground);
+	 * if (terrain.contains(marker.pos.x - ground.pos.x, marker.pos.y - ground.pos.y, 0)) {
+	 *     // ...
+	 * }
+	 */
+	contains(x: number | Vector3d, y = 0, z = 0): boolean {
+		const isVector = typeof x === "object";
+		const px = isVector ? x.x : x;
+		const py = isVector ? x.y : y;
+		const pz = isVector ? x.z : z;
+		const b = this.getBounds3d(this._bounds3d);
+		return (
+			px >= b.min.x &&
+			px <= b.max.x &&
+			py >= b.min.y &&
+			py <= b.max.y &&
+			pz >= b.min.z &&
+			pz <= b.max.z
+		);
+	}
+
+	/**
 	 * The axis-aligned box around this shape: what the built-in physics
 	 * tests in its place against anything but a {@link Sphere} or a
 	 * {@link Capsule3d}, which meet its triangles.

@@ -769,6 +769,31 @@ describe("TriangleMesh3d as a body shape", () => {
 		warn.mockRestore();
 	});
 
+	it("contains a point within its bounds, as a box does, and so does its body", () => {
+		// the slope's bounds: 400 across, 200 × tan(30°) either side of 0, 400 deep
+		const shape = slope(30);
+		const rise = 200 * Math.tan(Math.PI / 6);
+		expect(shape.contains(0, 0, 0)).toBe(true);
+		// its bounds, not its surface: a corner of the box no triangle is near
+		expect(shape.contains(-200, -rise + 1, 200)).toBe(true);
+		expect(shape.contains(201, 0, 0)).toBe(false);
+		expect(shape.contains(0, rise + 1, 0)).toBe(false);
+		expect(shape.contains(0, 0, 201)).toBe(false);
+		// y and z default to 0, and a vector carries all three
+		expect(shape.contains(150)).toBe(true);
+		expect(shape.contains(new Vector3d(0, 0, 150))).toBe(true);
+		expect(shape.contains(new Vector3d(0, 0, 250))).toBe(false);
+		// moved with the shape
+		shape.shift(1000, 0, 0);
+		expect(shape.contains(0, 0, 0)).toBe(false);
+		expect(shape.contains(1000, 0, 0)).toBe(true);
+		// Body#contains asks every shape: it used to throw on a mesh
+		const body = new Body(holder(), slope(30));
+		expect(body.contains(0, 0)).toBe(true);
+		expect(body.contains(new Vector2d(150, 50))).toBe(true);
+		expect(body.contains(250, 0)).toBe(false);
+	});
+
 	it("against a box: its bounding box, said once", () => {
 		resetWarnOnce();
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
