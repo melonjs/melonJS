@@ -20,6 +20,9 @@ const KEYS_HINT = "arrows / WASD  move     SPACE  jump, twice     Q  E  turn";
 const TOUCH_HINT = "left thumb  move     right thumb  jump, twice";
 // a view narrower than this has no room for the keys' hint
 const HINT_MIN_WIDTH = 620;
+// The game fills a phone's screen, whose corners are rounded: the credit
+// keeps far enough from the corner for none of it to be cut.
+const CREDIT_MARGIN = { x: 60, y: 20 };
 
 export class Overlay {
 	readonly hud: Hud;
@@ -38,7 +41,7 @@ export class Overlay {
 		this.hud = new Hud(app.world);
 		// the credit keeps to its corner by itself; it is given the HUD's
 		// depth, since under a Camera3d the small depth is the one in front
-		addKenneyCredit(app, INK, HUD_DEPTH);
+		addKenneyCredit(app, INK, HUD_DEPTH, CREDIT_MARGIN);
 		this.layout(app.viewport.width, app.viewport.height);
 	}
 

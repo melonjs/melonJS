@@ -57,12 +57,18 @@ class CreditLogo extends Sprite {
  * @param color - the label colour, chosen against the example's background
  * @param depth - the depth it is added at. Under a `Camera3d` a floating
  * renderable with the smaller depth is the one in front: give it the HUD's.
+ * @param margin - how far the logo keeps from the corner, in view pixels. A
+ * game that fills a phone's screen gives more: the screen's own corner is
+ * rounded, and cuts what is drawn into it.
+ * @param margin.x - from the right edge
+ * @param margin.y - from the bottom edge
  * @returns what was added to the world, the logo and its label
  */
 export function addKenneyCredit(
 	app: Application,
 	color = "#ffffff",
 	depth = 1000,
+	margin = { x: MARGIN, y: MARGIN },
 ): Renderable[] {
 	const logo = new CreditLogo(0, 0, {
 		image: "kenneyLogo",
@@ -79,10 +85,10 @@ export function addKenneyCredit(
 	});
 	// x and y alone: each keeps the depth it is added at
 	logo.place = (width, height) => {
-		logo.pos.x = width - MARGIN;
-		logo.pos.y = height - MARGIN;
-		label.pos.x = width - MARGIN - LOGO_W / 2;
-		label.pos.y = height - MARGIN - LOGO_H - 2;
+		logo.pos.x = width - margin.x;
+		logo.pos.y = height - margin.y;
+		label.pos.x = width - margin.x - LOGO_W / 2;
+		label.pos.y = height - margin.y - LOGO_H - 2;
 	};
 	logo.place(app.viewport.width, app.viewport.height);
 

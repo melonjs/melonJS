@@ -16,6 +16,11 @@ import { HUD_STYLE } from "./style";
 
 const MARGIN = 18;
 const ICON = 44;
+// the hint is centred, and the credit keeps the bottom right corner: a view
+// this wide has room for both on one line; in a narrower one the hint is
+// raised by the credit's height
+const HINT_BESIDE_CREDIT = 900;
+const CREDIT_ROOM = 70;
 
 export class Hud {
 	private readonly icon: Sprite;
@@ -66,7 +71,10 @@ export class Hud {
 		this.time.pos.x = width - MARGIN;
 		this.time.pos.y = MARGIN + 7;
 		this.hint.pos.x = width / 2;
-		this.hint.pos.y = height - MARGIN;
+		// along the bottom, or over the credit where the view is too narrow
+		// for the two side by side
+		this.hint.pos.y =
+			height - MARGIN - (width < HINT_BESIDE_CREDIT ? CREDIT_ROOM : 0);
 	}
 
 	/**
