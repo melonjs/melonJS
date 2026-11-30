@@ -185,6 +185,35 @@ function copyContacts(view, satResponse, flip) {
 }
 
 /**
+ * Pass on to a body what a mesh contact says beyond its push-out, in the
+ * compound sweep: that it stands on a floor, and the velocity it loses along
+ * each direction it was stopped (no bounce, as for the rest of the sweep).
+ * @param {Body} body - the body to tell
+ * @param {object} shape - its shape in this contact
+ * @param {object} response - the response of the shape pair
+ * @param {number} sign - 1 for the first object of the response, -1 for the second
+ * @param {number} ratio - this body's share of the response
+ * @ignore
+ */
+function heedContacts(body, shape, response, sign, ratio) {
+	// the floor is the standing body's: see `Body#respondToCollision`
+	if (response.floor === true && shape.type !== "TriangleMesh3d") {
+		body._standOnFloor();
+	}
+	for (let i = 0; i < response.contactCount; i++) {
+		const nx = response.contactNormals[i * 3] * sign;
+		const ny = response.contactNormals[i * 3 + 1] * sign;
+		const nz = response.contactNormals[i * 3 + 2] * sign;
+		const projVel = body.vel.x * nx + body.vel.y * ny + body.velZ * nz;
+		if (projVel > 0) {
+			body.vel.x -= projVel * ratio * nx;
+			body.vel.y -= projVel * ratio * ny;
+			body.velZ -= projVel * ratio * nz;
+		}
+	}
+}
+
+/**
  * How far a body walked across the ground this step, when it is one that may
  * be set back down on the floor it walked off (see
  * {@link Detector#keepOnFloor}): it has depth, it stood on something when the
@@ -946,6 +975,23 @@ class Detector {
 					) {
 						continue;
 					}
+					// A body on a mesh is told more than a push-out (see
+					// `ResponseObject#floor`): whether it stands on a floor, and
+					// each direction it was stopped along. `collides` reported
+					// one shape pair to the solver, and it may not be this one:
+					// a level of two meshes, met at the wall of one while
+					// standing on the other. So what this pair says is passed
+					// on here, touching or overlapping, or the body would be on
+					// the ground and not know it.
+					const several = response.contactCount > 0 || response.floor === true;
+					if (several) {
+						if (aIsDynamic) {
+							heedContacts(bodyA, shapeA, response, 1, ratioA);
+						}
+						if (bIsDynamic) {
+							heedContacts(bodyB, shapeB, response, -1, ratioB);
+						}
+					}
 					// Exactly touching is a contact but not a penetration, and
 					// it is what every resolved contact looks like. Correcting
 					// it would be a no-op write; skipping it is what lets the
@@ -969,15 +1015,18 @@ class Detector {
 							bodyA.ancestor.pos.y - overlap.y * ratioA,
 							bodyA.ancestor.pos.z - overlapZ * ratioA,
 						);
-						// cancel velocity into this surface (no bounce)
-						const projVel =
-							bodyA.vel.x * overlapN.x +
-							bodyA.vel.y * overlapN.y +
-							bodyA.velZ * overlapNZ;
-						if (projVel > 0) {
-							bodyA.vel.x -= projVel * ratioA * overlapN.x;
-							bodyA.vel.y -= projVel * ratioA * overlapN.y;
-							bodyA.velZ -= projVel * ratioA * overlapNZ;
+						// cancel velocity into this surface (no bounce); along
+						// each of a mesh's surfaces, that was done above
+						if (several === false) {
+							const projVel =
+								bodyA.vel.x * overlapN.x +
+								bodyA.vel.y * overlapN.y +
+								bodyA.velZ * overlapNZ;
+							if (projVel > 0) {
+								bodyA.vel.x -= projVel * ratioA * overlapN.x;
+								bodyA.vel.y -= projVel * ratioA * overlapN.y;
+								bodyA.velZ -= projVel * ratioA * overlapNZ;
+							}
 						}
 					}
 					if (bIsDynamic) {
@@ -986,14 +1035,16 @@ class Detector {
 							bodyB.ancestor.pos.y + overlap.y * ratioB,
 							bodyB.ancestor.pos.z + overlapZ * ratioB,
 						);
-						const projVel =
-							bodyB.vel.x * overlapN.x +
-							bodyB.vel.y * overlapN.y +
-							bodyB.velZ * overlapNZ;
-						if (projVel > 0) {
-							bodyB.vel.x -= projVel * ratioB * overlapN.x;
-							bodyB.vel.y -= projVel * ratioB * overlapN.y;
-							bodyB.velZ -= projVel * ratioB * overlapNZ;
+						if (several === false) {
+							const projVel =
+								bodyB.vel.x * overlapN.x +
+								bodyB.vel.y * overlapN.y +
+								bodyB.velZ * overlapNZ;
+							if (projVel > 0) {
+								bodyB.vel.x -= projVel * ratioB * overlapN.x;
+								bodyB.vel.y -= projVel * ratioB * overlapN.y;
+								bodyB.velZ -= projVel * ratioB * overlapNZ;
+							}
 						}
 					}
 				}

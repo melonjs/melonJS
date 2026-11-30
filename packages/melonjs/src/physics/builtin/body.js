@@ -1512,16 +1512,7 @@ export default class Body {
 		) {
 			const rising = arrivingVelY < 0;
 			if (onFloor) {
-				if (!rising) {
-					// pushed up out of a floor while not moving away from it:
-					// landed
-					this.falling = false;
-					this.jumping = false;
-				} else if (!this.jumping) {
-					// still on its way up (a jump grazing a ledge or a slope
-					// it is leaving): not a landing, so it stays airborne
-					this.falling = true;
-				}
+				this._land(rising);
 			} else if (rising || this.jumping) {
 				// pushed down by a ceiling on the way up: the jump ends and
 				// the body falls. A body that is not rising (standing on a
@@ -1529,6 +1520,40 @@ export default class Body {
 				this.falling = true;
 				this.jumping = false;
 			}
+		}
+	}
+
+	/**
+	 * What a floor under the body does to its `falling` and `jumping` flags.
+	 * @param {boolean} rising - whether the body met it on its way up
+	 * @ignore
+	 * @internal
+	 */
+	_land(rising) {
+		if (!rising) {
+			// pushed up out of a floor while not moving away from it:
+			// landed
+			this.falling = false;
+			this.jumping = false;
+		} else if (!this.jumping) {
+			// still on its way up (a jump grazing a ledge or a slope
+			// it is leaving): not a landing, so it stays airborne
+			this.falling = true;
+		}
+	}
+
+	/**
+	 * Told that the body stands on a floor by a contact that did not come
+	 * through {@link Body#respondToCollision}: one more shape pair of a body
+	 * with several, in the detector's compound sweep.
+	 * @ignore
+	 * @internal
+	 */
+	_standOnFloor() {
+		this.onSurface = true;
+		// only for a body gravity acts on, as in `respondToCollision`
+		if (!this.ignoreGravity && this.gravityScale !== 0) {
+			this._land(this.vel.y < 0);
 		}
 	}
 

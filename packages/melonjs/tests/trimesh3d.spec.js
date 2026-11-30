@@ -1429,6 +1429,41 @@ describe("a level that is a body like any other", () => {
 		// the raft stands on nothing: the floor is what it is, to the ball
 		expect(raftGrounded).toBe(0);
 	});
+
+	it("a level of two meshes in one body: on the floor of one against the wall of the other", () => {
+		// a wall at x = -100 facing +x, a mesh of its own
+		const wall = () => {
+			return new TriangleMesh3d(
+				[-100, 0, -200, -100, -300, -200, -100, -300, 200, -100, 0, 200],
+				[0, 2, 1, 0, 3, 2],
+			);
+		};
+		// whichever of the two is listed first, and so found first
+		for (const shapes of [
+			[floor(), wall()],
+			[wall(), floor()],
+		]) {
+			const { adapter, world, walker } = scene({ type: "static", shapes });
+			for (let i = 0; i < 60; i++) {
+				world.update(1000 / 60);
+			}
+			expect(walker.pos.y).toBeCloseTo(490, 3);
+			let grounded = 0;
+			for (let i = 0; i < 100; i++) {
+				walker.body.vel.x = -2;
+				world.update(1000 / 60);
+				if (adapter.isGrounded(walker)) {
+					grounded++;
+				}
+				// on the floor all the way: no hop off the wall
+				expect(walker.pos.y).toBeCloseTo(490, 3);
+			}
+			// stopped by the wall, a radius off it
+			expect(walker.pos.x).toBeCloseTo(410, 3);
+			expect(grounded).toBe(100);
+			expect(walker.body.vel.y).toBeCloseTo(0, 9);
+		}
+	});
 });
 
 describe("a body that travels further in a step than it is thick", () => {
