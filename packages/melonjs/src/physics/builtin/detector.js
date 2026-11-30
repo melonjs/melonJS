@@ -1555,6 +1555,12 @@ class Detector {
 		// back down on the floor it walked off (see `keepOnFloor`); 0 for
 		// every other body, a 2D one included, and nothing below is done
 		const stride = strideOf(objA.body);
+		if (stride > 0) {
+			// (emptied by `keepOnFloor`; again here, in case a handler threw
+			// before it was reached)
+			this.floorCandidates.length = 0;
+			this.deferredPairs.length = 0;
+		}
 
 		for (let i = 0, len = candidates.length; i < len; i++) {
 			const objB = candidates[i];
@@ -1579,9 +1585,13 @@ class Detector {
 							if (this.collides(objA.body, objB.body, this.response) !== true) {
 								continue;
 							}
+							// (a sphere or a capsule against the level's mesh: the
+							// one pair that is set down, and that says `floor`)
+							const mine = objA.body.shapes[this.response.indexShapeA]?.type;
 							if (
 								this.response.floor !== true &&
 								this.response.isTriggerContact !== true &&
+								(mine === "Sphere" || mine === "Capsule3d") &&
 								objB.body.shapes[this.response.indexShapeB]?.type ===
 									"TriangleMesh3d"
 							) {
