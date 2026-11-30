@@ -1379,6 +1379,58 @@ describe("a level in several bodies, and the floor a walker is kept on", () => {
 	});
 });
 
+describe("a level that is a body like any other", () => {
+	/** a level at (500, 500, 0) and a ball above it, in a world with gravity */
+	const scene = (levelDef) => {
+		const adapter = new BuiltinAdapter({ gravity: new Vector2d(0, 1) });
+		const world = new World(0, 0, 2000, 2000, adapter);
+		world.sortOn = "depth";
+		const level = new Renderable(0, 0, 10, 10);
+		level.applyAnchorTransform = false;
+		level.alwaysUpdate = true;
+		level.bodyDef = levelDef;
+		world.addChild(level, 0);
+		level.pos.set(500, 500, 0);
+		const walker = new Renderable(0, 0, 10, 40);
+		walker.applyAnchorTransform = false;
+		walker.alwaysUpdate = true;
+		walker.bodyDef = {
+			type: "dynamic",
+			shapes: [ball()],
+			maxVelocity: { x: 6, y: 12 },
+		};
+		world.addChild(walker, 0);
+		walker.pos.set(500, 440, 0);
+		return { adapter, world, level, walker };
+	};
+
+	it("a level that is not static is under the ball, and on no floor itself", () => {
+		// a raft: it moves, weighs a thousand balls, and nothing pulls it down
+		const { adapter, world, level, walker } = scene({
+			type: "dynamic",
+			shapes: [floor()],
+			gravityScale: 0,
+			density: 1000,
+		});
+		let onRaft = 0;
+		let raftGrounded = 0;
+		for (let i = 0; i < 120; i++) {
+			world.update(1000 / 60);
+			if (adapter.isGrounded(walker)) {
+				onRaft++;
+			}
+			if (adapter.isGrounded(level) || level.body.onSurface) {
+				raftGrounded++;
+			}
+		}
+		// the ball landed on it and stayed
+		expect(onRaft).toBeGreaterThan(60);
+		expect(adapter.isGrounded(walker)).toBe(true);
+		// the raft stands on nothing: the floor is what it is, to the ball
+		expect(raftGrounded).toBe(0);
+	});
+});
+
 describe("a body that travels further in a step than it is thick", () => {
 	/**
 	 * A floor at y = 0 cut into 20 × 20 squares, with a wall standing 400 on

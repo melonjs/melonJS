@@ -1434,7 +1434,9 @@ export default class Body {
 		// adapter, so a ramp is ground and a wall is not, whichever way the
 		// wall faces. A mesh says it of its own contacts (`response.floor`),
 		// since its push-out is the sum of several: in a corner it points
-		// between the floor and the walls.
+		// between the floor and the walls. It says it to the body that stands
+		// on it: the mesh's own body, when it is one that moves, is under
+		// that contact and on no floor for it.
 		//
 		// Otherwise, as it always was: pushed up out of something below, by
 		// an upward component above a tenth (so a wall never counts), and
@@ -1444,7 +1446,11 @@ export default class Body {
 		let onCeiling;
 		if (deep) {
 			const up = mtvY / (Math.hypot(mtvX, mtvY, mtvZ) || 1);
-			onFloor = response.floor === true || up >= FLOOR_NORMAL_UP;
+			const mine =
+				this.shapes[sign === -1 ? response.indexShapeB : response.indexShapeA];
+			onFloor =
+				(response.floor === true && mine?.type !== "TriangleMesh3d") ||
+				up >= FLOOR_NORMAL_UP;
 			onCeiling = !onFloor && -up >= FLOOR_NORMAL_UP;
 		} else {
 			const along = Math.abs(mtvY) >= Math.abs(mtvZ);
