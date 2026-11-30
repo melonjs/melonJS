@@ -634,6 +634,61 @@ describe("Capsule3d as a body shape", () => {
 			app.renderer.stroke(hero(), true);
 		}).not.toThrow();
 	});
+
+	it("is stroked as its outline in X and Y: a rectangle rounded by its radius", () => {
+		const renderer = app.renderer;
+		const spies = {};
+		for (const name of [
+			"strokeRoundRect",
+			"fillRoundRect",
+			"strokeRect",
+			"fillRect",
+			"strokeEllipse",
+			"fillEllipse",
+			"strokePolygon",
+			"fillPolygon",
+		]) {
+			spies[name] = vi.spyOn(renderer, name).mockImplementation(() => {});
+		}
+		const calls = () => {
+			return Object.fromEntries(
+				Object.entries(spies)
+					.filter(([, spy]) => {
+						return spy.mock.calls.length > 0;
+					})
+					.map(([name, spy]) => {
+						return [name, spy.mock.calls];
+					}),
+			);
+		};
+		const clear = () => {
+			for (const spy of Object.values(spies)) {
+				spy.mockClear();
+			}
+		};
+		try {
+			// centred on (30, 40), radius 10 and 60 tall: x 20..40, y 10..70,
+			// wherever it is in depth
+			const capsule = new Capsule3d(30, 40, 500, 10, 60);
+			renderer.stroke(capsule);
+			expect(calls()).toEqual({ strokeRoundRect: [[20, 10, 20, 60, 10]] });
+			clear();
+			renderer.stroke(capsule, true);
+			expect(calls()).toEqual({ fillRoundRect: [[20, 10, 20, 60, 10]] });
+			clear();
+			// a radius given negative is its size all the same
+			renderer.stroke(new Capsule3d(0, 0, 0, -5, 40));
+			expect(calls()).toEqual({ strokeRoundRect: [[-5, -20, 10, 40, 5]] });
+			clear();
+			// no straight part left: a circle, as a sphere is
+			renderer.stroke(new Capsule3d(0, 0, 0, 8, 16));
+			expect(calls()).toEqual({ strokeRoundRect: [[-8, -8, 16, 16, 8]] });
+		} finally {
+			for (const spy of Object.values(spies)) {
+				spy.mockRestore();
+			}
+		}
+	});
 });
 
 describe("Capsule3d through a world step", () => {
@@ -815,6 +870,161 @@ describe("Capsule3d under gravity", () => {
 		world.update(16);
 		expect(walker.pos.x).toBeCloseTo(285, 3);
 		expect(adapter.isGrounded(walker)).toBe(false);
+	});
+});
+
+describe("Capsule3d under a ceiling", () => {
+	it("jumping into a Box3d ceiling: pushed back down, its rise stopped, and not grounded", () => {
+		const adapter = new BuiltinAdapter({ gravity: new Vector2d(0, 1) });
+		const world = new World(0, 0, 800, 600, adapter);
+		world.sortOn = "depth";
+		// a slab 400 × 20 × 400 centred at a height
+		const slab = (y) => {
+			const r = new Renderable(0, 0, 400, 20);
+			r.applyAnchorTransform = false;
+			r.bodyDef = {
+				type: "static",
+				shapes: [new Box3d(0, 0, 0, 400, 20, 400)],
+			};
+			world.addChild(r, 0);
+			r.pos.set(200, y, 0);
+			return r;
+		};
+		// the floor's top is at 290, the ceiling's underside at 200
+		slab(300);
+		const ceiling = slab(190);
+
+		const walker = new Renderable(0, 0, 10, 40);
+		walker.applyAnchorTransform = false;
+		walker.alwaysUpdate = true;
+		walker.bodyDef = {
+			type: "dynamic",
+			shapes: [hero()],
+			maxVelocity: { x: 6, y: 12 },
+		};
+		world.addChild(walker, 0);
+		walker.pos.set(200, 260, 0);
+		for (let i = 0; i < 60; i++) {
+			world.update(1000 / 60);
+		}
+		// at rest: 40 tall, its head at 250, 50 under the ceiling
+		expect(walker.pos.y).toBeCloseTo(270, 0);
+		expect(adapter.isGrounded(walker)).toBe(true);
+
+		const bumps = [];
+		walker.onCollisionActive = (response, other) => {
+			if (other === ceiling) {
+				bumps.push({ ny: response.normal.y, depth: response.depth });
+			}
+		};
+		// a jump of 66 with nothing over it: 11, 10, 9... a step
+		walker.body.vel.y = -12;
+		walker.body.jumping = true;
+		let highest = Infinity;
+		let grounded = 0;
+		let bumpedAt = -1;
+		for (let i = 0; i < 12 && bumpedAt < 0; i++) {
+			world.update(1000 / 60);
+			highest = Math.min(highest, walker.pos.y);
+			if (adapter.isGrounded(walker)) {
+				grounded++;
+			}
+			if (bumps.length > 0) {
+				bumpedAt = i;
+			}
+		}
+		// its head met the ceiling on the sixth step, still going up
+		expect(bumpedAt).toBe(5);
+		expect(bumps).toHaveLength(1);
+		// the way out is down (Y is down), by how far the head went in
+		expect(bumps[0].ny).toBeCloseTo(1, 6);
+		expect(bumps[0].depth).toBeCloseTo(1, 3);
+		// put back under it: its head at the underside, and never higher
+		expect(walker.pos.y).toBeCloseTo(220, 3);
+		expect(highest).toBeCloseTo(220, 3);
+		// the rise is stopped there, not carried on or turned into a bounce
+		expect(walker.body.vel.y).toBe(0);
+		expect(walker.body.velZ).toBe(0);
+		// a ceiling is no ground, and the jump is over: it falls
+		expect(grounded).toBe(0);
+		expect(walker.body.jumping).toBe(false);
+		expect(walker.body.falling).toBe(true);
+
+		// and it comes back down to the floor
+		let down = 0;
+		for (let i = 0; i < 60; i++) {
+			world.update(1000 / 60);
+			highest = Math.min(highest, walker.pos.y);
+			if (adapter.isGrounded(walker)) {
+				down++;
+			}
+		}
+		expect(highest).toBeCloseTo(220, 3);
+		expect(walker.pos.y).toBeCloseTo(270, 0);
+		expect(down).toBeGreaterThan(40);
+		expect(adapter.isGrounded(walker)).toBe(true);
+	});
+
+	it("a sphere and a box over a capsule's head: the contact points up, either way round", () => {
+		const res = new ResponseObject();
+		// a sphere of radius 4, 23 over the centre: 8 over the top end's
+		// centre, the radii 5 and 4
+		expect(
+			testCapsule3dSphere(
+				at(0, 0, 0),
+				hero(),
+				at(0, -23, 0),
+				new Sphere(0, 0, 0, 4),
+				res,
+			),
+		).toBe(true);
+		// from the capsule toward the sphere: up, which is -Y
+		expectContact(res, 0, -1, 0, 1);
+		expect(
+			testSphereCapsule3d(
+				at(0, -23, 0),
+				new Sphere(0, 0, 0, 4),
+				at(0, 0, 0),
+				hero(),
+				res.clear(),
+			),
+		).toBe(true);
+		expectContact(res, 0, 1, 0, 1);
+
+		// a slab whose underside is 2 into the capsule's head
+		const slab = new Box3d(0, 0, 0, 400, 10, 400);
+		expect(
+			testCapsule3dBox3d(at(0, 0, 0), hero(), at(0, -23, 0), slab, res.clear()),
+		).toBe(true);
+		expectContact(res, 0, -1, 0, 2);
+		expect(
+			testBox3dCapsule3d(at(0, -23, 0), slab, at(0, 0, 0), hero(), res.clear()),
+		).toBe(true);
+		expectContact(res, 0, 1, 0, 2);
+		// and off the axis, round the top end: the sphere (3, -4) from its
+		// centre, 5 away, the radii 5 and 4
+		expect(
+			testCapsule3dSphere(
+				at(0, 0, 0),
+				hero(),
+				at(3, -19, 0),
+				new Sphere(0, 0, 0, 4),
+				res.clear(),
+			),
+		).toBe(true);
+		expectContact(res, 0.6, -0.8, 0, 4);
+
+		// another capsule standing on its head: the ends' centres 8 apart
+		expect(
+			testCapsule3dCapsule3d(
+				at(0, 0, 0),
+				hero(),
+				at(0, -38, 0),
+				hero(),
+				res.clear(),
+			),
+		).toBe(true);
+		expectContact(res, 0, -1, 0, 2);
 	});
 });
 
