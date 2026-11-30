@@ -740,7 +740,7 @@ app.world.addChild(crate, crate.depth);   // the depth, or autoDepth renumbers i
   or a `Capsule3d` against a static `TriangleMesh3d` is exact, triangle by
   triangle. It lands, climbs a slope up to 45° and stands still on it (gravity
   does not slide it down), stays on the ground walking down, and stops against
-  walls and steeper banks. That is enough for a 3D platformer with no adapter:
+  walls and at the foot of a bank steeper than 45°, which it does not ride up. That is enough for a 3D platformer with no adapter:
 
   ```js
   level.bodyDef = { type: "static", shapes: [TriangleMesh3d.fromMesh(level)] };
@@ -749,7 +749,8 @@ app.world.addChild(crate, crate.depth);   // the depth, or autoDepth renumbers i
   ```
 
   What it does not do: step up onto a ledge (a rounded foot rides over a rise
-  of up to about half its radius, a kerb or a pebble; anything taller is a
+  of up to about three quarters of its radius at walking speed, a kerb or a
+  pebble (it is how a round foot meets an edge, not a setting); anything taller is a
   wall, so give stairs a ramp), turn a body,
   or resolve a mesh against anything but those two shapes: a `Box3d` or a hull
   against a mesh meets its bounding box, and the console says so once. Use the
@@ -1426,10 +1427,11 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | the console says the built-in "resolves a ConvexHull3d as its bounding Box3d" (before 20.19 a Capsule3d or a TriangleMesh3d too), or keeps only the turn or spin about Z, and names `@melonjs/rapier3d-adapter` | the game asks the built-in for real 3D it can only approximate: a hull shape, or a turn or spin about X or Y. Once per page. Use the Rapier 3D adapter, or a `Box3d` / `Sphere` / `Capsule3d` and turns about Z, which the built-in resolves exactly and never warns about |
 | a character with a `Capsule3d` catches on the corner of a wall, or two of them stop a little apart on the diagonal (before 20.19) | the built-in collided a capsule as its bounding box; exact since 20.19 |
 | on the built-in, nothing can walk on a level loaded from a model: the character stops in the air above it, or at its edge (before 20.19) | a `TriangleMesh3d` collided as its bounding box, one big box over the whole level; exact against a `Sphere` and a `Capsule3d` since 20.19 |
+| a body falls through the part of a mesh whose `vertices` were changed in place (built-in) | the physics keeps a grid of the mesh's triangles, and builds it again only when `vertices` or `indices` is another array: assign a new array, do not write into the old one |
 | a body falls through a mesh floor written by hand, or through part of it (built-in, 20.19) | those triangles face down: a triangle stops a body from its front, the way `(v1 - v0) × (v2 - v0)` points (up is `-Y`). Swap two corners of each, or set `mesh.backfaceCollision = true` |
 | the console says the built-in "resolves a TriangleMesh3d exactly against a Sphere and a Capsule3d only" | a `Box3d`, a hull, a 2D shape or another mesh met a mesh, and collided with its bounding box. Give the mover a `Sphere` or a `Capsule3d`, or use the Rapier 3D adapter |
 | `isGrounded()` is false on a steep slope where it was true (3D bodies, 20.19; Rapier 3D adapter 1.1.0) | ground is now a surface within 45° of level between two bodies with depth; on the built-in it was anything short of about 84° across the screen (45° toward depth). For a steeper bank, decide from the contact's `normal` in a collision handler |
-| a character cannot get up a step on a mesh level (built-in) | there is no step-up: its rounded foot rides over a rise of up to about half its radius at walking speed, and anything taller is a wall. Model stairs with a ramp for collision, or use the Rapier 3D adapter's character controller |
+| a character cannot get up a step on a mesh level (built-in) | there is no step-up: its rounded foot rides over a rise of up to about three quarters of its radius at walking speed, and anything taller is a wall. Model stairs with a ramp for collision, or use the Rapier 3D adapter's character controller |
 | a mesh's body is half its size off to one side until the mesh is first drawn, or while it is out of view (built-in, a `Mesh` under a `Camera3d`, before 20.19) | the mesh dropped its anchor offset at its first draw only, and the narrowphase reads it before; since 20.19 it does when it enters the world. On an older engine, set `mesh.applyAnchorTransform = false` when you make it |
 | `setPosition` with a `Vector3d` leaves the depth as it was (built-in) | the body has no 3D shape: a flat body keeps its depth, which is its draw order; set `renderable.depth` yourself, or give it a `Box3d` |
 | `raycast3d` or `querySphere` finds nothing right after the body is added (Rapier 3D) | Rapier indexes bodies when its world steps; query from the next frame |

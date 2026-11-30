@@ -1408,10 +1408,11 @@ What the built-in does for that body, so that you do not write it:
   does not slide it), climbs it at the speed it walks, and stays on the
   ground walking down. Do not cast a ray under the feet to ask.
 - **Walls, corners and edges.** It stops against a wall and slides along it,
+  stops at the foot of a bank steeper than 45° (it is not carried up it),
   rounds an outside corner, and falls past the edge of a platform it misses.
 - **Small rises.** Its rounded foot rides over a kerb or a pebble of up to
-  about half its radius at walking speed (it is how a round foot meets an
-  edge, not a setting: slower, less). Anything taller is a wall: there is no step-up, so
+  about three quarters of its radius at walking speed (it is how a round
+  foot meets an edge, not a setting: slower, less). Anything taller is a wall: there is no step-up, so
   join heights with a ramp or a jump.
 - **Fronts only.** A triangle stops it from the side the model is drawn from.
   A level stops a character from where it is seen; a mesh written by hand
