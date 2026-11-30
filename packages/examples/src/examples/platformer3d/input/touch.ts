@@ -18,26 +18,21 @@ import { plugin } from "melonjs";
  * changes, and hides them while a real pad is in use.
  *
  * Both are floating, the two-thumb layout: the stick comes under the left
- * thumb wherever it lands on the left half of the screen, a press anywhere
- * on the right half is the jump button, and each goes back to its corner
- * when let go. They stay drawn at rest, to show a new player what there is
- * to press (`hideAtRest` would show them only while held).
+ * thumb wherever it lands on the left half of the screen, and a press
+ * anywhere on the right half is the jump button. With `hideAtRest` neither
+ * is drawn until it is touched, so the HUD says how to play instead
+ * (`ui/Overlay.ts`).
  */
 export const addTouchControls = () => {
 	plugin.register(GamepadPlugin, "gamepad", {
-		// the stick rests in the lower left corner, and leans the D-pad as
-		// it goes: all eight directions
-		sticks: [{ floating: true, dpadThreshold: 0.3 }],
-		// the jump button rests above the lower right corner, which is the
-		// credit's
-		buttons: [
-			{ floating: true, label: "A", position: { right: 86, bottom: 150 } },
-		],
+		// the stick leans the D-pad as it goes: all eight directions
+		sticks: [{ floating: true, hideAtRest: true, dpadThreshold: 0.3 }],
+		buttons: [{ floating: true, hideAtRest: true, label: "A" }],
 	});
 };
 
 /**
- * Whether the touch controls are on the screen.
+ * Whether the game is played with the touch controls.
  * @returns true on a touch screen, with no real pad in use
  */
 export const touchControlsShown = () => {

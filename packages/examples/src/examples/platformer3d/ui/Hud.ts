@@ -90,9 +90,8 @@ export class Hud {
 	}
 
 	/**
-	 * Say how the game is played, or nothing: the touch controls say it
-	 * themselves.
-	 * @param text - the controls, or an empty string
+	 * Say how the game is played, until the hero has moved.
+	 * @param text - the controls, or an empty string for nothing
 	 */
 	setHint(text: string) {
 		if (this.hintShown) {

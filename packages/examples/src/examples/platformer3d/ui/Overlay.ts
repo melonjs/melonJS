@@ -16,7 +16,9 @@ import { EndCard, type RunResult } from "./EndCard";
 import { Hud } from "./Hud";
 
 const KEYS_HINT = "arrows / WASD  move     SPACE  jump, twice     Q  E  turn";
-// a view narrower than this has no room for the hint
+// the touch controls are not drawn until they are touched
+const TOUCH_HINT = "left thumb  move     right thumb  jump, twice";
+// a view narrower than this has no room for the keys' hint
 const HINT_MIN_WIDTH = 620;
 
 export class Overlay {
@@ -49,10 +51,11 @@ export class Overlay {
 		this.width = width;
 		this.height = height;
 		this.hud.layout(width, height);
-		// the touch controls say how the game is played themselves
-		this.hud.setHint(
-			touchControlsShown() || width < HINT_MIN_WIDTH ? "" : KEYS_HINT,
-		);
+		if (touchControlsShown()) {
+			this.hud.setHint(TOUCH_HINT);
+		} else {
+			this.hud.setHint(width < HINT_MIN_WIDTH ? "" : KEYS_HINT);
+		}
 		this.card?.place(width, height);
 	}
 
