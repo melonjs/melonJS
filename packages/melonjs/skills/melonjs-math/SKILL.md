@@ -219,6 +219,10 @@ chain, same as vectors, and both come from pools.
 m.identity().translate(x, y).rotate(angle).scale(sx, sy);
 ```
 
+`Matrix3d#determinant()` says how much a matrix scales a volume, and whether
+it mirrors: negative for a transform that flips handedness (an odd number of
+negative scales), `0` for one that cannot be inverted.
+
 **Order is the reverse of how it reads.** These post-multiply, so the call
 made LAST reaches the vertex FIRST. To rotate a thing about its own centre,
 translate to the centre last.

@@ -761,9 +761,7 @@ export function mirrored(test, a, shapeA, b, shapeB, response) {
 		const normals = response.contactNormals;
 		if (normals !== undefined) {
 			for (let n = 0; n < normals.length; n++) {
-				const normal = normals[n];
-				// (`|| 0`: a plain 0, not the -0 a negated 0 is)
-				normal.set(-normal.x || 0, -normal.y || 0, -normal.z || 0);
+				normals[n].negateSelf();
 			}
 		}
 	}

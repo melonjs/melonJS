@@ -228,6 +228,41 @@ export class AABB3d {
 	}
 
 	/**
+	 * Move this AABB by an offset, its size unchanged: the 3D counterpart of
+	 * {@link Bounds.translate}.
+	 * @param xOrVector - the x offset, or a point or vector (any object with `x`, `y` and `z`) to move by
+	 * @param [y] - the y offset, when the first parameter is a number
+	 * @param [z] - the z offset, when the first parameter is a number
+	 * @returns this AABB, for chaining
+	 * @example
+	 * // the bounds of a shape, where its body is in the world
+	 * const box = shape.getBounds3d(new AABB3d()).translate(body.pos);
+	 */
+	translate(x: number, y: number, z: number): this;
+	translate(vector: XYZPoint): this;
+	translate(xOrVector: XYZPoint | number, y?: number, z?: number) {
+		let _x: number;
+		let _y: number;
+		let _z: number;
+		if (typeof xOrVector === "object") {
+			_x = xOrVector.x;
+			_y = xOrVector.y;
+			_z = xOrVector.z;
+		} else {
+			_x = xOrVector;
+			_y = y!;
+			_z = z!;
+		}
+		this.min.x += _x;
+		this.max.x += _x;
+		this.min.y += _y;
+		this.max.y += _y;
+		this.min.z += _z;
+		this.max.z += _z;
+		return this;
+	}
+
+	/**
 	 * Expand this AABB to include the given AABB. With `clear=true`,
 	 * copies the input AABB directly — same shape as {@link Bounds.addBounds}.
 	 * @param aabb - the AABB to fold in
@@ -261,6 +296,10 @@ export class AABB3d {
 	 * The per-vertex math is **delegated to {@link transformedBounds}** (the
 	 * shared `math/vertex.ts` helper) rather than duplicated here, so the
 	 * flat-buffer ↔ AABB conversion stays in one place. Allocation-free.
+	 *
+	 * A vertex that is not finite (a `NaN` or an infinite coordinate) is
+	 * left out, so one bad vertex does not make the box infinite; with no
+	 * valid vertex at all the box is empty ({@link AABB3d#isFinite} is false).
 	 * @param src - source vertex positions (`x,y,z` triplets)
 	 * @param count - number of vertices to read from `src`
 	 * @param [matrix] - optional column-major 4×4 (16 elements); identity if omitted
@@ -269,7 +308,11 @@ export class AABB3d {
 	 * // bounds of a glTF node's geometry under its world transform
 	 * const box = new AABB3d().fromVertices(node.vertices, node.vertexCount, node.world);
 	 */
-	fromVertices(src: Float32Array, count: number, matrix?: ArrayLike<number>) {
+	fromVertices(
+		src: ArrayLike<number>,
+		count: number,
+		matrix?: ArrayLike<number>,
+	) {
 		// seed empty so the result is built purely from these vertices
 		_fvMin[0] = _fvMin[1] = _fvMin[2] = Infinity;
 		_fvMax[0] = _fvMax[1] = _fvMax[2] = -Infinity;

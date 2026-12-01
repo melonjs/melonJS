@@ -218,10 +218,12 @@ export class Vector2d {
 
 	/**
 	 * Negate this vector values
+	 * A component that is 0 stays 0: it never becomes `-0`.
 	 * @returns Reference to this object for method chaining
 	 */
 	negateSelf() {
-		return this.set(-this.x, -this.y);
+		// `0 - x`, not `-x`: a zero stays 0, where `-0` is a negative zero
+		return this.set(0 - this.x, 0 - this.y);
 	}
 
 	/**

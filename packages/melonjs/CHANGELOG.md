@@ -11,6 +11,7 @@
 - Physics: `TriangleMesh3d#contains(x, y)`; `toBox3d()` on a capsule and a mesh takes a box to write into
 - Physics: a collision response has `grounded` and `contactNormals`, for a body on a `TriangleMesh3d`
 - Physics: `CollisionResponse` types `normalZ`, `overlapNZ` and `overlapZ`
+- Math: `Matrix3d#determinant()` and `AABB3d#translate()`
 
 ### Performance
 - Physics: the built-in physics step takes about **70%** less time in a platformer (20 enemies, 300 world shapes: 0.78 to 0.22 ms), about **80%** less with 200 moving bodies (5.3 to 1.0 ms) and about **50%** less with 600 bullets (5.4 to 2.6 ms)
@@ -18,6 +19,8 @@
 ### Fixed
 - Physics: touching bodies on both sides of the world's origin could be missed
 - Physics: under a `Camera3d`, the body of a `Mesh` was offset until the mesh was first drawn
+- Math: `negateSelf()` on a vector leaves a zero component as 0, never `-0`
+- Math: `AABB3d#fromVertices()` leaves out a vertex that is not finite, where one made the box infinite
 
 ## [20.18.0] (melonJS 2) - _2026-11-26_
 

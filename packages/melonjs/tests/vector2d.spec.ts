@@ -59,6 +59,17 @@ describe("Vector2d", () => {
 		expect(a.negateSelf().toString()).toEqual(`x:${-x},y:${-y}`);
 	});
 
+	it("negateSelf leaves a zero as 0, never -0", () => {
+		a.set(0, -0);
+		a.negateSelf();
+		expect(Object.is(a.x, 0)).toBe(true);
+		expect(Object.is(a.y, 0)).toBe(true);
+		// and what is not zero is negated as ever
+		a.set(-2, Infinity).negateSelf();
+		expect(a.x).toBe(2);
+		expect(a.y).toBe(-Infinity);
+	});
+
 	it("dot Product (1, 2) and (-1, -2)", () => {
 		a.set(x, y);
 		b.set(-x, -y);

@@ -324,17 +324,9 @@ function copyContacts(view, pool, satResponse, flip) {
 	to.length = 0;
 	for (let i = 0; i < from.length; i++) {
 		const normal = from[i];
+		pushContactNormal(to, pool, normal.x, normal.y, normal.z);
 		if (flip) {
-			// (`|| 0`: a plain 0, not the -0 a negated 0 is)
-			pushContactNormal(
-				to,
-				pool,
-				-normal.x || 0,
-				-normal.y || 0,
-				-normal.z || 0,
-			);
-		} else {
-			pushContactNormal(to, pool, normal.x, normal.y, normal.z);
+			to[i].negateSelf();
 		}
 	}
 }

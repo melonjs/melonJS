@@ -525,6 +525,41 @@ export class Matrix3d {
 	}
 
 	/**
+	 * The determinant of this matrix: how much it scales a volume, and
+	 * whether it mirrors. `1` for a matrix that only turns or moves, the
+	 * product of the three factors for a scale, negative for a transform
+	 * that flips handedness (an odd number of negative scales), and `0` for
+	 * one that flattens and so cannot be inverted.
+	 *
+	 * This matrix is left as it is.
+	 * @returns the determinant
+	 * @example
+	 * new Matrix3d().scale(2, 3, 4).determinant(); // 24
+	 * // a mesh flipped along X is drawn inside out unless its winding follows
+	 * if (mesh.currentTransform.determinant() < 0) {
+	 *     // the transform mirrors
+	 * }
+	 */
+	determinant() {
+		const a = this.val;
+		const b00 = a[0] * a[5] - a[1] * a[4];
+		const b01 = a[0] * a[6] - a[2] * a[4];
+		const b02 = a[0] * a[7] - a[3] * a[4];
+		const b03 = a[1] * a[6] - a[2] * a[5];
+		const b04 = a[1] * a[7] - a[3] * a[5];
+		const b05 = a[2] * a[7] - a[3] * a[6];
+		const b06 = a[8] * a[13] - a[9] * a[12];
+		const b07 = a[8] * a[14] - a[10] * a[12];
+		const b08 = a[8] * a[15] - a[11] * a[12];
+		const b09 = a[9] * a[14] - a[10] * a[13];
+		const b10 = a[9] * a[15] - a[11] * a[13];
+		const b11 = a[10] * a[15] - a[11] * a[14];
+		return (
+			b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06
+		);
+	}
+
+	/**
 	 * apply the current transform to the given 2d or 3d vector or point
 	 * @param v - the vector object to be transformed
 	 * @returns result vector object.

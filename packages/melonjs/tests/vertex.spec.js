@@ -6,7 +6,9 @@ import {
 	normalizeVertices,
 	projectVertices,
 	ribbonSides,
+	transformedBounds,
 } from "../src/math/vertex.ts";
+import { AABB3d } from "../src/physics/broadphase/aabb3d.ts";
 
 // ── normalizeVertices ───────────────────────────────────────────────────────
 
@@ -873,5 +875,103 @@ describe("ribbonSides()", () => {
 		expect(r[1][0]).toBeCloseTo(-root2, 5);
 		expect(r[1][1]).toBeCloseTo(root2, 5);
 		expect(r[1][2]).toBeCloseTo(0, 5);
+	});
+});
+
+// ── transformedBounds, AABB3d#fromVertices, AABB3d#translate ────────────────
+
+describe("transformedBounds()", () => {
+	const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+	const fresh = () => {
+		return {
+			min: [Infinity, Infinity, Infinity],
+			max: [-Infinity, -Infinity, -Infinity],
+		};
+	};
+
+	it("bounds the vertices, through the matrix", () => {
+		const { min, max } = fresh();
+		const moved = [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 10, 20, 30, 1];
+		transformedBounds([1, 2, 3, -1, -2, -3], 2, moved, min, max);
+		expect(min).toEqual([8, 16, 24]);
+		expect(max).toEqual([12, 24, 36]);
+	});
+
+	it("leaves out a vertex that is not finite, whichever coordinate it is", () => {
+		for (const bad of [Number.NaN, Infinity, -Infinity]) {
+			for (let at = 0; at < 3; at++) {
+				const vertices = [1, 2, 3, 100, 200, 300, -1, -2, -3];
+				// the middle vertex is the bad one: none of it is counted
+				vertices[3 + at] = bad;
+				const { min, max } = fresh();
+				transformedBounds(vertices, 3, IDENTITY, min, max);
+				expect(min).toEqual([-1, -2, -3]);
+				expect(max).toEqual([1, 2, 3]);
+			}
+		}
+	});
+
+	it("keeps what the box already held when a later list has a bad vertex", () => {
+		const { min, max } = fresh();
+		transformedBounds([5, 5, 5], 1, IDENTITY, min, max);
+		transformedBounds(
+			[Number.NaN, 0, 0, 7, 7, 7, 0, Infinity, 0],
+			3,
+			IDENTITY,
+			min,
+			max,
+		);
+		expect(min).toEqual([5, 5, 5]);
+		expect(max).toEqual([7, 7, 7]);
+	});
+
+	it("leaves the box as it was when no vertex is valid", () => {
+		const { min, max } = fresh();
+		transformedBounds(
+			[Number.NaN, 1, 1, 1, Infinity, 1],
+			2,
+			IDENTITY,
+			min,
+			max,
+		);
+		expect(min).toEqual([Infinity, Infinity, Infinity]);
+		expect(max).toEqual([-Infinity, -Infinity, -Infinity]);
+	});
+});
+
+describe("AABB3d.fromVertices() and translate()", () => {
+	it("is the box of the vertices, a bad one left out", () => {
+		const box = new AABB3d().fromVertices(
+			new Float32Array([0, 0, 0, Number.NaN, 5, 5, 4, 6, 8, 1, 1, Infinity]),
+			4,
+		);
+		expect(box.isFinite()).toBe(true);
+		expect([box.min.x, box.min.y, box.min.z]).toEqual([0, 0, 0]);
+		expect([box.max.x, box.max.y, box.max.z]).toEqual([4, 6, 8]);
+	});
+
+	it("takes a plain array as well as a Float32Array", () => {
+		const box = new AABB3d().fromVertices([1, 2, 3, -1, -2, -3], 2);
+		expect([box.min.x, box.max.x, box.min.z, box.max.z]).toEqual([
+			-1, 1, -3, 3,
+		]);
+	});
+
+	it("is empty, and says so, with no valid vertex", () => {
+		expect(new AABB3d().fromVertices([Number.NaN, 0, 0], 1).isFinite()).toBe(
+			false,
+		);
+		expect(new AABB3d().fromVertices([], 0).isFinite()).toBe(false);
+	});
+
+	it("translate moves the box and keeps its size, by numbers or by a vector", () => {
+		const box = new AABB3d().fromVertices([0, 0, 0, 2, 4, 6], 2);
+		expect(box.translate(10, 20, 30)).toBe(box);
+		expect([box.min.x, box.min.y, box.min.z]).toEqual([10, 20, 30]);
+		expect([box.max.x, box.max.y, box.max.z]).toEqual([12, 24, 36]);
+		expect([box.width, box.height, box.depth]).toEqual([2, 4, 6]);
+		box.translate({ x: -10, y: -20, z: -30 });
+		expect([box.min.x, box.min.y, box.min.z]).toEqual([0, 0, 0]);
+		expect([box.max.x, box.max.y, box.max.z]).toEqual([2, 4, 6]);
 	});
 });

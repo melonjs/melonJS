@@ -143,6 +143,9 @@ export function projectVertices(
  * place, so the function can be called repeatedly to accumulate the bounds of
  * many transformed vertex sets (e.g. every node of a scene graph). Seed `min`
  * with `+Infinity` and `max` with `-Infinity` before the first call.
+ *
+ * A vertex that is not finite once transformed (a `NaN` or an infinite
+ * coordinate) is left out: one bad vertex does not make the box infinite.
  * @param src - source vertex positions (x,y,z triplets)
  * @param count - number of vertices to read from `src`
  * @param matrix - 4x4 matrix values (column-major, 16 elements)
@@ -150,7 +153,7 @@ export function projectVertices(
  * @param max - `[x,y,z]` upper corner, extended in place
  */
 export function transformedBounds(
-	src: Float32Array,
+	src: ArrayLike<number>,
 	count: number,
 	matrix: ArrayLike<number>,
 	min: number[],
@@ -169,6 +172,18 @@ export function transformedBounds(
 	const m13 = matrix[13];
 	const m14 = matrix[14];
 
+	// what the box was, should the list have to be read again
+	const minX = min[0];
+	const minY = min[1];
+	const minZ = min[2];
+	const maxX = max[0];
+	const maxY = max[1];
+	const maxZ = max[2];
+	// every coordinate added up: a single one that is not finite leaves the
+	// sum not finite, which costs an addition a vertex where testing each
+	// would cost three branches
+	let sum = 0;
+
 	for (let i = 0; i < count; i++) {
 		const i3 = i * 3;
 		const vx = src[i3];
@@ -178,6 +193,51 @@ export function transformedBounds(
 		const wx = m0 * vx + m4 * vy + m8 * vz + m12;
 		const wy = m1 * vx + m5 * vy + m9 * vz + m13;
 		const wz = m2 * vx + m6 * vy + m10 * vz + m14;
+		sum += wx + wy + wz;
+
+		if (wx < min[0]) {
+			min[0] = wx;
+		}
+		if (wy < min[1]) {
+			min[1] = wy;
+		}
+		if (wz < min[2]) {
+			min[2] = wz;
+		}
+		if (wx > max[0]) {
+			max[0] = wx;
+		}
+		if (wy > max[1]) {
+			max[1] = wy;
+		}
+		if (wz > max[2]) {
+			max[2] = wz;
+		}
+	}
+
+	if (sum - sum === 0) {
+		return;
+	}
+	// A vertex in the list is not finite (or the sum overflowed): read it
+	// again from where the box was, leaving those vertices out.
+	min[0] = minX;
+	min[1] = minY;
+	min[2] = minZ;
+	max[0] = maxX;
+	max[1] = maxY;
+	max[2] = maxZ;
+	for (let i = 0; i < count; i++) {
+		const i3 = i * 3;
+		const vx = src[i3];
+		const vy = src[i3 + 1];
+		const vz = src[i3 + 2];
+
+		const wx = m0 * vx + m4 * vy + m8 * vz + m12;
+		const wy = m1 * vx + m5 * vy + m9 * vz + m13;
+		const wz = m2 * vx + m6 * vy + m10 * vz + m14;
+		if (!Number.isFinite(wx) || !Number.isFinite(wy) || !Number.isFinite(wz)) {
+			continue;
+		}
 
 		if (wx < min[0]) {
 			min[0] = wx;

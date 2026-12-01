@@ -68,11 +68,8 @@ export function bakeMeshVertices(mesh: MeshGeometrySource): Float32Array {
  * @ignore
  */
 export function bakeMirrors(mesh: MeshGeometrySource): boolean {
-	const m = mesh.currentTransform.val;
-	const det =
-		m[0] * (m[5] * m[10] - m[9] * m[6]) -
-		m[4] * (m[1] * m[10] - m[9] * m[2]) +
-		m[8] * (m[1] * m[6] - m[5] * m[2]);
+	// negative when the transform mirrors
+	const det = mesh.currentTransform.determinant();
 	// the bridge alone: a mirror (Y) for a left-handed source, a half turn
 	// (Y and Z) for a right-handed one
 	const bridge = mesh.rightHanded === true ? 1 : -1;
@@ -93,38 +90,13 @@ export function boundsOfVertices(
 	offset: Vector3d,
 	out: AABB3d,
 ) {
-	let minX = Infinity;
-	let minY = Infinity;
-	let minZ = Infinity;
-	let maxX = -Infinity;
-	let maxY = -Infinity;
-	let maxZ = -Infinity;
-	for (let i = 0; i + 2 < vertices.length; i += 3) {
-		const x = vertices[i];
-		const y = vertices[i + 1];
-		const z = vertices[i + 2];
-		if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
-			continue;
-		}
-		if (x < minX) minX = x;
-		if (y < minY) minY = y;
-		if (z < minZ) minZ = z;
-		if (x > maxX) maxX = x;
-		if (y > maxY) maxY = y;
-		if (z > maxZ) maxZ = z;
+	// the vertices that are not finite are left out
+	out.fromVertices(vertices, Math.floor(vertices.length / 3));
+	if (!out.isFinite()) {
+		// none at all: a point, where the shape is
+		out.setMinMax(0, 0, 0, 0, 0, 0);
 	}
-	if (minX === Infinity) {
-		minX = minY = minZ = maxX = maxY = maxZ = 0;
-	}
-	out.setMinMax(
-		minX + offset.x,
-		minY + offset.y,
-		minZ + offset.z,
-		maxX + offset.x,
-		maxY + offset.y,
-		maxZ + offset.z,
-	);
-	return out;
+	return out.translate(offset);
 }
 
 /**
