@@ -20,6 +20,7 @@ import {
 	Quaternion,
 	type Rect,
 	Renderable,
+	type ShapeCollisionContact,
 	TriangleMesh3d,
 	Vector2d,
 	Vector3d,
@@ -196,6 +197,45 @@ describe("PhysicsAdapter, as a 2D adapter implements it", () => {
 			return Math.abs(normal.y) < 0.3;
 		});
 		expect(walls.length).toBe(1);
+	});
+
+	it("a contact of shapes may say it is ground, and how the body was stopped", () => {
+		// what a handler on one shape does with them compiles, and a contact
+		// that carries neither (another adapter's, or one that ended) is
+		// still one
+		const landed = (contact: ShapeCollisionContact): boolean => {
+			return contact.grounded === true;
+		};
+		const stops = (contact: ShapeCollisionContact): number => {
+			return (contact.contactNormals ?? []).length;
+		};
+		const feet = new Capsule3d(0, 0, 0, 10, 40);
+		const plain: ShapeCollisionContact = {
+			a: new Renderable(0, 0, 1, 1),
+			b: new Renderable(0, 0, 1, 1),
+			shapeA: feet,
+			shapeB: feet,
+			indexShapeA: 0,
+			indexShapeB: 0,
+			isTrigger: false,
+			overlap: 2,
+			depth: 2,
+			overlapV: { x: 0, y: 2 },
+			overlapN: { x: 0, y: 1 },
+			normal: { x: 0, y: -1 },
+			overlapZ: 0,
+			overlapNZ: 0,
+			normalZ: 0,
+		};
+		expect(landed(plain)).toBe(false);
+		expect(stops(plain)).toBe(0);
+		const standing: ShapeCollisionContact = {
+			...plain,
+			grounded: true,
+			contactNormals: [new Vector3d(0, 1, 0)],
+		};
+		expect(landed(standing)).toBe(true);
+		expect(stops(standing)).toBe(1);
 	});
 
 	it("the 3D shapes are body shapes, in a definition anyone can write", () => {

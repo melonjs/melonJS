@@ -127,6 +127,27 @@ export interface ShapeCollisionContact {
 	overlapZ: number;
 	overlapNZ: number;
 	normalZ: number;
+	/**
+	 * Whether this contact is ground one of the two stands on, as
+	 * {@link CollisionResponse.grounded} says of the whole pair. Set by the
+	 * built-in physics for a `Sphere` or a `Capsule3d` on a
+	 * `TriangleMesh3d`; absent or `false` everywhere else, and once the
+	 * contact has ended.
+	 * @example
+	 * // on the hero: the feet shape, and no other, has landed
+	 * onShapeCollisionStart(contact) {
+	 *     if (contact.indexShapeA === FEET && contact.grounded) {
+	 *         audio.play("land");
+	 *     }
+	 * }
+	 */
+	grounded?: boolean;
+	/**
+	 * The directions the body was stopped along by a `TriangleMesh3d`, as
+	 * {@link CollisionResponse.contactNormals}: the engine's own vectors,
+	 * valid while the handler runs. Absent or empty everywhere else.
+	 */
+	contactNormals?: Vector3d[];
 }
 
 /**
