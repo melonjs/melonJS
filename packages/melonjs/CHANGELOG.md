@@ -13,7 +13,7 @@
 - Physics: a collision response has `grounded`, true for both handlers when one of the contacts of a body with a `TriangleMesh3d` is ground it stands on, and `contactNormals`, a list of `Vector3d`, one for each direction the body was stopped along (the engine's own vectors, valid while the handler runs: copy one to keep it); `CollisionResponse` and `ShapeCollisionContact` type both
 
 ### Performance
-- Physics: the built-in physics turns back the pairs of bodies that are apart before testing their shapes, where it tested nearly every pair its broadphase offered. Its step takes about **70%** less time in a platformer with 20 enemies and 300 world shapes (0.78 to 0.22 ms), about **80%** less with 200 moving bodies (5.3 to 1.0 ms) and about **50%** less with 600 bullets and 30 targets (5.4 to 2.6 ms), measured in headless Chromium; a scene where every body overlaps every other gains nothing. Nothing to change in a game
+- Physics: the built-in physics step takes about **70%** less time in a platformer (20 enemies, 300 world shapes: 0.78 to 0.22 ms), about **80%** less with 200 moving bodies (5.3 to 1.0 ms) and about **50%** less with 600 bullets (5.4 to 2.6 ms)
 
 ### Fixed
 - Physics: with bodies on both sides of the world's origin, the built-in physics could skip a pair of bodies that touch
