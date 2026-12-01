@@ -452,6 +452,15 @@ export default class Body {
 		 */
 		this.wasOnSurface = false;
 
+		/**
+		 * The box this body can be touched in, in the world, as the
+		 * detector last measured it for a step (see `candidateBounds` in
+		 * `detector.js`): made the first time the body is a candidate.
+		 * @ignore
+		 * @internal
+		 */
+		this._worldBox = undefined;
+
 		if (typeof onBodyUpdate === "function") {
 			this.onBodyUpdate = onBodyUpdate;
 		}

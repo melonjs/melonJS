@@ -243,6 +243,76 @@ function worldBounds(out, obj, stride) {
 }
 
 /**
+ * {@link worldBounds} of a candidate, kept on its body for the step: a body
+ * is offered to every body near it, and its box is the same each time unless
+ * it has been moved in between. What the box is made from is checked, so a
+ * body pushed out of a contact, a parent moved by a handler or a shape added
+ * to the body mid-step is measured again; so is a body with depth every
+ * time, whose box follows its velocity.
+ * @param {Bounds} out - the bounds to write
+ * @param {Renderable} obj - the object, with a body
+ * @param {number} frame - the step being run (see `Detector#frame`)
+ * @ignore
+ */
+function candidateBounds(out, obj, frame) {
+	const body = obj.body;
+	const local = body.getBounds();
+	const parent = obj.ancestor;
+	const px = parent ? parent.pos.x : 0;
+	const py = parent ? parent.pos.y : 0;
+	let kept = body._worldBox;
+	if (kept === undefined) {
+		kept = body._worldBox = {
+			frame: -1,
+			x: 0,
+			y: 0,
+			px: 0,
+			py: 0,
+			localMinX: 0,
+			localMinY: 0,
+			localMaxX: 0,
+			localMaxY: 0,
+			minX: 0,
+			minY: 0,
+			maxX: 0,
+			maxY: 0,
+		};
+	}
+	if (
+		kept.frame === frame &&
+		kept.x === obj.pos.x &&
+		kept.y === obj.pos.y &&
+		kept.px === px &&
+		kept.py === py &&
+		kept.localMinX === local.min.x &&
+		kept.localMinY === local.min.y &&
+		kept.localMaxX === local.max.x &&
+		kept.localMaxY === local.max.y &&
+		body.hasDepth !== true
+	) {
+		out.min.x = kept.minX;
+		out.min.y = kept.minY;
+		out.max.x = kept.maxX;
+		out.max.y = kept.maxY;
+		return;
+	}
+	worldBounds(out, obj, 0);
+	kept.frame = frame;
+	kept.x = obj.pos.x;
+	kept.y = obj.pos.y;
+	kept.px = px;
+	kept.py = py;
+	kept.localMinX = local.min.x;
+	kept.localMinY = local.min.y;
+	kept.localMaxX = local.max.x;
+	kept.localMaxY = local.max.y;
+	kept.minX = out.min.x;
+	kept.minY = out.min.y;
+	kept.maxX = out.max.x;
+	kept.maxY = out.max.y;
+}
+
+/**
  * Carry what a pair that touches in several places says of its contacts
  * (a body on a `TriangleMesh3d`: see {@link ResponseObject#grounded}) into a
  * handler's view of it, turned round for the second object's.
@@ -514,6 +584,14 @@ class Detector {
 		];
 
 		/**
+		 * The step being run, counted from the first: what a candidate's
+		 * box is kept under (see `candidateBounds`).
+		 * @ignore
+		 * @internal
+		 */
+		this.frame = 0;
+
+		/**
 		 * The vectors the `contactNormals` of each handler view is filled
 		 * from (see {@link ResponseObject#contactNormals}): one pool for each
 		 * slot of `symViews` and of `shapeViews`, so that a view's list holds
@@ -630,6 +708,8 @@ class Detector {
 	beginFrame() {
 		this.frameSeen.clear();
 		this.frameShapeSeen.clear();
+		// a new step: every box kept for the last one is measured again
+		this.frame++;
 	}
 
 	/**
@@ -1667,7 +1747,7 @@ class Detector {
 			const objB = candidates[i];
 			// check if both objects "should" collide
 			if (this.shouldCollide(objA, objB)) {
-				worldBounds(boundsB, objB, 0);
+				candidateBounds(boundsB, objB, this.frame);
 
 				// fast AABB check if both bounding boxes are overlaping
 				if (boundsA.overlaps(boundsB)) {

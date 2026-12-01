@@ -13,6 +13,7 @@
 - Physics: a collision response has `grounded`, true for both handlers when one of the contacts of a body with a `TriangleMesh3d` is ground it stands on, and `contactNormals`, a list of `Vector3d`, one for each direction the body was stopped along (the engine's own vectors, valid while the handler runs: copy one to keep it); `CollisionResponse` types both
 
 ### Fixed
+- Physics: the built-in physics no longer measures shape by shape every pair of bodies its broadphase offers. The quick bounding-box test before the exact one joined each body's bounds, which are in the body's own space, to its renderable's, which are in the world: a box reaching back to the world's origin, which every other such box met, so that in a level laid out from the origin almost no pair was turned back (and with bodies on both sides of the origin a pair that touched could be). The box is now the body's where it collides. Measured on the physics step alone, in headless Chromium: a platformer with 20 enemies and 300 world shapes takes about 70% less time (0.78 to 0.22 ms a step), 200 moving bodies about 80% less (5.3 to 1.0 ms), 600 bullets and 30 targets about 50% less (5.4 to 2.6 ms), with the same result to the last digit; a scene in which every body overlaps every other gains nothing
 - Physics: under a `Camera3d`, the body of a `Mesh` was tested half the mesh's bounds away from it until the mesh was first drawn, and for as long as it stayed out of view; a mesh drops its anchor offset when it enters the world
 
 ### Changed
