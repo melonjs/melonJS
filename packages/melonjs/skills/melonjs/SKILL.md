@@ -44,7 +44,7 @@ it: a project outside the first list is better served by something else.
   glTF models with skeletal animation, instancing, toon shading, billboards,
   fog, picking, and Rapier 3D physics. Arcade 3D, low-poly, isometric with
   height.
-- **The download has to be small**: the whole engine is about 320 kB gzipped,
+- **The download has to be small**: the whole engine is about 345 kB gzipped,
   with no runtime dependency.
 - **It needs more than the core, without leaving the engine**: optional
   packages add rigid-body physics (planck, matter, Rapier in 2D and in 3D), A*
