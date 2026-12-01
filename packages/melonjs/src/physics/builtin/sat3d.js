@@ -1,5 +1,6 @@
 import { Box3d, MIN_FOOTPRINT } from "../../geometries/box3d.ts";
 import { Ellipse } from "../../geometries/ellipse.ts";
+import { Vector3d } from "../../math/vector3d.ts";
 import {
 	anchorOffsetX,
 	anchorOffsetY,
@@ -28,16 +29,39 @@ import {
 export const FLOOR_NORMAL_UP = Math.cos(Math.PI / 4 + 0.01);
 
 /**
- * Absolute (world) center of a {@link Box3d} shape on one axis.
+ * A pool of `Vector3d` objects the tests work their two centres out into, to
+ * avoid allocating memory: the 3D counterpart of `T_VECTORS` in `sat.js`.
+ * @type {Array.<Vector3d>}
+ * @ignore
+ * @internal
+ */
+const T_VECTORS = [];
+for (let v = 0; v < 8; v++) {
+	T_VECTORS.push(new Vector3d());
+}
+/**
+ * Stack index for the T_VECTORS pool. Points to the next available slot.
+ * @ignore
+ * @internal
+ */
+let T_VECTORS_IDX = 8;
+
+/**
+ * The absolute (world) centre of a shape with depth, in a vector taken from
+ * the pool: give it back with {@link releaseCenters} once it is read.
  *
  * Mirrors the convention the 2D SAT tests use — a shape's world position is
  * `renderable.pos + renderable.ancestor.getAbsolutePosition() + shape.pos` —
  * except that all three terms are read in 3D. `getAbsolutePosition()` already
  * sums z across the whole ancestor chain.
+ * @param {Renderable} renderable - the renderable owning the shape
+ * @param {object} box - the shape: anything with a 3D `pos`
+ * @returns {Vector3d} its centre in the world, a pooled vector
  * @ignore
  * @internal
  */
-export function absCenter(renderable, box, out) {
+export function absCenter(renderable, box) {
+	const out = T_VECTORS[--T_VECTORS_IDX];
 	const anc = renderable.ancestor.getAbsolutePosition();
 	// `anchorPoint` moves the drawn frame in XY; shapes are measured from
 	// it, so the same offset comes off here. It has no Z term.
@@ -50,15 +74,22 @@ export function absCenter(renderable, box, out) {
 	// those moved each body by half its OWN bounds box, and a scene sizes that
 	// box per node, so a hull and the props it should hit were displaced by
 	// different amounts and the contact was simply never reported.
-	out[0] = renderable.pos.x + anc.x + box.pos.x - anchorOffsetX(renderable);
-	out[1] = renderable.pos.y + anc.y + box.pos.y - anchorOffsetY(renderable);
-	out[2] = renderable.pos.z + anc.z + box.pos.z;
-	return out;
+	return out.set(
+		renderable.pos.x + anc.x + box.pos.x - anchorOffsetX(renderable),
+		renderable.pos.y + anc.y + box.pos.y - anchorOffsetY(renderable),
+		renderable.pos.z + anc.z + box.pos.z,
+	);
 }
 
-// module scratch for the two box centers; never escapes testBox3dBox3d
-const _centerA = [0, 0, 0];
-const _centerB = [0, 0, 0];
+/**
+ * Give back the vectors {@link absCenter} handed out, once they are read.
+ * @param {number} count - how many: one for each `absCenter` call
+ * @ignore
+ * @internal
+ */
+export function releaseCenters(count) {
+	T_VECTORS_IDX += count;
+}
 
 /**
  * Check whether two axis-aligned 3D boxes collide.
@@ -85,15 +116,15 @@ const _centerB = [0, 0, 0];
  * @returns {boolean} true if they intersect, false if they don't.
  */
 export function testBox3dBox3d(a, boxA, b, boxB, response) {
-	const ca = absCenter(a, boxA, _centerA);
-	const cb = absCenter(b, boxB, _centerB);
+	const ca = absCenter(a, boxA);
+	const cb = absCenter(b, boxB);
+	const dx = cb.x - ca.x;
+	const dy = cb.y - ca.y;
+	const dz = cb.z - ca.z;
+	releaseCenters(2);
 
 	const ha = boxA.halfExtents;
 	const hb = boxB.halfExtents;
-
-	const dx = cb[0] - ca[0];
-	const dy = cb[1] - ca[1];
-	const dz = cb[2] - ca[2];
 
 	const px = ha.x + hb.x - Math.abs(dx);
 	if (px <= 0) {
@@ -163,10 +194,6 @@ export function testBox3dBox3d(a, boxA, b, boxB, response) {
 	return true;
 }
 
-// module scratch for the sphere tests; never escapes the call that fills it
-const _centerS = [0, 0, 0];
-const _centerT = [0, 0, 0];
-
 /**
  * Write a 3D contact into a response, from a separating direction and a
  * penetration depth.
@@ -201,17 +228,18 @@ export function writeContact(response, nx, ny, nz, depth) {
  * @returns {boolean} true if they intersect, false if they don't.
  */
 export function testSphereSphere(a, sphereA, b, sphereB, response) {
-	const ca = absCenter(a, sphereA, _centerS);
-	const cb = absCenter(b, sphereB, _centerT);
+	const ca = absCenter(a, sphereA);
+	const cb = absCenter(b, sphereB);
+	const dx = cb.x - ca.x;
+	const dy = cb.y - ca.y;
+	const dz = cb.z - ca.z;
+	releaseCenters(2);
 
 	// negative radii behave as their absolute value, matching
 	// `Sphere.overlaps` and `Sphere.contains`
 	const ra = Math.abs(sphereA.radius);
 	const rb = Math.abs(sphereB.radius);
 
-	const dx = cb[0] - ca[0];
-	const dy = cb[1] - ca[1];
-	const dz = cb[2] - ca[2];
 	const distSq = dx * dx + dy * dy + dz * dz;
 	const reach = ra + rb;
 	if (distSq > reach * reach) {
@@ -253,15 +281,17 @@ export function testSphereSphere(a, sphereA, b, sphereB, response) {
  * @returns {boolean} true if they intersect, false if they don't.
  */
 export function testSphereBox3d(a, sphereA, b, boxB, response) {
-	const cs = absCenter(a, sphereA, _centerS);
-	const cb = absCenter(b, boxB, _centerT);
+	// the sphere centre relative to the box centre
+	const cs = absCenter(a, sphereA);
+	const cb = absCenter(b, boxB);
+	const dx = cs.x - cb.x;
+	const dy = cs.y - cb.y;
+	const dz = cs.z - cb.z;
+	releaseCenters(2);
 	const r = Math.abs(sphereA.radius);
 	const h = boxB.halfExtents;
 
-	// the sphere centre relative to the box centre, and clamped into it
-	const dx = cs[0] - cb[0];
-	const dy = cs[1] - cb[1];
-	const dz = cs[2] - cb[2];
+	// clamped into the box
 	const qx = Math.max(-h.x, Math.min(h.x, dx));
 	const qy = Math.max(-h.y, Math.min(h.y, dy));
 	const qz = Math.max(-h.z, Math.min(h.z, dz));
@@ -530,16 +560,20 @@ function intervalGap(centerA, halfA, centerB, halfB) {
  * @internal
  */
 export function testCapsule3dCapsule3d(a, capsuleA, b, capsuleB, response) {
-	const ca = absCenter(a, capsuleA, _centerS);
-	const cb = absCenter(b, capsuleB, _centerT);
+	const ca = absCenter(a, capsuleA);
+	const cb = absCenter(b, capsuleB);
+	const dx = cb.x - ca.x;
+	const dz = cb.z - ca.z;
+	// the height of each axis' middle
+	const ay = ca.y;
+	const by = cb.y;
+	releaseCenters(2);
 	const ra = Math.abs(capsuleA.radius);
 	const rb = Math.abs(capsuleB.radius);
 	const sa = capsuleA.halfSegment;
 	const sb = capsuleB.halfSegment;
 
-	const dx = cb[0] - ca[0];
-	const dy = intervalGap(ca[1], sa, cb[1], sb);
-	const dz = cb[2] - ca[2];
+	const dy = intervalGap(ay, sa, by, sb);
 	const distSq = dx * dx + dy * dy + dz * dz;
 	const reach = ra + rb;
 	if (distSq > reach * reach) {
@@ -560,7 +594,7 @@ export function testCapsule3dCapsule3d(a, capsuleA, b, capsuleB, response) {
 		// one is inside the other when the end of its axis that reaches
 		// furthest is within the other's axis by the difference of the radii
 		const side = dx * dx + dz * dz;
-		const up = Math.abs(cb[1] - ca[1]);
+		const up = Math.abs(by - ay);
 		const pastB = Math.max(up + sa - sb, 0);
 		const pastA = Math.max(up + sb - sa, 0);
 		response.aInB = ra <= rb && Math.sqrt(side + pastB * pastB) <= rb - ra;
@@ -585,15 +619,19 @@ export function testCapsule3dCapsule3d(a, capsuleA, b, capsuleB, response) {
  * @internal
  */
 export function testCapsule3dSphere(a, capsuleA, b, sphereB, response) {
-	const ca = absCenter(a, capsuleA, _centerS);
-	const cb = absCenter(b, sphereB, _centerT);
+	const ca = absCenter(a, capsuleA);
+	const cb = absCenter(b, sphereB);
+	const dx = cb.x - ca.x;
+	const dz = cb.z - ca.z;
+	// the height of the axis' middle, and of the sphere's centre
+	const ay = ca.y;
+	const by = cb.y;
+	releaseCenters(2);
 	const ra = Math.abs(capsuleA.radius);
 	const rb = Math.abs(sphereB.radius);
 	const sa = capsuleA.halfSegment;
 
-	const dx = cb[0] - ca[0];
-	const dy = intervalGap(ca[1], sa, cb[1], 0);
-	const dz = cb[2] - ca[2];
+	const dy = intervalGap(ay, sa, by, 0);
 	const distSq = dx * dx + dy * dy + dz * dz;
 	const reach = ra + rb;
 	if (distSq > reach * reach) {
@@ -612,7 +650,7 @@ export function testCapsule3dSphere(a, capsuleA, b, sphereB, response) {
 		}
 		// the capsule is inside the sphere when both its ends are
 		const side = dx * dx + dz * dz;
-		const far = Math.abs(cb[1] - ca[1]) + sa;
+		const far = Math.abs(by - ay) + sa;
 		response.aInB = ra <= rb && Math.sqrt(side + far * far) <= rb - ra;
 		response.bInA = rb <= ra && dist <= ra - rb;
 	}
@@ -654,21 +692,24 @@ export function testSphereCapsule3d(a, sphereA, b, capsuleB, response) {
  * @internal
  */
 export function testCapsule3dBox3d(a, capsuleA, b, boxB, response) {
-	const cc = absCenter(a, capsuleA, _centerS);
-	const cb = absCenter(b, boxB, _centerT);
+	// the capsule's axis relative to the box centre
+	const cc = absCenter(a, capsuleA);
+	const cb = absCenter(b, boxB);
+	const dx = cc.x - cb.x;
+	const dy = cc.y - cb.y;
+	const dz = cc.z - cb.z;
+	// the height of the axis' middle, and of the box's centre
+	const ay = cc.y;
+	const by = cb.y;
+	releaseCenters(2);
 	const r = Math.abs(capsuleA.radius);
 	const s = capsuleA.halfSegment;
 	const h = boxB.halfExtents;
 
-	// the capsule's axis relative to the box centre
-	const dx = cc[0] - cb[0];
-	const dy = cc[1] - cb[1];
-	const dz = cc[2] - cb[2];
-
 	// from the box to the axis, per axis: what is left once the axis's point
 	// (X, Z) or interval (Y) is brought as close to the box as it goes
 	const ox = dx - Math.max(-h.x, Math.min(h.x, dx));
-	const oy = -intervalGap(cc[1], s, cb[1], h.y);
+	const oy = -intervalGap(ay, s, by, h.y);
 	const oz = dz - Math.max(-h.z, Math.min(h.z, dz));
 	const distSq = ox * ox + oy * oy + oz * oz;
 	if (distSq > r * r) {

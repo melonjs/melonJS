@@ -9,6 +9,7 @@ import {
 	absCenter,
 	FLOOR_NORMAL_UP,
 	mirrored,
+	releaseCenters,
 	testBox3dBox3d,
 	testBox3dEllipse,
 	testBox3dPolygon,
@@ -726,9 +727,6 @@ function collectContacts(grid, twoSided, cx, cy, cz, radius, half, swept) {
 // how far the body moved this step, in the mesh's space: its velocity, the
 // built-in moving a body by its velocity once a step
 const _travel = [0, 0, 0];
-// module scratch for the two world positions
-const _body = [0, 0, 0];
-const _mesh = [0, 0, 0];
 // the directions the body was stopped along, from the mesh to the body
 const _normals = new Float64Array(MAX_NORMALS * 3);
 
@@ -822,17 +820,19 @@ export function standOn(a, b) {
  */
 export function floorWithin(a, shape, b, mesh, reach) {
 	const grid = gridOf(mesh);
-	const ca = absCenter(a, shape, _body);
-	const cb = absCenter(b, mesh, _mesh);
+	// the body's centre in the mesh's own space, moved down by `reach`
+	const ca = absCenter(a, shape);
+	const cb = absCenter(b, mesh);
+	const x = ca.x - cb.x;
+	const y = ca.y - cb.y + reach;
+	const z = ca.z - cb.z;
+	releaseCenters(2);
 	const half = shape.type === "Capsule3d" ? shape.halfSegment : 0;
 	// the way down, as a step's travel: a floor the centre goes through on
 	// the way is one it is put back out of
 	_travel[0] = 0;
 	_travel[1] = reach;
 	_travel[2] = 0;
-	const x = ca[0] - cb[0];
-	const y = ca[1] - cb[1] + reach;
-	const z = ca[2] - cb[2];
 	const radius = Math.abs(shape.radius);
 	if (!reaches(grid, x, y, z, radius, half)) {
 		return -1;
@@ -889,8 +889,13 @@ export function floorWithin(a, shape, b, mesh, reach) {
  */
 function testRoundMesh(a, shape, half, b, mesh, response) {
 	const grid = gridOf(mesh);
-	const ca = absCenter(a, shape, _body);
-	const cb = absCenter(b, mesh, _mesh);
+	// the body's centre in the mesh's own space
+	const ca = absCenter(a, shape);
+	const cb = absCenter(b, mesh);
+	const x = ca.x - cb.x;
+	const y = ca.y - cb.y;
+	const z = ca.z - cb.z;
+	releaseCenters(2);
 	const radius = Math.abs(shape.radius);
 	const twoSided = mesh.backFaceCollision === true;
 	const body = a.body;
@@ -899,16 +904,12 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 	_travel[1] = moving ? body.vel.y : 0;
 	_travel[2] = moving ? (body.velZ ?? 0) : 0;
 
-	// the body's centre in the mesh's own space, and how far it has been
-	// moved out so far
-	const x = ca[0] - cb[0];
-	const y = ca[1] - cb[1];
-	const z = ca[2] - cb[2];
 	// (a body the detector has just set down on this mesh is on it: see below)
 	const standing = _standing.a === a && _standing.b === b;
 	if (!standing && !reaches(grid, x, y, z, radius, half)) {
 		return false;
 	}
+	// how far the body has been moved out so far
 	let mx = 0;
 	let my = 0;
 	let mz = 0;
