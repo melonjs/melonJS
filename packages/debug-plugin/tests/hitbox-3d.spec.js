@@ -364,6 +364,83 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		});
 	});
 
+	describe("a shape partly behind the camera", () => {
+		// the camera is at the origin looking along +z, and the body 400 in
+		// front of it: a shape 400 nearer than its body is around the camera
+		/** the red lines of a body carrying one shape, and what drawing it did */
+		const drawn = (shape) => {
+			app.world.reset();
+			const subject = mesh();
+			subject.bodyDef = { type: "static", shapes: [shape] };
+			place(subject);
+			const { renderer, lines, strokes, rects } = recorder();
+			expect(() => {
+				subject.postDraw(renderer);
+			}).not.toThrow();
+			const red = lines.filter((line) => {
+				return line.color === "red";
+			});
+			for (const line of red) {
+				// a point at or behind the camera has no place on screen: a
+				// line to one would come out mirrored, or not a number
+				for (const value of [line.x0, line.y0, line.x1, line.y1]) {
+					expect(Number.isFinite(value)).toBe(true);
+				}
+			}
+			return { red, strokes, rects };
+		};
+
+		it("a Capsule3d: only the loops wholly in front of it are drawn", () => {
+			// its axis 2 in front of the camera, its radius 10: the two end
+			// rings and the outline in depth pass behind it, and the outline
+			// across the screen, flat at that depth, does not
+			const around = drawn(new Capsule3d(0, 0, -398, 10, 60));
+			// one loop: 24 segments and the one that closes it
+			expect(around.red).toHaveLength(25);
+			// and that loop is closed: it ends where it began
+			const first = around.red[0];
+			const last = around.red.at(-1);
+			expect(last.x1).toBeCloseTo(first.x0, 6);
+			expect(last.y1).toBeCloseTo(first.y0, 6);
+			// never as the flat rectangle or the box it was drawn as before
+			expect(around.strokes).toHaveLength(0);
+			expect(around.rects).toHaveLength(0);
+
+			// wholly behind the camera: nothing of it
+			expect(drawn(new Capsule3d(0, 0, -450, 10, 60)).red).toHaveLength(0);
+			// and wholly in front, all four loops, as ever
+			expect(drawn(new Capsule3d(0, 0, -300, 10, 60)).red).toHaveLength(
+				24 * 4 + 2,
+			);
+		});
+
+		it("a TriangleMesh3d: only the edges with both ends in front of it are drawn", () => {
+			// the ramp above, 60 deep: its near side 30 behind the camera and
+			// its far side 30 in front
+			const ramp = (z) => {
+				return new TriangleMesh3d(
+					[-40, 20, -30, 40, -20, -30, 40, -20, 30, -40, 20, 30],
+					[0, 1, 2, 0, 2, 3],
+				).shift(0, 0, z);
+			};
+			const around = drawn(ramp(-400));
+			// of its five edges, the far side alone: the two sides and the
+			// diagonal run back through the camera
+			expect(around.red).toHaveLength(1);
+			// that side runs across the screen, from one end of the ramp to
+			// the other
+			const [far] = around.red;
+			expect(Math.abs(far.x1 - far.x0)).toBeGreaterThan(10);
+			// drawn as its triangles still, not handed on to the box
+			expect(around.strokes).toHaveLength(0);
+
+			// wholly behind the camera: nothing of it
+			expect(drawn(ramp(-500)).red).toHaveLength(0);
+			// and wholly in front, all five
+			expect(drawn(ramp(-300)).red).toHaveLength(5);
+		});
+	});
+
 	it("draws a mesh of too many triangles as the box around it", () => {
 		const vertices = [];
 		const indices = [];
@@ -572,6 +649,48 @@ describe("DebugPanelPlugin hitbox overlay in 2D", () => {
 		expect(stroked(new Capsule3d(30, 40, 500, 10, 60), 0.5)).toEqual([
 			{ x: 20 - 16, y: 10 - 24, w: 20, h: 60, radius: 10 },
 		]);
+	});
+
+	it("hands a TriangleMesh3d body to the renderer, which draws the rectangle around it", () => {
+		const subject = new Renderable(0, 0, 32, 48);
+		subject.anchorPoint.set(0, 0);
+		subject.isKinematic = false;
+		const ramp = new TriangleMesh3d(
+			[-40, 20, -30, 40, -20, -30, 40, -20, 30, -40, 20, 30],
+			[0, 1, 2, 0, 2, 3],
+		);
+		subject.bodyDef = { type: "static", shapes: [ramp] };
+		app.world.addChild(subject);
+		const { renderer, strokes, lines, roundRects } = recorder();
+
+		expect(() => {
+			return subject.postDraw(renderer);
+		}).not.toThrow();
+
+		// once, in the colour of a collision shape, as itself: a flat view
+		// has no depth to draw its triangles in
+		expect(
+			strokes.filter((entry) => {
+				return entry.type === "TriangleMesh3d";
+			}),
+		).toEqual([{ color: "red", type: "TriangleMesh3d" }]);
+		expect(lines).toHaveLength(0);
+		expect(roundRects).toHaveLength(0);
+
+		// and what the engine's own renderer makes of it: the rectangle
+		// around it in X and Y
+		const drawn = [];
+		const real = app.renderer;
+		const strokeRect = real.strokeRect;
+		real.strokeRect = (x, y, w, h) => {
+			drawn.push([x, y, w, h]);
+		};
+		try {
+			real.stroke(ramp);
+		} finally {
+			real.strokeRect = strokeRect;
+		}
+		expect(drawn).toEqual([[-40, -20, 80, 40]]);
 	});
 
 	it("still strokes the flat bounds under a Camera2d", () => {
