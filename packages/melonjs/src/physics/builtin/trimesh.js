@@ -55,7 +55,7 @@ import {
  * A triangle stops a body from its front only, the side its vertices run
  * round `(v1 - v0) × (v2 - v0)` towards (the other for a shape baked from a
  * mirrored model), unless the mesh says otherwise
- * ({@link TriangleMesh3d#backfaceCollision}).
+ * ({@link TriangleMesh3d#backFaceCollision}).
  */
 
 /** the most cells along one axis of a mesh's grid */
@@ -840,7 +840,7 @@ export function floorWithin(a, shape, b, mesh, reach) {
 	}
 	collectContacts(
 		grid,
-		mesh.backfaceCollision === true,
+		mesh.backFaceCollision === true,
 		x,
 		y,
 		z,
@@ -877,7 +877,7 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 	const ca = absCenter(a, shape, _body);
 	const cb = absCenter(b, mesh, _mesh);
 	const radius = Math.abs(shape.radius);
-	const twoSided = mesh.backfaceCollision === true;
+	const twoSided = mesh.backFaceCollision === true;
 	const body = a.body;
 	const moving = body !== undefined && body.vel !== undefined;
 	_travel[0] = moving ? body.vel.x : 0;

@@ -183,7 +183,7 @@ describe("Sphere against TriangleMesh3d", () => {
 		expect(
 			testSphereTriangleMesh3d(at(0, 5, 0), ball(), at(0, 0, 0), mesh),
 		).toBe(false);
-		mesh.backfaceCollision = true;
+		mesh.backFaceCollision = true;
 		const res = new ResponseObject();
 		expect(
 			testSphereTriangleMesh3d(at(0, 5, 0), ball(), at(0, 0, 0), mesh, res),
@@ -205,7 +205,7 @@ describe("Sphere against TriangleMesh3d", () => {
 		]) {
 			for (const twoSided of [false, true]) {
 				const mesh = floor();
-				mesh.backfaceCollision = twoSided;
+				mesh.backFaceCollision = twoSided;
 				expect(
 					testSphereTriangleMesh3d(
 						at(x, 0, z),
@@ -602,7 +602,7 @@ describe("Capsule3d against TriangleMesh3d", () => {
 	it("from behind a mesh that stops both ways: out by the side it is on", () => {
 		const res = new ResponseObject();
 		const sheet = floor();
-		sheet.backfaceCollision = true;
+		sheet.backFaceCollision = true;
 		// under the floor, its upper end 8 from it: 2 in, and down out of it
 		expect(
 			testCapsule3dTriangleMesh3d(
@@ -635,7 +635,7 @@ describe("Capsule3d against TriangleMesh3d", () => {
 
 		// behind a wall: the wall at x = 100 faces -x, the capsule beyond it
 		const fence = corner();
-		fence.backfaceCollision = true;
+		fence.backFaceCollision = true;
 		expect(
 			testCapsule3dTriangleMesh3d(
 				at(104, -150, 0),
@@ -1208,10 +1208,10 @@ describe("TriangleMesh3d.fromMesh: the fronts of a model", () => {
 
 	it("a copy keeps its fronts and what it says of its backs", () => {
 		const mesh = TriangleMesh3d.fromMesh(source({ rightHanded: false }));
-		mesh.backfaceCollision = true;
+		mesh.backFaceCollision = true;
 		const copy = mesh.clone();
-		expect(copy.backfaceCollision).toBe(true);
-		copy.backfaceCollision = false;
+		expect(copy.backFaceCollision).toBe(true);
+		copy.backFaceCollision = false;
 		expect(testSphereTriangleMesh3d(above, ball(), level, copy)).toBe(true);
 		expect(testSphereTriangleMesh3d(below, ball(), level, copy)).toBe(false);
 	});
@@ -2487,7 +2487,7 @@ describe("a body that travels further in a step than it is thick", () => {
 
 	it("lands on a floor that stops a body from both sides, and stays above it", () => {
 		const sheet = floor();
-		sheet.backfaceCollision = true;
+		sheet.backFaceCollision = true;
 		for (const speed of [12, 25, 60]) {
 			for (const end of send(sheet, speed, "y", 500)) {
 				expect(end).toBeCloseTo(490, 3);
@@ -2501,7 +2501,7 @@ describe("a body that travels further in a step than it is thick", () => {
 			[0, 200, -200, 0, -200, -200, 0, -200, 200, 0, 200, 200],
 			[0, 2, 1, 0, 3, 2],
 		);
-		fence.backfaceCollision = true;
+		fence.backFaceCollision = true;
 		for (const speed of [12, 25, 60]) {
 			for (const end of send(fence, speed, "x", 500)) {
 				expect(end).toBeCloseTo(490, 3);
@@ -2509,7 +2509,7 @@ describe("a body that travels further in a step than it is thick", () => {
 		}
 		// the same wall stopping from its front only lets it through
 		const oneWay = fence.clone();
-		oneWay.backfaceCollision = false;
+		oneWay.backFaceCollision = false;
 		for (const end of send(oneWay, 25, "x", 500)) {
 			expect(end).toBeGreaterThan(520);
 		}

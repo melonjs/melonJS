@@ -1416,7 +1416,7 @@ What the built-in does for that body, so that you do not write it:
   join heights with a ramp or a jump.
 - **Fronts only.** A triangle stops it from the side the model is drawn from.
   A level stops a character from where it is seen; a mesh written by hand
-  whose floor it falls through faces down (`mesh.backfaceCollision = true`).
+  whose floor it falls through faces down (`mesh.backFaceCollision = true`).
 - **A body never turns.** Turn the model yourself to face the way it walks
   (`rotate` by the difference each frame), and keep the capsule upright.
 

@@ -145,7 +145,7 @@ export function boundsOfVertices(
  * {@link Capsule3d}, the shapes of a character and a ball: they land on it,
  * walk up its slopes (one within 45° of level is ground, and a body stands
  * still on it) and stop against its walls. A triangle stops them from its
- * front; see {@link TriangleMesh3d#backfaceCollision}. Against any other
+ * front; see {@link TriangleMesh3d#backFaceCollision}. Against any other
  * shape it is its bounding {@link Box3d} there. A 3D physics adapter
  * (`@melonjs/rapier3d-adapter`) builds it exactly against every shape, and
  * the 2D adapters refuse it.
@@ -225,10 +225,10 @@ export class TriangleMesh3d {
 	 * @example
 	 * // a sheet of cloth, a sign, a fence: walked up to from either side
 	 * const fence = TriangleMesh3d.fromMesh(fenceModel);
-	 * fence.backfaceCollision = true;
+	 * fence.backFaceCollision = true;
 	 * fenceModel.bodyDef = { type: "static", shapes: [fence] };
 	 */
-	backfaceCollision = false;
+	backFaceCollision = false;
 
 	/**
 	 * `-1` when the fronts are the other way round: a shape baked from a
@@ -420,7 +420,7 @@ export class TriangleMesh3d {
 	clone(): TriangleMesh3d {
 		const copy = new TriangleMesh3d(this.vertices, this.indices);
 		copy.pos.set(this.pos.x, this.pos.y, this.pos.z);
-		copy.backfaceCollision = this.backfaceCollision;
+		copy.backFaceCollision = this.backFaceCollision;
 		copy._frontSign = this._frontSign;
 		return copy;
 	}
