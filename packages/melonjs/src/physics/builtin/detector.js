@@ -288,10 +288,7 @@ function candidateBounds(out, obj, frame) {
 		kept.localMaxY === local.max.y &&
 		body.hasDepth !== true
 	) {
-		out.min.x = kept.minX;
-		out.min.y = kept.minY;
-		out.max.x = kept.maxX;
-		out.max.y = kept.maxY;
+		out.setMinMax(kept.minX, kept.minY, kept.maxX, kept.maxY);
 		return;
 	}
 	worldBounds(out, obj, 0);
