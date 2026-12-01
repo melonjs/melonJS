@@ -1807,9 +1807,10 @@ class Detector {
 						collisionCounter++;
 						// and may have been moved out of it, toward what comes
 						// next: its box is where it is now
+						// (a handler may have destroyed it, position and all)
 						if (
-							(objA.pos.x !== x || objA.pos.y !== y) &&
-							objA.body !== undefined
+							objA.body !== undefined &&
+							(objA.pos.x !== x || objA.pos.y !== y)
 						) {
 							worldBounds(boundsA, objA, stride);
 						}
