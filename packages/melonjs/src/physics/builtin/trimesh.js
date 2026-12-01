@@ -849,15 +849,31 @@ export function floorWithin(a, shape, b, mesh, reach) {
 		half,
 		true,
 	);
-	// how far back up the floor it finds would push it
+	// How far back up the floor it finds would push it. A face holds the
+	// body off by its depth along the normal, whatever the body's height:
+	// straight up, that is the depth over how much of the normal is up. The
+	// rim of a floor (the edge of a ledge) is a point the round foot turns
+	// about, and that rule says too much of it, by more the further the
+	// contact leans; said of a ledge it came out over the reach, and a
+	// walker stepping off a floor onto one just below it was not set down.
+	// For a rim it is worked out: how far up the foot's centre has to go
+	// to be its radius from that point again.
 	let lift = -1;
 	for (let i = 0; i < _found; i++) {
-		if (_contacts[i * STRIDE + 4] === 1) {
-			lift = Math.max(
-				lift,
-				_contacts[i * STRIDE + 3] / -_contacts[i * STRIDE + 1],
-			);
+		const o = i * STRIDE;
+		if (_contacts[o + 4] !== 1) {
+			continue;
 		}
+		const ny = _contacts[o + 1];
+		const depth = _contacts[o + 3];
+		let up = depth / -ny;
+		if (_contacts[o + 9] === 1) {
+			// from the point to the centre: `dist` long, `-ny` of it up
+			const dist = radius - depth;
+			const across = dist * dist * (1 - ny * ny);
+			up = Math.sqrt(Math.max(radius * radius - across, 0)) + ny * dist;
+		}
+		lift = Math.max(lift, up);
 	}
 	return lift <= reach ? lift : -1;
 }

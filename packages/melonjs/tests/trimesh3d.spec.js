@@ -3086,13 +3086,17 @@ describe("on a mesh level: a kerb, a ledge, a bounce, a ray, and a handler that 
 			expect(walker.pos.x).toBeCloseTo(960 + 3 * 40, 6);
 		});
 
-		it("the floor within its stride below: down onto it, off the ground for a step at most", () => {
+		it("the floor within its stride below: down onto it, on the ground at every step", () => {
 			// 2 down, and a stride of 3
 			const { steps, walker } = walkOff(2);
 			const air = steps.filter((step) => {
 				return !step.grounded;
 			});
-			expect(air.length).toBeLessThanOrEqual(1);
+			// Round the edge, set down on it, and on to the floor below. The
+			// step past the edge used to be in the air: the lift of the edge
+			// under the foot was worked out as for a face, came out just
+			// over the stride, and that refused the whole set-down.
+			expect(air).toEqual([]);
 			// never falling faster than one step of gravity
 			for (const step of steps) {
 				expect(step.speed).toBeLessThanOrEqual(1);
