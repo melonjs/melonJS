@@ -153,7 +153,7 @@ describe("Sphere against TriangleMesh3d", () => {
 		expectPush(res, 0, -2, 0);
 		// the normal runs from the sphere toward the mesh: down
 		expect(res.overlapN.y).toBeCloseTo(1, 5);
-		expect(res.floor).toBe(true);
+		expect(res.grounded).toBe(true);
 		expect(stops(res)).toEqual([[0, 1, 0]]);
 		expect(res.aInB).toBe(false);
 		expect(res.bInA).toBe(false);
@@ -191,7 +191,7 @@ describe("Sphere against TriangleMesh3d", () => {
 		// out by the side it is on: down, 5 to go
 		expectPush(res, 0, 5, 0);
 		// a ceiling to it, not a floor
-		expect(res.floor).toBe(false);
+		expect(res.grounded).toBe(false);
 	});
 
 	it("its centre exactly on a triangle: out through the front, by its radius", () => {
@@ -217,7 +217,7 @@ describe("Sphere against TriangleMesh3d", () => {
 				).toBe(true);
 				// neither in front nor behind: it is the front it leaves by
 				expectPush(res, 0, -10, 0);
-				expect(res.floor).toBe(true);
+				expect(res.grounded).toBe(true);
 				expect(stops(res)).toEqual([[0, 1, 0]]);
 			}
 		}
@@ -232,7 +232,7 @@ describe("Sphere against TriangleMesh3d", () => {
 			),
 		).toBe(true);
 		expectPush(res, -10, 0, 0);
-		expect(res.floor).toBe(false);
+		expect(res.grounded).toBe(false);
 		expect(res.contactCount).toBe(1);
 	});
 
@@ -275,7 +275,7 @@ describe("Sphere against TriangleMesh3d", () => {
 		).toBe(true);
 		// straight up, by what clears the surface: 2 / cos(30°)
 		expectPush(res, 0, -2 / Math.cos(Math.PI / 6), 0);
-		expect(res.floor).toBe(true);
+		expect(res.grounded).toBe(true);
 		// stopped along straight down, whatever the slope
 		expect(stops(res)).toEqual([[0, 1, 0]]);
 	});
@@ -293,11 +293,11 @@ describe("Sphere against TriangleMesh3d", () => {
 			);
 		};
 		expect(onSlope(45)).toBe(true);
-		expect(res.floor).toBe(true);
+		expect(res.grounded).toBe(true);
 		expect(pushOut(res).x).toBeCloseTo(0, 5);
 
 		expect(onSlope(50)).toBe(true);
-		expect(res.floor).toBe(false);
+		expect(res.grounded).toBe(false);
 		// along its normal: back down the slope as much as up
 		const a = (50 * Math.PI) / 180;
 		expectPush(res, -Math.sin(a) * 2, -Math.cos(a) * 2, 0);
@@ -349,13 +349,13 @@ describe("Sphere against TriangleMesh3d", () => {
 				};
 				// just under: a floor, and straight up out of it
 				expect(onSlope(44)).toBe(true);
-				expect(res.floor).toBe(true);
+				expect(res.grounded).toBe(true);
 				expectPush(res, 0, -2 / Math.cos((44 * Math.PI) / 180), 0);
 				expect(stops(res)).toEqual([[0, 1, 0]]);
 
 				// just over: not a floor, and out along its normal
 				expect(onSlope(46)).toBe(true);
-				expect(res.floor).toBe(false);
+				expect(res.grounded).toBe(false);
 				const a = (46 * Math.PI) / 180;
 				expectPush(
 					res,
@@ -389,7 +389,7 @@ describe("Sphere against TriangleMesh3d", () => {
 		// the one normal of the pair points between the two...
 		expect(res.overlapN.x).toBeGreaterThan(0.9);
 		// ...which is why the pair says it has a floor
-		expect(res.floor).toBe(true);
+		expect(res.grounded).toBe(true);
 		// and what it was stopped along: the wall (deepest first), the floor
 		expect(res.contactCount).toBe(2);
 		const [wall, ground] = stops(res);
@@ -410,7 +410,7 @@ describe("Sphere against TriangleMesh3d", () => {
 			),
 		).toBe(true);
 		expectPush(res, -3, 0, 0);
-		expect(res.floor).toBe(false);
+		expect(res.grounded).toBe(false);
 		expect(res.contactCount).toBe(1);
 	});
 
@@ -427,7 +427,7 @@ describe("Sphere against TriangleMesh3d", () => {
 		).toBe(true);
 		expect(res.overlap).toBeCloseTo(0, 6);
 		expect(res.overlapN.y).toBeCloseTo(1, 5);
-		expect(res.floor).toBe(true);
+		expect(res.grounded).toBe(true);
 	});
 
 	it("without a response: says whether they touch, and nothing else", () => {
@@ -467,7 +467,7 @@ describe("Sphere against TriangleMesh3d", () => {
 		expect(b.overlapN.x).toBeCloseTo(-a.overlapN.x, 9);
 		expect(b.overlapN.y).toBeCloseTo(-a.overlapN.y, 9);
 		expect(b.overlapV.x).toBeCloseTo(-a.overlapV.x, 9);
-		expect(b.floor).toBe(true);
+		expect(b.grounded).toBe(true);
 		expect(b.contactCount).toBe(a.contactCount);
 		stops(a).forEach((normal, i) => {
 			normal.forEach((value, k) => {
@@ -480,7 +480,7 @@ describe("Sphere against TriangleMesh3d", () => {
 		const res = new ResponseObject();
 		testSphereTriangleMesh3d(at(95, -8, 0), ball(), at(0, 0, 0), corner(), res);
 		res.clear();
-		expect(res.floor).toBe(false);
+		expect(res.grounded).toBe(false);
 		expect(res.contactCount).toBe(0);
 	});
 });
@@ -499,7 +499,7 @@ describe("Capsule3d against TriangleMesh3d", () => {
 			),
 		).toBe(true);
 		expectPush(res, 0, -2, 0);
-		expect(res.floor).toBe(true);
+		expect(res.grounded).toBe(true);
 	});
 
 	it("its axis through the floor: out by the radius and by what is under", () => {
@@ -515,7 +515,7 @@ describe("Capsule3d against TriangleMesh3d", () => {
 			),
 		).toBe(true);
 		expectPush(res, 0, -15, 0);
-		expect(res.floor).toBe(true);
+		expect(res.grounded).toBe(true);
 	});
 
 	it("against a wall: level, by its straight part", () => {
@@ -530,7 +530,7 @@ describe("Capsule3d against TriangleMesh3d", () => {
 			),
 		).toBe(true);
 		expectPush(res, -6, 0, 0);
-		expect(res.floor).toBe(false);
+		expect(res.grounded).toBe(false);
 	});
 
 	it("in a corner: floor and wall together", () => {
@@ -545,7 +545,7 @@ describe("Capsule3d against TriangleMesh3d", () => {
 			),
 		).toBe(true);
 		expectPush(res, -5, -2, 0);
-		expect(res.floor).toBe(true);
+		expect(res.grounded).toBe(true);
 		expect(res.contactCount).toBe(2);
 	});
 
@@ -564,7 +564,7 @@ describe("Capsule3d against TriangleMesh3d", () => {
 		).toBe(true);
 		// the end's centre is (-5.4, -7.2) from the edge: 9 away, 1 to go.
 		// 7.2 / 9 = 0.8 of it is up, which is a floor: straight up
-		expect(res.floor).toBe(true);
+		expect(res.grounded).toBe(true);
 		expectPush(res, 0, -1 / 0.8, 0);
 	});
 
@@ -615,7 +615,7 @@ describe("Capsule3d against TriangleMesh3d", () => {
 		).toBe(true);
 		expectPush(res, 0, 2, 0);
 		// over its head: a ceiling, and what stopped it is up (-Y)
-		expect(res.floor).toBe(false);
+		expect(res.grounded).toBe(false);
 		expect(stops(res)).toEqual([[0, -1, 0]]);
 
 		// its axis through the floor from under it, the centre 15 below: out
@@ -630,7 +630,7 @@ describe("Capsule3d against TriangleMesh3d", () => {
 			),
 		).toBe(true);
 		expectPush(res, 0, 15, 0);
-		expect(res.floor).toBe(false);
+		expect(res.grounded).toBe(false);
 		expect(stops(res)).toEqual([[0, -1, 0]]);
 
 		// behind a wall: the wall at x = 100 faces -x, the capsule beyond it
@@ -647,7 +647,7 @@ describe("Capsule3d against TriangleMesh3d", () => {
 		).toBe(true);
 		// on by the side it is on: +x, and not back through to the front
 		expectPush(res, 6, 0, 0);
-		expect(res.floor).toBe(false);
+		expect(res.grounded).toBe(false);
 
 		// the same three with a mesh that stops from its front only: nothing
 		for (const [x, y, mesh] of [
@@ -673,7 +673,7 @@ describe("Capsule3d against TriangleMesh3d", () => {
 			),
 		).toBe(true);
 		expectPush(res, -10, 0, 0);
-		expect(res.floor).toBe(false);
+		expect(res.grounded).toBe(false);
 	});
 
 	it("mesh first: the same contact, turned round", () => {
@@ -695,7 +695,7 @@ describe("Capsule3d against TriangleMesh3d", () => {
 		);
 		expect(b.overlapV.x).toBeCloseTo(-a.overlapV.x, 9);
 		expect(b.overlapV.y).toBeCloseTo(-a.overlapV.y, 9);
-		expect(b.floor).toBe(true);
+		expect(b.grounded).toBe(true);
 	});
 });
 
@@ -781,7 +781,7 @@ describe("a mesh of many triangles", () => {
 			expect(res.overlapV.x).toBeCloseTo(few.overlapV.x, 6);
 			expect(res.overlapV.y).toBeCloseTo(few.overlapV.y, 6);
 			expect(res.overlapZ).toBeCloseTo(few.overlapZ, 6);
-			expect(res.floor).toBe(true);
+			expect(res.grounded).toBe(true);
 		}
 		expect(touched).toBe(7);
 		// and well above it, nothing
@@ -867,7 +867,7 @@ describe("a mesh of many triangles", () => {
 			);
 		});
 		expect(hit).toBe(true);
-		expect(res.floor).toBe(true);
+		expect(res.grounded).toBe(true);
 		expect(-res.overlapV.y).toBeLessThan(0);
 		// The grid of this mesh has as many cells as it has triangles, and
 		// a larger one far more, most of them empty. A body that covers
@@ -976,7 +976,7 @@ describe("a mesh of many triangles", () => {
 					expect(test(body, shape(), level, fine, many.clear())).toBe(true);
 					const one = pushOut(few);
 					expectPush(many, one.x, one.y, one.z);
-					expect(many.floor).toBe(few.floor);
+					expect(many.grounded).toBe(few.grounded);
 					// the same directions, each once: not one for every seam
 					expect(many.contactCount).toBe(few.contactCount);
 					stops(few).forEach((stop, i) => {
@@ -1038,7 +1038,7 @@ describe("a mesh of many triangles", () => {
 			testSphereTriangleMesh3d(at(100, 8, -100), ball(), level, mesh, res),
 		).toBe(true);
 		expectPush(res, 0, 2, 0);
-		expect(res.floor).toBe(false);
+		expect(res.grounded).toBe(false);
 	});
 
 	it("is searched again when its fronts are turned over", () => {
@@ -1092,7 +1092,7 @@ describe("a mesh of many triangles", () => {
 		expect(
 			testSphereTriangleMesh3d(at(50, -8, -50), ball(), at(0, 0, 0), mesh, res),
 		).toBe(true);
-		expect(res.floor).toBe(true);
+		expect(res.grounded).toBe(true);
 		expectPush(res, 0, -2, 0);
 	});
 
@@ -1669,23 +1669,23 @@ describe("a body on a mesh level, through the world", () => {
 		build(hero());
 		const seen = [];
 		walker.onCollisionActive = (response) => {
-			seen.push({ floor: response.floor, ny: response.normal.y });
+			seen.push({ grounded: response.grounded, ny: response.normal.y });
 		};
 		walk(120);
 		expect(seen.length).toBeGreaterThan(0);
-		expect(seen.at(-1).floor).toBe(true);
+		expect(seen.at(-1).grounded).toBe(true);
 		// into the wall, on the floor: the push-out is mostly sideways, and
 		// the floor is still said
 		seen.length = 0;
 		walk(100, -2);
 		const last = seen.at(-1);
-		expect(last.floor).toBe(true);
+		expect(last.grounded).toBe(true);
 		expect(Math.abs(last.ny)).toBeLessThan(0.7);
 		// against the wall with nothing under it: no floor
 		build(hero(), { gravity: 0 });
 		const air = [];
 		walker.onCollisionActive = (response) => {
-			air.push(response.floor);
+			air.push(response.grounded);
 		};
 		walker.pos.set(215, 300, 0);
 		walk(30, -2);
@@ -1827,7 +1827,7 @@ describe("a level in several bodies, and the floor a walker is kept on", () => {
 				walk(120);
 				const heard = [];
 				beside.onCollisionActive = (response) => {
-					heard.push(response.floor);
+					heard.push(response.grounded);
 				};
 				const seen = walk(40, 0, 3);
 				expect(heard).toEqual([]);
@@ -1862,7 +1862,7 @@ describe("a level in several bodies, and the floor a walker is kept on", () => {
 			build([downhill(), tile(0, 400)], shape(), 200, 300);
 			const heard = [];
 			walker.onCollisionActive = (response) => {
-				heard.push({ floor: response.floor, ny: response.normal.y });
+				heard.push({ grounded: response.grounded, ny: response.normal.y });
 			};
 			walk(120);
 			heard.length = 0;
@@ -1877,7 +1877,7 @@ describe("a level in several bodies, and the floor a walker is kept on", () => {
 			// every step of the way down, one contact, with the slope
 			expect(heard).toHaveLength(100);
 			for (const contact of heard) {
-				expect(contact.floor).toBe(true);
+				expect(contact.grounded).toBe(true);
 				// the way out is up: never "under the level"
 				expect(contact.ny).toBeLessThan(-0.7);
 			}
@@ -1920,7 +1920,7 @@ describe("a level in several bodies, and the floor a walker is kept on", () => {
 			walker.pos.z = 80;
 			const heard = [];
 			walker.onCollisionActive = (response) => {
-				heard.push(response.floor);
+				heard.push(response.grounded);
 			};
 			walk(120);
 			heard.length = 0;
@@ -2091,7 +2091,7 @@ describe("a bank too steep to walk on", () => {
 				// until it lands
 				const landed = [];
 				walker.onCollisionActive = (response) => {
-					landed.push(response.floor);
+					landed.push(response.grounded);
 				};
 				for (let i = 0; i < 60 && landed.length === 0; i++) {
 					world.update(1000 / 60);
@@ -2258,7 +2258,7 @@ describe("a level that is a body like any other", () => {
 			object.onCollisionActive = (response, other) => {
 				heard[name].push({
 					mine: response.a === object && response.b === other,
-					floor: response.floor,
+					grounded: response.grounded,
 					normal: [response.normal.x, response.normal.y, response.normalZ],
 					// only the first `contactCount` are of this contact
 					stops: Array.from({ length: response.contactCount }, (_value, i) => {
@@ -2278,7 +2278,7 @@ describe("a level that is a body like any other", () => {
 			[heard.level.at(-1), -1],
 		]) {
 			expect(view.mine).toBe(true);
-			expect(view.floor).toBe(true);
+			expect(view.grounded).toBe(true);
 			expect(view.stops).toEqual([[0, way, 0]]);
 			// the way out, for the one that hears it: the other way
 			expect(view.normal[0]).toBeCloseTo(0, 9);
@@ -2302,7 +2302,7 @@ describe("a level that is a body like any other", () => {
 			expect(view.mine).toBe(true);
 			// the floor is said to the level too: it is what a falling
 			// platform asks
-			expect(view.floor).toBe(true);
+			expect(view.grounded).toBe(true);
 			expect(view.stops).toHaveLength(2);
 		}
 		// toward the level from the ball: the wall is to its right (+x) and
@@ -2341,12 +2341,16 @@ describe("a level that is a body like any other", () => {
 			object.onShapeCollisionActive = (contact) => {
 				active.push({
 					name,
-					floor: contact.floor,
+					grounded: contact.grounded,
 					count: contact.contactCount,
 				});
 			};
 			object.onShapeCollisionEnd = (contact) => {
-				ended.push({ name, floor: contact.floor, count: contact.contactCount });
+				ended.push({
+					name,
+					grounded: contact.grounded,
+					count: contact.contactCount,
+				});
 			};
 		}
 		for (let i = 0; i < 60; i++) {
@@ -2354,7 +2358,7 @@ describe("a level that is a body like any other", () => {
 		}
 		// standing on it: both hear of the floor, and of one direction
 		expect(active.at(-1)).toEqual(
-			expect.objectContaining({ floor: true, count: 1 }),
+			expect.objectContaining({ grounded: true, count: 1 }),
 		);
 		expect(ended).toEqual([]);
 		// lifted off: the contact ends, with nothing left of what it was
@@ -2362,8 +2366,8 @@ describe("a level that is a body like any other", () => {
 		walker.body.vel.y = 0;
 		world.update(1000 / 60);
 		expect(ended).toEqual([
-			{ name: "walker", floor: false, count: 0 },
-			{ name: "level", floor: false, count: 0 },
+			{ name: "walker", grounded: false, count: 0 },
+			{ name: "level", grounded: false, count: 0 },
 		]);
 	});
 
@@ -2590,7 +2594,7 @@ describe("a ceiling in a mesh level", () => {
 			const heard = [];
 			walker.onCollisionActive = (response) => {
 				heard.push({
-					floor: response.floor,
+					grounded: response.grounded,
 					ny: response.normal.y,
 					depth: response.depth,
 					stops: stops(response),
@@ -2618,7 +2622,7 @@ describe("a ceiling in a mesh level", () => {
 				{
 					// a ceiling is no floor: the way out is down, by the 5 it
 					// went in, and what stopped it is over it (-Y is up)
-					floor: false,
+					grounded: false,
 					ny: 1,
 					depth: expect.closeTo(5, 3),
 					stops: [[0, -1, 0]],
@@ -3168,7 +3172,7 @@ describe("on a mesh level: a kerb, a ledge, a bounce, a ray, and a handler that 
 			let no = false;
 			let calls = [];
 			walker.onCollision = (response, other) => {
-				calls.push({ floor: response.floor, overlap: response.overlap });
+				calls.push({ grounded: response.grounded, overlap: response.overlap });
 				return !(no && other === level);
 			};
 			for (let i = 0; i < 60; i++) {
@@ -3215,7 +3219,7 @@ describe("on a mesh level: a kerb, a ledge, a bounce, a ray, and a handler that 
 			expect(turn.y).toBe(kept[5].y);
 			// its handler was asked once, about a floor it only touches
 			expect(turn.calls).toHaveLength(1);
-			expect(turn.calls[0].floor).toBe(true);
+			expect(turn.calls[0].grounded).toBe(true);
 			expect(turn.calls[0].overlap).toBeCloseTo(0, 6);
 			// and its answer is kept: no ground under it, its fall not stopped
 			expect(turn.grounded).toBe(false);

@@ -166,7 +166,7 @@ const boundsB = new Bounds();
 
 /**
  * Carry what a pair that touches in several places says of its contacts
- * (a body on a `TriangleMesh3d`: see {@link ResponseObject#floor}) into a
+ * (a body on a `TriangleMesh3d`: see {@link ResponseObject#grounded}) into a
  * handler's view of it, turned round for the second object's.
  * @param {object} view - the view to write into
  * @param {object} satResponse - the response of the pair
@@ -174,7 +174,7 @@ const boundsB = new Bounds();
  * @ignore
  */
 function copyContacts(view, satResponse, flip) {
-	view.floor = satResponse.floor === true;
+	view.grounded = satResponse.grounded === true;
 	const count = satResponse.contactCount ?? 0;
 	view.contactCount = count;
 	for (let i = 0; i < count * 3; i++) {
@@ -197,7 +197,7 @@ function copyContacts(view, satResponse, flip) {
  */
 function heedContacts(body, shape, response, sign, ratio) {
 	// the floor is the standing body's: see `Body#respondToCollision`
-	if (response.floor === true && shape.type !== "TriangleMesh3d") {
+	if (response.grounded === true && shape.type !== "TriangleMesh3d") {
 		body._standOnFloor();
 	}
 	for (let i = 0; i < response.contactCount; i++) {
@@ -329,7 +329,7 @@ class Detector {
 				overlapNZ: 0,
 				overlapZ: 0,
 				normalZ: 0,
-				floor: false,
+				grounded: false,
 				contactCount: 0,
 				contactNormals: [],
 				// which shape of `a` / `b` produced this contact (#1590), and
@@ -351,7 +351,7 @@ class Detector {
 				overlapNZ: 0,
 				overlapZ: 0,
 				normalZ: 0,
-				floor: false,
+				grounded: false,
 				contactCount: 0,
 				contactNormals: [],
 				indexShapeA: -1,
@@ -397,7 +397,7 @@ class Detector {
 				overlapNZ: 0,
 				overlapZ: 0,
 				normalZ: 0,
-				floor: false,
+				grounded: false,
 				contactCount: 0,
 				contactNormals: [],
 				indexShapeA: -1,
@@ -417,7 +417,7 @@ class Detector {
 				overlapNZ: 0,
 				overlapZ: 0,
 				normalZ: 0,
-				floor: false,
+				grounded: false,
 				contactCount: 0,
 				contactNormals: [],
 				indexShapeA: -1,
@@ -627,7 +627,7 @@ class Detector {
 		view.overlapZ = 0;
 		view.normalZ = 0;
 		// and what a mesh said of its contacts, with the rest
-		view.floor = false;
+		view.grounded = false;
 		view.contactCount = 0;
 		return view;
 	}
@@ -979,14 +979,15 @@ class Detector {
 						continue;
 					}
 					// A body on a mesh is told more than a push-out (see
-					// `ResponseObject#floor`): whether it stands on a floor, and
+					// `ResponseObject#grounded`): whether it stands on a floor, and
 					// each direction it was stopped along. `collides` reported
 					// one shape pair to the solver, and it may not be this one:
 					// a level of two meshes, met at the wall of one while
 					// standing on the other. So what this pair says is passed
 					// on here, touching or overlapping, or the body would be on
 					// the ground and not know it.
-					const several = response.contactCount > 0 || response.floor === true;
+					const several =
+						response.contactCount > 0 || response.grounded === true;
 					if (several) {
 						if (aIsDynamic) {
 							heedContacts(bodyA, shapeA, response, 1, ratioA);
@@ -1245,7 +1246,7 @@ class Detector {
 	 * The drop is a correction of the body's position. The level it is set
 	 * down on is then measured as any pair is, with the body marked as
 	 * standing on it ({@link standOn}), so its handlers and the solver are
-	 * told of a floor under the body: `floor` is true and the normal is the
+	 * told of a floor under the body: `grounded` is true and the normal is the
 	 * floor's.
 	 * @ignore
 	 * @internal
@@ -1586,10 +1587,10 @@ class Detector {
 								continue;
 							}
 							// (a sphere or a capsule against the level's mesh: the
-							// one pair that is set down, and that says `floor`)
+							// one pair that is set down, and that says `grounded`)
 							const mine = objA.body.shapes[this.response.indexShapeA]?.type;
 							if (
-								this.response.floor !== true &&
+								this.response.grounded !== true &&
 								this.response.isTriggerContact !== true &&
 								(mine === "Sphere" || mine === "Capsule3d") &&
 								objB.body.shapes[this.response.indexShapeB]?.type ===

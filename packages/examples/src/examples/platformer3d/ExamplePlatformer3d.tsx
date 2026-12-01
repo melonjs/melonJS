@@ -23,7 +23,7 @@
  *   sensor `Box3d`s; a block is a solid `Box3d`, and its `onCollisionStart`
  *   reads the contact's `normal` to tell a bump from below from a landing.
  *   On a mesh, where a body touches a floor and walls at once, the contact's
- *   `floor` says whether it is stood on (`hero/Hero.ts`,
+ *   `grounded` says whether it is stood on (`hero/Hero.ts`,
  *   `FallingPlatform.ts`).
  * - **Collision types and masks** (`constants/collision.ts`): every body
  *   says what it is and what it meets, so only the hero reaches a coin's or

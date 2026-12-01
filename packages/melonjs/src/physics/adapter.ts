@@ -190,25 +190,37 @@ export interface CollisionResponse {
 	 */
 	normalZ?: number;
 	/**
-	 * Whether one of the contacts of this pair is a floor: a surface within
-	 * 45° of level under the body standing on it. Set by the built-in physics
-	 * for a `Sphere` or a `Capsule3d` on a `TriangleMesh3d`, the one pair
-	 * that touches in several places at once: in a corner `normal` is the
-	 * direction of the whole push-out, between the floor and the walls, and
-	 * says of neither what it is. Absent or `false` everywhere else, where
-	 * `normal` says it all.
+	 * Whether one of the two stands on the other in this contact: a body
+	 * held up by a surface of the level within 45° of level. Both handlers of
+	 * the pair read it as true, the body that stands and the thing stood on,
+	 * and it is what makes {@link PhysicsAdapter.isGrounded} true of the body
+	 * that stands.
+	 *
+	 * Set by the built-in physics for a `Sphere` or a `Capsule3d` on a
+	 * `TriangleMesh3d`, the one pair that touches in several places at once:
+	 * in a corner `normal` is the direction of the whole push-out, between
+	 * the ground and the walls, and says of neither what it is. Absent or
+	 * `false` everywhere else, where `normal` says it all.
 	 * @example
 	 * // on the hero: landed on the level, whatever else it is touching
 	 * onCollisionStart(response, other) {
-	 *     if (response.floor) {
+	 *     if (response.grounded) {
 	 *         audio.play("land");
 	 *     }
 	 * }
+	 * @example
+	 * // on a platform: give way once something stands on it, and not when
+	 * // something only brushes its side
+	 * onCollisionStart(response) {
+	 *     if (response.grounded) {
+	 *         this.startFalling();
+	 *     }
+	 * }
 	 */
-	floor?: boolean;
+	grounded?: boolean;
 	/**
 	 * How many directions `contactNormals` holds. Set by the built-in
-	 * physics, with `floor`, for a `Sphere` or a `Capsule3d` on a
+	 * physics, with `grounded`, for a `Sphere` or a `Capsule3d` on a
 	 * `TriangleMesh3d`; absent or `0` everywhere else.
 	 */
 	contactCount?: number;

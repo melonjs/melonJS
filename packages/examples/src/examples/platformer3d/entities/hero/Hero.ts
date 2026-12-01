@@ -138,9 +138,9 @@ export class Hero extends GLTFModel {
 	 * @param other - what it touches
 	 */
 	onCollisionActive(response: CollisionResponse, other: Renderable) {
-		// `floor` says one of the contacts with the mesh is a floor: it is
+		// `grounded` says one of the contacts with the mesh is a floor: it is
 		// standing on it, not leaning against its side
-		if (other instanceof Platform && other.safe && response.floor === true) {
+		if (other instanceof Platform && other.safe && response.grounded === true) {
 			this.checkpoint.copy(other.respawn);
 		}
 	}

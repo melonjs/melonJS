@@ -1423,7 +1423,7 @@ What the built-in does for that body, so that you do not write it:
 A mesh is exact against a `Sphere` and a `Capsule3d` only. A `Box3d` crate
 meets a mesh as the mesh's bounding box, and the console says so once: stand
 crates on `Box3d` floors, or use the Rapier 3D adapter. In a collision handler
-on a mesh, `response.floor` says whether the body stands on it (a falling
+on a mesh, `response.grounded` says whether the body stands on it (a falling
 platform asks that); `response.normal` is the direction of the whole
 push-out, which in a corner points between the floor and the walls.
 

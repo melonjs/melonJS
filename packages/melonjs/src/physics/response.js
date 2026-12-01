@@ -81,12 +81,15 @@ class ResponseObject {
 		this.overlap = Number.MAX_VALUE;
 
 		/**
-		 * Whether one of the contacts of this pair is a floor: a surface
-		 * whose normal is within 45° of up, under the body standing on it.
+		 * Whether one of the two stands on the other in this contact: the
+		 * body is held up by a surface of the level within 45° of level. It
+		 * is true for both objects of the pair, the body that stands and the
+		 * level it stands on, and it is this that makes
+		 * {@link PhysicsAdapter.isGrounded} true of the body that stands.
 		 *
 		 * Set for a {@link Sphere} or a {@link Capsule3d} against a
 		 * {@link TriangleMesh3d}, the one pair that touches in several
-		 * places at once: a character in a corner stands on the floor and
+		 * places at once: a character in a corner stands on the ground and
 		 * leans on two walls, and `overlapN`, the direction of the whole
 		 * push-out, then points between them. `false` for every other pair,
 		 * where `overlapN` says it all.
@@ -95,12 +98,12 @@ class ResponseObject {
 		 * // a platform that falls once something stands on it, and not when
 		 * // something only brushes its side
 		 * platform.onCollisionStart = (response) => {
-		 *     if (response.floor) {
+		 *     if (response.grounded) {
 		 *         startFalling(platform);
 		 *     }
 		 * };
 		 */
-		this.floor = false;
+		this.grounded = false;
 
 		/**
 		 * How many directions {@link ResponseObject#contactNormals} holds:
@@ -141,7 +144,7 @@ class ResponseObject {
 		// be a Z push that no shape in the test has any depth to justify.
 		this.overlapNZ = 0;
 		this.overlapZ = 0;
-		this.floor = false;
+		this.grounded = false;
 		this.contactCount = 0;
 		return this;
 	}

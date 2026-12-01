@@ -776,8 +776,9 @@ app.world.addChild(crate, crate.depth);   // the depth, or autoDepth renumbers i
   (since 20.19, and on the Rapier 3D adapter since 1.1.0): `isGrounded()` is
   true on a ramp and false against a wall or a steep bank. Before, and still
   for a 2D body, anything short of about 84° across the screen was ground. In a collision
-  handler on a mesh, `response.floor` says whether one of the contacts is a
-  floor: `response.overlapN` is the direction of the whole push-out, which in
+  handler on a mesh, `response.grounded` says whether the body stands on the
+  mesh, to the body's handler and to the mesh's alike:
+  `response.overlapN` is the direction of the whole push-out, which in
   a corner points between the floor and the walls.
 
 ## Joints: hinges, ropes, welds and sliders

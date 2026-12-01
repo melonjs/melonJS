@@ -21,12 +21,12 @@ export class FallingPlatform extends Platform {
 
 	/**
 	 * It starts to give way once the hero stands on it. Only the hero's body
-	 * meets a platform's (see `BODIES`), and `floor` says the contact is one
+	 * meets a platform's (see `BODIES`), and `grounded` says the contact is one
 	 * it stands on, not one it leans against.
 	 * @param response - the contact
 	 */
 	onCollisionActive(response: CollisionResponse) {
-		if (this.resting && response.floor === true) {
+		if (this.resting && response.grounded === true) {
 			this.resting = false;
 			this.giveWay();
 		}

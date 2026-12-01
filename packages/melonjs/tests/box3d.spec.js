@@ -575,7 +575,7 @@ describe("Box3d — mixing with 2D shapes", () => {
 		return {
 			hit,
 			a: res.a === rA && res.b === rB,
-			floor: res.floor,
+			grounded: res.grounded,
 			overlap: res.overlap,
 			n: [res.overlapN.x, res.overlapN.y, res.overlapNZ],
 		};
@@ -593,7 +593,7 @@ describe("Box3d — mixing with 2D shapes", () => {
 		return {
 			hit,
 			a: res.a === rB && res.b === rA,
-			floor: res.floor,
+			grounded: res.grounded,
 			overlap: res.overlap,
 			n: [res.overlapN.x, res.overlapN.y, res.overlapNZ],
 		};
@@ -668,7 +668,7 @@ describe("Box3d — mixing with 2D shapes", () => {
 				// by what clears the ramp itself and not the box around it
 				const res = measure(round, "TriangleMesh3d", 3, -1, 0);
 				expect(res.hit).toBe(true);
-				expect(res.floor).toBe(true);
+				expect(res.grounded).toBe(true);
 				expect(res.n[0]).toBeCloseTo(0, 9);
 				expect(res.n[1]).toBeCloseTo(1, 9);
 				expect(res.n[2]).toBeCloseTo(0, 9);

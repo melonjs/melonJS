@@ -41,7 +41,7 @@ import {
  *   without one pushing the body back into another;
  * - the pair is still reported as one push-out, the sum of those moves, with
  *   beside it whether one of the contacts was a floor and the directions the
- *   body was stopped along (see {@link ResponseObject#floor}).
+ *   body was stopped along (see {@link ResponseObject#grounded}).
  *
  * A contact is a floor when its normal is within 45° of up, and a floor moves
  * the body straight up rather than along its normal: gravity then never turns
@@ -1050,7 +1050,7 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 	}
 	response.aInB = false;
 	response.bInA = false;
-	response.floor = floor;
+	response.grounded = floor;
 	response.contactCount = normalCount;
 	for (let n = 0; n < normalCount * 3; n++) {
 		// from A toward B, as `overlapN` is

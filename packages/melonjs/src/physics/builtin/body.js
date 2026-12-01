@@ -1425,7 +1425,7 @@ export default class Body {
 		// Between two bodies with depth, by the angle of the contact: a
 		// floor is a surface within 45° of level, as on the Rapier 3D
 		// adapter, so a ramp is ground and a wall is not, whichever way the
-		// wall faces. A mesh says it of its own contacts (`response.floor`),
+		// wall faces. A mesh says it of its own contacts (`response.grounded`),
 		// since its push-out is the sum of several: in a corner it points
 		// between the floor and the walls. It says it to the body that stands
 		// on it: the mesh's own body, when it is one that moves, is under
@@ -1442,7 +1442,7 @@ export default class Body {
 			const mine =
 				this.shapes[sign === -1 ? response.indexShapeB : response.indexShapeA];
 			onFloor =
-				(response.floor === true && mine?.type !== "TriangleMesh3d") ||
+				(response.grounded === true && mine?.type !== "TriangleMesh3d") ||
 				up >= FLOOR_NORMAL_UP;
 			onCeiling = !onFloor && -up >= FLOOR_NORMAL_UP;
 		} else {
