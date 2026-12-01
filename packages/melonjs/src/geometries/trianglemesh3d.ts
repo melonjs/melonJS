@@ -391,15 +391,7 @@ export class TriangleMesh3d {
 		const px = isVector ? x.x : x;
 		const py = isVector ? x.y : y;
 		const pz = isVector ? x.z : z;
-		const b = this.getBounds3d(this._bounds3d);
-		return (
-			px >= b.min.x &&
-			px <= b.max.x &&
-			py >= b.min.y &&
-			py <= b.max.y &&
-			pz >= b.min.z &&
-			pz <= b.max.z
-		);
+		return this.getBounds3d(this._bounds3d).contains(px, py, pz);
 	}
 
 	/**
