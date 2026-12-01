@@ -426,13 +426,7 @@ export class TriangleMesh3d {
  * @ignore
  */
 export function boxOf(b: AABB3d, out?: Box3d): Box3d {
-	const x = (b.min.x + b.max.x) / 2;
-	const y = (b.min.y + b.max.y) / 2;
-	const z = (b.min.z + b.max.z) / 2;
-	const width = b.max.x - b.min.x;
-	const height = b.max.y - b.min.y;
-	const depth = b.max.z - b.min.z;
 	return out !== undefined
-		? out.setShape(x, y, z, width, height, depth)
-		: new Box3d(x, y, z, width, height, depth);
+		? out.setShape(b.centerX, b.centerY, b.centerZ, b.width, b.height, b.depth)
+		: new Box3d(b.centerX, b.centerY, b.centerZ, b.width, b.height, b.depth);
 }
