@@ -1,3 +1,4 @@
+import { clamp } from "../math/math.ts";
 import { Vector3d } from "../math/vector3d.ts";
 import { Bounds } from "../physics/bounds.ts";
 import { AABB3d } from "../physics/broadphase/aabb3d.ts";
@@ -176,7 +177,7 @@ export class Capsule3d {
 		const dz = (isVector ? x.z : z) - this.pos.z;
 		// distance to the axis segment, clamped to its two ends
 		const s = this.halfSegment;
-		const cy = Math.min(Math.max(dy, -s), s);
+		const cy = clamp(dy, -s, s);
 		const ey = dy - cy;
 		return dx * dx + ey * ey + dz * dz <= this.radius * this.radius;
 	}

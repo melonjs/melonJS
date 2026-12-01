@@ -1,7 +1,7 @@
 import { rayTriangle } from "../../geometries/ray3d.ts";
 import { boundsOfVertices } from "../../geometries/trianglemesh3d.ts";
 import { warnOnce } from "../../lang/console.js";
-import { clamp } from "../../math/math.ts";
+import { clamp, EPSILON } from "../../math/math.ts";
 import { Vector3d } from "../../math/vector3d.ts";
 import { AABB3d } from "../broadphase/aabb3d.ts";
 import { pushContactNormal } from "../response.js";
@@ -65,8 +65,6 @@ const GRID_MAX = 64;
 const PASSES = 4;
 /** the most contacts kept in one pass: the deepest */
 const MAX_CONTACTS = 32;
-/** a depth below which a contact needs no move */
-const EPSILON = 1e-6;
 /** the most directions reported for one pair */
 const MAX_NORMALS = 6;
 

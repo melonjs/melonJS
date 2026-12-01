@@ -111,6 +111,44 @@ function strokeMeshWireframe(renderer, panel, mesh, camera) {
 }
 
 /**
+ * Start stroking lines given in screen pixels, over a scene drawn in
+ * perspective: every wireframe of the 3D overlay is projected point by point
+ * and stroked this way.
+ *
+ * Swaps to a screen-space ortho projection so the projected pixel
+ * coordinates draw 1:1. The projection isn't part of the save/restore stack,
+ * so it's saved/restored explicitly (same pattern as the renderer's own blit
+ * path). Ended by {@link endScreenLines}.
+ * @param {*} renderer
+ * @param {Camera3d} camera
+ * @param {string} color
+ */
+function beginScreenLines(renderer, camera, color) {
+	renderer.save();
+	_meshSavedProj.copy(renderer.projectionMatrix);
+	renderer.currentTransform.identity();
+	_meshScreenProj.ortho(0, camera.width, camera.height, 0, -1, 1);
+	renderer.setProjection(_meshScreenProj);
+	renderer.setColor(color);
+	renderer.lineWidth = 1;
+}
+
+/**
+ * End what {@link beginScreenLines} started, and count the shape drawn.
+ *
+ * Flushes the lines under the screen projection before restoring the
+ * perspective projection, or they'd be re-projected on the next flush.
+ * @param {*} renderer
+ * @param {import("./index").DebugPanelPlugin} panel
+ */
+function endScreenLines(renderer, panel) {
+	renderer.flush();
+	renderer.setProjection(_meshSavedProj);
+	renderer.restore();
+	panel.counters.inc("shapes");
+}
+
+/**
  * Stroke an axis-aligned world-space box as a wireframe, in SCREEN space.
  *
  * Under a `Camera3d` the renderer is mid-perspective-projection, so the flat
@@ -143,18 +181,7 @@ function strokeBoxWireframe(renderer, panel, camera, min, max, color) {
 		}
 	}
 
-	// stroke the edges in screen space: drop the camera view transform and
-	// swap the perspective projection for a screen ortho, so the already-
-	// projected pixel coordinates draw 1:1. The projection isn't part of the
-	// save/restore stack, so it's saved/restored explicitly (same pattern as
-	// the renderer's own blit path).
-	renderer.save();
-	_meshSavedProj.copy(renderer.projectionMatrix);
-	renderer.currentTransform.identity();
-	_meshScreenProj.ortho(0, camera.width, camera.height, 0, -1, 1);
-	renderer.setProjection(_meshScreenProj);
-	renderer.setColor(color);
-	renderer.lineWidth = 1;
+	beginScreenLines(renderer, camera, color);
 	for (const [a, b] of BOX_EDGES) {
 		renderer.strokeLine(
 			_meshScreen[a].x,
@@ -163,12 +190,7 @@ function strokeBoxWireframe(renderer, panel, camera, min, max, color) {
 			_meshScreen[b].y,
 		);
 	}
-	// flush the lines under the screen projection before restoring the
-	// perspective projection, or they'd be re-projected on the next flush.
-	renderer.flush();
-	renderer.setProjection(_meshSavedProj);
-	renderer.restore();
-	panel.counters.inc("shapes");
+	endScreenLines(renderer, panel);
 }
 
 /**
@@ -219,13 +241,7 @@ function strokeSphereWireframe(renderer, panel, camera, centre, radius, color) {
 		return;
 	}
 
-	renderer.save();
-	_meshSavedProj.copy(renderer.projectionMatrix);
-	renderer.currentTransform.identity();
-	_meshScreenProj.ortho(0, camera.width, camera.height, 0, -1, 1);
-	renderer.setProjection(_meshScreenProj);
-	renderer.setColor(color);
-	renderer.lineWidth = 1;
+	beginScreenLines(renderer, camera, color);
 	for (let ring = 0; ring < 3; ring++) {
 		if (!_ringDrawable[ring]) {
 			continue;
@@ -237,10 +253,7 @@ function strokeSphereWireframe(renderer, panel, camera, centre, radius, color) {
 			renderer.strokeLine(a.x, a.y, b.x, b.y);
 		}
 	}
-	renderer.flush();
-	renderer.setProjection(_meshSavedProj);
-	renderer.restore();
-	panel.counters.inc("shapes");
+	endScreenLines(renderer, panel);
 }
 
 /**
@@ -304,13 +317,7 @@ function strokeCapsuleWireframe(
 		return;
 	}
 
-	renderer.save();
-	_meshSavedProj.copy(renderer.projectionMatrix);
-	renderer.currentTransform.identity();
-	_meshScreenProj.ortho(0, camera.width, camera.height, 0, -1, 1);
-	renderer.setProjection(_meshScreenProj);
-	renderer.setColor(color);
-	renderer.lineWidth = 1;
+	beginScreenLines(renderer, camera, color);
 	for (let loop = 0; loop < CAPSULE_LOOPS; loop++) {
 		if (!_loopDrawable[loop]) {
 			continue;
@@ -330,10 +337,7 @@ function strokeCapsuleWireframe(
 			renderer.strokeLine(a.x, a.y, b.x, b.y);
 		}
 	}
-	renderer.flush();
-	renderer.setProjection(_meshSavedProj);
-	renderer.restore();
-	panel.counters.inc("shapes");
+	endScreenLines(renderer, panel);
 }
 
 /**
@@ -413,13 +417,7 @@ function strokeMeshShapeWireframe(
 		}
 	}
 
-	renderer.save();
-	_meshSavedProj.copy(renderer.projectionMatrix);
-	renderer.currentTransform.identity();
-	_meshScreenProj.ortho(0, camera.width, camera.height, 0, -1, 1);
-	renderer.setProjection(_meshScreenProj);
-	renderer.setColor(color);
-	renderer.lineWidth = 1;
+	beginScreenLines(renderer, camera, color);
 	for (let e = 0; e < edges.length; e += 2) {
 		const a = edges[e];
 		const b = edges[e + 1];
@@ -432,10 +430,7 @@ function strokeMeshShapeWireframe(
 			);
 		}
 	}
-	renderer.flush();
-	renderer.setProjection(_meshSavedProj);
-	renderer.restore();
-	panel.counters.inc("shapes");
+	endScreenLines(renderer, panel);
 	return true;
 }
 

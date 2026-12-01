@@ -1,4 +1,5 @@
 import { warnOnce } from "../../lang/console.js";
+import { EPSILON } from "../../math/math.ts";
 import { Bounds } from "../bounds.ts";
 import ResponseObject, { pushContactNormal } from "../response.js";
 import { raycastQuery } from "./raycast.ts";
@@ -149,9 +150,6 @@ const SAT_LOOKUP = {
  * @internal
  */
 const COMPOUND_SEPARATION_PASSES = 3;
-
-/** a walk shorter than this in a step sets no body back down on its floor */
-const STRIDE_EPSILON = 1e-6;
 
 /**
  * @import Entity from "../../renderable/entity/entity.js";
@@ -393,7 +391,7 @@ function strideOf(body) {
 		return 0;
 	}
 	const stride = Math.hypot(body.vel.x, body.velZ);
-	return stride > STRIDE_EPSILON ? stride : 0;
+	return stride > EPSILON ? stride : 0;
 }
 
 /**

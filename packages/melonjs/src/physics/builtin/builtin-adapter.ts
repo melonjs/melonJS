@@ -26,6 +26,7 @@ import type World from "../world.js";
 import Body from "./body.js";
 import Detector from "./detector.js";
 import { raycastQuery } from "./raycast.ts";
+import { anchorOffsetX, anchorOffsetY } from "./sat.js";
 import { boxOfMesh } from "./trimesh.js";
 
 /**
@@ -231,8 +232,6 @@ function worldSphere(
 
 /** scratch for `anchorOffset`; never escapes its callers */
 const _anchor = { x: 0, y: 0 };
-/** shared zero, for renderables that place themselves */
-const _zeroAnchor = { x: 0, y: 0 };
 
 /**
  * How far a renderable's drawn frame sits from its `pos`, per axis.
@@ -253,15 +252,8 @@ const _zeroAnchor = { x: 0, y: 0 };
  * @returns the x and y offsets to subtract, both zero for a corner anchor
  */
 function anchorOffset(renderable: Renderable): { x: number; y: number } {
-	if (!renderable.applyAnchorTransform) {
-		return _zeroAnchor;
-	}
-	_anchor.x = Number.isFinite(renderable.width)
-		? renderable.width * renderable.anchorPoint.x
-		: 0;
-	_anchor.y = Number.isFinite(renderable.height)
-		? renderable.height * renderable.anchorPoint.y
-		: 0;
+	_anchor.x = anchorOffsetX(renderable);
+	_anchor.y = anchorOffsetY(renderable);
 	return _anchor;
 }
 

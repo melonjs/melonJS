@@ -1,6 +1,8 @@
 import { Box3d } from "../../geometries/box3d.ts";
 import { Ellipse } from "../../geometries/ellipse.ts";
 import {
+	anchorOffsetX,
+	anchorOffsetY,
 	testEllipseEllipse,
 	testEllipsePolygon,
 	testPolygonEllipse,
@@ -48,17 +50,8 @@ export function absCenter(renderable, box, out) {
 	// those moved each body by half its OWN bounds box, and a scene sizes that
 	// box per node, so a hull and the props it should hit were displaced by
 	// different amounts and the contact was simply never reported.
-	const anchored = renderable.applyAnchorTransform !== false;
-	const ax =
-		anchored && Number.isFinite(renderable.width)
-			? renderable.width * renderable.anchorPoint.x
-			: 0;
-	const ay =
-		anchored && Number.isFinite(renderable.height)
-			? renderable.height * renderable.anchorPoint.y
-			: 0;
-	out[0] = renderable.pos.x + anc.x + box.pos.x - ax;
-	out[1] = renderable.pos.y + anc.y + box.pos.y - ay;
+	out[0] = renderable.pos.x + anc.x + box.pos.x - anchorOffsetX(renderable);
+	out[1] = renderable.pos.y + anc.y + box.pos.y - anchorOffsetY(renderable);
 	out[2] = renderable.pos.z + anc.z + box.pos.z;
 	return out;
 }
