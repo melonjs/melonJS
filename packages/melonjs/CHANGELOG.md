@@ -2,7 +2,7 @@
 
 ## [20.19.0] (melonJS 2) - _unreleased_
 
-**Highlights:** a character can walk on a 3D level with the built-in physics, with no adapter to download. The built-in physics step also takes about **50 to 80%** less time in 2D scenes.
+**Highlights:** a simple built-in 3D physics: a character can walk, jump and collide on a 3D level with no adapter to download. For a full 3D simulation, see [`@melonjs/rapier3d-adapter`](https://www.npmjs.com/package/@melonjs/rapier3d-adapter). The built-in physics step also takes about **50 to 80%** less time in 2D scenes.
 
 ### Added
 - Physics: a `Sphere` or a `Capsule3d` collides exactly with a `TriangleMesh3d` on the built-in physics: a character lands on a level, climbs slopes up to 45° and stops at walls ([#1893](https://github.com/melonjs/melonJS/issues/1893))
