@@ -2,27 +2,27 @@
 
 ## [20.19.0] (melonJS 2) - _unreleased_
 
-**Highlights:** a character walks on a 3D level with the built-in physics: a `Sphere` or a `Capsule3d` lands on a `TriangleMesh3d`, climbs its slopes, stands still on them and stops against its walls, with no physics adapter to download. The built-in physics also tests far fewer pairs of bodies: its step takes about **50 to 80%** less time in 2D scenes.
+**Highlights:** a character can walk on a 3D level with the built-in physics, with no adapter to download. The built-in physics step also takes about **50 to 80%** less time in 2D scenes.
 
 ### Added
-- Physics: the built-in physics resolves a `Sphere` and a `Capsule3d` exactly against a static `TriangleMesh3d`, where the mesh collided as its bounding box: a body lands on a level loaded from a model, walks up a slope of up to 45°, stands still on it, stays on the ground walking down, and stops against walls and at the foot of steeper banks ([#1893](https://github.com/melonjs/melonJS/issues/1893))
-- Physics: the built-in physics resolves a `Capsule3d` exactly against another capsule, a `Sphere` and a `Box3d`, where it collided as its bounding box: a character rounds the corner of a wall, and two of them touch at their radius. A capsule stays upright, as every built-in body does
-- Physics: `TriangleMesh3d#backFaceCollision`. On the built-in physics a triangle stops a body from its front only, the side the model is drawn from, which `TriangleMesh3d.fromMesh` reads; set it for a mesh whose triangles do not all face the same way
-- Physics: `TriangleMesh3d#contains(x, y)`, as the other shapes have, so that `body.contains()` answers on a level; `Capsule3d#toBox3d` and `TriangleMesh3d#toBox3d` take a box to write into
-- Physics: `CollisionResponse` types `normalZ`, `overlapNZ` and `overlapZ`, the depth part of a contact that a handler on the built-in physics already received
-- Physics: a collision response has `grounded`, true for both handlers when one of the contacts of a body with a `TriangleMesh3d` is ground it stands on, and `contactNormals`, a list of `Vector3d`, one for each direction the body was stopped along (the engine's own vectors, valid while the handler runs: copy one to keep it); `CollisionResponse` and `ShapeCollisionContact` type both
+- Physics: a `Sphere` or a `Capsule3d` collides exactly with a `TriangleMesh3d` on the built-in physics: a character lands on a level, climbs slopes up to 45° and stops at walls ([#1893](https://github.com/melonjs/melonJS/issues/1893))
+- Physics: a `Capsule3d` collides exactly with a capsule, a `Sphere` and a `Box3d` on the built-in physics
+- Physics: `TriangleMesh3d#backFaceCollision`, for a mesh that stops bodies from both sides
+- Physics: `TriangleMesh3d#contains(x, y)`; `toBox3d()` on a capsule and a mesh takes a box to write into
+- Physics: a collision response has `grounded` and `contactNormals`, for a body on a `TriangleMesh3d`
+- Physics: `CollisionResponse` types `normalZ`, `overlapNZ` and `overlapZ`
 
 ### Performance
 - Physics: the built-in physics step takes about **70%** less time in a platformer (20 enemies, 300 world shapes: 0.78 to 0.22 ms), about **80%** less with 200 moving bodies (5.3 to 1.0 ms) and about **50%** less with 600 bullets (5.4 to 2.6 ms)
 
 ### Fixed
-- Physics: with bodies on both sides of the world's origin, the built-in physics could skip a pair of bodies that touch
-- Physics: under a `Camera3d`, the body of a `Mesh` was tested half the mesh's bounds away from it until the mesh was first drawn, and for as long as it stayed out of view; a mesh drops its anchor offset when it enters the world
+- Physics: touching bodies on both sides of the world's origin could be missed
+- Physics: under a `Camera3d`, the body of a `Mesh` was offset until the mesh was first drawn
 
 ### Changed
-- Physics: between two bodies with depth, `isGrounded()` on the built-in physics counts a surface as ground up to 45° from level, where it counted anything short of about 84° across the screen (45° toward depth): a sphere resting against a steep bank or the side of a box is no longer grounded. Nothing changes for a 2D body. A game that jumped from a steeper bank decides from the contact's `normal` in a collision handler
-- Physics: on the built-in physics the body of a `Capsule3d` or a `TriangleMesh3d` keeps the shape itself, where it kept the `Box3d` around it: `body.shapes` and `adapter.getBodyShapes()` give a capsule or a mesh, and `shape.toBox3d()` the box
-- Physics: a `Box3d`, a `ConvexHull3d` or a 2D shape against a `TriangleMesh3d` still meets the mesh's bounding box on the built-in physics; the console now says so when such a pair meets, not when the mesh's body is made
+- Physics: between 3D bodies, `isGrounded()` counts a slope as ground up to 45°, down from about 84°. For steeper ground, check the contact's `normal` in a collision handler
+- Physics: `body.shapes` holds a `Capsule3d` or a `TriangleMesh3d` itself, not the `Box3d` around it; `toBox3d()` gives the box
+- Physics: the "bounding box" warning for a `TriangleMesh3d` appears when such a pair meets, not when the body is made
 
 ## [20.18.0] (melonJS 2) - _2026-11-26_
 

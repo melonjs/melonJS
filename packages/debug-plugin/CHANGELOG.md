@@ -3,11 +3,10 @@
 ## 16.3.0 - _unreleased_
 
 ### Added
-- The hitbox overlay draws a `Capsule3d` collision shape as a capsule, which melonJS 20.19 keeps as a body shape of its own on the built-in physics: a rounded rectangle under a 2D camera, two end rings and two upright outlines under a `Camera3d`
-- The hitbox overlay draws a `TriangleMesh3d` collision shape as its own triangles under a `Camera3d`, each edge once: the surface a body lands on and walks, which melonJS 20.19 resolves exactly against a sphere and a capsule on the built-in physics. A mesh of more than 6000 edges is drawn as the box around it
+- The hitbox overlay draws `Capsule3d` and `TriangleMesh3d` collision shapes (melonJS 20.19); a mesh of more than 6000 edges is drawn as its box
 
 ### Fixed
-- Under a `Camera3d`, a collision shape with depth other than a box or a sphere (a `ConvexHull3d`, on a 3D physics adapter) was drawn as a flat rectangle at the renderable's depth; it is drawn as the box around it
+- Under a `Camera3d`, a `ConvexHull3d` collision shape was drawn as a flat rectangle; it is drawn as its box
 
 ## 16.2.1 - _2026-11-14_
 
