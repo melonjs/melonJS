@@ -4,6 +4,7 @@ import { warnOnce } from "../../lang/console.js";
 import { clamp } from "../../math/math.ts";
 import { Vector3d } from "../../math/vector3d.ts";
 import { AABB3d } from "../broadphase/aabb3d.ts";
+import { pushContactNormal } from "../response.js";
 import {
 	absCenter,
 	FLOOR_NORMAL_UP,
@@ -215,7 +216,7 @@ function cellOf(value, min, cell, count) {
 // that is touched, the triangle, and whether that point is on its rim
 const STRIDE = 10;
 const _contacts = new Float64Array(MAX_CONTACTS * STRIDE);
-let _contactCount = 0;
+let _found = 0;
 // the order to resolve them in, deepest first
 const _order = new Uint8Array(MAX_CONTACTS);
 
@@ -224,7 +225,7 @@ const _order = new Uint8Array(MAX_CONTACTS);
  * @ignore
  */
 function keepContact(nx, ny, nz, depth, qx, qy, qz, triangle, onRim) {
-	let slot = _contactCount;
+	let slot = _found;
 	if (slot === MAX_CONTACTS) {
 		slot = 0;
 		for (let i = 1; i < MAX_CONTACTS; i++) {
@@ -236,7 +237,7 @@ function keepContact(nx, ny, nz, depth, qx, qy, qz, triangle, onRim) {
 			return;
 		}
 	} else {
-		_contactCount++;
+		_found++;
 	}
 	const o = slot * STRIDE;
 	_contacts[o] = nx;
@@ -270,11 +271,11 @@ function dropInnerRims(grid) {
 	const v = grid.vertices;
 	const idx = grid.indices;
 	let kept = 0;
-	for (let i = 0; i < _contactCount; i++) {
+	for (let i = 0; i < _found; i++) {
 		const o = i * STRIDE;
 		let inner = false;
 		if (_contacts[o + 9] === 1) {
-			for (let j = 0; j < _contactCount && !inner; j++) {
+			for (let j = 0; j < _found && !inner; j++) {
 				const p = j * STRIDE;
 				const deeper = _contacts[p + 3] - _contacts[o + 3];
 				// as deep, to within a rounding; of two that touch the same
@@ -305,7 +306,7 @@ function dropInnerRims(grid) {
 			kept++;
 		}
 	}
-	_contactCount = kept;
+	_found = kept;
 }
 
 // the closest point of a triangle, written by `closestOnTriangle`, and
@@ -640,7 +641,7 @@ function contactWithTriangle(grid, t, twoSided, cx, cy, cz, radius, half) {
  * @ignore
  */
 function collectContacts(grid, twoSided, cx, cy, cz, radius, half, swept) {
-	_contactCount = 0;
+	_found = 0;
 	const reach = radius + half;
 	// The box the body is in. For the position a step ends at (`swept`), the
 	// box is drawn back to where its centre set out from as well: a triangle
@@ -850,7 +851,7 @@ export function floorWithin(a, shape, b, mesh, reach) {
 	);
 	// how far back up the floor it finds would push it
 	let lift = -1;
-	for (let i = 0; i < _contactCount; i++) {
+	for (let i = 0; i < _found; i++) {
 		if (_contacts[i * STRIDE + 4] === 1) {
 			lift = Math.max(
 				lift,
@@ -919,17 +920,17 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 			// contacts before them moved the body to
 			pass === 0,
 		);
-		if (_contactCount === 0) {
+		if (_found === 0) {
 			break;
 		}
 		if (!response) {
 			return true;
 		}
 		// deepest first
-		for (let i = 0; i < _contactCount; i++) {
+		for (let i = 0; i < _found; i++) {
 			_order[i] = i;
 		}
-		for (let i = 1; i < _contactCount; i++) {
+		for (let i = 1; i < _found; i++) {
 			const k = _order[i];
 			let j = i - 1;
 			while (
@@ -953,7 +954,7 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 		let px = 0;
 		let py = 0;
 		let pz = 0;
-		for (let i = 0; i < _contactCount; i++) {
+		for (let i = 0; i < _found; i++) {
 			const o = _order[i] * STRIDE;
 			const nx = _contacts[o];
 			const ny = _contacts[o + 1];
@@ -1051,11 +1052,20 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 	response.aInB = false;
 	response.bInA = false;
 	response.grounded = floor;
-	response.contactCount = normalCount;
-	for (let n = 0; n < normalCount * 3; n++) {
+	// (a response written by hand may have neither the list nor its pool)
+	const normals = response.contactNormals ?? (response.contactNormals = []);
+	const pool = response._normalPool ?? (response._normalPool = []);
+	normals.length = 0;
+	for (let n = 0; n < normalCount; n++) {
 		// from A toward B, as `overlapN` is
 		// (`|| 0`: a plain 0, not the -0 a negated 0 is)
-		response.contactNormals[n] = -_normals[n] || 0;
+		pushContactNormal(
+			normals,
+			pool,
+			-_normals[n * 3] || 0,
+			-_normals[n * 3 + 1] || 0,
+			-_normals[n * 3 + 2] || 0,
+		);
 	}
 	return true;
 }

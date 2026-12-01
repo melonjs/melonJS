@@ -127,12 +127,8 @@ const expectPush = (res, x, y, z) => {
 /** the directions a response says the body was stopped along, A toward B */
 const stops = (res) => {
 	const list = [];
-	for (let i = 0; i < res.contactCount; i++) {
-		list.push([
-			res.contactNormals[i * 3],
-			res.contactNormals[i * 3 + 1],
-			res.contactNormals[i * 3 + 2],
-		]);
+	for (const normal of res.contactNormals) {
+		list.push([normal.x, normal.y, normal.z]);
 	}
 	return list;
 };
@@ -233,7 +229,7 @@ describe("Sphere against TriangleMesh3d", () => {
 		).toBe(true);
 		expectPush(res, -10, 0, 0);
 		expect(res.grounded).toBe(false);
-		expect(res.contactCount).toBe(1);
+		expect(res.contactNormals.length).toBe(1);
 	});
 
 	it("over the seam of two triangles: as on one, with no sideways nudge", () => {
@@ -365,7 +361,7 @@ describe("Sphere against TriangleMesh3d", () => {
 				);
 				// stopped along the way into the slope, not straight down
 				const [stop] = stops(res);
-				expect(res.contactCount).toBe(1);
+				expect(res.contactNormals.length).toBe(1);
 				expect(stop[0]).toBeCloseTo(Math.sin(a) * x, 5);
 				expect(stop[1]).toBeCloseTo(Math.cos(a), 5);
 				expect(stop[2]).toBeCloseTo(Math.sin(a) * z, 5);
@@ -391,7 +387,7 @@ describe("Sphere against TriangleMesh3d", () => {
 		// ...which is why the pair says it has a floor
 		expect(res.grounded).toBe(true);
 		// and what it was stopped along: the wall (deepest first), the floor
-		expect(res.contactCount).toBe(2);
+		expect(res.contactNormals.length).toBe(2);
 		const [wall, ground] = stops(res);
 		expect(wall[0]).toBeCloseTo(1, 5);
 		expect(wall[1]).toBeCloseTo(0, 5);
@@ -411,7 +407,7 @@ describe("Sphere against TriangleMesh3d", () => {
 		).toBe(true);
 		expectPush(res, -3, 0, 0);
 		expect(res.grounded).toBe(false);
-		expect(res.contactCount).toBe(1);
+		expect(res.contactNormals.length).toBe(1);
 	});
 
 	it("touching without overlap: a contact, and nothing to move", () => {
@@ -468,7 +464,7 @@ describe("Sphere against TriangleMesh3d", () => {
 		expect(b.overlapN.y).toBeCloseTo(-a.overlapN.y, 9);
 		expect(b.overlapV.x).toBeCloseTo(-a.overlapV.x, 9);
 		expect(b.grounded).toBe(true);
-		expect(b.contactCount).toBe(a.contactCount);
+		expect(b.contactNormals.length).toBe(a.contactNormals.length);
 		stops(a).forEach((normal, i) => {
 			normal.forEach((value, k) => {
 				expect(stops(b)[i][k]).toBeCloseTo(-value, 9);
@@ -476,12 +472,48 @@ describe("Sphere against TriangleMesh3d", () => {
 		});
 	});
 
+	it("the stops are a list of vectors, the same ones for the next contact", () => {
+		const res = new ResponseObject();
+		const mesh = corner();
+		// in the corner: the floor and the wall
+		testSphereTriangleMesh3d(at(92, -8, 0), ball(), at(0, 0, 0), mesh, res);
+		expect(res.contactNormals).toHaveLength(2);
+		for (const normal of res.contactNormals) {
+			expect(normal).toBeInstanceOf(Vector3d);
+			expect(normal.length()).toBeCloseTo(1, 9);
+		}
+		const [first, second] = res.contactNormals;
+		const kept = first.clone();
+		// cleared: none, and the list is the same list
+		const list = res.contactNormals;
+		expect(res.clear().contactNormals).toBe(list);
+		expect(list).toHaveLength(0);
+		// against the wall alone, mesh first: one, turned round, and written
+		// into the vector the first of the last contact was in
+		testTriangleMesh3dSphere(at(0, 0, 0), mesh, at(92, -150, 0), ball(), res);
+		expect(res.contactNormals).toHaveLength(1);
+		expect(res.contactNormals[0]).toBe(first);
+		expect([first.x, first.y, first.z]).toEqual([-1, 0, 0]);
+		// what was copied is what it was; what was only held is not
+		expect([kept.x, kept.y, kept.z]).not.toEqual([-1, 0, 0]);
+		// and no third vector was made for it
+		testSphereTriangleMesh3d(
+			at(92, -8, 0),
+			ball(),
+			at(0, 0, 0),
+			mesh,
+			res.clear(),
+		);
+		expect(res.contactNormals[0]).toBe(first);
+		expect(res.contactNormals[1]).toBe(second);
+	});
+
 	it("a response cleared for the next pair forgets the floor and the stops", () => {
 		const res = new ResponseObject();
 		testSphereTriangleMesh3d(at(95, -8, 0), ball(), at(0, 0, 0), corner(), res);
 		res.clear();
 		expect(res.grounded).toBe(false);
-		expect(res.contactCount).toBe(0);
+		expect(res.contactNormals.length).toBe(0);
 	});
 });
 
@@ -546,7 +578,7 @@ describe("Capsule3d against TriangleMesh3d", () => {
 		).toBe(true);
 		expectPush(res, -5, -2, 0);
 		expect(res.grounded).toBe(true);
-		expect(res.contactCount).toBe(2);
+		expect(res.contactNormals.length).toBe(2);
 	});
 
 	it("over the top edge of a wall: round its end, off the edge", () => {
@@ -978,7 +1010,7 @@ describe("a mesh of many triangles", () => {
 					expectPush(many, one.x, one.y, one.z);
 					expect(many.grounded).toBe(few.grounded);
 					// the same directions, each once: not one for every seam
-					expect(many.contactCount).toBe(few.contactCount);
+					expect(many.contactNormals.length).toBe(few.contactNormals.length);
 					stops(few).forEach((stop, i) => {
 						stop.forEach((value, k) => {
 							expect(stops(many)[i][k]).toBeCloseTo(value, 5);
@@ -2260,9 +2292,9 @@ describe("a level that is a body like any other", () => {
 					mine: response.a === object && response.b === other,
 					grounded: response.grounded,
 					normal: [response.normal.x, response.normal.y, response.normalZ],
-					// only the first `contactCount` are of this contact
-					stops: Array.from({ length: response.contactCount }, (_value, i) => {
-						return response.contactNormals.slice(i * 3, i * 3 + 3);
+					// copied: the list and its vectors are the engine's own
+					stops: response.contactNormals.map((normal) => {
+						return [normal.x, normal.y, normal.z];
 					}),
 				});
 			};
@@ -2342,14 +2374,14 @@ describe("a level that is a body like any other", () => {
 				active.push({
 					name,
 					grounded: contact.grounded,
-					count: contact.contactCount,
+					count: contact.contactNormals.length,
 				});
 			};
 			object.onShapeCollisionEnd = (contact) => {
 				ended.push({
 					name,
 					grounded: contact.grounded,
-					count: contact.contactCount,
+					count: contact.contactNormals.length,
 				});
 			};
 		}

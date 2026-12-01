@@ -10,7 +10,7 @@
 - Physics: `TriangleMesh3d#backFaceCollision`. On the built-in physics a triangle stops a body from its front only, the side the model is drawn from, which `TriangleMesh3d.fromMesh` reads; set it for a mesh whose triangles do not all face the same way
 - Physics: `TriangleMesh3d#contains(x, y)`, as the other shapes have, so that `body.contains()` answers on a level; `Capsule3d#toBox3d` and `TriangleMesh3d#toBox3d` take a box to write into
 - Physics: `CollisionResponse` types `normalZ`, `overlapNZ` and `overlapZ`, the depth part of a contact that a handler on the built-in physics already received
-- Physics: a collision response has `grounded`, true for both handlers when one of the contacts of a body with a `TriangleMesh3d` is ground it stands on, and `contactCount` / `contactNormals`, the directions the body was stopped along; `CollisionResponse` types all three
+- Physics: a collision response has `grounded`, true for both handlers when one of the contacts of a body with a `TriangleMesh3d` is ground it stands on, and `contactNormals`, a list of `Vector3d`, one for each direction the body was stopped along (the engine's own vectors, valid while the handler runs: copy one to keep it); `CollisionResponse` types both
 
 ### Fixed
 - Physics: under a `Camera3d`, the body of a `Mesh` was tested half the mesh's bounds away from it until the mesh was first drawn, and for as long as it stayed out of view; a mesh drops its anchor offset when it enters the world

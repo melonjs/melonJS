@@ -219,28 +219,30 @@ export interface CollisionResponse {
 	 */
 	grounded?: boolean;
 	/**
-	 * How many directions `contactNormals` holds. Set by the built-in
-	 * physics, with `grounded`, for a `Sphere` or a `Capsule3d` on a
-	 * `TriangleMesh3d`; absent or `0` everywhere else.
-	 */
-	contactCount?: number;
-	/**
-	 * The directions the body was stopped along by a `TriangleMesh3d`, three
-	 * numbers each (`x`, `y`, `z`): one for the floor, which is straight down
-	 * whatever its slope, and one for each wall or ceiling. Only the first
-	 * `contactCount` triples are of this contact.
+	 * The directions the body was stopped along by a `TriangleMesh3d`, one
+	 * `Vector3d` each, pointing from this object toward the other: one for
+	 * the ground it stands on, which is straight down whatever its slope, and
+	 * one for each wall or ceiling. Its `length` is how many there are. Set
+	 * by the built-in physics, with `grounded`, for a `Sphere` or a
+	 * `Capsule3d` on a `TriangleMesh3d`; absent or empty everywhere else.
+	 *
+	 * The list and its vectors are the engine's own, used again for the next
+	 * contact: they hold this contact while the handler runs. A handler that
+	 * keeps a direction for later keeps a copy of it (`normal.clone()`).
 	 * @example
 	 * // on the hero: did it run into a wall of the level?
 	 * onCollisionActive(response) {
-	 *     for (let i = 0; i < (response.contactCount ?? 0); i++) {
+	 *     for (const normal of response.contactNormals ?? []) {
 	 *         // a direction with little of the vertical in it is a wall's
-	 *         if (Math.abs(response.contactNormals[i * 3 + 1]) < 0.3) {
+	 *         if (Math.abs(normal.y) < 0.3) {
 	 *             this.touchingWall = true;
+	 *             // kept beyond this handler: a copy
+	 *             this.wallNormal = normal.clone();
 	 *         }
 	 *     }
 	 * }
 	 */
-	contactNormals?: number[];
+	contactNormals?: Vector3d[];
 	/**
 	 * Engine-native contact pair object. **Shape is adapter-specific** —
 	 * `Matter.Pair` under `@melonjs/matter-adapter`, a planck `Contact` under

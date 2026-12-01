@@ -1466,13 +1466,13 @@ export default class Body {
 		// where the one normal of the whole push-out is none of the surfaces
 		// the body met. Cancelling along that one would turn a walk into a
 		// wall into a hop.
-		const contacts = response.contactCount ?? 0;
-		if (contacts > 0) {
-			for (let i = 0; i < contacts; i++) {
+		const stops = response.contactNormals;
+		if (stops !== undefined && stops.length > 0) {
+			for (let i = 0; i < stops.length; i++) {
 				this._cancelVelocityAlong(
-					response.contactNormals[i * 3] * sign,
-					response.contactNormals[i * 3 + 1] * sign,
-					response.contactNormals[i * 3 + 2] * sign,
+					stops[i].x * sign,
+					stops[i].y * sign,
+					stops[i].z * sign,
 					ratio,
 				);
 			}

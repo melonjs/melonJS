@@ -186,6 +186,16 @@ describe("PhysicsAdapter, as a 2D adapter implements it", () => {
 			overlapZ: 2,
 		};
 		expect(depthOf(deep)).toEqual([-1, 1, 2]);
+		// and the directions it was stopped along: vectors, and no count
+		const stopped: CollisionResponse = {
+			...flat,
+			grounded: true,
+			contactNormals: [new Vector3d(0, 1, 0), new Vector3d(1, 0, 0)],
+		};
+		const walls = (stopped.contactNormals ?? []).filter((normal) => {
+			return Math.abs(normal.y) < 0.3;
+		});
+		expect(walls.length).toBe(1);
 	});
 
 	it("the 3D shapes are body shapes, in a definition anyone can write", () => {

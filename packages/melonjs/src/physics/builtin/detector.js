@@ -1,6 +1,6 @@
 import { warnOnce } from "../../lang/console.js";
 import { Bounds } from "../bounds.ts";
-import ResponseObject from "../response.js";
+import ResponseObject, { pushContactNormal } from "../response.js";
 import { raycastQuery } from "./raycast.ts";
 import {
 	testEllipseEllipse,
@@ -169,18 +169,30 @@ const boundsB = new Bounds();
  * (a body on a `TriangleMesh3d`: see {@link ResponseObject#grounded}) into a
  * handler's view of it, turned round for the second object's.
  * @param {object} view - the view to write into
+ * @param {Vector3d[]} pool - the vectors that view's `contactNormals` is filled from
  * @param {object} satResponse - the response of the pair
  * @param {boolean} flip - true for the second object's view
  * @ignore
  */
-function copyContacts(view, satResponse, flip) {
+function copyContacts(view, pool, satResponse, flip) {
 	view.grounded = satResponse.grounded === true;
-	const count = satResponse.contactCount ?? 0;
-	view.contactCount = count;
-	for (let i = 0; i < count * 3; i++) {
-		const value = satResponse.contactNormals[i];
-		// (`|| 0`: a plain 0, not the -0 a negated 0 is)
-		view.contactNormals[i] = flip ? -value || 0 : value;
+	const from = satResponse.contactNormals;
+	const to = view.contactNormals;
+	to.length = 0;
+	for (let i = 0; i < from.length; i++) {
+		const normal = from[i];
+		if (flip) {
+			// (`|| 0`: a plain 0, not the -0 a negated 0 is)
+			pushContactNormal(
+				to,
+				pool,
+				-normal.x || 0,
+				-normal.y || 0,
+				-normal.z || 0,
+			);
+		} else {
+			pushContactNormal(to, pool, normal.x, normal.y, normal.z);
+		}
 	}
 }
 
@@ -200,10 +212,11 @@ function heedContacts(body, shape, response, sign, ratio) {
 	if (response.grounded === true && shape.type !== "TriangleMesh3d") {
 		body._standOnFloor();
 	}
-	for (let i = 0; i < response.contactCount; i++) {
-		const nx = response.contactNormals[i * 3] * sign;
-		const ny = response.contactNormals[i * 3 + 1] * sign;
-		const nz = response.contactNormals[i * 3 + 2] * sign;
+	const stops = response.contactNormals;
+	for (let i = 0; i < stops.length; i++) {
+		const nx = stops[i].x * sign;
+		const ny = stops[i].y * sign;
+		const nz = stops[i].z * sign;
 		const projVel = body.vel.x * nx + body.vel.y * ny + body.velZ * nz;
 		if (projVel > 0) {
 			body.vel.x -= projVel * ratio * nx;
@@ -330,7 +343,6 @@ class Detector {
 				overlapZ: 0,
 				normalZ: 0,
 				grounded: false,
-				contactCount: 0,
 				contactNormals: [],
 				// which shape of `a` / `b` produced this contact (#1590), and
 				// whether the contact exists only through trigger shapes.
@@ -352,7 +364,6 @@ class Detector {
 				overlapZ: 0,
 				normalZ: 0,
 				grounded: false,
-				contactCount: 0,
 				contactNormals: [],
 				indexShapeA: -1,
 				indexShapeB: -1,
@@ -398,7 +409,6 @@ class Detector {
 				overlapZ: 0,
 				normalZ: 0,
 				grounded: false,
-				contactCount: 0,
 				contactNormals: [],
 				indexShapeA: -1,
 				indexShapeB: -1,
@@ -418,13 +428,27 @@ class Detector {
 				overlapZ: 0,
 				normalZ: 0,
 				grounded: false,
-				contactCount: 0,
 				contactNormals: [],
 				indexShapeA: -1,
 				indexShapeB: -1,
 				isTrigger: false,
 			},
 		];
+
+		/**
+		 * The vectors the `contactNormals` of each handler view is filled
+		 * from (see {@link ResponseObject#contactNormals}): one pool for each
+		 * slot of `symViews` and of `shapeViews`, so that a view's list holds
+		 * vectors of its own and none is made per contact.
+		 * @ignore
+		 * @internal
+		 */
+		this.symNormalPools = [[], []];
+		/**
+		 * @ignore
+		 * @internal
+		 */
+		this.shapeNormalPools = [[], []];
 
 		/**
 		 * The levels (bodies with a `TriangleMesh3d`) near the body being
@@ -514,7 +538,7 @@ class Detector {
 		view.overlap = satResponse.overlap;
 		view.depth = satResponse.overlap;
 		view.isTriggerContact = satResponse.isTriggerContact === true;
-		copyContacts(view, satResponse, flip);
+		copyContacts(view, this.symNormalPools[slot], satResponse, flip);
 		return view;
 	}
 
@@ -628,7 +652,7 @@ class Detector {
 		view.normalZ = 0;
 		// and what a mesh said of its contacts, with the rest
 		view.grounded = false;
-		view.contactCount = 0;
+		view.contactNormals.length = 0;
 		return view;
 	}
 
@@ -791,7 +815,7 @@ class Detector {
 			view.normal.y = -oN.y;
 			view.normalZ = -oNZ;
 		}
-		copyContacts(view, satResponse, flip);
+		copyContacts(view, this.shapeNormalPools[slot], satResponse, flip);
 		return view;
 	}
 
@@ -987,7 +1011,7 @@ class Detector {
 					// on here, touching or overlapping, or the body would be on
 					// the ground and not know it.
 					const several =
-						response.contactCount > 0 || response.grounded === true;
+						response.contactNormals.length > 0 || response.grounded === true;
 					if (several) {
 						if (aIsDynamic) {
 							heedContacts(bodyA, shapeA, response, 1, ratioA);
