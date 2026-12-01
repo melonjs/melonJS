@@ -584,6 +584,14 @@ class Detector {
 		];
 
 		/**
+		 * Whether the legacy `onCollision` of the object being stepped
+		 * answered `false` for the pair `collidePair` last measured.
+		 * @ignore
+		 * @internal
+		 */
+		this.declined = false;
+
+		/**
 		 * The step being run, counted from the first: what a candidate's
 		 * box is kept under (see `candidateBounds`).
 		 * @ignore
@@ -1440,6 +1448,7 @@ class Detector {
 		const deferred = this.deferredPairs;
 		let collided = 0;
 		let under = null;
+		let drop = 0;
 		const bodyA = objA.body;
 		if (
 			bodyA !== undefined &&
@@ -1454,17 +1463,25 @@ class Detector {
 					under = floors[i];
 				}
 			}
-			if (under !== null) {
-				objA.pos.set(objA.pos.x, objA.pos.y + (stride - best), objA.pos.z);
-			}
+			drop = stride - best;
 		}
 		try {
 			if (under !== null) {
+				// Set down, and the level measured with the body on it. The
+				// body has to be there for that; but a legacy `onCollision`
+				// that answers `false` for the level has declined it, push-out
+				// and all, and a level that is declined does not move the
+				// body: it is put back where it was.
+				objA.pos.set(objA.pos.x, objA.pos.y + drop, objA.pos.z);
+				this.declined = false;
 				standOn(objA, under);
 				if (this.collidePair(objA, under)) {
 					collided++;
 				}
 				standOn(null, null);
+				if (this.declined === true && objA.body !== undefined) {
+					objA.pos.set(objA.pos.x, objA.pos.y - drop, objA.pos.z);
+				}
 			}
 			// the levels that stopped the body without being a floor under it
 			for (let i = 0; i < deferred.length; i++) {
@@ -1671,6 +1688,8 @@ class Detector {
 				!aHasModern &&
 				typeof objA.onCollision === "function" &&
 				objA.onCollision(this.response, objB) === false;
+			// (kept for `keepOnFloor`, which has moved the body for this pair)
+			this.declined = aOptsOut;
 			// `onCollision` is user code and may have torn either object
 			// down: "remove it on pickup" is the commonest reaction there
 			// is, and `Renderable.destroy()` sets `body = undefined`.

@@ -3227,12 +3227,11 @@ describe("on a mesh level: a kerb, a ledge, a bounce, a ray, and a handler that 
 			return steps;
 		};
 
-		it("pins what happens today: set down once more, told of a floor, and not stopped by it", () => {
-			// A measurement of today's behaviour, not a contract. The floor
-			// pass moves the body down onto the slope BEFORE its handler is
-			// asked, so on the step the handler first says no the body is
-			// still put on the floor it then declines; the answer only keeps
-			// the push-out and the grounding from it.
+		it("a level its handler says no to does not move it: asked of the floor, and left where it was", () => {
+			// The floor pass has to put the body on the slope to measure the
+			// level with it there, and its handler is asked then. An answer
+			// of `false` declines the level, push-out and all: the body is
+			// put back where it was, as for any contact it declines.
 			const kept = walkDown(false);
 			const refused = walkDown(true);
 			// alike while the handler agrees: on the slope, on the ground
@@ -3241,15 +3240,18 @@ describe("on a mesh level: a kerb, a ledge, a bounce, a ray, and a handler that 
 				expect(refused[i].y).toBeCloseTo(onSlope(refused[i].x), 3);
 				expect(refused[i].grounded).toBe(true);
 			}
-			// The step it first says no. Left alone it would be at where it
-			// was, one step of gravity lower: 2 × tan(30°) - 1, about 0.155,
-			// above the slope, which has fallen away under its stride. It is
-			// on the slope instead, where the walker that agrees is
+			// The step it first says no: where it was, one step of gravity
+			// lower, and nothing else. That is 2 × tan(30°) - 1, about 0.155,
+			// above the slope, which has fallen away under its stride; the
+			// walker that agrees is on the slope
 			const turn = refused[5];
-			expect(refused[4].y + 1).toBeLessThan(onSlope(turn.x) - 0.15);
-			expect(turn.y).toBeCloseTo(onSlope(turn.x), 4);
-			expect(turn.y).toBe(kept[5].y);
-			// its handler was asked once, about a floor it only touches
+			expect(turn.y).toBe(refused[4].y + 1);
+			expect(onSlope(turn.x) - turn.y).toBeCloseTo(
+				2 * Math.tan(Math.PI / 6) - 1,
+				4,
+			);
+			expect(kept[5].y).toBeCloseTo(onSlope(kept[5].x), 4);
+			// its handler was asked once, about a floor it would only touch
 			expect(turn.calls).toHaveLength(1);
 			expect(turn.calls[0].grounded).toBe(true);
 			expect(turn.calls[0].overlap).toBeCloseTo(0, 6);
@@ -3271,7 +3273,11 @@ describe("on a mesh level: a kerb, a ledge, a bounce, a ray, and a handler that 
 			// told of the level while it is still in front of the surface,
 			// and of nothing once its centre is behind it
 			expect(refused[6].calls).toHaveLength(1);
-			expect(refused[6].calls[0].overlap).toBeGreaterThan(0.8);
+			// (a fall of 2 on a slope that fell 2 × tan(30°), from 0.155 above)
+			expect(refused[6].calls[0].overlap).toBeCloseTo(
+				3 - 4 * Math.tan(Math.PI / 6),
+				4,
+			);
 			expect(refused[15].calls).toEqual([]);
 		});
 	});
