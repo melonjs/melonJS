@@ -22,7 +22,6 @@
 ### Changed
 - Physics: between 3D bodies, `isGrounded()` counts a slope as ground up to 45°, down from about 84°. For steeper ground, check the contact's `normal` in a collision handler
 - Physics: `body.shapes` holds a `Capsule3d` or a `TriangleMesh3d` itself, not the `Box3d` around it; `toBox3d()` gives the box
-- Physics: the "bounding box" warning for a `TriangleMesh3d` appears when such a pair meets, not when the body is made
 
 ## [20.18.0] (melonJS 2) - _2026-11-26_
 
