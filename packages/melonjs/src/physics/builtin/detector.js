@@ -3,6 +3,8 @@ import { Bounds } from "../bounds.ts";
 import ResponseObject, { pushContactNormal } from "../response.js";
 import { raycastQuery } from "./raycast.ts";
 import {
+	anchorOffsetX,
+	anchorOffsetY,
 	testEllipseEllipse,
 	testEllipsePolygon,
 	testPolygonEllipse,
@@ -163,6 +165,85 @@ const STRIDE_EPSILON = 1e-6;
 // some cache bounds object used for collision detection
 const boundsA = new Bounds();
 const boundsB = new Bounds();
+
+/**
+ * Write the box an object and its body can be touched in, in the world.
+ *
+ * The quick test before the exact one: two objects whose boxes do not meet
+ * are not measured shape by shape. So the box has to hold everything the
+ * exact tests read, where they read it. A body's own bounds are around its
+ * shapes as they were given, in the body's space, and the narrowphase places
+ * those at `pos + ancestor.getAbsolutePosition() - anchor` (see `sat.js`):
+ * the bounds are moved there before they are joined to the renderable's.
+ * Joined as they stand, in the body's space, they are a box near the world's
+ * origin, and the two together one that reaches from the object back to the
+ * origin, which every other such box then meets.
+ *
+ * A body with depth is measured where it came from as well: the mesh
+ * narrowphase puts back a body that went through a triangle this step, and
+ * the detector sets a walker down on a floor within its stride under it
+ * (see {@link Detector#keepOnFloor}). Its box is drawn back along its
+ * velocity, and down by that stride.
+ * @param {Bounds} out - the bounds to write
+ * @param {Renderable} obj - the object, with a body
+ * @param {number} stride - how far under it a floor is looked for, or 0
+ * @ignore
+ */
+function worldBounds(out, obj, stride) {
+	const body = obj.body;
+	const local = body.getBounds();
+	const ancestor = obj.ancestor;
+	const ox = anchorOffsetX(obj);
+	const oy = anchorOffsetY(obj);
+	let x = obj.pos.x - ox;
+	let y = obj.pos.y - oy;
+	// what the sums below can be out by: the narrowphase adds the same
+	// numbers in another order, and a pair it finds touching to the last
+	// digit must not be turned away here
+	let pad =
+		Math.abs(obj.pos.x) + Math.abs(obj.pos.y) + Math.abs(ox) + Math.abs(oy);
+	if (ancestor) {
+		// (an object taken out of its container mid-step has none, and is
+		// measured by its own position)
+		const abs = ancestor.getAbsolutePosition();
+		x += abs.x;
+		y += abs.y;
+		pad += Math.abs(abs.x) + Math.abs(abs.y);
+	}
+	pad = (pad + local.width + local.height) * 1e-12 + 1e-9;
+	let minX = local.min.x + x - pad;
+	let minY = local.min.y + y - pad;
+	let maxX = local.max.x + x + pad;
+	let maxY = local.max.y + y + pad;
+	if (body.hasDepth === true && body.isStatic !== true) {
+		const vx = body.vel.x;
+		const vy = body.vel.y;
+		if (vx > 0) {
+			minX -= vx;
+		} else if (vx < 0) {
+			maxX -= vx;
+		}
+		if (vy > 0) {
+			minY -= vy;
+		} else if (vy < 0) {
+			maxY -= vy;
+		}
+		maxY += stride;
+	}
+	out.addBounds(obj.getBounds(), true);
+	if (minX < out.min.x) {
+		out.min.x = minX;
+	}
+	if (minY < out.min.y) {
+		out.min.y = minY;
+	}
+	if (maxX > out.max.x) {
+		out.max.x = maxX;
+	}
+	if (maxY > out.max.y) {
+		out.max.y = maxY;
+	}
+}
 
 /**
  * Carry what a pair that touches in several places says of its contacts
@@ -1082,8 +1163,7 @@ class Detector {
 				break;
 			}
 			// update the cached bounds after the positions changed
-			boundsA.addBounds(objA.getBounds(), true);
-			boundsA.addBounds(bodyA.getBounds());
+			worldBounds(boundsA, objA, 0);
 		}
 	}
 
@@ -1573,13 +1653,12 @@ class Detector {
 		// retreive a list of potential colliding objects from the game world
 		const candidates = this.world.broadphase.retrieve(objA);
 
-		boundsA.addBounds(objA.getBounds(), true);
-		boundsA.addBounds(objA.body.getBounds());
-
 		// how far the body walked this step, when it is one that may be set
 		// back down on the floor it walked off (see `keepOnFloor`); 0 for
 		// every other body, a 2D one included, and nothing below is done
 		const stride = strideOf(objA.body);
+
+		worldBounds(boundsA, objA, stride);
 		if (stride > 0) {
 			// (emptied by `keepOnFloor`; again here, in case a handler threw
 			// before it was reached)
@@ -1591,8 +1670,7 @@ class Detector {
 			const objB = candidates[i];
 			// check if both objects "should" collide
 			if (this.shouldCollide(objA, objB)) {
-				boundsB.addBounds(objB.getBounds(), true);
-				boundsB.addBounds(objB.body.getBounds());
+				worldBounds(boundsB, objB, 0);
 
 				// fast AABB check if both bounding boxes are overlaping
 				if (boundsA.overlaps(boundsB)) {
@@ -1629,6 +1707,11 @@ class Detector {
 					if (this.collidePair(objA, objB, tested)) {
 						// we touched something !
 						collisionCounter++;
+						// and may have been moved out of it, toward what comes
+						// next: its box is where it is now
+						if (objA.body !== undefined) {
+							worldBounds(boundsA, objA, stride);
+						}
 					}
 				}
 			}
