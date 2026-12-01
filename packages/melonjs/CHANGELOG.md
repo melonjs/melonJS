@@ -2,7 +2,7 @@
 
 ## [20.19.0] (melonJS 2) - _unreleased_
 
-**Highlights:** a character walks on a 3D level with the built-in physics: a `Sphere` or a `Capsule3d` lands on a `TriangleMesh3d`, climbs its slopes, stands still on them and stops against its walls, with no physics adapter to download.
+**Highlights:** a character walks on a 3D level with the built-in physics: a `Sphere` or a `Capsule3d` lands on a `TriangleMesh3d`, climbs its slopes, stands still on them and stops against its walls, with no physics adapter to download. The built-in physics also tests far fewer pairs of bodies: its step takes about **50 to 80%** less time in 2D scenes.
 
 ### Added
 - Physics: the built-in physics resolves a `Sphere` and a `Capsule3d` exactly against a static `TriangleMesh3d`, where the mesh collided as its bounding box: a body lands on a level loaded from a model, walks up a slope of up to 45°, stands still on it, stays on the ground walking down, and stops against walls and at the foot of steeper banks ([#1893](https://github.com/melonjs/melonJS/issues/1893))
@@ -12,8 +12,11 @@
 - Physics: `CollisionResponse` types `normalZ`, `overlapNZ` and `overlapZ`, the depth part of a contact that a handler on the built-in physics already received
 - Physics: a collision response has `grounded`, true for both handlers when one of the contacts of a body with a `TriangleMesh3d` is ground it stands on, and `contactNormals`, a list of `Vector3d`, one for each direction the body was stopped along (the engine's own vectors, valid while the handler runs: copy one to keep it); `CollisionResponse` types both
 
+### Performance
+- Physics: the built-in physics turns back the pairs of bodies that are apart before testing their shapes, where it tested nearly every pair its broadphase offered. Its step takes about **70%** less time in a platformer with 20 enemies and 300 world shapes (0.78 to 0.22 ms), about **80%** less with 200 moving bodies (5.3 to 1.0 ms) and about **50%** less with 600 bullets and 30 targets (5.4 to 2.6 ms), measured in headless Chromium; a scene where every body overlaps every other gains nothing. Nothing to change in a game
+
 ### Fixed
-- Physics: the built-in physics no longer measures shape by shape every pair of bodies its broadphase offers. The quick bounding-box test before the exact one joined each body's bounds, which are in the body's own space, to its renderable's, which are in the world: a box reaching back to the world's origin, which every other such box met, so that in a level laid out from the origin almost no pair was turned back (and with bodies on both sides of the origin a pair that touched could be). The box is now the body's where it collides. Measured on the physics step alone, in headless Chromium: a platformer with 20 enemies and 300 world shapes takes about 70% less time (0.78 to 0.22 ms a step), 200 moving bodies about 80% less (5.3 to 1.0 ms), 600 bullets and 30 targets about 50% less (5.4 to 2.6 ms), with the same result to the last digit; a scene in which every body overlaps every other gains nothing
+- Physics: with bodies on both sides of the world's origin, the built-in physics could skip a pair of bodies that touch
 - Physics: under a `Camera3d`, the body of a `Mesh` was tested half the mesh's bounds away from it until the mesh was first drawn, and for as long as it stayed out of view; a mesh drops its anchor offset when it enters the world
 
 ### Changed
