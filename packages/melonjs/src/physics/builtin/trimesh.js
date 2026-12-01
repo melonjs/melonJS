@@ -1,7 +1,7 @@
 import { rayTriangle } from "../../geometries/ray3d.ts";
 import { boundsOfVertices } from "../../geometries/trianglemesh3d.ts";
 import { warnOnce } from "../../lang/console.js";
-import { clamp, EPSILON } from "../../math/math.ts";
+import { clamp, EPSILON, lerp } from "../../math/math.ts";
 import { Vector3d } from "../../math/vector3d.ts";
 import { AABB3d } from "../broadphase/aabb3d.ts";
 import { pushContactNormal } from "../response.js";
@@ -536,7 +536,7 @@ function contactWithTriangle(grid, t, twoSided, cx, cy, cz, radius, half) {
 		const d1 = side + half * tny;
 		if (d0 * d1 < 0) {
 			const k = d0 / (d0 - d1);
-			const py = y0 + (y1 - y0) * k;
+			const py = lerp(y0, y1, k);
 			closestOnTriangle(cx, py, cz, v, a, b, c);
 			const ex = cx - _q[0];
 			const ey = py - _q[1];
