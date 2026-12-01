@@ -80,6 +80,25 @@ function _computeShapeAbsPos(
 const _shapeAbs = new Vector2d(0, 0);
 
 /**
+ * The rectangle a shape with depth is read as by a 2D ray: the XY footprint
+ * its mixed SAT pairs test against. Its `pos` is the footprint's min corner,
+ * its points offsets from it.
+ * @param shape - a box (its own footprint), a mesh (the rectangle around it
+ * in X and Y) or a capsule (its bounding rectangle)
+ * @returns the footprint polygon
+ */
+function footprintOf(shape: Box3d | TriangleMesh3d | Capsule3d): Polygon {
+	switch (shape.type) {
+		case "TriangleMesh3d":
+			return boxOfMesh(shape as TriangleMesh3d)._footprint;
+		case "Capsule3d":
+			return boxOfCapsule(shape as Capsule3d)._footprint;
+		default:
+			return (shape as Box3d)._footprint;
+	}
+}
+
+/**
  * Whether a point lies inside a polygon, by the even-odd rule.
  * @param points - the polygon's points, relative to its position
  * @param ox - the polygon's absolute x
@@ -321,38 +340,12 @@ function _raycastShape(
 				_shapeAbs.y,
 			);
 		}
-		case "Box3d": {
-			// the XY footprint the mixed SAT pairs test against: its `pos`
-			// is the footprint's min corner, its points offsets from it
-			const footprint = (shape as Box3d)._footprint;
-			_computeShapeAbsPos(renderable, footprint, _shapeAbs);
-			return _raycastPolygon(
-				fromX,
-				fromY,
-				dx,
-				dy,
-				footprint,
-				_shapeAbs.x,
-				_shapeAbs.y,
-			);
-		}
-		case "TriangleMesh3d": {
-			// the rectangle around it in X and Y
-			const footprint = boxOfMesh(shape as TriangleMesh3d)._footprint;
-			_computeShapeAbsPos(renderable, footprint, _shapeAbs);
-			return _raycastPolygon(
-				fromX,
-				fromY,
-				dx,
-				dy,
-				footprint,
-				_shapeAbs.x,
-				_shapeAbs.y,
-			);
-		}
+		case "Box3d":
+		case "TriangleMesh3d":
 		case "Capsule3d": {
-			// its bounding rectangle, the outline its mixed SAT pairs use
-			const footprint = boxOfCapsule(shape as Capsule3d)._footprint;
+			const footprint = footprintOf(
+				shape as Box3d | TriangleMesh3d | Capsule3d,
+			);
 			_computeShapeAbsPos(renderable, footprint, _shapeAbs);
 			return _raycastPolygon(
 				fromX,

@@ -11,6 +11,7 @@ import {
 	Mesh,
 	plugin,
 	Renderable,
+	Sphere,
 	TriangleMesh3d,
 	video,
 } from "melonjs";
@@ -191,6 +192,49 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 			return line.x0 !== line.x1 || line.y0 !== line.y1;
 		});
 		expect(withLength).toHaveLength(BOX_EDGE_COUNT);
+	});
+
+	it("draws a Sphere as three rings, each a whole circle round its centre", () => {
+		const subject = mesh();
+		subject.bodyDef = {
+			type: "static",
+			shapes: [new Sphere(0, 0, 0, 20)],
+			isSensor: true,
+		};
+		place(subject);
+		const { renderer, lines, strokes } = recorder();
+
+		subject.postDraw(renderer);
+
+		const red = lines.filter((line) => {
+			return line.color === "red";
+		});
+		// 24 segments a ring, three rings
+		expect(red).toHaveLength(24 * 3);
+		expect(strokes).toHaveLength(0);
+		for (let ring = 0; ring < 3; ring++) {
+			const loop = red.slice(ring * 24, ring * 24 + 24);
+			// connected: each segment starts where the one before ended
+			for (let i = 1; i < loop.length; i++) {
+				expect(loop[i].x0).toBeCloseTo(loop[i - 1].x1, 6);
+				expect(loop[i].y0).toBeCloseTo(loop[i - 1].y1, 6);
+			}
+			// and closed: all the way round, back to where it started
+			expect(loop[23].x1).toBeCloseTo(loop[0].x0, 4);
+			expect(loop[23].y1).toBeCloseTo(loop[0].y0, 4);
+		}
+		// the ring that faces the camera is a circle: as wide as it is tall
+		const front = red.slice(0, 24);
+		const xs = front.flatMap((line) => {
+			return [line.x0, line.x1];
+		});
+		const ys = front.flatMap((line) => {
+			return [line.y0, line.y1];
+		});
+		const width = Math.max(...xs) - Math.min(...xs);
+		const height = Math.max(...ys) - Math.min(...ys);
+		expect(width).toBeGreaterThan(0);
+		expect(width).toBeCloseTo(height, 3);
 	});
 
 	it("draws a Capsule3d as a capsule: two end rings and two upright outlines", () => {

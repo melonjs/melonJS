@@ -11,6 +11,7 @@
  * existing raycast3d result changes.
  */
 import { beforeAll, describe, expect, it } from "vitest";
+import { rayBox } from "../src/geometries/ray3d.ts";
 import {
 	Application,
 	Body,
@@ -290,5 +291,70 @@ describe("raycast3d — exact ray vs Box3d", () => {
 
 		// and the bounds the engine culls and draws with agree with it
 		expect(slab.getBounds().top).toBeCloseTo(drawnTop, 5);
+	});
+});
+
+describe("rayBox — the face a ray comes in through", () => {
+	// a box from (0, 0, 0) to (10, 20, 30)
+	const cast = (ox, oy, oz, dx, dy, dz, normal) => {
+		return rayBox(ox, oy, oz, dx, dy, dz, 0, 0, 0, 10, 20, 30, normal);
+	};
+
+	it.each([
+		["the low x face", [-5, 10, 15], [1, 0, 0], [-1, 0, 0], 5],
+		["the high x face", [15, 10, 15], [-1, 0, 0], [1, 0, 0], 5],
+		["the low y face", [5, -5, 15], [0, 1, 0], [0, -1, 0], 5],
+		["the high y face", [5, 25, 15], [0, -1, 0], [0, 1, 0], 5],
+		["the low z face", [5, 10, -5], [0, 0, 1], [0, 0, -1], 5],
+		["the high z face", [5, 10, 35], [0, 0, -1], [0, 0, 1], 5],
+	])("through %s: its outward normal", (_name, from, dir, face, t) => {
+		const normal = { x: 9, y: 9, z: 9 };
+		expect(cast(...from, ...dir, normal)).toBe(t);
+		expect([normal.x, normal.y, normal.z]).toEqual(face);
+	});
+
+	it("at an angle: the face it reaches last is the one it enters by", () => {
+		// from below and to the left, rising steeply: x is crossed at t = 5,
+		// y only at t = 10, so it comes in through the low y face
+		const normal = { x: 0, y: 0, z: 0 };
+		expect(cast(-5, -20, 15, 1, 2, 0, normal)).toBe(10);
+		expect([normal.x, normal.y, normal.z]).toEqual([0, -1, 0]);
+	});
+
+	it("from inside: 0, and the face nearest behind the origin", () => {
+		// 1 from the low x face, moving away from it
+		const normal = { x: 0, y: 0, z: 0 };
+		expect(cast(1, 10, 15, 1, 0.5, 0.25, normal)).toBe(0);
+		expect([normal.x, normal.y, normal.z]).toEqual([-1, 0, 0]);
+	});
+
+	it("gives the same parameter with a normal asked for as without", () => {
+		const normal = { x: 0, y: 0, z: 0 };
+		for (const [from, dir] of [
+			[
+				[-5, 10, 15],
+				[1, 0, 0],
+			],
+			[
+				[-5, -20, 15],
+				[1, 2, 0],
+			],
+			[
+				[1, 10, 15],
+				[1, 0.5, 0.25],
+			],
+			[
+				[50, 50, 50],
+				[-1, -1, -1],
+			],
+		]) {
+			expect(cast(...from, ...dir, normal)).toBe(cast(...from, ...dir));
+		}
+	});
+
+	it("leaves the normal alone on a miss", () => {
+		const normal = { x: 7, y: 7, z: 7 };
+		expect(cast(-5, 100, 15, 1, 0, 0, normal)).toBeNull();
+		expect([normal.x, normal.y, normal.z]).toEqual([7, 7, 7]);
 	});
 });

@@ -11,7 +11,7 @@ import { Polygon } from "./polygon.ts";
  * @ignore
  * @internal
  */
-const MIN_FOOTPRINT = 1e-6;
+export const MIN_FOOTPRINT = 1e-6;
 
 /**
  * An axis-aligned 3D box, usable as a {@link Body} collision shape.

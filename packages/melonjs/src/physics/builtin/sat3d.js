@@ -1,4 +1,4 @@
-import { Box3d } from "../../geometries/box3d.ts";
+import { Box3d, MIN_FOOTPRINT } from "../../geometries/box3d.ts";
 import { Ellipse } from "../../geometries/ellipse.ts";
 import {
 	anchorOffsetX,
@@ -406,8 +406,8 @@ function footprintOf(sphere) {
 	return _footprint.setShape(
 		sphere.pos.x,
 		sphere.pos.y,
-		Math.max(d, 0.000001),
-		Math.max(d, 0.000001),
+		Math.max(d, MIN_FOOTPRINT),
+		Math.max(d, MIN_FOOTPRINT),
 	);
 }
 

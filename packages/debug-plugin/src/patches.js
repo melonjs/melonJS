@@ -9,6 +9,7 @@ import {
 	ImageLayer,
 	Matrix3d,
 	Mesh,
+	math,
 	plugin,
 	Renderable,
 	Text,
@@ -217,7 +218,7 @@ function strokeSphereWireframe(renderer, panel, camera, centre, radius, color) {
 	for (let ring = 0; ring < 3; ring++) {
 		_ringDrawable[ring] = true;
 		for (let i = 0; i <= SPHERE_SEGMENTS; i++) {
-			const a = (i / SPHERE_SEGMENTS) * Math.PI * 2;
+			const a = (i / SPHERE_SEGMENTS) * math.TAU;
 			const c = Math.cos(a) * radius;
 			const s2 = Math.sin(a) * radius;
 			if (ring === 0) {
@@ -283,7 +284,7 @@ function strokeCapsuleWireframe(
 	for (let loop = 0; loop < CAPSULE_LOOPS; loop++) {
 		_loopDrawable[loop] = true;
 		for (let i = 0; i <= SPHERE_SEGMENTS; i++) {
-			const a = (i / SPHERE_SEGMENTS) * Math.PI * 2;
+			const a = (i / SPHERE_SEGMENTS) * math.TAU;
 			const c = Math.cos(a) * radius;
 			const s2 = Math.sin(a) * radius;
 			if (loop < 2) {

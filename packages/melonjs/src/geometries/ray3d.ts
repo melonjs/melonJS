@@ -339,23 +339,40 @@ export class Ray3d {
 
 // the [tmin, tmax] interval `rayBox` narrows, one axis at a time
 const _slab = new Float64Array(2);
+// the face the ray comes in through: the latest entry of the three axes
+// (before `tmin` is held at the origin), its axis, and the side of the box
+const _face = new Float64Array(3);
 
 /**
  * Narrow `_slab` by one axis of a box; false once the interval is empty.
  * @ignore
  * @internal
  */
-function slab(o: number, d: number, lo: number, hi: number): boolean {
+function slab(
+	o: number,
+	d: number,
+	lo: number,
+	hi: number,
+	axis: number,
+): boolean {
 	if (Math.abs(d) < 1e-15) {
 		return o >= lo && o <= hi;
 	}
 	const inv = 1 / d;
 	let t1 = (lo - o) * inv;
 	let t2 = (hi - o) * inv;
+	// in through the low face, whose normal points down the axis
+	let side = -1;
 	if (t1 > t2) {
 		const t = t1;
 		t1 = t2;
 		t2 = t;
+		side = 1;
+	}
+	if (t1 > _face[0]) {
+		_face[0] = t1;
+		_face[1] = axis;
+		_face[2] = side;
 	}
 	if (t1 > _slab[0]) {
 		_slab[0] = t1;
@@ -370,6 +387,10 @@ function slab(o: number, d: number, lo: number, hi: number): boolean {
  * Slab test of a ray against an axis-aligned box, in any units: the
  * direction need not be normalized, and the result is the ray PARAMETER,
  * which an affine change of space preserves. 0 when the origin is inside.
+ *
+ * Given `normal`, it is set to the outward normal of the face the ray came
+ * in through. With the origin inside, that is the face nearest behind it,
+ * which keeps the value well-defined rather than zero.
  * @returns the entry parameter, or `null` on a miss
  * @ignore
  * @internal
@@ -387,16 +408,25 @@ export function rayBox(
 	maxX: number,
 	maxY: number,
 	maxZ: number,
+	normal?: { x: number; y: number; z: number },
 ): number | null {
 	// one slab per axis, narrowing [tmin, tmax]; NaN propagates as a miss
 	_slab[0] = 0;
 	_slab[1] = Number.POSITIVE_INFINITY;
+	_face[0] = Number.NEGATIVE_INFINITY;
+	_face[1] = 0;
+	_face[2] = -1;
 	if (
-		!slab(ox, dx, minX, maxX) ||
-		!slab(oy, dy, minY, maxY) ||
-		!slab(oz, dz, minZ, maxZ)
+		!slab(ox, dx, minX, maxX, 0) ||
+		!slab(oy, dy, minY, maxY, 1) ||
+		!slab(oz, dz, minZ, maxZ, 2)
 	) {
 		return null;
+	}
+	if (normal !== undefined) {
+		normal.x = _face[1] === 0 ? _face[2] : 0;
+		normal.y = _face[1] === 1 ? _face[2] : 0;
+		normal.z = _face[1] === 2 ? _face[2] : 0;
 	}
 	const tmin = _slab[0];
 	return tmin;

@@ -1,5 +1,6 @@
 import type { Box3d } from "../../geometries/box3d.ts";
 import type { Capsule3d } from "../../geometries/capsule3d.ts";
+import { rayBox } from "../../geometries/ray3d.ts";
 import type { Rect } from "../../geometries/rectangle.ts";
 import { Sphere } from "../../geometries/sphere.ts";
 import type { TriangleMesh3d } from "../../geometries/trianglemesh3d.ts";
@@ -52,20 +53,13 @@ const FULL_3D = "For bodies that turn in 3D, use @melonjs/rapier3d-adapter.";
 const _rotScratch = new Vector3d();
 
 /** world-space AABB scratch for `raycast3d`; never escapes the call */
-const _rayBox = {
-	minX: 0,
-	minY: 0,
-	minZ: 0,
-	maxX: 0,
-	maxY: 0,
-	maxZ: 0,
-};
+const _rayBox = new AABB3d();
 
 /** scratch for one shape's bounds in `worldBox3d`; never escapes it */
 const _shapeBounds = new AABB3d();
 
-/** reusable hit record for `rayAABB3d`; never escapes `raycast3d` */
-const _rayHit = { t: 0, nx: 0, ny: 0, nz: 0 };
+/** the face a ray enters a box through, for `raycast3d`; never escapes it */
+const _rayNormal = { x: 0, y: 0, z: 0 };
 
 /**
  * Fill `out` with the world-space AABB of a renderable's 3D shapes, unioned:
@@ -94,7 +88,7 @@ function worldBox3d(
 	cx: number,
 	cy: number,
 	cz: number,
-	out: typeof _rayBox,
+	out: AABB3d,
 ): boolean {
 	// `renderable.body` is the PORTABLE handle, and this is the builtin
 	// adapter, so narrow to the concrete type rather than asserting it. The
@@ -132,7 +126,10 @@ function worldBox3d(
 				bounds = (shape as unknown as Capsule3d).getBounds3d(_shapeBounds);
 				break;
 			case "Sphere":
-				bounds = (shape as unknown as Sphere).getBounds();
+				// a copy: a sphere hands back its own bounds, and they are
+				// moved below
+				_shapeBounds.addAABB((shape as unknown as Sphere).getBounds(), true);
+				bounds = _shapeBounds;
 				break;
 			case "TriangleMesh3d":
 				bounds = boxOfMesh(shape as unknown as TriangleMesh3d).getBounds3d(
@@ -142,28 +139,10 @@ function worldBox3d(
 			default:
 				continue;
 		}
-		const minX = ox + bounds.min.x;
-		const minY = oy + bounds.min.y;
-		const minZ = cz + bounds.min.z;
-		const maxX = ox + bounds.max.x;
-		const maxY = oy + bounds.max.y;
-		const maxZ = cz + bounds.max.z;
-		if (!found) {
-			found = true;
-			out.minX = minX;
-			out.minY = minY;
-			out.minZ = minZ;
-			out.maxX = maxX;
-			out.maxY = maxY;
-			out.maxZ = maxZ;
-		} else {
-			if (minX < out.minX) out.minX = minX;
-			if (minY < out.minY) out.minY = minY;
-			if (minZ < out.minZ) out.minZ = minZ;
-			if (maxX > out.maxX) out.maxX = maxX;
-			if (maxY > out.maxY) out.maxY = maxY;
-			if (maxZ > out.maxZ) out.maxZ = maxZ;
-		}
+		// to where the body is, then joined to the others: the first one is
+		// copied
+		out.addAABB(bounds.translate(ox, oy, cz), !found);
+		found = true;
 	}
 	return found;
 }
@@ -255,114 +234,6 @@ function anchorOffset(renderable: Renderable): { x: number; y: number } {
 	_anchor.x = anchorOffsetX(renderable);
 	_anchor.y = anchorOffsetY(renderable);
 	return _anchor;
-}
-
-/**
- * Ray-vs-AABB via the slab method, for `t ∈ [0, 1]` along the segment
- * `from → from + d`. Returns the entry fraction and the face normal of the
- * slab that was entered last (which is the face actually hit), or `null` on
- * a miss.
- *
- * A ray starting inside the box reports `t = 0`, matching the
- * bounding-sphere path's "origin inside → t = 0" convention. Its normal is
- * taken from the axis whose entry plane is nearest behind the origin, which
- * keeps the value well-defined rather than zero.
- * @param from - segment start
- * @param dx - segment delta on x (`to.x - from.x`)
- * @param dy - segment delta on y
- * @param dz - segment delta on z
- * @param box - the world-space AABB to test against
- */
-function rayAABB3d(
-	from: Vector3d,
-	dx: number,
-	dy: number,
-	dz: number,
-	box: typeof _rayBox,
-): typeof _rayHit | null {
-	let tMin = Number.NEGATIVE_INFINITY;
-	let tMax = Number.POSITIVE_INFINITY;
-	// axis that produced tMin, and the sign of the face entered
-	let axis = 0;
-	let sign = -1;
-
-	// x slab
-	if (dx === 0) {
-		if (from.x < box.minX || from.x > box.maxX) return null;
-	} else {
-		const inv = 1 / dx;
-		let t1 = (box.minX - from.x) * inv;
-		let t2 = (box.maxX - from.x) * inv;
-		let s = -1;
-		if (t1 > t2) {
-			const tmp = t1;
-			t1 = t2;
-			t2 = tmp;
-			s = 1;
-		}
-		if (t1 > tMin) {
-			tMin = t1;
-			axis = 0;
-			sign = s;
-		}
-		if (t2 < tMax) tMax = t2;
-		if (tMin > tMax) return null;
-	}
-
-	// y slab
-	if (dy === 0) {
-		if (from.y < box.minY || from.y > box.maxY) return null;
-	} else {
-		const inv = 1 / dy;
-		let t1 = (box.minY - from.y) * inv;
-		let t2 = (box.maxY - from.y) * inv;
-		let s = -1;
-		if (t1 > t2) {
-			const tmp = t1;
-			t1 = t2;
-			t2 = tmp;
-			s = 1;
-		}
-		if (t1 > tMin) {
-			tMin = t1;
-			axis = 1;
-			sign = s;
-		}
-		if (t2 < tMax) tMax = t2;
-		if (tMin > tMax) return null;
-	}
-
-	// z slab
-	if (dz === 0) {
-		if (from.z < box.minZ || from.z > box.maxZ) return null;
-	} else {
-		const inv = 1 / dz;
-		let t1 = (box.minZ - from.z) * inv;
-		let t2 = (box.maxZ - from.z) * inv;
-		let s = -1;
-		if (t1 > t2) {
-			const tmp = t1;
-			t1 = t2;
-			t2 = tmp;
-			s = 1;
-		}
-		if (t1 > tMin) {
-			tMin = t1;
-			axis = 2;
-			sign = s;
-		}
-		if (t2 < tMax) tMax = t2;
-		if (tMin > tMax) return null;
-	}
-
-	// entirely behind the origin, or entirely past the segment end
-	if (tMax < 0 || tMin > 1) return null;
-
-	_rayHit.t = tMin < 0 ? 0 : tMin;
-	_rayHit.nx = axis === 0 ? sign : 0;
-	_rayHit.ny = axis === 1 ? sign : 0;
-	_rayHit.nz = axis === 2 ? sign : 0;
-	return _rayHit;
 }
 
 /**
@@ -1022,15 +893,32 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 			// sphere where an AABB is not.
 			const isSphereBody = worldSphere(r, cx, cy, cz, _raySphere);
 			if (!isSphereBody && worldBox3d(r, cx, cy, cz, _rayBox)) {
-				const hit = rayAABB3d(from, dx, dy, dz, _rayBox);
-				if (hit === null) continue;
-				if (hit.t < bestFraction) {
-					bestFraction = hit.t;
+				// the slab test mesh picking uses; `t` is along the segment, 0
+				// at `from` and 1 at `to`
+				const t = rayBox(
+					from.x,
+					from.y,
+					from.z,
+					dx,
+					dy,
+					dz,
+					_rayBox.min.x,
+					_rayBox.min.y,
+					_rayBox.min.z,
+					_rayBox.max.x,
+					_rayBox.max.y,
+					_rayBox.max.z,
+					_rayNormal,
+				);
+				// a miss, or a box past the end of the segment
+				if (t === null || t > 1) continue;
+				if (t < bestFraction) {
+					bestFraction = t;
 					bestRenderable = r;
-					bestEntryT = hit.t;
-					bestNx = hit.nx;
-					bestNy = hit.ny;
-					bestNz = hit.nz;
+					bestEntryT = t;
+					bestNx = _rayNormal.x;
+					bestNy = _rayNormal.y;
+					bestNz = _rayNormal.z;
 				}
 				continue;
 			}
