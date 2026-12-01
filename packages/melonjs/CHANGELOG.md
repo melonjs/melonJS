@@ -19,9 +19,6 @@
 - Physics: touching bodies on both sides of the world's origin could be missed
 - Physics: under a `Camera3d`, the body of a `Mesh` was offset until the mesh was first drawn
 
-### Changed
-- Physics: `body.shapes` holds a `Capsule3d` or a `TriangleMesh3d` itself, not the `Box3d` around it; `toBox3d()` gives the box
-
 ## [20.18.0] (melonJS 2) - _2026-11-26_
 
 **Highlights:** [LDtk](https://ldtk.io) levels and [Sprite Fusion](https://www.spritefusion.com) maps now load with `level.load`, as Tiled maps do. Sprites take about **45%** less CPU time to update and draw on WebGL and WebGPU. `TextureAtlas` is more generic: it reads more formats and tools, such as [spritesheet.dev](https://spritesheet.dev/).
