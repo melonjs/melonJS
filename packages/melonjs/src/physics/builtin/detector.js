@@ -197,20 +197,17 @@ function worldBounds(out, obj, stride) {
 	const oy = anchorOffsetY(obj);
 	let x = obj.pos.x - ox;
 	let y = obj.pos.y - oy;
-	// what the sums below can be out by: the narrowphase adds the same
-	// numbers in another order, and a pair it finds touching to the last
-	// digit must not be turned away here
-	let pad =
-		Math.abs(obj.pos.x) + Math.abs(obj.pos.y) + Math.abs(ox) + Math.abs(oy);
 	if (ancestor) {
 		// (an object taken out of its container mid-step has none, and is
 		// measured by its own position)
 		const abs = ancestor.getAbsolutePosition();
 		x += abs.x;
 		y += abs.y;
-		pad += Math.abs(abs.x) + Math.abs(abs.y);
 	}
-	pad = (pad + local.width + local.height) * 1e-12 + 1e-9;
+	// what the sums below can be out by: the narrowphase adds the same
+	// numbers in another order, and a pair it finds touching to the last
+	// digit must not be turned away here
+	const pad = (Math.abs(x) + Math.abs(y)) * 1e-9 + 1e-6;
 	let minX = local.min.x + x - pad;
 	let minY = local.min.y + y - pad;
 	let maxX = local.max.x + x + pad;
@@ -1704,12 +1701,17 @@ class Detector {
 							tested = true;
 						}
 					}
+					const x = objA.pos.x;
+					const y = objA.pos.y;
 					if (this.collidePair(objA, objB, tested)) {
 						// we touched something !
 						collisionCounter++;
 						// and may have been moved out of it, toward what comes
 						// next: its box is where it is now
-						if (objA.body !== undefined) {
+						if (
+							(objA.pos.x !== x || objA.pos.y !== y) &&
+							objA.body !== undefined
+						) {
 							worldBounds(boundsA, objA, stride);
 						}
 					}
