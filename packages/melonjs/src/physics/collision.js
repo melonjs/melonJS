@@ -31,9 +31,9 @@ export const collision = {
 	 * then stops dividing while its smallest cells still hold dozens of them,
 	 * and each body is tested against all of those. Past 6 nothing more is
 	 * gained, and a deeper tree costs a little more to rebuild at each step.
-	 * In 3D the tree always covers 20,000 units a side, so its smallest cells
-	 * are 1,250 units wide at the default: raise it to 6 or 8 as soon as a
-	 * few dozen bodies share a level.
+	 * Under a `Camera3d` the tree always covers 20,000 units a side, so it
+	 * divides at least 8 times whatever this is set to; a higher value still
+	 * raises it.
 	 * @public
 	 * @type {number}
 	 * @default 4

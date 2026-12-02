@@ -14,6 +14,23 @@ import type { Broadphase } from "./broadphase.ts";
 const OT_VECTOR = new Vector2d();
 
 /**
+ * The box of the item being inserted, as `left, top, right, bottom, z`:
+ * read once, for every level it goes down (see `Octree#insert`). Mirrors
+ * QuadTree's `QT_ITEM`.
+ * @ignore
+ * @internal
+ */
+const OT_ITEM = new Float64Array(5);
+
+/**
+ * The same for an item `getIndex` or `_quadrantXY` is asked about: its own,
+ * so that asking never disturbs an insert.
+ * @ignore
+ * @internal
+ */
+const OT_PROBE = new Float64Array(5);
+
+/**
  * 8-octant spatial subdivision for `Camera3d` workloads. Sibling to
  * {@link QuadTree}: same public surface (`insert`, `remove`,
  * `retrieve`, `insertContainer`, `removeContainer`, `clear`,
@@ -281,7 +298,49 @@ export default class Octree implements Broadphase<OctreeItem> {
 	 * @returns octant index (0-7) or -1
 	 */
 	getIndex(item: OctreeItem): number {
-		const quadrant = this._quadrantXY(item);
+		return this._indexOf(this._read(item, OT_PROBE));
+	}
+
+	/**
+	 * Read what an item is sorted by: its box in the game world, and where
+	 * it is along depth.
+	 * @param item - the item
+	 * @param out - where it is written, as `left, top, right, bottom, z`
+	 * @returns `out`
+	 * @ignore
+	 */
+	private _read(item: OctreeItem, out: Float64Array): Float64Array {
+		const bounds = item.getBounds();
+		let rx = bounds.left;
+		let ry = bounds.top;
+		// Floating items live in viewport-local space; the broadphase
+		// classifies in world space, so we localToWorld their bounds
+		// before reading the corner. Mirrors the QuadTree branch —
+		// without this, a HUD overlay at viewport `(10, 10)` ends up
+		// classified by viewport-local coords and disagrees with the
+		// renderer about which octant it's in.
+		if (item.isFloating === true) {
+			const pos = this.world.app.viewport.localToWorld(rx, ry, OT_VECTOR);
+			rx = pos.x;
+			ry = pos.y;
+		}
+		out[0] = rx;
+		out[1] = ry;
+		out[2] = rx + bounds.width;
+		out[3] = ry + bounds.height;
+		out[4] = itemZ(item);
+		return out;
+	}
+
+	/**
+	 * Which octant a box belongs to: what `getIndex` answers for the item it
+	 * was read from.
+	 * @param box - the box, as `_read` writes it
+	 * @returns octant index (0-7) or -1
+	 * @ignore
+	 */
+	private _indexOf(box: Float64Array): number {
+		const quadrant = this._quadrantOf(box);
 		if (quadrant === -1) {
 			return -1;
 		}
@@ -291,7 +350,7 @@ export default class Octree implements Broadphase<OctreeItem> {
 		// 3D AABB on the renderable). A point cannot STRADDLE the depth
 		// midpoint the way an extended item straddles a vertical one, so
 		// the tie goes to the far child rather than to this level.
-		const rz = itemZ(item);
+		const rz = box[4];
 		const nodeFront = this.bounds.front;
 		const nodeBack = nodeFront + this.bounds.depth;
 		if (rz < nodeFront || rz > nodeBack) {
@@ -346,29 +405,20 @@ export default class Octree implements Broadphase<OctreeItem> {
 	 * @internal
 	 */
 	_quadrantXY(item: OctreeItem): number {
-		const bounds = item.getBounds();
-		let rx: number;
-		let ry: number;
-		// Floating items live in viewport-local space; the broadphase
-		// classifies in world space, so we localToWorld their bounds
-		// before reading the corner. Mirrors the QuadTree branch —
-		// without this, a HUD overlay at viewport `(10, 10)` ends up
-		// classified by viewport-local coords and disagrees with the
-		// renderer about which octant it's in.
-		if (item.isFloating === true) {
-			const pos = this.world.app.viewport.localToWorld(
-				bounds.left,
-				bounds.top,
-				OT_VECTOR,
-			);
-			rx = pos.x;
-			ry = pos.y;
-		} else {
-			rx = bounds.left;
-			ry = bounds.top;
-		}
-		const rw = bounds.width;
-		const rh = bounds.height;
+		return this._quadrantOf(this._read(item, OT_PROBE));
+	}
+
+	/**
+	 * {@link Octree._quadrantXY} of a box that has been read already.
+	 * @param box - the box, as `_read` writes it
+	 * @returns near-half octant index (0-3) or -1
+	 * @ignore
+	 */
+	private _quadrantOf(box: Float64Array): number {
+		const rx = box[0];
+		const ry = box[1];
+		const right = box[2];
+		const bottom = box[3];
 		const nodeLeft = this.bounds.left;
 		const nodeTop = this.bounds.top;
 		const nodeRight = nodeLeft + this.bounds.width;
@@ -379,9 +429,9 @@ export default class Octree implements Broadphase<OctreeItem> {
 		// correct for the items that ARE in-bounds.
 		if (
 			rx < nodeLeft ||
-			rx + rw > nodeRight ||
+			right > nodeRight ||
 			ry < nodeTop ||
-			ry + rh > nodeBottom
+			bottom > nodeBottom
 		) {
 			return -1;
 		}
@@ -389,10 +439,9 @@ export default class Octree implements Broadphase<OctreeItem> {
 		const verticalMidpoint = nodeLeft + this.bounds.width / 2;
 		const horizontalMidpoint = nodeTop + this.bounds.height / 2;
 
-		const topQuadrant =
-			ry < horizontalMidpoint && ry + rh <= horizontalMidpoint;
+		const topQuadrant = ry < horizontalMidpoint && bottom <= horizontalMidpoint;
 		const bottomQuadrant = ry >= horizontalMidpoint;
-		const leftQuadrant = rx < verticalMidpoint && rx + rw <= verticalMidpoint;
+		const leftQuadrant = rx < verticalMidpoint && right <= verticalMidpoint;
 		const rightQuadrant = rx >= verticalMidpoint;
 
 		if (leftQuadrant) {
@@ -440,12 +489,25 @@ export default class Octree implements Broadphase<OctreeItem> {
 	 * @param item - object to be added
 	 */
 	insert(item: OctreeItem) {
+		// read once, and not at every level the item goes down: see
+		// `QuadTree#insert`. Here each reading also sums the item's place
+		// along depth up through its containers.
+		this._read(item, OT_ITEM);
+		this._insert(item);
+	}
+
+	/**
+	 * Insert an item whose box is in `OT_ITEM`.
+	 * @param item - object to be added
+	 * @ignore
+	 */
+	private _insert(item: OctreeItem) {
 		this._subtreeCount++;
 
 		if (this.nodes.length > 0) {
-			const index = this.getIndex(item);
+			const index = this._indexOf(OT_ITEM);
 			if (index !== -1) {
-				this.nodes[index].insert(item);
+				this.nodes[index]._insert(item);
 				return;
 			}
 		}
@@ -462,9 +524,10 @@ export default class Octree implements Broadphase<OctreeItem> {
 
 			let writeIdx = 0;
 			for (let i = 0, len = this.objects.length; i < len; i++) {
-				const subIndex = this.getIndex(this.objects[i]);
+				// (the box of the item that was being inserted is done with)
+				const subIndex = this._indexOf(this._read(this.objects[i], OT_ITEM));
 				if (subIndex !== -1) {
-					this.nodes[subIndex].insert(this.objects[i]);
+					this.nodes[subIndex]._insert(this.objects[i]);
 				} else {
 					this.objects[writeIdx++] = this.objects[i];
 				}

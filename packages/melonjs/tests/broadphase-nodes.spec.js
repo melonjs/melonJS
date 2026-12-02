@@ -326,4 +326,166 @@ describe("Broadphase nodes, taken from the pool and given back", () => {
 			expect(check(a, true, new Set())).toBeGreaterThan(80);
 		});
 	});
+
+	/**
+	 * Where every item of a scene ends up, folded into one number per tree
+	 * and recorded before `insert` was made to read an item's box once
+	 * instead of once per level: the trees must come out the same, node for
+	 * node and in the same order.
+	 */
+	describe("where items end up, pinned", () => {
+		// a 32-bit fold of whole numbers
+		const folder = () => {
+			let hash = 0x811c9dc5;
+			return {
+				add(value) {
+					hash = Math.imul(hash ^ (value & 0xffff), 0x01000193) >>> 0;
+					hash = Math.imul(hash ^ (value >>> 16), 0x01000193) >>> 0;
+				},
+				get value() {
+					return hash;
+				},
+			};
+		};
+
+		// a world whose viewport is 300 right and 200 down, for floating items
+		const shifted = {
+			app: {
+				viewport: {
+					localToWorld(x, y, out) {
+						out.x = x + 300;
+						out.y = y + 200;
+						return out;
+					},
+				},
+			},
+		};
+
+		// every kind of item a tree is given: on a grid (so that edges fall on
+		// midlines), anywhere, out of the tree, without size, floating, and
+		// not a number
+		const scene = (seed) => {
+			const next = random(seed);
+			const items = [];
+			for (let i = 0; i < 500; i++) {
+				const kind = next();
+				let item;
+				if (kind < 0.3) {
+					item = makeItem(
+						Math.floor(next() * 16) * 50,
+						Math.floor(next() * 12) * 50,
+						50,
+						50,
+						Math.floor(next() * 8) * 25 - 100,
+					);
+				} else if (kind < 0.8) {
+					item = makeItem(
+						next() * 780,
+						next() * 580,
+						2 + next() * 30,
+						2 + next() * 30,
+						next() * 200 - 100,
+					);
+				} else if (kind < 0.86) {
+					item = makeItem(
+						next() * 1200 - 200,
+						next() * 1000 - 200,
+						40,
+						40,
+						next() * 400 - 200,
+					);
+				} else if (kind < 0.92) {
+					item = makeItem(next() * 800, next() * 600, 0, 0, next() * 200 - 100);
+				} else if (kind < 0.98) {
+					item = makeItem(next() * 400, next() * 300, 20, 20, next() * 100);
+					item.isFloating = true;
+				} else {
+					item = makeItem(Number.NaN, next() * 600, 10, 10, Number.NaN);
+				}
+				item.id = i;
+				items.push(item);
+			}
+			return items;
+		};
+
+		const fold = (tree, items) => {
+			const f = folder();
+			for (const item of items) {
+				f.add(tree.getIndex(item) + 1);
+			}
+			const visit = (node) => {
+				f.add(node.level);
+				f.add(node._subtreeCount);
+				f.add(node.objects.length);
+				for (const item of node.objects) {
+					f.add(item.id);
+				}
+				f.add(node.nodes.length);
+				for (const sub of node.nodes) {
+					visit(sub);
+				}
+			};
+			visit(tree);
+			return f.value;
+		};
+
+		const built = (make) => {
+			const out = [];
+			for (const [children, levels] of [
+				[4, 4],
+				[8, 4],
+				[8, 8],
+				[2, 6],
+			]) {
+				for (const seed of [1, 2, 3]) {
+					const tree = make(children, levels);
+					const items = scene(seed * 31);
+					for (const item of items) {
+						tree.insert(item);
+					}
+					out.push(fold(tree, items));
+					// and built a second time, from the nodes it gave back
+					tree.clear();
+					for (const item of items) {
+						tree.insert(item);
+					}
+					out.push(fold(tree, items));
+				}
+			}
+			return out;
+		};
+
+		it("a QuadTree puts every item where it did", () => {
+			const pins = built((children, levels) => {
+				const bounds = new Bounds();
+				bounds.setMinMax(0, 0, 800, 600);
+				return new QuadTree(shifted, bounds, children, levels, 0);
+			});
+			expect(pins).toEqual(PINS.quadtree);
+		});
+
+		it("an Octree puts every item where it did", () => {
+			const pins = built((children, levels) => {
+				const bounds = new AABB3d();
+				bounds.setMinMax(0, 0, -100, 800, 600, 100);
+				return new Octree(shifted, bounds, children, levels, 0);
+			});
+			expect(pins).toEqual(PINS.octree);
+		});
+	});
 });
+
+const PINS = {
+	quadtree: [
+		2390172691, 2390172691, 2559791023, 2559791023, 3194558104, 3194558104,
+		370722375, 370722375, 3564339421, 3564339421, 95040765, 95040765, 370722375,
+		370722375, 3564339421, 3564339421, 95040765, 95040765, 1958238791,
+		1958238791, 2337705189, 2337705189, 357972698, 357972698,
+	],
+	octree: [
+		1473640047, 1473640047, 2825653222, 2825653222, 3001286165, 3001286165,
+		3283140364, 3283140364, 2729058534, 2729058534, 1378344333, 1378344333,
+		3283140364, 3283140364, 2729058534, 2729058534, 1378344333, 1378344333,
+		482025796, 482025796, 2240550123, 2240550123, 3978544097, 3978544097,
+	],
+};

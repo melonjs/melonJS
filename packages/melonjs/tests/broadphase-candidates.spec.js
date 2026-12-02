@@ -141,6 +141,47 @@ describe("Broadphase candidates", () => {
 		}
 	});
 
+	it("a 3D world's tree divides at least 8 times, and further when asked", () => {
+		const depth = collision.maxDepth;
+		try {
+			// the default suits a tree the size of its world, not one that
+			// is 20,000 units a side
+			const deep = new World(0, 0, 800, 600);
+			deep.sortOn = "depth";
+			expect(deep.broadphase).toBeInstanceOf(Octree);
+			expect(deep.broadphase.max_levels).toBe(8);
+			// a flat world is left as it is set
+			expect(world.broadphase.max_levels).toBe(depth);
+
+			// thirty items on one spot go eight levels down
+			for (let i = 0; i < 30; i++) {
+				deep.broadphase.insert(makeItem(10, 10, 2, 2, 5));
+			}
+			let levels = 0;
+			let node = deep.broadphase;
+			while (node.nodes.length > 0) {
+				node = node.nodes.find((sub) => {
+					return sub._subtreeCount > 0;
+				});
+				levels++;
+			}
+			expect(levels).toBe(8);
+
+			collision.maxDepth = 10;
+			const deeper = new World(0, 0, 800, 600);
+			deeper.sortOn = "depth";
+			expect(deeper.broadphase.max_levels).toBe(10);
+
+			collision.maxDepth = 2;
+			const shallow = new World(0, 0, 800, 600);
+			shallow.sortOn = "depth";
+			expect(shallow.broadphase.max_levels).toBe(8);
+			expect(new World(0, 0, 800, 600).broadphase.max_levels).toBe(2);
+		} finally {
+			collision.maxDepth = depth;
+		}
+	});
+
 	for (const [name, makeTree] of Object.entries(trees)) {
 		describe(name, () => {
 			let tree;

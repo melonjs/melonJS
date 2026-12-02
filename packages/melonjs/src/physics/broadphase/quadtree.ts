@@ -120,6 +120,23 @@ function QT_ARRAY_PUSH(qt: QuadTree) {
 const QT_VECTOR = new Vector2d();
 
 /**
+ * The box of the item being inserted, as `left, top, right, bottom`: read
+ * once, for every level it goes down (see `QuadTree#insert`). Numbers in a
+ * typed array, so that nothing is allocated on the way.
+ * @ignore
+ * @internal
+ */
+const QT_ITEM = new Float64Array(4);
+
+/**
+ * The same for an item `getIndex` is asked about: its own, so that asking
+ * never disturbs an insert.
+ * @ignore
+ * @internal
+ */
+const QT_PROBE = new Float64Array(4);
+
+/**
  * a QuadTree implementation in JavaScript, a 2d spatial subdivision algorithm.
  * @category Physics
  * @see World.broadphase
@@ -267,37 +284,58 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 	 * parent node
 	 */
 	getIndex(item: QuadTreeItem): number {
-		const bounds = item.getBounds();
+		return this._indexOf(this._read(item, QT_PROBE));
+	}
 
-		let rx: number;
-		let ry: number;
+	/**
+	 * Read the box an item is sorted by: where it is in the game world.
+	 * @param item - the item
+	 * @param out - where it is written, as `left, top, right, bottom`
+	 * @returns `out`
+	 * @ignore
+	 */
+	private _read(item: QuadTreeItem, out: Float64Array): Float64Array {
+		const bounds = item.getBounds();
+		let rx = bounds.left;
+		let ry = bounds.top;
 
 		// use game world coordinates for floating items
 		if (item.isFloating === true) {
-			const pos = this.world.app.viewport.localToWorld(
-				bounds.left,
-				bounds.top,
-				QT_VECTOR,
-			);
+			const pos = this.world.app.viewport.localToWorld(rx, ry, QT_VECTOR);
 			rx = pos.x;
 			ry = pos.y;
-		} else {
-			rx = bounds.left;
-			ry = bounds.top;
 		}
 
+		out[0] = rx;
+		out[1] = ry;
+		out[2] = rx + bounds.width;
+		out[3] = ry + bounds.height;
+		return out;
+	}
+
+	/**
+	 * Which subnode a box belongs to: what `getIndex` answers for the item
+	 * it was read from.
+	 * @param box - the box, as `_read` writes it
+	 * @returns integer index of the subnode (0-3), or -1
+	 * @ignore
+	 */
+	private _indexOf(box: Float64Array): number {
+		const rx = box[0];
+		const ry = box[1];
+		const right = box[2];
+		const bottom = box[3];
+
 		let index = -1;
-		const rw = bounds.width;
-		const rh = bounds.height;
 		const verticalMidpoint = this.bounds.left + this.bounds.width / 2;
 		const horizontalMidpoint = this.bounds.top + this.bounds.height / 2;
 		//rect can completely fit within the top quadrants
-		const topQuadrant = ry < horizontalMidpoint && ry + rh < horizontalMidpoint;
+		const topQuadrant = ry < horizontalMidpoint && bottom < horizontalMidpoint;
 		//rect can completely fit within the bottom quadrants
 		const bottomQuadrant = ry > horizontalMidpoint;
 
 		//rect can completely fit within the left quadrants
-		if (rx < verticalMidpoint && rx + rw < verticalMidpoint) {
+		if (rx < verticalMidpoint && right < verticalMidpoint) {
 			if (topQuadrant) {
 				index = 1;
 			} else if (bottomQuadrant) {
@@ -365,6 +403,19 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 	 * @param item - object to be added
 	 */
 	insert(item: QuadTreeItem) {
+		// The item's box is read here, once, and not at every level it goes
+		// down: a tree is filled again at every step, and each reading goes
+		// through the item's bounds (and the camera, for a floating one).
+		this._read(item, QT_ITEM);
+		this._insert(item);
+	}
+
+	/**
+	 * Insert an item whose box is in `QT_ITEM`.
+	 * @param item - object to be added
+	 * @ignore
+	 */
+	private _insert(item: QuadTreeItem) {
 		// Subtree count: this insert adds one object SOMEWHERE in
 		// this subtree (either to `this.objects` or, by recursion,
 		// to a descendant's subtree). Bumping at every level entered
@@ -373,10 +424,10 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 
 		//if we have subnodes ...
 		if (this.nodes.length > 0) {
-			const index = this.getIndex(item);
+			const index = this._indexOf(QT_ITEM);
 
 			if (index !== -1) {
-				this.nodes[index].insert(item);
+				this.nodes[index]._insert(item);
 				return;
 			}
 		}
@@ -395,14 +446,16 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 			//add all objects to their corresponding subnodes
 			let writeIdx = 0;
 			for (let i = 0, len = this.objects.length; i < len; i++) {
-				const subIndex = this.getIndex(this.objects[i]);
+				// (the box of the item that was being inserted is done with:
+				// it is in `this.objects` by now, with the others)
+				const subIndex = this._indexOf(this._read(this.objects[i], QT_ITEM));
 				if (subIndex !== -1) {
 					// Redistribution: the item is being MOVED from
 					// `this.objects` into a subnode. The total in this
 					// subtree is unchanged, so we DON'T touch
 					// `this._subtreeCount`. The subnode's `insert`
 					// will increment its own count for the moved item.
-					this.nodes[subIndex].insert(this.objects[i]);
+					this.nodes[subIndex]._insert(this.objects[i]);
 				} else {
 					this.objects[writeIdx++] = this.objects[i];
 				}

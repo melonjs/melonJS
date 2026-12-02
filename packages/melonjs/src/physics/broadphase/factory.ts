@@ -31,11 +31,29 @@ import QuadTree from "./quadtree.ts";
  * broadphase concerns.
  * @param world - the world this broadphase will index
  */
+/**
+ * How many times a 3D tree divides at least: see {@link createBroadphase}.
+ * @ignore
+ * @internal
+ */
+export const OCTREE_MIN_DEPTH = 8;
+
 export function createBroadphase(world: World): Broadphase {
 	if (world.sortOn === "depth") {
 		const aabb = new AABB3d();
 		aabb.setMinMax(-10000, -10000, -10000, 10000, 10000, 10000);
-		return new Octree(world, aabb, collision.maxChildren, collision.maxDepth);
+		// The box above is 20,000 units a side whatever the level, where a
+		// QuadTree is the size of its world: at the depth that suits 2D its
+		// smallest cells would be 1,250 units wide, and a whole level in one
+		// or two of them. So a 3D tree divides at least `OCTREE_MIN_DEPTH`
+		// times (cells of 78 units); a higher `collision.maxDepth` still
+		// raises it.
+		return new Octree(
+			world,
+			aabb,
+			collision.maxChildren,
+			Math.max(collision.maxDepth, OCTREE_MIN_DEPTH),
+		);
 	}
 	return new QuadTree(
 		world,
