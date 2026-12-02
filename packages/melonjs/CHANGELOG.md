@@ -2,7 +2,7 @@
 
 ## [20.19.0] (melonJS 2) - _unreleased_
 
-**Highlights:** a simple built-in 3D physics: a character can walk, jump and collide on a 3D level with no adapter to download. For a full 3D simulation, see [`@melonjs/rapier3d-adapter`](https://www.npmjs.com/package/@melonjs/rapier3d-adapter). The built-in physics also takes about **60 to 90%** less time, in 2D and in 3D, and leaves about **90%** less for the garbage collector.
+**Highlights:** a simple built-in 3D physics: a character can walk, jump and collide on a 3D level with no adapter to download. For a full 3D simulation, see [`@melonjs/rapier3d-adapter`](https://www.npmjs.com/package/@melonjs/rapier3d-adapter). The built-in physics also takes about **70 to 90%** less time, in 2D and in 3D, and leaves about **90%** less for the garbage collector.
 
 ### Added
 - Physics: on the built-in physics, a `Sphere` or a `Capsule3d` collides exactly with a `TriangleMesh3d`, and a capsule with a capsule, a `Sphere` and a `Box3d`: a character lands on a level, climbs slopes up to 45° and stops at walls ([#1893](https://github.com/melonjs/melonJS/issues/1893))
@@ -10,8 +10,9 @@
 - Math: `Matrix3d#determinant()` and `AABB3d#translate()`
 
 ### Performance
-- Built-in physics (2D and 3D): about **80%** less time per frame in a platformer (20 enemies, 300 world shapes: 1.1 to 0.24 ms), **90%** less with 200 moving bodies (5.5 to 0.6 ms), **70%** less with 600 bullets (5.6 to 1.8 ms) and **60%** less with 200 bodies in 3D (8.5 to 3.2 ms); over **90%** less memory allocated in each (for example 1,808 to 52 kB per frame): fewer garbage collection pauses
-- Broadphase (any physics adapter): the world's tree, also rebuilt each frame for pointer events, allocates 35 to 55% less memory
+- Built-in physics (2D and 3D): about **80%** less time per frame in a platformer (20 enemies, 300 world shapes: 1.1 to 0.24 ms), **90%** less with 200 moving bodies (5.5 to 0.6 ms), **70%** less with 600 bullets (5.6 to 1.8 ms) and **90%** less with 200 bodies in 3D (9.1 to 0.9 ms); over **90%** less memory allocated in each (for example 1,808 to 52 kB per frame): fewer garbage collection pauses
+- Built-in physics (3D): under a `Camera3d` the world's tree divides at least 8 times, whatever `collision.maxDepth` is set to; a higher value still raises it
+- Broadphase (any physics adapter): the world's tree, also rebuilt each frame for pointer events, allocates 40 to 55% less memory
 - 3D picking (any physics adapter): a ray against a mesh (`Mesh#intersectRay()`, `Camera3d#pick()`, pointer events under a `Camera3d`) takes about **80%** less time and allocates almost nothing (128 to 22 µs and 10 to 0.2 kB per ray on 1,800 triangles)
 
 ### Fixed
