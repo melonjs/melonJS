@@ -1,5 +1,3 @@
-import { Vector2d } from "../../math/vector2d.ts";
-
 /*
  * Separating Axis Theorem implementation, based on the SAT.js library by Jim Riecken <jimr@jimr.ca>
  * Available under the MIT License - https://github.com/jriecken/sat-js
@@ -13,6 +11,7 @@ import { Vector2d } from "../../math/vector2d.ts";
  * @import NineSliceSprite from "../../renderable/nineslicesprite.js";
  * @import {Polygon} from "../../geometries/polygon.ts";
  * @import {Ellipse} from "../../geometries/ellipse.ts";
+ * @import {Vector2d} from "../../math/vector2d.ts";
  */
 
 /**
@@ -35,23 +34,6 @@ const MIDDLE_VORNOI_REGION = 0;
  * @internal
  */
 const RIGHT_VORNOI_REGION = 1;
-
-/**
- * A pool of `Vector` objects that are used in calculations to avoid allocating memory.
- * @type {Array.<Vector2d>}
- * @ignore
- * @internal
- */
-const T_VECTORS = [];
-for (let v = 0; v < 10; v++) {
-	T_VECTORS.push(new Vector2d());
-}
-/**
- * Stack index for the T_VECTORS pool. Points to the next available slot.
- * @ignore
- * @internal
- */
-let T_VECTORS_IDX = 10;
 
 /**
  * A pool of arrays of numbers used in calculations to avoid allocating memory.
@@ -191,15 +173,17 @@ function isSeparatingAxis(dx, dy, aPoints, bPoints, axis, response) {
  *
  * @ignore
  * @internal
- * @param {Vector2d} line - The line segment.
- * @param {Vector2d} point - The point.
+ * @param {number} lineX - The line segment, from `(0,0)`: its x
+ * @param {number} lineY - its y
+ * @param {number} pointX - The point: its x
+ * @param {number} pointY - its y
  * @returns  {number} LEFT_VORNOI_REGION (-1) if it is the left region,
  *          MIDDLE_VORNOI_REGION (0) if it is the middle region,
  *          RIGHT_VORNOI_REGION (1) if it is the right region.
  */
-function vornoiRegion(line, point) {
-	const len2 = line.length2();
-	const dp = point.dot(line);
+function vornoiRegion(lineX, lineY, pointX, pointY) {
+	const len2 = lineX * lineX + lineY * lineY;
+	const dp = pointX * lineX + pointY * lineY;
 	if (dp < 0) {
 		// If the point is beyond the start of the line, it is in the
 		// left vornoi region.
@@ -424,24 +408,23 @@ export function testPolygonEllipse(a, polyA, b, ellipseB, response) {
 	// was masked whenever the level container was at the origin, but missed
 	// every circle-vs-polygon collision once the container was shifted (TMX
 	// auto-centering on a wider viewport, manually translated containers).
-	const circlePos = T_VECTORS[--T_VECTORS_IDX]
-		.copy(b.pos)
-		.add(b.ancestor.getAbsolutePosition())
-		.add(ellipseB.pos)
-		.sub(a.pos)
-		.sub(a.ancestor.getAbsolutePosition())
-		.sub(polyA.pos);
+	//
+	// (worked out on plain numbers, like the polygon test above: a number
+	// written into a vector is one more thing for the garbage collector)
+	const absB = b.ancestor.getAbsolutePosition();
+	let cx = b.pos.x + absB.x + ellipseB.pos.x - a.pos.x;
+	let cy = b.pos.y + absB.y + ellipseB.pos.y - a.pos.y;
+	const absA = a.ancestor.getAbsolutePosition();
+	cx = cx - absA.x - polyA.pos.x;
+	cy = cy - absA.y - polyA.pos.y;
 	// as above: relative vector, so the two offsets subtract
-	circlePos.x -= anchorOffsetX(b) - anchorOffsetX(a);
-	circlePos.y -= anchorOffsetY(b) - anchorOffsetY(a);
+	cx -= anchorOffsetX(b) - anchorOffsetX(a);
+	cy -= anchorOffsetY(b) - anchorOffsetY(a);
 	const radius = ellipseB.radius;
 	const radius2 = radius * radius;
 	const points = polyA.points;
 	const edges = polyA.edges;
 	const len = edges.length;
-	const edge = T_VECTORS[--T_VECTORS_IDX];
-	const normal = T_VECTORS[--T_VECTORS_IDX];
-	const point = T_VECTORS[--T_VECTORS_IDX];
 	let dist;
 
 	// For each edge in the polygon:
@@ -449,35 +432,37 @@ export function testPolygonEllipse(a, polyA, b, ellipseB, response) {
 		const next = i === len - 1 ? 0 : i + 1;
 		const prev = i === 0 ? len - 1 : i - 1;
 		let overlap = 0;
-		let overlapN = null;
+		// the direction of this edge's overlap, when it has one (the circle
+		// may be in the wrong Vornoi region)
+		let hasNormal = false;
+		let nx = 0;
+		let ny = 0;
 
 		// Get the edge.
-		edge.copy(edges[i]);
+		let ex = edges[i].x;
+		let ey = edges[i].y;
 		// Calculate the center of the circle relative to the starting point of the edge.
-		point.copy(circlePos).sub(points[i]);
+		let px = cx - points[i].x;
+		let py = cy - points[i].y;
 
 		// If the distance between the center of the circle and the point
 		// is bigger than the radius, the polygon is definitely not fully in
 		// the circle.
-		if (response && point.length2() > radius2) {
+		if (response && px * px + py * py > radius2) {
 			response.aInB = false;
 		}
 
 		// Calculate which Vornoi region the center of the circle is in.
-		let region = vornoiRegion(edge, point);
+		let region = vornoiRegion(ex, ey, px, py);
 		let inRegion = true;
 		// If it's the left region:
 		if (region === LEFT_VORNOI_REGION) {
-			let hasPoint2 = false;
 			if (len > 1) {
 				// We need to make sure we're in the RIGHT_VORNOI_REGION of the previous edge.
-				edge.copy(edges[prev]);
+				ex = edges[prev].x;
+				ey = edges[prev].y;
 				// Calculate the center of the circle relative the starting point of the previous edge
-				const point2 = T_VECTORS[--T_VECTORS_IDX]
-					.copy(circlePos)
-					.sub(points[prev]);
-				region = vornoiRegion(edge, point2);
-				hasPoint2 = true;
+				region = vornoiRegion(ex, ey, cx - points[prev].x, cy - points[prev].y);
 				if (region !== RIGHT_VORNOI_REGION) {
 					inRegion = false;
 				}
@@ -485,33 +470,29 @@ export function testPolygonEllipse(a, polyA, b, ellipseB, response) {
 
 			if (inRegion) {
 				// It's in the region we want.  Check if the circle intersects the point.
-				dist = point.length();
+				dist = Math.sqrt(px * px + py * py);
 				if (dist > radius) {
 					// No intersection
-					if (hasPoint2) {
-						T_VECTORS_IDX++;
-					}
-					T_VECTORS_IDX += 4;
 					return false;
 				} else if (response) {
 					// It intersects, calculate the overlap.
 					response.bInA = false;
-					overlapN = point.normalize();
+					nx = px / (dist || 1);
+					ny = py / (dist || 1);
+					hasNormal = true;
 					overlap = radius - dist;
 				}
-			}
-
-			if (hasPoint2) {
-				T_VECTORS_IDX++;
 			}
 			// If it's the right region:
 		} else if (region === RIGHT_VORNOI_REGION) {
 			if (len > 1) {
 				// We need to make sure we're in the left region on the next edge
-				edge.copy(edges[next]);
+				ex = edges[next].x;
+				ey = edges[next].y;
 				// Calculate the center of the circle relative to the starting point of the next edge.
-				point.copy(circlePos).sub(points[next]);
-				region = vornoiRegion(edge, point);
+				px = cx - points[next].x;
+				py = cy - points[next].y;
+				region = vornoiRegion(ex, ey, px, py);
 				if (region !== LEFT_VORNOI_REGION) {
 					inRegion = false;
 				}
@@ -519,15 +500,16 @@ export function testPolygonEllipse(a, polyA, b, ellipseB, response) {
 
 			if (inRegion) {
 				// It's in the region we want.  Check if the circle intersects the point.
-				dist = point.length();
+				dist = Math.sqrt(px * px + py * py);
 				if (dist > radius) {
 					// No intersection
-					T_VECTORS_IDX += 4;
 					return false;
 				} else if (response) {
 					// It intersects, calculate the overlap.
 					response.bInA = false;
-					overlapN = point.normalize();
+					nx = px / (dist || 1);
+					ny = py / (dist || 1);
+					hasNormal = true;
 					overlap = radius - dist;
 				}
 			}
@@ -535,19 +517,20 @@ export function testPolygonEllipse(a, polyA, b, ellipseB, response) {
 		} else {
 			// Need to check if the circle is intersecting the edge,
 			// Get the normal.
-			normal.copy(polyA.edgeNormals[i]);
+			const normal = polyA.edgeNormals[i];
 			// Find the perpendicular distance between the center of the
 			// circle and the edge.
-			dist = point.dot(normal);
+			dist = px * normal.x + py * normal.y;
 			const distAbs = Math.abs(dist);
 			// If the circle is on the outside of the edge, there is no intersection.
 			if ((len === 1 || dist > 0) && distAbs > radius) {
 				// No intersection
-				T_VECTORS_IDX += 4;
 				return false;
 			} else if (response) {
 				// It intersects, calculate the overlap.
-				overlapN = normal;
+				nx = normal.x;
+				ny = normal.y;
+				hasNormal = true;
 				overlap = radius - dist;
 				// If the center of the circle is on the outside of the edge, or part of the
 				// circle is on the outside, the circle is not fully inside the polygon.
@@ -558,14 +541,13 @@ export function testPolygonEllipse(a, polyA, b, ellipseB, response) {
 		}
 
 		// If this is the smallest overlap we've seen, keep it.
-		// (overlapN may be null if the circle was in the wrong Vornoi region).
 		if (
-			overlapN &&
+			hasNormal &&
 			response &&
 			Math.abs(overlap) < Math.abs(response.overlap)
 		) {
 			response.overlap = overlap;
-			response.overlapN.copy(overlapN);
+			response.overlapN.set(nx, ny);
 		}
 	}
 
@@ -575,7 +557,6 @@ export function testPolygonEllipse(a, polyA, b, ellipseB, response) {
 		response.b = b;
 		response.overlapV.copy(response.overlapN).scale(response.overlap);
 	}
-	T_VECTORS_IDX += 4;
 	return true;
 }
 
