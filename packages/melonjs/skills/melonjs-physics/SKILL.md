@@ -1202,6 +1202,27 @@ real rigid-body engine:
   integrate.
 - **`addBody` throws on double-registration** for a renderable that is already
   adapter-managed.
+- **Many bodies crowded into a small part of a large world: raise
+  `collision.maxDepth`.** The world sorts its bodies into a tree that divides
+  itself up to `collision.maxDepth` times (4 by default), and a body is tested
+  against every other one in its cell. In a world about the size of what
+  happens in it, that is plenty. In a large world with one busy area (a bullet
+  storm, a crowd round the player), the smallest cells still hold dozens of
+  bodies. It is read when the world is created, so set it first:
+
+  ```js
+  import { Application, collision } from "melonjs";
+
+  collision.maxDepth = 6; // before the Application is created
+  const app = new Application(800, 600, { parent: "screen" });
+  ```
+
+  Measured with 600 bullets in one screen of an 8000 x 6000 world: 123
+  candidates per body at 4, 28 at 6, and about 40% less time in the physics
+  step. Past 6 nothing more is gained. It changes nothing when the world just
+  fits the level, and a tile platformer with a few moving bodies is no faster
+  for it (the deeper tree costs a little more to rebuild at each step), which
+  is why 4 stays the default.
 
 ### Rotation collides on planck, matter and Rapier, but not on the built-in solver
 
@@ -1350,6 +1371,7 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | symptom | cause |
 |---|---|
 | entity jitters or does not move | assigning `pos` instead of applying force |
+| the physics step slows down with hundreds of bullets or a crowd in one area of a large world (built-in) | the world's tree stops dividing at `collision.maxDepth` (4) and every body is tested against dozens of neighbours; set `collision.maxDepth = 6` before the `Application` is created |
 | `world.adapter = …` throws a `TypeError` | `world.adapter` is read-only; call `world.setAdapter(adapter)` |
 | a body stops simulating after `world.setAdapter()` | it was added with a direct `adapter.addBody()`; give it a `bodyDef` |
 | a dragged body tears its joints apart, and other bodies pass through the gap | `setVelocity()` every frame overrides what the joints ask of the body; cap the speed (the Ropes & Joints example caps its ball at 700 px/s, about its swinging speed) |

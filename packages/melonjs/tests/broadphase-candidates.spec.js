@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { Application, boot, video, World } from "../src/index.js";
+import { Application, boot, collision, video, World } from "../src/index.js";
 import { AABB3d } from "../src/physics/broadphase/aabb3d.ts";
 import Octree from "../src/physics/broadphase/octree.ts";
 import QuadTree from "../src/physics/broadphase/quadtree.ts";
@@ -113,6 +113,33 @@ describe("Broadphase candidates", () => {
 			return new Octree(of, bounds, 4, 4, 0);
 		},
 	};
+
+	it("a world reads `collision.maxDepth` and `maxChildren` when it is created", () => {
+		const depth = collision.maxDepth;
+		const children = collision.maxChildren;
+		try {
+			collision.maxDepth = 6;
+			collision.maxChildren = 5;
+			const deeper = new World(0, 0, 800, 600);
+			expect(deeper.broadphase.max_levels).toBe(6);
+			expect(deeper.broadphase.max_objects).toBe(5);
+			// one already made keeps what it was made with
+			expect(world.broadphase.max_levels).toBe(depth);
+
+			// and the tree does divide that far: twenty items on one spot
+			for (let i = 0; i < 20; i++) {
+				deeper.broadphase.insert(makeItem(10, 10, 2, 2));
+			}
+			let levels = 0;
+			for (let node = deeper.broadphase; node.nodes.length > 0; levels++) {
+				node = node.nodes[1];
+			}
+			expect(levels).toBe(6);
+		} finally {
+			collision.maxDepth = depth;
+			collision.maxChildren = children;
+		}
+	});
 
 	for (const [name, makeTree] of Object.entries(trees)) {
 		describe(name, () => {

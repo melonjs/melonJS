@@ -14,6 +14,7 @@ import { game } from "../application/application.ts";
 export const collision = {
 	/**
 	 * The maximum number of children that a quadtree node can contain before it is split into sub-nodes.
+	 * Read when the world is created: set it before `new Application(...)`.
 	 * @public
 	 * @type {number}
 	 * @default 8
@@ -23,10 +24,23 @@ export const collision = {
 
 	/**
 	 * The maximum number of levels that the quadtree will create.
+	 * Read when the world is created: set it before `new Application(...)`.
+	 *
+	 * The default suits a world about the size of what happens in it. Raise
+	 * it to 6 when many bodies crowd a small part of a large world: the tree
+	 * then stops dividing while its smallest cells still hold dozens of them,
+	 * and each body is tested against all of those. Past 6 nothing more is
+	 * gained, and a deeper tree costs a little more to rebuild at each step.
 	 * @public
 	 * @type {number}
 	 * @default 4
 	 * @see game.world.broadphase
+	 * @example
+	 * import { Application, collision } from "melonjs";
+	 *
+	 * // hundreds of bullets and enemies in one screen of a large level
+	 * collision.maxDepth = 6;
+	 * const app = new Application(800, 600, { parent: "screen" });
 	 */
 	maxDepth: 4,
 
