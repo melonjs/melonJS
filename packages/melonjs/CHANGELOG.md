@@ -10,8 +10,8 @@
 - Math: `Matrix3d#determinant()` and `AABB3d#translate()`
 
 ### Performance
-- Physics: the built-in physics step takes about **80%** less time in a platformer (20 enemies, 300 world shapes: 0.78 to 0.15 ms), about **90%** less with 200 moving bodies (5.4 to 0.6 ms) and about **70%** less with 600 bullets (5.4 to 1.7 ms)
-- Physics: a step allocates about **90%** less memory in the same scenes (282 to 29 kB, 1,808 to 69 kB and 1,691 to 216 kB): fewer garbage collection pauses
+- Physics: the built-in physics step takes about **80%** less time in a platformer (20 enemies, 300 world shapes: 0.66 to 0.12 ms), about **90%** less with 200 moving bodies (4.7 to 0.5 ms) and about **70%** less with 600 bullets (4.6 to 1.4 ms)
+- Physics: a step allocates over **90%** less memory in the same scenes (282 to 25 kB, 1,808 to 54 kB and 1,691 to 111 kB): fewer garbage collection pauses
 
 ### Fixed
 - Physics: touching bodies on both sides of the world's origin could be missed
