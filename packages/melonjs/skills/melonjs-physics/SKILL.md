@@ -1223,6 +1223,11 @@ real rigid-body engine:
   fits the level, and a tile platformer with a few moving bodies is no faster
   for it (the deeper tree costs a little more to rebuild at each step), which
   is why 4 stays the default.
+  **In 3D, raise it sooner.** Under a `Camera3d` the tree always covers 20,000
+  units a side, whatever the size of the level, so at the default depth its
+  smallest cells are 1,250 units wide and a whole arena fits in one. Measured
+  with 200 boxes and balls in a 1,280 x 960 arena: 3.1 ms per frame at 4,
+  1.7 ms at 6, 1.5 ms at 8.
 
 ### Rotation collides on planck, matter and Rapier, but not on the built-in solver
 
