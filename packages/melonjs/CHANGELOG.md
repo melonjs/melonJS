@@ -5,12 +5,8 @@
 **Highlights:** a simple built-in 3D physics: a character can walk, jump and collide on a 3D level with no adapter to download. For a full 3D simulation, see [`@melonjs/rapier3d-adapter`](https://www.npmjs.com/package/@melonjs/rapier3d-adapter). The built-in physics step also takes about **70 to 90%** less time in 2D scenes, and leaves about **90%** less for the garbage collector.
 
 ### Added
-- Physics: a `Sphere` or a `Capsule3d` collides exactly with a `TriangleMesh3d` on the built-in physics: a character lands on a level, climbs slopes up to 45° and stops at walls ([#1893](https://github.com/melonjs/melonJS/issues/1893))
-- Physics: a `Capsule3d` collides exactly with a capsule, a `Sphere` and a `Box3d` on the built-in physics
-- Physics: `TriangleMesh3d#backFaceCollision`, for a mesh that stops bodies from both sides
-- Physics: `TriangleMesh3d#contains(x, y)`; `toBox3d()` on a capsule and a mesh takes a box to write into
-- Physics: a collision response has `grounded` and `contactNormals`, for a body on a `TriangleMesh3d`
-- Physics: `CollisionResponse` types `normalZ`, `overlapNZ` and `overlapZ`
+- Physics: on the built-in physics, a `Sphere` or a `Capsule3d` collides exactly with a `TriangleMesh3d`, and a capsule with a capsule, a `Sphere` and a `Box3d`: a character lands on a level, climbs slopes up to 45° and stops at walls ([#1893](https://github.com/melonjs/melonJS/issues/1893))
+- Physics: on a mesh, a collision response has `grounded` and `contactNormals`; `TriangleMesh3d#backFaceCollision` makes a mesh stop bodies from both sides
 - Math: `Matrix3d#determinant()` and `AABB3d#translate()`
 
 ### Performance
