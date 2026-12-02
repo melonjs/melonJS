@@ -14,13 +14,14 @@ import type { Broadphase } from "./broadphase.ts";
 const OT_VECTOR = new Vector2d();
 
 /**
- * The box of the item being inserted, as `left, top, right, bottom, z`:
- * read once, for every level it goes down (see `Octree#insert`). Mirrors
+ * The box of the item being inserted, as `left, top, right, bottom`, then
+ * where it is along depth and whether that has been read yet (`1`): read
+ * once, for every level it goes down (see `Octree#insert`). Mirrors
  * QuadTree's `QT_ITEM`.
  * @ignore
  * @internal
  */
-const OT_ITEM = new Float64Array(5);
+const OT_ITEM = new Float64Array(6);
 
 /**
  * The same for an item `getIndex` or `_quadrantXY` is asked about: its own,
@@ -28,7 +29,7 @@ const OT_ITEM = new Float64Array(5);
  * @ignore
  * @internal
  */
-const OT_PROBE = new Float64Array(5);
+const OT_PROBE = new Float64Array(6);
 
 /**
  * 8-octant spatial subdivision for `Camera3d` workloads. Sibling to
@@ -298,14 +299,15 @@ export default class Octree implements Broadphase<OctreeItem> {
 	 * @returns octant index (0-7) or -1
 	 */
 	getIndex(item: OctreeItem): number {
-		return this._indexOf(this._read(item, OT_PROBE));
+		return this._indexOf(this._read(item, OT_PROBE), item);
 	}
 
 	/**
-	 * Read what an item is sorted by: its box in the game world, and where
-	 * it is along depth.
+	 * Read the box an item is sorted by, in the game world. Where it is
+	 * along depth is left for `_indexOf` to read, the first time it is
+	 * wanted.
 	 * @param item - the item
-	 * @param out - where it is written, as `left, top, right, bottom, z`
+	 * @param out - where it is written, as `left, top, right, bottom`
 	 * @returns `out`
 	 * @ignore
 	 */
@@ -328,7 +330,8 @@ export default class Octree implements Broadphase<OctreeItem> {
 		out[1] = ry;
 		out[2] = rx + bounds.width;
 		out[3] = ry + bounds.height;
-		out[4] = itemZ(item);
+		// (not read yet)
+		out[5] = 0;
 		return out;
 	}
 
@@ -336,13 +339,21 @@ export default class Octree implements Broadphase<OctreeItem> {
 	 * Which octant a box belongs to: what `getIndex` answers for the item it
 	 * was read from.
 	 * @param box - the box, as `_read` writes it
+	 * @param item - the item it was read from
 	 * @returns octant index (0-7) or -1
 	 * @ignore
 	 */
-	private _indexOf(box: Float64Array): number {
+	private _indexOf(box: Float64Array, item: OctreeItem): number {
 		const quadrant = this._quadrantOf(box);
 		if (quadrant === -1) {
 			return -1;
+		}
+		// Where the item is along depth is read here, once it is wanted and
+		// not before: an item that fits no quadrant is never asked, as it
+		// never was. It is summed up through the item's containers.
+		if (box[5] === 0) {
+			box[4] = itemZ(item);
+			box[5] = 1;
 		}
 		// items are point-z in the broadphase — bounds is 2D, so the
 		// item occupies a single z plane in 3D space. This matches
@@ -489,25 +500,27 @@ export default class Octree implements Broadphase<OctreeItem> {
 	 * @param item - object to be added
 	 */
 	insert(item: OctreeItem) {
-		// read once, and not at every level the item goes down: see
-		// `QuadTree#insert`. Here each reading also sums the item's place
-		// along depth up through its containers.
-		this._read(item, OT_ITEM);
-		this._insert(item);
+		this._insert(item, false);
 	}
 
 	/**
-	 * Insert an item whose box is in `OT_ITEM`.
+	 * Insert an item, reading its box once for every level it goes down
+	 * and not at each of them: see `QuadTree#_insert`. Here a reading also
+	 * sums the item's place along depth up through its containers.
 	 * @param item - object to be added
+	 * @param known - true when `OT_ITEM` holds this item's box already
 	 * @ignore
 	 */
-	private _insert(item: OctreeItem) {
+	private _insert(item: OctreeItem, known: boolean) {
 		this._subtreeCount++;
 
 		if (this.nodes.length > 0) {
-			const index = this._indexOf(OT_ITEM);
+			if (!known) {
+				this._read(item, OT_ITEM);
+			}
+			const index = this._indexOf(OT_ITEM, item);
 			if (index !== -1) {
-				this.nodes[index]._insert(item);
+				this.nodes[index]._insert(item, true);
 				return;
 			}
 		}
@@ -525,9 +538,12 @@ export default class Octree implements Broadphase<OctreeItem> {
 			let writeIdx = 0;
 			for (let i = 0, len = this.objects.length; i < len; i++) {
 				// (the box of the item that was being inserted is done with)
-				const subIndex = this._indexOf(this._read(this.objects[i], OT_ITEM));
+				const subIndex = this._indexOf(
+					this._read(this.objects[i], OT_ITEM),
+					this.objects[i],
+				);
 				if (subIndex !== -1) {
-					this.nodes[subIndex]._insert(this.objects[i]);
+					this.nodes[subIndex]._insert(this.objects[i], true);
 				} else {
 					this.objects[writeIdx++] = this.objects[i];
 				}

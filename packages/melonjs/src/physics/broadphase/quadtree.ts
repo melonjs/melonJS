@@ -403,19 +403,24 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 	 * @param item - object to be added
 	 */
 	insert(item: QuadTreeItem) {
-		// The item's box is read here, once, and not at every level it goes
-		// down: a tree is filled again at every step, and each reading goes
-		// through the item's bounds (and the camera, for a floating one).
-		this._read(item, QT_ITEM);
-		this._insert(item);
+		this._insert(item, false);
 	}
 
 	/**
-	 * Insert an item whose box is in `QT_ITEM`.
+	 * Insert an item, reading its box once for every level it goes down
+	 * and not at each of them: a tree is filled again at every step, and
+	 * each reading goes through the item's bounds (and the camera, for a
+	 * floating one).
+	 *
+	 * It is read at the first node that has subnodes to choose from, as it
+	 * always was: an item put into a tree that has not divided is not
+	 * looked at, and one whose bounds cannot be read (a renderable that was
+	 * destroyed and left in its container) is held without complaint.
 	 * @param item - object to be added
+	 * @param known - true when `QT_ITEM` holds this item's box already
 	 * @ignore
 	 */
-	private _insert(item: QuadTreeItem) {
+	private _insert(item: QuadTreeItem, known: boolean) {
 		// Subtree count: this insert adds one object SOMEWHERE in
 		// this subtree (either to `this.objects` or, by recursion,
 		// to a descendant's subtree). Bumping at every level entered
@@ -424,10 +429,13 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 
 		//if we have subnodes ...
 		if (this.nodes.length > 0) {
+			if (!known) {
+				this._read(item, QT_ITEM);
+			}
 			const index = this._indexOf(QT_ITEM);
 
 			if (index !== -1) {
-				this.nodes[index]._insert(item);
+				this.nodes[index]._insert(item, true);
 				return;
 			}
 		}
@@ -455,7 +463,7 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 					// subtree is unchanged, so we DON'T touch
 					// `this._subtreeCount`. The subnode's `insert`
 					// will increment its own count for the moved item.
-					this.nodes[subIndex]._insert(this.objects[i]);
+					this.nodes[subIndex]._insert(this.objects[i], true);
 				} else {
 					this.objects[writeIdx++] = this.objects[i];
 				}

@@ -327,6 +327,111 @@ describe("Broadphase nodes, taken from the pool and given back", () => {
 		});
 	});
 
+	describe("an item is looked at no sooner than it has to be", () => {
+		// how far down a tree an item is held, or -1
+		const levelOf = (tree, item) => {
+			if (tree.objects.includes(item)) {
+				return tree.level;
+			}
+			for (const sub of tree.nodes) {
+				const level = levelOf(sub, item);
+				if (level !== -1) {
+					return level;
+				}
+			}
+			return -1;
+		};
+
+		const makers = {
+			QuadTree: () => {
+				const bounds = new Bounds();
+				bounds.setMinMax(0, 0, 800, 600);
+				return new QuadTree(world, bounds, 4, 4, 0);
+			},
+			Octree: () => {
+				const bounds = new AABB3d();
+				bounds.setMinMax(0, 0, -100, 800, 600, 100);
+				return new Octree(world, bounds, 4, 4, 0);
+			},
+		};
+
+		for (const [name, make] of Object.entries(makers)) {
+			it(`a ${name} that has not divided holds an item whose bounds cannot be read`, () => {
+				// a renderable destroyed and left in its container is one
+				const broken = {
+					getBounds() {
+						throw new Error("no bounds to read");
+					},
+					isKinematic: false,
+				};
+				const tree = make();
+				expect(() => {
+					tree.insert(broken);
+				}).not.toThrow();
+				expect(tree.objects).toContain(broken);
+				expect(tree.retrieve(makeItem(10, 10, 5, 5))).toContain(broken);
+			});
+		}
+
+		it("an Octree asks where an item is along depth only once it fits a quadrant", () => {
+			const tree = makers.Octree();
+			fill(tree, 1, 0, 0, 800, 600, -100, 200);
+			expect(tree.nodes.length).toBe(8);
+			let asked = 0;
+			// across both midlines: it stays at the root, whatever its depth
+			const across = {
+				getBounds() {
+					return { left: 300, top: 200, width: 200, height: 200 };
+				},
+				getAbsolutePosition() {
+					asked++;
+					return { x: 300, y: 200, z: 0 };
+				},
+				isKinematic: false,
+			};
+			tree.insert(across);
+			expect(asked).toBe(0);
+			expect(tree.objects).toContain(across);
+
+			// in one quadrant: asked once, however many levels it goes down
+			const inside = {
+				getBounds() {
+					return { left: 10, top: 10, width: 4, height: 4 };
+				},
+				getAbsolutePosition() {
+					asked++;
+					return { x: 10, y: 10, z: -90 };
+				},
+				isKinematic: false,
+			};
+			tree.insert(inside);
+			expect(levelOf(tree, inside)).toBeGreaterThanOrEqual(3);
+			// once on the way down, and once more if the node it reached
+			// divided to make room for it: not once per level
+			expect(asked).toBeGreaterThanOrEqual(1);
+			expect(asked).toBeLessThanOrEqual(2);
+		});
+
+		it("a QuadTree reads an item's bounds once, however many levels it goes down", () => {
+			const tree = makers.QuadTree();
+			fill(tree, 1, 0, 0, 800, 600);
+			let read = 0;
+			const inside = {
+				getBounds() {
+					read++;
+					return { left: 10, top: 10, width: 4, height: 4 };
+				},
+				isKinematic: false,
+			};
+			tree.insert(inside);
+			expect(levelOf(tree, inside)).toBeGreaterThanOrEqual(3);
+			// once on the way down, and once more if the node it reached
+			// divided to make room for it: not once per level
+			expect(read).toBeGreaterThanOrEqual(1);
+			expect(read).toBeLessThanOrEqual(2);
+		});
+	});
+
 	/**
 	 * Where every item of a scene ends up, folded into one number per tree
 	 * and recorded before `insert` was made to read an item's box once
