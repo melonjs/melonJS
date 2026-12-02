@@ -12,7 +12,7 @@
 ### Performance
 - Built-in physics (2D and 3D): about **80%** less time per frame in a platformer (20 enemies, 300 world shapes: 1.1 to 0.24 ms), **90%** less with 200 moving bodies (5.5 to 0.6 ms), **70%** less with 600 bullets (5.6 to 1.8 ms) and **90%** less with 200 bodies in 3D (9.1 to 0.9 ms)
 - Built-in physics (2D and 3D): over **90%** less memory allocated per frame in the same scenes (282 to 23 kB, 1,808 to 52 kB, 1,691 to 110 kB and 984 to 51 kB): fewer garbage collection pauses
-- Built-in physics (3D): under a `Camera3d` the world's tree divides at least 8 times, whatever `collision.maxDepth` is set to; a higher value still raises it
+- Built-in physics (3D): under a `Camera3d` the world's tree divides at least 8 times, whatever `collision.maxDepth` is set to (a higher value still raises it): about **45%** less time per frame with 200 bodies (1.6 to 0.8 ms) and **60%** less with 800 (17.4 to 6.5 ms), against a tree that divides 4 times
 - Broadphase (any physics adapter): the world's tree, also rebuilt each frame for pointer events, allocates 40 to 55% less memory
 - 3D picking (any physics adapter): a ray against a mesh (`Mesh#intersectRay()`, `Camera3d#pick()`, pointer events under a `Camera3d`) takes about **80%** less time and allocates almost nothing (128 to 22 µs and 10 to 0.2 kB per ray on 1,800 triangles)
 
