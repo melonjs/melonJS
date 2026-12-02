@@ -454,7 +454,7 @@ export default class Body {
 
 		/**
 		 * The box this body can be touched in, in the world, as the
-		 * detector last measured it for a step (see `candidateBounds` in
+		 * detector last measured it for a step (see `candidateBox` in
 		 * `detector.js`): made the first time the body is a candidate.
 		 * @ignore
 		 * @internal

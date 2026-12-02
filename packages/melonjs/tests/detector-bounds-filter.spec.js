@@ -19,7 +19,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	Application,
-	Bounds,
 	Box3d,
 	BuiltinAdapter,
 	boot,
@@ -35,6 +34,7 @@ import {
 	video,
 	World,
 } from "../src/index.js";
+import Detector from "../src/physics/builtin/detector.js";
 
 let app;
 
@@ -70,11 +70,11 @@ const step = (world) => {
 
 /** the same, with the quick test letting every pair through */
 const stepUnfiltered = (world) => {
-	const overlaps = vi.spyOn(Bounds.prototype, "overlaps").mockReturnValue(true);
+	const meet = vi.spyOn(Detector.prototype, "boxesMeet").mockReturnValue(true);
 	try {
 		step(world);
 	} finally {
-		overlaps.mockRestore();
+		meet.mockRestore();
 	}
 };
 

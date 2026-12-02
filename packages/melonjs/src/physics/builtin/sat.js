@@ -117,12 +117,11 @@ function flattenPointsOn(points, normal, result) {
  *   and a response is passed in, information about how much overlap and
  *   the direction of the overlap will be populated.
  */
-function isSeparatingAxis(aPos, bPos, aPoints, bPoints, axis, response) {
+function isSeparatingAxis(dx, dy, aPoints, bPoints, axis, response) {
 	const rangeA = T_ARRAYS[--T_ARRAYS_IDX];
 	const rangeB = T_ARRAYS[--T_ARRAYS_IDX];
 	// The magnitude of the offset between the two polygons
-	const offsetV = T_VECTORS[--T_VECTORS_IDX].copy(bPos).sub(aPos);
-	const projectedOffset = offsetV.dot(axis);
+	const projectedOffset = dx * axis.x + dy * axis.y;
 
 	// Project the polygons onto the axis.
 	flattenPointsOn(aPoints, axis, rangeA);
@@ -132,7 +131,6 @@ function isSeparatingAxis(aPos, bPos, aPoints, bPoints, axis, response) {
 	rangeB[1] += projectedOffset;
 	// Check if there is a gap. If there is, this is a separating axis and we can stop
 	if (rangeA[0] > rangeB[1] || rangeB[0] > rangeA[1]) {
-		T_VECTORS_IDX++;
 		T_ARRAYS_IDX += 2;
 		return true;
 	}
@@ -178,7 +176,6 @@ function isSeparatingAxis(aPos, bPos, aPoints, bPoints, axis, response) {
 			}
 		}
 	}
-	T_VECTORS_IDX++;
 	T_ARRAYS_IDX += 2;
 	return false;
 }
@@ -281,33 +278,30 @@ export function testPolygonPolygon(a, polyA, b, polyB, response) {
 	const bPoints = polyB.points;
 	const bNormals = polyB.edgeNormals;
 	const bLen = bNormals.length;
-	// aboslute shape position
-	const posA = T_VECTORS[--T_VECTORS_IDX]
-		.copy(a.pos)
-		.add(a.ancestor.getAbsolutePosition())
-		.add(polyA.pos);
-	const posB = T_VECTORS[--T_VECTORS_IDX]
-		.copy(b.pos)
-		.add(b.ancestor.getAbsolutePosition())
-		.add(polyB.pos);
-	// measured from each renderable's drawn frame, not its `pos`
-	posA.x -= anchorOffsetX(a);
-	posA.y -= anchorOffsetY(a);
-	posB.x -= anchorOffsetX(b);
-	posB.y -= anchorOffsetY(b);
+	// The absolute position of each shape, measured from its renderable's
+	// drawn frame, not its `pos`. As numbers, not in vectors from the pool:
+	// a number written into a field of an object costs an allocation of its
+	// own each time it is not a whole number, and this runs for every pair.
+	const ancA = a.ancestor.getAbsolutePosition();
+	const ax = a.pos.x + ancA.x + polyA.pos.x - anchorOffsetX(a);
+	const ay = a.pos.y + ancA.y + polyA.pos.y - anchorOffsetY(a);
+	const ancB = b.ancestor.getAbsolutePosition();
+	const bx = b.pos.x + ancB.x + polyB.pos.x - anchorOffsetX(b);
+	const by = b.pos.y + ancB.y + polyB.pos.y - anchorOffsetY(b);
+	// B relative to A
+	const dx = bx - ax;
+	const dy = by - ay;
 
 	// If any of the edge normals of A is a separating axis, no intersection.
 	for (let i = 0; i < aLen; i++) {
-		if (isSeparatingAxis(posA, posB, aPoints, bPoints, aNormals[i], response)) {
-			T_VECTORS_IDX += 2;
+		if (isSeparatingAxis(dx, dy, aPoints, bPoints, aNormals[i], response)) {
 			return false;
 		}
 	}
 
 	// If any of the edge normals of B is a separating axis, no intersection.
 	for (let i = 0; i < bLen; i++) {
-		if (isSeparatingAxis(posA, posB, aPoints, bPoints, bNormals[i], response)) {
-			T_VECTORS_IDX += 2;
+		if (isSeparatingAxis(dx, dy, aPoints, bPoints, bNormals[i], response)) {
 			return false;
 		}
 	}
@@ -320,7 +314,6 @@ export function testPolygonPolygon(a, polyA, b, polyB, response) {
 		response.b = b;
 		response.overlapV.copy(response.overlapN).scale(response.overlap);
 	}
-	T_VECTORS_IDX += 2;
 	return true;
 }
 
@@ -369,25 +362,24 @@ export function testEllipseEllipse(a, ellipseA, b, ellipseB, response) {
 	// the level was the same size as the viewport; it manifests as missed
 	// circle collisions whenever the container is shifted, such as TMX
 	// auto-centering on a wider viewport.)
-	const differenceV = T_VECTORS[--T_VECTORS_IDX]
-		.copy(b.pos)
-		.add(b.ancestor.getAbsolutePosition())
-		.add(ellipseB.pos)
-		.sub(a.pos)
-		.sub(a.ancestor.getAbsolutePosition())
-		.sub(ellipseA.pos);
+	// (as numbers, not in a vector from the pool: see `testPolygonPolygon`)
+	const ancB = b.ancestor.getAbsolutePosition();
+	let dx = b.pos.x + ancB.x + ellipseB.pos.x - a.pos.x;
+	let dy = b.pos.y + ancB.y + ellipseB.pos.y - a.pos.y;
+	const ancA = a.ancestor.getAbsolutePosition();
+	dx = dx - ancA.x - ellipseA.pos.x;
+	dy = dy - ancA.y - ellipseA.pos.y;
 	// B's drawn-frame offset comes off, A's goes back on: this vector is
 	// B relative to A, so the two corrections have opposite signs
-	differenceV.x -= anchorOffsetX(b) - anchorOffsetX(a);
-	differenceV.y -= anchorOffsetY(b) - anchorOffsetY(a);
+	dx -= anchorOffsetX(b) - anchorOffsetX(a);
+	dy -= anchorOffsetY(b) - anchorOffsetY(a);
 	const radiusA = ellipseA.radius;
 	const radiusB = ellipseB.radius;
 	const totalRadius = radiusA + radiusB;
 	const totalRadiusSq = totalRadius * totalRadius;
-	const distanceSq = differenceV.length2();
+	const distanceSq = dx * dx + dy * dy;
 	// If the distance is bigger than the combined radius, they don't intersect.
 	if (distanceSq > totalRadiusSq) {
-		T_VECTORS_IDX++;
 		return false;
 	}
 	// They intersect.  If we're calculating a response, calculate the overlap.
@@ -396,12 +388,14 @@ export function testEllipseEllipse(a, ellipseA, b, ellipseB, response) {
 		response.a = a;
 		response.b = b;
 		response.overlap = totalRadius - dist;
-		response.overlapN.copy(differenceV.normalize());
-		response.overlapV.copy(differenceV).scale(response.overlap);
+		// the direction from A to B, of length 1 (any, for two circles on
+		// the same centre, which have none)
+		const length = dist || 1;
+		response.overlapN.set(dx / length, dy / length);
+		response.overlapV.copy(response.overlapN).scale(response.overlap);
 		response.aInB = radiusA <= radiusB && dist <= radiusB - radiusA;
 		response.bInA = radiusB <= radiusA && dist <= radiusA - radiusB;
 	}
-	T_VECTORS_IDX++;
 	return true;
 }
 

@@ -483,17 +483,38 @@ export default class Octree implements Broadphase<OctreeItem> {
 		result?: OctreeItem[],
 	): OctreeItem[] {
 		const isRoot = typeof result === "undefined";
-		let out: OctreeItem[];
+		const out = isRoot ? this._retrieveScratch! : result;
+
+		// The scratch is written over from its start and cut to size once
+		// filled. Emptying it first (`length = 0`) hands its storage back,
+		// and filling it again allocates that storage anew, a few times
+		// over as it grows: for every body, at every step.
+		const count = this._collect(item, out, isRoot ? 0 : out.length);
 		if (isRoot) {
-			out = this._retrieveScratch!;
-			out.length = 0;
-		} else {
-			out = result;
+			if (out.length !== count) {
+				out.length = count;
+			}
+			if (typeof fn === "function") {
+				out.sort(fn);
+			}
 		}
 
+		return out;
+	}
+
+	/**
+	 * Write the objects that could collide with an item into an array, from
+	 * an index on: this node's, then those of the subnodes the item reaches.
+	 * @param item - the item to look round
+	 * @param out - the array to write into
+	 * @param n - the index to write the first one at
+	 * @returns the index after the last one written
+	 * @ignore
+	 */
+	private _collect(item: OctreeItem, out: OctreeItem[], n: number): number {
 		const objects = this.objects;
 		for (let i = 0, len = objects.length; i < len; i++) {
-			out.push(objects[i]);
+			out[n++] = objects[i];
 		}
 
 		if (this.nodes.length > 0) {
@@ -521,20 +542,15 @@ export default class Octree implements Broadphase<OctreeItem> {
 			// and are unaffected.
 			const quadrant = this._quadrantXY(item);
 			if (quadrant !== -1) {
-				this.nodes[quadrant].retrieve(item, undefined, out);
-				this.nodes[quadrant + 4].retrieve(item, undefined, out);
+				n = this.nodes[quadrant]._collect(item, out, n);
+				n = this.nodes[quadrant + 4]._collect(item, out, n);
 			} else {
 				for (let i = 0; i < this.nodes.length; i++) {
-					this.nodes[i].retrieve(item, undefined, out);
+					n = this.nodes[i]._collect(item, out, n);
 				}
 			}
 		}
-
-		if (isRoot && typeof fn === "function") {
-			out.sort(fn);
-		}
-
-		return out;
+		return n;
 	}
 
 	/**

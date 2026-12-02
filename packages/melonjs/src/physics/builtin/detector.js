@@ -1,6 +1,5 @@
 import { warnOnce } from "../../lang/console.js";
 import { EPSILON } from "../../math/math.ts";
-import { Bounds } from "../bounds.ts";
 import ResponseObject, { pushContactNormal } from "../response.js";
 import { raycastQuery } from "./raycast.ts";
 import {
@@ -160,9 +159,21 @@ const COMPOUND_SEPARATION_PASSES = 3;
  * @import {Line} from "../../geometries/line.ts";
  */
 
-// some cache bounds object used for collision detection
-const boundsA = new Bounds();
-const boundsB = new Bounds();
+// The box of the body being stepped, for the quick test before the exact
+// one: `[minX, minY, maxX, maxY]`. Numbers in a typed array, here and in the
+// box kept on each body (`candidateBox`): a number written into a field of
+// an object costs an allocation of its own each time it is not a whole
+// number, and this is written once for every pair the broadphase offers.
+const boxA = new Float64Array(4);
+// where each number of a kept box is (see `candidateBox`)
+const KEPT_FRAME = 0;
+const KEPT_X = 1;
+const KEPT_Y = 2;
+const KEPT_PARENT_X = 3;
+const KEPT_PARENT_Y = 4;
+const KEPT_LOCAL = 5;
+const KEPT_BOX = 9;
+const KEPT_LENGTH = 13;
 
 /**
  * Write the box an object and its body can be touched in, in the world.
@@ -182,12 +193,13 @@ const boundsB = new Bounds();
  * the detector sets a walker down on a floor within its stride under it
  * (see {@link Detector#keepOnFloor}). Its box is drawn back along its
  * velocity, and down by that stride.
- * @param {Bounds} out - the bounds to write
+ * @param {Float64Array} out - where the box is written, as `minX, minY, maxX, maxY`
+ * @param {number} at - the index of `minX` in `out`
  * @param {Renderable} obj - the object, with a body
  * @param {number} stride - how far under it a floor is looked for, or 0
  * @ignore
  */
-function worldBounds(out, obj, stride) {
+function worldBounds(out, at, obj, stride) {
 	const body = obj.body;
 	const local = body.getBounds();
 	const ancestor = obj.ancestor;
@@ -225,19 +237,12 @@ function worldBounds(out, obj, stride) {
 		}
 		maxY += stride;
 	}
-	out.addBounds(obj.getBounds(), true);
-	if (minX < out.min.x) {
-		out.min.x = minX;
-	}
-	if (minY < out.min.y) {
-		out.min.y = minY;
-	}
-	if (maxX > out.max.x) {
-		out.max.x = maxX;
-	}
-	if (maxY > out.max.y) {
-		out.max.y = maxY;
-	}
+	// joined to the renderable's own bounds
+	const own = obj.getBounds();
+	out[at] = minX < own.min.x ? minX : own.min.x;
+	out[at + 1] = minY < own.min.y ? minY : own.min.y;
+	out[at + 2] = maxX > own.max.x ? maxX : own.max.x;
+	out[at + 3] = maxY > own.max.y ? maxY : own.max.y;
 }
 
 /**
@@ -247,12 +252,12 @@ function worldBounds(out, obj, stride) {
  * body pushed out of a contact, a parent moved by a handler or a shape added
  * to the body mid-step is measured again; so is a body with depth every
  * time, whose box follows its velocity.
- * @param {Bounds} out - the bounds to write
  * @param {Renderable} obj - the object, with a body
  * @param {number} frame - the step being run (see `Detector#frame`)
+ * @returns {Float64Array} the numbers kept on its body: its box is the four from `KEPT_BOX`
  * @ignore
  */
-function candidateBounds(out, obj, frame) {
+function candidateBox(obj, frame) {
 	const body = obj.body;
 	const local = body.getBounds();
 	const parent = obj.ancestor;
@@ -260,51 +265,34 @@ function candidateBounds(out, obj, frame) {
 	const py = parent ? parent.pos.y : 0;
 	let kept = body._worldBox;
 	if (kept === undefined) {
-		kept = body._worldBox = {
-			frame: -1,
-			x: 0,
-			y: 0,
-			px: 0,
-			py: 0,
-			localMinX: 0,
-			localMinY: 0,
-			localMaxX: 0,
-			localMaxY: 0,
-			minX: 0,
-			minY: 0,
-			maxX: 0,
-			maxY: 0,
-		};
+		kept = body._worldBox = new Float64Array(KEPT_LENGTH);
+		kept[KEPT_FRAME] = -1;
 	}
 	if (
-		kept.frame === frame &&
-		kept.x === obj.pos.x &&
-		kept.y === obj.pos.y &&
-		kept.px === px &&
-		kept.py === py &&
-		kept.localMinX === local.min.x &&
-		kept.localMinY === local.min.y &&
-		kept.localMaxX === local.max.x &&
-		kept.localMaxY === local.max.y &&
+		kept[KEPT_FRAME] === frame &&
+		kept[KEPT_X] === obj.pos.x &&
+		kept[KEPT_Y] === obj.pos.y &&
+		kept[KEPT_PARENT_X] === px &&
+		kept[KEPT_PARENT_Y] === py &&
+		kept[KEPT_LOCAL] === local.min.x &&
+		kept[KEPT_LOCAL + 1] === local.min.y &&
+		kept[KEPT_LOCAL + 2] === local.max.x &&
+		kept[KEPT_LOCAL + 3] === local.max.y &&
 		body.hasDepth !== true
 	) {
-		out.setMinMax(kept.minX, kept.minY, kept.maxX, kept.maxY);
-		return;
+		return kept;
 	}
-	worldBounds(out, obj, 0);
-	kept.frame = frame;
-	kept.x = obj.pos.x;
-	kept.y = obj.pos.y;
-	kept.px = px;
-	kept.py = py;
-	kept.localMinX = local.min.x;
-	kept.localMinY = local.min.y;
-	kept.localMaxX = local.max.x;
-	kept.localMaxY = local.max.y;
-	kept.minX = out.min.x;
-	kept.minY = out.min.y;
-	kept.maxX = out.max.x;
-	kept.maxY = out.max.y;
+	worldBounds(kept, KEPT_BOX, obj, 0);
+	kept[KEPT_FRAME] = frame;
+	kept[KEPT_X] = obj.pos.x;
+	kept[KEPT_Y] = obj.pos.y;
+	kept[KEPT_PARENT_X] = px;
+	kept[KEPT_PARENT_Y] = py;
+	kept[KEPT_LOCAL] = local.min.x;
+	kept[KEPT_LOCAL + 1] = local.min.y;
+	kept[KEPT_LOCAL + 2] = local.max.x;
+	kept[KEPT_LOCAL + 3] = local.max.y;
+	return kept;
 }
 
 /**
@@ -580,7 +568,7 @@ class Detector {
 
 		/**
 		 * The step being run, counted from the first: what a candidate's
-		 * box is kept under (see `candidateBounds`).
+		 * box is kept under (see `candidateBox`).
 		 * @ignore
 		 * @internal
 		 */
@@ -1235,8 +1223,26 @@ class Detector {
 				break;
 			}
 			// update the cached bounds after the positions changed
-			worldBounds(boundsA, objA, 0);
+			worldBounds(boxA, 0, objA, 0);
 		}
+	}
+
+	/**
+	 * The quick test before the exact one: whether the box of the body being
+	 * stepped meets a candidate's. Touching edges meet, as `Bounds#overlaps`
+	 * reads them.
+	 * @param {Float64Array} kept - the candidate's numbers (see `candidateBox`)
+	 * @returns {boolean} false for a pair that is not worth measuring
+	 * @ignore
+	 * @internal
+	 */
+	boxesMeet(kept) {
+		return !(
+			boxA[2] < kept[KEPT_BOX] ||
+			boxA[0] > kept[KEPT_BOX + 2] ||
+			boxA[3] < kept[KEPT_BOX + 1] ||
+			boxA[1] > kept[KEPT_BOX + 3]
+		);
 	}
 
 	/**
@@ -1741,7 +1747,7 @@ class Detector {
 		// every other body, a 2D one included, and nothing below is done
 		const stride = strideOf(objA.body);
 
-		worldBounds(boundsA, objA, stride);
+		worldBounds(boxA, 0, objA, stride);
 		if (stride > 0) {
 			// (emptied by `keepOnFloor`; again here, in case a handler threw
 			// before it was reached)
@@ -1753,10 +1759,10 @@ class Detector {
 			const objB = candidates[i];
 			// check if both objects "should" collide
 			if (this.shouldCollide(objA, objB)) {
-				candidateBounds(boundsB, objB, this.frame);
+				const boxB = candidateBox(objB, this.frame);
 
 				// fast AABB check if both bounding boxes are overlaping
-				if (boundsA.overlaps(boundsB)) {
+				if (this.boxesMeet(boxB)) {
 					let tested = false;
 					if (stride > 0 && hasMeshShape(objB.body)) {
 						// a level the body may be set back down on, once all of
@@ -1799,7 +1805,7 @@ class Detector {
 							objA.body !== undefined &&
 							(objA.pos.x !== x || objA.pos.y !== y)
 						) {
-							worldBounds(boundsA, objA, stride);
+							worldBounds(boxA, 0, objA, stride);
 						}
 					}
 				}

@@ -119,6 +119,55 @@ describe("QuadTree & Collision Detection", () => {
 			expect(results2.length).toEqual(snapshotLen);
 		});
 
+		it("a query that finds fewer than the last leaves none of the last one's behind", () => {
+			// a crowd in one corner, and one object alone in the opposite one:
+			// enough to split the tree, so the two queries read different nodes
+			const crowd = [];
+			for (let i = 0; i < 12; i++) {
+				const r = new Renderable(10 + i * 4, 10 + i * 3, 8, 8);
+				r.anchorPoint.set(0, 0);
+				r.isKinematic = false;
+				world.broadphase.insert(r);
+				crowd.push(r);
+			}
+			const alone = new Renderable(700, 500, 8, 8);
+			alone.anchorPoint.set(0, 0);
+			alone.isKinematic = false;
+			world.broadphase.insert(alone);
+
+			// the same query into an array of its own is what to expect
+			const expectMany = world.broadphase.retrieve(crowd[0], undefined, []);
+			const expectFew = world.broadphase.retrieve(alone, undefined, []);
+			expect(expectMany.length).toBeGreaterThan(expectFew.length);
+			expect(expectFew).toContain(alone);
+
+			const many = [...world.broadphase.retrieve(crowd[0])];
+			const few = [...world.broadphase.retrieve(alone)];
+			const manyAgain = [...world.broadphase.retrieve(crowd[0])];
+			expect(many).toEqual(expectMany);
+			expect(few).toEqual(expectFew);
+			expect(manyAgain).toEqual(expectMany);
+			// cut to size: nothing of the longer answer is left past the end
+			expect(
+				few.every((item) => {
+					return item !== undefined;
+				}),
+			).toBe(true);
+			expect(world.broadphase.retrieve(alone).length).toBe(expectFew.length);
+		});
+
+		it("adds to an array it is given, after what is already there", () => {
+			const r1 = new Renderable(10, 10, 20, 20);
+			r1.anchorPoint.set(0, 0);
+			r1.isKinematic = false;
+			world.broadphase.insert(r1);
+			const mine = ["first", "second"];
+			const result = world.broadphase.retrieve(r1, undefined, mine);
+			expect(result).toBe(mine);
+			expect(result.slice(0, 2)).toEqual(["first", "second"]);
+			expect(result.slice(2)).toEqual([...world.broadphase.retrieve(r1)]);
+		});
+
 		it("should support the sorting function parameter", () => {
 			const items = [];
 			for (let i = 0; i < 3; i++) {

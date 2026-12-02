@@ -446,22 +446,42 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 	): QuadTreeItem[] {
 		// Reuse the root's scratch array across calls. Pointer events
 		// fire on every mouse move and each one used to allocate a
-		// fresh `[]`; resetting the existing array's length to 0 is
-		// allocation-free. See the JSDoc above for the re-entrancy
-		// contract that this optimization implies.
+		// fresh `[]`. See the JSDoc above for the re-entrancy contract
+		// that this optimization implies.
 		const isRoot = typeof result === "undefined";
-		let out: QuadTreeItem[];
+		const out = isRoot ? this._retrieveScratch! : result;
+
+		// The scratch is written over from its start and cut to size once
+		// filled. Emptying it first (`length = 0`) hands its storage back,
+		// and filling it again allocates that storage anew, a few times
+		// over as it grows: for every body, at every step.
+		const count = this._collect(item, out, isRoot ? 0 : out.length);
 		if (isRoot) {
-			out = this._retrieveScratch!;
-			out.length = 0;
-		} else {
-			out = result;
+			if (out.length !== count) {
+				out.length = count;
+			}
+			if (typeof fn === "function") {
+				out.sort(fn);
+			}
 		}
 
+		return out;
+	}
+
+	/**
+	 * Write the objects that could collide with an item into an array, from
+	 * an index on: this node's, then those of the subnodes the item reaches.
+	 * @param item - the item to look round
+	 * @param out - the array to write into
+	 * @param n - the index to write the first one at
+	 * @returns the index after the last one written
+	 * @ignore
+	 */
+	private _collect(item: QuadTreeItem, out: QuadTreeItem[], n: number): number {
 		// add objects at this level
 		const objects = this.objects;
 		for (let i = 0, len = objects.length; i < len; i++) {
-			out.push(objects[i]);
+			out[n++] = objects[i];
 		}
 
 		//if we have subnodes ...
@@ -470,20 +490,15 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 
 			//if rect fits into a subnode ..
 			if (index !== -1) {
-				this.nodes[index].retrieve(item, undefined, out);
+				n = this.nodes[index]._collect(item, out, n);
 			} else {
 				//if rect does not fit into a subnode, check it against all subnodes
 				for (let i = 0; i < this.nodes.length; i++) {
-					this.nodes[i].retrieve(item, undefined, out);
+					n = this.nodes[i]._collect(item, out, n);
 				}
 			}
 		}
-
-		if (isRoot && typeof fn === "function") {
-			out.sort(fn);
-		}
-
-		return out;
+		return n;
 	}
 
 	/**
