@@ -162,6 +162,13 @@ export default class Octree implements Broadphase<OctreeItem> {
 	_retrieveScratch: OctreeItem[] | null;
 
 	/**
+	 * see {@link QuadTree._scratchUsed} — same contract.
+	 * @ignore
+	 * @internal
+	 */
+	_scratchUsed: number;
+
+	/**
 	 * @param world - the physic world this Octree belongs to
 	 * @param bounds - bounds of the node
 	 * @param [max_objects=4] - max objects a node can hold before splitting into 8 subnodes
@@ -184,6 +191,7 @@ export default class Octree implements Broadphase<OctreeItem> {
 		this.nodes = [];
 		this._subtreeCount = 0;
 		this._retrieveScratch = level === 0 ? [] : null;
+		this._scratchUsed = 0;
 	}
 
 	/**
@@ -503,8 +511,24 @@ export default class Octree implements Broadphase<OctreeItem> {
 	}
 
 	/**
+	 * Fill the tree's own array with the objects that could collide with an
+	 * item, for the collision detector: see {@link QuadTree._candidates}.
+	 * @param item - the item to look round
+	 * @returns how many entries of `_retrieveScratch` are candidates
+	 * @ignore
+	 * @internal
+	 */
+	_candidates(item: OctreeItem): number {
+		const count = this._collect(item, this._retrieveScratch!, 0);
+		if (count > this._scratchUsed) {
+			this._scratchUsed = count;
+		}
+		return count;
+	}
+
+	/**
 	 * Write the objects that could collide with an item into an array, from
-	 * an index on: this node's, then those of the subnodes the item reaches.
+	 * an index on.
 	 * @param item - the item to look round
 	 * @param out - the array to write into
 	 * @param n - the index to write the first one at
@@ -512,12 +536,48 @@ export default class Octree implements Broadphase<OctreeItem> {
 	 * @ignore
 	 */
 	private _collect(item: OctreeItem, out: OctreeItem[], n: number): number {
+		// the item's box, read once for the whole walk
+		const bounds = item.getBounds();
+		let left = bounds.left;
+		let top = bounds.top;
+
+		// use game world coordinates for floating items (see `_quadrantXY`)
+		if (item.isFloating === true) {
+			const pos = this.world.app.viewport.localToWorld(left, top, OT_VECTOR);
+			left = pos.x;
+			top = pos.y;
+		}
+
+		return this._collectBox(
+			left,
+			top,
+			left + bounds.width,
+			top + bounds.height,
+			out,
+			n,
+		);
+	}
+
+	/**
+	 * Write the objects that could collide with a box into an array: this
+	 * node's, then those of the subnodes the box reaches.
+	 * @ignore
+	 */
+	private _collectBox(
+		left: number,
+		top: number,
+		right: number,
+		bottom: number,
+		out: OctreeItem[],
+		n: number,
+	): number {
 		const objects = this.objects;
 		for (let i = 0, len = objects.length; i < len; i++) {
 			out[n++] = objects[i];
 		}
 
-		if (this.nodes.length > 0) {
+		const nodes = this.nodes;
+		if (nodes.length > 0) {
 			// `retrieve` feeds 2D consumers ONLY — the SAT detector
 			// (`Detector.collisions`), pointer picking, the 2D raycast and
 			// `adapter.queryAABB`. Every one of them decides overlap in the
@@ -540,13 +600,39 @@ export default class Octree implements Broadphase<OctreeItem> {
 			// Queries that genuinely want depth pruning have their own entry
 			// points (`queryAABB`, `querySphere`, `queryRay`, `queryFrustum`)
 			// and are unaffected.
-			const quadrant = this._quadrantXY(item);
-			if (quadrant !== -1) {
-				n = this.nodes[quadrant]._collect(item, out, n);
-				n = this.nodes[quadrant + 4]._collect(item, out, n);
-			} else {
-				for (let i = 0; i < this.nodes.length; i++) {
-					n = this.nodes[i]._collect(item, out, n);
+			//
+			// A subnode holds only the items that lie wholly on its side of
+			// both midlines (see `_quadrantXY`), so a box that stops short of
+			// a midline cannot meet anything held on the far side of it: a
+			// box over one midline is given the quadrants it reaches, not
+			// all four.
+			const verticalMidpoint = this.bounds.left + this.bounds.width / 2;
+			const horizontalMidpoint = this.bounds.top + this.bounds.height / 2;
+			// (said the other way round, so that a box that is not a number
+			// reaches every side and misses nothing)
+			const reachesLeft = !(left > verticalMidpoint);
+			const reachesRight = !(right < verticalMidpoint);
+			const reachesTop = !(top > horizontalMidpoint);
+			const reachesBottom = !(bottom < horizontalMidpoint);
+
+			// the octants in their own order (see `split`): in each depth
+			// half, 0 top right, 1 top left, 2 bottom left, 3 bottom right
+			for (let half = 0; half < 8; half += 4) {
+				if (reachesTop) {
+					if (reachesRight) {
+						n = nodes[half]._collectBox(left, top, right, bottom, out, n);
+					}
+					if (reachesLeft) {
+						n = nodes[half + 1]._collectBox(left, top, right, bottom, out, n);
+					}
+				}
+				if (reachesBottom) {
+					if (reachesLeft) {
+						n = nodes[half + 2]._collectBox(left, top, right, bottom, out, n);
+					}
+					if (reachesRight) {
+						n = nodes[half + 3]._collectBox(left, top, right, bottom, out, n);
+					}
 				}
 			}
 		}
@@ -888,6 +974,16 @@ export default class Octree implements Broadphase<OctreeItem> {
 	 */
 	clear(bounds?: AABB3d) {
 		this.objects.length = 0;
+		// let go of what the detector's candidates left in the scratch (see
+		// `_candidates`)
+		if (this._scratchUsed > 0) {
+			const scratch = this._retrieveScratch as unknown[];
+			const used = Math.min(this._scratchUsed, scratch.length);
+			for (let i = 0; i < used; i++) {
+				scratch[i] = undefined;
+			}
+			this._scratchUsed = 0;
+		}
 		for (let i = 0; i < this.nodes.length; i++) {
 			this.nodes[i].clear();
 			OT_ARRAY_PUSH(this.nodes[i]);

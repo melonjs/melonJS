@@ -60,6 +60,21 @@ export interface Broadphase<TItem = unknown> {
 		fn?: (a: TItem, b: TItem) => number,
 		result?: TItem[],
 	): TItem[];
+	/**
+	 * For the collision detector: fill the tree's own array
+	 * (`_retrieveScratch`) with what {@link Broadphase.retrieve} would
+	 * return, without cutting it to size, and say how many of its first
+	 * entries are the answer. A broadphase without it is asked through
+	 * `retrieve`.
+	 * @ignore
+	 * @internal
+	 */
+	_candidates?(item: TItem): number;
+	/**
+	 * @ignore
+	 * @internal
+	 */
+	_retrieveScratch?: TItem[] | null;
 	/** Recursively insert every non-kinematic child of `container`. */
 	insertContainer(container: Container): void;
 	/** Inverse of {@link Broadphase.insertContainer}. */

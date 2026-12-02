@@ -1739,8 +1739,21 @@ class Detector {
 	 */
 	collisions(objA) {
 		let collisionCounter = 0;
-		// retreive a list of potential colliding objects from the game world
-		const candidates = this.world.broadphase.retrieve(objA);
+		// retreive a list of potential colliding objects from the game world.
+		// The engine's own trees fill their array and say how many entries
+		// of it are candidates: it stays at the length it has grown to, as
+		// cutting it to size for every body allocates it again for the next
+		// one. Any other broadphase answers with an array of its own.
+		const broadphase = this.world.broadphase;
+		let candidates;
+		let len;
+		if (typeof broadphase._candidates === "function") {
+			len = broadphase._candidates(objA);
+			candidates = broadphase._retrieveScratch;
+		} else {
+			candidates = broadphase.retrieve(objA);
+			len = candidates.length;
+		}
 
 		// how far the body walked this step, when it is one that may be set
 		// back down on the floor it walked off (see `keepOnFloor`); 0 for
@@ -1755,7 +1768,7 @@ class Detector {
 			this.deferredPairs.length = 0;
 		}
 
-		for (let i = 0, len = candidates.length; i < len; i++) {
+		for (let i = 0; i < len; i++) {
 			const objB = candidates[i];
 			// check if both objects "should" collide
 			if (this.shouldCollide(objA, objB)) {
