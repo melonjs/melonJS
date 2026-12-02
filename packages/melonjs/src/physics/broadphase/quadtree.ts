@@ -66,21 +66,40 @@ const QT_ARRAY: QuadTree[] = [];
  */
 function QT_ARRAY_POP(
 	world: World,
-	bounds: QuadRect,
+	left: number,
+	top: number,
+	width: number,
+	height: number,
 	max_objects = 4,
 	max_levels = 4,
 	level = 0,
 ): QuadTree {
 	if (QT_ARRAY.length > 0) {
 		const _qt = QT_ARRAY.pop()!;
+		// The box it was given in its last life, written over: a tree is
+		// cleared and divided again at every step, and a new box for each
+		// node each time is so much for the garbage collector.
+		// (a node that was not made here has none yet)
+		let box = _qt._box;
+		if (box === null) {
+			box = _qt._box = { left, top, width, height };
+		} else {
+			box.left = left;
+			box.top = top;
+			box.width = width;
+			box.height = height;
+		}
 		_qt.world = world;
-		_qt.bounds = bounds;
+		_qt.bounds = box;
 		_qt.max_objects = max_objects;
 		_qt.max_levels = max_levels;
 		_qt.level = level;
 		return _qt;
 	} else {
-		return new QuadTree(world, bounds, max_objects, max_levels, level);
+		const box = { left, top, width, height };
+		const _qt = new QuadTree(world, box, max_objects, max_levels, level);
+		_qt._box = box;
+		return _qt;
 	}
 }
 
@@ -135,6 +154,14 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 	_retrieveScratch: QuadTreeItem[] | null;
 
 	/**
+	 * The box of a node that came from the pool, kept for its next life
+	 * (see `QT_ARRAY_POP`); `null` for a tree made with `new`.
+	 * @ignore
+	 * @internal
+	 */
+	_box: QuadRect | null;
+
+	/**
 	 * The most entries `_candidates` has written into the scratch since
 	 * the tree was last cleared: what `clear` has to let go of.
 	 * @ignore
@@ -169,6 +196,7 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 
 		this._subtreeCount = 0;
 		this._retrieveScratch = level === 0 ? [] : null;
+		this._box = null;
 		this._scratchUsed = 0;
 	}
 
@@ -185,12 +213,10 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 		//top right node
 		this.nodes[0] = QT_ARRAY_POP(
 			this.world,
-			{
-				left: left + subWidth,
-				top: top,
-				width: subWidth,
-				height: subHeight,
-			},
+			left + subWidth,
+			top,
+			subWidth,
+			subHeight,
 			this.max_objects,
 			this.max_levels,
 			nextLevel,
@@ -199,12 +225,10 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 		//top left node
 		this.nodes[1] = QT_ARRAY_POP(
 			this.world,
-			{
-				left: left,
-				top: top,
-				width: subWidth,
-				height: subHeight,
-			},
+			left,
+			top,
+			subWidth,
+			subHeight,
 			this.max_objects,
 			this.max_levels,
 			nextLevel,
@@ -213,12 +237,10 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 		//bottom left node
 		this.nodes[2] = QT_ARRAY_POP(
 			this.world,
-			{
-				left: left,
-				top: top + subHeight,
-				width: subWidth,
-				height: subHeight,
-			},
+			left,
+			top + subHeight,
+			subWidth,
+			subHeight,
 			this.max_objects,
 			this.max_levels,
 			nextLevel,
@@ -227,12 +249,10 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 		//bottom right node
 		this.nodes[3] = QT_ARRAY_POP(
 			this.world,
-			{
-				left: left + subWidth,
-				top: top + subHeight,
-				width: subWidth,
-				height: subHeight,
-			},
+			left + subWidth,
+			top + subHeight,
+			subWidth,
+			subHeight,
 			this.max_objects,
 			this.max_levels,
 			nextLevel,

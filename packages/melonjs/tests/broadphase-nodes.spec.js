@@ -96,6 +96,72 @@ function check(tree, deep, boxes) {
 	return nodes;
 }
 
+// every node under `tree`, the root left out
+function subnodes(tree) {
+	const out = [];
+	const visit = (node) => {
+		for (const sub of node.nodes) {
+			out.push(sub);
+			visit(sub);
+		}
+	};
+	visit(tree);
+	return out;
+}
+
+// what both trees must do with the boxes of their nodes
+function boxesAreKept(makeTree, fillTree, deep) {
+	it("a node given back keeps its box for its next life", () => {
+		const a = makeTree();
+		fillTree(a, 1);
+		const before = new Set(
+			subnodes(a).map((node) => {
+				return node.bounds;
+			}),
+		);
+		expect(before.size).toBeGreaterThan(80);
+		// the same tree, built again from the same items: as many nodes
+		a.clear();
+		fillTree(a, 1);
+		const after = subnodes(a);
+		expect(after.length).toBe(before.size);
+		for (const node of after) {
+			expect(before.has(node.bounds)).toBe(true);
+		}
+		check(a, deep, new Set());
+	});
+
+	it("a node whose `bounds` was pointed elsewhere goes back to a box of its own", () => {
+		const a = makeTree();
+		fillTree(a, 1);
+		const foreign = {
+			left: 1,
+			top: 2,
+			front: 3,
+			width: 4,
+			height: 5,
+			depth: 6,
+		};
+		for (const node of subnodes(a)) {
+			node.bounds = foreign;
+		}
+		a.clear();
+		fillTree(a, 2);
+		for (const node of subnodes(a)) {
+			expect(node.bounds).not.toBe(foreign);
+		}
+		check(a, deep, new Set());
+		expect(foreign).toEqual({
+			left: 1,
+			top: 2,
+			front: 3,
+			width: 4,
+			height: 5,
+			depth: 6,
+		});
+	});
+}
+
 describe("Broadphase nodes, taken from the pool and given back", () => {
 	let app;
 	let world;
@@ -157,6 +223,16 @@ describe("Broadphase nodes, taken from the pool and given back", () => {
 				check(b, false, boxes);
 			}
 		});
+
+		boxesAreKept(
+			() => {
+				return tree(0, 0, 800, 600);
+			},
+			(t, seed) => {
+				fill(t, seed, 0, 0, 800, 600);
+			},
+			false,
+		);
 
 		it("the root moved by `clear(bounds)`, its subnodes follow", () => {
 			const a = tree(0, 0, 800, 600);
@@ -227,6 +303,16 @@ describe("Broadphase nodes, taken from the pool and given back", () => {
 				check(b, true, boxes);
 			}
 		});
+
+		boxesAreKept(
+			() => {
+				return tree(0, 0, -100, 800, 600, 200);
+			},
+			(t, seed) => {
+				fill(t, seed, 0, 0, 800, 600, -100, 200);
+			},
+			true,
+		);
 
 		it("the root moved by `clear(bounds)`, its subnodes follow", () => {
 			const a = tree(0, 0, -100, 800, 600, 200);

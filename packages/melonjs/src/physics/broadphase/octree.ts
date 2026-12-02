@@ -95,21 +95,42 @@ const OT_ARRAY: Octree[] = [];
 
 function OT_ARRAY_POP(
 	world: World,
-	bounds: OctRect,
+	left: number,
+	top: number,
+	front: number,
+	width: number,
+	height: number,
+	depth: number,
 	max_objects = 4,
 	max_levels = 4,
 	level = 0,
 ): Octree {
 	if (OT_ARRAY.length > 0) {
 		const _ot = OT_ARRAY.pop()!;
+		// the box it was given in its last life, written over (see
+		// `QT_ARRAY_POP`)
+		let box = _ot._box;
+		if (box === null) {
+			box = _ot._box = { left, top, front, width, height, depth };
+		} else {
+			box.left = left;
+			box.top = top;
+			box.front = front;
+			box.width = width;
+			box.height = height;
+			box.depth = depth;
+		}
 		_ot.world = world;
-		_ot.bounds = bounds;
+		_ot.bounds = box;
 		_ot.max_objects = max_objects;
 		_ot.max_levels = max_levels;
 		_ot.level = level;
 		return _ot;
 	}
-	return new Octree(world, bounds, max_objects, max_levels, level);
+	const box = { left, top, front, width, height, depth };
+	const _ot = new Octree(world, box, max_objects, max_levels, level);
+	_ot._box = box;
+	return _ot;
 }
 
 function OT_ARRAY_PUSH(ot: Octree) {
@@ -162,6 +183,13 @@ export default class Octree implements Broadphase<OctreeItem> {
 	_retrieveScratch: OctreeItem[] | null;
 
 	/**
+	 * see {@link QuadTree._box} — same contract.
+	 * @ignore
+	 * @internal
+	 */
+	_box: OctRect | null;
+
+	/**
 	 * see {@link QuadTree._scratchUsed} — same contract.
 	 * @ignore
 	 * @internal
@@ -191,6 +219,7 @@ export default class Octree implements Broadphase<OctreeItem> {
 		this.nodes = [];
 		this._subtreeCount = 0;
 		this._retrieveScratch = level === 0 ? [] : null;
+		this._box = null;
 		this._scratchUsed = 0;
 	}
 
@@ -223,14 +252,12 @@ export default class Octree implements Broadphase<OctreeItem> {
 			const isBottom = localIdx === 2 || localIdx === 3;
 			this.nodes[octant] = OT_ARRAY_POP(
 				this.world,
-				{
-					left: isRight ? left + subWidth : left,
-					top: isBottom ? top + subHeight : top,
-					front: isFar ? front + subDepth : front,
-					width: subWidth,
-					height: subHeight,
-					depth: subDepth,
-				},
+				isRight ? left + subWidth : left,
+				isBottom ? top + subHeight : top,
+				isFar ? front + subDepth : front,
+				subWidth,
+				subHeight,
+				subDepth,
 				this.max_objects,
 				this.max_levels,
 				nextLevel,
