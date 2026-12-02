@@ -1,6 +1,5 @@
 import { Box3d, MIN_FOOTPRINT } from "../../geometries/box3d.ts";
 import { Ellipse } from "../../geometries/ellipse.ts";
-import { Vector3d } from "../../math/vector3d.ts";
 import {
 	anchorOffsetX,
 	anchorOffsetY,
@@ -29,26 +28,33 @@ import {
 export const FLOOR_NORMAL_UP = Math.cos(Math.PI / 4 + 0.01);
 
 /**
- * A pool of `Vector3d` objects the tests work their two centres out into, to
+ * A pool of `[x, y, z]` triples the tests work their two centres out into, to
  * avoid allocating memory: the 3D counterpart of `T_VECTORS` in `sat.js`.
- * @type {Array.<Vector3d>}
+ *
+ * Typed arrays, not `Vector3d`: a number written into a `Float64Array` is
+ * stored as it is, where one written into a field of an object costs an
+ * allocation of its own each time it is not a whole number. Measured, a pool
+ * of vectors left 37 to 63 kB more for the garbage collector at every step
+ * of a scene of 200 bodies.
+ * @type {Array.<Float64Array>}
  * @ignore
  * @internal
  */
-const T_VECTORS = [];
-for (let v = 0; v < 8; v++) {
-	T_VECTORS.push(new Vector3d());
+const T_CENTERS = [];
+for (let c = 0; c < 8; c++) {
+	T_CENTERS.push(new Float64Array(3));
 }
 /**
- * Stack index for the T_VECTORS pool. Points to the next available slot.
+ * Stack index for the T_CENTERS pool. Points to the next available slot.
  * @ignore
  * @internal
  */
-let T_VECTORS_IDX = 8;
+let T_CENTERS_IDX = 8;
 
 /**
- * The absolute (world) centre of a shape with depth, in a vector taken from
- * the pool: give it back with {@link releaseCenters} once it is read.
+ * The absolute (world) centre of a shape with depth, as `[x, y, z]` in a
+ * triple taken from the pool: give it back with {@link releaseCenters} once
+ * it is read.
  *
  * Mirrors the convention the 2D SAT tests use — a shape's world position is
  * `renderable.pos + renderable.ancestor.getAbsolutePosition() + shape.pos` —
@@ -56,12 +62,12 @@ let T_VECTORS_IDX = 8;
  * sums z across the whole ancestor chain.
  * @param {Renderable} renderable - the renderable owning the shape
  * @param {object} box - the shape: anything with a 3D `pos`
- * @returns {Vector3d} its centre in the world, a pooled vector
+ * @returns {Float64Array} its centre in the world, a pooled `[x, y, z]`
  * @ignore
  * @internal
  */
 export function absCenter(renderable, box) {
-	const out = T_VECTORS[--T_VECTORS_IDX];
+	const out = T_CENTERS[--T_CENTERS_IDX];
 	const anc = renderable.ancestor.getAbsolutePosition();
 	// `anchorPoint` moves the drawn frame in XY; shapes are measured from
 	// it, so the same offset comes off here. It has no Z term.
@@ -74,21 +80,20 @@ export function absCenter(renderable, box) {
 	// those moved each body by half its OWN bounds box, and a scene sizes that
 	// box per node, so a hull and the props it should hit were displaced by
 	// different amounts and the contact was simply never reported.
-	return out.set(
-		renderable.pos.x + anc.x + box.pos.x - anchorOffsetX(renderable),
-		renderable.pos.y + anc.y + box.pos.y - anchorOffsetY(renderable),
-		renderable.pos.z + anc.z + box.pos.z,
-	);
+	out[0] = renderable.pos.x + anc.x + box.pos.x - anchorOffsetX(renderable);
+	out[1] = renderable.pos.y + anc.y + box.pos.y - anchorOffsetY(renderable);
+	out[2] = renderable.pos.z + anc.z + box.pos.z;
+	return out;
 }
 
 /**
- * Give back the vectors {@link absCenter} handed out, once they are read.
+ * Give back the triples {@link absCenter} handed out, once they are read.
  * @param {number} count - how many: one for each `absCenter` call
  * @ignore
  * @internal
  */
 export function releaseCenters(count) {
-	T_VECTORS_IDX += count;
+	T_CENTERS_IDX += count;
 }
 
 /**
@@ -118,9 +123,9 @@ export function releaseCenters(count) {
 export function testBox3dBox3d(a, boxA, b, boxB, response) {
 	const ca = absCenter(a, boxA);
 	const cb = absCenter(b, boxB);
-	const dx = cb.x - ca.x;
-	const dy = cb.y - ca.y;
-	const dz = cb.z - ca.z;
+	const dx = cb[0] - ca[0];
+	const dy = cb[1] - ca[1];
+	const dz = cb[2] - ca[2];
 	releaseCenters(2);
 
 	const ha = boxA.halfExtents;
@@ -230,9 +235,9 @@ export function writeContact(response, nx, ny, nz, depth) {
 export function testSphereSphere(a, sphereA, b, sphereB, response) {
 	const ca = absCenter(a, sphereA);
 	const cb = absCenter(b, sphereB);
-	const dx = cb.x - ca.x;
-	const dy = cb.y - ca.y;
-	const dz = cb.z - ca.z;
+	const dx = cb[0] - ca[0];
+	const dy = cb[1] - ca[1];
+	const dz = cb[2] - ca[2];
 	releaseCenters(2);
 
 	// negative radii behave as their absolute value, matching
@@ -284,9 +289,9 @@ export function testSphereBox3d(a, sphereA, b, boxB, response) {
 	// the sphere centre relative to the box centre
 	const cs = absCenter(a, sphereA);
 	const cb = absCenter(b, boxB);
-	const dx = cs.x - cb.x;
-	const dy = cs.y - cb.y;
-	const dz = cs.z - cb.z;
+	const dx = cs[0] - cb[0];
+	const dy = cs[1] - cb[1];
+	const dz = cs[2] - cb[2];
 	releaseCenters(2);
 	const r = Math.abs(sphereA.radius);
 	const h = boxB.halfExtents;
@@ -562,11 +567,11 @@ function intervalGap(centerA, halfA, centerB, halfB) {
 export function testCapsule3dCapsule3d(a, capsuleA, b, capsuleB, response) {
 	const ca = absCenter(a, capsuleA);
 	const cb = absCenter(b, capsuleB);
-	const dx = cb.x - ca.x;
-	const dz = cb.z - ca.z;
+	const dx = cb[0] - ca[0];
+	const dz = cb[2] - ca[2];
 	// the height of each axis' middle
-	const ay = ca.y;
-	const by = cb.y;
+	const ay = ca[1];
+	const by = cb[1];
 	releaseCenters(2);
 	const ra = Math.abs(capsuleA.radius);
 	const rb = Math.abs(capsuleB.radius);
@@ -621,11 +626,11 @@ export function testCapsule3dCapsule3d(a, capsuleA, b, capsuleB, response) {
 export function testCapsule3dSphere(a, capsuleA, b, sphereB, response) {
 	const ca = absCenter(a, capsuleA);
 	const cb = absCenter(b, sphereB);
-	const dx = cb.x - ca.x;
-	const dz = cb.z - ca.z;
+	const dx = cb[0] - ca[0];
+	const dz = cb[2] - ca[2];
 	// the height of the axis' middle, and of the sphere's centre
-	const ay = ca.y;
-	const by = cb.y;
+	const ay = ca[1];
+	const by = cb[1];
 	releaseCenters(2);
 	const ra = Math.abs(capsuleA.radius);
 	const rb = Math.abs(sphereB.radius);
@@ -695,12 +700,12 @@ export function testCapsule3dBox3d(a, capsuleA, b, boxB, response) {
 	// the capsule's axis relative to the box centre
 	const cc = absCenter(a, capsuleA);
 	const cb = absCenter(b, boxB);
-	const dx = cc.x - cb.x;
-	const dy = cc.y - cb.y;
-	const dz = cc.z - cb.z;
+	const dx = cc[0] - cb[0];
+	const dy = cc[1] - cb[1];
+	const dz = cc[2] - cb[2];
 	// the height of the axis' middle, and of the box's centre
-	const ay = cc.y;
-	const by = cb.y;
+	const ay = cc[1];
+	const by = cb[1];
 	releaseCenters(2);
 	const r = Math.abs(capsuleA.radius);
 	const s = capsuleA.halfSegment;

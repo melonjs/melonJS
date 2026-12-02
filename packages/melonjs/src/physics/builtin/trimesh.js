@@ -823,9 +823,9 @@ export function floorWithin(a, shape, b, mesh, reach) {
 	// the body's centre in the mesh's own space, moved down by `reach`
 	const ca = absCenter(a, shape);
 	const cb = absCenter(b, mesh);
-	const x = ca.x - cb.x;
-	const y = ca.y - cb.y + reach;
-	const z = ca.z - cb.z;
+	const x = ca[0] - cb[0];
+	const y = ca[1] - cb[1] + reach;
+	const z = ca[2] - cb[2];
 	releaseCenters(2);
 	const half = shape.type === "Capsule3d" ? shape.halfSegment : 0;
 	// the way down, as a step's travel: a floor the centre goes through on
@@ -892,9 +892,9 @@ function testRoundMesh(a, shape, half, b, mesh, response) {
 	// the body's centre in the mesh's own space
 	const ca = absCenter(a, shape);
 	const cb = absCenter(b, mesh);
-	const x = ca.x - cb.x;
-	const y = ca.y - cb.y;
-	const z = ca.z - cb.z;
+	const x = ca[0] - cb[0];
+	const y = ca[1] - cb[1];
+	const z = ca[2] - cb[2];
 	releaseCenters(2);
 	const radius = Math.abs(shape.radius);
 	const twoSided = mesh.backFaceCollision === true;
