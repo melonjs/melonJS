@@ -1,7 +1,12 @@
 import { game } from "../application/application.ts";
 import Camera3d from "../camera/camera3d.ts";
 import { Polygon } from "../geometries/polygon.ts";
-import { createMeshHit, rayBox, rayTriangle } from "../geometries/ray3d.ts";
+import {
+	createMeshHit,
+	rayBox,
+	rayTriangles,
+	rayTrianglesHit,
+} from "../geometries/ray3d.ts";
 import { warnOnce } from "../lang/console.js";
 import { getImage, getMTL, getOBJ } from "./../loader/loader.js";
 import { specularFromMetallicRoughness } from "./../loader/parsers/pbr.ts";
@@ -3399,34 +3404,8 @@ export default class Mesh extends Renderable {
 
 		const v = this.originalVertices;
 		const idx = this._indicesOriginal;
-		let best = maxDistance;
-		let tri = -1;
-		for (let i = 0; i + 2 < idx.length; i += 3) {
-			const a = idx[i] * 3;
-			const b = idx[i + 1] * 3;
-			const c = idx[i + 2] * 3;
-			const t = rayTriangle(
-				ox,
-				oy,
-				oz,
-				dx,
-				dy,
-				dz,
-				v[a],
-				v[a + 1],
-				v[a + 2],
-				v[b],
-				v[b + 1],
-				v[b + 2],
-				v[c],
-				v[c + 1],
-				v[c + 2],
-			);
-			if (t !== null && t < best) {
-				best = t;
-				tri = i / 3;
-			}
-		}
+		const tri = rayTriangles(ox, oy, oz, dx, dy, dz, v, idx, maxDistance);
+		const best = rayTrianglesHit[0];
 		if (tri < 0) {
 			return null;
 		}

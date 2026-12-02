@@ -12,6 +12,7 @@
 ### Performance
 - Physics: the built-in physics step takes about **80%** less time in a platformer (20 enemies, 300 world shapes: 0.66 to 0.12 ms), about **90%** less with 200 moving bodies (4.7 to 0.5 ms) and about **70%** less with 600 bullets (4.6 to 1.4 ms)
 - Physics: a step allocates over **90%** less memory in the same scenes (282 to 25 kB, 1,808 to 54 kB and 1,691 to 111 kB): fewer garbage collection pauses
+- 3D: a ray against a mesh (`Mesh#intersectRay()`, `Camera3d#pick()`, pointer events under a `Camera3d`) takes about **80%** less time and allocates almost nothing (128 to 22 µs and 10 to 0.2 kB per ray on 1,800 triangles)
 
 ### Fixed
 - Physics: touching bodies on both sides of the world's origin could be missed
