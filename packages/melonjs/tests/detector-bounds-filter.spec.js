@@ -403,7 +403,7 @@ describe("the quick test before the exact one", () => {
 		);
 
 		/** a scene of bodies with depth on a mesh floor, some of them fast */
-		const deep = (seed, ox, oy) => {
+		const deep = (seed, ox, oy, spread = 100, fast = 3) => {
 			const next = random(seed);
 			const adapter = new BuiltinAdapter({ gravity: new Vector2d(0, 0.5) });
 			const world = new World(0, 0, 8000, 6000, adapter);
@@ -446,9 +446,9 @@ describe("the quick test before the exact one", () => {
 				r.pos.set(
 					ox + Math.round(next() * 500),
 					oy + Math.round(next() * 300),
-					Math.round(next() * 200 - 100),
+					Math.round(next() * 2 * spread - spread),
 				);
-				r.speed = { x: next() * 6 - 3, z: next() * 6 - 3 };
+				r.speed = { x: next() * 6 - 3, z: (next() * 2 - 1) * fast };
 				r.onCollisionActive = (response, other) => {
 					heard.push([
 						i,
@@ -505,5 +505,412 @@ describe("the quick test before the exact one", () => {
 				expect(grounded).toBeGreaterThan(500);
 			},
 		);
+
+		it.each([
+			{ how: "far apart along depth", spread: 500, fast: 3 },
+			{ how: "far apart and fast along depth", spread: 500, fast: 60 },
+			{ how: "close and fast along depth", spread: 100, fast: 60 },
+		])(
+			"twenty scenes of bodies $how: the same with it as without",
+			({ spread, fast }) => {
+				let contacts = 0;
+				for (let seed = 1; seed <= 20; seed++) {
+					const filtered = deep(seed * 7919, 4000, 3000, spread, fast);
+					const open = deep(seed * 7919, 4000, 3000, spread, fast);
+					for (let turn = 0; turn < 60; turn++) {
+						for (const scene of [filtered, open]) {
+							for (const r of scene.bodies) {
+								if (r.body.isStatic === false) {
+									r.body.vel.x = r.speed.x;
+									// back and forth, so the bodies keep meeting
+									r.body.velZ = r.speed.z * (turn % 20 < 10 ? 1 : -1);
+								}
+							}
+						}
+						step(filtered.world);
+						stepUnfiltered(open.world);
+						expect(
+							filtered.bodies.map((r) => {
+								return [r.pos.x, r.pos.y, r.pos.z, r.body.vel.y, r.body.velZ];
+							}),
+						).toEqual(
+							open.bodies.map((r) => {
+								return [r.pos.x, r.pos.y, r.pos.z, r.body.vel.y, r.body.velZ];
+							}),
+						);
+						expect(filtered.heard).toEqual(open.heard);
+					}
+					contacts += filtered.heard.length;
+				}
+				expect(contacts).toBeGreaterThan(500);
+			},
+		);
+	});
+
+	describe("along depth", () => {
+		/** a world sorted by depth: the bodies in it are told apart along z too */
+		const makeWorld3d = () => {
+			const world = makeWorld();
+			world.sortOn = "depth";
+			return world;
+		};
+
+		/** a body of the given shapes, its renderable at a point */
+		const solid = (world, x, y, z, shapes, type = "dynamic") => {
+			const r = new Renderable(0, 0, 10, 10);
+			r.applyAnchorTransform = false;
+			r.alwaysUpdate = true;
+			r.bodyDef = { type, shapes: [].concat(shapes), gravityScale: 0 };
+			world.addChild(r, 0);
+			r.pos.set(x, y, z);
+			return r;
+		};
+
+		// each centred on its renderable, and 20 deep: from -10 to 10
+		const shapes = {
+			Sphere: () => {
+				return new Sphere(0, 0, 0, 10);
+			},
+			Capsule3d: () => {
+				return new Capsule3d(0, 0, 0, 10, 40);
+			},
+			Box3d: () => {
+				return new Box3d(0, 0, 0, 20, 20, 20);
+			},
+			// a wall across depth, 2 thick
+			TriangleMesh3d: () => {
+				return new TriangleMesh3d(
+					[-10, -10, -10, 10, -10, -10, 10, 10, 10, -10, 10, 10],
+					[0, 1, 2, 0, 2, 3],
+				);
+			},
+		};
+		const names = Object.keys(shapes);
+		const pairs = names.flatMap((a) => {
+			return names.map((b) => {
+				return { a, b };
+			});
+		});
+
+		it.each(pairs)(
+			"a $a behind a $b, clear of it: no exact test",
+			({ a, b }) => {
+				const world = makeWorld3d();
+				// one over the other on the screen, 21 apart along depth
+				solid(world, 4000, 3000, 0, shapes[a]());
+				solid(world, 4000, 3000, 21, shapes[b]());
+				expect(
+					exactTests(world, () => {
+						step(world);
+					}),
+				).toBe(0);
+			},
+		);
+
+		it.each(pairs)(
+			"a $a behind a $b, into it by a hair: measured",
+			({ a, b }) => {
+				const world = makeWorld3d();
+				solid(world, 4000, 3000, 0, shapes[a]());
+				solid(world, 4000, 3000, 19.999, shapes[b]());
+				expect(
+					exactTests(world, () => {
+						step(world);
+					}),
+				).toBeGreaterThan(0);
+			},
+		);
+
+		it("a shape set off along depth is where the shape is, not its renderable", () => {
+			const world = makeWorld3d();
+			// the renderables 300 apart, the second one's ball brought back
+			solid(world, 4000, 3000, 0, new Sphere(0, 0, 0, 10));
+			const far = solid(world, 4000, 3000, 300, new Sphere(0, 0, -285, 10));
+			const heard = [];
+			far.onCollisionActive = () => {
+				heard.push(true);
+			};
+			step(world);
+			expect(heard.length).toBeGreaterThan(0);
+
+			// and the other way: side by side, the ball sent away
+			const apart = makeWorld3d();
+			solid(apart, 4000, 3000, 0, new Sphere(0, 0, 0, 10));
+			solid(apart, 4000, 3000, 5, new Sphere(0, 0, 300, 10));
+			expect(
+				exactTests(apart, () => {
+					step(apart);
+				}),
+			).toBe(0);
+		});
+
+		it("a child of a container moved along depth is measured where it is", () => {
+			const world = makeWorld3d();
+			solid(world, 4000, 3000, 0, new Sphere(0, 0, 0, 10));
+			const group = new Container(0, 0, 100, 100);
+			group.anchorPoint.set(0, 0);
+			world.addChild(group, 0);
+			const child = new Renderable(0, 0, 10, 10);
+			child.applyAnchorTransform = false;
+			child.alwaysUpdate = true;
+			child.bodyDef = { shapes: [new Sphere(0, 0, 0, 10)], gravityScale: 0 };
+			group.addChild(child, 0);
+			child.pos.set(4000, 3000, 300);
+			// 300 behind, until its container brings it back
+			group.pos.z = -285;
+			const heard = [];
+			child.onCollisionActive = () => {
+				heard.push(true);
+			};
+			step(world);
+			expect(heard.length).toBeGreaterThan(0);
+		});
+
+		it("a flat shape has no end along depth: it is measured however far", () => {
+			const world = makeWorld3d();
+			solid(world, 4000, 3000, 0, new Box3d(0, 0, 0, 20, 20, 20));
+			const flat = solid(world, 4000, 3000, 900, new Rect(-10, -10, 20, 20));
+			const heard = [];
+			flat.onCollisionActive = () => {
+				heard.push(true);
+			};
+			step(world);
+			expect(heard.length).toBeGreaterThan(0);
+		});
+
+		it("a body with a flat shape among its solid ones has no end either", () => {
+			const world = makeWorld3d();
+			solid(world, 4000, 3000, 0, new Box3d(0, 0, 0, 20, 20, 20));
+			// its ball is out of the way, its flat shape over the box
+			const mixed = solid(world, 4000, 3000, 900, [
+				new Sphere(200, 0, 0, 10),
+				new Rect(-10, -10, 20, 20),
+			]);
+			const heard = [];
+			mixed.onCollisionActive = () => {
+				heard.push(true);
+			};
+			step(world);
+			expect(heard.length).toBeGreaterThan(0);
+		});
+
+		it("a mesh is where its triangles are along depth, not where its renderable is", () => {
+			// a wall 300 behind its renderable
+			const wall = () => {
+				return new TriangleMesh3d(
+					[-50, -50, 300, -50, 50, 300, 50, 50, 300, 50, -50, 300],
+					[0, 1, 2, 0, 2, 3],
+				);
+			};
+			const near = makeWorld3d();
+			solid(near, 4000, 3000, 0, wall(), "static");
+			solid(near, 4000, 3000, 0, new Sphere(0, 0, 0, 10));
+			expect(
+				exactTests(near, () => {
+					step(near);
+				}),
+			).toBe(0);
+
+			const at = makeWorld3d();
+			solid(at, 4000, 3000, 0, wall(), "static");
+			solid(at, 4000, 3000, 295, new Sphere(0, 0, 0, 10));
+			expect(
+				exactTests(at, () => {
+					step(at);
+				}),
+			).toBeGreaterThan(0);
+		});
+
+		it.each([
+			{ first: "the wall that pushes it" },
+			{ first: "the wall it is pushed into" },
+		])(
+			"a ball pushed along depth by one wall into another meets both in the step ($first added first)",
+			({ first }) => {
+				const scene = () => {
+					const world = makeWorld3d();
+					const heard = [];
+					// behind the ball and 8 into it; and 2 clear of it in front
+					const walls = [
+						() => {
+							return solid(
+								world,
+								4000,
+								3000,
+								-12,
+								new Box3d(0, 0, 0, 100, 100, 20),
+								"static",
+							);
+						},
+						() => {
+							return solid(
+								world,
+								4000,
+								3000,
+								21,
+								new Box3d(0, 0, 0, 100, 100, 18),
+								"static",
+							);
+						},
+					];
+					if (first === "the wall it is pushed into") {
+						walls.reverse();
+					}
+					const made = walls.map((make) => {
+						return make();
+					});
+					const ball = solid(world, 4000, 3000, 0, new Sphere(0, 0, 0, 10));
+					ball.onCollisionActive = (response, other) => {
+						heard.push([made.indexOf(other), response.normalZ, response.depth]);
+					};
+					return { world, ball, heard };
+				};
+				const filtered = scene();
+				const open = scene();
+				step(filtered.world);
+				stepUnfiltered(open.world);
+				expect(filtered.heard).toEqual(open.heard);
+				expect(filtered.ball.pos.z).toBe(open.ball.pos.z);
+				expect(filtered.heard.length).toBeGreaterThan(0);
+			},
+		);
+
+		describe("a body changed by a handler in the middle of a step is measured again", () => {
+			/**
+			 * Three bodies in a row along depth: the first touches the second,
+			 * and its handler changes the second, which the third, 200
+			 * further, is then asked about. The second is a sensor, so the
+			 * contact itself moves nothing.
+			 */
+			const scene = (change) => {
+				const world = makeWorld3d();
+				const first = solid(world, 4000, 3000, 0, new Sphere(0, 0, 0, 10));
+				// (made before the second: bodies are stepped in the order they
+				// were made, and the second, stepped in between, would be moved
+				// by the velocity it is given and measured again for that)
+				const third = solid(world, 4000, 3000, 215, new Sphere(0, 0, 0, 10));
+				const group = new Container(0, 0, 100, 100);
+				group.anchorPoint.set(0, 0);
+				world.addChild(group, 0);
+				const second = new Renderable(0, 0, 10, 10);
+				second.applyAnchorTransform = false;
+				second.alwaysUpdate = true;
+				second.bodyDef = {
+					shapes: [new Box3d(0, 0, 0, 20, 20, 20)],
+					gravityScale: 0,
+					isSensor: true,
+				};
+				group.addChild(second, 0);
+				second.pos.set(4000, 3000, 15);
+				let changed = false;
+				first.onCollisionActive = (response, other) => {
+					if (other === second && !changed) {
+						changed = true;
+						change(second, group);
+					}
+				};
+				return { world, second, third };
+			};
+
+			// what the third body, being stepped, was measured against
+			const measuredByThird = ({ world, second, third }) => {
+				const collides = vi.spyOn(world.adapter.detector, "collides");
+				try {
+					step(world);
+					return collides.mock.calls.filter(([a, b]) => {
+						return a === third.body && b === second.body;
+					}).length;
+				} finally {
+					collides.mockRestore();
+				}
+			};
+
+			it("left alone, it is not measured against the third", () => {
+				expect(measuredByThird(scene(() => {}))).toBe(0);
+			});
+
+			it.each([
+				{
+					what: "thrown along depth",
+					change: (second) => {
+						second.body.velZ = 300;
+					},
+				},
+				{
+					what: "thrown sideways",
+					change: (second) => {
+						second.body.vel.x = 300;
+					},
+				},
+				{
+					what: "thrown down",
+					change: (second) => {
+						second.body.vel.y = 300;
+					},
+				},
+				{
+					what: "moved along depth",
+					change: (second) => {
+						second.pos.z += 200;
+					},
+				},
+				{
+					what: "moved along depth with its container",
+					change: (second, group) => {
+						group.pos.z += 200;
+					},
+				},
+				{
+					what: "made flat",
+					change: (second) => {
+						second.body.removeShapeAt(0);
+						second.body.addShape(new Rect(-10, -10, 20, 20));
+					},
+				},
+			])("$what: measured against the third", ({ change }) => {
+				expect(measuredByThird(scene(change))).toBeGreaterThan(0);
+			});
+		});
+
+		it("a ball thrown along depth through a wall in one step is stopped by it", () => {
+			const scene = () => {
+				const world = makeWorld3d();
+				// a wall across depth, facing the ball
+				const wall = solid(
+					world,
+					4000,
+					3000,
+					0,
+					new TriangleMesh3d(
+						[-100, -100, 0, -100, 100, 0, 100, 100, 0, 100, -100, 0],
+						[0, 1, 2, 0, 2, 3],
+					),
+					"static",
+				);
+				wall.body.shapes[0].backFaceCollision = true;
+				const ball = solid(world, 4000, 3000, -150, new Sphere(0, 0, 0, 10));
+				ball.bodyDef.maxVelocity = { x: 400, y: 400 };
+				const heard = [];
+				ball.onCollisionActive = (response) => {
+					heard.push([response.normalZ, response.depth]);
+				};
+				return { world, ball, heard };
+			};
+			const filtered = scene();
+			const open = scene();
+			for (let turn = 0; turn < 3; turn++) {
+				for (const s of [filtered, open]) {
+					// from 150 before the wall to 150 after it
+					s.ball.body.velZ = 300;
+				}
+				step(filtered.world);
+				stepUnfiltered(open.world);
+				expect(filtered.ball.pos.z).toBe(open.ball.pos.z);
+				expect(filtered.heard).toEqual(open.heard);
+			}
+			expect(filtered.heard.length).toBeGreaterThan(0);
+			// still on its side of the wall
+			expect(filtered.ball.pos.z).toBeLessThan(0);
+		});
 	});
 });

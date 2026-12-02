@@ -34,6 +34,7 @@ import {
 	testSphereSphere,
 } from "./sat3d.js";
 import {
+	boxOfMesh,
 	floorWithin,
 	standOn,
 	testBox3dTriangleMesh3d,
@@ -160,11 +161,12 @@ const COMPOUND_SEPARATION_PASSES = 3;
  */
 
 // The box of the body being stepped, for the quick test before the exact
-// one: `[minX, minY, maxX, maxY]`. Numbers in a typed array, here and in the
+// one: `[minX, minY, maxX, maxY, minZ, maxZ]`, the last two being how far it
+// reaches along depth (see `depthRange`). Numbers in a typed array, here and in the
 // box kept on each body (`candidateBox`): a number written into a field of
 // an object costs an allocation of its own each time it is not a whole
 // number, and this is written once for every pair the broadphase offers.
-const boxA = new Float64Array(4);
+const boxA = new Float64Array(6);
 // where each number of a kept box is (see `candidateBox`)
 const KEPT_FRAME = 0;
 const KEPT_X = 1;
@@ -173,7 +175,11 @@ const KEPT_PARENT_X = 3;
 const KEPT_PARENT_Y = 4;
 const KEPT_LOCAL = 5;
 const KEPT_BOX = 9;
-const KEPT_LENGTH = 13;
+// (a body with depth is kept by these as well: its box follows them)
+const KEPT_Z = 15;
+const KEPT_PARENT_Z = 16;
+const KEPT_VEL = 17;
+const KEPT_LENGTH = 20;
 
 /**
  * Write the box an object and its body can be touched in, in the world.
@@ -193,7 +199,10 @@ const KEPT_LENGTH = 13;
  * the detector sets a walker down on a floor within its stride under it
  * (see {@link Detector#keepOnFloor}). Its box is drawn back along its
  * velocity, and down by that stride.
- * @param {Float64Array} out - where the box is written, as `minX, minY, maxX, maxY`
+ *
+ * Along depth the box is the body's alone, when it has an end there (see
+ * {@link depthRange}).
+ * @param {Float64Array} out - where the box is written, as `minX, minY, maxX, maxY, minZ, maxZ`
  * @param {number} at - the index of `minX` in `out`
  * @param {Renderable} obj - the object, with a body
  * @param {number} stride - how far under it a floor is looked for, or 0
@@ -207,12 +216,14 @@ function worldBounds(out, at, obj, stride) {
 	const oy = anchorOffsetY(obj);
 	let x = obj.pos.x - ox;
 	let y = obj.pos.y - oy;
+	let z = obj.pos.z;
 	if (ancestor) {
 		// (an object taken out of its container mid-step has none, and is
 		// measured by its own position)
 		const abs = ancestor.getAbsolutePosition();
 		x += abs.x;
 		y += abs.y;
+		z += abs.z;
 	}
 	// what the sums below can be out by: the narrowphase adds the same
 	// numbers in another order, and a pair it finds touching to the last
@@ -243,6 +254,89 @@ function worldBounds(out, at, obj, stride) {
 	out[at + 1] = minY < own.min.y ? minY : own.min.y;
 	out[at + 2] = maxX > own.max.x ? maxX : own.max.x;
 	out[at + 3] = maxY > own.max.y ? maxY : own.max.y;
+	depthRange(out, at + 4, body, z);
+}
+
+/**
+ * Write how far a body reaches along depth, in the world.
+ *
+ * Two bodies one over the other on the screen and far apart along depth
+ * meet in X and Y, and used to be measured shape by shape at every step. A
+ * `Sphere`, a `Capsule3d`, a `Box3d` and a `TriangleMesh3d` each end
+ * somewhere along depth, and their tests read nothing beyond that: a shape's
+ * centre is at `pos.z + ancestor.getAbsolutePosition().z` plus its own
+ * (`absCenter` in `sat3d.js`; an anchor moves nothing along depth), and a
+ * mesh is the box around its triangles, which is also what its grid spans.
+ *
+ * A flat shape has no end along depth (see `SAT_LOOKUP`), so a body with one
+ * among its shapes, or with no shape with depth at all, reaches everywhere:
+ * nothing is turned back for it.
+ *
+ * A body that moves is measured where it came from as well, as in X and Y:
+ * the mesh narrowphase reads back along its travel. The range is widened by
+ * its whole speed, both ways. A contact earlier in the same step can turn a
+ * body's velocity toward depth, and never makes it faster.
+ * @param {Float64Array} out - where the range is written, as `minZ, maxZ`
+ * @param {number} at - the index of `minZ` in `out`
+ * @param {Body} body - the body
+ * @param {number} z - where its renderable is along depth, in the world
+ * @ignore
+ */
+function depthRange(out, at, body, z) {
+	let minZ = Number.POSITIVE_INFINITY;
+	let maxZ = Number.NEGATIVE_INFINITY;
+	let ends = body.hasDepth === true;
+	if (ends) {
+		const shapes = body.shapes;
+		for (let i = 0; i < shapes.length; i++) {
+			const shape = shapes[i];
+			let centre = 0;
+			let half = 0;
+			switch (shape.type) {
+				case "Sphere":
+				case "Capsule3d":
+					// (an upright capsule: its axis is along Y)
+					centre = shape.pos.z;
+					half = Math.abs(shape.radius);
+					break;
+				case "Box3d":
+					centre = shape.pos.z;
+					half = Math.abs(shape.halfExtents.z);
+					break;
+				case "TriangleMesh3d": {
+					const box = boxOfMesh(shape);
+					centre = box.pos.z;
+					half = Math.abs(box.halfExtents.z);
+					break;
+				}
+				default:
+					ends = false;
+			}
+			if (centre - half < minZ) {
+				minZ = centre - half;
+			}
+			if (centre + half > maxZ) {
+				maxZ = centre + half;
+			}
+		}
+	}
+	// (false as well for a number that is not one: such a body is measured
+	// against everything, as before)
+	if (!(ends && minZ <= maxZ && Number.isFinite(z))) {
+		out[at] = Number.NEGATIVE_INFINITY;
+		out[at + 1] = Number.POSITIVE_INFINITY;
+		return;
+	}
+	// what the sums can be out by, as in X and Y, and where the body was
+	let reach = Math.abs(z) * 1e-9 + 1e-6;
+	if (body.isStatic !== true) {
+		const vz = body.velZ || 0;
+		reach += Math.sqrt(
+			body.vel.x * body.vel.x + body.vel.y * body.vel.y + vz * vz,
+		);
+	}
+	out[at] = minZ + z - reach;
+	out[at + 1] = maxZ + z + reach;
 }
 
 /**
@@ -250,11 +344,12 @@ function worldBounds(out, at, obj, stride) {
  * is offered to every body near it, and its box is the same each time unless
  * it has been moved in between. What the box is made from is checked, so a
  * body pushed out of a contact, a parent moved by a handler or a shape added
- * to the body mid-step is measured again; so is a body with depth every
- * time, whose box follows its velocity.
+ * to the body mid-step is measured again. A body with depth is checked for
+ * where it is along depth and for its velocity as well, which its box
+ * follows: a contact that slows it down is one that moves its box.
  * @param {Renderable} obj - the object, with a body
  * @param {number} frame - the step being run (see `Detector#frame`)
- * @returns {Float64Array} the numbers kept on its body: its box is the four from `KEPT_BOX`
+ * @returns {Float64Array} the numbers kept on its body: its box is the six from `KEPT_BOX`
  * @ignore
  */
 function candidateBox(obj, frame) {
@@ -263,13 +358,18 @@ function candidateBox(obj, frame) {
 	const parent = obj.ancestor;
 	const px = parent ? parent.pos.x : 0;
 	const py = parent ? parent.pos.y : 0;
+	const deep = body.hasDepth === true;
+	// The step a box was kept in is written another way for a body with
+	// depth, so that one that gains or loses its depth in the middle of a
+	// step is measured again, and a flat body is asked nothing more for it.
+	const stamp = deep ? -2 - frame : frame;
 	let kept = body._worldBox;
 	if (kept === undefined) {
 		kept = body._worldBox = new Float64Array(KEPT_LENGTH);
 		kept[KEPT_FRAME] = -1;
 	}
 	if (
-		kept[KEPT_FRAME] === frame &&
+		kept[KEPT_FRAME] === stamp &&
 		kept[KEPT_X] === obj.pos.x &&
 		kept[KEPT_Y] === obj.pos.y &&
 		kept[KEPT_PARENT_X] === px &&
@@ -278,12 +378,17 @@ function candidateBox(obj, frame) {
 		kept[KEPT_LOCAL + 1] === local.min.y &&
 		kept[KEPT_LOCAL + 2] === local.max.x &&
 		kept[KEPT_LOCAL + 3] === local.max.y &&
-		body.hasDepth !== true
+		(deep === false ||
+			(kept[KEPT_Z] === obj.pos.z &&
+				kept[KEPT_PARENT_Z] === (parent ? parent.pos.z : 0) &&
+				kept[KEPT_VEL] === body.vel.x &&
+				kept[KEPT_VEL + 1] === body.vel.y &&
+				kept[KEPT_VEL + 2] === body.velZ))
 	) {
 		return kept;
 	}
 	worldBounds(kept, KEPT_BOX, obj, 0);
-	kept[KEPT_FRAME] = frame;
+	kept[KEPT_FRAME] = stamp;
 	kept[KEPT_X] = obj.pos.x;
 	kept[KEPT_Y] = obj.pos.y;
 	kept[KEPT_PARENT_X] = px;
@@ -292,6 +397,14 @@ function candidateBox(obj, frame) {
 	kept[KEPT_LOCAL + 1] = local.min.y;
 	kept[KEPT_LOCAL + 2] = local.max.x;
 	kept[KEPT_LOCAL + 3] = local.max.y;
+	if (deep) {
+		kept[KEPT_Z] = obj.pos.z;
+		kept[KEPT_PARENT_Z] = parent ? parent.pos.z : 0;
+		kept[KEPT_VEL] = body.vel.x;
+		kept[KEPT_VEL + 1] = body.vel.y;
+		// (not a number for a body that has none: measured every time)
+		kept[KEPT_VEL + 2] = body.velZ;
+	}
 	return kept;
 }
 
@@ -1230,7 +1343,7 @@ class Detector {
 	/**
 	 * The quick test before the exact one: whether the box of the body being
 	 * stepped meets a candidate's. Touching edges meet, as `Bounds#overlaps`
-	 * reads them.
+	 * reads them. Along depth too, for two bodies that both end there.
 	 * @param {Float64Array} kept - the candidate's numbers (see `candidateBox`)
 	 * @returns {boolean} false for a pair that is not worth measuring
 	 * @ignore
@@ -1241,7 +1354,9 @@ class Detector {
 			boxA[2] < kept[KEPT_BOX] ||
 			boxA[0] > kept[KEPT_BOX + 2] ||
 			boxA[3] < kept[KEPT_BOX + 1] ||
-			boxA[1] > kept[KEPT_BOX + 3]
+			boxA[1] > kept[KEPT_BOX + 3] ||
+			boxA[5] < kept[KEPT_BOX + 4] ||
+			boxA[4] > kept[KEPT_BOX + 5]
 		);
 	}
 
@@ -1808,6 +1923,7 @@ class Detector {
 					}
 					const x = objA.pos.x;
 					const y = objA.pos.y;
+					const z = objA.pos.z;
 					if (this.collidePair(objA, objB, tested)) {
 						// we touched something !
 						collisionCounter++;
@@ -1816,7 +1932,7 @@ class Detector {
 						// (a handler may have destroyed it, position and all)
 						if (
 							objA.body !== undefined &&
-							(objA.pos.x !== x || objA.pos.y !== y)
+							(objA.pos.x !== x || objA.pos.y !== y || objA.pos.z !== z)
 						) {
 							worldBounds(boxA, 0, objA, stride);
 						}
