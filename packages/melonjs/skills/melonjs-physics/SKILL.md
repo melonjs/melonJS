@@ -1119,9 +1119,17 @@ This is the narrowphase and is independent of the 3D broadphase queries above
 does not.
 
 `raycast3d` measures a `Box3d` body as its box and a body that is one `Sphere`
-as that sphere, both exactly. Anything else, including a body mixing the two,
-is measured as the AABB containing its 3D shapes, and a body with none falls
-back to a bounding sphere derived from the renderable's 2D bounds.
+as that sphere, both exactly. A `TriangleMesh3d` is measured by its triangles,
+on the side a body collides with it: its front, or either side with
+`backFaceCollision`; the hit's `normal` is the triangle's. Anything else,
+including a body mixing a box and a sphere, is measured as the AABB containing
+those shapes, and a body with no 3D shape falls back to a bounding sphere
+derived from the renderable's 2D bounds.
+
+The ray meets whatever is in its way: sensors, renderables with no body, and
+the object that casts it, if it starts inside it. It takes no mask and no
+list to leave out. Start it clear of the caster, or, for the floor under a
+character, cast a `Ray3d` at the level's meshes with `Mesh#intersectRay`.
 
 **Bounds are what the broadphase sorts by, and they come from the SHAPE.**
 Every item is filed by its renderable's 2D `getBounds()`, so an object with no
@@ -1396,6 +1404,8 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | `normal` is `(0, 0)` and `depth` is `0` (Rapier) | a sensor contact or an `onCollisionEnd`: Rapier computes no contact there |
 | `querySphere` / `raycast3d` is not a function | matter, planck or Rapier: all are 2D-only and omit them |
 | `querySphere` returns `[]` and `raycast3d` returns `null` (built-in) | no 3D broadphase: `world.sortOn !== "depth"`; they need a `Camera3d` stage |
+| `raycast3d` cast from a character reports the character, at `fraction` 0 | the ray starts inside the caster's own body, and `raycast3d` leaves nothing out; start it clear of the body, or use `Mesh#intersectRay` on the level's meshes |
+| `raycast3d` goes through a `TriangleMesh3d` from one side (built-in) | a mesh is met on its front, as a body is; set `backFaceCollision` for both sides |
 | `queryAABB` misses objects that have no body (matter, planck, Rapier) | those adapters query their own world, which holds bodies only |
 | a 3D contact reports no overlap to push against | read `overlapNZ` / `overlapZ` — a Z-axis MTV leaves `overlapN` / `overlapV` at zero |
 | two 3D objects never separate in depth | one of them carries a planar shape; a mixed pair is tested as the box's XY footprint, unbounded along Z |

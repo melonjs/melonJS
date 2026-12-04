@@ -1,6 +1,10 @@
 import type { Box3d } from "../../geometries/box3d.ts";
 import type { Capsule3d } from "../../geometries/capsule3d.ts";
-import { rayBox } from "../../geometries/ray3d.ts";
+import {
+	rayBox,
+	rayTriangles,
+	rayTrianglesHit,
+} from "../../geometries/ray3d.ts";
 import type { Rect } from "../../geometries/rectangle.ts";
 import { Sphere } from "../../geometries/sphere.ts";
 import type { TriangleMesh3d } from "../../geometries/trianglemesh3d.ts";
@@ -82,6 +86,8 @@ const _rayNormal = { x: 0, y: 0, z: 0 };
  * @param cy - the renderable's absolute y
  * @param cz - the renderable's absolute z
  * @param out - scratch AABB to fill; only written when this returns `true`
+ * @param [meshes=true] - `false` to leave the meshes out: a ray is answered
+ * by their triangles (see {@link rayMeshes})
  */
 function worldBox3d(
 	renderable: Renderable,
@@ -89,6 +95,7 @@ function worldBox3d(
 	cy: number,
 	cz: number,
 	out: AABB3d,
+	meshes = true,
 ): boolean {
 	// `renderable.body` is the PORTABLE handle, and this is the builtin
 	// adapter, so narrow to the concrete type rather than asserting it. The
@@ -132,6 +139,7 @@ function worldBox3d(
 				bounds = _shapeBounds;
 				break;
 			case "TriangleMesh3d":
+				if (!meshes) continue;
 				bounds = boxOfMesh(shape as unknown as TriangleMesh3d).getBounds3d(
 					_shapeBounds,
 				);
@@ -143,6 +151,122 @@ function worldBox3d(
 		// copied
 		out.addAABB(bounds.translate(ox, oy, cz), !found);
 		found = true;
+	}
+	return found;
+}
+
+/**
+ * Just past the end of a segment: a triangle is met up to its end, the end
+ * included, and the walk over triangles stops short of the limit it is given.
+ */
+const RAY_END = 1 + 1e-12;
+
+/** the normal of the triangle {@link rayMeshes} found; never escapes `raycast3d` */
+const _meshNormal = { x: 0, y: 0, z: 0 };
+
+/**
+ * Where a segment first meets the triangles of a renderable's
+ * {@link TriangleMesh3d} shapes, on the side a body collides with: a mesh
+ * stops a sphere or a capsule that comes to its front, and one that comes
+ * from behind only with {@link TriangleMesh3d#backFaceCollision}, and a ray
+ * is answered the same way.
+ *
+ * A shape is placed as the narrowphase places it: the renderable's absolute
+ * position, less its anchor, plus the shape's own offset.
+ * @param renderable - the candidate
+ * @param cx - the renderable's absolute x
+ * @param cy - the renderable's absolute y
+ * @param cz - the renderable's absolute z
+ * @param fx - where the segment starts: its x
+ * @param fy - its y
+ * @param fz - its z
+ * @param dx - from its start to its end: along x
+ * @param dy - along y
+ * @param dz - along z
+ * @param limit - ignore a hit at or beyond this fraction of the segment
+ * @returns the fraction of the segment at the hit, with its normal left in
+ * `_meshNormal`; `-1` when the meshes are missed, `-2` when the renderable
+ * has no active mesh shape at all
+ */
+function rayMeshes(
+	renderable: Renderable,
+	cx: number,
+	cy: number,
+	cz: number,
+	fx: number,
+	fy: number,
+	fz: number,
+	dx: number,
+	dy: number,
+	dz: number,
+	limit: number,
+): number {
+	const body = renderable.body;
+	if (!(body instanceof Body) || !body.hasDepth) {
+		return -2;
+	}
+	const shapes = body.shapes as unknown as {
+		type: string;
+		isActive?: boolean;
+	}[];
+	let anchor: { x: number; y: number } | undefined;
+	let best = limit;
+	let found = -2;
+	for (let i = 0, len = shapes.length; i < len; i++) {
+		if (shapes[i].type !== "TriangleMesh3d" || shapes[i].isActive === false) {
+			continue;
+		}
+		const mesh = shapes[i] as unknown as TriangleMesh3d;
+		if (found === -2) {
+			found = -1;
+		}
+		anchor ??= anchorOffset(renderable);
+		// the segment, in the mesh's own space
+		const ox = fx - (cx - anchor.x + mesh.pos.x);
+		const oy = fy - (cy - anchor.y + mesh.pos.y);
+		const oz = fz - (cz + mesh.pos.z);
+		const twoSided = mesh.backFaceCollision;
+		const front = mesh._frontSign === -1 ? -1 : 1;
+		const v = mesh.vertices;
+		const idx = mesh.indices;
+		const triangle = rayTriangles(
+			ox,
+			oy,
+			oz,
+			dx,
+			dy,
+			dz,
+			v,
+			idx,
+			best,
+			twoSided ? 0 : front,
+		);
+		if (triangle < 0) {
+			continue;
+		}
+		best = rayTrianglesHit[0];
+		found = best;
+		// the triangle's normal, turned to the side the ray came to
+		const a = idx[triangle * 3] * 3;
+		const b = idx[triangle * 3 + 1] * 3;
+		const c = idx[triangle * 3 + 2] * 3;
+		const e1x = v[b] - v[a];
+		const e1y = v[b + 1] - v[a + 1];
+		const e1z = v[b + 2] - v[a + 2];
+		const e2x = v[c] - v[a];
+		const e2y = v[c + 1] - v[a + 1];
+		const e2z = v[c + 2] - v[a + 2];
+		let nx = e1y * e2z - e1z * e2y;
+		let ny = e1z * e2x - e1x * e2z;
+		let nz = e1x * e2y - e1y * e2x;
+		const length = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+		const toward = nx * dx + ny * dy + nz * dz > 0 ? -1 : 1;
+		nx = (nx / length) * toward;
+		ny = (ny / length) * toward;
+		nz = (nz / length) * toward;
+		_meshNormal.x = nx;
+		_meshNormal.y = ny;
+		_meshNormal.z = nz;
 	}
 	return found;
 }
@@ -892,35 +1016,71 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 			// below with its OWN centre and radius, which is exact for a
 			// sphere where an AABB is not.
 			const isSphereBody = worldSphere(r, cx, cy, cz, _raySphere);
-			if (!isSphereBody && worldBox3d(r, cx, cy, cz, _rayBox)) {
-				// the slab test mesh picking uses; `t` is along the segment, 0
-				// at `from` and 1 at `to`
-				const t = rayBox(
+			if (!isSphereBody) {
+				// A mesh is answered by its triangles, where a body collides
+				// with it; the other shapes of the body by the box round them.
+				let t = Number.POSITIVE_INFINITY;
+				let nx = 0;
+				let ny = 0;
+				let nz = 0;
+				const boxed = worldBox3d(r, cx, cy, cz, _rayBox, false);
+				if (boxed) {
+					// the slab test mesh picking uses; `t` is along the segment,
+					// 0 at `from` and 1 at `to`
+					const entry = rayBox(
+						from.x,
+						from.y,
+						from.z,
+						dx,
+						dy,
+						dz,
+						_rayBox.min.x,
+						_rayBox.min.y,
+						_rayBox.min.z,
+						_rayBox.max.x,
+						_rayBox.max.y,
+						_rayBox.max.z,
+						_rayNormal,
+					);
+					// (a miss, or a box past the end of the segment, is neither)
+					if (entry !== null && entry <= 1) {
+						t = entry;
+						nx = _rayNormal.x;
+						ny = _rayNormal.y;
+						nz = _rayNormal.z;
+					}
+				}
+				const onMesh = rayMeshes(
+					r,
+					cx,
+					cy,
+					cz,
 					from.x,
 					from.y,
 					from.z,
 					dx,
 					dy,
 					dz,
-					_rayBox.min.x,
-					_rayBox.min.y,
-					_rayBox.min.z,
-					_rayBox.max.x,
-					_rayBox.max.y,
-					_rayBox.max.z,
-					_rayNormal,
+					// up to the end of the segment, the end included
+					t < RAY_END ? t : RAY_END,
 				);
-				// a miss, or a box past the end of the segment
-				if (t === null || t > 1) continue;
-				if (t < bestFraction) {
-					bestFraction = t;
-					bestRenderable = r;
-					bestEntryT = t;
-					bestNx = _rayNormal.x;
-					bestNy = _rayNormal.y;
-					bestNz = _rayNormal.z;
+				if (onMesh >= 0) {
+					t = onMesh;
+					nx = _meshNormal.x;
+					ny = _meshNormal.y;
+					nz = _meshNormal.z;
 				}
-				continue;
+				if (boxed || onMesh !== -2) {
+					if (t < bestFraction) {
+						bestFraction = t;
+						bestRenderable = r;
+						bestEntryT = t;
+						bestNx = nx;
+						bestNy = ny;
+						bestNz = nz;
+					}
+					continue;
+				}
 			}
 
 			// A sphere body is measured as itself. Everything else falls back

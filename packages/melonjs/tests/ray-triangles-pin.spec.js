@@ -286,6 +286,39 @@ describe("a ray against triangles, pinned", () => {
 		expect(set.intersectRay(new Ray3d(0, 0, 0, 0, 0, 1)).instance).toBe(1);
 	});
 
+	it("the walk can be told which side of a triangle a ray may come to", () => {
+		// one triangle across the ray, five units along it; its normal
+		// `(b - a) x (c - a)` points back toward the ray's start
+		const vertices = new Float32Array([-1, -1, 5, -1, 3, 5, 3, -1, 5]);
+		const indices = new Uint16Array([0, 1, 2]);
+		const walk = (dz, side) => {
+			return ray3d.rayTriangles(
+				0,
+				0,
+				dz > 0 ? 0 : 10,
+				0,
+				0,
+				dz,
+				vertices,
+				indices,
+				99,
+				side,
+			);
+		};
+		// toward the side the normal points to
+		expect(walk(1, 0)).toBe(0);
+		expect(walk(1, 1)).toBe(0);
+		expect(walk(1, -1)).toBe(-1);
+		// from the other side
+		expect(walk(-1, 0)).toBe(0);
+		expect(walk(-1, 1)).toBe(-1);
+		expect(walk(-1, -1)).toBe(0);
+		// and left out, either side
+		expect(ray3d.rayTriangles(0, 0, 10, 0, 0, -1, vertices, indices, 99)).toBe(
+			0,
+		);
+	});
+
 	it("the walk over no triangle at all is a miss", () => {
 		const none = ray3d.rayTriangles(
 			0,

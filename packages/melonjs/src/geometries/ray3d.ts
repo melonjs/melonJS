@@ -517,6 +517,9 @@ export const rayTrianglesHit = new Float64Array(1);
  * @param vertices - the positions, three numbers each
  * @param indices - the triangles, three vertex indices each
  * @param maxT - ignore a hit at or beyond this ray parameter
+ * @param [side=0] - which side of a triangle the ray may come to: `0`
+ * either, `1` the side its normal `(b - a) × (c - a)` points to, `-1` the
+ * other
  * @returns which triangle (its place in `indices`, over three), or -1 on a
  * miss; its ray parameter is left in {@link rayTrianglesHit}
  * @ignore
@@ -532,6 +535,7 @@ export function rayTriangles(
 	vertices: ArrayLike<number>,
 	indices: ArrayLike<number>,
 	maxT: number,
+	side = 0,
 ): number {
 	const dLength = Math.sqrt(dx * dx + dy * dy + dz * dz);
 	let best = maxT;
@@ -560,6 +564,10 @@ export function rayTriangles(
 			Math.sqrt(e2x * e2x + e2y * e2y + e2z * e2z) *
 			dLength;
 		if (Math.abs(det) <= scale * 1e-12) {
+			continue;
+		}
+		// (`det` is how much the ray goes against the triangle's normal)
+		if (side !== 0 && det * side < 0) {
 			continue;
 		}
 		const inv = 1 / det;

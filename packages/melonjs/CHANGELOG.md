@@ -7,6 +7,7 @@
 ### Added
 - Physics: on the built-in physics, a `Sphere` or a `Capsule3d` collides exactly with a `TriangleMesh3d`, and a capsule with a capsule, a `Sphere` and a `Box3d`: a character lands on a level, climbs slopes up to 45° and stops at walls ([#1893](https://github.com/melonjs/melonJS/issues/1893))
 - Physics: on a mesh, a collision response has `grounded` and `contactNormals`; `TriangleMesh3d#backFaceCollision` makes a mesh stop bodies from both sides
+- Physics: on the built-in physics, `raycast3d()` meets a `TriangleMesh3d` body on its triangles, where a body collides with it, and reports the triangle's normal
 - Math: `Matrix3d#determinant()` and `AABB3d#translate()`
 
 ### Performance

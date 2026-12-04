@@ -1743,16 +1743,29 @@ describe("a body on a mesh level, through the world", () => {
 		expect(walker.body.jumping).toBe(false);
 	});
 
-	it("the level answers a ray by its bounding box", () => {
+	it("the level answers a ray by its surface, not by the box round it", () => {
 		build(hero());
 		world.update(16);
-		// down the z axis, through the middle of the ramp's box
+		// straight down, half way up the ramp
 		const hit = world.adapter.raycast3d(
-			new Vector3d(700, 450, -600),
-			new Vector3d(700, 450, 600),
+			new Vector3d(700, 0, 0),
+			new Vector3d(700, 1000, 0),
 		);
 		expect(hit).not.toBeNull();
-		expect(hit.point.z).toBeCloseTo(-200, 3);
+		expect(hit.point.y).toBeCloseTo(500 - RISE / 2, 3);
+		// up, and back down the slope
+		expect(hit.normal.x).toBeCloseTo(-Math.sin(Math.PI / 6), 5);
+		expect(hit.normal.y).toBeCloseTo(-Math.cos(Math.PI / 6), 5);
+		expect(hit.normal.z).toBeCloseTo(0, 5);
+
+		// along the z axis under the ramp: through the box round the level
+		// from end to end, and across none of its triangles
+		expect(
+			world.adapter.raycast3d(
+				new Vector3d(700, 450, -600),
+				new Vector3d(700, 450, 600),
+			),
+		).toBeNull();
 	});
 });
 
@@ -3111,12 +3124,12 @@ describe("on a mesh level: a kerb, a ledge, a bounce, a ray, and a handler that 
 		const walled = () => {
 			return corner();
 		};
-		// down the z axis, through the box around the level: it spans
-		// x 800..1200, y 700..1000 and z -200..200
+		// along the x axis, 100 above the floor, toward the face of the wall,
+		// which stands at x = 1100
 		const cast = (world) => {
 			return world.adapter.raycast3d(
-				new Vector3d(1050, 900, -600),
-				new Vector3d(1050, 900, 600),
+				new Vector3d(600, 900, 0),
+				new Vector3d(1400, 900, 0),
 			);
 		};
 
@@ -3127,7 +3140,7 @@ describe("on a mesh level: a kerb, a ledge, a bounce, a ray, and a handler that 
 			const hit = cast(world);
 			expect(hit).not.toBeNull();
 			expect(hit.renderable).toBe(level);
-			expect(hit.point.z).toBeCloseTo(-200, 3);
+			expect(hit.point.x).toBeCloseTo(1100, 3);
 
 			mesh.isActive = false;
 			expect(cast(world)).toBeNull();
@@ -3140,21 +3153,21 @@ describe("on a mesh level: a kerb, a ledge, a bounce, a ray, and a handler that 
 		});
 
 		it("raycast3d reads only the active shapes of a level made of several", () => {
-			// the wall and floor above, and a second mesh further back that
-			// alone is left active: a floor from z = 300 to 500
+			// the wall and floor above, and a second mesh further on that
+			// alone is left active: another wall, at x = 1250
 			const near = walled();
 			const far = new TriangleMesh3d(
-				[-200, 0, 300, 200, 0, 300, 200, -300, 500, -200, -300, 500],
+				[250, 0, -200, 250, -300, -200, 250, -300, 200, 250, 0, 200],
 				QUAD,
 			);
 			const { world, level } = stage(near, ball(), 900, 400, {}, 0);
 			level.body.addShape(far);
 			world.update(16);
-			expect(cast(world).point.z).toBeCloseTo(-200, 3);
+			expect(cast(world).point.x).toBeCloseTo(1100, 3);
 			near.isActive = false;
 			const hit = cast(world);
 			expect(hit.renderable).toBe(level);
-			expect(hit.point.z).toBeCloseTo(300, 3);
+			expect(hit.point.x).toBeCloseTo(1250, 3);
 		});
 
 		it("raycast3d no longer meets a level taken out of the world", () => {

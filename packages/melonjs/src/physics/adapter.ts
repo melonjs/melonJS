@@ -734,9 +734,9 @@ export interface RaycastHit {
 export interface RaycastHit3d {
 	/** the renderable the ray hit */
 	renderable: Renderable;
-	/** world-space hit point (sphere entry) */
+	/** where the ray meets it, in the world */
 	point: Vector3d;
-	/** surface normal at the hit point (outward from sphere centre) */
+	/** the surface's normal at that point, on the side the ray came to */
 	normal: Vector3d;
 	/** position along the ray, `0..1` from `from` to `to` */
 	fraction: number;
@@ -1161,11 +1161,18 @@ export interface PhysicsAdapter {
 	 */
 	raycast?(from: Vector2d, to: Vector2d): RaycastHit | null;
 	/**
-	 * Optional 3D variant of {@link PhysicsAdapter.raycast}. Walks
-	 * the world's {@link Octree} (active only under `cameraClass:
-	 * Camera3d`) and returns the nearest renderable whose bounding
-	 * sphere the ray intersects. 2D adapters omit this method;
-	 * call sites should check `capabilities.raycasts3d` first.
+	 * Optional 3D variant of {@link PhysicsAdapter.raycast}: the nearest
+	 * renderable a segment meets, under `cameraClass: Camera3d`. 2D
+	 * adapters omit this method; call sites should check
+	 * `capabilities.raycasts3d` first.
+	 *
+	 * On the built-in physics a `Box3d` body, a body that is one `Sphere`
+	 * and a `TriangleMesh3d` are measured exactly: a mesh by its triangles,
+	 * on the side a body collides with it (see
+	 * {@link TriangleMesh3d#backFaceCollision}). Other bodies are measured
+	 * by the box round their shapes, and a renderable with no 3D shape by a
+	 * sphere round its bounds. Nothing is left out: a ray that starts inside
+	 * the object casting it reports that object.
 	 */
 	raycast3d?(from: Vector3d, to: Vector3d): RaycastHit3d | null;
 	queryAABB(rect: Rect): Renderable[];

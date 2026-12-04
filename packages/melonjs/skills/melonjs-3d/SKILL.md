@@ -1291,7 +1291,8 @@ const hit = camera.pick(x, y, app.world); // the crate on the floor, not the flo
 ```
 
 The physics adapter's `raycast3d(from, to)` is a different tool: a segment
-against bodies' bounding volumes, for gameplay (line of sight, ground probes),
+against bodies (a `TriangleMesh3d` by its triangles, a box and a sphere
+exactly, the rest by a bounding volume), for gameplay such as line of sight,
 not against what is drawn.
 
 ## Collision in 3D
@@ -1427,9 +1428,10 @@ on a mesh, `response.grounded` says whether the body stands on it (a falling
 platform asks that); `response.normal` is the direction of the whole
 push-out, which in a corner points between the floor and the walls.
 
-The engine has no "floor under a point" query that is exact on a mesh
-(`raycast3d` reads a mesh as its bounding box): for a blob shadow or a
-respawn point, cast a `Ray3d` at the pieces with `Mesh#intersectRay`. The
+`raycast3d` is exact on a mesh body, but it meets everything in its way and
+takes no mask: cast from a character, it reports the character. So for the
+floor under a character (a blob shadow, a respawn point), cast a `Ray3d` at
+the level's pieces with `Mesh#intersectRay`. The
 [3D Platformer](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/platformer3d)
 example is the whole game: a follow camera on `orbit`, coins, blocks to bump
 from below, falling platforms, touch controls with `@melonjs/gamepad-plugin`.
