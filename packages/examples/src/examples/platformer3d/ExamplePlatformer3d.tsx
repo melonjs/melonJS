@@ -35,9 +35,10 @@
  *   fog fades the far end of the level into the sky.
  * - **The hero's shadow on any floor** (`level/GroundProbe.ts`,
  *   `entities/hero/GroundShadow.ts`):
- *   a `Ray3d` cast down onto the platforms (`Mesh#intersectRay`) names the
- *   floor, and the engine's ground shadow lies on it
- *   (`shadowGroundPoint` / `shadowGroundNormal`), ramp included.
+ *   one ray cast down through the physics world (`adapter.raycast3d`, kept
+ *   to the level by its collision type) names the floor, and the engine's
+ *   ground shadow lies on it (`shadowGroundPoint` / `shadowGroundNormal`),
+ *   ramp included.
  * - **One set of actions, three ways to press them** (`input/`):
  *   keys, a gamepad, and on a touch screen the stick and button of
  *   `@melonjs/gamepad-plugin`, which answer to the same `bindGamepad` calls.

@@ -743,6 +743,37 @@ export interface RaycastHit3d {
 }
 
 /**
+ * What a ray may meet: the options of {@link PhysicsAdapter.raycast3d}.
+ *
+ * A ray meets the nearest thing in its way, the object it is cast from
+ * included. Asking what is under a character, the character is in the way,
+ * and so are the coins round it: say what the ray is for.
+ * @category Physics
+ * @example
+ * // the floor under the player: of the level, and nothing else
+ * const hit = world.adapter.raycast3d?.(from, below, {
+ *     collisionMask: collision.types.WORLD_SHAPE,
+ * });
+ *
+ * // anything in the way of a shot, but who fires it
+ * const hit = world.adapter.raycast3d?.(muzzle, target, { exclude: shooter });
+ */
+export interface RaycastOptions {
+	/**
+	 * Meet only bodies whose `collisionType` is one of these, read as a
+	 * body's own `collisionMask` is: a bitmask of
+	 * {@link collision.types}. With a mask, what has no body is not met.
+	 * Left out, everything is.
+	 */
+	collisionMask?: number;
+	/**
+	 * A renderable the ray goes through as if it were not there, or a list
+	 * of them: usually the one it is cast from.
+	 */
+	exclude?: Renderable | readonly Renderable[];
+}
+
+/**
  * The kinds of joint {@link World#addJoint} makes. Each maps to the same
  * joint in every engine that has joints:
  * - `"hinge"`: the two bodies share a point and turn freely about it (a
@@ -1171,10 +1202,18 @@ export interface PhysicsAdapter {
 	 * on the side a body collides with it (see
 	 * {@link TriangleMesh3d#backFaceCollision}). Other bodies are measured
 	 * by the box round their shapes, and a renderable with no 3D shape by a
-	 * sphere round its bounds. Nothing is left out: a ray that starts inside
-	 * the object casting it reports that object.
+	 * sphere round its bounds. Nothing is left out unless `options` says so:
+	 * a ray that starts inside the object casting it reports that object.
+	 * @param from - where the ray starts
+	 * @param to - where it ends
+	 * @param [options] - what the ray may meet: see {@link RaycastOptions}
+	 * @returns the nearest hit, or `null`
 	 */
-	raycast3d?(from: Vector3d, to: Vector3d): RaycastHit3d | null;
+	raycast3d?(
+		from: Vector3d,
+		to: Vector3d,
+		options?: RaycastOptions,
+	): RaycastHit3d | null;
 	queryAABB(rect: Rect): Renderable[];
 	/**
 	 * Optional 3D sphere region query — returns renderables whose

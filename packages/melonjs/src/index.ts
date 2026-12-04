@@ -259,6 +259,7 @@ export type {
 	PhysicsJoint,
 	RaycastHit,
 	RaycastHit3d,
+	RaycastOptions,
 	ShapeCollisionContact,
 	ShapeEntry,
 } from "./physics/adapter.ts";

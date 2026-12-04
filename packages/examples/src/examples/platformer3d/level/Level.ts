@@ -44,13 +44,12 @@ export class Level {
 
 		// the depth is given with each child: left out, the world would
 		// number it instead (`autoDepth`)
-		const platforms = PLATFORM_DEFS.map((def) => {
+		for (const def of PLATFORM_DEFS) {
 			const platform =
 				def.falling === true ? new FallingPlatform(def) : new Platform(def);
 			world.addChild(platform, platform.depth);
-			return platform;
-		});
-		this.ground = new GroundProbe(platforms);
+		}
+		this.ground = new GroundProbe(world);
 
 		for (const spot of COIN_SPOTS) {
 			world.addChild(new Coin(spot, host), spot.z * UNIT);

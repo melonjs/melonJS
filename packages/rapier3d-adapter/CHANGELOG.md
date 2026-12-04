@@ -2,6 +2,9 @@
 
 ## 1.1.0 - _unreleased_
 
+### Added
+- `raycast3d(from, to, options)` takes what the ray may meet, as on the built-in physics from melonJS 20.19: `collisionMask` for the collision types, `exclude` for renderables to leave out
+
 ### Changed
 - `isGrounded()` counts a slope as ground up to 45°, down from about 84°, as the built-in physics does from melonJS 20.19. For steeper ground, check the contact's normal in a collision handler
 

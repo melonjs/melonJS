@@ -1,15 +1,20 @@
 /**
  * melonJS — 3D Platformer: what is under a point.
  *
- * A `Ray3d` cast straight down onto the platforms' own triangles
- * (`Mesh#intersectRay`) names the floor under the hero: where its shadow
- * lies, level ground or ramp.
+ * One ray cast straight down through the physics world
+ * (`world.adapter.raycast3d`), kept to the bodies of the level by its
+ * collision type: the hero the ray starts in, the coins and the clouds are
+ * not of it. The hit is on the surface the hero would stand on, a platform's
+ * triangles or the top of a block, with the way it faces: where the hero's
+ * shadow lies, level ground or ramp.
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { type Mesh, type MeshHit, Ray3d, Vector3d } from "melonjs";
+import { type RaycastOptions, Vector3d, type World } from "melonjs";
+import { BODIES } from "../constants/collision";
 import { HERO_HEIGHT } from "../constants/hero";
+import { FALLEN_Y } from "../constants/world";
 
 /** a floor: where it is, and which way it faces */
 export interface Ground {
@@ -17,46 +22,38 @@ export interface Ground {
 	normal: Vector3d;
 }
 
+/** only what the hero walks on stops the ray */
+const LEVEL_ONLY: RaycastOptions = {
+	collisionMask: BODIES.level.collisionType,
+};
+
 export class GroundProbe {
-	private readonly floors: Mesh[];
-	// straight down: +Y
-	private readonly ray = new Ray3d(0, 0, 0, 0, 1, 0);
-	// the record a hit is written into, and the floor found
-	private hit: MeshHit | undefined;
-	private readonly ground: Ground = {
-		point: new Vector3d(),
-		normal: new Vector3d(),
-	};
+	private readonly world: World;
+	private readonly from = new Vector3d();
+	private readonly to = new Vector3d();
 
 	/**
-	 * @param floors - the meshes that can be stood on
+	 * @param world - the world the level is in
 	 */
-	constructor(floors: Mesh[]) {
-		this.floors = floors;
+	constructor(world: World) {
+		this.world = world;
 	}
 
 	/**
-	 * The floor under a point: the nearest surface below it.
+	 * The floor under a point: the nearest surface of the level below it.
 	 * @param at - the point, the hero's feet
-	 * @returns the floor, good until the next call, or `null` over the void
+	 * @returns the floor, or `null` over the void
 	 */
 	under(at: Vector3d): Ground | null {
-		// from the hero's middle, so the floor it stands on is below the start
-		this.ray.set(at.x, at.y - HERO_HEIGHT / 2, at.z, 0, 1, 0);
-		let nearest = Infinity;
-		// a miss costs little: each mesh tries the box round it first
-		for (const floor of this.floors) {
-			const hit = floor.intersectRay(this.ray, this.hit);
-			if (hit === null) {
-				continue;
-			}
-			this.hit = hit;
-			if (hit.distance < nearest) {
-				nearest = hit.distance;
-				this.ground.point.copy(hit.point);
-				this.ground.normal.copy(hit.normal);
-			}
+		// from the hero's middle, so the floor it stands on is below the
+		// start, down to where there is no level left
+		this.from.set(at.x, at.y - HERO_HEIGHT / 2, at.z);
+		this.to.set(at.x, FALLEN_Y, at.z);
+		if (this.from.y >= this.to.y) {
+			return null;
 		}
-		return nearest === Infinity ? null : this.ground;
+		return (
+			this.world.adapter.raycast3d?.(this.from, this.to, LEVEL_ONLY) ?? null
+		);
 	}
 }

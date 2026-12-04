@@ -1127,9 +1127,22 @@ those shapes, and a body with no 3D shape falls back to a bounding sphere
 derived from the renderable's 2D bounds.
 
 The ray meets whatever is in its way: sensors, renderables with no body, and
-the object that casts it, if it starts inside it. It takes no mask and no
-list to leave out. Start it clear of the caster, or, for the floor under a
-character, cast a `Ray3d` at the level's meshes with `Mesh#intersectRay`.
+the object that casts it, if it starts inside it. Its third argument says
+what it is for:
+
+```js
+// the floor under the player: of the level, and nothing else
+const hit = world.adapter.raycast3d?.(from, below, {
+	collisionMask: collision.types.WORLD_SHAPE,
+});
+// anything in the way of a shot, but who fires it
+const seen = world.adapter.raycast3d?.(muzzle, target, { exclude: shooter });
+```
+
+`collisionMask` keeps the ray to bodies whose `collisionType` is in it, read
+as a body's own `collisionMask` is; with a mask, what has no body is not met.
+`exclude` takes a renderable or a list of them. Both work on the built-in
+physics and on Rapier 3D.
 
 **Bounds are what the broadphase sorts by, and they come from the SHAPE.**
 Every item is filed by its renderable's 2D `getBounds()`, so an object with no
@@ -1404,7 +1417,8 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | `normal` is `(0, 0)` and `depth` is `0` (Rapier) | a sensor contact or an `onCollisionEnd`: Rapier computes no contact there |
 | `querySphere` / `raycast3d` is not a function | matter, planck or Rapier: all are 2D-only and omit them |
 | `querySphere` returns `[]` and `raycast3d` returns `null` (built-in) | no 3D broadphase: `world.sortOn !== "depth"`; they need a `Camera3d` stage |
-| `raycast3d` cast from a character reports the character, at `fraction` 0 | the ray starts inside the caster's own body, and `raycast3d` leaves nothing out; start it clear of the body, or use `Mesh#intersectRay` on the level's meshes |
+| `raycast3d` cast from a character reports the character, at `fraction` 0 | the ray starts inside the caster's own body; pass `{ exclude: character }`, or `{ collisionMask: ... }` for the types it is looking for |
+| `raycast3d` stops on a coin, a trigger or a piece of scenery | it meets sensors and renderables with no body like anything else; keep it to what it is for with `collisionMask` |
 | `raycast3d` goes through a `TriangleMesh3d` from one side (built-in) | a mesh is met on its front, as a body is; set `backFaceCollision` for both sides |
 | `queryAABB` misses objects that have no body (matter, planck, Rapier) | those adapters query their own world, which holds bodies only |
 | a 3D contact reports no overlap to push against | read `overlapNZ` / `overlapZ` — a Z-axis MTV leaves `overlapN` / `overlapV` at zero |

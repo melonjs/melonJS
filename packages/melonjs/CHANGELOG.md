@@ -8,6 +8,7 @@
 - Physics: on the built-in physics, a `Sphere` or a `Capsule3d` collides exactly with a `TriangleMesh3d`, and a capsule with a capsule, a `Sphere` and a `Box3d`: a character lands on a level, climbs slopes up to 45° and stops at walls ([#1893](https://github.com/melonjs/melonJS/issues/1893))
 - Physics: on a mesh, a collision response has `grounded` and `contactNormals`; `TriangleMesh3d#backFaceCollision` makes a mesh stop bodies from both sides
 - Physics: on the built-in physics, `raycast3d()` meets a `TriangleMesh3d` body on its triangles, where a body collides with it, and reports the triangle's normal
+- Physics: `raycast3d(from, to, options)` takes what the ray may meet: `collisionMask` for the collision types, `exclude` for renderables to leave out (the built-in physics and `@melonjs/rapier3d-adapter` 1.1)
 - Math: `Matrix3d#determinant()` and `AABB3d#translate()`
 
 ### Performance
@@ -19,6 +20,7 @@
 
 ### Fixed
 - Physics: touching bodies on both sides of the world's origin could be missed
+- Physics: on the built-in physics, `raycast3d()` missed a body that is deep along z unless the ray passed near its middle: straight down, half of a floor
 - Physics: under a `Camera3d`, the body of a `Mesh` was offset until the mesh was first drawn
 - Math: `negateSelf()` on a vector leaves a zero component as 0, never `-0`
 - Math: `AABB3d#fromVertices()` leaves out a vertex that is not finite, where one made the box infinite

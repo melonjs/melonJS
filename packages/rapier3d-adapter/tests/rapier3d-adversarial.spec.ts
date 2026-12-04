@@ -1557,6 +1557,75 @@ describe("Rapier3dAdapter, adversarially", () => {
 			).toBeNull();
 		});
 
+		it("raycast3d meets only the collision types it is given", () => {
+			const T = collision.types;
+			// three boxes in a row along x, one of each kind
+			const player = cube(300, 300, 0, {
+				gravityScale: 0,
+				collisionType: T.PLAYER_OBJECT,
+			});
+			const coin = cube(400, 300, 0, {
+				gravityScale: 0,
+				isSensor: true,
+				collisionType: T.COLLECTABLE_OBJECT,
+			});
+			const wall = fixed(500, 300, 0, { collisionType: T.WORLD_SHAPE });
+			run(1);
+			const from = new Vector3d(200, 300, 0);
+			const to = new Vector3d(900, 300, 0);
+			expect(adapter.raycast3d(from, to)?.renderable).toBe(player);
+			expect(
+				adapter.raycast3d(from, to, { collisionMask: T.WORLD_SHAPE })
+					?.renderable,
+			).toBe(wall);
+			expect(
+				adapter.raycast3d(from, to, {
+					collisionMask: T.WORLD_SHAPE | T.COLLECTABLE_OBJECT,
+				})?.renderable,
+			).toBe(coin);
+			expect(
+				adapter.raycast3d(from, to, { collisionMask: T.NO_OBJECT }),
+			).toBeNull();
+			expect(
+				adapter.raycast3d(from, to, { collisionMask: T.PROJECTILE_OBJECT }),
+			).toBeNull();
+			// the hit is where it would be with nothing in the way
+			const hit = adapter.raycast3d(from, to, {
+				collisionMask: T.WORLD_SHAPE,
+			});
+			expect(hit?.point.x).toBeCloseTo(484, 1);
+			expect(hit?.normal.x).toBeCloseTo(-1, 4);
+		});
+
+		it("raycast3d leaves out the renderables it is told to", () => {
+			const first = cube(300, 300, 0, { gravityScale: 0 });
+			const second = cube(400, 300, 0, { gravityScale: 0 });
+			const third = cube(500, 300, 0, { gravityScale: 0 });
+			run(1);
+			const from = new Vector3d(200, 300, 0);
+			const to = new Vector3d(900, 300, 0);
+			expect(adapter.raycast3d(from, to, {})?.renderable).toBe(first);
+			expect(adapter.raycast3d(from, to, { exclude: first })?.renderable).toBe(
+				second,
+			);
+			expect(
+				adapter.raycast3d(from, to, { exclude: [first, second] })?.renderable,
+			).toBe(third);
+			expect(adapter.raycast3d(from, to, { exclude: [] })?.renderable).toBe(
+				first,
+			);
+			expect(
+				adapter.raycast3d(from, to, { exclude: [first, second, third] }),
+			).toBeNull();
+			// both: of the allowed types, less what is left out
+			expect(
+				adapter.raycast3d(from, to, {
+					collisionMask: collision.types.ALL_OBJECT,
+					exclude: second,
+				})?.renderable,
+			).toBe(first);
+		});
+
 		it("raycast3d hits a turned body where it is turned to, the nearest first", () => {
 			const near = cube(400, 300, 100, { gravityScale: 0 });
 			const far = cube(400, 300, 300, { gravityScale: 0 });

@@ -12,6 +12,7 @@ import {
 } from "melonjs";
 import { emptyFootprint, growFootprint } from "../colliders/footprint";
 import type { Simulation } from "../Simulation";
+import type { RayOptions } from "../types";
 
 /**
  * How far UP a contact normal must point for {@link isGrounded} to count the
@@ -37,12 +38,15 @@ const QUERY_HALF_DEPTH = 1e7;
  * @param sim - the simulation
  * @param from - where the ray starts
  * @param to - where it ends
+ * @param [options] - what the ray may meet: the collision types, and
+ * renderables to leave out
  * @returns the hit, or `null`
  */
 export function raycast3d(
 	sim: Simulation,
 	from: Vector3d,
 	to: Vector3d,
+	options?: RayOptions,
 ): RaycastHit3d | null {
 	// nothing to hit once the Rapier world is freed
 	if (!sim.alive) return null;
@@ -51,6 +55,9 @@ export function raycast3d(
 	const dir = units.inMeters(to.x - from.x, to.y - from.y, to.z - from.z);
 	if (dir.x === 0 && dir.y === 0 && dir.z === 0) return null;
 	const ray = new sim.rapier.Ray(origin, dir);
+	// what the ray may meet (see `RaycastOptions`)
+	const mask = options?.collisionMask;
+	const exclude = options?.exclude;
 	const hit = world.castRayAndGetNormal(
 		ray,
 		1,
@@ -60,6 +67,29 @@ export function raycast3d(
 		undefined,
 		undefined,
 		(collider) => {
+			if (mask !== undefined || exclude !== undefined) {
+				const renderable = sim.colliders.get(collider.handle)?.renderable;
+				if (renderable === undefined) {
+					return false;
+				}
+				if (
+					exclude !== undefined &&
+					(Array.isArray(exclude)
+						? exclude.includes(renderable)
+						: exclude === renderable)
+				) {
+					return false;
+				}
+				if (mask !== undefined) {
+					// the body's type, as on the built-in physics
+					const type =
+						(renderable.body as { collisionType?: number } | undefined)
+							?.collisionType ?? 0;
+					if ((type & mask) === 0) {
+						return false;
+					}
+				}
+			}
 			return !collider.containsPoint(origin);
 		},
 	);

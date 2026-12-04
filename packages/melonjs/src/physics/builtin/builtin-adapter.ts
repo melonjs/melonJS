@@ -23,6 +23,7 @@ import type {
 	PhysicsAdapterClass,
 	RaycastHit,
 	RaycastHit3d,
+	RaycastOptions,
 } from "../adapter.ts";
 import type { Bounds } from "../bounds.ts";
 import { AABB3d } from "../broadphase/aabb3d.ts";
@@ -962,7 +963,11 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 		return hits[0] ?? null;
 	}
 
-	raycast3d(from: Vector3d, to: Vector3d): RaycastHit3d | null {
+	raycast3d(
+		from: Vector3d,
+		to: Vector3d,
+		options?: RaycastOptions,
+	): RaycastHit3d | null {
 		// Available only when the broadphase is an Octree (i.e. the
 		// active camera's sortOn is "depth"). Under a 2D sortOn the
 		// world's broadphase is a QuadTree and there's no z partition
@@ -995,9 +1000,25 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 		let bestNy = 0;
 		let bestNz = 0;
 
+		// what the ray may meet (see `RaycastOptions`)
+		const mask = options?.collisionMask;
+		const exclude = options?.exclude;
+
 		for (let i = 0, len = candidates.length; i < len; i++) {
 			const r = candidates[i];
 			if (typeof r.getAbsolutePosition !== "function") continue;
+			if (exclude !== undefined) {
+				if (Array.isArray(exclude) ? exclude.includes(r) : exclude === r) {
+					continue;
+				}
+			}
+			if (mask !== undefined) {
+				// (what has no body has no type to be of)
+				const body = r.body;
+				if (!(body instanceof Body) || (body.collisionType & mask) === 0) {
+					continue;
+				}
+			}
 			const center = r.getAbsolutePosition();
 			const cx = center.x;
 			const cy = center.y;

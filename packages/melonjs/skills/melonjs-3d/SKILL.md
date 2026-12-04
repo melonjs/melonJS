@@ -1428,10 +1428,11 @@ on a mesh, `response.grounded` says whether the body stands on it (a falling
 platform asks that); `response.normal` is the direction of the whole
 push-out, which in a corner points between the floor and the walls.
 
-`raycast3d` is exact on a mesh body, but it meets everything in its way and
-takes no mask: cast from a character, it reports the character. So for the
-floor under a character (a blob shadow, a respawn point), cast a `Ray3d` at
-the level's pieces with `Mesh#intersectRay`. The
+For the floor under a character (a blob shadow, a respawn point), cast one
+ray down through the physics world, kept to the level by its collision type:
+`world.adapter.raycast3d(from, below, { collisionMask: collision.types.WORLD_SHAPE })`.
+It is exact on a mesh body, and without the mask it would report the
+character it starts in. The
 [3D Platformer](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/platformer3d)
 example is the whole game: a follow camera on `orbit`, coins, blocks to bump
 from below, falling platforms, touch controls with `@melonjs/gamepad-plugin`.
