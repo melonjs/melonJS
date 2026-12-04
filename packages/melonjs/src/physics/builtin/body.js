@@ -20,6 +20,7 @@ import { collision } from "../collision.js";
 import { isShapeEntry } from "../physicseditor.js";
 import { anchorOffsetX, anchorOffsetY } from "./sat.js";
 import { FLOOR_NORMAL_UP } from "./sat3d.js";
+import { boxOfMesh } from "./trimesh.js";
 
 /**
  * Direction bits for {@link Body#immovableBlock}. One per cardinal direction a
@@ -1229,6 +1230,48 @@ export default class Body {
 	 * returns the AABB bounding box for this body
 	 * @returns {Bounds} bounding box Rectangle object
 	 */
+	/**
+	 * How far this body's shapes reach along depth, either way, from where
+	 * its renderable is: what the world's tree widens a ray's path by, since
+	 * it files an object by that one point (see `Octree#queryRay`).
+	 * `Infinity` for a body with a flat shape, or with no shape with depth
+	 * at all, which has no end there.
+	 * @returns {number} the reach
+	 * @ignore
+	 */
+	_depthReach() {
+		if (this.hasDepth !== true) {
+			return Number.POSITIVE_INFINITY;
+		}
+		let reach = 0;
+		const shapes = this.shapes;
+		for (let i = 0; i < shapes.length; i++) {
+			const shape = shapes[i];
+			let far;
+			switch (shape.type) {
+				case "Sphere":
+				case "Capsule3d":
+					far = Math.abs(shape.pos.z) + Math.abs(shape.radius);
+					break;
+				case "Box3d":
+					far = Math.abs(shape.pos.z) + Math.abs(shape.halfExtents.z);
+					break;
+				case "TriangleMesh3d": {
+					const box = boxOfMesh(shape);
+					far = Math.abs(box.pos.z) + Math.abs(box.halfExtents.z);
+					break;
+				}
+				default:
+					return Number.POSITIVE_INFINITY;
+			}
+			// (also true of a number that is not one, which is kept)
+			if (!(far <= reach)) {
+				reach = far;
+			}
+		}
+		return reach >= 0 ? reach : Number.POSITIVE_INFINITY;
+	}
+
 	getBounds() {
 		return this.bounds;
 	}

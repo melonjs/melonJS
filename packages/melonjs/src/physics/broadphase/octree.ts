@@ -15,13 +15,13 @@ const OT_VECTOR = new Vector2d();
 
 /**
  * The box of the item being inserted, as `left, top, right, bottom`, then
- * where it is along depth and whether that has been read yet (`1`): read
- * once, for every level it goes down (see `Octree#insert`). Mirrors
- * QuadTree's `QT_ITEM`.
+ * where it is along depth and whether that has been read yet (`1`), then how
+ * far it reaches along depth (see `depthReachOf`): read once, for every level
+ * it goes down (see `Octree#insert`). Mirrors QuadTree's `QT_ITEM`.
  * @ignore
  * @internal
  */
-const OT_ITEM = new Float64Array(6);
+const OT_ITEM = new Float64Array(7);
 
 /**
  * The same for an item `getIndex` or `_quadrantXY` is asked about: its own,
@@ -29,7 +29,7 @@ const OT_ITEM = new Float64Array(6);
  * @ignore
  * @internal
  */
-const OT_PROBE = new Float64Array(6);
+const OT_PROBE = new Float64Array(7);
 
 /**
  * 8-octant spatial subdivision for `Camera3d` workloads. Sibling to
@@ -143,6 +143,7 @@ function OT_ARRAY_POP(
 		_ot.max_objects = max_objects;
 		_ot.max_levels = max_levels;
 		_ot.level = level;
+		_ot._reach = 0;
 		return _ot;
 	}
 	const box = { left, top, front, width, height, depth };
@@ -164,6 +165,40 @@ function OT_ARRAY_PUSH(ot: Octree) {
  * @ignore
  * @internal
  */
+/**
+ * How far an item reaches along depth, either way, from the point it is
+ * filed at.
+ *
+ * The tree files an item by one point along depth, and an item is not one:
+ * a floor is hundreds of units deep. What a ray meets of an item is its
+ * body's shapes when it has a body with depth, which says how far they go
+ * (`Body#_depthReach`), and of anything else the ball round its bounds
+ * (see `BuiltinAdapter#raycast3d`). The larger of the two is kept, so that
+ * nothing a ray could meet is pruned away.
+ * @param item - the item
+ * @returns its reach; `Infinity` when it cannot be told
+ * @ignore
+ * @internal
+ */
+function depthReachOf(item: OctreeItem): number {
+	const bounds = item.getBounds();
+	let reach =
+		Math.sqrt(bounds.width * bounds.width + bounds.height * bounds.height) / 2;
+	const body = (item as { body?: { _depthReach?: () => number } | null }).body;
+	if (
+		body !== undefined &&
+		body !== null &&
+		typeof body._depthReach === "function"
+	) {
+		const own = body._depthReach();
+		// (a flat body has no end along depth: a ray meets the ball round it)
+		if (own !== Number.POSITIVE_INFINITY && !(own <= reach)) {
+			reach = own;
+		}
+	}
+	return reach >= 0 ? reach : Number.POSITIVE_INFINITY;
+}
+
 function itemZ(item: OctreeItem): number {
 	if (typeof item.getAbsolutePosition === "function") {
 		return item.getAbsolutePosition().z;
@@ -215,6 +250,17 @@ export default class Octree implements Broadphase<OctreeItem> {
 	_scratchUsed: number;
 
 	/**
+	 * How far the items held under this node reach along depth, either way,
+	 * from the point each is filed at: the furthest of them (see
+	 * `depthReachOf`). A ray is pruned by this node's box made that much
+	 * deeper. Kept for the subnodes only: what the root holds itself is
+	 * offered to every ray.
+	 * @ignore
+	 * @internal
+	 */
+	_reach: number;
+
+	/**
 	 * @param world - the physic world this Octree belongs to
 	 * @param bounds - bounds of the node
 	 * @param [max_objects=4] - max objects a node can hold before splitting into 8 subnodes
@@ -239,6 +285,7 @@ export default class Octree implements Broadphase<OctreeItem> {
 		this._retrieveScratch = level === 0 ? [] : null;
 		this._box = null;
 		this._scratchUsed = 0;
+		this._reach = 0;
 	}
 
 	/**
@@ -513,6 +560,11 @@ export default class Octree implements Broadphase<OctreeItem> {
 	 */
 	private _insert(item: OctreeItem, known: boolean) {
 		this._subtreeCount++;
+		// (an item is known once it has gone down a level: its reach has
+		// been read on the way, see below)
+		if (known && !(OT_ITEM[6] <= this._reach)) {
+			this._reach = OT_ITEM[6];
+		}
 
 		if (this.nodes.length > 0) {
 			if (!known) {
@@ -520,6 +572,9 @@ export default class Octree implements Broadphase<OctreeItem> {
 			}
 			const index = this._indexOf(OT_ITEM, item);
 			if (index !== -1) {
+				if (!known) {
+					OT_ITEM[6] = depthReachOf(item);
+				}
 				this.nodes[index]._insert(item, true);
 				return;
 			}
@@ -543,6 +598,7 @@ export default class Octree implements Broadphase<OctreeItem> {
 					this.objects[i],
 				);
 				if (subIndex !== -1) {
+					OT_ITEM[6] = depthReachOf(this.objects[i]);
 					this.nodes[subIndex]._insert(this.objects[i], true);
 				} else {
 					this.objects[writeIdx++] = this.objects[i];
@@ -1096,6 +1152,7 @@ export default class Octree implements Broadphase<OctreeItem> {
 		}
 		this.nodes.length = 0;
 		this._subtreeCount = 0;
+		this._reach = 0;
 		if (typeof bounds !== "undefined") {
 			(this.bounds as AABB3d).setMinMax(
 				bounds.min.x,
@@ -1162,8 +1219,11 @@ export default class Octree implements Broadphase<OctreeItem> {
 		const maxX = b.left + b.width;
 		const minY = b.top;
 		const maxY = b.top + b.height;
-		const minZ = b.front;
-		const maxZ = b.front + b.depth;
+		// Deeper than the node, by how far what it holds reaches along depth:
+		// an item is filed by one point there, and a ray that crosses the
+		// item, and not the node its point is in, has to be offered it.
+		const minZ = b.front - this._reach;
+		const maxZ = b.front + b.depth + this._reach;
 
 		let tEnter = 0;
 		let tExit = tMax;
