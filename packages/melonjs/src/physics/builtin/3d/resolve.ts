@@ -43,10 +43,10 @@ import { absCenter, releaseCenters, writeContact } from "./shared.ts";
  *   beside it whether one of the contacts was a floor and the directions the
  *   body was stopped along (see {@link ResponseObject#grounded}).
  *
- * The grid is the mesh's own (`geometries/meshgrid.ts`, which a ray walks too),
- * the contacts are in `contacts.js`, measured from the closest points of
- * `geometries/closest3d.ts`, and the tests of each pair of shapes, which call
- * {@link resolveRoundMesh}, in `sat3d.js`.
+ * The grid is the mesh's own (`geometries/meshgrid.ts`, which a ray walks
+ * too), the contacts are in `contacts.ts`, measured from the closest points
+ * of `geometries/closest3d.ts`, and the tests of each pair of shapes, which
+ * call {@link resolveRoundMesh}, in `sat3d-mesh.ts`.
  *
  * A contact is a floor when its normal is within 45° of up, and a floor moves
  * the body straight up rather than along its normal: gravity then never turns

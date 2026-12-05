@@ -15,7 +15,7 @@ import { absCenter, mirrored, releaseCenters, writeContact } from "./shared.ts";
 /**
  * The tests of a {@link Sphere}: against another, against a {@link Box3d},
  * and against a planar shape. Every pair test of shapes with depth is
- * exported from `sat3d.js`.
+ * exported from `sat3d.ts`.
  */
 
 /**

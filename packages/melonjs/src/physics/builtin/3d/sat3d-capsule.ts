@@ -16,7 +16,7 @@ import { absCenter, mirrored, releaseCenters, writeContact } from "./shared.ts";
 /**
  * The tests of an upright {@link Capsule3d}: against another, a
  * {@link Sphere}, a {@link Box3d} and a planar shape. Every pair test of
- * shapes with depth is exported from `sat3d.js`.
+ * shapes with depth is exported from `sat3d.ts`.
  */
 
 /**

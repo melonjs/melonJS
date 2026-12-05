@@ -1037,7 +1037,7 @@ export default class Body {
 				this.shapes.push(shape);
 			}
 			// Kept as itself: a sphere and a capsule are resolved against
-			// its triangles (see `3d/resolve.js`), and anything else against
+			// its triangles (see `3d/resolve.ts`), and anything else against
 			// its bounding box, which the narrowphase says when it happens.
 			// Its XY footprint only, as for the other shapes with depth.
 			this.bounds.addBounds(shape.getBounds());

@@ -69,7 +69,7 @@ const SAT_LOOKUP = {
 	// Box3d is the only shape with a depth extent, so Box3d-vs-Box3d is the
 	// only pair resolved by the 3D narrowphase. Every mixed pair degrades to
 	// the 2D test against the box's XY footprint, treating the planar shape
-	// as unbounded along Z — see `sat3d.js` / `Box3d` for why. EVERY mixed
+	// as unbounded along Z — see `sat3d.ts` / `Box3d` for why. EVERY mixed
 	// combination has to be listed: this table is looked up by string concat
 	// and a missing entry is a hard crash, not a missed collision.
 	Box3dBox3d: testBox3dBox3d,
@@ -185,7 +185,7 @@ const KEPT_LENGTH = 20;
  * are not measured shape by shape. So the box has to hold everything the
  * exact tests read, where they read it. A body's own bounds are around its
  * shapes as they were given, in the body's space, and the narrowphase places
- * those at `pos + ancestor.getAbsolutePosition() - anchor` (see `sat.js`):
+ * those at `pos + ancestor.getAbsolutePosition() - anchor` (see `sat.ts`):
  * the bounds are moved there before they are joined to the renderable's.
  * Joined as they stand, in the body's space, they are a box near the world's
  * origin, and the two together one that reaches from the object back to the
@@ -262,7 +262,7 @@ function worldBounds(out, at, obj, stride) {
  * `Sphere`, a `Capsule3d`, a `Box3d` and a `TriangleMesh3d` each end
  * somewhere along depth, and their tests read nothing beyond that: a shape's
  * centre is at `pos.z + ancestor.getAbsolutePosition().z` plus its own
- * (`absCenter` in `3d/shared.js`; an anchor moves nothing along depth), and a
+ * (`absCenter` in `3d/shared.ts`; an anchor moves nothing along depth), and a
  * mesh is the box around its triangles, which is also what its grid spans.
  *
  * A flat shape has no end along depth (see `SAT_LOOKUP`), so a body with one

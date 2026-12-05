@@ -12,7 +12,7 @@ import { absCenter, releaseCenters } from "./shared.ts";
 
 /**
  * The tests of a {@link Box3d}: against another, and against a planar shape.
- * Every pair test of shapes with depth is exported from `sat3d.js`.
+ * Every pair test of shapes with depth is exported from `sat3d.ts`.
  */
 
 /**

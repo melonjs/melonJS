@@ -9,8 +9,8 @@ interface Placed {
 }
 
 /**
- * What the tests of shapes with depth share (`sat3d.js`, and a round body
- * against a mesh in `resolve.js`): the rule of what is a floor, where a shape
+ * What the tests of shapes with depth share (`sat3d.ts`, and a round body
+ * against a mesh in `resolve.ts`): the rule of what is a floor, where a shape
  * is in the world, and how a contact is written into a response.
  */
 
@@ -26,7 +26,7 @@ export const FLOOR_NORMAL_UP = Math.cos(Math.PI / 4 + 0.01);
 
 /**
  * A pool of `[x, y, z]` triples the tests work their two centres out into, to
- * avoid allocating memory: the 3D counterpart of `T_VECTORS` in `sat.js`.
+ * avoid allocating memory: the 3D counterpart of `T_VECTORS` in `sat.ts`.
  *
  * Typed arrays, not `Vector3d`: a number written into a `Float64Array` is
  * stored as it is, where one written into a field of an object costs an

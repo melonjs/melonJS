@@ -19,9 +19,9 @@ import { mirrored } from "./shared.ts";
 
 /**
  * The tests of a {@link TriangleMesh3d}: exactly against a {@link Sphere}
- * and a {@link Capsule3d} (see `resolve.js`), and as its bounding box against
+ * and a {@link Capsule3d} (see `resolve.ts`), and as its bounding box against
  * anything else. Every pair test of shapes with depth is exported from
- * `sat3d.js`.
+ * `sat3d.ts`.
  */
 
 /**
