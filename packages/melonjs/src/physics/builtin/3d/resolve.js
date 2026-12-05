@@ -4,9 +4,16 @@ import { pushContactNormal } from "../../response.js";
 import {
 	collectContacts,
 	contacts,
+	DEPTH,
+	IS_FLOOR,
 	MAX_CONTACTS,
+	NORMAL_X,
+	NORMAL_Y,
+	NORMAL_Z,
+	ON_RIM,
 	reaches,
 	STRIDE,
+	TRIANGLE,
 	travel,
 } from "./contacts.js";
 import { absCenter, releaseCenters, writeContact } from "./shared.js";
@@ -167,13 +174,13 @@ export function floorWithin(a, shape, b, mesh, reach) {
 	let lift = -1;
 	for (let i = 0; i < found; i++) {
 		const o = i * STRIDE;
-		if (contacts[o + 4] !== 1) {
+		if (contacts[o + IS_FLOOR] !== 1) {
 			continue;
 		}
-		const ny = contacts[o + 1];
-		const depth = contacts[o + 3];
+		const ny = contacts[o + NORMAL_Y];
+		const depth = contacts[o + DEPTH];
 		let up = depth / -ny;
-		if (contacts[o + 9] === 1) {
+		if (contacts[o + ON_RIM] === 1) {
 			// from the point to the centre: `dist` long, `-ny` of it up
 			const dist = radius - depth;
 			const across = dist * dist * (1 - ny * ny);
@@ -258,7 +265,7 @@ export function resolveRoundMesh(a, shape, half, b, mesh, response) {
 			let j = i - 1;
 			while (
 				j >= 0 &&
-				contacts[_order[j] * STRIDE + 3] < contacts[k * STRIDE + 3]
+				contacts[_order[j] * STRIDE + DEPTH] < contacts[k * STRIDE + DEPTH]
 			) {
 				_order[j + 1] = _order[j];
 				j--;
@@ -268,9 +275,9 @@ export function resolveRoundMesh(a, shape, half, b, mesh, response) {
 		if (!hit) {
 			hit = true;
 			const o = _order[0] * STRIDE;
-			firstX = contacts[o];
-			firstY = contacts[o + 1];
-			firstZ = contacts[o + 2];
+			firstX = contacts[o + NORMAL_X];
+			firstY = contacts[o + NORMAL_Y];
+			firstZ = contacts[o + NORMAL_Z];
 		}
 
 		// this pass's move
@@ -279,13 +286,13 @@ export function resolveRoundMesh(a, shape, half, b, mesh, response) {
 		let pz = 0;
 		for (let i = 0; i < found; i++) {
 			const o = _order[i] * STRIDE;
-			const nx = contacts[o];
-			const ny = contacts[o + 1];
-			const nz = contacts[o + 2];
-			const isFloor = contacts[o + 4] === 1;
+			const nx = contacts[o + NORMAL_X];
+			const ny = contacts[o + NORMAL_Y];
+			const nz = contacts[o + NORMAL_Z];
+			const isFloor = contacts[o + IS_FLOOR] === 1;
 			floor = floor || isFloor;
 			// what is left of its depth after the contacts before it
-			let depth = contacts[o + 3] - (nx * px + ny * py + nz * pz);
+			let depth = contacts[o + DEPTH] - (nx * px + ny * py + nz * pz);
 			if (depth <= EPSILON) {
 				continue;
 			}
@@ -309,7 +316,7 @@ export function resolveRoundMesh(a, shape, half, b, mesh, response) {
 				// The face itself only: the rim of a step leans back from
 				// the foot that meets it too, and that is how a round foot
 				// rides over a kerb.
-				const t = contacts[o + 8];
+				const t = contacts[o + TRIANGLE];
 				const onFace =
 					Math.abs(
 						nx * grid.normals[t * 3] +

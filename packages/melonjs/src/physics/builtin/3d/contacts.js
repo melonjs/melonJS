@@ -24,10 +24,25 @@ import { FLOOR_NORMAL_UP } from "./shared.js";
 /** the most contacts kept in one pass: the deepest */
 export const MAX_CONTACTS = 32;
 
-// the contacts of one pass, `STRIDE` numbers each: normal (from the mesh to
-// the body), depth, whether it is a floor, then the point of the triangle
-// that is touched, the triangle, and whether that point is on its rim
+// The contacts of one pass, `STRIDE` numbers each, and where each of those
+// numbers is in a contact:
 export const STRIDE = 10;
+/** the contact's normal, from the mesh to the body: its x, then y and z */
+export const NORMAL_X = 0;
+export const NORMAL_Y = 1;
+export const NORMAL_Z = 2;
+/** how far the body is in */
+export const DEPTH = 3;
+/** 1 when the contact is a floor */
+export const IS_FLOOR = 4;
+/** the point of the triangle that is touched: its x, then y and z */
+export const POINT_X = 5;
+export const POINT_Y = 6;
+export const POINT_Z = 7;
+/** which triangle */
+export const TRIANGLE = 8;
+/** 1 when that point is on the triangle's rim */
+export const ON_RIM = 9;
 export const contacts = new Float64Array(MAX_CONTACTS * STRIDE);
 let _found = 0;
 
@@ -44,28 +59,28 @@ function keepContact(nx, ny, nz, depth, qx, qy, qz, triangle, onRim) {
 	if (slot === MAX_CONTACTS) {
 		slot = 0;
 		for (let i = 1; i < MAX_CONTACTS; i++) {
-			if (contacts[i * STRIDE + 3] < contacts[slot * STRIDE + 3]) {
+			if (contacts[i * STRIDE + DEPTH] < contacts[slot * STRIDE + DEPTH]) {
 				slot = i;
 			}
 		}
-		if (contacts[slot * STRIDE + 3] >= depth) {
+		if (contacts[slot * STRIDE + DEPTH] >= depth) {
 			return;
 		}
 	} else {
 		_found++;
 	}
 	const o = slot * STRIDE;
-	contacts[o] = nx;
-	contacts[o + 1] = ny;
-	contacts[o + 2] = nz;
-	contacts[o + 3] = depth;
+	contacts[o + NORMAL_X] = nx;
+	contacts[o + NORMAL_Y] = ny;
+	contacts[o + NORMAL_Z] = nz;
+	contacts[o + DEPTH] = depth;
 	// up is -Y
-	contacts[o + 4] = -ny >= FLOOR_NORMAL_UP ? 1 : 0;
-	contacts[o + 5] = qx;
-	contacts[o + 6] = qy;
-	contacts[o + 7] = qz;
-	contacts[o + 8] = triangle;
-	contacts[o + 9] = onRim ? 1 : 0;
+	contacts[o + IS_FLOOR] = -ny >= FLOOR_NORMAL_UP ? 1 : 0;
+	contacts[o + POINT_X] = qx;
+	contacts[o + POINT_Y] = qy;
+	contacts[o + POINT_Z] = qz;
+	contacts[o + TRIANGLE] = triangle;
+	contacts[o + ON_RIM] = onRim ? 1 : 0;
 }
 
 /**
@@ -89,28 +104,28 @@ function dropInnerRims(grid) {
 	for (let i = 0; i < _found; i++) {
 		const o = i * STRIDE;
 		let inner = false;
-		if (contacts[o + 9] === 1) {
+		if (contacts[o + ON_RIM] === 1) {
 			for (let j = 0; j < _found && !inner; j++) {
 				const p = j * STRIDE;
-				const deeper = contacts[p + 3] - contacts[o + 3];
+				const deeper = contacts[p + DEPTH] - contacts[o + DEPTH];
 				// as deep, to within a rounding; of two that touch the same
 				// point equally (a seam met head on), the first stays
 				if (j === i || deeper < -1e-9 || (deeper <= 1e-9 && j > i)) {
 					continue;
 				}
-				const t = contacts[p + 8];
+				const t = contacts[p + TRIANGLE];
 				closestOnTriangle(
-					contacts[o + 5],
-					contacts[o + 6],
-					contacts[o + 7],
+					contacts[o + POINT_X],
+					contacts[o + POINT_Y],
+					contacts[o + POINT_Z],
 					v,
 					idx[t * 3] * 3,
 					idx[t * 3 + 1] * 3,
 					idx[t * 3 + 2] * 3,
 				);
-				const dx = contacts[o + 5] - closestPoint[0];
-				const dy = contacts[o + 6] - closestPoint[1];
-				const dz = contacts[o + 7] - closestPoint[2];
+				const dx = contacts[o + POINT_X] - closestPoint[0];
+				const dy = contacts[o + POINT_Y] - closestPoint[1];
+				const dz = contacts[o + POINT_Z] - closestPoint[2];
 				inner = dx * dx + dy * dy + dz * dz <= 1e-8;
 			}
 		}
