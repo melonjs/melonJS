@@ -269,14 +269,10 @@ const camera = app.viewport;              // cameraClass: Camera3d
 camera.projection = "orthographic";
 camera.orthoHeight = 900;                 // world units tall, at zoom 1
 // true isometric: a quarter turn of 45°, looking down atan(1/√2) ≈ 35.26°
+// (a negative pitch looks down), 1800 units from the point it looks at
 const yaw = Math.PI / 4;
-const pitch = Math.atan(1 / Math.SQRT2);
-camera.setPosition(
-    -Math.sin(yaw) * Math.cos(pitch) * 1800,
-    -Math.sin(pitch) * 1800,              // up is -Y
-    -Math.cos(yaw) * Math.cos(pitch) * 1800,
-);
-camera.lookAt(0, 0, 0);
+const pitch = -Math.atan(1 / Math.SQRT2);
+camera.orbit({ x: 0, y: 0, z: 0 }, yaw, pitch, 1800);
 camera.setClipPlanes(50, 6000);
 ```
 
