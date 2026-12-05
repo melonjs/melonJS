@@ -3,19 +3,20 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import {
-	type Container,
-	ParticleEmitter,
-	type ParticleEmitterSettings,
-} from "melonjs";
+import { type Container, ParticleEmitter } from "melonjs";
 import { Z } from "../config";
+
+/** the settings an emitter is built with: any of them, the rest keep their default */
+type EmitterSettings = NonNullable<
+	ConstructorParameters<typeof ParticleEmitter>[2]
+>;
 
 /**
  * What every effect here has in common: particles with no image are squares,
  * two pixels across to go with the pixel art, and they stay where they were
  * emitted when their emitter moves on.
  */
-const PIXELS: Partial<ParticleEmitterSettings> = {
+const PIXELS: EmitterSettings = {
 	textureSize: 2,
 	referenceSpace: "world",
 	minStartScale: 1,
@@ -95,10 +96,7 @@ const BURSTS = {
 			maxLife: 650,
 		},
 	},
-} satisfies Record<
-	string,
-	{ count: number; settings: Partial<ParticleEmitterSettings> }
->;
+} satisfies Record<string, { count: number; settings: EmitterSettings }>;
 
 type Burst = keyof typeof BURSTS;
 

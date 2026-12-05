@@ -4,6 +4,8 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 import {
+	type Body,
+	type BuiltinAdapter,
 	Color,
 	collision,
 	type LDtkFoundObject,
@@ -75,6 +77,9 @@ type Water = "none" | "surface" | "under";
  * and the class registered under its name is what it becomes.
  */
 export class Player extends Sprite {
+	/** the built-in body: its velocity, force and gravity are set directly */
+	declare body: Body;
+
 	/** what the player touched during the last step: set by `onCollision`, read by `update` */
 	ladder: Ladder | undefined;
 	teleport: Teleport | undefined;
@@ -182,7 +187,8 @@ export class Player extends Sprite {
 		const onLadderTop = this.climb(ladder, keys);
 		this.climbed = this.climbing ? ladder : undefined;
 		const grounded =
-			onLadderTop || this.parentApp.world.adapter.isGrounded(this);
+			onLadderTop ||
+			(this.parentApp.world.adapter as BuiltinAdapter).isGrounded(this);
 		this.fall(water, onLadderTop);
 		// With something to push off (the ground, a ladder, the water), a
 		// jump, and the air jumps are had again; in the air, one of those.

@@ -11,7 +11,8 @@ export const getGameTexture = () => {
 	if (gameTexture === null) {
 		gameTexture = new me.TextureAtlas(
 			me.loader.getJSON("texture_image_0"),
-			me.loader.getImage("texture_image_0"),
+			// (the image by the name it was loaded under)
+			"texture_image_0",
 		);
 	}
 	return gameTexture;
@@ -190,6 +191,9 @@ export const CookingArea = makeStripProp({
  * demo's controller: maxVel (2, 15) — 5 while running — friction 0.5.)
  */
 export class Male extends me.Sprite {
+	/** the built-in body: its velocity and force are set directly */
+	declare body: me.Body;
+
 	private running = false;
 
 	constructor(x: number, y: number, settings: any = {}) {
