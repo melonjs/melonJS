@@ -76,7 +76,7 @@ class PlayScreen extends Stage {
 		// same world position as the background but lit by the cursor light.
 		const fg = new Sprite(vw / 2, vh / 2, {
 			image: "si_fg",
-			normalMap: loader.getImage("si_fg_n"),
+			normalMap: "si_fg_n",
 			anchorPoint: new Vector2d(0.5, 0.5),
 		});
 		fg.scale(scale);
@@ -86,11 +86,9 @@ class PlayScreen extends Stage {
 		// "Pack with same layout" produces matching color + normal sheets;
 		// our `TextureAtlas({ normalMap })` plumbs both through to the
 		// lit sprite pipeline).
-		const atlas = new TextureAtlas(
-			loader.getJSON("si_atlas"),
-			loader.getImage("si_sheet"),
-			{ normalMap: loader.getImage("si_sheet_n") },
-		);
+		const atlas = new TextureAtlas(loader.getJSON("si_atlas"), "si_sheet", {
+			normalMap: "si_sheet_n",
+		});
 		const animFrames: string[] = [];
 		for (let i = 1; i <= 8; i++) {
 			animFrames.push(`character/${String(i).padStart(2, "0")}.png`);

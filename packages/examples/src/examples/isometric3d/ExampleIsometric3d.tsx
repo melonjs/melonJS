@@ -37,6 +37,7 @@ import {
 	loader,
 	Matrix3d,
 	Mesh,
+	type MeshSettings,
 	math,
 	type Pointer,
 	plugin,
@@ -254,7 +255,9 @@ const createGame = async () => {
 				scale: SCALE,
 				rightHanded: true,
 				lit: true,
-			};
+				// (a field the kit leaves out arrives as `undefined`, which a
+				// mesh reads the same as a setting that is not there)
+			} as MeshSettings;
 		};
 
 		// ── the board: every block one instance of one mesh ──────────────

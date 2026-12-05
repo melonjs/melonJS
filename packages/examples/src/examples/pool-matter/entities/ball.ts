@@ -202,17 +202,17 @@ export class Ball extends Sprite {
 	 * the lower thud. Gain scales with the receiver's velocity at the
 	 * moment of contact; pan tracks the ball's world x.
 	 */
-	override onCollisionStart(
-		_response: CollisionResponse,
-		other: Renderable,
-	): void {
+	onCollisionStart(_response: CollisionResponse, other: Renderable): void {
 		if (this.sinking || !this.body) return;
 		const v = this.body.getVelocity(restVelScratch);
 		const speed = Math.sqrt(v.x * v.x + v.y * v.y);
 		const pan = panForX(this.pos.x + this.width / 2);
 		if (other instanceof Ball) {
 			playBallClick(speed, pan);
-		} else if (other.body?.isSensor !== true) {
+		} else if (
+			// (a Matter body carries its own `isSensor` flag)
+			(other.body as { isSensor?: boolean } | undefined)?.isSensor !== true
+		) {
 			// Not a Ball, not a sensor → rail / cushion.
 			playRailBounce(speed, pan);
 		}

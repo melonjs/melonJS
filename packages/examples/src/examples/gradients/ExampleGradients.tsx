@@ -17,6 +17,8 @@ import {
 import { createExampleComponent } from "../utils";
 
 type Renderer = CanvasRenderer | WebGLRenderer;
+/** a polygon's points: three or more, which a list built in a loop cannot show */
+type PolygonPoints = ConstructorParameters<typeof Polygon>[2];
 
 /**
  * A renderable that showcases linear and radial gradients.
@@ -125,7 +127,7 @@ class GradientShowcase extends Renderable {
 			const r = i % 2 === 0 ? outerR : innerR;
 			starVerts.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
 		}
-		this.star = new Polygon(330, 190, starVerts);
+		this.star = new Polygon(330, 190, starVerts as PolygonPoints);
 		this.rainbow = renderer.createRadialGradient(0, 0, 0, 0, 0, outerR);
 		this.rainbow.addColorStop(0, "#FF0000");
 		this.rainbow.addColorStop(0.2, "#FF8800");

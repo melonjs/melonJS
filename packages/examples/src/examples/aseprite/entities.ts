@@ -11,7 +11,8 @@ import * as me from "melonjs";
 export function createPaladin(): me.Sprite {
 	const textureAtlas = new me.TextureAtlas(
 		me.loader.getJSON("paladin"),
-		me.loader.getImage("paladin"),
+		// (the image by the name it was loaded under)
+		"paladin",
 	);
 
 	// with no list of names: every frame of the atlas, and an animation for

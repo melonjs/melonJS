@@ -220,7 +220,7 @@ function buildScene(app: Application) {
 	// looking slightly down, so the crate's steel lid is in view alongside
 	// its wooden sides — the split is the point, and a level shot hides half
 	const camera = app.viewport as Camera3d;
-	camera.pos.set(0, -170, 0);
+	camera.pos.set(0, -170);
 	camera.lookAt(0, 10, PROP_Z);
 }
 

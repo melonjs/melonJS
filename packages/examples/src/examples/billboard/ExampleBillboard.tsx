@@ -209,7 +209,8 @@ const createGame = async () => {
 		() => {
 			const atlas = new TextureAtlas(
 				loader.getJSON("cityscene"),
-				loader.getImage("cityscene"),
+				// (the image by the name it was loaded under)
+				"cityscene",
 			);
 			for (const [x, mode, label, accent] of modes) {
 				const guy = new Sprite3d(x, GY, {

@@ -43,6 +43,9 @@ const createGame = async () => {
 		ellipseTime: number;
 		arcAngle: number;
 		transformMatrix: Matrix2d;
+		dashZigzag: number[];
+		dashCurve: number[];
+		noDash: number[];
 		// constructor
 		constructor() {
 			super(0, 0, 1024, 768);

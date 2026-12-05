@@ -631,6 +631,7 @@ export class GameController extends Renderable {
 	private framedEnemy(): EnemyMover | undefined {
 		const sight = this.camera.worldToScreen(
 			_aimProbe.set(this.reticle.pos.x, this.reticle.pos.y, this.reticle.depth),
+			_sightScreen,
 		);
 		if (sight === null) {
 			return undefined;

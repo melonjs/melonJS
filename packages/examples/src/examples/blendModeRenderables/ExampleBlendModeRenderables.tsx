@@ -5,6 +5,7 @@
  */
 import {
 	Application,
+	type CanvasRenderer,
 	event,
 	game,
 	ImageLayer,
@@ -17,6 +18,7 @@ import {
 	timer,
 	Vector2d,
 	video,
+	type WebGLRenderer,
 } from "melonjs";
 import galaxyImg from "../sprite/assets/galaxy.png";
 import monsterImg from "../sprite/assets/monster.png";
@@ -129,7 +131,8 @@ const createGame = async () => {
 	loader.preload(resources, () => {
 		state.change(state.DEFAULT, true);
 
-		const renderer = game.renderer;
+		// (the Canvas and WebGL renderers both report the mode they applied)
+		const renderer = game.renderer as CanvasRenderer | WebGLRenderer;
 		const world = game.world;
 
 		world.addChild(new Backdrop(), 0);

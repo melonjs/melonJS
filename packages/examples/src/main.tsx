@@ -1,5 +1,6 @@
 import React, {
 	lazy,
+	type ReactElement,
 	Suspense,
 	useEffect,
 	useMemo,

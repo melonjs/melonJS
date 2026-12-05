@@ -23,6 +23,7 @@ import {
 	Application,
 	BuiltinAdapter,
 	type CanvasRenderer,
+	type Ellipse,
 	game,
 	Line,
 	type PhysicsAdapter,
@@ -40,6 +41,9 @@ import {
 	type WebGLRenderer,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
+
+/** the shapes a 2D physics world reports for a body */
+type FlatShape = Rect | Ellipse | Polygon;
 
 const VIEWPORT_W = 960;
 const VIEWPORT_H = 640;
@@ -159,7 +163,8 @@ class Ground extends Renderable {
 		renderer.setColor(REPORTED);
 		renderer.lineWidth = 2;
 		for (const shape of game.world.adapter.getBodyShapes(this)) {
-			renderer.stroke(shape, false);
+			// (a 2D world reports flat shapes only)
+			renderer.stroke(shape as FlatShape, false);
 		}
 
 		renderer.restore();
@@ -370,12 +375,13 @@ class PlayScreen extends Stage {
 }
 
 const createGame = async () => {
-	const scaleTarget = document.getElementById("screen") ?? undefined;
+	const scaleTarget = document.getElementById("screen");
 
 	const app = new Application(VIEWPORT_W, VIEWPORT_H, {
 		parent: "screen",
 		scaleMethod: "fit",
-		scaleTarget,
+		// (measured against the example's own box, when the page has one)
+		...(scaleTarget === null ? {} : { scaleTarget }),
 		renderer: video.AUTO,
 		antiAlias: true,
 		physic: await createAdapter(backend),

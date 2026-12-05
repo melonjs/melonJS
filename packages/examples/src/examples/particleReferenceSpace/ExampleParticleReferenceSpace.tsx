@@ -31,7 +31,7 @@ class Ship extends Renderable {
 	constructor(
 		x: number,
 		y: number,
-		private readonly tint: string,
+		private readonly colour: string,
 	) {
 		super(x, y, 34, 20);
 		this.anchorPoint.set(0.5, 0.5);
@@ -41,7 +41,7 @@ class Ship extends Renderable {
 	override draw(renderer: any) {
 		const x = this.pos.x;
 		const y = this.pos.y;
-		renderer.setColor(this.tint);
+		renderer.setColor(this.colour);
 		// a blunt arrow, pointing the way it travels
 		renderer.fillRect(x, y + 6, 26, 9);
 		renderer.fillEllipse(x + 28, y + 10, 8, 10);

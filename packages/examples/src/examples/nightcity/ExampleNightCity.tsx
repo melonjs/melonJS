@@ -162,7 +162,7 @@ const createGame = async () => {
 			rightHanded: true,
 			cullBackFaces: false,
 			lit: opts.lit,
-			emissive: opts.emissive,
+			...(opts.emissive ? { emissive: opts.emissive } : {}),
 		});
 		if (opts.tint) {
 			m.tint.copy(opts.tint);

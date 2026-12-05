@@ -59,7 +59,7 @@ class PlayScreen extends Stage {
 		const h = game.viewport.height;
 
 		const background = texture.createSpriteFromName("background") as Sprite;
-		background.pos.set(w / 2, h / 2, 1);
+		background.pos.set(w / 2, h / 2);
 		game.world.addChild(background, 1);
 		game.world.addChild(new CapGuy(), 2);
 	}
@@ -88,7 +88,8 @@ const createGame = async () => {
 	loader.preload(resources, () => {
 		texture = new TextureAtlas(
 			loader.getJSON("cityscene"),
-			loader.getImage("cityscene"),
+			// (the image by the name it was loaded under)
+			"cityscene",
 		);
 
 		state.set(state.PLAY, new PlayScreen());

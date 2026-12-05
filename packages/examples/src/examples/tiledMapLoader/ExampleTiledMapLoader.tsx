@@ -14,6 +14,7 @@ import {
 	type Pointer,
 	plugin,
 	state,
+	TileMap,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
 import { levels, resources } from "./resources";
@@ -33,6 +34,9 @@ const loadLevel = (name: string) => {
 			// works on maps bigger than the canvas. Bounds default to the
 			// renderer rect, which forbids any camera movement.
 			const map = level.getCurrentLevel();
+			if (!(map instanceof TileMap)) {
+				return;
+			}
 			const mapW = map.cols * map.tilewidth;
 			const mapH = map.rows * map.tileheight;
 			game.viewport.setBounds(
@@ -49,6 +53,9 @@ const loadLevel = (name: string) => {
 
 const onKeyPressed = (_action: unknown, keyCode: number) => {
 	const currentMap = level.getCurrentLevel();
+	if (!(currentMap instanceof TileMap)) {
+		return;
+	}
 	if (keyCode === input.KEY.LEFT) {
 		game.viewport.move(-(currentMap.tilewidth / 2), 0);
 	}

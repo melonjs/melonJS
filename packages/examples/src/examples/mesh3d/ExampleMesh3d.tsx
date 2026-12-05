@@ -54,7 +54,7 @@ const createGame = async () => {
 	// nothing ever destroys it, so the built-in loading screen's logo and
 	// progress bar stay on top of the scene for good.
 	class MeshScene extends Stage {
-		private select?: HTMLSelectElement;
+		private select?: HTMLSelectElement | undefined;
 
 		override onResetEvent(app: Application) {
 			// 2D background sprite

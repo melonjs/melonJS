@@ -5,6 +5,7 @@
  */
 import {
 	Application,
+	type CanvasRenderer,
 	Color,
 	ColorLayer,
 	Container,
@@ -14,6 +15,7 @@ import {
 	state,
 	Text,
 	video,
+	type WebGLRenderer,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
 
@@ -71,7 +73,7 @@ class PartialColorLayer extends ColorLayer {
 	}
 
 	override draw(
-		renderer: Parameters<ColorLayer["draw"]>[0],
+		renderer: CanvasRenderer | WebGLRenderer,
 		_viewport: Parameters<ColorLayer["draw"]>[1],
 	) {
 		renderer.save();

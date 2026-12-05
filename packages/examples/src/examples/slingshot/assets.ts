@@ -34,12 +34,19 @@ export const registerRapierAssetType = () => {
 		return;
 	}
 	rapierAssetType = true;
-	loader.setParser("rapier3d", (_asset, onload, onerror) => {
-		Rapier3dAdapter.load().then(() => {
-			onload();
-		}, onerror);
-		return 1;
-	});
+	loader.setParser(
+		"rapier3d",
+		(
+			_asset: unknown,
+			onload: () => void,
+			onerror: (reason?: unknown) => void,
+		) => {
+			Rapier3dAdapter.load().then(() => {
+				onload();
+			}, onerror);
+			return 1;
+		},
+	);
 };
 
 /**
@@ -50,7 +57,7 @@ export const slingshotAssets = () => {
 	return [
 		{ name: "rapier3d", type: "rapier3d", src: "" },
 		// the textures painted in code go through the loader as images too
-		...[WOOD, STONE, GRASS].map((name) => {
+		...([WOOD, STONE, GRASS] as const).map((name) => {
 			return { name, type: "image", src: paint(name).toDataURL() };
 		}),
 		// the dots of the aiming arc
