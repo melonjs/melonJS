@@ -218,7 +218,8 @@ class ShapeBody extends Renderable {
 		// body's angle, so this is exactly what any ordinary game sprite
 		// gets and it needs no special handling here.
 		const image = loader.getImage(this.art);
-		if (image !== null) {
+		// (a plain image: a compressed texture is not something to draw here)
+		if (image instanceof HTMLImageElement) {
 			renderer.drawImage(image, this.pos.x, this.pos.y);
 		}
 

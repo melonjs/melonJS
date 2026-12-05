@@ -616,22 +616,27 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * Draw an image onto the main using the canvas api
-	 * @param {HTMLImageElement|SVGImageElement|HTMLVideoElement|HTMLCanvasElement|ImageBitmap|OffscreenCanvas|VideoFrame} image - An element to draw into the context.
-	 * @param {number} sx - The X coordinate of the top left corner of the sub-rectangle of the source image to draw into the destination context.
-	 * @param {number} sy - The Y coordinate of the top left corner of the sub-rectangle of the source image to draw into the destination context.
-	 * @param {number} sw - The width of the sub-rectangle of the source image to draw into the destination context. If not specified, the entire rectangle from the coordinates specified by sx and sy to the bottom-right corner of the image is used.
-	 * @param {number} sh - The height of the sub-rectangle of the source image to draw into the destination context.
-	 * @param {number} dx - The X coordinate in the destination canvas at which to place the top-left corner of the source image.
-	 * @param {number} dy - The Y coordinate in the destination canvas at which to place the top-left corner of the source image.
-	 * @param {number} dw - The width to draw the image in the destination canvas. This allows scaling of the drawn image. If not specified, the image is not scaled in width when drawn.
-	 * @param {number} dh - The height to draw the image in the destination canvas. This allows scaling of the drawn image. If not specified, the image is not scaled in height when drawn.
+	 * Draw an image, or a part of one, in the three forms a canvas has.
+	 * - `drawImage(image, dx, dy)`: the whole image, at its own size
+	 * - `drawImage(image, dx, dy, dw, dh)`: the whole image, stretched into a
+	 *   rectangle
+	 * - `drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh)`: a part of the
+	 *   image, into a rectangle
+	 * @param {HTMLImageElement|SVGImageElement|HTMLVideoElement|HTMLCanvasElement|ImageBitmap|OffscreenCanvas|VideoFrame} image - the source image
+	 * @param {number} sx - the left edge of the part, in the image. In the two short forms, where the image's left edge goes
+	 * @param {number} sy - the top edge of the part, in the image. In the two short forms, where the image's top edge goes
+	 * @param {number} [sw] - the width of the part. In the 5-argument form, the width the image is drawn at
+	 * @param {number} [sh] - the height of the part. In the 5-argument form, the height the image is drawn at
+	 * @param {number} [dx] - the left edge of the rectangle the part is drawn into
+	 * @param {number} [dy] - the top edge of that rectangle
+	 * @param {number} [dw] - its width
+	 * @param {number} [dh] - its height
 	 * @example
-	 * // Position the image on the canvas:
+	 * // the image, at a place
 	 * renderer.drawImage(image, dx, dy);
-	 * // Position the image on the canvas, and specify width and height of the image:
+	 * // the image, stretched into a rectangle
 	 * renderer.drawImage(image, dx, dy, dWidth, dHeight);
-	 * // Clip the image and position the clipped part on the canvas:
+	 * // a part of the image, into a rectangle
 	 * renderer.drawImage(image, sx, sy, sWidth, sHeight, dx, dy, dWidth, dHeight);
 	 */
 	drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh) {

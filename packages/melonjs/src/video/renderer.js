@@ -3131,23 +3131,30 @@ export default class Renderer {
 	strokeLine(startX, startY, endX, endY) {}
 
 	/**
-	 * Draw an image or sub-image into the framebuffer.
-	 * Implemented by subclasses (`CanvasRenderer` / `WebGLRenderer` /
-	 * future `WebGPURenderer`).
-	 *
-	 * The 9-argument signature shown here is the canonical form used
-	 * throughout the engine; the concrete renderers also accept the
-	 * shorter `drawImage(image, dx, dy)` and `drawImage(image, dx, dy,
-	 * dWidth, dHeight)` variants from the HTML Canvas2D spec.
+	 * Draw an image, or a part of one, in the three forms a canvas has.
+	 * Implemented by each renderer (`CanvasRenderer`, `WebGLRenderer`,
+	 * `WebGPURenderer`).
+	 * - `drawImage(image, dx, dy)`: the whole image, at its own size
+	 * - `drawImage(image, dx, dy, dw, dh)`: the whole image, stretched into a
+	 *   rectangle
+	 * - `drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh)`: a part of the
+	 *   image, into a rectangle
 	 * @param {HTMLImageElement|SVGImageElement|HTMLVideoElement|HTMLCanvasElement|ImageBitmap|OffscreenCanvas|VideoFrame} image - the source image
-	 * @param {number} sx - source rectangle left
-	 * @param {number} sy - source rectangle top
-	 * @param {number} sw - source rectangle width
-	 * @param {number} sh - source rectangle height
-	 * @param {number} dx - destination left
-	 * @param {number} dy - destination top
-	 * @param {number} dw - destination width
-	 * @param {number} dh - destination height
+	 * @param {number} sx - the left edge of the part, in the image. In the two short forms, where the image's left edge goes
+	 * @param {number} sy - the top edge of the part, in the image. In the two short forms, where the image's top edge goes
+	 * @param {number} [sw] - the width of the part. In the 5-argument form, the width the image is drawn at
+	 * @param {number} [sh] - the height of the part. In the 5-argument form, the height the image is drawn at
+	 * @param {number} [dx] - the left edge of the rectangle the part is drawn into
+	 * @param {number} [dy] - the top edge of that rectangle
+	 * @param {number} [dw] - its width
+	 * @param {number} [dh] - its height
+	 * @example
+	 * // the image, at a place
+	 * renderer.drawImage(image, dx, dy);
+	 * // the image, stretched into a rectangle
+	 * renderer.drawImage(image, dx, dy, dWidth, dHeight);
+	 * // a part of the image, into a rectangle
+	 * renderer.drawImage(image, sx, sy, sWidth, sHeight, dx, dy, dWidth, dHeight);
 	 */
 	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
 	drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh) {}
