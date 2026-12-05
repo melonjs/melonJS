@@ -22,6 +22,7 @@
 - Physics: touching bodies on both sides of the world's origin could be missed
 - Physics: on the built-in physics, `raycast3d()` missed a body that is deep along z unless the ray passed near its middle: straight down, half of a floor
 - Physics: under a `Camera3d`, the body of a `Mesh` was offset until the mesh was first drawn
+- TypeScript: `Sprite` and `Sprite3d` take an `OffscreenCanvas` as their `image`, so `Renderer.getWhitePixel()` needs no cast
 - Math: `negateSelf()` on a vector leaves a zero component as 0, never `-0`
 - Math: `AABB3d#fromVertices()` leaves out a vertex that is not finite, where one made the box infinite
 

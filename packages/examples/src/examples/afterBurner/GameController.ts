@@ -1100,11 +1100,13 @@ export class GameController extends Renderable {
 	 * An enemy flying into the player, reported by the engine rather than
 	 * measured by this game.
 	 *
-	 * `Box3d` against `Box3d` is the only contact the engine resolves in
-	 * three dimensions, and both planes carry one sized from their own
-	 * model, so the ram registers on the silhouette the player can see
-	 * instead of on a sphere that has to be generous enough to cover the
-	 * wingtips.
+	 * Both planes carry a `Box3d` sized from their own model, so the ram
+	 * registers on the silhouette the player can see instead of on a sphere
+	 * that has to be generous enough to cover the wingtips.
+	 *
+	 * This is the one hit a contact reports. A bolt is too fast and too
+	 * small for that: it is swept with `raycast3d` instead, the player's in
+	 * `tickBullets` and the enemy's in `tickEnemyBullets`.
 	 *
 	 * `onCollisionStart` rather than the legacy `onCollision`: it is
 	 * receiver-symmetric, so `other` is always the thing that was hit, and
@@ -1477,7 +1479,7 @@ export class GameController extends Renderable {
 			// Nothing here resolves a hit any more. A player round is a ray
 			// cast in `tickBullets`, and an enemy flying INTO the player is
 			// a `Box3d` against a `Box3d`, reported by the engine's own 3D
-			// narrowphase to the handler installed in `installPlayerBody`.
+			// narrowphase to the handler installed in `installPlayerCollision`.
 		}
 		return false;
 	}

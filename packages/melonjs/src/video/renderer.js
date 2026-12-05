@@ -1214,17 +1214,31 @@ export default class Renderer {
 	}
 
 	/**
-	 * Create and return a new Canvas element (or `OffscreenCanvas` when
-	 * supported and `returnOffscreenCanvas` is true). Centralized
-	 * renderer-side allocator so every scratch / fallback / render-
-	 * target canvas in the engine routes through the same
-	 * `OffscreenCanvas`-aware path, instead of duplicating
-	 * `document.createElement` calls that throw in worker contexts.
+	 * Create and return a new canvas: the allocator to use in place of
+	 * `document.createElement("canvas")`, which throws where there is no
+	 * document (a Web Worker).
+	 *
+	 * On a page it is an `HTMLCanvasElement`, unless `returnOffscreenCanvas`
+	 * is true and the platform has `OffscreenCanvas`. Without a document it
+	 * is an `OffscreenCanvas` whatever was asked for. Either one can be drawn
+	 * on with a 2D context and given to a {@link Sprite}, a {@link Mesh} or a
+	 * {@link TextureAtlas} as an image.
+	 *
+	 * In TypeScript the result is the union of the two: code that runs on a
+	 * page only, and needs the element's own members, narrows it with
+	 * `as HTMLCanvasElement`.
 	 * @param {number} width - canvas width in pixels
 	 * @param {number} height - canvas height in pixels
 	 * @param {boolean} [returnOffscreenCanvas=false] - return an
 	 *   `OffscreenCanvas` if the platform supports it
 	 * @returns {HTMLCanvasElement|OffscreenCanvas} a new canvas of the given size
+	 * @throws {Error} when `width` or `height` is 0
+	 * @example
+	 * const canvas = Renderer.createCanvas(64, 64);
+	 * const context = canvas.getContext("2d");
+	 * context.fillStyle = "#39d0ff";
+	 * context.fillRect(0, 0, 64, 64);
+	 * const tile = new Sprite(0, 0, { image: canvas });
 	 */
 	static createCanvas(width, height, returnOffscreenCanvas = false) {
 		return createCanvas(width, height, returnOffscreenCanvas);

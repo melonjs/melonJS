@@ -198,6 +198,83 @@ describe("Matrix3d", () => {
 		expect(vecA.toString()).toEqual("x:3,y:7,z:1");
 	});
 
+	it("apply moves a point by the translation, in place", () => {
+		const m = new Matrix3d().identity().translate(10, 20, 30);
+		const point = new Vector3d(1, 2, 3);
+		expect(m.apply(point)).toBe(point);
+		expect([point.x, point.y, point.z]).toEqual([11, 22, 33]);
+	});
+
+	it("apply turns a direction when the matrix carries no translation", () => {
+		// a quarter turn about Y takes +X to -Z, and leaves the length alone
+		const turn = new Matrix3d()
+			.identity()
+			.rotate(Math.PI / 2, new Vector3d(0, 1, 0));
+		const direction = new Vector3d(1, 0, 0);
+		turn.apply(direction);
+		expect(direction.x).toBeCloseTo(0, 6);
+		expect(direction.y).toBeCloseTo(0, 6);
+		expect(direction.z).toBeCloseTo(-1, 6);
+
+		// the same turn with a translation moves it as it would a point
+		const moved = new Matrix3d()
+			.identity()
+			.translate(5, 0, 0)
+			.rotate(Math.PI / 2, new Vector3d(0, 1, 0));
+		const other = new Vector3d(1, 0, 0);
+		moved.apply(other);
+		expect(other.x).toBeCloseTo(5, 6);
+		expect(other.z).toBeCloseTo(-1, 6);
+	});
+
+	it("apply gives the same numbers as the columns of `val` written out", () => {
+		// an orthonormal basis and no translation, as a view matrix is built
+		const m = new Matrix3d();
+		m.val.set([0.6, 0, 0.8, 0, 0, -1, 0, 0, 0.8, 0, -0.6, 0, 0, 0, 0, 1]);
+		const [x, y, z] = [-0.75, 0.57, 0.33];
+		const a = m.val;
+		const byHand = [
+			a[0] * x + a[4] * y + a[8] * z,
+			a[1] * x + a[5] * y + a[9] * z,
+			a[2] * x + a[6] * y + a[10] * z,
+		];
+		const v = new Vector3d(x, y, z);
+		m.apply(v);
+		expect([v.x, v.y, v.z]).toEqual(byHand);
+	});
+
+	it("apply divides by w under a projection", () => {
+		const m = new Matrix3d();
+		// w takes the value of z
+		m.val.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0]);
+		const v = new Vector3d(8, 4, 2);
+		m.apply(v);
+		expect([v.x, v.y, v.z]).toEqual([4, 2, 1]);
+	});
+
+	it("apply puts a 2d vector through with a z of 1, and writes x and y", () => {
+		const m = new Matrix3d();
+		m.val.set([1, 0, 0, 0, 0, 1, 0, 0, 7, 9, 1, 0, 100, 200, 300, 1]);
+		const flat = m.apply(new Vector2d(1, 2));
+		expect([flat.x, flat.y]).toEqual([108, 211]);
+		expect("z" in flat).toBe(false);
+	});
+
+	it("applyInverse takes a point back, and leaves the matrix as it is", () => {
+		const m = new Matrix3d()
+			.identity()
+			.translate(3, -4, 5)
+			.rotate(0.7, new Vector3d(0, 0, 1));
+		const before = Array.from(m.val);
+		const point = new Vector3d(2, 9, -1);
+		m.apply(point);
+		m.applyInverse(point);
+		expect(point.x).toBeCloseTo(2, 4);
+		expect(point.y).toBeCloseTo(9, 4);
+		expect(point.z).toBeCloseTo(-1, 4);
+		expect(Array.from(m.val)).toEqual(before);
+	});
+
 	it("should be clonable", () => {
 		const matA = new Matrix3d(
 			0,

@@ -560,9 +560,26 @@ export class Matrix3d {
 	}
 
 	/**
-	 * apply the current transform to the given 2d or 3d vector or point
-	 * @param v - the vector object to be transformed
-	 * @returns result vector object.
+	 * Put a point through this matrix, in place: the vector is left holding
+	 * where the transform takes it, the matrix's translation included, and
+	 * divided by `w` when the matrix is a projection.
+	 *
+	 * A direction (a light's, a normal, an axis) has to turn with the matrix
+	 * without being moved by it. Give it a matrix that carries no translation,
+	 * a rotation or a basis written into {@link Matrix3d#val}, or the
+	 * translation is added to it as it is to a point.
+	 *
+	 * A {@link Vector2d} or a {@link Point} has no `z`: it goes through with
+	 * a `z` of 1, and only its `x` and `y` are written.
+	 * @param v - the vector or point to transform, changed in place
+	 * @returns the same vector or point
+	 * @example
+	 * // where a point of a model is in the world
+	 * mesh.currentTransform.apply(corner.set(10, 0, 0));
+	 * @example
+	 * // a direction, turned by a matrix that only rotates
+	 * turn.identity().rotate(angle, axis).apply(light.direction.set(0, 1, 0));
+	 * @see {@link Matrix3d#applyInverse} for the way back
 	 */
 	apply(v: Vector3d | Vector2d | Point) {
 		const a = this.val;
@@ -583,9 +600,11 @@ export class Matrix3d {
 	}
 
 	/**
-	 * apply the inverted current transform to the given 2d or 3d vector
-	 * @param v - the vector object to be transformed
-	 * @returns result vector object.
+	 * Put a point through the inverse of this matrix, in place: from where
+	 * {@link Matrix3d#apply} takes a point, back to the point. The matrix
+	 * itself is left as it is.
+	 * @param v - the vector or point to transform, changed in place
+	 * @returns the same vector or point
 	 */
 	applyInverse(v: Vector3d | Vector2d) {
 		// invert the current matrix

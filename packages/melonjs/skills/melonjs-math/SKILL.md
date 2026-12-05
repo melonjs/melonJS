@@ -290,6 +290,21 @@ rounded to single precision. That is where they were always heading, since
 this is what reaches the GPU, but it means a value read back out is not
 bit-identical to the double you wrote.
 
+### Putting a vector through one: `apply`
+
+`m.apply(v)` transforms `v` **in place** and returns it; `m.applyInverse(v)`
+takes it back. Do not write the nine products out against `val`.
+
+```js
+mesh.currentTransform.apply(corner.set(10, 0, 0));   // a point: moved too
+basis.apply(light.direction.set(sx, sy, sz));        // a direction: turned only
+```
+
+It treats `v` as a **point**: the matrix's translation is added, and the
+result is divided by `w` under a projection. A direction (a light's, a
+normal, an axis) must not be moved, so give it a matrix with no translation:
+a rotation, or a basis written into `val` with `12, 13, 14` left at 0.
+
 ### Orientations: `Quaternion`
 
 A `Quaternion` is an orientation in 3D: what a 3D physics adapter's
@@ -415,6 +430,7 @@ const rgb = color.toArray().slice(0, 3);   // three numbers in 0..1, yours
 | an orientation came back applied in the wrong order | `a.multiply(b)` applies `b` first; `premultiply` for the other order |
 | a quaternion built in a loop turns further every frame | `rotate` adds to the turn, as on a matrix: `q.identity().rotate(angle, axis)` to set it |
 | you built your own 16-number array | `Renderable.currentTransform` is already a `Matrix3d`; write its `val` |
+| a direction put through a matrix comes out too long, or pointing somewhere else | `apply` treats it as a point and adds the translation: use a matrix with none (a rotation, a basis) |
 | a value read back from a matrix differs | `val` is `Float32Array`; it holds float32 |
 | easing differs at 120fps | per-frame `lerp`; use `damp` |
 | a flicker or sway looks mechanical, or visibly repeats | a sum of sines or a per-frame `Math.random()`: sample `Noise#getNoise1d(time)` |

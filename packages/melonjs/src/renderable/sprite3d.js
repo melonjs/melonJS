@@ -152,7 +152,7 @@ export default class Sprite3d extends Mesh {
 	 * @param {number} x - world x position
 	 * @param {number} y - world y position
 	 * @param {object} settings - configuration
-	 * @param {HTMLImageElement|HTMLCanvasElement|Texture2d|string} [settings.image] - the sprite texture (image name, image, or a {@link Texture2d} asset such as a {@link TextureAtlas}). Alias: `settings.texture`.
+	 * @param {HTMLImageElement|HTMLCanvasElement|OffscreenCanvas|Texture2d|string} [settings.image] - the sprite texture (image name, image, canvas, or a {@link Texture2d} asset such as a {@link TextureAtlas}). An `OffscreenCanvas` is a canvas too, such as {@link Renderer.getWhitePixel} under a shader that paints the quad itself. Alias: `settings.texture`.
 	 * @param {number} [settings.width=settings.framewidth] - quad width in world units (pixels)
 	 * @param {number} [settings.height=settings.width] - quad height in world units
 	 * @param {number} [settings.framewidth] - width of a single frame within a spritesheet (enables frame animation)

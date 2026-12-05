@@ -37,7 +37,7 @@ export default class Sprite extends Renderable {
 	 * @param {number} x - the x coordinates of the sprite object
 	 * @param {number} y - the y coordinates of the sprite object
 	 * @param {object} settings - Configuration parameters for the Sprite object
-	 * @param {HTMLImageElement|HTMLCanvasElement|HTMLVideoElement|Texture2d|TextureAtlas|CompressedImage|string} settings.image - reference to a spritesheet image, a {@link Texture2d} asset (e.g. a {@link TextureAtlas}), a video element, a compressed texture, or a loader key
+	 * @param {HTMLImageElement|HTMLCanvasElement|OffscreenCanvas|HTMLVideoElement|Texture2d|TextureAtlas|CompressedImage|string} settings.image - reference to a spritesheet image, a canvas (an `OffscreenCanvas` too, such as {@link Renderer.getWhitePixel}), a {@link Texture2d} asset (e.g. a {@link TextureAtlas}), a video element, a compressed texture, or a loader key
 	 * @param {string} [settings.name=""] - name of this object
 	 * @param {string} [settings.region] - region name of a specific region to use when using a texture atlas, see {@link TextureAtlas}
 	 * @param {number} [settings.framewidth] - Width of a single frame within the spritesheet
