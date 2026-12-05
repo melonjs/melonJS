@@ -375,16 +375,12 @@ describe("effect colors", () => {
 				speed: 1,
 				intensity: 1,
 			});
-			expect(pulse.setTime(0)).toBe(pulse);
-			// so it can be set as it is built: a quarter of a cycle in, at
-			// its peak, the pulse covers the red it is drawn over
-			draw(
-				new TintPulseEffect(renderer, {
-					color: [0, 1, 0],
-					speed: 1,
-					intensity: 1,
-				}).setTime(0.25),
-			);
+			// a quarter of a cycle in, at its peak
+			const back = pulse.setTime(0.25);
+			// (drawn before anything is expected: `draw` destroys the effect)
+			draw(pulse);
+			expect(back).toBe(pulse);
+			// the pulse covers the red it is drawn over
 			near(pixel(...RED), [0, 255, 0]);
 		});
 	});
