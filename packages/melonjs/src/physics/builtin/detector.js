@@ -9,6 +9,7 @@ import {
 	testPolygonEllipse,
 	testPolygonPolygon,
 } from "./2d/sat.js";
+import { floorWithin, standOn } from "./3d/resolve.js";
 import {
 	boxOfMesh,
 	testBox3dBox3d,
@@ -44,7 +45,6 @@ import {
 	testTriangleMesh3dSphere,
 	testTriangleMesh3dTriangleMesh3d,
 } from "./3d/sat3d.js";
-import { floorWithin, standOn } from "./3d/trimesh-resolve.js";
 import { raycastQuery } from "./raycast.ts";
 
 // pre-built lookup table for SAT collision tests to avoid string concatenation

@@ -1,14 +1,14 @@
+import { trianglesInBox } from "../../../geometries/grid.ts";
 import { rayTriangle } from "../../../geometries/ray3d.ts";
-import { trianglesInBox } from "../../../geometries/trimesh-grid.ts";
 import { EPSILON, lerp } from "../../../math/math.ts";
-import { FLOOR_NORMAL_UP } from "./contact3d.js";
 import {
 	axisPoint,
 	closestAxisEdge,
 	closestOnTriangle,
 	closestPoint,
 	edgePoint,
-} from "./trimesh-closest.js";
+} from "./closest.js";
+import { FLOOR_NORMAL_UP } from "./contact3d.js";
 
 /**
  * The contacts of a round body (a sphere, or an upright capsule) with the

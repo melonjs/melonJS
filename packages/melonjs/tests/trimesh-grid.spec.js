@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-	rayTriangleList,
-	rayTriangles,
-	rayTrianglesHit,
-} from "../src/geometries/ray3d.ts";
-import {
 	gridOf,
 	rayThroughGrid,
 	rayThroughMesh,
 	trianglesInBox,
-} from "../src/geometries/trimesh-grid.ts";
+} from "../src/geometries/grid.ts";
+import {
+	rayTriangleList,
+	rayTriangles,
+	rayTrianglesHit,
+} from "../src/geometries/ray3d.ts";
 import { TriangleMesh3d } from "../src/index.js";
 
 /**
