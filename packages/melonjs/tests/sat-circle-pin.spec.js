@@ -3,7 +3,7 @@ import { Ellipse, Line, Polygon, Rect, Vector2d } from "../src/index.js";
 import {
 	testEllipsePolygon,
 	testPolygonEllipse,
-} from "../src/physics/builtin/sat.js";
+} from "../src/physics/builtin/2d/sat.ts";
 import ResponseObject from "../src/physics/response.js";
 
 /**

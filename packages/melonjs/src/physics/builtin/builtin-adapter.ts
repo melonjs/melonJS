@@ -1,10 +1,7 @@
 import type { Box3d } from "../../geometries/box3d.ts";
 import type { Capsule3d } from "../../geometries/capsule3d.ts";
-import {
-	rayBox,
-	rayTriangles,
-	rayTrianglesHit,
-} from "../../geometries/ray3d.ts";
+import { rayThroughMesh } from "../../geometries/meshgrid.ts";
+import { rayBox, rayTrianglesHit } from "../../geometries/ray3d.ts";
 import type { Rect } from "../../geometries/rectangle.ts";
 import { Sphere } from "../../geometries/sphere.ts";
 import type { TriangleMesh3d } from "../../geometries/trianglemesh3d.ts";
@@ -29,11 +26,11 @@ import type { Bounds } from "../bounds.ts";
 import { AABB3d } from "../broadphase/aabb3d.ts";
 import Octree from "../broadphase/octree.ts";
 import type World from "../world.js";
+import { raycastQuery } from "./2d/raycast.ts";
+import { anchorOffsetX, anchorOffsetY } from "./2d/sat.ts";
+import { boxOfMesh } from "./3d/sat3d.ts";
 import Body from "./body.js";
 import Detector from "./detector.js";
-import { raycastQuery } from "./raycast.ts";
-import { anchorOffsetX, anchorOffsetY } from "./sat.js";
-import { boxOfMesh } from "./trimesh.js";
 
 /**
  * The body of a renderable this adapter manages. `Renderable#body` is the
@@ -230,15 +227,15 @@ function rayMeshes(
 		const front = mesh._frontSign === -1 ? -1 : 1;
 		const v = mesh.vertices;
 		const idx = mesh.indices;
-		const triangle = rayTriangles(
+		// through the mesh's grid: the triangles along the segment only
+		const triangle = rayThroughMesh(
+			mesh,
 			ox,
 			oy,
 			oz,
 			dx,
 			dy,
 			dz,
-			v,
-			idx,
 			best,
 			twoSided ? 0 : front,
 		);
@@ -952,7 +949,7 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 
 	raycast(from: Vector2d, to: Vector2d): RaycastHit | null {
 		// Goes through the same SAT-based broadphase walk as the legacy
-		// `Detector.rayCast` (both share `raycastQuery` in `./raycast.ts`),
+		// `Detector.rayCast` (both share `raycastQuery` in `./2d/raycast.ts`),
 		// and returns the portable `RaycastHit` shape (`renderable`,
 		// `point`, `normal`, `fraction`) for parity with the matter /
 		// planck adapters. `point` is the precise parametric entry point

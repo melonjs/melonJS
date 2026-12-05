@@ -159,11 +159,11 @@ export class TriangleMesh3d {
 	 *
 	 * To change the shape, give it another array: the built-in physics sorts
 	 * the triangles into a grid, and keeps the box around them, the first
-	 * time a body comes near, and makes them again only when `vertices` or
-	 * `indices` is a different array. Numbers written into the same array
-	 * are not seen, and a body then meets the shape as it was. Moving the
-	 * shape needs neither: `pos`, and the position of the renderable that
-	 * carries the body, are read at every step.
+	 * time a body or a ray comes near, and makes them again only when
+	 * `vertices` or `indices` is a different array. Numbers written into the
+	 * same array are not seen, and a body or a ray then meets the shape as
+	 * it was. Moving the shape needs neither: `pos`, and the position of the
+	 * renderable that carries the body, are read at every step.
 	 * @example
 	 * // lower a stretch of terrain by 20 (y grows downward)
 	 * const next = Float32Array.from(terrain.vertices);

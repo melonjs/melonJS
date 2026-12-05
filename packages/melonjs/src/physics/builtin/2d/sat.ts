@@ -3,16 +3,22 @@
  * Available under the MIT License - https://github.com/jriecken/sat-js
  */
 
+import type { Ellipse } from "../../../geometries/ellipse.ts";
+import type { Polygon } from "../../../geometries/polygon.ts";
+import type { Vector2d } from "../../../math/vector2d.ts";
+import type Renderable from "../../../renderable/renderable.js";
+import type ResponseObject from "../../response.js";
+
 /**
- * @import Entity from "../../renderable/entity/entity.js";
- * @import Container from "../../renderable/container.js";
- * @import Renderable from "../../renderable/renderable.js";
- * @import Sprite from "../../renderable/sprite.js";
- * @import NineSliceSprite from "../../renderable/nineslicesprite.js";
- * @import {Polygon} from "../../geometries/polygon.ts";
- * @import {Ellipse} from "../../geometries/ellipse.ts";
- * @import {Vector2d} from "../../math/vector2d.ts";
+ * What an anchor offset is read from: a renderable, or what stands for one
+ * (a renderable that says nothing of `applyAnchorTransform` takes its anchor).
  */
+interface Anchored {
+	applyAnchorTransform?: boolean;
+	width: number;
+	height: number;
+	anchorPoint: { x: number; y: number };
+}
 
 /**
  * Constants for Vornoi regions
@@ -37,11 +43,10 @@ const RIGHT_VORNOI_REGION = 1;
 
 /**
  * A pool of arrays of numbers used in calculations to avoid allocating memory.
- * @type {Array.<Array.<number>>}
  * @ignore
  * @internal
  */
-const T_ARRAYS = [];
+const T_ARRAYS: number[][] = [];
 for (let a = 0; a < 5; a++) {
 	T_ARRAYS.push([]);
 }
@@ -58,13 +63,17 @@ let T_ARRAYS_IDX = 5;
  * maximum value on that axis.
  * @ignore
  * @internal
- * @param {Array.<Vector2d>} points - The points to flatten.
- * @param {Vector2d} normal - The unit vector axis to flatten on.
- * @param {Array.<number>} result - An array.  After calling this function,
+ * @param points - The points to flatten.
+ * @param normal - The unit vector axis to flatten on.
+ * @param result - An array.  After calling this function,
  *   result[0] will be the minimum value,
  *   result[1] will be the maximum value.
  */
-function flattenPointsOn(points, normal, result) {
+function flattenPointsOn(
+	points: Vector2d[],
+	normal: Vector2d,
+	result: number[],
+) {
 	let min = Number.MAX_VALUE;
 	let max = -Number.MAX_VALUE;
 	const len = points.length;
@@ -87,19 +96,26 @@ function flattenPointsOn(points, normal, result) {
  * axis (must be a unit vector).
  * @ignore
  * @internal
- * @param {Vector2d} aPos - The position of the first polygon.
- * @param {Vector2d} bPos - The position of the second polygon.
- * @param {Array.<Vector2d>} aPoints - The points in the first polygon.
- * @param {Array.<Vector2d>} bPoints - The points in the second polygon.
- * @param {Vector2d} axis - The axis (unit sized) to test against.  The points of both polygons
+ * @param dx - From the first polygon to the second: along x.
+ * @param dy - Along y.
+ * @param aPoints - The points in the first polygon.
+ * @param bPoints - The points in the second polygon.
+ * @param axis - The axis (unit sized) to test against.  The points of both polygons
  *   will be projected onto this axis.
- * @param {Response=} response - A Response object (optional) which will be populated
+ * @param response - A Response object (optional) which will be populated
  *   if the axis is not a separating axis.
- * @returns {boolean} true if it is a separating axis, false otherwise.  If false,
+ * @returns true if it is a separating axis, false otherwise.  If false,
  *   and a response is passed in, information about how much overlap and
  *   the direction of the overlap will be populated.
  */
-function isSeparatingAxis(dx, dy, aPoints, bPoints, axis, response) {
+function isSeparatingAxis(
+	dx: number,
+	dy: number,
+	aPoints: Vector2d[],
+	bPoints: Vector2d[],
+	axis: Vector2d,
+	response?: ResponseObject,
+): boolean {
 	const rangeA = T_ARRAYS[--T_ARRAYS_IDX];
 	const rangeB = T_ARRAYS[--T_ARRAYS_IDX];
 	// The magnitude of the offset between the two polygons
@@ -170,18 +186,22 @@ function isSeparatingAxis(dx, dy, aPoints, bPoints, axis, response) {
  *      (-1)  [S]--------------[E]  (1)
  *             |       (0)      |
  * </pre>
- *
  * @ignore
  * @internal
- * @param {number} lineX - The line segment, from `(0,0)`: its x
- * @param {number} lineY - its y
- * @param {number} pointX - The point: its x
- * @param {number} pointY - its y
- * @returns  {number} LEFT_VORNOI_REGION (-1) if it is the left region,
+ * @param lineX - The line segment, from `(0,0)`: its x
+ * @param lineY - its y
+ * @param pointX - The point: its x
+ * @param pointY - its y
+ * @returns LEFT_VORNOI_REGION (-1) if it is the left region,
  *          MIDDLE_VORNOI_REGION (0) if it is the middle region,
  *          RIGHT_VORNOI_REGION (1) if it is the right region.
  */
-function vornoiRegion(lineX, lineY, pointX, pointY) {
+function vornoiRegion(
+	lineX: number,
+	lineY: number,
+	pointX: number,
+	pointY: number,
+): number {
 	const len2 = lineX * lineX + lineY * lineY;
 	const dp = pointX * lineX + pointY * lineY;
 	if (dp < 0) {
@@ -221,11 +241,11 @@ function vornoiRegion(lineX, lineY, pointX, pointY) {
  * Guarded on `Number.isFinite` exactly as `preDraw` is: a `Container`'s
  * default size is `Infinity`, and `Infinity * 0` is `NaN`, which would poison
  * every position derived from it.
- * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} r - the renderable
- * @returns {number} the x offset to subtract
+ * @param r - the renderable
+ * @returns the x offset to subtract
  * @ignore
  */
-export function anchorOffsetX(r) {
+export function anchorOffsetX(r: Anchored): number {
 	return r.applyAnchorTransform !== false && Number.isFinite(r.width)
 		? r.width * r.anchorPoint.x
 		: 0;
@@ -233,11 +253,11 @@ export function anchorOffsetX(r) {
 
 /**
  * The y half of {@link anchorOffsetX}.
- * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} r - the renderable
- * @returns {number} the y offset to subtract
+ * @param r - the renderable
+ * @returns the y offset to subtract
  * @ignore
  */
-export function anchorOffsetY(r) {
+export function anchorOffsetY(r: Anchored): number {
 	return r.applyAnchorTransform !== false && Number.isFinite(r.height)
 		? r.height * r.anchorPoint.y
 		: 0;
@@ -247,14 +267,20 @@ export function anchorOffsetY(r) {
  * Checks whether polygons collide.
  * @ignore
  * @internal
- * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} a - a reference to the object A.
- * @param {Polygon} polyA - a reference to the object A Polygon to be tested
- * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} b - a reference to the object B.
- * @param {Polygon} polyB - a reference to the object B Polygon to be tested
- * @param {Response=} response - Response object (optional) that will be populated if they intersect.
- * @returns {boolean} true if they intersect, false if they don't.
+ * @param a - a reference to the object A.
+ * @param polyA - a reference to the object A Polygon to be tested
+ * @param b - a reference to the object B.
+ * @param polyB - a reference to the object B Polygon to be tested
+ * @param response - Response object (optional) that will be populated if they intersect.
+ * @returns true if they intersect, false if they don't.
  */
-export function testPolygonPolygon(a, polyA, b, polyB, response) {
+export function testPolygonPolygon(
+	a: Renderable,
+	polyA: Polygon,
+	b: Renderable,
+	polyB: Polygon,
+	response?: ResponseObject,
+): boolean {
 	// specific point for
 	const aPoints = polyA.points;
 	const aNormals = polyA.edgeNormals;
@@ -305,15 +331,21 @@ export function testPolygonPolygon(a, polyA, b, polyB, response) {
  * Check if two Ellipse collide.
  * @ignore
  * @internal
- * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} a - a reference to the object A.
- * @param {Ellipse} ellipseA - a reference to the object A Ellipse to be tested
- * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} b - a reference to the object B.
- * @param {Ellipse} ellipseB - a reference to the object B Ellipse to be tested
- * @param {Response=} response - Response object (optional) that will be populated if
+ * @param a - a reference to the object A.
+ * @param ellipseA - a reference to the object A Ellipse to be tested
+ * @param b - a reference to the object B.
+ * @param ellipseB - a reference to the object B Ellipse to be tested
+ * @param response - Response object (optional) that will be populated if
  *   the circles intersect.
- * @returns {boolean} true if the circles intersect, false if they don't.
+ * @returns true if the circles intersect, false if they don't.
  */
-export function testEllipseEllipse(a, ellipseA, b, ellipseB, response) {
+export function testEllipseEllipse(
+	a: Renderable,
+	ellipseA: Ellipse,
+	b: Renderable,
+	ellipseB: Ellipse,
+	response?: ResponseObject,
+): boolean {
 	const isCircleA = ellipseA.radiusV.x === ellipseA.radiusV.y;
 	const isCircleB = ellipseB.radiusV.x === ellipseB.radiusV.y;
 
@@ -387,14 +419,20 @@ export function testEllipseEllipse(a, ellipseA, b, ellipseB, response) {
  * Check if a polygon and an ellipse collide.
  * @ignore
  * @internal
- * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} a - a reference to the object A.
- * @param {Polygon} polyA - a reference to the object A Polygon to be tested
- * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} b - a reference to the object B.
- * @param {Ellipse} ellipseB - a reference to the object B Ellipse to be tested
- * @param {Response=} response - Response object (optional) that will be populated if they intersect.
- * @returns {boolean} true if they intersect, false if they don't.
+ * @param a - a reference to the object A.
+ * @param polyA - a reference to the object A Polygon to be tested
+ * @param b - a reference to the object B.
+ * @param ellipseB - a reference to the object B Ellipse to be tested
+ * @param response - Response object (optional) that will be populated if they intersect.
+ * @returns true if they intersect, false if they don't.
  */
-export function testPolygonEllipse(a, polyA, b, ellipseB, response) {
+export function testPolygonEllipse(
+	a: Renderable,
+	polyA: Polygon,
+	b: Renderable,
+	ellipseB: Ellipse,
+	response?: ResponseObject,
+): boolean {
 	// If the ellipse is not a circle, convert to polygon and use polygon-polygon test
 	if (ellipseB.radiusV.x !== ellipseB.radiusV.y) {
 		return testPolygonPolygon(a, polyA, b, ellipseB.toPolygon(), response);
@@ -566,15 +604,21 @@ export function testPolygonEllipse(a, polyA, b, ellipseB, response) {
  * runs testPolygonEllipse and reverses the response at the end.
  * @ignore
  * @internal
- * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} a - a reference to the object A.
- * @param {Ellipse} ellipseA - a reference to the object A Ellipse to be tested
- * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} b - a reference to the object B.
- * @param {Polygon} polyB - a reference to the object B Polygon to be tested
- * @param {Response=} response - Response object (optional) that will be populated if
+ * @param a - a reference to the object A.
+ * @param ellipseA - a reference to the object A Ellipse to be tested
+ * @param b - a reference to the object B.
+ * @param polyB - a reference to the object B Polygon to be tested
+ * @param response - Response object (optional) that will be populated if
  *   they intersect.
- * @returns {boolean} true if they intersect, false if they don't.
+ * @returns true if they intersect, false if they don't.
  */
-export function testEllipsePolygon(a, ellipseA, b, polyB, response) {
+export function testEllipsePolygon(
+	a: Renderable,
+	ellipseA: Ellipse,
+	b: Renderable,
+	polyB: Polygon,
+	response?: ResponseObject,
+): boolean {
 	// Test the polygon against the circle.
 	const result = testPolygonEllipse(b, polyB, a, ellipseA, response);
 	if (result && response) {

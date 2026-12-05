@@ -18,9 +18,9 @@ import { remove } from "../../utils/array.ts";
 import { Bounds, boundsPool } from "../bounds.ts";
 import { collision } from "../collision.js";
 import { isShapeEntry } from "../physicseditor.js";
-import { anchorOffsetX, anchorOffsetY } from "./sat.js";
-import { FLOOR_NORMAL_UP } from "./sat3d.js";
-import { boxOfMesh } from "./trimesh.js";
+import { anchorOffsetX, anchorOffsetY } from "./2d/sat.ts";
+import { boxOfMesh } from "./3d/sat3d.ts";
+import { FLOOR_NORMAL_UP } from "./3d/shared.ts";
 
 /**
  * Direction bits for {@link Body#immovableBlock}. One per cardinal direction a
@@ -1037,7 +1037,7 @@ export default class Body {
 				this.shapes.push(shape);
 			}
 			// Kept as itself: a sphere and a capsule are resolved against
-			// its triangles (see `trimesh.js`), and anything else against
+			// its triangles (see `3d/resolve.ts`), and anything else against
 			// its bounding box, which the narrowphase says when it happens.
 			// Its XY footprint only, as for the other shapes with depth.
 			this.bounds.addBounds(shape.getBounds());

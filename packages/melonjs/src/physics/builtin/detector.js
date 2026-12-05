@@ -1,7 +1,7 @@
 import { warnOnce } from "../../lang/console.js";
 import { EPSILON } from "../../math/math.ts";
 import ResponseObject, { pushContactNormal } from "../response.js";
-import { raycastQuery } from "./raycast.ts";
+import { raycastQuery } from "./2d/raycast.ts";
 import {
 	anchorOffsetX,
 	anchorOffsetY,
@@ -9,38 +9,35 @@ import {
 	testEllipsePolygon,
 	testPolygonEllipse,
 	testPolygonPolygon,
-} from "./sat.js";
+} from "./2d/sat.ts";
+import { floorWithin, standOn } from "./3d/resolve.ts";
 import {
+	boxOfMesh,
 	testBox3dBox3d,
 	testBox3dCapsule3d,
 	testBox3dEllipse,
 	testBox3dPolygon,
 	testBox3dSphere,
+	testBox3dTriangleMesh3d,
 	testCapsule3dBox3d,
 	testCapsule3dCapsule3d,
 	testCapsule3dEllipse,
 	testCapsule3dPolygon,
 	testCapsule3dSphere,
+	testCapsule3dTriangleMesh3d,
 	testEllipseBox3d,
 	testEllipseCapsule3d,
 	testEllipseSphere,
+	testEllipseTriangleMesh3d,
 	testPolygonBox3d,
 	testPolygonCapsule3d,
 	testPolygonSphere,
+	testPolygonTriangleMesh3d,
 	testSphereBox3d,
 	testSphereCapsule3d,
 	testSphereEllipse,
 	testSpherePolygon,
 	testSphereSphere,
-} from "./sat3d.js";
-import {
-	boxOfMesh,
-	floorWithin,
-	standOn,
-	testBox3dTriangleMesh3d,
-	testCapsule3dTriangleMesh3d,
-	testEllipseTriangleMesh3d,
-	testPolygonTriangleMesh3d,
 	testSphereTriangleMesh3d,
 	testTriangleMesh3dBox3d,
 	testTriangleMesh3dCapsule3d,
@@ -48,7 +45,7 @@ import {
 	testTriangleMesh3dPolygon,
 	testTriangleMesh3dSphere,
 	testTriangleMesh3dTriangleMesh3d,
-} from "./trimesh.js";
+} from "./3d/sat3d.ts";
 
 // pre-built lookup table for SAT collision tests to avoid string concatenation
 // Rect and RoundRect extend Polygon, so they reuse the Polygon SAT tests
@@ -72,7 +69,7 @@ const SAT_LOOKUP = {
 	// Box3d is the only shape with a depth extent, so Box3d-vs-Box3d is the
 	// only pair resolved by the 3D narrowphase. Every mixed pair degrades to
 	// the 2D test against the box's XY footprint, treating the planar shape
-	// as unbounded along Z — see `sat3d.js` / `Box3d` for why. EVERY mixed
+	// as unbounded along Z — see `sat3d.ts` / `Box3d` for why. EVERY mixed
 	// combination has to be listed: this table is looked up by string concat
 	// and a missing entry is a hard crash, not a missed collision.
 	Box3dBox3d: testBox3dBox3d,
@@ -188,7 +185,7 @@ const KEPT_LENGTH = 20;
  * are not measured shape by shape. So the box has to hold everything the
  * exact tests read, where they read it. A body's own bounds are around its
  * shapes as they were given, in the body's space, and the narrowphase places
- * those at `pos + ancestor.getAbsolutePosition() - anchor` (see `sat.js`):
+ * those at `pos + ancestor.getAbsolutePosition() - anchor` (see `sat.ts`):
  * the bounds are moved there before they are joined to the renderable's.
  * Joined as they stand, in the body's space, they are a box near the world's
  * origin, and the two together one that reaches from the object back to the
@@ -265,7 +262,7 @@ function worldBounds(out, at, obj, stride) {
  * `Sphere`, a `Capsule3d`, a `Box3d` and a `TriangleMesh3d` each end
  * somewhere along depth, and their tests read nothing beyond that: a shape's
  * centre is at `pos.z + ancestor.getAbsolutePosition().z` plus its own
- * (`absCenter` in `sat3d.js`; an anchor moves nothing along depth), and a
+ * (`absCenter` in `3d/shared.ts`; an anchor moves nothing along depth), and a
  * mesh is the box around its triangles, which is also what its grid spans.
  *
  * A flat shape has no end along depth (see `SAT_LOOKUP`), so a body with one
@@ -1973,7 +1970,7 @@ class Detector {
 	 *    }
 	 */
 	rayCast(line, result = []) {
-		// Thin wrapper over the shared `raycastQuery` (in `./raycast.ts`),
+		// Thin wrapper over the shared `raycastQuery` (in `./2d/raycast.ts`),
 		// which is also used by `BuiltinAdapter.raycast` to expose the
 		// portable adapter API. We drop the per-hit `{ point, normal,
 		// fraction }` info and keep just the renderable array, preserving

@@ -29,7 +29,7 @@ import {
 	World,
 } from "../src/index.js";
 import TMXObject from "../src/level/tiled/TMXObject.js";
-import { testPolygonEllipse } from "../src/physics/builtin/sat.js";
+import { testPolygonEllipse } from "../src/physics/builtin/2d/sat.ts";
 import ResponseObject from "../src/physics/response.js";
 
 // a bare top-left-anchored renderable at (x, y) in a container at the origin

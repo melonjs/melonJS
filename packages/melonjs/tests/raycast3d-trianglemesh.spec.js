@@ -314,6 +314,144 @@ describe("raycast3d against a TriangleMesh3d body", () => {
 		});
 	});
 
+	describe("a mesh of many triangles, which a ray goes through cell by cell", () => {
+		/**
+		 * The ramp of `ramp()`, cut into `n` × `n` squares: the same surface,
+		 * in 2 × n² triangles.
+		 */
+		const fineRamp = (n) => {
+			const v = [];
+			const idx = [];
+			for (let j = 0; j <= n; j++) {
+				for (let i = 0; i <= n; i++) {
+					const x = (200 * i) / n;
+					v.push(x, x / 2, (200 * j) / n - 100);
+				}
+			}
+			for (let j = 0; j < n; j++) {
+				for (let i = 0; i < n; i++) {
+					const a = j * (n + 1) + i;
+					idx.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1);
+				}
+			}
+			return new TriangleMesh3d(v, idx);
+		};
+
+		// a seeded generator, so that a failure can be run again
+		let seed = 31;
+		const rnd = () => {
+			seed = (seed * 1664525 + 1013904223) >>> 0;
+			return seed / 4294967296;
+		};
+		const range = (a, b) => {
+			return a + (b - a) * rnd();
+		};
+
+		/** the same rays at the ramp of two triangles and at the fine one */
+		const sameAnswers = (prepare) => {
+			seed = 31;
+			const coarse = makeWorld();
+			const fine = makeWorld();
+			const two = ramp();
+			const many = fineRamp(30);
+			prepare(two);
+			prepare(many);
+			add(coarse, 100, 300, 0, 200, 100, two);
+			add(fine, 100, 300, 0, 200, 100, many);
+			let hits = 0;
+			for (let r = 0; r < 400; r++) {
+				// from anywhere around the ramp to anywhere around it
+				const from = [range(0, 400), range(150, 550), range(-200, 200)];
+				const to = [range(0, 400), range(150, 550), range(-200, 200)];
+				const a = cast(coarse, ...from, ...to);
+				const b = cast(fine, ...from, ...to);
+				expect(b === null).toBe(a === null);
+				if (a !== null) {
+					hits++;
+					expect(b.fraction).toBeCloseTo(a.fraction, 9);
+					expect(b.point.x).toBeCloseTo(a.point.x, 6);
+					expect(b.point.y).toBeCloseTo(a.point.y, 6);
+					expect(b.point.z).toBeCloseTo(a.point.z, 6);
+					expect(b.normal.x).toBeCloseTo(a.normal.x, 9);
+					expect(b.normal.y).toBeCloseTo(a.normal.y, 9);
+					expect(b.normal.z).toBeCloseTo(a.normal.z, 9);
+				}
+			}
+			return hits;
+		};
+
+		it("is met where the same surface in two triangles is", () => {
+			// from its front only: about half of the rays that cross it
+			const hits = sameAnswers(() => {});
+			expect(hits).toBeGreaterThan(20);
+			expect(hits).toBeLessThan(200);
+		});
+
+		it("and from either side with `backFaceCollision`", () => {
+			const front = sameAnswers(() => {});
+			const both = sameAnswers((mesh) => {
+				mesh.backFaceCollision = true;
+			});
+			expect(both).toBeGreaterThan(front);
+		});
+
+		it("and from its other side when the mesh is mirrored", () => {
+			const hits = sameAnswers((mesh) => {
+				mesh._frontSign = -1;
+			});
+			expect(hits).toBeGreaterThan(20);
+		});
+
+		it("given other vertices, it is met where they are", () => {
+			const world = makeWorld();
+			const shape = fineRamp(30);
+			add(world, 100, 300, 0, 200, 200, shape);
+			// straight down at x = 100: the ramp is 50 under its top there
+			expect(cast(world, 200, 100, 0, 200, 600, 0).point.y).toBeCloseTo(350, 6);
+			// the same ramp, 80 lower: another array, as a body needs too
+			const lower = Array.from(shape.vertices);
+			for (let i = 1; i < lower.length; i += 3) {
+				lower[i] += 80;
+			}
+			shape.vertices = lower;
+			expect(cast(world, 200, 100, 0, 200, 600, 0).point.y).toBeCloseTo(430, 6);
+		});
+
+		it("a ball dropped on it comes to rest on the surface the ray names", () => {
+			const world = makeWorld(0.5);
+			add(world, 100, 300, 0, 200, 100, fineRamp(30));
+			const ball = new Renderable(190, 200, 20, 20);
+			ball.anchorPoint.set(0, 0);
+			ball.alwaysUpdate = true;
+			ball.bodyDef = {
+				shapes: [new Sphere(10, 10, 0, 10)],
+				maxVelocity: { x: 0, y: 8 },
+			};
+			world.addChild(ball, 0);
+			const seen = { landed: false };
+			ball.onCollisionActive = () => {
+				seen.landed = true;
+			};
+			for (let step = 0; step < 120; step++) {
+				world.update(16);
+				if (seen.landed) {
+					break;
+				}
+			}
+			expect(seen.landed).toBe(true);
+			const cx = ball.pos.x + 10;
+			const cy = ball.pos.y + 10;
+			world.removeChildNow(ball);
+			const ground = cast(world, cx, cy - 200, 0, cx, cy + 200, 0);
+			expect(ground).not.toBeNull();
+			// the ball's centre is its radius from the slope, along its normal:
+			// straight down, that is the radius over how much of the normal is up
+			const under = ground.point.y - cy;
+			expect(under).toBeGreaterThan(9);
+			expect(under).toBeLessThan(10 / -ground.normal.y + 1.5);
+		});
+	});
+
 	describe("the ray and the collision agree", () => {
 		it("a ball dropped on a ramp comes to rest on the surface the ray names", () => {
 			const world = makeWorld(0.5);

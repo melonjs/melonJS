@@ -595,3 +595,109 @@ export function rayTriangles(
 	rayTrianglesHit[0] = best;
 	return nearest;
 }
+
+/**
+ * {@link rayTriangles} for some of the triangles of a mesh: those listed, in
+ * place of all of them. The same arithmetic, so the same triangle and the
+ * same ray parameter as trying them all gives, where the answer is among
+ * those listed. A copy of that loop rather than a parameter of it: the loop
+ * over every triangle is what a ray on a visual mesh costs, and it is left
+ * as it was.
+ * @param ox - the ray's origin: its x
+ * @param oy - its y
+ * @param oz - its z
+ * @param dx - the ray's direction, of any length: its x
+ * @param dy - its y
+ * @param dz - its z
+ * @param vertices - the positions, three numbers each
+ * @param indices - the triangles, three vertex indices each
+ * @param list - the triangles to try: their places in `indices`, over three
+ * @param count - how many of `list`
+ * @param maxT - ignore a hit at or beyond this ray parameter
+ * @param [side=0] - which side of a triangle the ray may come to, as for
+ * {@link rayTriangles}
+ * @param [from=-1] - the triangle already met at `maxT`, for a search that
+ * goes on from an earlier one: it is the answer unless a nearer one is
+ * found, or one as near that comes before it in the mesh
+ * @returns which triangle, or `from` when none of those listed is nearer;
+ * its ray parameter is left in {@link rayTrianglesHit}
+ * @ignore
+ * @internal
+ */
+export function rayTriangleList(
+	ox: number,
+	oy: number,
+	oz: number,
+	dx: number,
+	dy: number,
+	dz: number,
+	vertices: ArrayLike<number>,
+	indices: ArrayLike<number>,
+	list: ArrayLike<number>,
+	count: number,
+	maxT: number,
+	side = 0,
+	from = -1,
+): number {
+	const dLength = Math.sqrt(dx * dx + dy * dy + dz * dz);
+	let best = maxT;
+	let nearest = from;
+	for (let k = 0; k < count; k++) {
+		const tri = list[k];
+		const i = tri * 3;
+		const a = indices[i] * 3;
+		const b = indices[i + 1] * 3;
+		const c = indices[i + 2] * 3;
+		const ax = vertices[a];
+		const ay = vertices[a + 1];
+		const az = vertices[a + 2];
+		const e1x = vertices[b] - ax;
+		const e1y = vertices[b + 1] - ay;
+		const e1z = vertices[b + 2] - az;
+		const e2x = vertices[c] - ax;
+		const e2y = vertices[c + 1] - ay;
+		const e2z = vertices[c + 2] - az;
+		// p = d × e2
+		const px = dy * e2z - dz * e2y;
+		const py = dz * e2x - dx * e2z;
+		const pz = dx * e2y - dy * e2x;
+		const det = e1x * px + e1y * py + e1z * pz;
+		// relative to the triangle's own size, so a tiny model is not rejected
+		const scale =
+			Math.sqrt(e1x * e1x + e1y * e1y + e1z * e1z) *
+			Math.sqrt(e2x * e2x + e2y * e2y + e2z * e2z) *
+			dLength;
+		if (Math.abs(det) <= scale * 1e-12) {
+			continue;
+		}
+		// (`det` is how much the ray goes against the triangle's normal)
+		if (side !== 0 && det * side < 0) {
+			continue;
+		}
+		const inv = 1 / det;
+		const sx = ox - ax;
+		const sy = oy - ay;
+		const sz = oz - az;
+		const u = (sx * px + sy * py + sz * pz) * inv;
+		if (u < 0 || u > 1) {
+			continue;
+		}
+		// q = s × e1
+		const qx = sy * e1z - sz * e1y;
+		const qy = sz * e1x - sx * e1z;
+		const qz = sx * e1y - sy * e1x;
+		const v = (dx * qx + dy * qy + dz * qz) * inv;
+		if (v < 0 || u + v > 1) {
+			continue;
+		}
+		const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+		// (of two met at the very same place, the first in the mesh: what
+		// trying them all in order gives, in whatever order they come here)
+		if (t >= 0 && (t < best || (t === best && tri < nearest))) {
+			best = t;
+			nearest = tri;
+		}
+	}
+	rayTrianglesHit[0] = best;
+	return nearest;
+}

@@ -41,7 +41,7 @@ import {
 	testEllipseCapsule3d,
 	testPolygonCapsule3d,
 	testSphereCapsule3d,
-} from "../src/physics/builtin/sat3d.js";
+} from "../src/physics/builtin/3d/sat3d.ts";
 import ResponseObject from "../src/physics/response.js";
 
 let app;
