@@ -1,10 +1,10 @@
-import { boundsOfVertices } from "../../../../geometries/trianglemesh3d.ts";
-import { clamp } from "../../../../math/math.ts";
-import { Vector3d } from "../../../../math/vector3d.ts";
-import { AABB3d } from "../../../broadphase/aabb3d.ts";
+import { boundsOfVertices } from "../../../geometries/trianglemesh3d.ts";
+import { clamp } from "../../../math/math.ts";
+import { Vector3d } from "../../../math/vector3d.ts";
+import { AABB3d } from "../../broadphase/aabb3d.ts";
 
 /**
- * @import {TriangleMesh3d} from "../../../../geometries/trianglemesh3d.ts";
+ * @import {TriangleMesh3d} from "../../../geometries/trianglemesh3d.ts";
  */
 
 /**

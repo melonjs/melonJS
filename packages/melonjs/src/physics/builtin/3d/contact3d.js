@@ -6,7 +6,7 @@ import { anchorOffsetX, anchorOffsetY } from "../2d/sat.js";
 
 /**
  * What the tests of shapes with depth share (`sat3d.js`, and a round body
- * against a mesh in `trimesh/`): the rule of what is a floor, where a shape
+ * against a mesh in the `trimesh-` files): the rule of what is a floor, where a shape
  * is in the world, and how a contact is written into a response.
  */
 

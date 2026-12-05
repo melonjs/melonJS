@@ -1,4 +1,4 @@
-import { clamp } from "../../../../math/math.ts";
+import { clamp } from "../../../math/math.ts";
 
 /**
  * Closest points, for a round body against a triangle: of a triangle to a

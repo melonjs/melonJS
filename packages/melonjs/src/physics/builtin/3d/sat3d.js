@@ -8,7 +8,7 @@ import {
 	testPolygonPolygon,
 } from "../2d/sat.js";
 import { absCenter, releaseCenters, writeContact } from "./contact3d.js";
-import { resolveRoundMesh } from "./trimesh/resolve.js";
+import { resolveRoundMesh } from "./trimesh-resolve.js";
 
 /**
  * @import {Capsule3d} from "../../../geometries/capsule3d.ts";

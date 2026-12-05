@@ -1,14 +1,14 @@
-import { rayTriangle } from "../../../../geometries/ray3d.ts";
-import { EPSILON, lerp } from "../../../../math/math.ts";
-import { FLOOR_NORMAL_UP } from "../contact3d.js";
+import { rayTriangle } from "../../../geometries/ray3d.ts";
+import { EPSILON, lerp } from "../../../math/math.ts";
+import { FLOOR_NORMAL_UP } from "./contact3d.js";
 import {
 	axisPoint,
 	closestAxisEdge,
 	closestOnTriangle,
 	closestPoint,
 	edgePoint,
-} from "./closest.js";
-import { cellOf } from "./grid.js";
+} from "./trimesh-closest.js";
+import { cellOf } from "./trimesh-grid.js";
 
 /**
  * The contacts of a round body (a sphere, or an upright capsule) with the
