@@ -107,3 +107,45 @@ export function writeContact(response, nx, ny, nz, depth) {
 	response.overlapNZ = nz;
 	response.overlapZ = nz * depth;
 }
+
+/**
+ * Run a test written for (B, A) on (A, B): the response comes back from B's
+ * point of view, so everything in it that has a direction is turned round.
+ * That is the normal, the two "inside" flags, and the directions a body was
+ * stopped along by a mesh (see {@link ResponseObject#contactNormals}), which
+ * run from the first object toward the second as the normal does.
+ * @param {Function} test - the test, taking the second shape first
+ * @param {Renderable} a - a reference to the object A.
+ * @param {object} shapeA - the shape of A
+ * @param {Renderable} b - a reference to the object B.
+ * @param {object} shapeB - the shape of B
+ * @param {object} [response] - Response object that will be populated if they intersect.
+ * @returns {boolean} true if they intersect, false if they don't.
+ * @ignore
+ * @internal
+ */
+export function mirrored(test, a, shapeA, b, shapeB, response) {
+	const hit = test(b, shapeB, a, shapeA, response);
+	if (hit && response) {
+		response.a = a;
+		response.b = b;
+		writeContact(
+			response,
+			-response.overlapN.x,
+			-response.overlapN.y,
+			-response.overlapNZ,
+			response.overlap,
+		);
+		const aInB = response.aInB;
+		response.aInB = response.bInA;
+		response.bInA = aInB;
+		// (none for a pair without a mesh, or a response written by hand)
+		const normals = response.contactNormals;
+		if (normals !== undefined) {
+			for (let n = 0; n < normals.length; n++) {
+				normals[n].negateSelf();
+			}
+		}
+	}
+	return hit;
+}
