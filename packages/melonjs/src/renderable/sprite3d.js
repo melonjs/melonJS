@@ -404,11 +404,16 @@ export default class Sprite3d extends Mesh {
 		// ── frame-animation: texture refs the engine reads + the engine itself ──
 		// (the animation state — anim / current / dt / … — lives on the engine and
 		// is surfaced through the accessors below, matching Sprite)
-		/**
-		 * a callback fired when the current animation completes a cycle.
-		 * @type {Function}
-		 */
-		this.onended = undefined;
+		// (left alone when a subclass defines `onended()` as a method: an own
+		// `undefined` would hide it)
+		if (typeof this.onended !== "function") {
+			/**
+			 * a callback fired when the current animation completes a cycle.
+			 * @type {Function | undefined}
+			 * @default undefined
+			 */
+			this.onended = undefined;
+		}
 		/**
 		 * the frame-aware atlas (== this.texture)
 		 * @ignore

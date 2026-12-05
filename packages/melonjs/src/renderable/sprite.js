@@ -119,12 +119,20 @@ export default class Sprite extends Renderable {
 		 */
 		this.isVideo = false;
 
-		/**
-		 * a callback fired when the end of a video or current animation was reached
-		 * @type {Function}
-		 * @default undefined
-		 */
-		// this.onended;
+		// (left alone when a subclass defines `onended()` as a method: an own
+		// `undefined` would hide it)
+		if (typeof this.onended !== "function") {
+			/**
+			 * a callback fired when the end of a video or current animation was reached
+			 * @type {Function | undefined}
+			 * @default undefined
+			 * @example
+			 * sprite.onended = () => {
+			 *     sprite.ancestor.removeChild(sprite);
+			 * };
+			 */
+			this.onended = undefined;
+		}
 
 		/**
 		 * The source texture object this sprite object is using
