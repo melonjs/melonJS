@@ -85,10 +85,12 @@ export default class TintPulseEffect extends ColorMatrixEffect {
 	/**
 	 * Set the time the pulse is drawn at: call it once per frame.
 	 * @param {number} seconds - elapsed time, in seconds
+	 * @returns {TintPulseEffect} this effect, for chaining
 	 */
 	setTime(seconds) {
 		this._time = seconds;
 		this._pulse();
+		return this;
 	}
 
 	/**
