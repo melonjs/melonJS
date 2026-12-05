@@ -1,4 +1,5 @@
 import { rayTriangle } from "../../../geometries/ray3d.ts";
+import { trianglesInBox } from "../../../geometries/trimesh-grid.ts";
 import { EPSILON, lerp } from "../../../math/math.ts";
 import { FLOOR_NORMAL_UP } from "./contact3d.js";
 import {
@@ -8,7 +9,6 @@ import {
 	closestPoint,
 	edgePoint,
 } from "./trimesh-closest.js";
-import { cellOf } from "./trimesh-grid.js";
 
 /**
  * The contacts of a round body (a sphere, or an upright capsule) with the
@@ -340,75 +340,18 @@ export function collectContacts(
 	const fromX = swept ? cx - travel[0] : cx;
 	const fromY = swept ? cy - travel[1] : cy;
 	const fromZ = swept ? cz - travel[2] : cz;
-	const x0 = cellOf(
+	const count = trianglesInBox(
+		grid,
 		Math.min(cx - radius, fromX),
-		grid.minX,
-		grid.cell,
-		grid.nx,
-	);
-	const x1 = cellOf(
-		Math.max(cx + radius, fromX),
-		grid.minX,
-		grid.cell,
-		grid.nx,
-	);
-	const y0 = cellOf(Math.min(cy - reach, fromY), grid.minY, grid.cell, grid.ny);
-	const y1 = cellOf(Math.max(cy + reach, fromY), grid.minY, grid.cell, grid.ny);
-	const z0 = cellOf(
+		Math.min(cy - reach, fromY),
 		Math.min(cz - radius, fromZ),
-		grid.minZ,
-		grid.cell,
-		grid.nz,
-	);
-	const z1 = cellOf(
+		Math.max(cx + radius, fromX),
+		Math.max(cy + reach, fromY),
 		Math.max(cz + radius, fromZ),
-		grid.minZ,
-		grid.cell,
-		grid.nz,
 	);
-	// A body that reaches over as many cells as the mesh has triangles (one
-	// much larger than the level, or thrown a long way in a step) is tested
-	// against each triangle once instead: the cells are mostly empty, and
-	// there can be 64³ of them to walk.
-	const triangles = grid.triangles;
-	if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) >= triangles.length) {
-		for (let i = 0; i < triangles.length; i++) {
-			contactWithTriangle(
-				grid,
-				triangles[i],
-				twoSided,
-				cx,
-				cy,
-				cz,
-				radius,
-				half,
-			);
-		}
-		dropInnerRims(grid);
-		return _found;
-	}
-	// a stamp per query; back to 1 before it wraps, forgetting every mark
-	if (grid.stamp === 0xffffffff) {
-		grid.seen.fill(0);
-		grid.stamp = 0;
-	}
-	const stamp = ++grid.stamp;
-	for (let z = z0; z <= z1; z++) {
-		for (let y = y0; y <= y1; y++) {
-			for (let x = x0; x <= x1; x++) {
-				const list = grid.cells.get(x + grid.nx * (y + grid.ny * z));
-				if (list === undefined) {
-					continue;
-				}
-				for (let i = 0; i < list.length; i++) {
-					const t = list[i];
-					if (grid.seen[t] !== stamp) {
-						grid.seen[t] = stamp;
-						contactWithTriangle(grid, t, twoSided, cx, cy, cz, radius, half);
-					}
-				}
-			}
-		}
+	const near = grid.found;
+	for (let i = 0; i < count; i++) {
+		contactWithTriangle(grid, near[i], twoSided, cx, cy, cz, radius, half);
 	}
 	dropInnerRims(grid);
 	return _found;

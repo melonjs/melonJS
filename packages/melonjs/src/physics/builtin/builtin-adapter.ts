@@ -1,13 +1,10 @@
 import type { Box3d } from "../../geometries/box3d.ts";
 import type { Capsule3d } from "../../geometries/capsule3d.ts";
-import {
-	rayBox,
-	rayTriangles,
-	rayTrianglesHit,
-} from "../../geometries/ray3d.ts";
+import { rayBox, rayTrianglesHit } from "../../geometries/ray3d.ts";
 import type { Rect } from "../../geometries/rectangle.ts";
 import { Sphere } from "../../geometries/sphere.ts";
 import type { TriangleMesh3d } from "../../geometries/trianglemesh3d.ts";
+import { rayThroughMesh } from "../../geometries/trimesh-grid.ts";
 import { warnOnce } from "../../lang/console.js";
 import { Quaternion } from "../../math/quaternion.ts";
 import { Vector2d } from "../../math/vector2d.ts";
@@ -230,15 +227,15 @@ function rayMeshes(
 		const front = mesh._frontSign === -1 ? -1 : 1;
 		const v = mesh.vertices;
 		const idx = mesh.indices;
-		const triangle = rayTriangles(
+		// through the mesh's grid: the triangles along the segment only
+		const triangle = rayThroughMesh(
+			mesh,
 			ox,
 			oy,
 			oz,
 			dx,
 			dy,
 			dz,
-			v,
-			idx,
 			best,
 			twoSided ? 0 : front,
 		);

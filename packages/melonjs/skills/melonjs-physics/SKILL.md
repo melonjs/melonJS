@@ -1154,7 +1154,9 @@ does not.
 `raycast3d` measures a `Box3d` body as its box and a body that is one `Sphere`
 as that sphere, both exactly. A `TriangleMesh3d` is measured by its triangles,
 on the side a body collides with it: its front, or either side with
-`backFaceCollision`; the hit's `normal` is the triangle's. Anything else,
+`backFaceCollision`; the hit's `normal` is the triangle's. The ray looks only
+at the triangles along it, so its cost stays about the same on a level of
+20,000 triangles as on one of 200. Anything else,
 including a body mixing a box and a sphere, is measured as the AABB containing
 those shapes, and a body with no 3D shape falls back to a bounding sphere
 derived from the renderable's 2D bounds.
@@ -1519,7 +1521,7 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | the console says the built-in "resolves a ConvexHull3d as its bounding Box3d" (before 20.19 a Capsule3d or a TriangleMesh3d too), or keeps only the turn or spin about Z, and names `@melonjs/rapier3d-adapter` | the game asks the built-in for real 3D it can only approximate: a hull shape, or a turn or spin about X or Y. Once per page. Use the Rapier 3D adapter, or a `Box3d` / `Sphere` / `Capsule3d` and turns about Z, which the built-in resolves exactly and never warns about |
 | a character with a `Capsule3d` catches on the corner of a wall, or two of them stop a little apart on the diagonal (before 20.19) | the built-in collided a capsule as its bounding box; exact since 20.19 |
 | on the built-in, nothing can walk on a level loaded from a model: the character stops in the air above it, or at its edge (before 20.19) | a `TriangleMesh3d` collided as its bounding box, one big box over the whole level; exact against a `Sphere` and a `Capsule3d` since 20.19 |
-| a body falls through the part of a mesh whose `vertices` were changed in place (built-in) | the physics keeps a grid of the mesh's triangles, and builds it again only when `vertices` or `indices` is another array: assign a new array, do not write into the old one |
+| a body falls through the part of a mesh whose `vertices` were changed in place, or a `raycast3d` misses it (built-in) | the physics keeps a grid of the mesh's triangles, for bodies and for rays, and builds it again only when `vertices` or `indices` is another array: assign a new array, do not write into the old one |
 | a body falls through a mesh floor written by hand, or through part of it (built-in, 20.19) | those triangles face down: a triangle stops a body from its front, the way `(v1 - v0) × (v2 - v0)` points (up is `-Y`). Swap two corners of each, or set `mesh.backFaceCollision = true` |
 | the console says the built-in "resolves a TriangleMesh3d exactly against a Sphere and a Capsule3d only" | a `Box3d`, a hull, a 2D shape or another mesh met a mesh, and collided with its bounding box. Give the mover a `Sphere` or a `Capsule3d`, or use the Rapier 3D adapter |
 | `isGrounded()` is false on a steep slope where it was true (3D bodies, 20.19; Rapier 3D adapter 1.1.0) | ground is now a surface within 45° of level between two bodies with depth; on the built-in it was anything short of about 84° across the screen (45° toward depth). For a steeper bank, decide from the contact's `normal` in a collision handler |

@@ -1,3 +1,4 @@
+import { gridOf } from "../../../geometries/trimesh-grid.ts";
 import { EPSILON } from "../../../math/math.ts";
 import { pushContactNormal } from "../../response.js";
 import { absCenter, releaseCenters, writeContact } from "./contact3d.js";
@@ -9,7 +10,6 @@ import {
 	STRIDE,
 	travel,
 } from "./trimesh-contacts.js";
-import { gridOf } from "./trimesh-grid.js";
 
 /**
  * @import {Capsule3d} from "../../../geometries/capsule3d.ts";
@@ -37,10 +37,10 @@ import { gridOf } from "./trimesh-grid.js";
  *   beside it whether one of the contacts was a floor and the directions the
  *   body was stopped along (see {@link ResponseObject#grounded}).
  *
- * The grid is in `trimesh-grid.js`, the contacts in `trimesh-contacts.js`
- * (with the closest points they are measured from in `trimesh-closest.js`),
- * and the tests of each pair of shapes, which call {@link resolveRoundMesh},
- * in `sat3d.js`.
+ * The grid is the mesh's own (`geometries/trimesh-grid.ts`, which a ray
+ * walks too), the contacts are in `trimesh-contacts.js` (with the closest
+ * points they are measured from in `trimesh-closest.js`), and the tests of
+ * each pair of shapes, which call {@link resolveRoundMesh}, in `sat3d.js`.
  *
  * A contact is a floor when its normal is within 45° of up, and a floor moves
  * the body straight up rather than along its normal: gravity then never turns
