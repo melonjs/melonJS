@@ -1,13 +1,13 @@
-import { trianglesInBox } from "../../../geometries/grid.ts";
-import { rayTriangle } from "../../../geometries/ray3d.ts";
-import { EPSILON, lerp } from "../../../math/math.ts";
 import {
 	axisPoint,
 	closestAxisEdge,
 	closestOnTriangle,
 	closestPoint,
 	edgePoint,
-} from "./closest.js";
+} from "../../../geometries/closest.ts";
+import { trianglesInBox } from "../../../geometries/grid.ts";
+import { rayTriangle } from "../../../geometries/ray3d.ts";
+import { EPSILON, lerp } from "../../../math/math.ts";
 import { FLOOR_NORMAL_UP } from "./shared.js";
 
 /**

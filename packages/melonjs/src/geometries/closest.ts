@@ -1,10 +1,13 @@
-import { clamp } from "../../../math/math.ts";
+import { clamp } from "../math/math.ts";
 
 /**
- * Closest points, for a round body against a triangle: of a triangle to a
- * point, and of an upright segment (a capsule's axis) and a triangle's edge.
- * Each writes what it finds into a scratch of this file, good until the next
- * call.
+ * Closest points on a triangle of a mesh, for a round shape against it: of
+ * the triangle to a point, and of an upright segment (a capsule's axis) and
+ * one of the triangle's edges. Each writes what it finds into a scratch of
+ * this file, good until the next call, so that nothing is allocated.
+ *
+ * A triangle is given as the mesh's vertices (`[x, y, z, ...]`) and where its
+ * corners start in them.
  */
 
 /** the closest point of a triangle, written by {@link closestOnTriangle} */
@@ -13,11 +16,25 @@ export const closestPoint = [0, 0, 0];
 /**
  * The point of a triangle closest to a point (Ericson, Real-Time Collision
  * Detection, 5.1.5), written into {@link closestPoint}.
- * @returns {boolean} whether that point is on the triangle's rim: an edge or
- * a corner
+ * @param px - the point: its x
+ * @param py - its y
+ * @param pz - its z
+ * @param v - the mesh's vertices
+ * @param a - where the triangle's first corner starts in them
+ * @param b - its second
+ * @param c - its third
+ * @returns whether that point is on the triangle's rim: an edge or a corner
  * @ignore
  */
-export function closestOnTriangle(px, py, pz, v, a, b, c) {
+export function closestOnTriangle(
+	px: number,
+	py: number,
+	pz: number,
+	v: ArrayLike<number>,
+	a: number,
+	b: number,
+	c: number,
+): boolean {
 	const ax = v[a];
 	const ay = v[a + 1];
 	const az = v[a + 2];
@@ -101,11 +118,29 @@ export const edgePoint = [0, 0, 0];
 /**
  * The closest points of an upright segment (the capsule's axis, from `y0` to
  * `y1` at `x`, `z`) and of a triangle's edge, into {@link axisPoint} and
- * {@link edgePoint}; returns the square of the distance between them
- * (Ericson, 5.1.9, with the first segment along Y).
+ * {@link edgePoint} (Ericson, 5.1.9, with the first segment along Y).
+ *
+ * Not any two segments: the first is upright, as a capsule is kept by the
+ * built-in physics, which is what makes the arithmetic this short.
+ * @param x - the upright segment: its x
+ * @param y0 - where it starts along y
+ * @param y1 - where it ends along y
+ * @param z - its z
+ * @param v - the mesh's vertices
+ * @param a - where the edge's first corner starts in them
+ * @param b - its second
+ * @returns the square of the distance between the two points
  * @ignore
  */
-export function closestAxisEdge(x, y0, y1, z, v, a, b) {
+export function closestAxisEdge(
+	x: number,
+	y0: number,
+	y1: number,
+	z: number,
+	v: ArrayLike<number>,
+	a: number,
+	b: number,
+): number {
 	const d1y = y1 - y0;
 	const d2x = v[b] - v[a];
 	const d2y = v[b + 1] - v[a + 1];
@@ -116,7 +151,7 @@ export function closestAxisEdge(x, y0, y1, z, v, a, b) {
 	const aa = d1y * d1y;
 	const ee = d2x * d2x + d2y * d2y + d2z * d2z;
 	const f = d2x * rx + d2y * ry + d2z * rz;
-	let s;
+	let s: number;
 	let t = 0;
 	// (the axis has a length: a capsule whose straight part has none is
 	// tested as a sphere)
