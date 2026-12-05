@@ -1,6 +1,6 @@
 import type { Box3d } from "../../geometries/box3d.ts";
 import type { Capsule3d } from "../../geometries/capsule3d.ts";
-import { rayThroughMesh } from "../../geometries/grid.ts";
+import { rayThroughMesh } from "../../geometries/meshgrid.ts";
 import { rayBox, rayTrianglesHit } from "../../geometries/ray3d.ts";
 import type { Rect } from "../../geometries/rectangle.ts";
 import { Sphere } from "../../geometries/sphere.ts";

@@ -4,7 +4,7 @@ import {
 	rayThroughGrid,
 	rayThroughMesh,
 	trianglesInBox,
-} from "../src/geometries/grid.ts";
+} from "../src/geometries/meshgrid.ts";
 import {
 	rayTriangleList,
 	rayTriangles,

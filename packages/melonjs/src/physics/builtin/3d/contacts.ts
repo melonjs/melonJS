@@ -4,8 +4,8 @@ import {
 	closestOnTriangle,
 	closestPoint,
 	edgePoint,
-} from "../../../geometries/closest.ts";
-import { type MeshGrid, trianglesInBox } from "../../../geometries/grid.ts";
+} from "../../../geometries/closest3d.ts";
+import { type MeshGrid, trianglesInBox } from "../../../geometries/meshgrid.ts";
 import { rayTriangle } from "../../../geometries/ray3d.ts";
 import { EPSILON, lerp } from "../../../math/math.ts";
 import { FLOOR_NORMAL_UP } from "./shared.ts";
