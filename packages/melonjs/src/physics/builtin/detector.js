@@ -1,6 +1,7 @@
 import { warnOnce } from "../../lang/console.js";
 import { EPSILON } from "../../math/math.ts";
 import ResponseObject, { pushContactNormal } from "../response.js";
+import { raycastQuery } from "./2d/raycast.ts";
 import {
 	anchorOffsetX,
 	anchorOffsetY,
@@ -45,7 +46,6 @@ import {
 	testTriangleMesh3dSphere,
 	testTriangleMesh3dTriangleMesh3d,
 } from "./3d/sat3d.js";
-import { raycastQuery } from "./raycast.ts";
 
 // pre-built lookup table for SAT collision tests to avoid string concatenation
 // Rect and RoundRect extend Polygon, so they reuse the Polygon SAT tests
@@ -1970,7 +1970,7 @@ class Detector {
 	 *    }
 	 */
 	rayCast(line, result = []) {
-		// Thin wrapper over the shared `raycastQuery` (in `./raycast.ts`),
+		// Thin wrapper over the shared `raycastQuery` (in `./2d/raycast.ts`),
 		// which is also used by `BuiltinAdapter.raycast` to expose the
 		// portable adapter API. We drop the per-hit `{ point, normal,
 		// fraction }` info and keep just the renderable array, preserving

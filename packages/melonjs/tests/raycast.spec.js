@@ -16,11 +16,11 @@ import {
 	video,
 	World,
 } from "../src/index.js";
-import { raycastQuery } from "../src/physics/builtin/raycast.js";
+import { raycastQuery } from "../src/physics/builtin/2d/raycast.js";
 
 /**
  * Coverage matrix for the raycast refactor:
- *  - `raycastQuery` (shared internal helper, `physics/builtin/raycast.js`)
+ *  - `raycastQuery` (shared internal helper, `physics/builtin/2d/raycast.ts`)
  *  - `BuiltinAdapter.raycast` (portable adapter API; thin wrapper)
  *  - `Detector.rayCast` (legacy multi-hit API; thin wrapper)
  *  - `collision.rayCast` (top-level public; delegates to Detector)

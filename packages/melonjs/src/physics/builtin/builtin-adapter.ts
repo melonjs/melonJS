@@ -26,11 +26,11 @@ import type { Bounds } from "../bounds.ts";
 import { AABB3d } from "../broadphase/aabb3d.ts";
 import Octree from "../broadphase/octree.ts";
 import type World from "../world.js";
+import { raycastQuery } from "./2d/raycast.ts";
 import { anchorOffsetX, anchorOffsetY } from "./2d/sat.js";
 import { boxOfMesh } from "./3d/sat3d.js";
 import Body from "./body.js";
 import Detector from "./detector.js";
-import { raycastQuery } from "./raycast.ts";
 
 /**
  * The body of a renderable this adapter manages. `Renderable#body` is the
@@ -949,7 +949,7 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 
 	raycast(from: Vector2d, to: Vector2d): RaycastHit | null {
 		// Goes through the same SAT-based broadphase walk as the legacy
-		// `Detector.rayCast` (both share `raycastQuery` in `./raycast.ts`),
+		// `Detector.rayCast` (both share `raycastQuery` in `./2d/raycast.ts`),
 		// and returns the portable `RaycastHit` shape (`renderable`,
 		// `point`, `normal`, `fraction`) for parity with the matter /
 		// planck adapters. `point` is the precise parametric entry point

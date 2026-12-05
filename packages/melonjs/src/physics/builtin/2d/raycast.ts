@@ -1,18 +1,18 @@
-import type { Box3d } from "../../geometries/box3d.ts";
-import type { Capsule3d } from "../../geometries/capsule3d.ts";
-import type { Ellipse } from "../../geometries/ellipse.ts";
-import { linePool } from "../../geometries/line.ts";
-import type { Polygon } from "../../geometries/polygon.ts";
-import type { Sphere } from "../../geometries/sphere.ts";
-import type { TriangleMesh3d } from "../../geometries/trianglemesh3d.ts";
-import { warnOnce } from "../../lang/console.js";
-import { Vector2d } from "../../math/vector2d.ts";
-import type Renderable from "../../renderable/renderable.js";
-import type { RaycastHit } from "../adapter.ts";
-import type World from "../world.js";
-import { anchorOffsetX, anchorOffsetY } from "./2d/sat.js";
-import { boxOfCapsule, boxOfMesh } from "./3d/sat3d.js";
-import Body from "./body.js";
+import type { Box3d } from "../../../geometries/box3d.ts";
+import type { Capsule3d } from "../../../geometries/capsule3d.ts";
+import type { Ellipse } from "../../../geometries/ellipse.ts";
+import { linePool } from "../../../geometries/line.ts";
+import type { Polygon } from "../../../geometries/polygon.ts";
+import type { Sphere } from "../../../geometries/sphere.ts";
+import type { TriangleMesh3d } from "../../../geometries/trianglemesh3d.ts";
+import { warnOnce } from "../../../lang/console.js";
+import { Vector2d } from "../../../math/vector2d.ts";
+import type Renderable from "../../../renderable/renderable.js";
+import type { RaycastHit } from "../../adapter.ts";
+import type World from "../../world.js";
+import { boxOfCapsule, boxOfMesh } from "../3d/sat3d.js";
+import Body from "../body.js";
+import { anchorOffsetX, anchorOffsetY } from "./sat.js";
 
 /**
  * Shared internal raycast walker for the built-in physics path. Used by

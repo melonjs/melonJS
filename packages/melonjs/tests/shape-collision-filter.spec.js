@@ -33,7 +33,7 @@ import {
 	video,
 	World,
 } from "../src/index.js";
-import { raycastQuery } from "../src/physics/builtin/raycast.js";
+import { raycastQuery } from "../src/physics/builtin/2d/raycast.js";
 
 const T = collision.types;
 

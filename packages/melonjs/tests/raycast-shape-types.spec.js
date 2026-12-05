@@ -50,7 +50,7 @@ import {
 	World,
 } from "../src/index.js";
 import { resetWarnOnce } from "../src/lang/console.js";
-import { raycastQuery } from "../src/physics/builtin/raycast.js";
+import { raycastQuery } from "../src/physics/builtin/2d/raycast.js";
 
 const rebuild = (world) => {
 	world.broadphase.clear();
