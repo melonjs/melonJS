@@ -1,18 +1,16 @@
+import type { Box3d } from "../../../geometries/box3d.ts";
 import { MIN_FOOTPRINT } from "../../../geometries/box3d.ts";
 import { Ellipse } from "../../../geometries/ellipse.ts";
+import type { Polygon } from "../../../geometries/polygon.ts";
+import type { Sphere } from "../../../geometries/sphere.ts";
+import type Renderable from "../../../renderable/renderable.js";
+import type ResponseObject from "../../response.js";
 import {
 	testEllipseEllipse,
 	testEllipsePolygon,
 	testPolygonEllipse,
-} from "../2d/sat.js";
-import { absCenter, mirrored, releaseCenters, writeContact } from "./shared.js";
-
-/**
- * @import {Box3d} from "../../../geometries/box3d.ts"
- * @import {Sphere} from "../../../geometries/sphere.ts"
- * @import {Polygon} from "../../../geometries/polygon.ts"
- * @import Renderable from "../../../renderable/renderable.js"
- */
+} from "../2d/sat.ts";
+import { absCenter, mirrored, releaseCenters, writeContact } from "./shared.ts";
 
 /**
  * The tests of a {@link Sphere}: against another, against a {@link Box3d},
@@ -27,14 +25,20 @@ import { absCenter, mirrored, releaseCenters, writeContact } from "./shared.js";
  * and the only 3D shape that needs no orientation, which is why it is the
  * one to reach for when the things being tested tumble or sit on a curved
  * surface.
- * @param {Renderable} a - a reference to the object A.
- * @param {Sphere} sphereA - a reference to the object A Sphere to be tested
- * @param {Renderable} b - a reference to the object B.
- * @param {Sphere} sphereB - a reference to the object B Sphere to be tested
- * @param {object} [response] - Response object that will be populated if they intersect.
- * @returns {boolean} true if they intersect, false if they don't.
+ * @param a - a reference to the object A.
+ * @param sphereA - a reference to the object A Sphere to be tested
+ * @param b - a reference to the object B.
+ * @param sphereB - a reference to the object B Sphere to be tested
+ * @param [response] - Response object that will be populated if they intersect.
+ * @returns true if they intersect, false if they don't.
  */
-export function testSphereSphere(a, sphereA, b, sphereB, response) {
+export function testSphereSphere(
+	a: Renderable,
+	sphereA: Sphere,
+	b: Renderable,
+	sphereB: Sphere,
+	response?: ResponseObject,
+): boolean {
 	const ca = absCenter(a, sphereA);
 	const cb = absCenter(b, sphereB);
 	const dx = cb[0] - ca[0];
@@ -80,14 +84,20 @@ export function testSphereSphere(a, sphereA, b, sphereB, response) {
  * the box, leaving no direction to separate along, so that case falls back
  * to the least-penetrated face, which is the rule {@link testBox3dBox3d}
  * uses throughout, down to resolving an exact tie X → Y → Z.
- * @param {Renderable} a - a reference to the object A.
- * @param {Sphere} sphereA - a reference to the object A Sphere to be tested
- * @param {Renderable} b - a reference to the object B.
- * @param {Box3d} boxB - a reference to the object B Box3d to be tested
- * @param {object} [response] - Response object that will be populated if they intersect.
- * @returns {boolean} true if they intersect, false if they don't.
+ * @param a - a reference to the object A.
+ * @param sphereA - a reference to the object A Sphere to be tested
+ * @param b - a reference to the object B.
+ * @param boxB - a reference to the object B Box3d to be tested
+ * @param [response] - Response object that will be populated if they intersect.
+ * @returns true if they intersect, false if they don't.
  */
-export function testSphereBox3d(a, sphereA, b, boxB, response) {
+export function testSphereBox3d(
+	a: Renderable,
+	sphereA: Sphere,
+	b: Renderable,
+	boxB: Box3d,
+	response?: ResponseObject,
+): boolean {
 	// the sphere centre relative to the box centre
 	const cs = absCenter(a, sphereA);
 	const cb = absCenter(b, boxB);
@@ -153,14 +163,20 @@ export function testSphereBox3d(a, sphereA, b, boxB, response) {
  * The response is written from the SPHERE's point of view by the call it
  * delegates to, so the normal is flipped back afterwards — the same shape
  * the planar pairs use for their mirrored entries.
- * @param {Renderable} a - a reference to the object A.
- * @param {Box3d} boxA - a reference to the object A Box3d to be tested
- * @param {Renderable} b - a reference to the object B.
- * @param {Sphere} sphereB - a reference to the object B Sphere to be tested
- * @param {object} [response] - Response object that will be populated if they intersect.
- * @returns {boolean} true if they intersect, false if they don't.
+ * @param a - a reference to the object A.
+ * @param boxA - a reference to the object A Box3d to be tested
+ * @param b - a reference to the object B.
+ * @param sphereB - a reference to the object B Sphere to be tested
+ * @param [response] - Response object that will be populated if they intersect.
+ * @returns true if they intersect, false if they don't.
  */
-export function testBox3dSphere(a, boxA, b, sphereB, response) {
+export function testBox3dSphere(
+	a: Renderable,
+	boxA: Box3d,
+	b: Renderable,
+	sphereB: Sphere,
+	response?: ResponseObject,
+): boolean {
 	return mirrored(testSphereBox3d, a, boxA, b, sphereB, response);
 }
 
@@ -182,12 +198,12 @@ const _footprint = new Ellipse(0, 0, 1, 1);
 /**
  * Point `_footprint` at a sphere's XY silhouette, which is a circle of the
  * sphere's own radius — exact, not an approximation, unlike a box's.
- * @param {Sphere} sphere - the sphere to take the footprint of
- * @returns {Ellipse} the shared footprint, rewritten
+ * @param sphere - the sphere to take the footprint of
+ * @returns the shared footprint, rewritten
  * @ignore
  * @internal
  */
-function footprintOf(sphere) {
+function footprintOf(sphere: Sphere): Ellipse {
 	const d = Math.abs(sphere.radius) * 2;
 	// `Ellipse.setShape` normalizes a zero-size shape into `NaN` ratios, the
 	// same trap `Box3d._syncFootprint` floors its edges for. A zero-radius
@@ -214,62 +230,86 @@ function footprintOf(sphere) {
  * finite depth. Note the asymmetry with a sphere-vs-sphere or sphere-vs-box
  * contact, which DOES resolve along depth: give both sides a 3D shape when
  * the depth result is what you are after.
- * @param {Renderable} a - renderable owning the sphere
- * @param {Sphere} sphereA - the sphere
- * @param {Renderable} b - renderable owning the polygon
- * @param {Polygon} polyB - the polygon
- * @param {object} [response] - the response to write into
- * @returns {boolean} true when the two overlap
+ * @param a - renderable owning the sphere
+ * @param sphereA - the sphere
+ * @param b - renderable owning the polygon
+ * @param polyB - the polygon
+ * @param [response] - the response to write into
+ * @returns true when the two overlap
  * @ignore
  * @internal
  */
-export function testSpherePolygon(a, sphereA, b, polyB, response) {
+export function testSpherePolygon(
+	a: Renderable,
+	sphereA: Sphere,
+	b: Renderable,
+	polyB: Polygon,
+	response?: ResponseObject,
+): boolean {
 	return testEllipsePolygon(a, footprintOf(sphereA), b, polyB, response);
 }
 
 /**
  * Planar-shape-first form of {@link testSpherePolygon}.
- * @param {Renderable} a - renderable owning the polygon
- * @param {Polygon} polyA - the polygon
- * @param {Renderable} b - renderable owning the sphere
- * @param {Sphere} sphereB - the sphere
- * @param {object} [response] - the response to write into
- * @returns {boolean} true when the two overlap
+ * @param a - renderable owning the polygon
+ * @param polyA - the polygon
+ * @param b - renderable owning the sphere
+ * @param sphereB - the sphere
+ * @param [response] - the response to write into
+ * @returns true when the two overlap
  * @ignore
  * @internal
  */
-export function testPolygonSphere(a, polyA, b, sphereB, response) {
+export function testPolygonSphere(
+	a: Renderable,
+	polyA: Polygon,
+	b: Renderable,
+	sphereB: Sphere,
+	response?: ResponseObject,
+): boolean {
 	return testPolygonEllipse(a, polyA, b, footprintOf(sphereB), response);
 }
 
 /**
  * {@link Sphere} against an {@link Ellipse}, with the ellipse unbounded along
  * Z. See {@link testSpherePolygon}.
- * @param {Renderable} a - renderable owning the sphere
- * @param {Sphere} sphereA - the sphere
- * @param {Renderable} b - renderable owning the ellipse
- * @param {Ellipse} ellipseB - the ellipse
- * @param {object} [response] - the response to write into
- * @returns {boolean} true when the two overlap
+ * @param a - renderable owning the sphere
+ * @param sphereA - the sphere
+ * @param b - renderable owning the ellipse
+ * @param ellipseB - the ellipse
+ * @param [response] - the response to write into
+ * @returns true when the two overlap
  * @ignore
  * @internal
  */
-export function testSphereEllipse(a, sphereA, b, ellipseB, response) {
+export function testSphereEllipse(
+	a: Renderable,
+	sphereA: Sphere,
+	b: Renderable,
+	ellipseB: Ellipse,
+	response?: ResponseObject,
+): boolean {
 	return testEllipseEllipse(a, footprintOf(sphereA), b, ellipseB, response);
 }
 
 /**
  * {@link Ellipse} against a {@link Sphere}, with the ellipse unbounded along
  * Z. See {@link testSpherePolygon}.
- * @param {Renderable} a - renderable owning the ellipse
- * @param {Ellipse} ellipseA - the ellipse
- * @param {Renderable} b - renderable owning the sphere
- * @param {Sphere} sphereB - the sphere
- * @param {object} [response] - the response to write into
- * @returns {boolean} true when the two overlap
+ * @param a - renderable owning the ellipse
+ * @param ellipseA - the ellipse
+ * @param b - renderable owning the sphere
+ * @param sphereB - the sphere
+ * @param [response] - the response to write into
+ * @returns true when the two overlap
  * @ignore
  * @internal
  */
-export function testEllipseSphere(a, ellipseA, b, sphereB, response) {
+export function testEllipseSphere(
+	a: Renderable,
+	ellipseA: Ellipse,
+	b: Renderable,
+	sphereB: Sphere,
+	response?: ResponseObject,
+): boolean {
 	return testEllipseEllipse(a, ellipseA, b, footprintOf(sphereB), response);
 }

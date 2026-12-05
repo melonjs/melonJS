@@ -18,9 +18,9 @@ import { remove } from "../../utils/array.ts";
 import { Bounds, boundsPool } from "../bounds.ts";
 import { collision } from "../collision.js";
 import { isShapeEntry } from "../physicseditor.js";
-import { anchorOffsetX, anchorOffsetY } from "./2d/sat.js";
-import { boxOfMesh } from "./3d/sat3d.js";
-import { FLOOR_NORMAL_UP } from "./3d/shared.js";
+import { anchorOffsetX, anchorOffsetY } from "./2d/sat.ts";
+import { boxOfMesh } from "./3d/sat3d.ts";
+import { FLOOR_NORMAL_UP } from "./3d/shared.ts";
 
 /**
  * Direction bits for {@link Body#immovableBlock}. One per cardinal direction a

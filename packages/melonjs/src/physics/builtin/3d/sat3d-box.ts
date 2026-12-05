@@ -1,15 +1,14 @@
+import type { Box3d } from "../../../geometries/box3d.ts";
+import type { Ellipse } from "../../../geometries/ellipse.ts";
+import type { Polygon } from "../../../geometries/polygon.ts";
+import type Renderable from "../../../renderable/renderable.js";
+import type ResponseObject from "../../response.js";
 import {
 	testEllipsePolygon,
 	testPolygonEllipse,
 	testPolygonPolygon,
-} from "../2d/sat.js";
-import { absCenter, releaseCenters } from "./shared.js";
-
-/**
- * @import {Box3d} from "../../../geometries/box3d.ts"
- * @import {Ellipse} from "../../../geometries/ellipse.ts"
- * @import Renderable from "../../../renderable/renderable.js"
- */
+} from "../2d/sat.ts";
+import { absCenter, releaseCenters } from "./shared.ts";
 
 /**
  * The tests of a {@link Box3d}: against another, and against a planar shape.
@@ -33,14 +32,20 @@ import { absCenter, releaseCenters } from "./shared.js";
  * wrong.
  * @ignore
  * @internal
- * @param {Renderable} a - a reference to the object A.
- * @param {Box3d} boxA - a reference to the object A Box3d to be tested
- * @param {Renderable} b - a reference to the object B.
- * @param {Box3d} boxB - a reference to the object B Box3d to be tested
- * @param {object} [response] - Response object that will be populated if they intersect.
- * @returns {boolean} true if they intersect, false if they don't.
+ * @param a - a reference to the object A.
+ * @param boxA - a reference to the object A Box3d to be tested
+ * @param b - a reference to the object B.
+ * @param boxB - a reference to the object B Box3d to be tested
+ * @param [response] - Response object that will be populated if they intersect.
+ * @returns true if they intersect, false if they don't.
  */
-export function testBox3dBox3d(a, boxA, b, boxB, response) {
+export function testBox3dBox3d(
+	a: Renderable,
+	boxA: Box3d,
+	b: Renderable,
+	boxB: Box3d,
+	response?: ResponseObject,
+): boolean {
 	const ca = absCenter(a, boxA);
 	const cb = absCenter(b, boxB);
 	const dx = cb[0] - ca[0];
@@ -134,7 +139,13 @@ export function testBox3dBox3d(a, boxA, b, boxB, response) {
  * @ignore
  * @internal
  */
-export function testBox3dPolygon(a, boxA, b, polyB, response) {
+export function testBox3dPolygon(
+	a: Renderable,
+	boxA: Box3d,
+	b: Renderable,
+	polyB: Polygon,
+	response?: ResponseObject,
+): boolean {
 	return testPolygonPolygon(a, boxA._footprint, b, polyB, response);
 }
 
@@ -143,7 +154,13 @@ export function testBox3dPolygon(a, boxA, b, polyB, response) {
  * @ignore
  * @internal
  */
-export function testPolygonBox3d(a, polyA, b, boxB, response) {
+export function testPolygonBox3d(
+	a: Renderable,
+	polyA: Polygon,
+	b: Renderable,
+	boxB: Box3d,
+	response?: ResponseObject,
+): boolean {
 	return testPolygonPolygon(a, polyA, b, boxB._footprint, response);
 }
 
@@ -153,7 +170,13 @@ export function testPolygonBox3d(a, polyA, b, boxB, response) {
  * @ignore
  * @internal
  */
-export function testBox3dEllipse(a, boxA, b, ellipseB, response) {
+export function testBox3dEllipse(
+	a: Renderable,
+	boxA: Box3d,
+	b: Renderable,
+	ellipseB: Ellipse,
+	response?: ResponseObject,
+): boolean {
 	return testPolygonEllipse(a, boxA._footprint, b, ellipseB, response);
 }
 
@@ -163,6 +186,12 @@ export function testBox3dEllipse(a, boxA, b, ellipseB, response) {
  * @ignore
  * @internal
  */
-export function testEllipseBox3d(a, ellipseA, b, boxB, response) {
+export function testEllipseBox3d(
+	a: Renderable,
+	ellipseA: Ellipse,
+	b: Renderable,
+	boxB: Box3d,
+	response?: ResponseObject,
+): boolean {
 	return testEllipsePolygon(a, ellipseA, b, boxB._footprint, response);
 }

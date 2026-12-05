@@ -28,7 +28,7 @@ import {
 	Vector2d,
 } from "../src/index.js";
 import { resetWarnOnce } from "../src/lang/console.js";
-import { testBox3dBox3d } from "../src/physics/builtin/3d/sat3d.js";
+import { testBox3dBox3d } from "../src/physics/builtin/3d/sat3d.ts";
 import Detector from "../src/physics/builtin/detector.js";
 import ResponseObject from "../src/physics/response.js";
 

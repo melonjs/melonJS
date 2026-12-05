@@ -5,10 +5,10 @@ import {
 	closestPoint,
 	edgePoint,
 } from "../../../geometries/closest.ts";
-import { trianglesInBox } from "../../../geometries/grid.ts";
+import { type MeshGrid, trianglesInBox } from "../../../geometries/grid.ts";
 import { rayTriangle } from "../../../geometries/ray3d.ts";
 import { EPSILON, lerp } from "../../../math/math.ts";
-import { FLOOR_NORMAL_UP } from "./shared.js";
+import { FLOOR_NORMAL_UP } from "./shared.ts";
 
 /**
  * The contacts of a round body (a sphere, or an upright capsule) with the
@@ -54,7 +54,17 @@ export const travel = [0, 0, 0];
  * Keep a contact, in place of the shallowest when there is no room left.
  * @ignore
  */
-function keepContact(nx, ny, nz, depth, qx, qy, qz, triangle, onRim) {
+function keepContact(
+	nx: number,
+	ny: number,
+	nz: number,
+	depth: number,
+	qx: number,
+	qy: number,
+	qz: number,
+	triangle: number,
+	onRim: boolean,
+) {
 	let slot = _found;
 	if (slot === MAX_CONTACTS) {
 		slot = 0;
@@ -94,10 +104,10 @@ function keepContact(nx, ny, nz, depth, qx, qy, qz, triangle, onRim) {
  * every seam. So a contact on the rim of a triangle is dropped when the
  * point it touches is also a point of another triangle the body touches at
  * least as deeply: that one already says what the surface is there.
- * @param {object} grid - the mesh's grid
+ * @param grid - the mesh's grid
  * @ignore
  */
-function dropInnerRims(grid) {
+function dropInnerRims(grid: MeshGrid) {
 	const v = grid.vertices;
 	const idx = grid.indices;
 	let kept = 0;
@@ -146,7 +156,16 @@ function dropInnerRims(grid) {
  * is its centre.
  * @ignore
  */
-function contactWithTriangle(grid, t, twoSided, cx, cy, cz, radius, half) {
+function contactWithTriangle(
+	grid: MeshGrid,
+	t: number,
+	twoSided: boolean,
+	cx: number,
+	cy: number,
+	cz: number,
+	radius: number,
+	half: number,
+) {
 	const v = grid.vertices;
 	const idx = grid.indices;
 	const a = idx[t * 3] * 3;
@@ -331,19 +350,19 @@ function contactWithTriangle(grid, t, twoSided, cx, cy, cz, radius, half) {
 /**
  * Collect the contacts of a body at a position, in the mesh's own space.
  * `swept` is true for the position its step ended at, which `travel` led to.
- * @returns {number} how many there are, in {@link contacts}
+ * @returns how many there are, in {@link contacts}
  * @ignore
  */
 export function collectContacts(
-	grid,
-	twoSided,
-	cx,
-	cy,
-	cz,
-	radius,
-	half,
-	swept,
-) {
+	grid: MeshGrid,
+	twoSided: boolean,
+	cx: number,
+	cy: number,
+	cz: number,
+	radius: number,
+	half: number,
+	swept: boolean,
+): number {
 	_found = 0;
 	const reach = radius + half;
 	// The box the body is in. For the position a step ends at (`swept`), the
@@ -381,7 +400,14 @@ export function collectContacts(
  * and Y only.
  * @ignore
  */
-export function reaches(grid, cx, cy, cz, radius, half) {
+export function reaches(
+	grid: MeshGrid,
+	cx: number,
+	cy: number,
+	cz: number,
+	radius: number,
+	half: number,
+): boolean {
 	const reach = radius + half;
 	const fromX = cx - travel[0];
 	const fromY = cy - travel[1];

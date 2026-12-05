@@ -39,8 +39,8 @@ import {
 	testSphereTriangleMesh3d,
 	testTriangleMesh3dCapsule3d,
 	testTriangleMesh3dSphere,
-} from "../src/physics/builtin/3d/sat3d.js";
-import { FLOOR_NORMAL_UP } from "../src/physics/builtin/3d/shared.js";
+} from "../src/physics/builtin/3d/sat3d.ts";
+import { FLOOR_NORMAL_UP } from "../src/physics/builtin/3d/shared.ts";
 import ResponseObject from "../src/physics/response.js";
 
 let app;

@@ -9,8 +9,8 @@ import {
 	testEllipsePolygon,
 	testPolygonEllipse,
 	testPolygonPolygon,
-} from "./2d/sat.js";
-import { floorWithin, standOn } from "./3d/resolve.js";
+} from "./2d/sat.ts";
+import { floorWithin, standOn } from "./3d/resolve.ts";
 import {
 	boxOfMesh,
 	testBox3dBox3d,
@@ -45,7 +45,7 @@ import {
 	testTriangleMesh3dPolygon,
 	testTriangleMesh3dSphere,
 	testTriangleMesh3dTriangleMesh3d,
-} from "./3d/sat3d.js";
+} from "./3d/sat3d.ts";
 
 // pre-built lookup table for SAT collision tests to avoid string concatenation
 // Rect and RoundRect extend Polygon, so they reuse the Polygon SAT tests

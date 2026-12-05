@@ -1,5 +1,11 @@
+import type { Capsule3d } from "../../../geometries/capsule3d.ts";
 import { gridOf } from "../../../geometries/grid.ts";
+import type { Sphere } from "../../../geometries/sphere.ts";
+import type { TriangleMesh3d } from "../../../geometries/trianglemesh3d.ts";
 import { EPSILON } from "../../../math/math.ts";
+import type { Vector3d } from "../../../math/vector3d.ts";
+import type Renderable from "../../../renderable/renderable.js";
+import type ResponseObject from "../../response.js";
 import { pushContactNormal } from "../../response.js";
 import {
 	collectContacts,
@@ -15,15 +21,8 @@ import {
 	STRIDE,
 	TRIANGLE,
 	travel,
-} from "./contacts.js";
-import { absCenter, releaseCenters, writeContact } from "./shared.js";
-
-/**
- * @import {Capsule3d} from "../../../geometries/capsule3d.ts";
- * @import {Sphere} from "../../../geometries/sphere.ts";
- * @import {TriangleMesh3d} from "../../../geometries/trianglemesh3d.ts";
- * @import Renderable from "../../../renderable/renderable.js";
- */
+} from "./contacts.ts";
+import { absCenter, releaseCenters, writeContact } from "./shared.ts";
 
 /**
  * A sphere or an upright capsule against a static {@link TriangleMesh3d}: a
@@ -72,14 +71,14 @@ const _normals = new Float64Array(MAX_NORMALS * 3);
 /**
  * Keep one of the directions a body was stopped along, in `_normals`, unless
  * it is already there or there is no room left.
- * @param {number} count - how many are kept so far
- * @param {number} nx - the direction, from the mesh to the body
- * @param {number} ny - the direction, from the mesh to the body
- * @param {number} nz - the direction, from the mesh to the body
- * @returns {number} how many are kept now
+ * @param count - how many are kept so far
+ * @param nx - the direction, from the mesh to the body
+ * @param ny - the direction, from the mesh to the body
+ * @param nz - the direction, from the mesh to the body
+ * @returns how many are kept now
  * @ignore
  */
-function noteNormal(count, nx, ny, nz) {
+function noteNormal(count: number, nx: number, ny: number, nz: number) {
 	for (let n = 0; n < count; n++) {
 		if (
 			_normals[n * 3] * nx +
@@ -101,7 +100,10 @@ function noteNormal(count, nx, ny, nz) {
 
 // the body the detector has set down on a mesh, and that mesh's body: the
 // two renderables, for the one test that follows (see `standOn`)
-const _standing = { a: null, b: null };
+const _standing: { a: Renderable | null; b: Renderable | null } = {
+	a: null,
+	b: null,
+};
 
 /**
  * Say that a body has just been set down on the floor of a mesh, for the
@@ -112,11 +114,11 @@ const _standing = { a: null, b: null };
  * known. The pair is then measured here as any other, and this is how it
  * comes out as a floor under the body: the move leaves the two touching,
  * which is no overlap to find.
- * @param {Renderable|null} a - the body's renderable
- * @param {Renderable|null} b - the mesh's renderable
+ * @param a - the body's renderable
+ * @param b - the mesh's renderable
  * @ignore
  */
-export function standOn(a, b) {
+export function standOn(a: Renderable | null, b: Renderable | null) {
 	_standing.a = a;
 	_standing.b = b;
 }
@@ -125,15 +127,21 @@ export function standOn(a, b) {
  * How far up the floor of a mesh would push a sphere or an upright capsule
  * set `reach` lower than it is: where the floor under it is, for a body that
  * has none at its feet.
- * @param {Renderable} a - the body's renderable
- * @param {Sphere|Capsule3d} shape - its shape
- * @param {Renderable} b - the mesh's renderable
- * @param {TriangleMesh3d} mesh - the mesh
- * @param {number} reach - how far down to look
- * @returns {number} the lift, from 0 to `reach`, or -1 with no floor there
+ * @param a - the body's renderable
+ * @param shape - its shape
+ * @param b - the mesh's renderable
+ * @param mesh - the mesh
+ * @param reach - how far down to look
+ * @returns the lift, from 0 to `reach`, or -1 with no floor there
  * @ignore
  */
-export function floorWithin(a, shape, b, mesh, reach) {
+export function floorWithin(
+	a: Renderable,
+	shape: Sphere | Capsule3d,
+	b: Renderable,
+	mesh: TriangleMesh3d,
+	reach: number,
+): number {
 	const grid = gridOf(mesh);
 	// the body's centre in the mesh's own space, moved down by `reach`
 	const ca = absCenter(a, shape);
@@ -142,7 +150,8 @@ export function floorWithin(a, shape, b, mesh, reach) {
 	const y = ca[1] - cb[1] + reach;
 	const z = ca[2] - cb[2];
 	releaseCenters(2);
-	const half = shape.type === "Capsule3d" ? shape.halfSegment : 0;
+	const half =
+		shape.type === "Capsule3d" ? (shape as Capsule3d).halfSegment : 0;
 	// the way down, as a step's travel: a floor the centre goes through on
 	// the way is one it is put back out of
 	travel[0] = 0;
@@ -154,7 +163,7 @@ export function floorWithin(a, shape, b, mesh, reach) {
 	}
 	const found = collectContacts(
 		grid,
-		mesh.backFaceCollision === true,
+		mesh.backFaceCollision,
 		x,
 		y,
 		z,
@@ -193,16 +202,23 @@ export function floorWithin(a, shape, b, mesh, reach) {
 
 /**
  * Move a sphere or an upright capsule out of a mesh, and write the response.
- * @param {Renderable} a - the body's renderable
- * @param {Sphere|Capsule3d} shape - its shape
- * @param {number} half - half the length of the shape's axis (`0` for a sphere)
- * @param {Renderable} b - the mesh's renderable
- * @param {TriangleMesh3d} mesh - the mesh
- * @param {object} [response] - the response to write into
- * @returns {boolean} true when the body touches the mesh
+ * @param a - the body's renderable
+ * @param shape - its shape
+ * @param half - half the length of the shape's axis (`0` for a sphere)
+ * @param b - the mesh's renderable
+ * @param mesh - the mesh
+ * @param [response] - the response to write into
+ * @returns true when the body touches the mesh
  * @ignore
  */
-export function resolveRoundMesh(a, shape, half, b, mesh, response) {
+export function resolveRoundMesh(
+	a: Renderable,
+	shape: Sphere | Capsule3d,
+	half: number,
+	b: Renderable,
+	mesh: TriangleMesh3d,
+	response?: ResponseObject,
+): boolean {
 	const grid = gridOf(mesh);
 	// the body's centre in the mesh's own space
 	const ca = absCenter(a, shape);
@@ -212,12 +228,15 @@ export function resolveRoundMesh(a, shape, half, b, mesh, response) {
 	const z = ca[2] - cb[2];
 	releaseCenters(2);
 	const radius = Math.abs(shape.radius);
-	const twoSided = mesh.backFaceCollision === true;
-	const body = a.body;
-	const moving = body !== undefined && body.vel !== undefined;
-	travel[0] = moving ? body.vel.x : 0;
-	travel[1] = moving ? body.vel.y : 0;
-	travel[2] = moving ? (body.velZ ?? 0) : 0;
+	const twoSided = mesh.backFaceCollision;
+	// (what is read of the body: its velocity, where it has one)
+	const body = a.body as
+		| { vel?: { x: number; y: number }; velZ?: number }
+		| undefined;
+	const vel = body?.vel;
+	travel[0] = vel !== undefined ? vel.x : 0;
+	travel[1] = vel !== undefined ? vel.y : 0;
+	travel[2] = vel !== undefined ? (body?.velZ ?? 0) : 0;
 
 	// (a body the detector has just set down on this mesh is on it: see below)
 	const standing = _standing.a === a && _standing.b === b;
@@ -366,7 +385,9 @@ export function resolveRoundMesh(a, shape, half, b, mesh, response) {
 		normalCount = noteNormal(normalCount, 0, -1, 0);
 	}
 
-	if (!hit) {
+	// (a body that touches has a response to write into: with none, the
+	// first contact found was the answer)
+	if (!hit || !response) {
 		return false;
 	}
 
@@ -383,8 +404,12 @@ export function resolveRoundMesh(a, shape, half, b, mesh, response) {
 	response.bInA = false;
 	response.grounded = floor;
 	// (a response written by hand may have neither the list nor its pool)
-	const normals = response.contactNormals ?? (response.contactNormals = []);
-	const pool = response._normalPool ?? (response._normalPool = []);
+	const loose = response as {
+		contactNormals?: Vector3d[];
+		_normalPool?: Vector3d[];
+	};
+	const normals = loose.contactNormals ?? (loose.contactNormals = []);
+	const pool = loose._normalPool ?? (loose._normalPool = []);
 	normals.length = 0;
 	for (let n = 0; n < normalCount; n++) {
 		// from A toward B, as `overlapN` is

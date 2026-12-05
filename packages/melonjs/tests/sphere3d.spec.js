@@ -40,7 +40,7 @@ import {
 	testSphereEllipse,
 	testSpherePolygon,
 	testSphereSphere,
-} from "../src/physics/builtin/3d/sat3d.js";
+} from "../src/physics/builtin/3d/sat3d.ts";
 import ResponseObject from "../src/physics/response.js";
 
 /** the running Application, shared by every describe in this file */
