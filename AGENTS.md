@@ -54,6 +54,7 @@ pnpm -F @melonjs/gamepad-plugin test   # one package's tests (those that have th
 pnpm lint                              # build, ESLint, Biome and the type checks
 pnpm -F melonjs lint                   # ESLint on one package alone
 pnpm -F melonjs test:types             # the engine's type check alone
+pnpm -F examples test:types            # the examples' type check alone
 pnpm doc                               # the API docs, into packages/melonjs/docs/
 ```
 

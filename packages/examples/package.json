@@ -8,7 +8,7 @@
 		"build": "vite build",
 		"backends": "node scripts/backends.mjs",
 		"sprites": "node scripts/generate-physics-shape-sprites.mjs",
-		"test:types": "tsc"
+		"test:types": "tsc -b --noEmit"
 	},
 	"dependencies": {
 		"@melonjs/debug-plugin": "workspace:*",
