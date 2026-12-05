@@ -257,8 +257,8 @@ export class PlayerEntity extends Sprite {
 				this.stretchTo(1.25);
 			}
 		} else {
-			if (!this.body.falling && !this.body.jumping) {
-				// reset the multipleJump flag if on the ground
+			if (!this.body.falling) {
+				// reset the multipleJump flag when not falling
 				this.multipleJump = 1;
 			} else if (this.body.falling && this.multipleJump < 2) {
 				// reset the multipleJump flag if falling
