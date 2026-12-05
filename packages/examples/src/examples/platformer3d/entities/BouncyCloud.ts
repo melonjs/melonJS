@@ -52,10 +52,9 @@ export class BouncyCloud extends Piece {
 	 * @param other - what touches it
 	 */
 	onCollisionActive(_response: unknown, other: Renderable) {
-		if (!(other instanceof Hero) || this.squashing) {
+		if (!(other instanceof Hero) || this.squashing || !other.bounce()) {
 			return;
 		}
-		other.bounce();
 		// squashed by the landing, and springing back
 		this.squashing = true;
 		const squash = { amount: 1 };

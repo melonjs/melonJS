@@ -68,6 +68,14 @@ export class Puffs {
 	 * @param count - how many particles
 	 */
 	private static burst(emitter: ParticleEmitter, at: Vector3d, count: number) {
+		// a particle's depth is counted from its emitter's: those of the last
+		// burst, still in the air, are moved back by as much as the emitter goes
+		const moved = at.z - emitter.depth;
+		if (moved !== 0) {
+			for (const particle of emitter.getChildren()) {
+				particle.depth -= moved;
+			}
+		}
 		// `pos` is the corner of the emitter's area: half of it back
 		emitter.pos.set(at.x - emitter.width / 2, at.y - emitter.height / 2);
 		emitter.depth = at.z;

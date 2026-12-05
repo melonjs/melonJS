@@ -121,15 +121,23 @@ export class Hero extends GLTFModel {
 		return feet.set(this.pos.x, this.pos.y, this.depth);
 	}
 
-	/** Thrown up by a bouncy cloud, with one jump to use on the way. */
+	/**
+	 * Thrown up by a bouncy cloud, with one jump to use on the way. Only on
+	 * its way down: a hero that jumps into the cloud from under it goes on up.
+	 * @returns whether it was thrown
+	 */
 	bounce() {
 		const { adapter } = this.host;
 		adapter.getVelocity3d?.(this, velocity);
+		if (velocity.y <= 0) {
+			return false;
+		}
 		velocity.y = -BOUNCE_SPEED;
 		adapter.setVelocity(this, velocity);
 		this.jumping.bounced();
 		audio.play("jump", false, null, 0.7);
 		audio.rate("jump", 0.75);
+		return true;
 	}
 
 	/**
