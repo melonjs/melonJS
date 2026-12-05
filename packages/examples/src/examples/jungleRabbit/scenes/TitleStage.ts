@@ -53,7 +53,7 @@ export class TitleStage extends Stage {
 	private elapsed = 0;
 	private carrotAngle = 0;
 
-	onResetEvent(app: Application) {
+	override onResetEvent(app: Application) {
 		this.backdrop = buildBackdrop(app);
 		this.camera = app.viewport as Camera3d;
 		this.elapsed = 0;
@@ -134,7 +134,7 @@ export class TitleStage extends Stage {
 		input.bindKey(input.KEY.SPACE, "start", true);
 	}
 
-	update(dt: number) {
+	override update(dt: number) {
 		super.update(dt);
 		aimFlare(this.camera, this.backdrop.sunDisc);
 		this.elapsed += dt;
@@ -174,7 +174,7 @@ export class TitleStage extends Stage {
 		return true;
 	}
 
-	onDestroyEvent() {
+	override onDestroyEvent() {
 		input.unbindKey(input.KEY.SPACE);
 	}
 }

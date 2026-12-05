@@ -3,6 +3,8 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
+
+import type { MatterAdapter } from "@melonjs/matter-adapter";
 import {
 	audio,
 	type CollisionResponse,
@@ -10,7 +12,6 @@ import {
 	game,
 	input,
 	level,
-	type PhysicsAdapter,
 	Rect,
 	type Renderable,
 	Sprite,
@@ -44,6 +45,15 @@ const LANDING_SPEED = 3;
 // the most a landing squashes the player, at full falling speed
 const MAX_SQUASH = 0.25;
 
+/** what Tiled hands an object's constructor: here, the size of its box */
+interface PlayerSettings {
+	width: number;
+	height: number;
+}
+
+/** another renderable, with what this game's enemies add to one */
+type Other = Renderable & { isMovingEnemy?: boolean };
+
 export class PlayerEntity extends Sprite {
 	dying: boolean;
 	jumping: boolean;
@@ -63,9 +73,9 @@ export class PlayerEntity extends Sprite {
 	private scratchPos = new Vector2d();
 	// cached adapter reference for the few queries that have no body-level
 	// equivalent (isGrounded, setPosition). Set in onActivateEvent.
-	private adapter!: PhysicsAdapter;
+	private adapter!: MatterAdapter;
 
-	constructor(x, y, settings) {
+	constructor(x: number, y: number, settings: PlayerSettings) {
 		// create the sprite using atlas animation frames
 		super(x, y, {
 			...gameState.texture.getAnimationSettings([
@@ -207,10 +217,10 @@ export class PlayerEntity extends Sprite {
 	/**
 	 * called when added to the game world
 	 */
-	onActivateEvent() {
+	override onActivateEvent() {
 		const app = this.parentApp;
 		// cache the adapter ref so the hot loop doesn't chain through parentApp
-		this.adapter = app.world.adapter;
+		this.adapter = app.world.adapter as MatterAdapter;
 		// set the viewport to follow this renderable on both axis, and enable damping
 		app.viewport.follow(this, app.viewport.AXIS.BOTH, 0.1);
 		// the bulge that keeps a stretched or squashed player's volume is a
@@ -264,7 +274,7 @@ export class PlayerEntity extends Sprite {
 	 *     matching the legacy SAT platformer's fixed-height behaviour.
 	 *     Up to two jumps total (ground + air-jump), reset on landing.
 	 */
-	update(dt) {
+	override update(dt: number) {
 		const body = this.body;
 		const vel = body.getVelocity(this.scratchVel);
 		const grounded = this.adapter.isGrounded(this);
@@ -393,7 +403,7 @@ export class PlayerEntity extends Sprite {
 	 *   - "should this be solid?" → handled by matter's solver via the
 	 *     `collisionFilter` mask; we don't reshape any response object.
 	 */
-	onCollisionStart(response: CollisionResponse, other: Renderable) {
+	onCollisionStart(response: CollisionResponse, other: Other) {
 		if (other.body.collisionType !== collision.types.ENEMY_OBJECT) {
 			return;
 		}
@@ -436,7 +446,7 @@ export class PlayerEntity extends Sprite {
 	 * built-in SAT version did too, via the same scalar-overlap trick) — no
 	 * dependency on the TMX polygon's exact vertices.
 	 */
-	onCollisionActive(response: CollisionResponse, other: Renderable) {
+	onCollisionActive(response: CollisionResponse, other: Other) {
 		const body = this.body;
 
 		if (other.type === "slope") {

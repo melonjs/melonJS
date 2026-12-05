@@ -22,7 +22,7 @@ class FSControl extends UISpriteElement {
 	/**
 	 * constructor
 	 */
-	constructor(x, y) {
+	constructor(x: number, y: number) {
 		super(x, y, {
 			image: gameState.texture,
 			region: "shadedDark30.png",
@@ -34,21 +34,21 @@ class FSControl extends UISpriteElement {
 	/**
 	 * function called when the pointer is over the object
 	 */
-	onOver(/* event */) {
+	override onOver(/* event */) {
 		this.setOpacity(1.0);
 	}
 
 	/**
 	 * function called when the pointer is leaving the object area
 	 */
-	onOut(/* event */) {
+	override onOut(/* event */) {
 		this.setOpacity(0.5);
 	}
 
 	/**
 	 * function called when the object is clicked on
 	 */
-	onClick(/* event */) {
+	override onClick(/* event */) {
 		if (!game.isFullscreen()) {
 			game.requestFullscreen();
 		} else {
@@ -62,10 +62,12 @@ class FSControl extends UISpriteElement {
  * a basic control to toggle fullscreen on/off
  */
 class AudioControl extends UISpriteElement {
+	isMute: boolean;
+
 	/**
 	 * constructor
 	 */
-	constructor(x, y) {
+	constructor(x: number, y: number) {
 		super(x, y, {
 			image: gameState.texture,
 			region: "shadedDark13.png", // ON by default
@@ -78,21 +80,21 @@ class AudioControl extends UISpriteElement {
 	/**
 	 * function called when the pointer is over the object
 	 */
-	onOver(/* event */) {
+	override onOver(/* event */) {
 		this.setOpacity(1.0);
 	}
 
 	/**
 	 * function called when the pointer is leaving the object area
 	 */
-	onOut(/* event */) {
+	override onOut(/* event */) {
 		this.setOpacity(0.5);
 	}
 
 	/**
 	 * function called when the object is clicked on
 	 */
-	onClick(/* event */) {
+	override onClick(/* event */) {
 		if (this.isMute) {
 			audio.unmuteAll();
 			this.setRegion(gameState.texture.getRegion("shadedDark13.png"));
@@ -110,10 +112,13 @@ class AudioControl extends UISpriteElement {
  * a basic HUD item to display score
  */
 class ScoreItem extends BitmapText {
+	relative: Vector2d;
+	score: number;
+
 	/**
 	 * constructor
 	 */
-	constructor(x, y) {
+	constructor(x: number, y: number) {
 		// call the super constructor
 		super(game.viewport.width + x, game.viewport.height + y, {
 			font: "PressStart2P",
@@ -130,18 +135,15 @@ class ScoreItem extends BitmapText {
 		this.score = -1;
 
 		// recalculate the object position if the canvas is resize
-		event.on(
-			event.CANVAS_ONRESIZE,
-			function (w, h) {
-				this.pos.set(w, h, 0).add(this.relative);
-			}.bind(this),
-		);
+		event.on(event.CANVAS_ONRESIZE, (w: number, h: number) => {
+			this.pos.set(w, h).add(this.relative);
+		});
 	}
 
 	/**
 	 * update function
 	 */
-	update(dt) {
+	override update(dt: number) {
 		if (this.score !== gameState.data.score) {
 			this.score = gameState.data.score;
 			this.setText(this.score);

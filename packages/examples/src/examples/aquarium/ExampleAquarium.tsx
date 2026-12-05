@@ -161,7 +161,7 @@ class Fish extends Sprite {
 		this.flipX(speed > 0);
 	}
 
-	update(dt: number) {
+	override update(dt: number) {
 		super.update(dt);
 		const s = dt / 1000;
 		this.pos.x += this.speed * s;
@@ -205,7 +205,7 @@ class WaterSurface extends Sprite {
 		this.addPostEffect(effect);
 	}
 
-	draw(renderer: Parameters<Sprite["draw"]>[0], viewport?: object) {
+	override draw(renderer: Parameters<Sprite["draw"]>[0], viewport?: object) {
 		// capture everything drawn so far this frame — the opaque aquarium —
 		// as a GPU-resident texture, and hand it to the refraction shader.
 		// Re-captured every frame into the shared slot: the live-bound sampler
@@ -223,7 +223,7 @@ class PlayScreen extends Stage {
 	private panel?: HTMLDivElement;
 	private noise?: NoiseTexture2d;
 
-	onResetEvent(app: Application) {
+	override onResetEvent(app: Application) {
 		const w = app.viewport.width;
 		const h = app.viewport.height;
 
@@ -315,14 +315,14 @@ class PlayScreen extends Stage {
 		this.panel = panel;
 	}
 
-	update(dt: number) {
+	override update(dt: number) {
 		this.elapsed += dt / 1000;
 		this.effect.setTime(this.elapsed);
 		super.update(dt);
 		return true; // keep animating every frame
 	}
 
-	onDestroyEvent() {
+	override onDestroyEvent() {
 		loader.unload({ name: "aquariumWater", type: "shader" });
 		// free the baked NoiseTexture2d canvas (engine texture asset)
 		this.noise?.destroy();

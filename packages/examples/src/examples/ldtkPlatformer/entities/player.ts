@@ -487,7 +487,7 @@ export class Player extends Sprite {
 		this.safe.set(this.pos.x, this.pos.y);
 	}
 
-	onCollision(_response: unknown, other: Renderable) {
+	override onCollision(_response: unknown, other: Renderable) {
 		if (other instanceof Ladder) {
 			this.ladder = other;
 			return false;

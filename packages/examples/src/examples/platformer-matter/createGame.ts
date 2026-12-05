@@ -9,7 +9,7 @@ import { MatterAdapter } from "@melonjs/matter-adapter";
 import {
 	Application,
 	audio,
-	type Container,
+	Container,
 	collision,
 	event,
 	input,
@@ -117,10 +117,8 @@ export const createGame = async () => {
 		addBackgroundSway(_app);
 
 		// load the texture atlas
-		gameState.texture = new TextureAtlas(
-			loader.getJSON("texture"),
-			loader.getImage("texture"),
-		);
+		// (the image by the name it was loaded under)
+		gameState.texture = new TextureAtlas(loader.getJSON("texture"), "texture");
 
 		// keyboard shortcuts for volume and fullscreen
 		event.on(event.KEYDOWN, (_action, keyCode) => {
@@ -162,9 +160,8 @@ export const createGame = async () => {
 			// they can rest on the map2 pyramid platforms.
 			let allPlatformBits = 0;
 			const walk = (c: Container | Renderable) => {
-				const children = (c as Container).children;
-				if (!children) return;
-				for (const child of children) {
+				if (!(c instanceof Container)) return;
+				for (const child of c.getChildren()) {
 					if (child.type === "platform") {
 						const width = child.width ?? 0;
 						// skip degenerate platforms (zero-width / missing geometry)
@@ -210,9 +207,8 @@ export const createGame = async () => {
 			// through the map2 pyramid to the ground.
 			if (allPlatformBits !== 0) {
 				const extendEnemyMasks = (c: Container | Renderable) => {
-					const children = (c as Container).children;
-					if (!children) return;
-					for (const child of children) {
+					if (!(c instanceof Container)) return;
+					for (const child of c.getChildren()) {
 						if (child.body?.collisionType === collision.types.ENEMY_OBJECT) {
 							adapter.setCollisionMask(
 								child,

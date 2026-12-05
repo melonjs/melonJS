@@ -3,6 +3,7 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
+import type { DebugPanelPlugin } from "@melonjs/debug-plugin";
 import type { GamepadPlugin } from "@melonjs/gamepad-plugin";
 import {
 	type Application,
@@ -53,9 +54,9 @@ export class PlayScreen extends Stage {
 
 		// the touch controls, also shown on a desktop with the debug panel open
 		const gamepad = plugin.cache.gamepad as GamepadPlugin | undefined;
+		const debugPanel = plugin.cache.debugPanel as DebugPanelPlugin | undefined;
 		if (gamepad) {
-			gamepad.enabled =
-				device.touch || plugin.cache.debugPanel?.panel.visible === true;
+			gamepad.enabled = device.touch || debugPanel?.visible === true;
 		}
 
 		// Vignette post-effect, cached across resets so we don't stack a

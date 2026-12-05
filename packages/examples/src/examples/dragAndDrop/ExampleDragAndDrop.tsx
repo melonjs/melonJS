@@ -35,14 +35,14 @@ class Square extends Draggable {
 	/**
 	 * update function
 	 */
-	update(dt) {
+	override update(dt) {
 		super.update(dt);
 		return true;
 	}
 	/**
 	 * draw the square
 	 */
-	draw(renderer) {
+	override draw(renderer) {
 		renderer.setColor(this.color);
 		renderer.fillRect(this.pos.x, this.pos.y, this.width, this.height);
 		// the label is a Text of its own, drawn at its own position: move it
@@ -53,13 +53,13 @@ class Square extends Draggable {
 	/**
 	 * dragStart overwrite function
 	 */
-	dragStart(e) {
+	override dragStart(e) {
 		// call the super function
 		super.dragStart(e);
 		// set the color to blue
 		this.color = "blue";
 	}
-	dragEnd(e) {
+	override dragEnd(e) {
 		// call the super function
 		super.dragEnd(e);
 		// set the color to white
@@ -91,14 +91,14 @@ class DropTarget1 extends DropTarget {
 	/**
 	 * update function
 	 */
-	update(dt) {
+	override update(dt) {
 		super.update(dt);
 		return true;
 	}
 	/**
 	 * draw the square
 	 */
-	draw(renderer) {
+	override draw(renderer) {
 		renderer.setColor(this.color);
 		renderer.fillRect(this.pos.x, this.pos.y, this.width, this.height);
 		// the label is a Text of its own, drawn at its own position: move it
@@ -109,7 +109,7 @@ class DropTarget1 extends DropTarget {
 	/**
 	 * drop overwrite function
 	 */
-	drop(e) {
+	override drop(e) {
 		// call the super function
 		super.drop(e);
 

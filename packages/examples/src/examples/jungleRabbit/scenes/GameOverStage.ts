@@ -57,7 +57,12 @@ export class GameOverStage extends Stage {
 	 * @param metres - how far it got
 	 * @param beatRecord - whether it improved on the stored best
 	 */
-	onResetEvent(app: Application, score = 0, metres = 0, beatRecord = false) {
+	override onResetEvent(
+		app: Application,
+		score = 0,
+		metres = 0,
+		beatRecord = false,
+	) {
 		this.backdrop = buildBackdrop(app);
 		this.camera = app.viewport as Camera3d;
 		initRecords();
@@ -117,7 +122,7 @@ export class GameOverStage extends Stage {
 		input.bindKey(input.KEY.ESC, "menu", true);
 	}
 
-	update(dt: number) {
+	override update(dt: number) {
 		super.update(dt);
 		aimFlare(this.camera, this.backdrop.sunDisc);
 		this.elapsed += dt;
@@ -145,7 +150,7 @@ export class GameOverStage extends Stage {
 		return true;
 	}
 
-	onDestroyEvent() {
+	override onDestroyEvent() {
 		input.unbindKey(input.KEY.SPACE);
 		input.unbindKey(input.KEY.ESC);
 	}

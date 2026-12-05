@@ -461,7 +461,7 @@ export class GameStage extends Stage {
 	private lastRoll = 0;
 	private nextRiverSound = 0;
 
-	onResetEvent(app: Application) {
+	override onResetEvent(app: Application) {
 		this.app = app;
 		const world = app.world;
 
@@ -1640,7 +1640,7 @@ export class GameStage extends Stage {
 	 * @param dt - milliseconds since the last frame
 	 * @returns true, so the stage is always considered dirty
 	 */
-	update(dt: number) {
+	override update(dt: number) {
 		super.update(dt);
 
 		// A Stage's own `update` is NOT gated by the pause, unlike its world's
@@ -2335,7 +2335,7 @@ export class GameStage extends Stage {
 			.start();
 	}
 
-	onDestroyEvent() {
+	override onDestroyEvent() {
 		// belt and braces: `gameOver` already cuts it, but leaving the stage by
 		// any other route must not leave the track playing under the menus
 		audio.stopTrack();

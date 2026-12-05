@@ -6,19 +6,40 @@
 import {
 	audio,
 	Body,
+	type Container,
 	collision,
 	game,
 	ParticleEmitter,
 	Rect,
+	type Renderable,
 	Sprite,
 } from "melonjs";
 import { gameState } from "../gameState";
+
+/** what the legacy `onCollision` is handed: the SAT response */
+type SatResponse = Parameters<Sprite["onCollision"]>[0];
+
+/**
+ * What Tiled hands an enemy's constructor: the size of the box drawn in the
+ * map, and the custom properties set on it there
+ */
+interface EnemySettings {
+	width: number;
+	height: number;
+	framewidth: number;
+	velX?: number;
+	velY?: number;
+	animationspeed?: number;
+}
 
 /**
  * A base enemy entity using Sprite + Body
  * follow a horizontal path defined by the box size in Tiled
  */
 class PathEnemyEntity extends Sprite {
+	// the built-in world's own body: `force`, `maxVel` and `falling` are its
+	// fields, not part of the portable `PhysicsBody`
+	declare body: Body;
 	alive: boolean;
 	startX: number;
 	endX: number;
@@ -29,7 +50,12 @@ class PathEnemyEntity extends Sprite {
 	/**
 	 * constructor
 	 */
-	constructor(x, y, settings, frameNames: string[]) {
+	constructor(
+		x: number,
+		y: number,
+		settings: EnemySettings,
+		frameNames: string[],
+	) {
 		// save the area size defined in Tiled
 		const width = settings.width || settings.framewidth;
 
@@ -76,7 +102,7 @@ class PathEnemyEntity extends Sprite {
 	/**
 	 * manage the enemy movement
 	 */
-	update(dt) {
+	override update(dt: number) {
 		if (this.alive) {
 			if (this.walkLeft === true)
 				if (this.pos.x <= this.startX) {
@@ -105,7 +131,7 @@ class PathEnemyEntity extends Sprite {
 	/**
 	 * collision handle
 	 */
-	onCollision(response, other) {
+	override onCollision(response: SatResponse, other: Renderable) {
 		if (other.body.collisionType === collision.types.WORLD_SHAPE) {
 			// solid against world shapes (platforms, ground)
 			return true;
@@ -113,7 +139,11 @@ class PathEnemyEntity extends Sprite {
 
 		// res.y >0 means touched by something on the bottom
 		// which mean at top position for this one
-		if (this.alive && response.overlapV.y > 0 && response.a.body.falling) {
+		if (
+			this.alive &&
+			response.overlapV.y > 0 &&
+			(response.a?.body as Body | undefined)?.falling
+		) {
 			// make it dead
 			this.alive = false;
 			//avoid further collision and delete it
@@ -138,7 +168,7 @@ class PathEnemyEntity extends Sprite {
 				autoDestroyOnComplete: true,
 			});
 
-			game.world.addChild(emitter, this.pos.z);
+			game.world.addChild(emitter, this.depth);
 			game.world.removeChild(this);
 			emitter.burstParticles();
 
@@ -281,7 +311,7 @@ export class SlimeEnemyEntity extends PathEnemyEntity {
 	/**
 	 * constructor
 	 */
-	constructor(x, y, settings) {
+	constructor(x: number, y: number, settings: EnemySettings) {
 		// super constructor with slime frame names
 		super(x, y, settings, [
 			"slime_normal.png",
@@ -323,23 +353,23 @@ export class SlimeEnemyEntity extends PathEnemyEntity {
 	 * In the level: a pool of slime under the body and a trail behind it,
 	 * both drawn just behind the slime
 	 */
-	onActivateEvent() {
+	override onActivateEvent() {
 		this.pool = new Sprite(0, 0, {
 			image: poolTexture(this.width + POOL_MARGIN * 2),
 			anchorPoint: { x: 0, y: 0 },
 		});
 		this.placePool();
-		this.ancestor.addChild(this.pool, this.pos.z - 0.5);
+		(this.ancestor as Container).addChild(this.pool, this.depth - 0.5);
 
 		this.trail = new SlimeTrail(this);
-		this.ancestor.addChild(this.trail, this.pos.z - 0.5);
+		(this.ancestor as Container).addChild(this.trail, this.depth - 0.5);
 		this.trail.streamParticles();
 	}
 
 	/**
 	 * the pool follows the slime
 	 */
-	update(dt) {
+	override update(dt: number) {
 		const updated = super.update(dt);
 		this.placePool();
 		return updated;
@@ -350,10 +380,10 @@ export class SlimeEnemyEntity extends PathEnemyEntity {
 	 * the slime, and no new drops fall. The ones on the ground dry up, and
 	 * the emitter goes with the last of them
 	 */
-	onDeactivateEvent() {
+	override onDeactivateEvent() {
 		// unless the level took them away first
 		if (this.pool?.ancestor) {
-			this.pool.ancestor.removeChild(this.pool);
+			(this.pool.ancestor as Container).removeChild(this.pool);
 		}
 		if (this.trail?.ancestor) {
 			this.trail.stopStream();
@@ -375,7 +405,7 @@ export class FlyEnemyEntity extends PathEnemyEntity {
 	/**
 	 * constructor
 	 */
-	constructor(x, y, settings) {
+	constructor(x: number, y: number, settings: EnemySettings) {
 		// super constructor with fly frame names
 		super(x, y, settings, ["fly_normal.png", "fly_fly.png", "fly_dead.png"]);
 
@@ -408,7 +438,7 @@ export class FlyEnemyEntity extends PathEnemyEntity {
 	/**
 	 * manage the fly movement (horizontal + vertical bobbing)
 	 */
-	update(dt) {
+	override update(dt: number) {
 		if (this.alive) {
 			// vertical bobbing — apply force against gravity to fly
 			if (this.flyUp) {

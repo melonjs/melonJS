@@ -58,7 +58,7 @@ const resources = [
 class PlayScreen extends Stage {
 	private _updateHandler: ((time: number) => void) | null = null;
 
-	onResetEvent() {
+	override onResetEvent() {
 		const vw = game.viewport.width;
 		const vh = game.viewport.height;
 		// the assets are 1920×1080 but we scale them to fit the viewport
@@ -167,7 +167,7 @@ class PlayScreen extends Stage {
 		});
 	}
 
-	onDestroyEvent() {
+	override onDestroyEvent() {
 		// release the per-stage event handlers so re-entering doesn't
 		// stack duplicate listeners
 		input.releasePointerEvent("pointermove", game.viewport);

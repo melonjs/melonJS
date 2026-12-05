@@ -41,7 +41,7 @@ class GradientShowcase extends Renderable {
 		this.anchorPoint.set(0, 0);
 	}
 
-	onActivateEvent() {
+	override onActivateEvent() {
 		const w = this.width;
 		const h = this.height;
 		const renderer = this.parentApp.renderer;
@@ -148,7 +148,7 @@ class GradientShowcase extends Renderable {
 		this.vig.addColorStop(1, "rgba(0, 0, 0, 0.5)");
 	}
 
-	draw(renderer: Renderer) {
+	override draw(renderer: Renderer) {
 		const w = this.width;
 		const h = this.height;
 		const sunX = w * 0.75;

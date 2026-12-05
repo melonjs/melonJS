@@ -23,7 +23,7 @@ class PlayScreen extends Stage {
 	/**
 	 *  action to perform on state change
 	 */
-	onResetEvent() {
+	override onResetEvent() {
 		// background sprite
 		const bg_sprite = new Sprite(
 			game.viewport.width / 2,

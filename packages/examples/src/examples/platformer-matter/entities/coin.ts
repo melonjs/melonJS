@@ -26,7 +26,7 @@ export class CoinEntity extends Collectable {
 	/**
 	 * constructor
 	 */
-	constructor(x, y, _settings) {
+	constructor(x: number, y: number, _settings?: object) {
 		super(
 			x,
 			y,
@@ -91,7 +91,7 @@ export class CoinEntity extends Collectable {
 	}
 
 	// called by the pool on object recycling
-	onResetEvent(x, y, _settings) {
+	onResetEvent(x: number, y: number, _settings?: object) {
 		this.shift(x, y);
 	}
 

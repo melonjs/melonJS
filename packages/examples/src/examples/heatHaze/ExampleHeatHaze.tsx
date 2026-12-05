@@ -117,7 +117,7 @@ class HazeSurface extends Sprite {
 		this.addPostEffect(effect);
 	}
 
-	draw(renderer: Parameters<Sprite["draw"]>[0], viewport?: object) {
+	override draw(renderer: Parameters<Sprite["draw"]>[0], viewport?: object) {
 		// the white sheet only carries the effect, which replaces every pixel
 		// of it: with no effect to run (the Canvas renderer, or a lost GPU
 		// context), the scene under it shows as it is
@@ -139,7 +139,7 @@ class PlayScreen extends Stage {
 	private h = 0;
 	private noiseTextures: NoiseTexture2d[] = [];
 
-	onResetEvent(app: Application) {
+	override onResetEvent(app: Application) {
 		this.w = app.viewport.width;
 		this.h = app.viewport.height;
 		const w = this.w;
@@ -227,7 +227,7 @@ class PlayScreen extends Stage {
 		app.world.addChild(new HazeSurface(w, h, white, this.effect), 100);
 	}
 
-	update(dt: number) {
+	override update(dt: number) {
 		this.elapsed += dt / 1000;
 		// orbit the light so the normal-mapped relief shifts every frame — makes
 		// any normal-map corruption from the capture obvious if the fix regressed
@@ -242,7 +242,7 @@ class PlayScreen extends Stage {
 		return true;
 	}
 
-	onDestroyEvent() {
+	override onDestroyEvent() {
 		loader.unload({ name: "heatHaze", type: "shader" });
 		// free the baked NoiseTexture2d canvases (tile normals + haze flow map)
 		for (const n of this.noiseTextures) {
