@@ -1,7 +1,6 @@
 import { gridOf } from "../../../geometries/grid.ts";
 import { EPSILON } from "../../../math/math.ts";
 import { pushContactNormal } from "../../response.js";
-import { absCenter, releaseCenters, writeContact } from "./contact3d.js";
 import {
 	collectContacts,
 	contacts,
@@ -10,6 +9,7 @@ import {
 	STRIDE,
 	travel,
 } from "./contacts.js";
+import { absCenter, releaseCenters, writeContact } from "./shared.js";
 
 /**
  * @import {Capsule3d} from "../../../geometries/capsule3d.ts";

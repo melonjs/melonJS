@@ -262,7 +262,7 @@ function worldBounds(out, at, obj, stride) {
  * `Sphere`, a `Capsule3d`, a `Box3d` and a `TriangleMesh3d` each end
  * somewhere along depth, and their tests read nothing beyond that: a shape's
  * centre is at `pos.z + ancestor.getAbsolutePosition().z` plus its own
- * (`absCenter` in `contact3d.js`; an anchor moves nothing along depth), and a
+ * (`absCenter` in `3d/shared.js`; an anchor moves nothing along depth), and a
  * mesh is the box around its triangles, which is also what its grid spans.
  *
  * A flat shape has no end along depth (see `SAT_LOOKUP`), so a body with one

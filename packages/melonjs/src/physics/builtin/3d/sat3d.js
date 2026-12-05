@@ -7,8 +7,8 @@ import {
 	testPolygonEllipse,
 	testPolygonPolygon,
 } from "../2d/sat.js";
-import { absCenter, releaseCenters, writeContact } from "./contact3d.js";
 import { resolveRoundMesh } from "./resolve.js";
+import { absCenter, releaseCenters, writeContact } from "./shared.js";
 
 /**
  * @import {Capsule3d} from "../../../geometries/capsule3d.ts";

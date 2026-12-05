@@ -33,7 +33,6 @@ import {
 	World,
 } from "../src/index.js";
 import { resetWarnOnce } from "../src/lang/console.js";
-import { FLOOR_NORMAL_UP } from "../src/physics/builtin/3d/contact3d.js";
 import {
 	testBox3dTriangleMesh3d,
 	testCapsule3dTriangleMesh3d,
@@ -41,6 +40,7 @@ import {
 	testTriangleMesh3dCapsule3d,
 	testTriangleMesh3dSphere,
 } from "../src/physics/builtin/3d/sat3d.js";
+import { FLOOR_NORMAL_UP } from "../src/physics/builtin/3d/shared.js";
 import ResponseObject from "../src/physics/response.js";
 
 let app;

@@ -8,7 +8,7 @@ import {
 	closestPoint,
 	edgePoint,
 } from "./closest.js";
-import { FLOOR_NORMAL_UP } from "./contact3d.js";
+import { FLOOR_NORMAL_UP } from "./shared.js";
 
 /**
  * The contacts of a round body (a sphere, or an upright capsule) with the
