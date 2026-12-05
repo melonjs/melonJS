@@ -141,7 +141,8 @@ export class Cloud extends me.Sprite {
 }
 
 /* animated one-strip props (campfire food, portal, cooking area) */
-const makeStripProp = (strip: StripDef) => {
+// (the return type is stated: an exported class has to have a type with a name)
+const makeStripProp = (strip: StripDef): typeof me.Sprite => {
 	return class StripProp extends me.Sprite {
 		constructor(x: number, y: number, settings: any = {}) {
 			const texture = getGameTexture();
