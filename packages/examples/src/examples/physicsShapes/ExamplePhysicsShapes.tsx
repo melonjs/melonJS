@@ -17,12 +17,15 @@ import { PlanckAdapter } from "@melonjs/planck-adapter";
 import { RapierAdapter } from "@melonjs/rapier2d-adapter";
 import {
 	Application,
+	type Body,
 	BuiltinAdapter,
 	type CanvasRenderer,
+	type Ellipse,
 	game,
 	loader,
 	Matrix3d,
 	type PhysicsAdapter,
+	type Polygon,
 	plugin,
 	Rect,
 	Renderable,
@@ -37,6 +40,9 @@ import {
 	type WebGLRenderer,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
+
+/** the shapes a 2D physics world reports for a body */
+type FlatShape = Rect | Ellipse | Polygon;
 
 const VIEWPORT_W = 960;
 const VIEWPORT_H = 640;
@@ -212,7 +218,8 @@ class ShapeBody extends Renderable {
 		// body's angle, so this is exactly what any ordinary game sprite
 		// gets and it needs no special handling here.
 		const image = loader.getImage(this.art);
-		if (image !== null) {
+		// (a plain image: a compressed texture is not something to draw here)
+		if (image instanceof HTMLImageElement) {
 			renderer.drawImage(image, this.pos.x, this.pos.y);
 		}
 
@@ -234,7 +241,8 @@ class ShapeBody extends Renderable {
 		renderer.setColor(ART);
 		renderer.lineWidth = 1;
 		for (const shape of shapes) {
-			renderer.stroke(shape, false);
+			// (a 2D world reports flat shapes only)
+			renderer.stroke(shape as FlatShape, false);
 		}
 		renderer.restore();
 	}
@@ -377,10 +385,11 @@ class PlayScreen extends Stage {
 			// left at 0 deliberately: non-zero makes the body re-sync its
 			// own transform every step, from the NEW bounds centre, which
 			// would pull the sprite off the shapes it just matched.
-			const pivot = shape.body.getBounds().center;
+			const body = shape.body as Body;
+			const pivot = body.getBounds().center;
 			const px = pivot.x;
 			const py = pivot.y;
-			shape.body.rotate(tilt);
+			body.rotate(tilt);
 			shape.currentTransform.translate(px, py).rotate(tilt).translate(-px, -py);
 		} else {
 			shape.body.setAngle?.(tilt);
@@ -454,12 +463,13 @@ class PlayScreen extends Stage {
 }
 
 const createGame = async () => {
-	const scaleTarget = document.getElementById("screen") ?? undefined;
+	const scaleTarget = document.getElementById("screen");
 
 	const app = new Application(VIEWPORT_W, VIEWPORT_H, {
 		parent: "screen",
 		scaleMethod: "fit",
-		scaleTarget,
+		// (measured against the example's own box, when the page has one)
+		...(scaleTarget === null ? {} : { scaleTarget }),
 		renderer: video.AUTO,
 		antiAlias: true,
 		physic: await createAdapter(backend),

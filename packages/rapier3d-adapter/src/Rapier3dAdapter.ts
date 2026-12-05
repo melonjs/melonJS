@@ -52,6 +52,7 @@ import { Simulation } from "./Simulation";
 import {
 	type Rapier3dAdapterOptions,
 	type Rapier3dJointDefinition,
+	type RayOptions,
 	REQUIRED_MELONJS_VERSION,
 	type Vector3Like,
 } from "./types";
@@ -840,10 +841,16 @@ export class Rapier3dAdapter implements PhysicsAdapter {
 	 * itself. Sensors are hit like any other body.
 	 * @param from - where the ray starts
 	 * @param to - where it ends
+	 * @param [options] - what the ray may meet: the collision types
+	 * (`collisionMask`), and renderables to leave out (`exclude`)
 	 * @returns the hit, or `null`
 	 */
-	raycast3d(from: Vector3d, to: Vector3d): RaycastHit3d | null {
-		return queries.raycast3d(this.sim, from, to);
+	raycast3d(
+		from: Vector3d,
+		to: Vector3d,
+		options?: RayOptions,
+	): RaycastHit3d | null {
+		return queries.raycast3d(this.sim, from, to, options);
 	}
 
 	/**

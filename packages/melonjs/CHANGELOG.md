@@ -1,5 +1,35 @@
 # Changelog
 
+## [20.19.0] (melonJS 2) - _unreleased_
+
+**Highlights:** a simple built-in 3D physics: a character can walk, jump and collide on a 3D level with no adapter to download. For a full 3D simulation, see [`@melonjs/rapier3d-adapter`](https://www.npmjs.com/package/@melonjs/rapier3d-adapter). The built-in physics also takes about **70 to 90%** less time, in 2D and in 3D, and leaves about **90%** less for the garbage collector.
+
+### Added
+- Physics: on the built-in physics, a `Sphere` or a `Capsule3d` collides exactly with a `TriangleMesh3d`, and a capsule with a capsule, a `Sphere` and a `Box3d`: a character lands on a level, climbs slopes up to 45° and stops at walls ([#1893](https://github.com/melonjs/melonJS/issues/1893))
+- Physics: on a mesh, a collision response has `grounded` and `contactNormals`; `TriangleMesh3d#backFaceCollision` makes a mesh stop bodies from both sides
+- Physics: on the built-in physics, `raycast3d()` meets a `TriangleMesh3d` body on its triangles, where a body collides with it, and reports the triangle's normal
+- Physics: `raycast3d(from, to, options)` takes what the ray may meet: `collisionMask` for the collision types, `exclude` for renderables to leave out (the built-in physics and `@melonjs/rapier3d-adapter` 1.1)
+- Math: `Matrix3d#determinant()` and `AABB3d#translate()`
+
+### Performance
+- Built-in physics (2D and 3D): about **80%** less time per frame in a platformer (20 enemies, 300 world shapes: 1.1 to 0.24 ms), **90%** less with 200 moving bodies (5.5 to 0.6 ms), **70%** less with 600 bullets (5.6 to 1.8 ms) and **90%** less with 200 bodies in 3D (9.1 to 0.9 ms)
+- Built-in physics (2D and 3D): over **90%** less memory allocated per frame in the same scenes (282 to 23 kB, 1,808 to 52 kB, 1,691 to 110 kB and 984 to 51 kB): fewer garbage collection pauses
+- Built-in physics (3D): under a `Camera3d` the world's tree divides at least 8 times, whatever `collision.maxDepth` is set to (a higher value still raises it): about **45%** less time per frame with 200 bodies (1.6 to 0.8 ms) and **60%** less with 800 (17.4 to 6.5 ms), against a tree that divides 4 times
+- Broadphase (any physics adapter): the world's tree, also rebuilt each frame for pointer events, allocates 40 to 55% less memory
+- 3D picking (any physics adapter): a ray against a mesh (`Mesh#intersectRay()`, `Camera3d#pick()`, pointer events under a `Camera3d`) takes about **80%** less time and allocates almost nothing (128 to 22 µs and 10 to 0.2 kB per ray on 1,800 triangles)
+
+### Fixed
+- Physics: touching bodies on both sides of the world's origin could be missed
+- Physics: on the built-in physics, `raycast3d()` missed a body that is deep along z unless the ray passed near its middle: straight down, half of a floor
+- Physics: under a `Camera3d`, the body of a `Mesh` was offset until the mesh was first drawn
+- TypeScript: `Sprite` and `Sprite3d` take an `OffscreenCanvas` as their `image`, so `Renderer.getWhitePixel()` needs no cast
+- TypeScript: `renderer.drawImage(image, x, y)` and its 5-argument form type-check on the Canvas and WebGL renderers, as on WebGPU
+- `TintPulseEffect#setTime()` returns the effect, as every effect's does: it returned nothing, so TypeScript refused a `TintPulseEffect` where a `ShaderEffect` is expected, `addPostEffect()` included
+- TypeScript: `sprite.onended = fn` type-checks on `Sprite` and `GLTFModel`, which did not declare the callback. It is declared as a property, as on `Sprite3d`: a TypeScript subclass that defined `onended()` as a method writes `override onended = () => { … };` instead
+- `Sprite3d`: a subclass that defines `onended()` as a method has it called; the constructor hid it
+- Math: `negateSelf()` on a vector leaves a zero component as 0, never `-0`
+- Math: `AABB3d#fromVertices()` leaves out a vertex that is not finite, where one made the box infinite
+
 ## [20.18.0] (melonJS 2) - _2026-11-26_
 
 **Highlights:** [LDtk](https://ldtk.io) levels and [Sprite Fusion](https://www.spritefusion.com) maps now load with `level.load`, as Tiled maps do. Sprites take about **45%** less CPU time to update and draw on WebGL and WebGPU. `TextureAtlas` is more generic: it reads more formats and tools, such as [spritesheet.dev](https://spritesheet.dev/).

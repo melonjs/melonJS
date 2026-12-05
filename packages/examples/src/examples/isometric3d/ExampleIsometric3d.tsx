@@ -37,6 +37,7 @@ import {
 	loader,
 	Matrix3d,
 	Mesh,
+	type MeshSettings,
 	math,
 	type Pointer,
 	plugin,
@@ -254,7 +255,9 @@ const createGame = async () => {
 				scale: SCALE,
 				rightHanded: true,
 				lit: true,
-			};
+				// (a field the kit leaves out arrives as `undefined`, which a
+				// mesh reads the same as a setting that is not there)
+			} as MeshSettings;
 		};
 
 		// ── the board: every block one instance of one mesh ──────────────
@@ -438,13 +441,11 @@ const createGame = async () => {
 		camera.orthoHeight = 860;
 		camera.fov = 2 * Math.atan(camera.orthoHeight / 2 / DISTANCE);
 		const view = { yaw: Math.PI / 4 };
+		const LOOK_AT = { x: 0, y: -SCALE, z: 0 };
 		const aim = () => {
-			camera.setPosition(
-				-Math.sin(view.yaw) * Math.cos(ISO_PITCH) * DISTANCE,
-				-Math.sin(ISO_PITCH) * DISTANCE - SCALE,
-				-Math.cos(view.yaw) * Math.cos(ISO_PITCH) * DISTANCE,
-			);
-			camera.lookAt(0, -SCALE, 0);
+			// round a point one tile above the floor's middle, looking down
+			// at the isometric angle
+			camera.orbit(LOOK_AT, view.yaw, -ISO_PITCH, DISTANCE);
 		};
 		aim();
 		let turning: Tween | null = null;

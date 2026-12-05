@@ -75,3 +75,15 @@ export interface Rapier3dAdapterOptions {
 	 */
 	subSteps?: number;
 }
+
+/**
+ * What a ray may meet: melonJS's `RaycastOptions` (20.19), spelled out here
+ * so that the adapter still builds against every engine version it supports.
+ * @ignore
+ */
+export interface RayOptions {
+	/** meet only bodies whose `collisionType` is one of these */
+	collisionMask?: number;
+	/** a renderable to leave out, or a list of them */
+	exclude?: Renderable | readonly Renderable[];
+}

@@ -90,8 +90,9 @@ an import change and a gravity re-tune.
 | platformer with moving platforms that carry the player | planck or Rapier | true kinematic bodies, moved by their velocity; the built-in and matter build a dynamic body for `kinematic` |
 | top-down RPG or adventure, grid or tile puzzle | built-in | collision is "did these touch" plus a push-out; no dependency, smallest bundle |
 | shoot-'em-up, bullet hell | built-in | bullets need detection, not a physical response |
-| 2.5D with height: isometric, beat-'em-up lanes | built-in | `Box3d` and `Sphere` that never turn; the 2D engines refuse them |
-| 3D under `Camera3d`: props that tumble, towers that topple, a ball rolling over terrain | Rapier 3D | bodies turn in 3D and collide as turned; exact capsules, convex hulls and triangle-mesh terrain, continuous collision. The built-in keeps every 3D shape an upright box |
+| 2.5D with height: isometric, beat-'em-up lanes | built-in | `Box3d`, `Sphere` and `Capsule3d` that never turn; the 2D engines refuse them |
+| 3D platformer or adventure under `Camera3d`: a character that walks, jumps and collects on a level made of models | built-in | a `Capsule3d` or a `Sphere` is exact on a `TriangleMesh3d` since 20.19: it lands, climbs slopes up to 45°, stands still on them and stops at walls, with nothing to download. See `melonjs-3d`, "A character on a level" |
+| 3D under `Camera3d`: props that tumble, towers that topple, a ball rolling over terrain | Rapier 3D | bodies turn in 3D and collide as turned; exact capsules, convex hulls and triangle-mesh terrain, continuous collision. The built-in never turns a body, and has no convex hulls |
 | fighting game or brawler, hitboxes and hurtboxes on one body | built-in, planck or Rapier | matter ignores a shape's own `collisionType`, `collisionMask` and `isTrigger` |
 | stacking, towers, catapult and destruction puzzles | planck, or Rapier for many pieces | an iterative solver keeps a pile crisp; Rapier is built for many bodies at once |
 | pool, billiards, mini-golf: few bodies, a capped top speed | any rigid-body adapter, matter included | give matter enough `subSteps` that a ball moves less than its radius per sub-step: the `pool-matter` example's break, about 30 px a frame on 16 px balls, runs on 2 |
@@ -426,7 +427,9 @@ built-in-only spelling of this and are deprecated since 20.7.0.
 | `Ellipse` | exact | circle of the average radius | circle of the average radius | circle of the average radius |
 | `Line` | exact | thin quad along the segment | thin quad along the segment | exact segment on a static or kinematic body, thin quad on a dynamic one |
 | `Box3d`, `Sphere` | exact, and in 3D | **throws** | **throws** | **throws** |
-| `Capsule3d`, `ConvexHull3d`, `TriangleMesh3d` | **its bounding `Box3d`** | **throws** | **throws** | **throws** |
+| `Capsule3d` | exact, upright, against a capsule, a sphere, a box and a triangle mesh (20.19; its bounding `Box3d` before); its bounding rectangle against a 2D shape | **throws** | **throws** | **throws** |
+| `TriangleMesh3d` | exact against a `Sphere` and a `Capsule3d`, from its triangles' fronts (20.19); **its bounding `Box3d`** against anything else, and before | **throws** | **throws** | **throws** |
+| `ConvexHull3d` | **its bounding `Box3d`** | **throws** | **throws** | **throws** |
 | `Point` | supported | **throws** | **throws** | **throws** |
 
 `@melonjs/rapier3d-adapter` is the other way round: it builds every 3D shape
@@ -614,6 +617,39 @@ A velocity cap is in the adapter's velocity unit: pixels per step on the
 built-in and matter, pixels per second on planck and Rapier (see *Porting*
 below).
 
+### Jumping, and a second jump in the air
+
+`isGrounded()` is the whole test for "may jump", and a second jump is a count
+the game keeps. Nothing else is needed, on any adapter that has `isGrounded`
+(see *Porting*):
+
+```js
+// "jump" is bound with its lock, so that one press is one jump:
+// input.bindKey(input.KEY.SPACE, "jump", true);
+update(dt) {
+    if (app.world.adapter.isGrounded(this)) {
+        this.jumpsLeft = 2;                    // on the ground: both are back
+    }
+    if (input.isKeyPressed("jump") && this.jumpsLeft > 0) {
+        const v = this.body.getVelocity();
+        this.body.setVelocity(v.x, -JUMP);     // up is -Y
+        this.jumpsLeft--;
+    }
+    return super.update(dt);
+}
+```
+
+- **Do not set `body.jumping`.** It is a legacy flag of the built-in `Body`
+  that the engine never sets and only clears, from when the ground test was
+  `!body.jumping && !body.falling`. `isGrounded()` replaced that test, and the
+  flag is read-only in TypeScript.
+- **Walking off a ledge keeps both jumps**, so the first one is taken in the
+  air. To allow it for a moment only (coyote time), count the steps since
+  `isGrounded()` was last true and take a jump away past a few. The
+  [3D Platformer](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/platformer3d)'s
+  `Jumping` class does that, remembers a press made just before landing, and
+  cuts a jump short on a short press.
+
 ### Where body settings go
 
 The adapter setters act on the live body, and a renderable has no body until
@@ -733,10 +769,50 @@ app.world.addChild(crate, crate.depth);   // the depth, or autoDepth renumbers i
   hinge turns about `axis` (default Z, as in 2D), given in `a`'s own space.
   Bodies are joined as they stand, however each is turned. `maxVelocity`
   takes a `z` too; left out, the depth axis has no cap.
-- **On the built-in, a capsule, hull or triangle mesh is its bounding box**,
-  which never turns, and a flat triangle mesh is a box of no thickness that a
-  fast body steps straight through. Give it a thick slab, or use the Rapier 3D
-  adapter, which has continuous collision (`enableCcd`).
+- **On the built-in, a character walks on a level** (since 20.19): a `Sphere`
+  or a `Capsule3d` against a static `TriangleMesh3d` is exact, triangle by
+  triangle. It lands, climbs a slope up to 45° and stands still on it (gravity
+  does not slide it down), stays on the ground walking down, and stops against
+  walls and at the foot of a bank steeper than 45°, which it does not ride up. That is enough for a 3D platformer with no adapter:
+
+  ```js
+  level.bodyDef = { type: "static", shapes: [TriangleMesh3d.fromMesh(level)] };
+  hero.bodyDef = { type: "dynamic", shapes: [new Capsule3d(0, 0, 0, 15, 60)] };
+  // each frame: adapter.setVelocity(hero, ...), adapter.isGrounded(hero)
+  ```
+
+  What it does not do: step up onto a ledge (a rounded foot rides over a rise
+  of up to about three quarters of its radius at walking speed, a kerb or a
+  pebble (it is how a round foot meets an edge, not a setting); anything taller is a
+  wall, so give stairs a ramp), turn a body,
+  or resolve a mesh against anything but those two shapes: a `Box3d` or a hull
+  against a mesh meets its bounding box, and the console says so once. Use the
+  Rapier 3D adapter for those.
+- **A triangle stops a body from its front only** on the built-in: the side
+  the model is drawn from, which `fromMesh` reads. A level stops a character
+  from where it is seen, and one that got behind a wall walks back in. A mesh
+  written by hand faces the way its corners run round `(v1 - v0) × (v2 - v0)`;
+  set `mesh.backFaceCollision = true` when its triangles do not all face the
+  same way, or for a sheet reached from both sides. The Rapier 3D adapter
+  stops a body from both sides always.
+- **A fast body can still pass a thin mesh.** One that crosses a triangle
+  within a step is put back out, but one that crosses and leaves the
+  triangle's outline in the same step is not: keep fall speed
+  (`maxVelocity.y`) well under two radii a step, or use the Rapier 3D adapter,
+  which has continuous collision (`enableCcd`).
+- **On the built-in, a `Capsule3d` is exact against another capsule, a `Sphere`
+  and a `Box3d`** (since 20.19): a character rounds the corner of a wall and
+  two characters touch at their radius, where a box caught and touched early.
+  It stays upright. Before 20.19 it was its bounding box.
+- **On the built-in, a hull is its bounding box**, which never turns.
+- **Ground, between two bodies with depth, is a surface within 45° of level**
+  (since 20.19, and on the Rapier 3D adapter since 1.1.0): `isGrounded()` is
+  true on a ramp and false against a wall or a steep bank. Before, and still
+  for a 2D body, anything short of about 84° across the screen was ground. In a collision
+  handler on a mesh, `response.grounded` says whether the body stands on the
+  mesh, to the body's handler and to the mesh's alike:
+  `response.overlapN` is the direction of the whole push-out, which in
+  a corner points between the floor and the walls.
 
 ## Joints: hinges, ropes, welds and sliders
 
@@ -1076,9 +1152,30 @@ This is the narrowphase and is independent of the 3D broadphase queries above
 does not.
 
 `raycast3d` measures a `Box3d` body as its box and a body that is one `Sphere`
-as that sphere, both exactly. Anything else, including a body mixing the two,
-is measured as the AABB containing its 3D shapes, and a body with none falls
-back to a bounding sphere derived from the renderable's 2D bounds.
+as that sphere, both exactly. A `TriangleMesh3d` is measured by its triangles,
+on the side a body collides with it: its front, or either side with
+`backFaceCollision`; the hit's `normal` is the triangle's. Anything else,
+including a body mixing a box and a sphere, is measured as the AABB containing
+those shapes, and a body with no 3D shape falls back to a bounding sphere
+derived from the renderable's 2D bounds.
+
+The ray meets whatever is in its way: sensors, renderables with no body, and
+the object that casts it, if it starts inside it. Its third argument says
+what it is for:
+
+```js
+// the floor under the player: of the level, and nothing else
+const hit = world.adapter.raycast3d?.(from, below, {
+	collisionMask: collision.types.WORLD_SHAPE,
+});
+// anything in the way of a shot, but who fires it
+const seen = world.adapter.raycast3d?.(muzzle, target, { exclude: shooter });
+```
+
+`collisionMask` keeps the ray to bodies whose `collisionType` is in it, read
+as a body's own `collisionMask` is; with a mask, what has no body is not met.
+`exclude` takes a renderable or a list of them. Both work on the built-in
+physics and on Rapier 3D.
 
 **Bounds are what the broadphase sorts by, and they come from the SHAPE.**
 Every item is filed by its renderable's 2D `getBounds()`, so an object with no
@@ -1145,6 +1242,13 @@ real rigid-body engine:
   about `1.02`, mass above about `1.03`, `timer.tick > 1` at a low frame
   rate, a floor moving up under it — stayed `falling` while sitting flush on
   the floor, and could never jump.
+- **`body.jumping` is a legacy flag** — the engine never sets it, it only
+  clears it. It dates from when "on the ground" was written
+  `!body.jumping && !body.falling`, with the game setting `jumping` at the
+  start of a jump. Gate a jump on `isGrounded()` instead and leave the flag
+  alone (see *Jumping, and a second jump in the air* above): it is read-only
+  in TypeScript. A jump made by force never kept it anyway: the step that
+  applies the force reads the body as `falling` and clears the flag.
 - **`def.density` maps 1:1 to `body.mass`** (default `1`), and `def.friction` is
   **ignored** entirely. `body.friction` is a per-axis `Vector2d` of per-step
   velocity damping fed from `def.frictionAir`, not a surface coefficient.
@@ -1159,6 +1263,31 @@ real rigid-body engine:
   integrate.
 - **`addBody` throws on double-registration** for a renderable that is already
   adapter-managed.
+- **Many bodies crowded into a small part of a large world: raise
+  `collision.maxDepth`.** The world sorts its bodies into a tree that divides
+  itself up to `collision.maxDepth` times (4 by default), and a body is tested
+  against every other one in its cell. In a world about the size of what
+  happens in it, that is plenty. In a large world with one busy area (a bullet
+  storm, a crowd round the player), the smallest cells still hold dozens of
+  bodies. It is read when the world is created, so set it first:
+
+  ```js
+  import { Application, collision } from "melonjs";
+
+  collision.maxDepth = 6; // before the Application is created
+  const app = new Application(800, 600, { parent: "screen" });
+  ```
+
+  Measured with 600 bullets in one screen of an 8000 x 6000 world: 123
+  candidates per body at 4, 28 at 6, and about 40% less time in the physics
+  step. Past 6 nothing more is gained. It changes nothing when the world just
+  fits the level, and a tile platformer with a few moving bodies is no faster
+  for it (the deeper tree costs a little more to rebuild at each step), which
+  is why 4 stays the default.
+  **In 3D there is nothing to set.** Under a `Camera3d` the tree always covers
+  20,000 units a side, whatever the size of the level, so it divides at least
+  8 times on its own (cells of 78 units); a higher `collision.maxDepth` still
+  raises it.
 
 ### Rotation collides on planck, matter and Rapier, but not on the built-in solver
 
@@ -1307,6 +1436,7 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | symptom | cause |
 |---|---|
 | entity jitters or does not move | assigning `pos` instead of applying force |
+| the physics step slows down with hundreds of bullets or a crowd in one area of a large world (built-in) | the world's tree stops dividing at `collision.maxDepth` (4) and every body is tested against dozens of neighbours; set `collision.maxDepth = 6` before the `Application` is created |
 | `world.adapter = …` throws a `TypeError` | `world.adapter` is read-only; call `world.setAdapter(adapter)` |
 | a body stops simulating after `world.setAdapter()` | it was added with a direct `adapter.addBody()`; give it a `bodyDef` |
 | a dragged body tears its joints apart, and other bodies pass through the gap | `setVelocity()` every frame overrides what the joints ask of the body; cap the speed (the Ropes & Joints example caps its ball at 700 px/s, about its swinging speed) |
@@ -1327,6 +1457,9 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | `normal` is `(0, 0)` and `depth` is `0` (Rapier) | a sensor contact or an `onCollisionEnd`: Rapier computes no contact there |
 | `querySphere` / `raycast3d` is not a function | matter, planck or Rapier: all are 2D-only and omit them |
 | `querySphere` returns `[]` and `raycast3d` returns `null` (built-in) | no 3D broadphase: `world.sortOn !== "depth"`; they need a `Camera3d` stage |
+| `raycast3d` cast from a character reports the character, at `fraction` 0 | the ray starts inside the caster's own body; pass `{ exclude: character }`, or `{ collisionMask: ... }` for the types it is looking for |
+| `raycast3d` stops on a coin, a trigger or a piece of scenery | it meets sensors and renderables with no body like anything else; keep it to what it is for with `collisionMask` |
+| `raycast3d` goes through a `TriangleMesh3d` from one side (built-in) | a mesh is met on its front, as a body is; set `backFaceCollision` for both sides |
 | `queryAABB` misses objects that have no body (matter, planck, Rapier) | those adapters query their own world, which holds bodies only |
 | a 3D contact reports no overlap to push against | read `overlapNZ` / `overlapZ` — a Z-axis MTV leaves `overlapN` / `overlapV` at zero |
 | two 3D objects never separate in depth | one of them carries a planar shape; a mixed pair is tested as the box's XY footprint, unbounded along Z |
@@ -1359,6 +1492,7 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | a rotated sprite collides as if upright | the built-in solver rotates visually only — `body.angle` never rotates the shapes. Use a rigid-body adapter, or `body.rotate(angle)` |
 | `setAngle` swings a sprite away from where it stood (built-in) | before 20.13 the pivot ignored `anchorPoint`, so a centre-anchored renderable turned about its bottom-right corner; upgrade |
 | `isGrounded()` stays `false` on the floor, so the player cannot jump (built-in) | before 20.13 a body sinking 1px or more per step (gravity or mass above ~1.02, `timer.tick > 1`, a rising floor) never landed; upgrade |
+| TypeScript: `Cannot assign to 'jumping' because it is a read-only property` (built-in) | `body.jumping` is a legacy flag the engine only clears; drop the assignment and gate the jump on `isGrounded()` |
 | `isGrounded()` is `true` in mid-air, for a body with `gravityScale` 0 or one not yet stepped (built-in) | before 20.14 it read the `falling` / `jumping` flags alone, without a surface under the body; upgrade |
 | a ray cast from a body's centre hits that body (built-in, matter) | before 20.14 / matter-adapter 1.6.0 a ray did not skip a body it starts inside; upgrade |
 | `raycast()` / `queryAABB()` find nothing right after the bodies are added (built-in, Rapier) | both index bodies for queries during a world step: query from the next frame on |
@@ -1377,12 +1511,20 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | a spin never settles after `adapter.setFrictionAir()` (planck) | planck-adapter < 1.7.0 damped movement only there; upgrade |
 | `onCollisionEnd` arrives before `onCollisionStart`, or no end comes, when a hook removes one of the pair (matter, planck, Rapier) | matter-adapter < 1.7.2 and rapier2d-adapter < 1.1.2 told the partner of the end in the middle of the start; planck-adapter < 1.8.2 never told it, for a body removed in a start hook. Upgrade, or use `removeChild()` |
 | bodies freeze (Rapier) or vanish to a `NaN` position (matter, planck) after one step with a bad `dt`, or a capped body's velocity turns `NaN` | matter-adapter < 1.7.2, planck-adapter < 1.8.2 and rapier2d-adapter < 1.1.2 stepped a `NaN` or infinite `dt`, and clamped by a `NaN` `maxVelocity`; upgrade |
-| a body falls through a `TriangleMesh3d` floor (built-in) | the built-in resolves it as its bounding box, of no thickness for a flat floor; use a thick `Box3d` slab, or the Rapier 3D adapter |
-| a `Capsule3d` or `ConvexHull3d` body collides as a box and never tips over (built-in) | the built-in approximates both by an upright bounding box; the Rapier 3D adapter builds them exactly |
+| a body falls through a `TriangleMesh3d` floor (built-in, before 20.19) | the built-in resolved it as its bounding box, of no thickness for a flat floor. Since 20.19 a `Sphere` or a `Capsule3d` lands on its triangles; a `Box3d` or a hull still meets the box, so give that mover a `Sphere` or a `Capsule3d`, or use the Rapier 3D adapter |
+| a `ConvexHull3d` body collides as a box, and no body ever tips over (built-in) | the built-in approximates a hull by an upright bounding box (a `Capsule3d` too before 20.19) and never turns a body; the Rapier 3D adapter builds them exactly and turns them |
 | "unsupported shape type Rect" from the Rapier 3D adapter | a 2D shape has no depth; give the body a `Box3d` (or a `Sphere` for an `Ellipse`) |
 | a mesh under the Rapier 3D adapter snaps back after its `currentTransform` is changed | the adapter writes the turn every step, from the transform the mesh had when its body was made; turn it with `setRotation` |
 | 3D bodies start one behind the other along Z | added without a depth, so `autoDepth` numbered them; `addChild(child, child.depth)` |
-| the console says the built-in "resolves a Capsule3d as its bounding Box3d", or keeps only the turn or spin about Z, and names `@melonjs/rapier3d-adapter` | the game asks the built-in for real 3D it can only approximate: a capsule, hull or triangle-mesh shape, or a turn or spin about X or Y. Once per page. Use the Rapier 3D adapter, or a `Box3d` / `Sphere` and turns about Z, which the built-in resolves exactly and never warns about |
+| the console says the built-in "resolves a ConvexHull3d as its bounding Box3d" (before 20.19 a Capsule3d or a TriangleMesh3d too), or keeps only the turn or spin about Z, and names `@melonjs/rapier3d-adapter` | the game asks the built-in for real 3D it can only approximate: a hull shape, or a turn or spin about X or Y. Once per page. Use the Rapier 3D adapter, or a `Box3d` / `Sphere` / `Capsule3d` and turns about Z, which the built-in resolves exactly and never warns about |
+| a character with a `Capsule3d` catches on the corner of a wall, or two of them stop a little apart on the diagonal (before 20.19) | the built-in collided a capsule as its bounding box; exact since 20.19 |
+| on the built-in, nothing can walk on a level loaded from a model: the character stops in the air above it, or at its edge (before 20.19) | a `TriangleMesh3d` collided as its bounding box, one big box over the whole level; exact against a `Sphere` and a `Capsule3d` since 20.19 |
+| a body falls through the part of a mesh whose `vertices` were changed in place (built-in) | the physics keeps a grid of the mesh's triangles, and builds it again only when `vertices` or `indices` is another array: assign a new array, do not write into the old one |
+| a body falls through a mesh floor written by hand, or through part of it (built-in, 20.19) | those triangles face down: a triangle stops a body from its front, the way `(v1 - v0) × (v2 - v0)` points (up is `-Y`). Swap two corners of each, or set `mesh.backFaceCollision = true` |
+| the console says the built-in "resolves a TriangleMesh3d exactly against a Sphere and a Capsule3d only" | a `Box3d`, a hull, a 2D shape or another mesh met a mesh, and collided with its bounding box. Give the mover a `Sphere` or a `Capsule3d`, or use the Rapier 3D adapter |
+| `isGrounded()` is false on a steep slope where it was true (3D bodies, 20.19; Rapier 3D adapter 1.1.0) | ground is now a surface within 45° of level between two bodies with depth; on the built-in it was anything short of about 84° across the screen (45° toward depth). For a steeper bank, decide from the contact's `normal` in a collision handler |
+| a character cannot get up a step on a mesh level (built-in) | there is no step-up: its rounded foot rides over a rise of up to about three quarters of its radius at walking speed, and anything taller is a wall. Model stairs with a ramp for collision, or use the Rapier 3D adapter's character controller |
+| a mesh's body is half its size off to one side until the mesh is first drawn, or while it is out of view (built-in, a `Mesh` under a `Camera3d`, before 20.19) | the mesh dropped its anchor offset at its first draw only, and the narrowphase reads it before; since 20.19 it does when it enters the world. On an older engine, set `mesh.applyAnchorTransform = false` when you make it |
 | `setPosition` with a `Vector3d` leaves the depth as it was (built-in) | the body has no 3D shape: a flat body keeps its depth, which is its draw order; set `renderable.depth` yourself, or give it a `Box3d` |
 | `raycast3d` or `querySphere` finds nothing right after the body is added (Rapier 3D) | Rapier indexes bodies when its world steps; query from the next frame |
 | a blank page for seconds before the loading screen appears (Rapier) | the adapter was made with `await X.create()` in the `Application` settings; load it through the preloader with `loader.setParser`, then `world.setAdapter()` |

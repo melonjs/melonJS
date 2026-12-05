@@ -5,6 +5,7 @@
  */
 import {
 	type Application,
+	type LDtkObjectSettings,
 	type LDtkProject,
 	type LDtkWorld,
 	level,
@@ -78,7 +79,7 @@ export function loadWorld(app: Application, onLoaded: () => void) {
 		// the camera is held to one room at a time, not to the whole world
 		setViewportBounds: false,
 		// a room that comes back does not bring back what the player took
-		objects: (settings) => {
+		objects: (settings: LDtkObjectSettings) => {
 			return !gameState.taken.has(settings.id);
 		},
 		onLoaded,

@@ -3,7 +3,7 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { type Application, audio, loader, Sprite, Stage } from "melonjs";
+import { type Application, audio, Sprite, Stage } from "melonjs";
 import { HUDContainer } from "./HUD";
 import { MoleManager } from "./manager";
 
@@ -23,11 +23,11 @@ export class PlayScreen extends Stage {
 		y_pos.forEach((y, i) => {
 			// create a background sprite
 			const background = new Sprite(0, y, {
-				image: loader.getImage("background"),
+				image: "background",
 			});
 			// create the grass sprite, alternate between the upper and lower one
 			const grass = new Sprite(0, y, {
-				image: loader.getImage(i % 2 === 0 ? "grass_upper" : "grass_lower"),
+				image: i % 2 === 0 ? "grass_upper" : "grass_lower",
 			});
 			// set default anchor points
 			background.anchorPoint.set(0, 0);

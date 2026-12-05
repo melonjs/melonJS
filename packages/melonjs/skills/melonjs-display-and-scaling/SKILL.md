@@ -154,7 +154,8 @@ This is the setting most likely to surprise, because it is not one switch:
 
 So `antiAlias: false` gives hard-edged textures AND a hard-edged upscale of
 the whole frame. That is usually what a pixel-art game wants, and usually NOT
-what a smooth 3D scene wants, because it also disables MSAA.
+what a smooth 3D scene wants, because it also disables MSAA, the smoothing
+of polygon edges on the GPU backends.
 
 `textureFilter: "nearest" | "linear"` separates the texture half, so a scene
 can have smooth model edges and nearest-sampled sprites. The presentation half
@@ -354,14 +355,35 @@ const app = new Application(480, 270, {
 });
 ```
 
-## A smooth 3D setup
+## A 3D setup: smooth edges, or a crisp frame
+
+A 3D scene has to choose, because `antiAlias` gives both or neither:
+
+- **smooth edges**, `antiAlias: true`: MSAA on the models' silhouettes, and
+  the finished frame smoothed as it is stretched to the page. The whole game
+  then looks soft wherever the canvas is shown larger than it is drawn, which
+  is any window or screen bigger or denser than the design size
+- **a crisp frame**, `antiAlias: false` with `textureFilter: "linear"`: the
+  frame is stretched with hard edges, as a pixel-art game's is, and the
+  textures stay smooth (a mesh's textures keep their mipmaps under
+  `"linear"`). The silhouettes alias
 
 ```js
+// smooth edges, a soft frame when stretched
 const app = new Application(1024, 576, {
 	scale: "auto",
 	scaleMethod: "fit",
 	antiAlias: true,            // MSAA and a filtered upscale
 	textureFilter: "nearest",   // but keep blocky textures if the art is blocky
+});
+
+// a crisp frame, aliased edges: what the Slingshot and 3D Platformer
+// examples use
+const app = new Application(1024, 576, {
+	scale: "auto",
+	scaleMethod: "fit",
+	antiAlias: false,           // no MSAA, a hard-edged upscale
+	textureFilter: "linear",    // textures still smooth
 });
 ```
 
@@ -380,7 +402,7 @@ const app = new Application(1024, 576, {
 | a minimap or a zoomed-out view shimmers as it moves | linear sampling blends 4 texels where a pixel covers many; use `textureFilter: "linear-mipmap"` |
 | faint lines along sprites drawn small, from the next frame of the atlas | under `"linear-mipmap"` the built-in sprite shaders keep to the frame, but not a `ShaderEffect`'s own sample, and the smallest levels still mix a frame not on a power-of-two grid with its neighbour: pad the atlas |
 | a still scene looks a little soft with linear sampling | the camera rests between two pixels; follow a target rounded to whole pixels |
-| 3D model edges are jagged | `antiAlias: false` also disables MSAA; turn it on and use `textureFilter` for textures |
+| 3D model edges are jagged | `antiAlias: false` also disables MSAA; turn it on and use `textureFilter` for textures. The frame is then smoothed as it is stretched: see "A 3D setup" above for the choice |
 | textures are smoothed when they should be blocky | `antiAlias: true` makes the default texture filter linear; set `textureFilter: "nearest"` |
 | `scaleRounding: "integer"` changes nothing | it applies to `scaleMethod: "fit"` only; the others resize the renderer |
 | text is soft but sprites are crisp | the glyphs were anti-aliased when `Text` baked them; use `BitmapText` (see below) |

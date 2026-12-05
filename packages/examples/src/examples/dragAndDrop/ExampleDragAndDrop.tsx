@@ -9,14 +9,25 @@ import {
 	Draggable,
 	DropTarget,
 	game,
+	type Renderer,
 	Text,
 	timer,
 	video,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
 
+/** the size a square or a drop target is built with */
+interface BoxSettings {
+	width: number;
+	height: number;
+}
+
 class Square extends Draggable {
-	constructor(x, y, settings) {
+	color: string;
+	font: Text;
+	text: string;
+
+	constructor(x: number, y: number, settings: BoxSettings) {
 		// call the super constructor
 		super(x, y, settings.width, settings.height);
 		// set the color to white
@@ -35,14 +46,14 @@ class Square extends Draggable {
 	/**
 	 * update function
 	 */
-	update(dt) {
+	override update(dt: number) {
 		super.update(dt);
 		return true;
 	}
 	/**
 	 * draw the square
 	 */
-	draw(renderer) {
+	override draw(renderer: Renderer) {
 		renderer.setColor(this.color);
 		renderer.fillRect(this.pos.x, this.pos.y, this.width, this.height);
 		// the label is a Text of its own, drawn at its own position: move it
@@ -53,25 +64,29 @@ class Square extends Draggable {
 	/**
 	 * dragStart overwrite function
 	 */
-	dragStart(e) {
-		// call the super function
-		super.dragStart(e);
+	override dragStart(e: object) {
 		// set the color to blue
 		this.color = "blue";
-	}
-	dragEnd(e) {
 		// call the super function
-		super.dragEnd(e);
+		return super.dragStart(e);
+	}
+	override dragEnd() {
 		// set the color to white
 		this.color = "white";
+		// call the super function
+		return super.dragEnd();
 	}
 }
 
 class DropTarget1 extends DropTarget {
+	color: string;
+	font: Text;
+	text: string;
+
 	/**
 	 * constructor
 	 */
-	constructor(x, y, settings) {
+	constructor(x: number, y: number, settings: BoxSettings) {
 		// call the parent constructor
 		super(x, y, settings.width, settings.height);
 		// set the color to white
@@ -91,14 +106,14 @@ class DropTarget1 extends DropTarget {
 	/**
 	 * update function
 	 */
-	update(dt) {
+	override update(dt: number) {
 		super.update(dt);
 		return true;
 	}
 	/**
 	 * draw the square
 	 */
-	draw(renderer) {
+	override draw(renderer: Renderer) {
 		renderer.setColor(this.color);
 		renderer.fillRect(this.pos.x, this.pos.y, this.width, this.height);
 		// the label is a Text of its own, drawn at its own position: move it
@@ -109,9 +124,9 @@ class DropTarget1 extends DropTarget {
 	/**
 	 * drop overwrite function
 	 */
-	drop(e) {
+	override drop(draggable: Draggable) {
 		// call the super function
-		super.drop(e);
+		super.drop(draggable);
 
 		// indicate a succesful drop
 		this.color = "green";
@@ -132,7 +147,7 @@ class DropTarget2 extends DropTarget1 {
 	/**
 	 * constructor
 	 */
-	constructor(x, y, settings) {
+	constructor(x: number, y: number, settings: BoxSettings) {
 		// call the super constructor
 		super(x, y, settings);
 		// set the color to white

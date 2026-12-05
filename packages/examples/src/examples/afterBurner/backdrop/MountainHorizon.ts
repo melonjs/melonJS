@@ -14,14 +14,11 @@
 import {
 	type Application,
 	type Camera3d,
-	type CanvasRenderer,
 	event,
 	Renderable,
-	type WebGLRenderer,
+	Renderer,
 } from "melonjs";
 import { computeHorizonY } from "./horizonMath";
-
-type Renderer = CanvasRenderer | WebGLRenderer;
 
 // Pre-baked peak silhouette — irregular spacing + asymmetric slopes
 // so the ridges read like real mountains. Deliberate `h = 0` runs
@@ -92,9 +89,10 @@ function bakeLayer(
 	fillColor: string,
 	snowColor: string,
 ): BakedLayer {
-	const canvas = document.createElement("canvas");
-	canvas.width = Math.ceil(tileW);
-	canvas.height = Math.ceil(baseH);
+	const canvas = Renderer.createCanvas(
+		Math.ceil(tileW),
+		Math.ceil(baseH),
+	) as HTMLCanvasElement;
 	const tileH = canvas.height;
 	const ctx = canvas.getContext("2d");
 	if (!ctx) {

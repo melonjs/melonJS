@@ -18,7 +18,8 @@ import {
 /**
  * The three 3D shapes a 3D physics adapter builds exactly: Capsule3d,
  * TriangleMesh3d and ConvexHull3d. Their own geometry here; what the built-in
- * physics does with them (stands their bounding Box3d in for them) at the end.
+ * physics does with them at the end: a capsule and a mesh as themselves
+ * (capsule3d.spec.js, trimesh3d.spec.js), a hull as its bounding Box3d.
  */
 
 let app;
@@ -83,6 +84,17 @@ describe("Capsule3d", () => {
 		expect(box).toBeInstanceOf(Box3d);
 		expect([box.pos.x, box.pos.y, box.pos.z]).toEqual([1, 2, 3]);
 		expect([box.width, box.height, box.depth]).toEqual([10, 40, 10]);
+	});
+
+	it("writes the box into one it is given, footprint and all", () => {
+		const out = new Box3d(9, 9, 9, 1, 1, 1);
+		const box = new Capsule3d(1, 2, 3, 5, 40).toBox3d(out);
+		expect(box).toBe(out);
+		expect([box.pos.x, box.pos.y, box.pos.z]).toEqual([1, 2, 3]);
+		expect([box.width, box.height, box.depth]).toEqual([10, 40, 10]);
+		// the outline its 2D tests read is the new box's
+		const f = box.getBounds();
+		expect([f.min.x, f.min.y, f.max.x, f.max.y]).toEqual([-4, -18, 6, 22]);
 	});
 });
 
@@ -172,6 +184,11 @@ describe("TriangleMesh3d", () => {
 		expect([f.min.x, f.max.y]).toEqual([1, 21]);
 		const box = t.toBox3d();
 		expect([box.width, box.height, box.depth]).toEqual([10, 20, 5]);
+		// and into a box it is given
+		const out = new Box3d(9, 9, 9, 1, 1, 1);
+		expect(t.toBox3d(out)).toBe(out);
+		expect([out.pos.x, out.pos.y, out.pos.z]).toEqual([6, 11, 3.5]);
+		expect([out.width, out.height, out.depth]).toEqual([10, 20, 5]);
 	});
 });
 
@@ -230,10 +247,8 @@ describe("the built-in physics and the 3D shapes", () => {
 		return r;
 	};
 
-	it("stands each one's bounding Box3d in for it, with its collision settings", () => {
+	it("stands a hull's bounding Box3d in for it, with its collision settings", () => {
 		for (const shape of [
-			new Capsule3d(0, 0, 0, 5, 40),
-			new TriangleMesh3d([0, 0, 0, 10, 0, 0, 0, 20, 5], [0, 1, 2]),
 			new ConvexHull3d([0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10]),
 		]) {
 			shape.collisionType = collision.types.ENEMY_OBJECT;

@@ -5,16 +5,17 @@
  */
 import {
 	Application,
+	type CanvasRenderer,
 	ColorLayer,
 	Container,
 	Ellipse,
 	Renderable,
-	type Renderer,
 	Sprite,
 	Stage,
 	state,
 	Text,
 	video,
+	type WebGLRenderer,
 	type WebGPURenderer,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
@@ -79,7 +80,11 @@ class ShapesDemo extends Renderable {
 		this.anchorPoint.set(0, 0);
 	}
 
-	override draw(renderer: Renderer): void {
+	// (the shape and path calls belong to the renderers themselves, whichever
+	// one `video.AUTO` picked)
+	override draw(
+		renderer: WebGPURenderer | WebGLRenderer | CanvasRenderer,
+	): void {
 		renderer.setColor("#f2b234");
 		renderer.fillEllipse(140, 460, 46, 46);
 

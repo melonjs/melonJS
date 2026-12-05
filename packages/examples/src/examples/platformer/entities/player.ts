@@ -11,6 +11,7 @@ import {
 	input,
 	level,
 	Rect,
+	type Renderable,
 	Sprite,
 	SquishEffect,
 	Tween,
@@ -23,7 +24,22 @@ const LANDING_SPEED = 3;
 // the most a landing squashes the player, at full falling speed
 const MAX_SQUASH = 0.25;
 
+/** what the legacy `onCollision` is handed: the SAT response */
+type SatResponse = Parameters<Sprite["onCollision"]>[0];
+
+/** what Tiled hands an object's constructor: here, the size of its box */
+interface PlayerSettings {
+	width: number;
+	height: number;
+}
+
+/** another renderable, with what this game's own entities add to one */
+type Other = Renderable & { type?: string; isMovingEnemy?: boolean };
+
 export class PlayerEntity extends Sprite {
+	// the built-in world's own body: `vel`, `force`, `maxVel`, `falling` and
+	// `jumping` are its fields, not part of the portable `PhysicsBody`
+	declare body: Body;
 	dying: boolean;
 	multipleJump: number;
 	squish: SquishEffect | undefined;
@@ -32,7 +48,7 @@ export class PlayerEntity extends Sprite {
 	stretchTween: Tween | undefined;
 	lastVelY: number;
 
-	constructor(x, y, settings) {
+	constructor(x: number, y: number, settings: PlayerSettings) {
 		// create the sprite using atlas animation frames
 		super(x, y, {
 			...gameState.texture.getAnimationSettings([
@@ -167,7 +183,7 @@ export class PlayerEntity extends Sprite {
 	/**
 	 * called when added to the game world
 	 */
-	onActivateEvent() {
+	override onActivateEvent() {
 		const app = this.parentApp;
 		// set the viewport to follow this renderable on both axis, and enable damping
 		app.viewport.follow(this, app.viewport.AXIS.BOTH, 0.1);
@@ -213,7 +229,7 @@ export class PlayerEntity extends Sprite {
 	/**
 	 * update the force applied
 	 */
-	update(dt) {
+	override update(dt: number) {
 		if (input.isKeyPressed("left")) {
 			if (this.body.vel.y === 0) {
 				this.setCurrentAnimation("walk");
@@ -231,7 +247,6 @@ export class PlayerEntity extends Sprite {
 		let jumped = false;
 		if (input.isKeyPressed("jump")) {
 			this.setCurrentAnimation("jump");
-			this.body.jumping = true;
 			if (this.multipleJump <= 2) {
 				jumped = true;
 				// easy "math" for double jump
@@ -242,8 +257,8 @@ export class PlayerEntity extends Sprite {
 				this.stretchTo(1.25);
 			}
 		} else {
-			if (!this.body.falling && !this.body.jumping) {
-				// reset the multipleJump flag if on the ground
+			if (!this.body.falling) {
+				// reset the multipleJump flag when not falling
 				this.multipleJump = 1;
 			} else if (this.body.falling && this.multipleJump < 2) {
 				// reset the multipleJump flag if falling
@@ -297,7 +312,7 @@ export class PlayerEntity extends Sprite {
 	/**
 	 * collision handler
 	 */
-	onCollision(response, other) {
+	override onCollision(response: SatResponse, other: Other) {
 		switch (other.body.collisionType) {
 			case collision.types.WORLD_SHAPE:
 				// Simulate a platform object

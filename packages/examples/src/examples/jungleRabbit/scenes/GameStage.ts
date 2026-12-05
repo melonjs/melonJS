@@ -461,7 +461,7 @@ export class GameStage extends Stage {
 	private lastRoll = 0;
 	private nextRiverSound = 0;
 
-	onResetEvent(app: Application) {
+	override onResetEvent(app: Application) {
 		this.app = app;
 		const world = app.world;
 
@@ -1119,7 +1119,7 @@ export class GameStage extends Stage {
 				model,
 				x: math.randomFloat(-BIRD_SPAN, BIRD_SPAN),
 				dir,
-				phase: math.randomFloat(0, Math.PI * 2),
+				phase: math.randomFloat(0, math.TAU),
 			});
 		}
 
@@ -1470,10 +1470,10 @@ export class GameStage extends Stage {
 		// STORED rather than applied and forgotten, so a drifting set can
 		// rebuild the same matrix every frame with only the current added.
 		if (scatter.spin) {
-			item.yaw = math.randomFloat(0, Math.PI * 2);
+			item.yaw = math.randomFloat(0, math.TAU);
 			item.jitter = math.randomFloat(0.82, 1.18);
 		}
-		item.phase = math.randomFloat(0, Math.PI * 2);
+		item.phase = math.randomFloat(0, math.TAU);
 		this.writeInstance(scatter, index);
 	}
 
@@ -1615,7 +1615,7 @@ export class GameStage extends Stage {
 			// round, so the same six never fall into step with each other.
 			prop.sway = math.randomFloat(LOG_SWAY_MIN, LOG_SWAY_MAX);
 			prop.swayRate = math.randomFloat(LOG_SWAY_RATE_MIN, LOG_SWAY_RATE_MAX);
-			prop.phase = math.randomFloat(0, Math.PI * 2);
+			prop.phase = math.randomFloat(0, math.TAU);
 			// Off square by a little, and half of them turned end for end. A
 			// HALF TURN rather than a mirrored scale: the log is symmetric
 			// apart from its stub, so a rotation puts the branch on the other
@@ -1640,7 +1640,7 @@ export class GameStage extends Stage {
 	 * @param dt - milliseconds since the last frame
 	 * @returns true, so the stage is always considered dirty
 	 */
-	update(dt: number) {
+	override update(dt: number) {
 		super.update(dt);
 
 		// A Stage's own `update` is NOT gated by the pause, unlike its world's
@@ -1715,7 +1715,7 @@ export class GameStage extends Stage {
 			bird.model.pos.y =
 				WATER_LEVEL -
 				BIRD_HEIGHT -
-				((bird.phase / (Math.PI * 2)) * BIRD_HEIGHT_SPREAD +
+				((bird.phase / math.TAU) * BIRD_HEIGHT_SPREAD +
 					Math.sin(t + bird.phase) * 18);
 			// near enough to read as birds rather than as specks, far enough
 			// that they never cross in front of the boat
@@ -1956,7 +1956,7 @@ export class GameStage extends Stage {
 
 		// the hit, felt rather than counted: the camera takes the
 		// blow, the hull throws water, and it is audible
-		const pan = Math.max(-1, Math.min(1, px / STEER_LIMIT));
+		const pan = math.clamp(px / STEER_LIMIT, -1, 1);
 		this.app.viewport.shake(9, 260);
 		this.splash.pos.x = px;
 		this.splash.pos.y = WATER_LEVEL - 4;
@@ -2004,7 +2004,7 @@ export class GameStage extends Stage {
 		this.sparkle.pos.y = WATER_LEVEL - 40;
 		this.sparkle.depth = this.travelled;
 		this.sparkle.burstParticles(12);
-		playPickup(Math.max(-1, Math.min(1, pickX / STEER_LIMIT)), this.multiplier);
+		playPickup(math.clamp(pickX / STEER_LIMIT, -1, 1), this.multiplier);
 		this.popScore(pickX, pickY, pickZ, worth);
 	}
 
@@ -2088,27 +2088,20 @@ export class GameStage extends Stage {
 				const age = i / (TRAIL_POINTS - 1);
 				// the V: each ribbon walks outward as it falls behind
 				const offset =
-					sign *
-					(TRAIL_SPREAD_NEAR + (TRAIL_SPREAD_FAR - TRAIL_SPREAD_NEAR) * age);
+					sign * math.lerp(TRAIL_SPREAD_NEAR, TRAIL_SPREAD_FAR, age);
 				// It widens as it falls behind, and pinches out at the very
 				// end so the ribbon has a tip rather than a cut edge.
 				const taper = 1 - age * age * age;
 				const half =
-					(TRAIL_WIDTH_NEAR + (TRAIL_WIDTH_FAR - TRAIL_WIDTH_NEAR) * age) *
+					math.lerp(TRAIL_WIDTH_NEAR, TRAIL_WIDTH_FAR, age) *
 					(count > 1 ? taper : 0);
 				// and it thins toward the river's own colour as it goes:
 				// squared, so the foam holds just behind the stern and then
 				// lets the water back through
 				const fade = (1 - age) * (1 - age);
-				const r = Math.round(
-					TRAIL_RIVER[0] + (TRAIL_FOAM[0] - TRAIL_RIVER[0]) * fade,
-				);
-				const g = Math.round(
-					TRAIL_RIVER[1] + (TRAIL_FOAM[1] - TRAIL_RIVER[1]) * fade,
-				);
-				const b = Math.round(
-					TRAIL_RIVER[2] + (TRAIL_FOAM[2] - TRAIL_RIVER[2]) * fade,
-				);
+				const r = Math.round(math.lerp(TRAIL_RIVER[0], TRAIL_FOAM[0], fade));
+				const g = Math.round(math.lerp(TRAIL_RIVER[1], TRAIL_FOAM[1], fade));
+				const b = Math.round(math.lerp(TRAIL_RIVER[2], TRAIL_FOAM[2], fade));
 				// packed as `Color.toUint32` does it: A, then R, G, B
 				const packed = ((255 << 24) | (r << 16) | (g << 8) | b) >>> 0;
 				const rung = side * TRAIL_POINTS + i;
@@ -2342,7 +2335,7 @@ export class GameStage extends Stage {
 			.start();
 	}
 
-	onDestroyEvent() {
+	override onDestroyEvent() {
 		// belt and braces: `gameOver` already cuts it, but leaving the stage by
 		// any other route must not leave the track playing under the menus
 		audio.stopTrack();

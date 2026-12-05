@@ -1,5 +1,8 @@
+import { Box3d, MIN_FOOTPRINT } from "../../geometries/box3d.ts";
 import { Ellipse } from "../../geometries/ellipse.ts";
 import {
+	anchorOffsetX,
+	anchorOffsetY,
 	testEllipseEllipse,
 	testEllipsePolygon,
 	testPolygonEllipse,
@@ -7,7 +10,7 @@ import {
 } from "./sat.js";
 
 /**
- * @import {Box3d} from "../../geometries/box3d.ts";
+ * @import {Capsule3d} from "../../geometries/capsule3d.ts";
  * @import {Sphere} from "../../geometries/sphere.ts";
  * @import {Polygon} from "../../geometries/polygon.ts";
  * @import {Ellipse} from "../../geometries/ellipse.ts";
@@ -15,16 +18,56 @@ import {
  */
 
 /**
- * Absolute (world) center of a {@link Box3d} shape on one axis.
+ * How far up a contact normal points for the contact to be a floor: within
+ * 45° of up, and a hundredth of a radian more so that a slope of exactly 45°
+ * is one. The one rule of what is ground between two bodies with depth:
+ * {@link Body#respondToCollision} reads the direction of a push-out by it,
+ * and the mesh narrowphase each of its contacts.
+ * @ignore
+ */
+export const FLOOR_NORMAL_UP = Math.cos(Math.PI / 4 + 0.01);
+
+/**
+ * A pool of `[x, y, z]` triples the tests work their two centres out into, to
+ * avoid allocating memory: the 3D counterpart of `T_VECTORS` in `sat.js`.
+ *
+ * Typed arrays, not `Vector3d`: a number written into a `Float64Array` is
+ * stored as it is, where one written into a field of an object costs an
+ * allocation of its own each time it is not a whole number. Measured, a pool
+ * of vectors left 37 to 63 kB more for the garbage collector at every step
+ * of a scene of 200 bodies.
+ * @type {Array.<Float64Array>}
+ * @ignore
+ * @internal
+ */
+const T_CENTERS = [];
+for (let c = 0; c < 8; c++) {
+	T_CENTERS.push(new Float64Array(3));
+}
+/**
+ * Stack index for the T_CENTERS pool. Points to the next available slot.
+ * @ignore
+ * @internal
+ */
+let T_CENTERS_IDX = 8;
+
+/**
+ * The absolute (world) centre of a shape with depth, as `[x, y, z]` in a
+ * triple taken from the pool: give it back with {@link releaseCenters} once
+ * it is read.
  *
  * Mirrors the convention the 2D SAT tests use — a shape's world position is
  * `renderable.pos + renderable.ancestor.getAbsolutePosition() + shape.pos` —
  * except that all three terms are read in 3D. `getAbsolutePosition()` already
  * sums z across the whole ancestor chain.
+ * @param {Renderable} renderable - the renderable owning the shape
+ * @param {object} box - the shape: anything with a 3D `pos`
+ * @returns {Float64Array} its centre in the world, a pooled `[x, y, z]`
  * @ignore
  * @internal
  */
-function absCenter(renderable, box, out) {
+export function absCenter(renderable, box) {
+	const out = T_CENTERS[--T_CENTERS_IDX];
 	const anc = renderable.ancestor.getAbsolutePosition();
 	// `anchorPoint` moves the drawn frame in XY; shapes are measured from
 	// it, so the same offset comes off here. It has no Z term.
@@ -37,24 +80,21 @@ function absCenter(renderable, box, out) {
 	// those moved each body by half its OWN bounds box, and a scene sizes that
 	// box per node, so a hull and the props it should hit were displaced by
 	// different amounts and the contact was simply never reported.
-	const anchored = renderable.applyAnchorTransform !== false;
-	const ax =
-		anchored && Number.isFinite(renderable.width)
-			? renderable.width * renderable.anchorPoint.x
-			: 0;
-	const ay =
-		anchored && Number.isFinite(renderable.height)
-			? renderable.height * renderable.anchorPoint.y
-			: 0;
-	out[0] = renderable.pos.x + anc.x + box.pos.x - ax;
-	out[1] = renderable.pos.y + anc.y + box.pos.y - ay;
+	out[0] = renderable.pos.x + anc.x + box.pos.x - anchorOffsetX(renderable);
+	out[1] = renderable.pos.y + anc.y + box.pos.y - anchorOffsetY(renderable);
 	out[2] = renderable.pos.z + anc.z + box.pos.z;
 	return out;
 }
 
-// module scratch for the two box centers; never escapes testBox3dBox3d
-const _centerA = [0, 0, 0];
-const _centerB = [0, 0, 0];
+/**
+ * Give back the triples {@link absCenter} handed out, once they are read.
+ * @param {number} count - how many: one for each `absCenter` call
+ * @ignore
+ * @internal
+ */
+export function releaseCenters(count) {
+	T_CENTERS_IDX += count;
+}
 
 /**
  * Check whether two axis-aligned 3D boxes collide.
@@ -81,15 +121,15 @@ const _centerB = [0, 0, 0];
  * @returns {boolean} true if they intersect, false if they don't.
  */
 export function testBox3dBox3d(a, boxA, b, boxB, response) {
-	const ca = absCenter(a, boxA, _centerA);
-	const cb = absCenter(b, boxB, _centerB);
-
-	const ha = boxA.halfExtents;
-	const hb = boxB.halfExtents;
-
+	const ca = absCenter(a, boxA);
+	const cb = absCenter(b, boxB);
 	const dx = cb[0] - ca[0];
 	const dy = cb[1] - ca[1];
 	const dz = cb[2] - ca[2];
+	releaseCenters(2);
+
+	const ha = boxA.halfExtents;
+	const hb = boxB.halfExtents;
 
 	const px = ha.x + hb.x - Math.abs(dx);
 	if (px <= 0) {
@@ -159,10 +199,6 @@ export function testBox3dBox3d(a, boxA, b, boxB, response) {
 	return true;
 }
 
-// module scratch for the sphere tests; never escapes the call that fills it
-const _centerS = [0, 0, 0];
-const _centerT = [0, 0, 0];
-
 /**
  * Write a 3D contact into a response, from a separating direction and a
  * penetration depth.
@@ -174,7 +210,7 @@ const _centerT = [0, 0, 0];
  * @ignore
  * @internal
  */
-function writeContact(response, nx, ny, nz, depth) {
+export function writeContact(response, nx, ny, nz, depth) {
 	response.overlap = depth;
 	response.overlapN.set(nx, ny);
 	response.overlapV.set(nx * depth, ny * depth);
@@ -197,17 +233,18 @@ function writeContact(response, nx, ny, nz, depth) {
  * @returns {boolean} true if they intersect, false if they don't.
  */
 export function testSphereSphere(a, sphereA, b, sphereB, response) {
-	const ca = absCenter(a, sphereA, _centerS);
-	const cb = absCenter(b, sphereB, _centerT);
+	const ca = absCenter(a, sphereA);
+	const cb = absCenter(b, sphereB);
+	const dx = cb[0] - ca[0];
+	const dy = cb[1] - ca[1];
+	const dz = cb[2] - ca[2];
+	releaseCenters(2);
 
 	// negative radii behave as their absolute value, matching
 	// `Sphere.overlaps` and `Sphere.contains`
 	const ra = Math.abs(sphereA.radius);
 	const rb = Math.abs(sphereB.radius);
 
-	const dx = cb[0] - ca[0];
-	const dy = cb[1] - ca[1];
-	const dz = cb[2] - ca[2];
 	const distSq = dx * dx + dy * dy + dz * dz;
 	const reach = ra + rb;
 	if (distSq > reach * reach) {
@@ -249,15 +286,17 @@ export function testSphereSphere(a, sphereA, b, sphereB, response) {
  * @returns {boolean} true if they intersect, false if they don't.
  */
 export function testSphereBox3d(a, sphereA, b, boxB, response) {
-	const cs = absCenter(a, sphereA, _centerS);
-	const cb = absCenter(b, boxB, _centerT);
-	const r = Math.abs(sphereA.radius);
-	const h = boxB.halfExtents;
-
-	// the sphere centre relative to the box centre, and clamped into it
+	// the sphere centre relative to the box centre
+	const cs = absCenter(a, sphereA);
+	const cb = absCenter(b, boxB);
 	const dx = cs[0] - cb[0];
 	const dy = cs[1] - cb[1];
 	const dz = cs[2] - cb[2];
+	releaseCenters(2);
+	const r = Math.abs(sphereA.radius);
+	const h = boxB.halfExtents;
+
+	// clamped into the box
 	const qx = Math.max(-h.x, Math.min(h.x, dx));
 	const qy = Math.max(-h.y, Math.min(h.y, dy));
 	const qz = Math.max(-h.z, Math.min(h.z, dz));
@@ -320,22 +359,7 @@ export function testSphereBox3d(a, sphereA, b, boxB, response) {
  * @returns {boolean} true if they intersect, false if they don't.
  */
 export function testBox3dSphere(a, boxA, b, sphereB, response) {
-	const hit = testSphereBox3d(b, sphereB, a, boxA, response);
-	if (hit && response) {
-		response.a = a;
-		response.b = b;
-		writeContact(
-			response,
-			-response.overlapN.x,
-			-response.overlapN.y,
-			-response.overlapNZ,
-			response.overlap,
-		);
-		const aInB = response.aInB;
-		response.aInB = response.bInA;
-		response.bInA = aInB;
-	}
-	return hit;
+	return mirrored(testSphereBox3d, a, boxA, b, sphereB, response);
 }
 
 /**
@@ -417,8 +441,8 @@ function footprintOf(sphere) {
 	return _footprint.setShape(
 		sphere.pos.x,
 		sphere.pos.y,
-		Math.max(d, 0.000001),
-		Math.max(d, 0.000001),
+		Math.max(d, MIN_FOOTPRINT),
+		Math.max(d, MIN_FOOTPRINT),
 	);
 }
 
@@ -494,4 +518,386 @@ export function testSphereEllipse(a, sphereA, b, ellipseB, response) {
  */
 export function testEllipseSphere(a, ellipseA, b, sphereB, response) {
 	return testEllipseEllipse(a, ellipseA, b, footprintOf(sphereB), response);
+}
+
+/**
+ * The distance left between two intervals of one axis, signed from the first
+ * to the second: `0` when they overlap, since any point they share is as
+ * close as two points get on that axis.
+ *
+ * This is the whole of what an upright capsule adds to a sphere. Its axis is
+ * a vertical segment, so against anything measured on the world axes the
+ * closest point of that segment is found on Y alone: an interval, where the
+ * sphere has a point.
+ * @param {number} centerA - the middle of the first interval
+ * @param {number} halfA - half its length
+ * @param {number} centerB - the middle of the second interval
+ * @param {number} halfB - half its length
+ * @returns {number} the gap from the first to the second, `0` when they overlap
+ * @ignore
+ * @internal
+ */
+function intervalGap(centerA, halfA, centerB, halfB) {
+	const d = centerB - centerA;
+	const reach = halfA + halfB;
+	if (d > reach) {
+		return d - reach;
+	}
+	if (d < -reach) {
+		return d + reach;
+	}
+	return 0;
+}
+
+/**
+ * Check whether two upright {@link Capsule3d} shapes collide.
+ *
+ * Two parallel segments: the closest pair of points share a height wherever
+ * the two straight parts overlap in Y, and are the two nearest ends otherwise.
+ * From there it is {@link testSphereSphere}, on those two points.
+ * @param {Renderable} a - a reference to the object A.
+ * @param {Capsule3d} capsuleA - a reference to the object A Capsule3d to be tested
+ * @param {Renderable} b - a reference to the object B.
+ * @param {Capsule3d} capsuleB - a reference to the object B Capsule3d to be tested
+ * @param {object} [response] - Response object that will be populated if they intersect.
+ * @returns {boolean} true if they intersect, false if they don't.
+ * @ignore
+ * @internal
+ */
+export function testCapsule3dCapsule3d(a, capsuleA, b, capsuleB, response) {
+	const ca = absCenter(a, capsuleA);
+	const cb = absCenter(b, capsuleB);
+	const dx = cb[0] - ca[0];
+	const dz = cb[2] - ca[2];
+	// the height of each axis' middle
+	const ay = ca[1];
+	const by = cb[1];
+	releaseCenters(2);
+	const ra = Math.abs(capsuleA.radius);
+	const rb = Math.abs(capsuleB.radius);
+	const sa = capsuleA.halfSegment;
+	const sb = capsuleB.halfSegment;
+
+	const dy = intervalGap(ay, sa, by, sb);
+	const distSq = dx * dx + dy * dy + dz * dz;
+	const reach = ra + rb;
+	if (distSq > reach * reach) {
+		return false;
+	}
+
+	if (response) {
+		response.a = a;
+		response.b = b;
+		const dist = Math.sqrt(distSq);
+		if (dist > 0) {
+			writeContact(response, dx / dist, dy / dist, dz / dist, reach - dist);
+		} else {
+			// one axis on the other: no direction to part along, so pick
+			// one, as two concentric spheres do
+			writeContact(response, 1, 0, 0, reach);
+		}
+		// one is inside the other when the end of its axis that reaches
+		// furthest is within the other's axis by the difference of the radii
+		const side = dx * dx + dz * dz;
+		const up = Math.abs(by - ay);
+		const pastB = Math.max(up + sa - sb, 0);
+		const pastA = Math.max(up + sb - sa, 0);
+		response.aInB = ra <= rb && Math.sqrt(side + pastB * pastB) <= rb - ra;
+		response.bInA = rb <= ra && Math.sqrt(side + pastA * pastA) <= ra - rb;
+	}
+
+	return true;
+}
+
+/**
+ * Check whether an upright {@link Capsule3d} collides with a {@link Sphere}.
+ *
+ * The sphere's centre against the closest point of the capsule's axis, which
+ * is the centre's own height clamped to the straight part.
+ * @param {Renderable} a - a reference to the object A.
+ * @param {Capsule3d} capsuleA - a reference to the object A Capsule3d to be tested
+ * @param {Renderable} b - a reference to the object B.
+ * @param {Sphere} sphereB - a reference to the object B Sphere to be tested
+ * @param {object} [response] - Response object that will be populated if they intersect.
+ * @returns {boolean} true if they intersect, false if they don't.
+ * @ignore
+ * @internal
+ */
+export function testCapsule3dSphere(a, capsuleA, b, sphereB, response) {
+	const ca = absCenter(a, capsuleA);
+	const cb = absCenter(b, sphereB);
+	const dx = cb[0] - ca[0];
+	const dz = cb[2] - ca[2];
+	// the height of the axis' middle, and of the sphere's centre
+	const ay = ca[1];
+	const by = cb[1];
+	releaseCenters(2);
+	const ra = Math.abs(capsuleA.radius);
+	const rb = Math.abs(sphereB.radius);
+	const sa = capsuleA.halfSegment;
+
+	const dy = intervalGap(ay, sa, by, 0);
+	const distSq = dx * dx + dy * dy + dz * dz;
+	const reach = ra + rb;
+	if (distSq > reach * reach) {
+		return false;
+	}
+
+	if (response) {
+		response.a = a;
+		response.b = b;
+		const dist = Math.sqrt(distSq);
+		if (dist > 0) {
+			writeContact(response, dx / dist, dy / dist, dz / dist, reach - dist);
+		} else {
+			// the sphere's centre on the capsule's axis
+			writeContact(response, 1, 0, 0, reach);
+		}
+		// the capsule is inside the sphere when both its ends are
+		const side = dx * dx + dz * dz;
+		const far = Math.abs(by - ay) + sa;
+		response.aInB = ra <= rb && Math.sqrt(side + far * far) <= rb - ra;
+		response.bInA = rb <= ra && dist <= ra - rb;
+	}
+
+	return true;
+}
+
+/**
+ * Sphere-first form of {@link testCapsule3dSphere}.
+ * @param {Renderable} a - a reference to the object A.
+ * @param {Sphere} sphereA - a reference to the object A Sphere to be tested
+ * @param {Renderable} b - a reference to the object B.
+ * @param {Capsule3d} capsuleB - a reference to the object B Capsule3d to be tested
+ * @param {object} [response] - Response object that will be populated if they intersect.
+ * @returns {boolean} true if they intersect, false if they don't.
+ * @ignore
+ * @internal
+ */
+export function testSphereCapsule3d(a, sphereA, b, capsuleB, response) {
+	return mirrored(testCapsule3dSphere, a, sphereA, b, capsuleB, response);
+}
+
+/**
+ * Check whether an upright {@link Capsule3d} collides with a {@link Box3d}.
+ *
+ * Neither turns, so the closest points are found one world axis at a time,
+ * as for {@link testSphereBox3d}: the capsule's axis is a point on X and Z,
+ * clamped into the box, and an interval on Y, against the box's own. An axis
+ * that passes through the box leaves no direction to part along, so that case
+ * goes out through the least-penetrated face, with the same X → Y → Z tie
+ * rule as the other box tests.
+ * @param {Renderable} a - a reference to the object A.
+ * @param {Capsule3d} capsuleA - a reference to the object A Capsule3d to be tested
+ * @param {Renderable} b - a reference to the object B.
+ * @param {Box3d} boxB - a reference to the object B Box3d to be tested
+ * @param {object} [response] - Response object that will be populated if they intersect.
+ * @returns {boolean} true if they intersect, false if they don't.
+ * @ignore
+ * @internal
+ */
+export function testCapsule3dBox3d(a, capsuleA, b, boxB, response) {
+	// the capsule's axis relative to the box centre
+	const cc = absCenter(a, capsuleA);
+	const cb = absCenter(b, boxB);
+	const dx = cc[0] - cb[0];
+	const dy = cc[1] - cb[1];
+	const dz = cc[2] - cb[2];
+	// the height of the axis' middle, and of the box's centre
+	const ay = cc[1];
+	const by = cb[1];
+	releaseCenters(2);
+	const r = Math.abs(capsuleA.radius);
+	const s = capsuleA.halfSegment;
+	const h = boxB.halfExtents;
+
+	// from the box to the axis, per axis: what is left once the axis's point
+	// (X, Z) or interval (Y) is brought as close to the box as it goes
+	const ox = dx - Math.max(-h.x, Math.min(h.x, dx));
+	const oy = -intervalGap(ay, s, by, h.y);
+	const oz = dz - Math.max(-h.z, Math.min(h.z, dz));
+	const distSq = ox * ox + oy * oy + oz * oz;
+	if (distSq > r * r) {
+		return false;
+	}
+
+	if (response) {
+		response.a = a;
+		response.b = b;
+		if (distSq > 0) {
+			// the axis is outside the box: part along the line between the
+			// closest points, pointing from the capsule toward the box
+			const dist = Math.sqrt(distSq);
+			writeContact(response, -ox / dist, -oy / dist, -oz / dist, r - dist);
+		} else {
+			// the axis passes through it: out through the nearest face
+			const px = h.x - Math.abs(dx);
+			const py = h.y + s - Math.abs(dy);
+			const pz = h.z - Math.abs(dz);
+			if (px <= py && px <= pz) {
+				writeContact(response, dx < 0 ? 1 : -1, 0, 0, px + r);
+			} else if (py <= pz) {
+				writeContact(response, 0, dy < 0 ? 1 : -1, 0, py + r);
+			} else {
+				writeContact(response, 0, 0, dz < 0 ? 1 : -1, pz + r);
+			}
+		}
+		response.aInB =
+			Math.abs(dx) + r <= h.x &&
+			Math.abs(dy) + s + r <= h.y &&
+			Math.abs(dz) + r <= h.z;
+		// a box is inside a capsule when its furthest corner is: that
+		// corner against the axis, its height clamped to the straight part
+		const fx = Math.abs(dx) + h.x;
+		const fy = Math.max(Math.abs(dy) + h.y - s, 0);
+		const fz = Math.abs(dz) + h.z;
+		response.bInA = fx * fx + fy * fy + fz * fz <= r * r;
+	}
+
+	return true;
+}
+
+/**
+ * Box-first form of {@link testCapsule3dBox3d}.
+ * @param {Renderable} a - a reference to the object A.
+ * @param {Box3d} boxA - a reference to the object A Box3d to be tested
+ * @param {Renderable} b - a reference to the object B.
+ * @param {Capsule3d} capsuleB - a reference to the object B Capsule3d to be tested
+ * @param {object} [response] - Response object that will be populated if they intersect.
+ * @returns {boolean} true if they intersect, false if they don't.
+ * @ignore
+ * @internal
+ */
+export function testBox3dCapsule3d(a, boxA, b, capsuleB, response) {
+	return mirrored(testCapsule3dBox3d, a, boxA, b, capsuleB, response);
+}
+
+/**
+ * Run a test written for (B, A) on (A, B): the response comes back from B's
+ * point of view, so everything in it that has a direction is turned round.
+ * That is the normal, the two "inside" flags, and the directions a body was
+ * stopped along by a mesh (see {@link ResponseObject#contactNormals}), which
+ * run from the first object toward the second as the normal does.
+ * @param {Function} test - the test, taking the second shape first
+ * @param {Renderable} a - a reference to the object A.
+ * @param {object} shapeA - the shape of A
+ * @param {Renderable} b - a reference to the object B.
+ * @param {object} shapeB - the shape of B
+ * @param {object} [response] - Response object that will be populated if they intersect.
+ * @returns {boolean} true if they intersect, false if they don't.
+ * @ignore
+ * @internal
+ */
+export function mirrored(test, a, shapeA, b, shapeB, response) {
+	const hit = test(b, shapeB, a, shapeA, response);
+	if (hit && response) {
+		response.a = a;
+		response.b = b;
+		writeContact(
+			response,
+			-response.overlapN.x,
+			-response.overlapN.y,
+			-response.overlapNZ,
+			response.overlap,
+		);
+		const aInB = response.aInB;
+		response.aInB = response.bInA;
+		response.bInA = aInB;
+		// (none for a pair without a mesh, or a response written by hand)
+		const normals = response.contactNormals;
+		if (normals !== undefined) {
+			for (let n = 0; n < normals.length; n++) {
+				normals[n].negateSelf();
+			}
+		}
+	}
+	return hit;
+}
+
+/**
+ * The bounding box of a capsule, for the tests against a planar shape: one
+ * scratch box rewritten per call, as `_footprint` is for a sphere.
+ *
+ * A planar shape has no depth, so those pairs reduce to the 2D test on the
+ * capsule's XY outline, and that outline is taken as its bounding rectangle:
+ * what the capsule collided as against a Tiled collision layer when the
+ * built-in physics stored its bounding box, kept as it was.
+ * @ignore
+ * @internal
+ */
+const _capsuleBox = new Box3d(0, 0, 0, 1, 1, 1);
+
+/**
+ * Point `_capsuleBox` at a capsule's bounding box.
+ * @param {Capsule3d} capsule - the capsule
+ * @returns {Box3d} the shared box, rewritten
+ * @ignore
+ * @internal
+ */
+export function boxOfCapsule(capsule) {
+	return capsule.toBox3d(_capsuleBox);
+}
+
+/**
+ * {@link Capsule3d} against a {@link Polygon} (so also a `Rect`, a
+ * `RoundRect` and a `Line`), with the polygon unbounded along Z. See
+ * {@link testSpherePolygon}, and `_capsuleBox` for the outline used.
+ * @param {Renderable} a - renderable owning the capsule
+ * @param {Capsule3d} capsuleA - the capsule
+ * @param {Renderable} b - renderable owning the polygon
+ * @param {Polygon} polyB - the polygon
+ * @param {object} [response] - the response to write into
+ * @returns {boolean} true when the two overlap
+ * @ignore
+ * @internal
+ */
+export function testCapsule3dPolygon(a, capsuleA, b, polyB, response) {
+	return testBox3dPolygon(a, boxOfCapsule(capsuleA), b, polyB, response);
+}
+
+/**
+ * Planar-shape-first form of {@link testCapsule3dPolygon}.
+ * @param {Renderable} a - renderable owning the polygon
+ * @param {Polygon} polyA - the polygon
+ * @param {Renderable} b - renderable owning the capsule
+ * @param {Capsule3d} capsuleB - the capsule
+ * @param {object} [response] - the response to write into
+ * @returns {boolean} true when the two overlap
+ * @ignore
+ * @internal
+ */
+export function testPolygonCapsule3d(a, polyA, b, capsuleB, response) {
+	return testPolygonBox3d(a, polyA, b, boxOfCapsule(capsuleB), response);
+}
+
+/**
+ * {@link Capsule3d} against an {@link Ellipse}, with the ellipse unbounded
+ * along Z. See {@link testCapsule3dPolygon}.
+ * @param {Renderable} a - renderable owning the capsule
+ * @param {Capsule3d} capsuleA - the capsule
+ * @param {Renderable} b - renderable owning the ellipse
+ * @param {Ellipse} ellipseB - the ellipse
+ * @param {object} [response] - the response to write into
+ * @returns {boolean} true when the two overlap
+ * @ignore
+ * @internal
+ */
+export function testCapsule3dEllipse(a, capsuleA, b, ellipseB, response) {
+	return testBox3dEllipse(a, boxOfCapsule(capsuleA), b, ellipseB, response);
+}
+
+/**
+ * {@link Ellipse} against a {@link Capsule3d}, with the ellipse unbounded
+ * along Z. See {@link testCapsule3dPolygon}.
+ * @param {Renderable} a - renderable owning the ellipse
+ * @param {Ellipse} ellipseA - the ellipse
+ * @param {Renderable} b - renderable owning the capsule
+ * @param {Capsule3d} capsuleB - the capsule
+ * @param {object} [response] - the response to write into
+ * @returns {boolean} true when the two overlap
+ * @ignore
+ * @internal
+ */
+export function testEllipseCapsule3d(a, ellipseA, b, capsuleB, response) {
+	return testEllipseBox3d(a, ellipseA, b, boxOfCapsule(capsuleB), response);
 }

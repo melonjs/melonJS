@@ -19,7 +19,7 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { BitmapText, type GlyphEffect } from "melonjs";
+import { BitmapText, type GlyphEffect, math } from "melonjs";
 
 /**
  * The sizes the baked atlases provide.
@@ -163,7 +163,7 @@ export const waveEffect =
  */
 const scatter = (index: number, tick: number) => {
 	const h = Math.sin(index * 127.1 + tick * 311.7) * 43758.5453;
-	return (h - Math.floor(h)) * Math.PI * 2;
+	return (h - Math.floor(h)) * math.TAU;
 };
 
 /**
@@ -200,10 +200,6 @@ export const impactEffect =
 		const from = scatter(ctx.index, held);
 		const to = scatter(ctx.index, held + 1);
 		// rounded, like the wave: whole buffer pixels or it shimmers
-		out.offsetX = Math.round(
-			(Math.sin(from) + (Math.sin(to) - Math.sin(from)) * k) * amp,
-		);
-		out.offsetY = Math.round(
-			(Math.cos(from) + (Math.cos(to) - Math.cos(from)) * k) * amp,
-		);
+		out.offsetX = Math.round(math.lerp(Math.sin(from), Math.sin(to), k) * amp);
+		out.offsetY = Math.round(math.lerp(Math.cos(from), Math.cos(to), k) * amp);
 	};

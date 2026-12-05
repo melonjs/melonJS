@@ -129,22 +129,21 @@ export class Teleport extends Trigger {
 		const viewport = this.parentApp.viewport;
 		// The trigger's own transition, as its settings give it ("touching"
 		// is whoever took the teleport): closed, then opened the same way.
-		const hide = new MaskEffect(viewport, {
+		const mask = {
 			shape:
 				this.transitionShape === "touching" ? traveller : this.transitionShape,
+			invert: this.transitionInvert,
+			color: this.color,
+			duration: this.duration,
+		};
+		const hide = new MaskEffect(viewport, {
+			...mask,
 			center:
 				this.transitionCenter === "touching"
 					? traveller
 					: this.transitionCenter,
-			invert: this.transitionInvert,
-			color: this.color,
-			duration: this.duration,
 			direction: "hide",
 			onComplete: () => {
-				const reveal = hide.reverseOptions(() => {
-					this.fading = false;
-					traveller.travelling = false;
-				});
 				traveller.arrive(target);
 				sounds.arrive();
 				particles.burst(
@@ -154,7 +153,15 @@ export class Teleport extends Trigger {
 				);
 				// where the traveller is now is where the screen opens
 				viewport.addCameraEffect(
-					new MaskEffect(viewport, { ...reveal, center: traveller }),
+					new MaskEffect(viewport, {
+						...mask,
+						center: traveller,
+						direction: "reveal",
+						onComplete: () => {
+							this.fading = false;
+							traveller.travelling = false;
+						},
+					}),
 				);
 			},
 		});

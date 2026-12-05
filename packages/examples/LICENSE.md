@@ -148,6 +148,22 @@ The Kenney logo (`public/assets/mesh3d/kenney/kenney_logo.png`), shown in the
 bottom-right corner of every example built on Kenney's assets to credit them,
 is Kenney's own (<https://www.kenney.nl>) and is not covered by the CC0 terms.
 
+### `platformer3d` example
+
+The character, platforms, blocks, coin, flag, cloud and grass models with their
+`Textures/colormap.png`, the sound effects in `sfx/`, and the sprites
+`particle.png` and `coin.png` in `public/assets/platformer3d/` are from the
+**"Starter Kit 3D Platformer"** published by Kenney:
+
+<https://github.com/KenneyNL/Starter-Kit-3D-Platformer>
+
+The kit's assets (3D models, sprites and sound effects) are released under
+**CC0 1.0 Universal (Public Domain Dedication)** — no attribution legally
+required, credited here as a courtesy. Only the assets are used: the kit's
+Godot project and scripts (MIT) are not. The files are unchanged, apart from an
+`.mp3` copy of each `.ogg` sound, encoded for the browsers that do not play
+Ogg Vorbis.
+
 ### `text` example
 
 Pixel bitmap fonts `minogram` and `thick` in `public/assets/text/` are from

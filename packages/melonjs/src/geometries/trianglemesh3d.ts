@@ -60,6 +60,23 @@ export function bakeMeshVertices(mesh: MeshGeometrySource): Float32Array {
 }
 
 /**
+ * Whether {@link bakeMeshVertices} mirrors a mesh: its transform, then the
+ * Y-up → Y-down bridge, which turns Y over and, for a right-handed source,
+ * Z too.
+ * @param mesh - the mesh to read
+ * @returns true when the baked vertices are a mirror image of the source's
+ * @ignore
+ */
+export function bakeMirrors(mesh: MeshGeometrySource): boolean {
+	// negative when the transform mirrors
+	const det = mesh.currentTransform.determinant();
+	// the bridge alone: a mirror (Y) for a left-handed source, a half turn
+	// (Y and Z) for a right-handed one
+	const bridge = mesh.rightHanded === true ? 1 : -1;
+	return det * bridge * mesh.meshScale < 0;
+}
+
+/**
  * The 3D bounds of a vertex list, moved by an offset. A vertex with a
  * component that is not a finite number is left out.
  * @param vertices - `[x, y, z, ...]`
@@ -73,38 +90,13 @@ export function boundsOfVertices(
 	offset: Vector3d,
 	out: AABB3d,
 ) {
-	let minX = Infinity;
-	let minY = Infinity;
-	let minZ = Infinity;
-	let maxX = -Infinity;
-	let maxY = -Infinity;
-	let maxZ = -Infinity;
-	for (let i = 0; i + 2 < vertices.length; i += 3) {
-		const x = vertices[i];
-		const y = vertices[i + 1];
-		const z = vertices[i + 2];
-		if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
-			continue;
-		}
-		if (x < minX) minX = x;
-		if (y < minY) minY = y;
-		if (z < minZ) minZ = z;
-		if (x > maxX) maxX = x;
-		if (y > maxY) maxY = y;
-		if (z > maxZ) maxZ = z;
+	// the vertices that are not finite are left out
+	out.fromVertices(vertices, Math.floor(vertices.length / 3));
+	if (!out.isFinite()) {
+		// none at all: a point, where the shape is
+		out.setMinMax(0, 0, 0, 0, 0, 0);
 	}
-	if (minX === Infinity) {
-		minX = minY = minZ = maxX = maxY = maxZ = 0;
-	}
-	out.setMinMax(
-		minX + offset.x,
-		minY + offset.y,
-		minZ + offset.z,
-		maxX + offset.x,
-		maxY + offset.y,
-		maxZ + offset.z,
-	);
-	return out;
+	return out.translate(offset);
 }
 
 /**
@@ -121,24 +113,102 @@ export function boundsOfVertices(
  * {@link TriangleMesh3d.fromMesh} builds one from a {@link Mesh} as it is
  * drawn, a glTF part included.
  *
- * A 3D physics adapter (`@melonjs/rapier3d-adapter`) builds it exactly. The
- * built-in physics approximates it by its bounding {@link Box3d}, and the 2D
- * adapters refuse it.
+ * The built-in physics resolves it exactly against a {@link Sphere} and a
+ * {@link Capsule3d}, the shapes of a character and a ball: they land on it,
+ * walk up its slopes (one within 45° of level is ground, and a body stands
+ * still on it) and stop against its walls. A triangle stops them from its
+ * front; see {@link TriangleMesh3d#backFaceCollision}. Against any other
+ * shape it is its bounding {@link Box3d} there. A 3D physics adapter
+ * (`@melonjs/rapier3d-adapter`) builds it exactly against every shape, and
+ * the 2D adapters refuse it.
  * @category Geometry
  * @example
  * // a loaded level's ground, which the player walks on
  * const ground = app.world.getChildByName("ground")[0];
  * ground.bodyDef = { type: "static", shapes: [TriangleMesh3d.fromMesh(ground)] };
+ * @example
+ * // a character on a level, with the built-in physics (no adapter): it lands
+ * // on the platform, walks up the ramp, and stands still on it
+ * platform.bodyDef = { type: "static", shapes: [TriangleMesh3d.fromMesh(platform)] };
+ * // a piece tilted before its shape is made is a ramp: fromMesh bakes it in
+ * ramp.rotate(Math.PI / 9, new Vector3d(0, 0, 1));
+ * ramp.bodyDef = { type: "static", shapes: [TriangleMesh3d.fromMesh(ramp)] };
+ * hero.bodyDef = { type: "dynamic", shapes: [new Capsule3d(0, -45, 0, 15, 90)] };
+ *
+ * // each frame: walk, and jump when there is ground under it
+ * const v = app.world.adapter.getVelocity3d(hero);
+ * v.x = speed;
+ * if (app.world.adapter.isGrounded(hero) && input.isKeyPressed("jump")) {
+ *     v.y = -jump;    // up is -Y
+ * }
+ * app.world.adapter.setVelocity(hero, v);
+ * @example
+ * // a floor written by hand: two triangles whose corners run round so that
+ * // (v1 - v0) × (v2 - v0) points up, which is -Y
+ * const floor = new TriangleMesh3d(
+ *     [-200, 0, -200,   200, 0, -200,   200, 0, 200,   -200, 0, 200],
+ *     [0, 1, 2,   0, 2, 3],
+ * );
  */
 export class TriangleMesh3d {
 	/** an offset from the owning body's position, added to every vertex */
 	pos: Vector3d;
 
-	/** the vertices, `[x, y, z, ...]`, relative to `pos` */
+	/**
+	 * the vertices, `[x, y, z, ...]`, relative to `pos`.
+	 *
+	 * To change the shape, give it another array: the built-in physics sorts
+	 * the triangles into a grid, and keeps the box around them, the first
+	 * time a body comes near, and makes them again only when `vertices` or
+	 * `indices` is a different array. Numbers written into the same array
+	 * are not seen, and a body then meets the shape as it was. Moving the
+	 * shape needs neither: `pos`, and the position of the renderable that
+	 * carries the body, are read at every step.
+	 * @example
+	 * // lower a stretch of terrain by 20 (y grows downward)
+	 * const next = Float32Array.from(terrain.vertices);
+	 * for (let i = 1; i < next.length; i += 3) {
+	 *     next[i] += 20;
+	 * }
+	 * terrain.vertices = next;
+	 */
 	vertices: Float32Array;
 
-	/** three vertex indices per triangle */
+	/**
+	 * three vertex indices per triangle. Replaced, not written into, for the
+	 * built-in physics to see a change: see {@link TriangleMesh3d#vertices}.
+	 */
 	indices: Uint32Array;
+
+	/**
+	 * Whether a triangle stops a body from behind as well as from its front.
+	 *
+	 * The built-in physics stops a body from a triangle's **front** only:
+	 * the side its three vertices `v0`, `v1`, `v2` run round
+	 * `(v1 - v0) × (v2 - v0)` towards. {@link TriangleMesh3d.fromMesh} takes
+	 * every triangle's front from the model as it is drawn, so a level stops
+	 * a character from where it is seen, and lets back in one that got
+	 * behind a wall. Set it for a mesh written by hand whose triangles do not all
+	 * face the same way, or for a thin sheet reached from both sides.
+	 *
+	 * `@melonjs/rapier3d-adapter` stops a body from both sides whatever this
+	 * says.
+	 * @default false
+	 * @example
+	 * // a sheet of cloth, a sign, a fence: walked up to from either side
+	 * const fence = TriangleMesh3d.fromMesh(fenceModel);
+	 * fence.backFaceCollision = true;
+	 * fenceModel.bodyDef = { type: "static", shapes: [fence] };
+	 */
+	backFaceCollision = false;
+
+	/**
+	 * `-1` when the fronts are the other way round: a shape baked from a
+	 * mirrored model (see {@link TriangleMesh3d.fromMesh}).
+	 * @ignore
+	 * @internal
+	 */
+	_frontSign = 1;
 
 	/**
 	 * the shape type (used internally)
@@ -211,10 +281,22 @@ export class TriangleMesh3d {
 	 * there.
 	 * @param mesh - the mesh, a glTF part included
 	 * @returns a new TriangleMesh3d
+	 * @example
+	 * // every part of a loaded glTF level, as a static body of its own
+	 * for (const part of level.getChildByType(Mesh)) {
+	 *     part.bodyDef = { type: "static", shapes: [TriangleMesh3d.fromMesh(part)] };
+	 * }
 	 */
 	static fromMesh(mesh: MeshGeometrySource): TriangleMesh3d {
 		const indices = mesh._indicesOriginal ?? mesh.indices;
-		return new TriangleMesh3d(bakeMeshVertices(mesh), indices);
+		const shape = new TriangleMesh3d(bakeMeshVertices(mesh), indices);
+		// A model's triangles face out of it by `(v1 - v0) × (v2 - v0)` in
+		// its own space. Baking mirrors that space when the whole map from
+		// it has a negative determinant, and in a mirror that product points
+		// into the model: note it, so that the shape's fronts are the
+		// model's, with its triangles left in the order they were loaded in.
+		shape._frontSign = bakeMirrors(mesh) ? -1 : 1;
+		return shape;
 	}
 
 	/** the number of triangles */
@@ -258,12 +340,41 @@ export class TriangleMesh3d {
 	}
 
 	/**
-	 * The axis-aligned box around this shape: what the built-in physics
-	 * resolves it as.
-	 * @returns a new Box3d
+	 * true if the box around this shape contains the given point: the same
+	 * question a {@link Box3d} answers, asked of this shape's 3D bounds. A
+	 * mesh is a skin of triangles with no inside to be in, so its bounds are
+	 * what a point is tested against; it is what {@link Body#contains} asks
+	 * of each of a body's shapes, with `z` left at `0`.
+	 *
+	 * The bounds are measured from the vertices at each call.
+	 * @param x - point x, or a vector carrying the whole point
+	 * @param [y] - point y
+	 * @param [z] - point z
+	 * @returns true when the point is within the bounds, edges included
+	 * @example
+	 * // is the marker anywhere over, in or under the terrain's extent?
+	 * const terrain = TriangleMesh3d.fromMesh(ground);
+	 * if (terrain.contains(marker.pos.x - ground.pos.x, marker.pos.y - ground.pos.y, 0)) {
+	 *     // ...
+	 * }
 	 */
-	toBox3d(): Box3d {
-		return boxOf(this.getBounds3d(this._bounds3d));
+	contains(x: number | Vector3d, y = 0, z = 0): boolean {
+		const isVector = typeof x === "object";
+		const px = isVector ? x.x : x;
+		const py = isVector ? x.y : y;
+		const pz = isVector ? x.z : z;
+		return this.getBounds3d(this._bounds3d).contains(px, py, pz);
+	}
+
+	/**
+	 * The axis-aligned box around this shape: what the built-in physics
+	 * tests in its place against anything but a {@link Sphere} or a
+	 * {@link Capsule3d}, which meet its triangles.
+	 * @param [out] - an existing Box3d to write into, to avoid allocating
+	 * @returns the box: `out`, or a new Box3d
+	 */
+	toBox3d(out?: Box3d): Box3d {
+		return boxOf(this.getBounds3d(this._bounds3d), out);
 	}
 
 	/**
@@ -273,6 +384,8 @@ export class TriangleMesh3d {
 	clone(): TriangleMesh3d {
 		const copy = new TriangleMesh3d(this.vertices, this.indices);
 		copy.pos.set(this.pos.x, this.pos.y, this.pos.z);
+		copy.backFaceCollision = this.backFaceCollision;
+		copy._frontSign = this._frontSign;
 		return copy;
 	}
 }
@@ -280,16 +393,12 @@ export class TriangleMesh3d {
 /**
  * The Box3d spanning a 3D bounds.
  * @param b - the bounds
- * @returns a new Box3d
+ * @param [out] - an existing Box3d to write into, to avoid allocating
+ * @returns the box: `out`, or a new Box3d
  * @ignore
  */
-export function boxOf(b: AABB3d): Box3d {
-	return new Box3d(
-		(b.min.x + b.max.x) / 2,
-		(b.min.y + b.max.y) / 2,
-		(b.min.z + b.max.z) / 2,
-		b.max.x - b.min.x,
-		b.max.y - b.min.y,
-		b.max.z - b.min.z,
-	);
+export function boxOf(b: AABB3d, out?: Box3d): Box3d {
+	return out !== undefined
+		? out.setShape(b.centerX, b.centerY, b.centerZ, b.width, b.height, b.depth)
+		: new Box3d(b.centerX, b.centerY, b.centerZ, b.width, b.height, b.depth);
 }

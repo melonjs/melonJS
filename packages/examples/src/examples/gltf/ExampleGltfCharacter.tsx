@@ -17,6 +17,7 @@ import {
 	input,
 	level,
 	loader,
+	math,
 	type Pointer,
 	plugin,
 	Renderable,
@@ -125,26 +126,20 @@ const createGame = async () => {
 		const cx = ((min[0] + max[0]) / 2) * SCALE;
 		const cy = -((min[1] + max[1]) / 2) * SCALE; // render space: -Y is up
 		const cz = -((min[2] + max[2]) / 2) * SCALE;
+		const centre = { x: cx, y: cy, z: cz };
 		const spanY = (max[1] - min[1]) * SCALE;
 
 		const camera = app.viewport as InstanceType<typeof Camera3dClass>;
 		camera.setClipPlanes(SCALE * 0.1, 8000);
-		const clamp = (v: number, lo: number, hi: number) =>
-			Math.max(lo, Math.min(hi, v));
-
 		// orbit state — drag to rotate around the character
 		let yaw = 0.5;
 		let pitch = -0.12;
 		let distance = spanY * 2.4 + 200;
 		const updateCam = () => {
-			pitch = clamp(pitch, -1.45, 1.45);
-			distance = clamp(distance, 120, 4000);
-			camera.pos.set(
-				cx + Math.sin(yaw) * Math.cos(pitch) * -distance,
-				cy + Math.sin(pitch) * distance, // up = -Y
-				cz - Math.cos(yaw) * Math.cos(pitch) * distance,
-			);
-			camera.lookAt(cx, cy, cz);
+			pitch = math.clamp(pitch, -1.45, 1.45);
+			distance = math.clamp(distance, 120, 4000);
+			// round the character's centre, looking at it
+			camera.orbit(centre, yaw, pitch, distance);
 		};
 		updateCam();
 

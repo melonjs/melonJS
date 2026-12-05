@@ -682,7 +682,7 @@ const createGame = async () => {
 					.translate(x / scale, -(groundAt(x) - GROUND_Y) / scale, z / scale)
 					// each plant faces its own way, so one model does not read
 					// as one plant copied sixty times
-					.rotate(math.randomFloat(0, Math.PI * 2), AXIS_Y);
+					.rotate(math.randomFloat(0, math.TAU), AXIS_Y);
 				const jitter = math.randomFloat(0.8, 1.2);
 				placement.scale(jitter, jitter, jitter);
 				mesh.setInstance(i, placement);
@@ -739,12 +739,9 @@ const createGame = async () => {
 		let yaw = Math.PI + 0.18;
 		let tilt = 0.42; // radians above the floor — low enough to see under things
 		let distance = 3250;
-		const clamp = (v: number, lo: number, hi: number) =>
-			Math.max(lo, Math.min(hi, v));
-
 		const updateCam = () => {
-			distance = clamp(distance, 1400, 9000);
-			tilt = clamp(tilt, 0.12, 1.35);
+			distance = math.clamp(distance, 1400, 9000);
+			tilt = math.clamp(tilt, 0.12, 1.35);
 			const flat = Math.cos(tilt) * distance;
 			// up is -Y in render space
 			camera.pos.set(
@@ -823,7 +820,7 @@ const createGame = async () => {
 			// them — and it fades as it pulls, so an extreme value
 			// degrades into nothing instead of into a smear.
 			const lift = Math.max(Math.sin(elevation), 0.18);
-			const pull = clamp(0.85 / lift, 1, 3);
+			const pull = math.clamp(0.85 / lift, 1, 3);
 			smear.shadowStretch = pull;
 			// ...and the scatters take the same pull. One stretch, one
 			// direction and one offset serve a whole instanced set, which

@@ -9,6 +9,7 @@ import {
 	audio,
 	Color,
 	ColorLayer,
+	type Container,
 	loader,
 	ProgressBar,
 	Stage,
@@ -114,7 +115,7 @@ const volume = (
 			thumb: "blue_sliderDown",
 		},
 		onChange,
-		onChangeEnd,
+		...(onChangeEnd ? { onChangeEnd } : {}),
 	});
 };
 
@@ -220,7 +221,7 @@ class ItemSlot extends UITextButton {
 			},
 			onClick: () => {
 				// used up: the slot goes, and the row closes the gap
-				this.ancestor.removeChild(this);
+				(this.ancestor as Container).removeChild(this);
 			},
 		});
 		this.item = item;
@@ -434,7 +435,7 @@ class PlayScreen extends Stage {
 		});
 		const restock = () => {
 			for (const item of ITEMS) {
-				const held = slots.children.some((child) => {
+				const held = slots.getChildren().some((child) => {
 					return child instanceof ItemSlot && child.item === item;
 				});
 				if (!held) {

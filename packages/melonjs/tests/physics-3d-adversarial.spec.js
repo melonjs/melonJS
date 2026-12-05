@@ -896,8 +896,16 @@ describe("3D shapes, adversarial", () => {
 			return r;
 		};
 
+		// a capsule and a mesh are kept as themselves (see capsule3d.spec.js
+		// and trimesh3d.spec.js); a hull as its bounding box
+		const standIns = () => {
+			return shapes().filter((s) => {
+				return s instanceof ConvexHull3d;
+			});
+		};
+
 		it("the stand-in box sits where the shape is, offset included, and the shape is untouched", () => {
-			for (const shape of shapes()) {
+			for (const shape of standIns()) {
 				shape.shift(100, -50, 25);
 				const before = boundsArray(shape.getBounds3d());
 				const body = new Body(holder(), shape);
@@ -923,11 +931,12 @@ describe("3D shapes, adversarial", () => {
 				body.addShape(shape);
 			}
 			expect(body.shapes.length).toBe(4);
+			// the capsule and the mesh as themselves, the hull as its box
 			expect(
-				body.shapes.every((s) => {
-					return s instanceof Box3d;
+				body.shapes.map((s) => {
+					return s.type;
 				}),
-			).toBe(true);
+			).toEqual(["Box3d", "Capsule3d", "Box3d", "TriangleMesh3d"]);
 			// removing one stand-in rebuilds the rest
 			expect(body.removeShapeAt(1)).toBe(3);
 			expect(body.hasDepth).toBe(true);
@@ -950,7 +959,9 @@ describe("3D shapes, adversarial", () => {
 				const r = new Renderable(10, 10, 4, 4);
 				r.alwaysUpdate = true;
 				const body = adapter.addBody(r, { type: "dynamic", shapes: [shape] });
-				expect(body.shapes[0]).toBeInstanceOf(Box3d);
+				expect(body.shapes[0]).toBeInstanceOf(
+					shape instanceof ConvexHull3d ? Box3d : shape.constructor,
+				);
 				for (let i = 0; i < 5; i++) {
 					adapter.step(16);
 				}

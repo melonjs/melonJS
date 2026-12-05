@@ -11,7 +11,8 @@ export const getGameTexture = () => {
 	if (gameTexture === null) {
 		gameTexture = new me.TextureAtlas(
 			me.loader.getJSON("texture_image_0"),
-			me.loader.getImage("texture_image_0"),
+			// (the image by the name it was loaded under)
+			"texture_image_0",
 		);
 	}
 	return gameTexture;
@@ -140,7 +141,8 @@ export class Cloud extends me.Sprite {
 }
 
 /* animated one-strip props (campfire food, portal, cooking area) */
-const makeStripProp = (strip: StripDef) => {
+// (the return type is stated: an exported class has to have a type with a name)
+const makeStripProp = (strip: StripDef): typeof me.Sprite => {
 	return class StripProp extends me.Sprite {
 		constructor(x: number, y: number, settings: any = {}) {
 			const texture = getGameTexture();
@@ -190,6 +192,9 @@ export const CookingArea = makeStripProp({
  * demo's controller: maxVel (2, 15) — 5 while running — friction 0.5.)
  */
 export class Male extends me.Sprite {
+	/** the built-in body: its velocity and force are set directly */
+	declare body: me.Body;
+
 	private running = false;
 
 	constructor(x: number, y: number, settings: any = {}) {
@@ -262,9 +267,11 @@ export class Male extends me.Sprite {
 		}
 
 		if (me.input.isKeyPressed("jump")) {
-			if (!body.jumping && !body.falling) {
+			// (only from the ground: `isGrounded()` is what says so)
+			if (
+				(this.parentApp.world.adapter as me.BuiltinAdapter).isGrounded(this)
+			) {
 				body.vel.y = -body.maxVel.y;
-				body.jumping = true;
 			}
 		}
 

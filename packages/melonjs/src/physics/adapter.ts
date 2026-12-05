@@ -43,8 +43,9 @@ export type BodyType = "static" | "dynamic" | "kinematic";
  * **The 3D shapes need a 3D adapter.** `Box3d`, `Sphere`, {@link Capsule3d},
  * {@link TriangleMesh3d} and {@link ConvexHull3d} have depth. A 3D adapter
  * (`@melonjs/rapier3d-adapter`) builds every one of them exactly. The builtin
- * solver resolves `Box3d` and `Sphere` along Z, and stands the bounding
- * `Box3d` in for the other three. The matter, planck and Rapier 2D adapters
+ * solver resolves `Box3d`, `Sphere` and an upright `Capsule3d` along Z, a
+ * `TriangleMesh3d` against a sphere or a capsule, and stands the bounding
+ * `Box3d` in for a `ConvexHull3d`. The matter, planck and Rapier 2D adapters
  * are 2D engines with no depth to resolve, and THROW when handed any of them.
  * They are in this union because a body definition is otherwise portable, not
  * because every adapter accepts them: a 2D game that wants to stay
@@ -126,6 +127,27 @@ export interface ShapeCollisionContact {
 	overlapZ: number;
 	overlapNZ: number;
 	normalZ: number;
+	/**
+	 * Whether this contact is ground one of the two stands on, as
+	 * {@link CollisionResponse.grounded} says of the whole pair. Set by the
+	 * built-in physics for a `Sphere` or a `Capsule3d` on a
+	 * `TriangleMesh3d`; absent or `false` everywhere else, and once the
+	 * contact has ended.
+	 * @example
+	 * // on the hero: the feet shape, and no other, has landed
+	 * onShapeCollisionStart(contact) {
+	 *     if (contact.indexShapeA === FEET && contact.grounded) {
+	 *         audio.play("land");
+	 *     }
+	 * }
+	 */
+	grounded?: boolean;
+	/**
+	 * The directions the body was stopped along by a `TriangleMesh3d`, as
+	 * {@link CollisionResponse.contactNormals}: the engine's own vectors,
+	 * valid while the handler runs. Absent or empty everywhere else.
+	 */
+	contactNormals?: Vector3d[];
 }
 
 /**
@@ -168,6 +190,81 @@ export interface CollisionResponse {
 	/** Penetration depth along the shortest-separation axis (always positive). */
 	depth: number;
 	/**
+	 * The depth (z) part of `normal`, which holds x and y only: with it, the
+	 * three are the unit direction `a` must move in to separate from `b`.
+	 * `normalZ < -0.7` pushes me toward the viewer, out of something further
+	 * away; `normalZ > 0.7` away from the viewer.
+	 *
+	 * Set by the built-in physics, on `onCollisionStart` and
+	 * `onCollisionActive` (`onCollisionEnd` is handed no response): `0` for
+	 * a contact with no depth to it, which is every pair with a 2D shape in
+	 * it. `undefined` under the other adapters; `@melonjs/rapier3d-adapter`
+	 * gives the same number as `normal.z`.
+	 * @example
+	 * // on the hero: stopped along the depth axis ⇒ a wall ahead of it or
+	 * // behind it, not one to its side
+	 * onCollisionActive(response) {
+	 *     if (Math.abs(response.normalZ ?? 0) > 0.7) {
+	 *         this.againstFarWall = true;
+	 *     }
+	 * }
+	 */
+	normalZ?: number;
+	/**
+	 * Whether one of the two stands on the other in this contact: a body
+	 * held up by a surface of the level within 45° of level. Both handlers of
+	 * the pair read it as true, the body that stands and the thing stood on,
+	 * and it is what makes {@link PhysicsAdapter.isGrounded} true of the body
+	 * that stands.
+	 *
+	 * Set by the built-in physics for a `Sphere` or a `Capsule3d` on a
+	 * `TriangleMesh3d`, the one pair that touches in several places at once:
+	 * in a corner `normal` is the direction of the whole push-out, between
+	 * the ground and the walls, and says of neither what it is. Absent or
+	 * `false` everywhere else, where `normal` says it all.
+	 * @example
+	 * // on the hero: landed on the level, whatever else it is touching
+	 * onCollisionStart(response, other) {
+	 *     if (response.grounded) {
+	 *         audio.play("land");
+	 *     }
+	 * }
+	 * @example
+	 * // on a platform: give way once something stands on it, and not when
+	 * // something only brushes its side
+	 * onCollisionStart(response) {
+	 *     if (response.grounded) {
+	 *         this.startFalling();
+	 *     }
+	 * }
+	 */
+	grounded?: boolean;
+	/**
+	 * The directions the body was stopped along by a `TriangleMesh3d`, one
+	 * `Vector3d` each, pointing from this object toward the other: one for
+	 * the ground it stands on, which is straight down whatever its slope, and
+	 * one for each wall or ceiling. Its `length` is how many there are. Set
+	 * by the built-in physics, with `grounded`, for a `Sphere` or a
+	 * `Capsule3d` on a `TriangleMesh3d`; absent or empty everywhere else.
+	 *
+	 * The list and its vectors are the engine's own, used again for the next
+	 * contact: they hold this contact while the handler runs. A handler that
+	 * keeps a direction for later keeps a copy of it (`normal.clone()`).
+	 * @example
+	 * // on the hero: did it run into a wall of the level?
+	 * onCollisionActive(response) {
+	 *     for (const normal of response.contactNormals ?? []) {
+	 *         // a direction with little of the vertical in it is a wall's
+	 *         if (Math.abs(normal.y) < 0.3) {
+	 *             this.touchingWall = true;
+	 *             // kept beyond this handler: a copy
+	 *             this.wallNormal = normal.clone();
+	 *         }
+	 *     }
+	 * }
+	 */
+	contactNormals?: Vector3d[];
+	/**
 	 * Engine-native contact pair object. **Shape is adapter-specific** —
 	 * `Matter.Pair` under `@melonjs/matter-adapter`, a planck `Contact` under
 	 * `@melonjs/planck-adapter`, `{ collider1, collider2 }` (the two collider
@@ -198,6 +295,18 @@ export interface CollisionResponse {
 	 * Flipped per receiver. `undefined` under `@melonjs/matter-adapter`.
 	 */
 	overlapV?: { x: number; y: number };
+	/**
+	 * The depth (z) part of `overlapN`, the built-in SAT legacy normal, in
+	 * the same convention: `-normalZ`. Use `normalZ`. `0` for a contact with
+	 * no depth to it; `undefined` under the other adapters.
+	 */
+	overlapNZ?: number;
+	/**
+	 * The depth (z) part of `overlapV`, the built-in SAT legacy push-out:
+	 * `overlapNZ × depth`. `0` for a contact with no depth to it; `undefined`
+	 * under the other adapters.
+	 */
+	overlapZ?: number;
 }
 
 /**
@@ -625,12 +734,43 @@ export interface RaycastHit {
 export interface RaycastHit3d {
 	/** the renderable the ray hit */
 	renderable: Renderable;
-	/** world-space hit point (sphere entry) */
+	/** where the ray meets it, in the world */
 	point: Vector3d;
-	/** surface normal at the hit point (outward from sphere centre) */
+	/** the surface's normal at that point, on the side the ray came to */
 	normal: Vector3d;
 	/** position along the ray, `0..1` from `from` to `to` */
 	fraction: number;
+}
+
+/**
+ * What a ray may meet: the options of {@link PhysicsAdapter.raycast3d}.
+ *
+ * A ray meets the nearest thing in its way, the object it is cast from
+ * included. Asking what is under a character, the character is in the way,
+ * and so are the coins round it: say what the ray is for.
+ * @category Physics
+ * @example
+ * // the floor under the player: of the level, and nothing else
+ * const hit = world.adapter.raycast3d?.(from, below, {
+ *     collisionMask: collision.types.WORLD_SHAPE,
+ * });
+ *
+ * // anything in the way of a shot, but who fires it
+ * const hit = world.adapter.raycast3d?.(muzzle, target, { exclude: shooter });
+ */
+export interface RaycastOptions {
+	/**
+	 * Meet only bodies whose `collisionType` is one of these, read as a
+	 * body's own `collisionMask` is: a bitmask of
+	 * {@link collision.types}. With a mask, what has no body is not met.
+	 * Left out, everything is.
+	 */
+	collisionMask?: number;
+	/**
+	 * A renderable the ray goes through as if it were not there, or a list
+	 * of them: usually the one it is cast from.
+	 */
+	exclude?: Renderable | readonly Renderable[];
 }
 
 /**
@@ -1014,6 +1154,19 @@ export interface PhysicsAdapter {
 	 * {@link AdapterCapabilities.isGrounded}. melonJS extension — Matter
 	 * has no direct equivalent and the MatterAdapter implements it by
 	 * scanning active pairs each call.
+	 *
+	 * Between two bodies with depth (the built-in physics and the Rapier 3D
+	 * adapter) a surface is ground when it is within 45° of level: a ramp
+	 * is, a wall or a steep bank is not.
+	 *
+	 * This is the whole test for "may jump": the `falling` and `jumping`
+	 * flags of the built-in `Body` are not needed next to it. A second jump
+	 * in the air is a count the game keeps, put back when this is true.
+	 * @example
+	 * // jump only from the ground: a floor, a platform, a slope
+	 * if (input.isKeyPressed("jump") && world.adapter.isGrounded?.(hero)) {
+	 *     world.adapter.applyImpulse(hero, new Vector2d(0, -12));
+	 * }
 	 */
 	isGrounded?(renderable: Renderable): boolean;
 
@@ -1043,13 +1196,28 @@ export interface PhysicsAdapter {
 	 */
 	raycast?(from: Vector2d, to: Vector2d): RaycastHit | null;
 	/**
-	 * Optional 3D variant of {@link PhysicsAdapter.raycast}. Walks
-	 * the world's {@link Octree} (active only under `cameraClass:
-	 * Camera3d`) and returns the nearest renderable whose bounding
-	 * sphere the ray intersects. 2D adapters omit this method;
-	 * call sites should check `capabilities.raycasts3d` first.
+	 * Optional 3D variant of {@link PhysicsAdapter.raycast}: the nearest
+	 * renderable a segment meets, under `cameraClass: Camera3d`. 2D
+	 * adapters omit this method; call sites should check
+	 * `capabilities.raycasts3d` first.
+	 *
+	 * On the built-in physics a `Box3d` body, a body that is one `Sphere`
+	 * and a `TriangleMesh3d` are measured exactly: a mesh by its triangles,
+	 * on the side a body collides with it (see
+	 * {@link TriangleMesh3d#backFaceCollision}). Other bodies are measured
+	 * by the box round their shapes, and a renderable with no 3D shape by a
+	 * sphere round its bounds. Nothing is left out unless `options` says so:
+	 * a ray that starts inside the object casting it reports that object.
+	 * @param from - where the ray starts
+	 * @param to - where it ends
+	 * @param [options] - what the ray may meet: see {@link RaycastOptions}
+	 * @returns the nearest hit, or `null`
 	 */
-	raycast3d?(from: Vector3d, to: Vector3d): RaycastHit3d | null;
+	raycast3d?(
+		from: Vector3d,
+		to: Vector3d,
+		options?: RaycastOptions,
+	): RaycastHit3d | null;
 	queryAABB(rect: Rect): Renderable[];
 	/**
 	 * Optional 3D sphere region query — returns renderables whose

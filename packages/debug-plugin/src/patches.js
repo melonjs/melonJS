@@ -9,6 +9,7 @@ import {
 	ImageLayer,
 	Matrix3d,
 	Mesh,
+	math,
 	plugin,
 	Renderable,
 	Text,
@@ -50,6 +51,26 @@ const _ringScreen = Array.from({ length: 3 * (SPHERE_SEGMENTS + 1) }, () => {
 	return new Vector2d();
 });
 const _ringDrawable = [false, false, false];
+// Scratch for the Capsule3d wireframe: its two end rings and its outline in
+// the two upright planes, projected like the sphere's rings.
+const CAPSULE_LOOPS = 4;
+const _loopScreen = Array.from(
+	{ length: CAPSULE_LOOPS * (SPHERE_SEGMENTS + 1) },
+	() => {
+		return new Vector2d();
+	},
+);
+const _loopDrawable = [false, false, false, false];
+// Scratch for the TriangleMesh3d wireframe. A mesh's edges are found once
+// (each one once, though two triangles share it) and kept with the mesh; its
+// vertices are projected each frame into `_wireScreen`, grown to fit.
+const _wireEdges = new WeakMap();
+const _wireScreenPoint = new Vector2d();
+let _wireScreen = new Float32Array(0);
+let _wireSeen = new Uint8Array(0);
+// Past this many edges the wireframe would cost more than the scene it is
+// drawn over: such a mesh is drawn as the box around it
+const WIRE_EDGE_LIMIT = 6000;
 
 // the 12 edges of a box, indexing the 8 corners laid out by
 // `strokeMeshWireframe`: near face (z=min) 0-3, far face (z=max) 4-7.
@@ -91,6 +112,44 @@ function strokeMeshWireframe(renderer, panel, mesh, camera) {
 }
 
 /**
+ * Start stroking lines given in screen pixels, over a scene drawn in
+ * perspective: every wireframe of the 3D overlay is projected point by point
+ * and stroked this way.
+ *
+ * Swaps to a screen-space ortho projection so the projected pixel
+ * coordinates draw 1:1. The projection isn't part of the save/restore stack,
+ * so it's saved/restored explicitly (same pattern as the renderer's own blit
+ * path). Ended by {@link endScreenLines}.
+ * @param {*} renderer
+ * @param {Camera3d} camera
+ * @param {string} color
+ */
+function beginScreenLines(renderer, camera, color) {
+	renderer.save();
+	_meshSavedProj.copy(renderer.projectionMatrix);
+	renderer.currentTransform.identity();
+	_meshScreenProj.ortho(0, camera.width, camera.height, 0, -1, 1);
+	renderer.setProjection(_meshScreenProj);
+	renderer.setColor(color);
+	renderer.lineWidth = 1;
+}
+
+/**
+ * End what {@link beginScreenLines} started, and count the shape drawn.
+ *
+ * Flushes the lines under the screen projection before restoring the
+ * perspective projection, or they'd be re-projected on the next flush.
+ * @param {*} renderer
+ * @param {import("./index").DebugPanelPlugin} panel
+ */
+function endScreenLines(renderer, panel) {
+	renderer.flush();
+	renderer.setProjection(_meshSavedProj);
+	renderer.restore();
+	panel.counters.inc("shapes");
+}
+
+/**
  * Stroke an axis-aligned world-space box as a wireframe, in SCREEN space.
  *
  * Under a `Camera3d` the renderer is mid-perspective-projection, so the flat
@@ -123,18 +182,7 @@ function strokeBoxWireframe(renderer, panel, camera, min, max, color) {
 		}
 	}
 
-	// stroke the edges in screen space: drop the camera view transform and
-	// swap the perspective projection for a screen ortho, so the already-
-	// projected pixel coordinates draw 1:1. The projection isn't part of the
-	// save/restore stack, so it's saved/restored explicitly (same pattern as
-	// the renderer's own blit path).
-	renderer.save();
-	_meshSavedProj.copy(renderer.projectionMatrix);
-	renderer.currentTransform.identity();
-	_meshScreenProj.ortho(0, camera.width, camera.height, 0, -1, 1);
-	renderer.setProjection(_meshScreenProj);
-	renderer.setColor(color);
-	renderer.lineWidth = 1;
+	beginScreenLines(renderer, camera, color);
 	for (const [a, b] of BOX_EDGES) {
 		renderer.strokeLine(
 			_meshScreen[a].x,
@@ -143,12 +191,7 @@ function strokeBoxWireframe(renderer, panel, camera, min, max, color) {
 			_meshScreen[b].y,
 		);
 	}
-	// flush the lines under the screen projection before restoring the
-	// perspective projection, or they'd be re-projected on the next flush.
-	renderer.flush();
-	renderer.setProjection(_meshSavedProj);
-	renderer.restore();
-	panel.counters.inc("shapes");
+	endScreenLines(renderer, panel);
 }
 
 /**
@@ -175,7 +218,7 @@ function strokeSphereWireframe(renderer, panel, camera, centre, radius, color) {
 	for (let ring = 0; ring < 3; ring++) {
 		_ringDrawable[ring] = true;
 		for (let i = 0; i <= SPHERE_SEGMENTS; i++) {
-			const a = (i / SPHERE_SEGMENTS) * Math.PI * 2;
+			const a = (i / SPHERE_SEGMENTS) * math.TAU;
 			const c = Math.cos(a) * radius;
 			const s2 = Math.sin(a) * radius;
 			if (ring === 0) {
@@ -199,13 +242,7 @@ function strokeSphereWireframe(renderer, panel, camera, centre, radius, color) {
 		return;
 	}
 
-	renderer.save();
-	_meshSavedProj.copy(renderer.projectionMatrix);
-	renderer.currentTransform.identity();
-	_meshScreenProj.ortho(0, camera.width, camera.height, 0, -1, 1);
-	renderer.setProjection(_meshScreenProj);
-	renderer.setColor(color);
-	renderer.lineWidth = 1;
+	beginScreenLines(renderer, camera, color);
 	for (let ring = 0; ring < 3; ring++) {
 		if (!_ringDrawable[ring]) {
 			continue;
@@ -217,10 +254,185 @@ function strokeSphereWireframe(renderer, panel, camera, centre, radius, color) {
 			renderer.strokeLine(a.x, a.y, b.x, b.y);
 		}
 	}
-	renderer.flush();
-	renderer.setProjection(_meshSavedProj);
-	renderer.restore();
-	panel.counters.inc("shapes");
+	endScreenLines(renderer, panel);
+}
+
+/**
+ * Stroke an upright capsule: the ring at each end of its straight part, and
+ * its outline in the two upright world planes.
+ *
+ * As for a sphere, the box around it would say the wrong thing: a capsule is
+ * what a character uses BECAUSE it has no corners, and the overlay is where
+ * one checks that it clears the corner of a wall.
+ * @param {*} renderer
+ * @param {import("./index").DebugPanelPlugin} panel
+ * @param {Camera3d} camera
+ * @param {Vector3d} centre - the capsule's world centre
+ * @param {number} radius - its radius in world units
+ * @param {number} halfSegment - half the length of its straight part
+ * @param {string} color - the stroke colour
+ */
+function strokeCapsuleWireframe(
+	renderer,
+	panel,
+	camera,
+	centre,
+	radius,
+	halfSegment,
+	color,
+) {
+	for (let loop = 0; loop < CAPSULE_LOOPS; loop++) {
+		_loopDrawable[loop] = true;
+		for (let i = 0; i <= SPHERE_SEGMENTS; i++) {
+			const a = (i / SPHERE_SEGMENTS) * math.TAU;
+			const c = Math.cos(a) * radius;
+			const s2 = Math.sin(a) * radius;
+			if (loop < 2) {
+				// the ring round each end of the straight part
+				const y = centre.y + (loop === 0 ? -halfSegment : halfSegment);
+				_ringWorld.set(centre.x + c, y, centre.z + s2);
+			} else {
+				// a half circle on each end; closing the loop from one half
+				// to the other draws the two straight sides
+				const y =
+					centre.y + s2 + (i < SPHERE_SEGMENTS / 2 ? 1 : -1) * halfSegment;
+				if (loop === 2) {
+					_ringWorld.set(centre.x + c, y, centre.z);
+				} else {
+					_ringWorld.set(centre.x, y, centre.z + c);
+				}
+			}
+			const out = _loopScreen[loop * (SPHERE_SEGMENTS + 1) + i];
+			// a point at or behind the camera: drop the loop, as for a sphere
+			if (camera.worldToScreen(_ringWorld, out) === null) {
+				_loopDrawable[loop] = false;
+				break;
+			}
+		}
+	}
+	if (
+		!_loopDrawable.some((drawable) => {
+			return drawable;
+		})
+	) {
+		return;
+	}
+
+	beginScreenLines(renderer, camera, color);
+	for (let loop = 0; loop < CAPSULE_LOOPS; loop++) {
+		if (!_loopDrawable[loop]) {
+			continue;
+		}
+		const base = loop * (SPHERE_SEGMENTS + 1);
+		for (let i = 0; i < SPHERE_SEGMENTS; i++) {
+			const a = _loopScreen[base + i];
+			const b = _loopScreen[base + i + 1];
+			renderer.strokeLine(a.x, a.y, b.x, b.y);
+		}
+		if (loop >= 2) {
+			// the two half circles are 2 × halfSegment apart: stepping from
+			// one to the other half way round drew one straight side, and
+			// the last point back to the first is the other
+			const a = _loopScreen[base + SPHERE_SEGMENTS];
+			const b = _loopScreen[base];
+			renderer.strokeLine(a.x, a.y, b.x, b.y);
+		}
+	}
+	endScreenLines(renderer, panel);
+}
+
+/**
+ * The edges of a triangle mesh, each once, as pairs of vertex indices.
+ * @param {import("melonjs").TriangleMesh3d} mesh
+ * @returns {Uint32Array}
+ */
+function edgesOf(mesh) {
+	const cached = _wireEdges.get(mesh);
+	if (cached !== undefined && cached.indices === mesh.indices) {
+		return cached.edges;
+	}
+	const idx = mesh.indices;
+	const count = mesh.vertices.length / 3;
+	const seen = new Set();
+	const edges = [];
+	for (let t = 0; t + 2 < idx.length; t += 3) {
+		for (let k = 0; k < 3; k++) {
+			const a = idx[t + k];
+			const b = idx[t + ((k + 1) % 3)];
+			const key = a < b ? a * count + b : b * count + a;
+			if (!seen.has(key)) {
+				seen.add(key);
+				edges.push(a, b);
+			}
+		}
+	}
+	const list = Uint32Array.from(edges);
+	_wireEdges.set(mesh, { indices: idx, edges: list });
+	return list;
+}
+
+/**
+ * Stroke a triangle mesh's own triangles: the surface a body lands on and
+ * walks, which the box around it says nothing about (a ramp and the air
+ * above it are the same box).
+ * @param {*} renderer
+ * @param {import("./index").DebugPanelPlugin} panel
+ * @param {Camera3d} camera
+ * @param {import("melonjs").TriangleMesh3d} mesh
+ * @param {number} ox - world position of the mesh's own origin
+ * @param {number} oy
+ * @param {number} oz
+ * @param {string} color - the stroke colour
+ * @returns {boolean} false when the mesh has too many edges to draw
+ */
+function strokeMeshShapeWireframe(
+	renderer,
+	panel,
+	camera,
+	mesh,
+	ox,
+	oy,
+	oz,
+	color,
+) {
+	const edges = edgesOf(mesh);
+	if (edges.length / 2 > WIRE_EDGE_LIMIT) {
+		return false;
+	}
+	const v = mesh.vertices;
+	const count = v.length / 3;
+	if (_wireScreen.length < count * 2) {
+		_wireScreen = new Float32Array(count * 2);
+		_wireSeen = new Uint8Array(count);
+	}
+	// each vertex projected once, before any renderer state is touched; one
+	// at or behind the camera is marked, and its edges are left out
+	for (let i = 0; i < count; i++) {
+		_ringWorld.set(ox + v[i * 3], oy + v[i * 3 + 1], oz + v[i * 3 + 2]);
+		if (camera.worldToScreen(_ringWorld, _wireScreenPoint) === null) {
+			_wireSeen[i] = 0;
+		} else {
+			_wireSeen[i] = 1;
+			_wireScreen[i * 2] = _wireScreenPoint.x;
+			_wireScreen[i * 2 + 1] = _wireScreenPoint.y;
+		}
+	}
+
+	beginScreenLines(renderer, camera, color);
+	for (let e = 0; e < edges.length; e += 2) {
+		const a = edges[e];
+		const b = edges[e + 1];
+		if (_wireSeen[a] === 1 && _wireSeen[b] === 1) {
+			renderer.strokeLine(
+				_wireScreen[a * 2],
+				_wireScreen[a * 2 + 1],
+				_wireScreen[b * 2],
+				_wireScreen[b * 2 + 1],
+			);
+		}
+	}
+	endScreenLines(renderer, panel);
+	return true;
 }
 
 /**
@@ -277,6 +489,53 @@ function strokeBodyShapes3d(renderer, panel, adapter, renderable, camera) {
 				"red",
 			);
 			continue;
+		} else if (shape.type === "Capsule3d") {
+			// drawn as a capsule, not as the box around it
+			_bodyMin.set(
+				origin.x + shape.pos.x,
+				origin.y + shape.pos.y,
+				originZ + shape.pos.z,
+			);
+			strokeCapsuleWireframe(
+				renderer,
+				panel,
+				camera,
+				_bodyMin,
+				Math.abs(shape.radius),
+				shape.halfSegment,
+				"red",
+			);
+			continue;
+		} else if (
+			shape.type === "TriangleMesh3d" &&
+			strokeMeshShapeWireframe(
+				renderer,
+				panel,
+				camera,
+				shape,
+				origin.x + shape.pos.x,
+				origin.y + shape.pos.y,
+				originZ + shape.pos.z,
+				"red",
+			)
+		) {
+			// drawn as its own triangles
+			continue;
+		} else if (typeof shape.getBounds3d === "function") {
+			// any other shape with depth (a hull, on a 3D physics adapter, or
+			// a mesh of too many triangles to draw): the box around it, at
+			// its own depth
+			const box = shape.getBounds3d();
+			_bodyMin.set(
+				origin.x + box.min.x,
+				origin.y + box.min.y,
+				originZ + box.min.z,
+			);
+			_bodyMax.set(
+				origin.x + box.max.x,
+				origin.y + box.max.y,
+				originZ + box.max.z,
+			);
 		} else {
 			// flat: its footprint, sitting at the renderable's own depth
 			const box = shape.getBounds();
@@ -327,6 +586,19 @@ function strokeBodyHitbox(renderer, panel, adapter, renderable, aabb) {
 			// outline rather than a bounding approximation.
 			const r = Math.abs(shape.radius);
 			renderer.strokeEllipse(shape.pos.x, shape.pos.y, r, r);
+		} else if (shape.type === "Capsule3d") {
+			// A body shape of its own since melonJS 20.19, which is also when
+			// `stroke` learned it. Its XY outline, exact: a rectangle rounded
+			// by its radius.
+			const r = Math.abs(shape.radius);
+			const h = shape.halfSegment + r;
+			renderer.strokeRoundRect(
+				shape.pos.x - r,
+				shape.pos.y - h,
+				r * 2,
+				h * 2,
+				r,
+			);
 		} else {
 			renderer.stroke(shape);
 		}

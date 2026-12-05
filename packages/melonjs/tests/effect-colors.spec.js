@@ -366,5 +366,22 @@ describe("effect colors", () => {
 			draw(peak([0, 1, 0, 0.5]));
 			near(pixel(...RED), [128, 128, 0]);
 		});
+
+		it("setTime() hands the pulse back, like every effect's", (ctx) => {
+			requireWebGL(ctx);
+			const RED = [24, 24];
+			const pulse = new TintPulseEffect(renderer, {
+				color: [0, 1, 0],
+				speed: 1,
+				intensity: 1,
+			});
+			// a quarter of a cycle in, at its peak
+			const back = pulse.setTime(0.25);
+			// (drawn before anything is expected: `draw` destroys the effect)
+			draw(pulse);
+			expect(back).toBe(pulse);
+			// the pulse covers the red it is drawn over
+			near(pixel(...RED), [0, 255, 0]);
+		});
 	});
 });

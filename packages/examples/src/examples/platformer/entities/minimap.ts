@@ -3,7 +3,7 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { Camera2d, event, game, level, VignetteEffect } from "melonjs";
+import { Camera2d, event, game, level, TileMap, VignetteEffect } from "melonjs";
 
 // the minimap's width as a share of the canvas width, so it scales with the
 // display and leaves room for the buttons on a narrow (portrait) screen
@@ -29,7 +29,8 @@ export class MinimapCamera extends Camera2d {
 		this.autoResize = false;
 
 		const currentLevel = level.getCurrentLevel();
-		if (currentLevel) {
+		// (a Tiled map: the other kinds of level have no grid of tiles to read)
+		if (currentLevel instanceof TileMap) {
 			this.levelWidth = currentLevel.cols * currentLevel.tilewidth;
 			this.levelHeight = currentLevel.rows * currentLevel.tileheight;
 			this.setBounds(0, 0, this.levelWidth, this.levelHeight);
@@ -108,8 +109,7 @@ export class MinimapCamera extends Camera2d {
 	/**
 	 * Cleanup event listeners.
 	 */
-	override destroy(): void {
+	override onDestroyEvent(): void {
 		event.off(event.CANVAS_ONRESIZE, this.boundOnResize);
-		super.destroy();
 	}
 }

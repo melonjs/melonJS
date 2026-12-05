@@ -22,6 +22,7 @@ import {
 	input,
 	level,
 	loader,
+	math,
 	type Pointer,
 	plugin,
 	Renderable,
@@ -144,12 +145,9 @@ const createGame = async () => {
 		let yaw = -0.54;
 		let eyeHeight = 420; // px — just above the canopy, looking out over it
 		let distance = 9000; // px out from the centre, horizontally
-		const clamp = (v: number, lo: number, hi: number) =>
-			Math.max(lo, Math.min(hi, v));
-
 		const updateCam = () => {
-			distance = clamp(distance, 900, 18000);
-			eyeHeight = clamp(eyeHeight, 60, 4000);
+			distance = math.clamp(distance, 900, 18000);
+			eyeHeight = math.clamp(eyeHeight, 60, 4000);
 			// up is -Y in render space
 			camera.pos.set(Math.sin(yaw) * -distance, -eyeHeight);
 			camera.depth = -Math.cos(yaw) * distance;

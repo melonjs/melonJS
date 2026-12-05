@@ -266,7 +266,7 @@ export function getBindingKey(keyCode: number) {
  * @param action - user defined corresponding action
  * @example
  * // Unlock jump when touching the ground
- * if (!this.falling && !this.jumping) {
+ * if (app.world.adapter.isGrounded(this)) {
  *     me.input.unlockKey("jump");
  * }
  * @category Input

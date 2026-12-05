@@ -23,7 +23,7 @@ class PlayScreen extends Stage {
 	/**
 	 *  action to perform on state change
 	 */
-	onResetEvent() {
+	override onResetEvent() {
 		// background sprite
 		const bg_sprite = new Sprite(
 			game.viewport.width / 2,
@@ -76,7 +76,9 @@ class PlayScreen extends Stage {
 		// the vignette instead of being darkened with everything else.
 		// This is the visual contract `Stage.drawLighting` + the procedural
 		// drawLight pipeline have to honor on both Canvas and WebGL.
-		const renderer = game.renderer as Parameters<typeof VignetteEffect>[0];
+		const renderer = game.renderer as ConstructorParameters<
+			typeof VignetteEffect
+		>[0];
 		game.viewport.addPostEffect(new VignetteEffect(renderer));
 		game.viewport.addPostEffect(
 			new ScanlineEffect(renderer, {

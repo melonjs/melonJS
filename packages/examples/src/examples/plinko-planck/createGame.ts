@@ -33,11 +33,11 @@ export const createGame = async () => {
 	// `window` parent. Without an explicit scaleTarget the engine's
 	// `fit` math uses the full window height, so on portrait
 	// examples like this one the canvas overshoots the topbar.
-	const scaleTarget = document.getElementById("screen") ?? undefined;
+	const scaleTarget = document.getElementById("screen");
 	const _app = new Application(VIEWPORT_W, VIEWPORT_H, {
 		parent: "screen",
 		scaleMethod: "fit",
-		scaleTarget,
+		...(scaleTarget === null ? {} : { scaleTarget }),
 		renderer: video.AUTO,
 		subPixel: false,
 		highPrecisionShader: false,

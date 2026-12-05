@@ -29,6 +29,7 @@ import {
 	Stage,
 	state,
 	video,
+	type WebGLRenderer,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
 
@@ -117,7 +118,7 @@ class HazeSurface extends Sprite {
 		this.addPostEffect(effect);
 	}
 
-	draw(renderer: Parameters<Sprite["draw"]>[0], viewport?: object) {
+	override draw(renderer: Parameters<Sprite["draw"]>[0]) {
 		// the white sheet only carries the effect, which replaces every pixel
 		// of it: with no effect to run (the Canvas renderer, or a lost GPU
 		// context), the scene under it shows as it is
@@ -125,9 +126,12 @@ class HazeSurface extends Sprite {
 			return;
 		}
 		const scene = renderer.toFrameTexture();
+		// `null` when the renderer has no device to capture with
+		if (scene === null) {
+			return;
+		}
 		this.effect.setTexture("uScene", scene);
-		// biome-ignore lint/suspicious/noExplicitAny: viewport shape varies by call site
-		super.draw(renderer, viewport as any);
+		super.draw(renderer);
 	}
 }
 
@@ -139,7 +143,7 @@ class PlayScreen extends Stage {
 	private h = 0;
 	private noiseTextures: NoiseTexture2d[] = [];
 
-	onResetEvent(app: Application) {
+	override onResetEvent(app: Application) {
 		this.w = app.viewport.width;
 		this.h = app.viewport.height;
 		const w = this.w;
@@ -164,7 +168,9 @@ class PlayScreen extends Stage {
 		// and the haze effect's samplers bind, so this is the case the
 		// invalidation guards. Build each distinct (albedo, normal) ONCE and
 		// reuse it across repeated grid cells.
-		const maxTextures = app.renderer.maxTextures ?? 16;
+		// (a WebGL renderer says how many texture units it batches with)
+		const maxTextures =
+			(app.renderer as Partial<WebGLRenderer>).maxTextures ?? 16;
 		const distinctTiles = Math.min(24, Math.ceil(maxTextures / 2) + 2);
 		const albedos: HTMLCanvasElement[] = [];
 		const normals: HTMLCanvasElement[] = [];
@@ -227,7 +233,7 @@ class PlayScreen extends Stage {
 		app.world.addChild(new HazeSurface(w, h, white, this.effect), 100);
 	}
 
-	update(dt: number) {
+	override update(dt: number) {
 		this.elapsed += dt / 1000;
 		// orbit the light so the normal-mapped relief shifts every frame — makes
 		// any normal-map corruption from the capture obvious if the fix regressed
@@ -235,14 +241,13 @@ class PlayScreen extends Stage {
 		this.light.pos.set(
 			this.w * (0.5 + 0.34 * Math.cos(t * 0.7)),
 			this.h * (0.5 + 0.3 * Math.sin(t * 0.9)),
-			0,
 		);
 		this.effect.setTime(this.elapsed);
 		super.update(dt);
 		return true;
 	}
 
-	onDestroyEvent() {
+	override onDestroyEvent() {
 		loader.unload({ name: "heatHaze", type: "shader" });
 		// free the baked NoiseTexture2d canvases (tile normals + haze flow map)
 		for (const n of this.noiseTextures) {

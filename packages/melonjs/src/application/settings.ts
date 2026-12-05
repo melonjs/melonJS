@@ -162,12 +162,24 @@ export type ApplicationSettings = {
 	transparent: boolean;
 
 	/**
-	 * whether to enable or not video scaling interpolation.
-	 * On the GPU backends this drives polygon-edge antialiasing (up to
-	 * 4× MSAA) — on the canvas itself, and equally through post-effect
-	 * chains, whose scene capture targets are multisampled to match, so
-	 * adding a camera effect never switches edge smoothing off. Texture
-	 * sampling smoothness is controlled separately by `textureFilter`.
+	 * Smooth edges, and a smoothed frame. This one setting does three
+	 * things:
+	 *
+	 * - **polygon-edge antialiasing** on the GPU backends (up to 4× MSAA),
+	 *   on the canvas itself and equally through post-effect chains, whose
+	 *   scene capture targets are multisampled to match, so adding a camera
+	 *   effect never switches edge smoothing off;
+	 * - **how the finished frame is stretched to the page**: smoothed by the
+	 *   browser when `true`, with hard edges (`image-rendering: pixelated`)
+	 *   when `false`. With `true`, a game shown larger than it is drawn
+	 *   (`scale: "auto"` on a bigger window, or any high-density screen)
+	 *   looks soft all over. This part cannot be chosen apart from the
+	 *   first: smooth edges come with a smoothed stretch;
+	 * - **the default texture filter**, but only while `textureFilter` is
+	 *   `"auto"`: set `textureFilter` to choose texture sampling on its own.
+	 *
+	 * For a crisp picture with smooth textures, at the cost of edge
+	 * smoothing: `antiAlias: false, textureFilter: "linear"`.
 	 * Multisampled capture targets cost GPU memory (roughly 30 bytes per
 	 * pixel at 4×, ~55 MB at 1080p on WebGL) — with `antiAlias: false`
 	 * no multisampled storage is ever allocated.

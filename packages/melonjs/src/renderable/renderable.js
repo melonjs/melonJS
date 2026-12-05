@@ -1214,7 +1214,10 @@ export default class Renderable extends Rect {
 		if (typeof this._absPos === "undefined") {
 			this._absPos = vector3dPool.get();
 		}
-		// TODO: cache the absolute position and invalidate when pos or ancestor changes
+		// Summed again at each call, on purpose: `pos`, `ancestor` and
+		// `floating` can all change without this renderable being told, and
+		// writing the sum only when it differs measured no gain (what is
+		// left is the cost of a position that did change, once per step).
 		this._absPos.set(this.pos.x, this.pos.y, this.pos.z);
 		if (this.ancestor && this.floating !== true) {
 			this._absPos.add(this.ancestor.getAbsolutePosition());

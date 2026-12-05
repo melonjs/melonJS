@@ -1,3 +1,4 @@
+import { clamp } from "../math/math.ts";
 import { Vector3d } from "../math/vector3d.ts";
 import { Bounds } from "../physics/bounds.ts";
 import { AABB3d } from "../physics/broadphase/aabb3d.ts";
@@ -14,13 +15,23 @@ import { Box3d } from "./box3d.ts";
  * forward. It stands along Y; a physics engine that turns bodies turns it
  * with its body.
  *
- * A 3D physics adapter (`@melonjs/rapier3d-adapter`) builds it exactly. The
- * built-in physics approximates it by its bounding {@link Box3d}, and the 2D
- * adapters refuse it.
+ * The built-in physics resolves it exactly against another capsule, a
+ * {@link Sphere}, a {@link Box3d} and a {@link TriangleMesh3d} (a level),
+ * standing upright: its bodies never turn.
+ * A 3D physics adapter (`@melonjs/rapier3d-adapter`) builds it exactly too,
+ * and turns it with its body. The 2D adapters refuse it.
  * @category Geometry
  * @example
  * // a character 180 units tall, 30 across, centered on its own position
  * hero.bodyDef = { type: "dynamic", shapes: [new Capsule3d(0, 0, 0, 15, 180)] };
+ * @example
+ * // its feet at the model's origin (y grows downward): the capsule's center
+ * // half its height up, so that the model stands on what the body stands on
+ * hero.bodyDef = { type: "dynamic", shapes: [new Capsule3d(0, -90, 0, 15, 180)] };
+ * // on the built-in physics it walks a level made with TriangleMesh3d.fromMesh
+ * if (app.world.adapter.isGrounded(hero)) {
+ *     app.world.adapter.setVelocity(hero, new Vector3d(0, -jump, 0));
+ * }
  */
 export class Capsule3d {
 	/** the center of the capsule, as an offset from the owning body's position */
@@ -166,26 +177,32 @@ export class Capsule3d {
 		const dz = (isVector ? x.z : z) - this.pos.z;
 		// distance to the axis segment, clamped to its two ends
 		const s = this.halfSegment;
-		const cy = Math.min(Math.max(dy, -s), s);
+		const cy = clamp(dy, -s, s);
 		const ey = dy - cy;
 		return dx * dx + ey * ey + dz * dz <= this.radius * this.radius;
 	}
 
 	/**
 	 * The axis-aligned box around this capsule: what the built-in physics
-	 * resolves it as.
-	 * @returns a new Box3d
+	 * tests in its place against a 2D shape, the one pair it has no capsule
+	 * test for.
+	 * @param [out] - an existing Box3d to write into, to avoid allocating
+	 * @returns the box: `out`, or a new Box3d
 	 */
-	toBox3d(): Box3d {
+	toBox3d(out?: Box3d): Box3d {
 		const r = Math.abs(this.radius);
-		return new Box3d(
-			this.pos.x,
-			this.pos.y,
-			this.pos.z,
-			r * 2,
-			(this.halfSegment + r) * 2,
-			r * 2,
-		);
+		const height = (this.halfSegment + r) * 2;
+		if (out !== undefined) {
+			return out.setShape(
+				this.pos.x,
+				this.pos.y,
+				this.pos.z,
+				r * 2,
+				height,
+				r * 2,
+			);
+		}
+		return new Box3d(this.pos.x, this.pos.y, this.pos.z, r * 2, height, r * 2);
 	}
 
 	/**

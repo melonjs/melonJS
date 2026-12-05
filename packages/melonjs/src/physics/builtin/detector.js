@@ -1,8 +1,10 @@
 import { warnOnce } from "../../lang/console.js";
-import { Bounds } from "../bounds.ts";
-import ResponseObject from "../response.js";
+import { EPSILON } from "../../math/math.ts";
+import ResponseObject, { pushContactNormal } from "../response.js";
 import { raycastQuery } from "./raycast.ts";
 import {
+	anchorOffsetX,
+	anchorOffsetY,
 	testEllipseEllipse,
 	testEllipsePolygon,
 	testPolygonEllipse,
@@ -10,18 +12,43 @@ import {
 } from "./sat.js";
 import {
 	testBox3dBox3d,
+	testBox3dCapsule3d,
 	testBox3dEllipse,
 	testBox3dPolygon,
 	testBox3dSphere,
+	testCapsule3dBox3d,
+	testCapsule3dCapsule3d,
+	testCapsule3dEllipse,
+	testCapsule3dPolygon,
+	testCapsule3dSphere,
 	testEllipseBox3d,
+	testEllipseCapsule3d,
 	testEllipseSphere,
 	testPolygonBox3d,
+	testPolygonCapsule3d,
 	testPolygonSphere,
 	testSphereBox3d,
+	testSphereCapsule3d,
 	testSphereEllipse,
 	testSpherePolygon,
 	testSphereSphere,
 } from "./sat3d.js";
+import {
+	boxOfMesh,
+	floorWithin,
+	standOn,
+	testBox3dTriangleMesh3d,
+	testCapsule3dTriangleMesh3d,
+	testEllipseTriangleMesh3d,
+	testPolygonTriangleMesh3d,
+	testSphereTriangleMesh3d,
+	testTriangleMesh3dBox3d,
+	testTriangleMesh3dCapsule3d,
+	testTriangleMesh3dEllipse,
+	testTriangleMesh3dPolygon,
+	testTriangleMesh3dSphere,
+	testTriangleMesh3dTriangleMesh3d,
+} from "./trimesh.js";
 
 // pre-built lookup table for SAT collision tests to avoid string concatenation
 // Rect and RoundRect extend Polygon, so they reuse the Polygon SAT tests
@@ -74,6 +101,41 @@ const SAT_LOOKUP = {
 	RoundRectSphere: testPolygonSphere,
 	SphereEllipse: testSphereEllipse,
 	EllipseSphere: testEllipseSphere,
+	// Capsule3d is the character shape: upright, so its axis is a vertical
+	// segment and it is exact against the other two shapes that do not turn
+	// and against itself. Its mixed pairs degrade as the box's do, against
+	// its bounding rectangle.
+	Capsule3dCapsule3d: testCapsule3dCapsule3d,
+	Capsule3dSphere: testCapsule3dSphere,
+	SphereCapsule3d: testSphereCapsule3d,
+	Capsule3dBox3d: testCapsule3dBox3d,
+	Box3dCapsule3d: testBox3dCapsule3d,
+	Capsule3dPolygon: testCapsule3dPolygon,
+	PolygonCapsule3d: testPolygonCapsule3d,
+	Capsule3dRectangle: testCapsule3dPolygon,
+	RectangleCapsule3d: testPolygonCapsule3d,
+	Capsule3dRoundRect: testCapsule3dPolygon,
+	RoundRectCapsule3d: testPolygonCapsule3d,
+	Capsule3dEllipse: testCapsule3dEllipse,
+	EllipseCapsule3d: testEllipseCapsule3d,
+	// TriangleMesh3d is the level: exact, triangle by triangle, against the
+	// two shapes a character is made of, and its bounding box against the
+	// rest (which is said once in the console).
+	SphereTriangleMesh3d: testSphereTriangleMesh3d,
+	TriangleMesh3dSphere: testTriangleMesh3dSphere,
+	Capsule3dTriangleMesh3d: testCapsule3dTriangleMesh3d,
+	TriangleMesh3dCapsule3d: testTriangleMesh3dCapsule3d,
+	Box3dTriangleMesh3d: testBox3dTriangleMesh3d,
+	TriangleMesh3dBox3d: testTriangleMesh3dBox3d,
+	TriangleMesh3dTriangleMesh3d: testTriangleMesh3dTriangleMesh3d,
+	TriangleMesh3dPolygon: testTriangleMesh3dPolygon,
+	PolygonTriangleMesh3d: testPolygonTriangleMesh3d,
+	TriangleMesh3dRectangle: testTriangleMesh3dPolygon,
+	RectangleTriangleMesh3d: testPolygonTriangleMesh3d,
+	TriangleMesh3dRoundRect: testTriangleMesh3dPolygon,
+	RoundRectTriangleMesh3d: testPolygonTriangleMesh3d,
+	TriangleMesh3dEllipse: testTriangleMesh3dEllipse,
+	EllipseTriangleMesh3d: testEllipseTriangleMesh3d,
 };
 
 /**
@@ -98,9 +160,345 @@ const COMPOUND_SEPARATION_PASSES = 3;
  * @import {Line} from "../../geometries/line.ts";
  */
 
-// some cache bounds object used for collision detection
-const boundsA = new Bounds();
-const boundsB = new Bounds();
+// The box of the body being stepped, for the quick test before the exact
+// one: `[minX, minY, maxX, maxY, minZ, maxZ]`, the last two being how far it
+// reaches along depth (see `depthRange`). Numbers in a typed array, here and in the
+// box kept on each body (`candidateBox`): a number written into a field of
+// an object costs an allocation of its own each time it is not a whole
+// number, and this is written once for every pair the broadphase offers.
+const boxA = new Float64Array(6);
+// where each number of a kept box is (see `candidateBox`)
+const KEPT_FRAME = 0;
+const KEPT_X = 1;
+const KEPT_Y = 2;
+const KEPT_PARENT_X = 3;
+const KEPT_PARENT_Y = 4;
+const KEPT_LOCAL = 5;
+const KEPT_BOX = 9;
+// (a body with depth is kept by these as well: its box follows them)
+const KEPT_Z = 15;
+const KEPT_PARENT_Z = 16;
+const KEPT_VEL = 17;
+const KEPT_LENGTH = 20;
+
+/**
+ * Write the box an object and its body can be touched in, in the world.
+ *
+ * The quick test before the exact one: two objects whose boxes do not meet
+ * are not measured shape by shape. So the box has to hold everything the
+ * exact tests read, where they read it. A body's own bounds are around its
+ * shapes as they were given, in the body's space, and the narrowphase places
+ * those at `pos + ancestor.getAbsolutePosition() - anchor` (see `sat.js`):
+ * the bounds are moved there before they are joined to the renderable's.
+ * Joined as they stand, in the body's space, they are a box near the world's
+ * origin, and the two together one that reaches from the object back to the
+ * origin, which every other such box then meets.
+ *
+ * A body with depth is measured where it came from as well: the mesh
+ * narrowphase puts back a body that went through a triangle this step, and
+ * the detector sets a walker down on a floor within its stride under it
+ * (see {@link Detector#keepOnFloor}). Its box is drawn back along its
+ * velocity, and down by that stride.
+ *
+ * Along depth the box is the body's alone, when it has an end there (see
+ * {@link depthRange}).
+ * @param {Float64Array} out - where the box is written, as `minX, minY, maxX, maxY, minZ, maxZ`
+ * @param {number} at - the index of `minX` in `out`
+ * @param {Renderable} obj - the object, with a body
+ * @param {number} stride - how far under it a floor is looked for, or 0
+ * @ignore
+ */
+function worldBounds(out, at, obj, stride) {
+	const body = obj.body;
+	const local = body.getBounds();
+	const ancestor = obj.ancestor;
+	const ox = anchorOffsetX(obj);
+	const oy = anchorOffsetY(obj);
+	let x = obj.pos.x - ox;
+	let y = obj.pos.y - oy;
+	let z = obj.pos.z;
+	if (ancestor) {
+		// (an object taken out of its container mid-step has none, and is
+		// measured by its own position)
+		const abs = ancestor.getAbsolutePosition();
+		x += abs.x;
+		y += abs.y;
+		z += abs.z;
+	}
+	// what the sums below can be out by: the narrowphase adds the same
+	// numbers in another order, and a pair it finds touching to the last
+	// digit must not be turned away here
+	const pad = (Math.abs(x) + Math.abs(y)) * 1e-9 + 1e-6;
+	let minX = local.min.x + x - pad;
+	let minY = local.min.y + y - pad;
+	let maxX = local.max.x + x + pad;
+	let maxY = local.max.y + y + pad;
+	if (body.hasDepth === true && body.isStatic !== true) {
+		const vx = body.vel.x;
+		const vy = body.vel.y;
+		if (vx > 0) {
+			minX -= vx;
+		} else if (vx < 0) {
+			maxX -= vx;
+		}
+		if (vy > 0) {
+			minY -= vy;
+		} else if (vy < 0) {
+			maxY -= vy;
+		}
+		maxY += stride;
+	}
+	// joined to the renderable's own bounds
+	const own = obj.getBounds();
+	out[at] = minX < own.min.x ? minX : own.min.x;
+	out[at + 1] = minY < own.min.y ? minY : own.min.y;
+	out[at + 2] = maxX > own.max.x ? maxX : own.max.x;
+	out[at + 3] = maxY > own.max.y ? maxY : own.max.y;
+	depthRange(out, at + 4, body, z);
+}
+
+/**
+ * Write how far a body reaches along depth, in the world.
+ *
+ * Two bodies one over the other on the screen and far apart along depth
+ * meet in X and Y, and used to be measured shape by shape at every step. A
+ * `Sphere`, a `Capsule3d`, a `Box3d` and a `TriangleMesh3d` each end
+ * somewhere along depth, and their tests read nothing beyond that: a shape's
+ * centre is at `pos.z + ancestor.getAbsolutePosition().z` plus its own
+ * (`absCenter` in `sat3d.js`; an anchor moves nothing along depth), and a
+ * mesh is the box around its triangles, which is also what its grid spans.
+ *
+ * A flat shape has no end along depth (see `SAT_LOOKUP`), so a body with one
+ * among its shapes, or with no shape with depth at all, reaches everywhere:
+ * nothing is turned back for it.
+ *
+ * A body that moves is measured where it came from as well, as in X and Y:
+ * the mesh narrowphase reads back along its travel. The range is widened by
+ * its whole speed, both ways. A contact earlier in the same step can turn a
+ * body's velocity toward depth, and never makes it faster.
+ * @param {Float64Array} out - where the range is written, as `minZ, maxZ`
+ * @param {number} at - the index of `minZ` in `out`
+ * @param {Body} body - the body
+ * @param {number} z - where its renderable is along depth, in the world
+ * @ignore
+ */
+function depthRange(out, at, body, z) {
+	let minZ = Number.POSITIVE_INFINITY;
+	let maxZ = Number.NEGATIVE_INFINITY;
+	let ends = body.hasDepth === true;
+	if (ends) {
+		const shapes = body.shapes;
+		for (let i = 0; i < shapes.length; i++) {
+			const shape = shapes[i];
+			let centre = 0;
+			let half = 0;
+			switch (shape.type) {
+				case "Sphere":
+				case "Capsule3d":
+					// (an upright capsule: its axis is along Y)
+					centre = shape.pos.z;
+					half = Math.abs(shape.radius);
+					break;
+				case "Box3d":
+					centre = shape.pos.z;
+					half = Math.abs(shape.halfExtents.z);
+					break;
+				case "TriangleMesh3d": {
+					const box = boxOfMesh(shape);
+					centre = box.pos.z;
+					half = Math.abs(box.halfExtents.z);
+					break;
+				}
+				default:
+					ends = false;
+			}
+			if (centre - half < minZ) {
+				minZ = centre - half;
+			}
+			if (centre + half > maxZ) {
+				maxZ = centre + half;
+			}
+		}
+	}
+	// (false as well for a number that is not one: such a body is measured
+	// against everything, as before)
+	if (!(ends && minZ <= maxZ && Number.isFinite(z))) {
+		out[at] = Number.NEGATIVE_INFINITY;
+		out[at + 1] = Number.POSITIVE_INFINITY;
+		return;
+	}
+	// what the sums can be out by, as in X and Y, and where the body was
+	let reach = Math.abs(z) * 1e-9 + 1e-6;
+	if (body.isStatic !== true) {
+		const vz = body.velZ || 0;
+		reach += Math.sqrt(
+			body.vel.x * body.vel.x + body.vel.y * body.vel.y + vz * vz,
+		);
+	}
+	out[at] = minZ + z - reach;
+	out[at + 1] = maxZ + z + reach;
+}
+
+/**
+ * {@link worldBounds} of a candidate, kept on its body for the step: a body
+ * is offered to every body near it, and its box is the same each time unless
+ * it has been moved in between. What the box is made from is checked, so a
+ * body pushed out of a contact, a parent moved by a handler or a shape added
+ * to the body mid-step is measured again. A body with depth is checked for
+ * where it is along depth and for its velocity as well, which its box
+ * follows: a contact that slows it down is one that moves its box.
+ * @param {Renderable} obj - the object, with a body
+ * @param {number} frame - the step being run (see `Detector#frame`)
+ * @returns {Float64Array} the numbers kept on its body: its box is the six from `KEPT_BOX`
+ * @ignore
+ */
+function candidateBox(obj, frame) {
+	const body = obj.body;
+	const local = body.getBounds();
+	const parent = obj.ancestor;
+	const px = parent ? parent.pos.x : 0;
+	const py = parent ? parent.pos.y : 0;
+	const deep = body.hasDepth === true;
+	// The step a box was kept in is written another way for a body with
+	// depth, so that one that gains or loses its depth in the middle of a
+	// step is measured again, and a flat body is asked nothing more for it.
+	const stamp = deep ? -2 - frame : frame;
+	let kept = body._worldBox;
+	if (kept === undefined) {
+		kept = body._worldBox = new Float64Array(KEPT_LENGTH);
+		kept[KEPT_FRAME] = -1;
+	}
+	if (
+		kept[KEPT_FRAME] === stamp &&
+		kept[KEPT_X] === obj.pos.x &&
+		kept[KEPT_Y] === obj.pos.y &&
+		kept[KEPT_PARENT_X] === px &&
+		kept[KEPT_PARENT_Y] === py &&
+		kept[KEPT_LOCAL] === local.min.x &&
+		kept[KEPT_LOCAL + 1] === local.min.y &&
+		kept[KEPT_LOCAL + 2] === local.max.x &&
+		kept[KEPT_LOCAL + 3] === local.max.y &&
+		(deep === false ||
+			(kept[KEPT_Z] === obj.pos.z &&
+				kept[KEPT_PARENT_Z] === (parent ? parent.pos.z : 0) &&
+				kept[KEPT_VEL] === body.vel.x &&
+				kept[KEPT_VEL + 1] === body.vel.y &&
+				kept[KEPT_VEL + 2] === body.velZ))
+	) {
+		return kept;
+	}
+	worldBounds(kept, KEPT_BOX, obj, 0);
+	kept[KEPT_FRAME] = stamp;
+	kept[KEPT_X] = obj.pos.x;
+	kept[KEPT_Y] = obj.pos.y;
+	kept[KEPT_PARENT_X] = px;
+	kept[KEPT_PARENT_Y] = py;
+	kept[KEPT_LOCAL] = local.min.x;
+	kept[KEPT_LOCAL + 1] = local.min.y;
+	kept[KEPT_LOCAL + 2] = local.max.x;
+	kept[KEPT_LOCAL + 3] = local.max.y;
+	if (deep) {
+		kept[KEPT_Z] = obj.pos.z;
+		kept[KEPT_PARENT_Z] = parent ? parent.pos.z : 0;
+		kept[KEPT_VEL] = body.vel.x;
+		kept[KEPT_VEL + 1] = body.vel.y;
+		// (not a number for a body that has none: measured every time)
+		kept[KEPT_VEL + 2] = body.velZ;
+	}
+	return kept;
+}
+
+/**
+ * Carry what a pair that touches in several places says of its contacts
+ * (a body on a `TriangleMesh3d`: see {@link ResponseObject#grounded}) into a
+ * handler's view of it, turned round for the second object's.
+ * @param {object} view - the view to write into
+ * @param {Vector3d[]} pool - the vectors that view's `contactNormals` is filled from
+ * @param {object} satResponse - the response of the pair
+ * @param {boolean} flip - true for the second object's view
+ * @ignore
+ */
+function copyContacts(view, pool, satResponse, flip) {
+	view.grounded = satResponse.grounded === true;
+	const from = satResponse.contactNormals;
+	const to = view.contactNormals;
+	to.length = 0;
+	for (let i = 0; i < from.length; i++) {
+		const normal = from[i];
+		pushContactNormal(to, pool, normal.x, normal.y, normal.z);
+		if (flip) {
+			to[i].negateSelf();
+		}
+	}
+}
+
+/**
+ * Pass on to a body what a mesh contact says beyond its push-out, in the
+ * compound sweep: that it stands on a floor, and the velocity it loses along
+ * each direction it was stopped (no bounce, as for the rest of the sweep).
+ * @param {Body} body - the body to tell
+ * @param {object} shape - its shape in this contact
+ * @param {object} response - the response of the shape pair
+ * @param {number} sign - 1 for the first object of the response, -1 for the second
+ * @param {number} ratio - this body's share of the response
+ * @ignore
+ */
+function heedContacts(body, shape, response, sign, ratio) {
+	// the floor is the standing body's: see `Body#respondToCollision`
+	if (response.grounded === true && shape.type !== "TriangleMesh3d") {
+		body._standOnFloor();
+	}
+	const stops = response.contactNormals;
+	for (let i = 0; i < stops.length; i++) {
+		const nx = stops[i].x * sign;
+		const ny = stops[i].y * sign;
+		const nz = stops[i].z * sign;
+		const projVel = body.vel.x * nx + body.vel.y * ny + body.velZ * nz;
+		if (projVel > 0) {
+			body.vel.x -= projVel * ratio * nx;
+			body.vel.y -= projVel * ratio * ny;
+			body.velZ -= projVel * ratio * nz;
+		}
+	}
+}
+
+/**
+ * How far a body walked across the ground this step, when it is one that may
+ * be set back down on the floor it walked off (see
+ * {@link Detector#keepOnFloor}): it has depth, it stood on something when the
+ * step began, and it is not on its way up. `0` for any other body.
+ * @param {Body} body - the body being stepped
+ * @returns {number} the horizontal length of its velocity, or 0
+ * @ignore
+ */
+function strideOf(body) {
+	if (
+		body.hasDepth !== true ||
+		body.wasOnSurface !== true ||
+		body.jumping === true ||
+		!(body.vel.y >= 0)
+	) {
+		return 0;
+	}
+	const stride = Math.hypot(body.vel.x, body.velZ);
+	return stride > EPSILON ? stride : 0;
+}
+
+/**
+ * Whether a body carries a `TriangleMesh3d`: a level, something to walk on.
+ * @param {Body} body - the body to look at
+ * @returns {boolean} true when one of its shapes is a mesh
+ * @ignore
+ */
+function hasMeshShape(body) {
+	const shapes = body.shapes;
+	for (let i = 0; i < shapes.length; i++) {
+		if (shapes[i].type === "TriangleMesh3d") {
+			return true;
+		}
+	}
+	return false;
+}
 
 /**
  * the Detector class contains methods for detecting collisions between bodies using a broadphase algorithm.
@@ -180,6 +578,8 @@ class Detector {
 				overlapNZ: 0,
 				overlapZ: 0,
 				normalZ: 0,
+				grounded: false,
+				contactNormals: [],
 				// which shape of `a` / `b` produced this contact (#1590), and
 				// whether the contact exists only through trigger shapes.
 				// Swapped alongside `a`/`b` so a receiver always reads its OWN
@@ -199,6 +599,8 @@ class Detector {
 				overlapNZ: 0,
 				overlapZ: 0,
 				normalZ: 0,
+				grounded: false,
+				contactNormals: [],
 				indexShapeA: -1,
 				indexShapeB: -1,
 				isTriggerContact: false,
@@ -242,6 +644,8 @@ class Detector {
 				overlapNZ: 0,
 				overlapZ: 0,
 				normalZ: 0,
+				grounded: false,
+				contactNormals: [],
 				indexShapeA: -1,
 				indexShapeB: -1,
 				isTrigger: false,
@@ -259,11 +663,59 @@ class Detector {
 				overlapNZ: 0,
 				overlapZ: 0,
 				normalZ: 0,
+				grounded: false,
+				contactNormals: [],
 				indexShapeA: -1,
 				indexShapeB: -1,
 				isTrigger: false,
 			},
 		];
+
+		/**
+		 * Whether the legacy `onCollision` of the object being stepped
+		 * answered `false` for the pair `collidePair` last measured.
+		 * @ignore
+		 * @internal
+		 */
+		this.declined = false;
+
+		/**
+		 * The step being run, counted from the first: what a candidate's
+		 * box is kept under (see `candidateBox`).
+		 * @ignore
+		 * @internal
+		 */
+		this.frame = 0;
+
+		/**
+		 * The vectors the `contactNormals` of each handler view is filled
+		 * from (see {@link ResponseObject#contactNormals}): one pool for each
+		 * slot of `symViews` and of `shapeViews`, so that a view's list holds
+		 * vectors of its own and none is made per contact.
+		 * @ignore
+		 * @internal
+		 */
+		this.symNormalPools = [[], []];
+		/**
+		 * @ignore
+		 * @internal
+		 */
+		this.shapeNormalPools = [[], []];
+
+		/**
+		 * The levels (bodies with a `TriangleMesh3d`) near the body being
+		 * stepped, and those of them whose contact waits for
+		 * {@link Detector#keepOnFloor}. Filled and emptied within one
+		 * `collisions` call, and only for a body that walks on a level.
+		 * @ignore
+		 * @internal
+		 */
+		this.floorCandidates = [];
+		/**
+		 * @ignore
+		 * @internal
+		 */
+		this.deferredPairs = [];
 
 		/**
 		 * The pair currently being enumerated, so the contact callback can be a
@@ -338,6 +790,7 @@ class Detector {
 		view.overlap = satResponse.overlap;
 		view.depth = satResponse.overlap;
 		view.isTriggerContact = satResponse.isTriggerContact === true;
+		copyContacts(view, this.symNormalPools[slot], satResponse, flip);
 		return view;
 	}
 
@@ -351,6 +804,8 @@ class Detector {
 	beginFrame() {
 		this.frameSeen.clear();
 		this.frameShapeSeen.clear();
+		// a new step: every box kept for the last one is measured again
+		this.frame++;
 	}
 
 	/**
@@ -449,6 +904,9 @@ class Detector {
 		view.overlapNZ = 0;
 		view.overlapZ = 0;
 		view.normalZ = 0;
+		// and what a mesh said of its contacts, with the rest
+		view.grounded = false;
+		view.contactNormals.length = 0;
 		return view;
 	}
 
@@ -611,6 +1069,7 @@ class Detector {
 			view.normal.y = -oN.y;
 			view.normalZ = -oNZ;
 		}
+		copyContacts(view, this.shapeNormalPools[slot], satResponse, flip);
 		return view;
 	}
 
@@ -797,6 +1256,24 @@ class Detector {
 					) {
 						continue;
 					}
+					// A body on a mesh is told more than a push-out (see
+					// `ResponseObject#grounded`): whether it stands on a floor, and
+					// each direction it was stopped along. `collides` reported
+					// one shape pair to the solver, and it may not be this one:
+					// a level of two meshes, met at the wall of one while
+					// standing on the other. So what this pair says is passed
+					// on here, touching or overlapping, or the body would be on
+					// the ground and not know it.
+					const several =
+						response.contactNormals.length > 0 || response.grounded === true;
+					if (several) {
+						if (aIsDynamic) {
+							heedContacts(bodyA, shapeA, response, 1, ratioA);
+						}
+						if (bIsDynamic) {
+							heedContacts(bodyB, shapeB, response, -1, ratioB);
+						}
+					}
 					// Exactly touching is a contact but not a penetration, and
 					// it is what every resolved contact looks like. Correcting
 					// it would be a no-op write; skipping it is what lets the
@@ -820,15 +1297,18 @@ class Detector {
 							bodyA.ancestor.pos.y - overlap.y * ratioA,
 							bodyA.ancestor.pos.z - overlapZ * ratioA,
 						);
-						// cancel velocity into this surface (no bounce)
-						const projVel =
-							bodyA.vel.x * overlapN.x +
-							bodyA.vel.y * overlapN.y +
-							bodyA.velZ * overlapNZ;
-						if (projVel > 0) {
-							bodyA.vel.x -= projVel * ratioA * overlapN.x;
-							bodyA.vel.y -= projVel * ratioA * overlapN.y;
-							bodyA.velZ -= projVel * ratioA * overlapNZ;
+						// cancel velocity into this surface (no bounce); along
+						// each of a mesh's surfaces, that was done above
+						if (several === false) {
+							const projVel =
+								bodyA.vel.x * overlapN.x +
+								bodyA.vel.y * overlapN.y +
+								bodyA.velZ * overlapNZ;
+							if (projVel > 0) {
+								bodyA.vel.x -= projVel * ratioA * overlapN.x;
+								bodyA.vel.y -= projVel * ratioA * overlapN.y;
+								bodyA.velZ -= projVel * ratioA * overlapNZ;
+							}
 						}
 					}
 					if (bIsDynamic) {
@@ -837,14 +1317,16 @@ class Detector {
 							bodyB.ancestor.pos.y + overlap.y * ratioB,
 							bodyB.ancestor.pos.z + overlapZ * ratioB,
 						);
-						const projVel =
-							bodyB.vel.x * overlapN.x +
-							bodyB.vel.y * overlapN.y +
-							bodyB.velZ * overlapNZ;
-						if (projVel > 0) {
-							bodyB.vel.x -= projVel * ratioB * overlapN.x;
-							bodyB.vel.y -= projVel * ratioB * overlapN.y;
-							bodyB.velZ -= projVel * ratioB * overlapNZ;
+						if (several === false) {
+							const projVel =
+								bodyB.vel.x * overlapN.x +
+								bodyB.vel.y * overlapN.y +
+								bodyB.velZ * overlapNZ;
+							if (projVel > 0) {
+								bodyB.vel.x -= projVel * ratioB * overlapN.x;
+								bodyB.vel.y -= projVel * ratioB * overlapN.y;
+								bodyB.velZ -= projVel * ratioB * overlapNZ;
+							}
 						}
 					}
 				}
@@ -854,9 +1336,28 @@ class Detector {
 				break;
 			}
 			// update the cached bounds after the positions changed
-			boundsA.addBounds(objA.getBounds(), true);
-			boundsA.addBounds(bodyA.getBounds());
+			worldBounds(boxA, 0, objA, 0);
 		}
+	}
+
+	/**
+	 * The quick test before the exact one: whether the box of the body being
+	 * stepped meets a candidate's. Touching edges meet, as `Bounds#overlaps`
+	 * reads them. Along depth too, for two bodies that both end there.
+	 * @param {Float64Array} kept - the candidate's numbers (see `candidateBox`)
+	 * @returns {boolean} false for a pair that is not worth measuring
+	 * @ignore
+	 * @internal
+	 */
+	boxesMeet(kept) {
+		return !(
+			boxA[2] < kept[KEPT_BOX] ||
+			boxA[0] > kept[KEPT_BOX + 2] ||
+			boxA[3] < kept[KEPT_BOX + 1] ||
+			boxA[1] > kept[KEPT_BOX + 3] ||
+			boxA[5] < kept[KEPT_BOX + 4] ||
+			boxA[4] > kept[KEPT_BOX + 5]
+		);
 	}
 
 	/**
@@ -1024,6 +1525,327 @@ class Detector {
 	}
 
 	/**
+	 * Keep a body on the floor going down a slope.
+	 *
+	 * A body that walked on a floor a step ago and has none under it now,
+	 * without having jumped, has only walked past where the slope fell away:
+	 * the floor is still within what it travelled, and it is set back down on
+	 * it, as a foot is. Without this it would fall and land again at every
+	 * step down a slope, in the air half the time.
+	 *
+	 * This is decided once for the body, after all of its pairs, and not by
+	 * each pair for itself. A pair knows one level; the body may stand on
+	 * another, and the edge of the level beside it is then within reach under
+	 * it. So the body is only set down when none of its pairs gave it a floor
+	 * this step, and on the highest of the floors within reach, whichever
+	 * level that is on.
+	 *
+	 * The drop is a correction of the body's position. The level it is set
+	 * down on is then measured as any pair is, with the body marked as
+	 * standing on it ({@link standOn}), so its handlers and the solver are
+	 * told of a floor under the body: `grounded` is true and the normal is the
+	 * floor's.
+	 * @ignore
+	 * @internal
+	 * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} objA - the object being stepped
+	 * @param {number} stride - how far it walked this step (see `strideOf`)
+	 * @returns {number} how many of the pairs left for this collide
+	 */
+	keepOnFloor(objA, stride) {
+		const floors = this.floorCandidates;
+		const deferred = this.deferredPairs;
+		let collided = 0;
+		let under = null;
+		let drop = 0;
+		const bodyA = objA.body;
+		if (
+			bodyA !== undefined &&
+			bodyA.onSurface !== true &&
+			bodyA.isSensor !== true
+		) {
+			let best = -1;
+			for (let i = 0; i < floors.length; i++) {
+				const lift = this.floorUnder(objA, floors[i], stride);
+				if (lift > best) {
+					best = lift;
+					under = floors[i];
+				}
+			}
+			drop = stride - best;
+		}
+		try {
+			if (under !== null) {
+				// Set down, and the level measured with the body on it. The
+				// body has to be there for that; but a legacy `onCollision`
+				// that answers `false` for the level has declined it, push-out
+				// and all, and a level that is declined does not move the
+				// body: it is put back where it was.
+				objA.pos.set(objA.pos.x, objA.pos.y + drop, objA.pos.z);
+				this.declined = false;
+				standOn(objA, under);
+				if (this.collidePair(objA, under)) {
+					collided++;
+				}
+				standOn(null, null);
+				if (this.declined === true && objA.body !== undefined) {
+					objA.pos.set(objA.pos.x, objA.pos.y - drop, objA.pos.z);
+				}
+			}
+			// the levels that stopped the body without being a floor under it
+			for (let i = 0; i < deferred.length; i++) {
+				const objB = deferred[i];
+				if (objA.body === undefined) {
+					break;
+				}
+				if (objB !== under && objB.body !== undefined) {
+					if (this.collidePair(objA, objB)) {
+						collided++;
+					}
+				}
+			}
+		} finally {
+			// a handler that throws must not leave the mark, or the lists, behind
+			standOn(null, null);
+			floors.length = 0;
+			deferred.length = 0;
+		}
+		return collided;
+	}
+
+	/**
+	 * How far up the highest floor of a level would push a body set `reach`
+	 * lower than it is, over every pair of their shapes that may collide.
+	 * @ignore
+	 * @internal
+	 * @param {Renderable} objA - the body's renderable
+	 * @param {Renderable} objB - the level's renderable
+	 * @param {number} reach - how far down to look
+	 * @returns {number} the lift, from 0 to `reach`, or -1 with no floor there
+	 */
+	floorUnder(objA, objB, reach) {
+		const bodyA = objA.body;
+		const bodyB = objB.body;
+		if (bodyB === undefined || bodyB.isSensor === true) {
+			return -1;
+		}
+		let best = -1;
+		for (let a = 0; a < bodyA.shapes.length; a++) {
+			const shapeA = bodyA.shapes[a];
+			if (
+				(shapeA.type !== "Sphere" && shapeA.type !== "Capsule3d") ||
+				shapeA.isTrigger === true
+			) {
+				continue;
+			}
+			for (let b = 0; b < bodyB.shapes.length; b++) {
+				const shapeB = bodyB.shapes[b];
+				if (
+					shapeB.type !== "TriangleMesh3d" ||
+					shapeB.isTrigger === true ||
+					!this.shapesShouldCollide(bodyA, shapeA, bodyB, shapeB)
+				) {
+					continue;
+				}
+				const lift = floorWithin(objA, shapeA, objB, shapeB, reach);
+				if (lift > best) {
+					best = lift;
+				}
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * Measure one pair of objects whose bounds overlap, tell their collision
+	 * handlers, and move them apart: everything `collisions` does for a
+	 * candidate once the broadphase and the bounds have let it through.
+	 * @ignore
+	 * @internal
+	 * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} objA - the object being stepped
+	 * @param {Renderable|Container|Entity|Sprite|NineSliceSprite} objB - the candidate
+	 * @param {boolean} [tested=false] - true when `this.response` already holds this pair
+	 * @returns {boolean} true when the two collide
+	 */
+	collidePair(objA, objB, tested = false) {
+		// Opt-in shape-contact enumeration (#1596). Resolved once
+		// per candidate pair, and when neither side subscribes the
+		// callback stays undefined so `collides()` takes exactly the
+		// path it took before this feature existed.
+		const wantsContacts =
+			this.wantsShapeContacts(objA) || this.wantsShapeContacts(objB);
+		let onContact;
+		if (wantsContacts === true) {
+			this.contactObjA = objA;
+			this.contactObjB = objB;
+			onContact = this.onShapeContact;
+		}
+		// A pair `collisions` has just measured, with no listener to tell of
+		// its shapes, is not measured again: `this.response` holds it.
+		const didCollide =
+			(tested === true && wantsContacts === false) ||
+			this.collides(objA.body, objB.body, this.response, onContact);
+		if (wantsContacts === true) {
+			this.clearContactPair();
+		}
+		if (didCollide) {
+			// Frame-diff bookkeeping for the modern lifecycle
+			// handlers (`onCollisionStart` / `onCollisionActive` /
+			// `onCollisionEnd`). Each pair is dispatched at most
+			// once per frame to these handlers (regardless of
+			// the SAT detector visiting it twice across the two
+			// outer iterations — once with objA as outer, once
+			// with objB as outer). `frameSeen` is the per-frame
+			// dedup; `activePairs` carries pair state across
+			// frames so we can fire onCollisionStart on entry and
+			// onCollisionEnd on separation.
+			//
+			// IMPORTANT: the new handlers receive a
+			// receiver-symmetric view (response.a === this,
+			// response.b === other, response.normal is the MTV
+			// of `this`). The legacy `onCollision` dispatch
+			// below uses the unmodified SAT response (fixed
+			// a/b, fixed sign) for 19.4 backward compatibility.
+			const pairKey = this.pairKey(objA, objB);
+			const firstVisitThisFrame =
+				pairKey !== undefined && !this.frameSeen.has(pairKey);
+			if (firstVisitThisFrame) {
+				this.frameSeen.set(pairKey, [objA, objB]);
+				const isEntry = !this.activePairs.has(pairKey);
+				const viewA = this.fillSymView(0, this.response, false);
+				const viewB = this.fillSymView(1, this.response, true);
+				// each handler is user code, and may remove either object:
+				// one whose body is gone is no longer part of this contact
+				if (isEntry) {
+					if (typeof objA.onCollisionStart === "function") {
+						objA.onCollisionStart(viewA, objB);
+					}
+					if (
+						objB.body !== undefined &&
+						typeof objB.onCollisionStart === "function"
+					) {
+						objB.onCollisionStart(viewB, objA);
+					}
+				}
+				if (
+					objA.body !== undefined &&
+					typeof objA.onCollisionActive === "function"
+				) {
+					objA.onCollisionActive(viewA, objB);
+				}
+				if (
+					objB.body !== undefined &&
+					typeof objB.onCollisionActive === "function"
+				) {
+					objB.onCollisionActive(viewB, objA);
+				}
+			}
+
+			// Legacy `onCollision` dispatch + SAT push-out.
+			//
+			// Two contracts coexist on this branch, gated by
+			// whether the renderable defines an `onCollision`
+			// handler at all:
+			//
+			//  - **Legacy gate (19.4 contract)** — if
+			//    `onCollision` IS defined, push-out is gated on
+			//    its return value. `return false` opts out;
+			//    anything else (true / undefined / no return)
+			//    applies push-out. `onCollision` itself fires
+			//    twice per frame for dynamic-dynamic pairs (one
+			//    per outer-loop visit), receives the unmodified
+			//    SAT response. Bit-for-bit compatible with
+			//    pre-19.5 behavior.
+			//
+			//  - **Modern default (matter-aligned)** — if
+			//    `onCollision` is NOT defined, push-out happens
+			//    by default for dynamic non-sensor bodies. This
+			//    matches matter-js's "the solver always
+			//    resolves contacts unless you flag the body as
+			//    a sensor" model and removes the migration
+			//    footgun for users who drop `onCollision` in
+			//    favor of `onCollisionActive`.
+			//
+			// Sensor (`body.isSensor === true`) and static
+			// (`body.isStatic === true`) bodies skip push-out
+			// in both contracts, matching matter.
+			// A trigger shape collides and reports normally; only the
+			// position correction is skipped. `isTriggerContact` is
+			// set by `collides` and means "this contact exists ONLY
+			// through trigger shapes" — it is false whenever any
+			// solid pair overlaps, so a trigger can never suppress
+			// a solid sibling's push-out.
+			// The Start / Active dispatch above is user code too, and may
+			// have destroyed either object before the solver reads `body`.
+			if (objA.body === undefined || objB.body === undefined) {
+				return true;
+			}
+			const eitherSensor =
+				objA.body.isSensor === true ||
+				objB.body.isSensor === true ||
+				this.response.isTriggerContact === true;
+			// "supersedes" rule: if a renderable defines the
+			// modern `onCollisionActive`, suppress its legacy
+			// `onCollision` dispatch entirely. They are the
+			// same every-frame contact handler in two API
+			// styles; firing both would invoke two handlers
+			// for one overlap with different response shapes.
+			// Per-side so A and B can migrate independently.
+			const aHasModern = typeof objA.onCollisionActive === "function";
+			const bHasModern = typeof objB.onCollisionActive === "function";
+			const aOptsOut =
+				!aHasModern &&
+				typeof objA.onCollision === "function" &&
+				objA.onCollision(this.response, objB) === false;
+			// (kept for `keepOnFloor`, which has moved the body for this pair)
+			this.declined = aOptsOut;
+			// `onCollision` is user code and may have torn either object
+			// down: "remove it on pickup" is the commonest reaction there
+			// is, and `Renderable.destroy()` sets `body = undefined`.
+			// Everything below reads `body`, so a destroyed pair has no
+			// collision left to resolve and the step moves on rather than
+			// throwing out of `world.update()`. The deferred
+			// `removeChild()` was always safe; `removeChildNow()` was not.
+			if (objA.body === undefined || objB.body === undefined) {
+				return true;
+			}
+			if (!aOptsOut && objA.body.isStatic === false && !eitherSensor) {
+				objA.body.respondToCollision.call(objA.body, this.response);
+			}
+			const bOptsOut =
+				!bHasModern &&
+				typeof objB.onCollision === "function" &&
+				objB.onCollision(this.response, objA) === false;
+			// B's handler carries the same exposure as A's above
+			if (objA.body === undefined || objB.body === undefined) {
+				return true;
+			}
+			if (!bOptsOut && objB.body.isStatic === false && !eitherSensor) {
+				objB.body.respondToCollision.call(objB.body, this.response);
+			}
+
+			// For multi-shape bodies (e.g. polylines), push out of every
+			// OTHER overlapping shape pair too: `collides` above reported
+			// only the first one it found, and the siblings it stopped
+			// short of are the junctions a body falls through.
+			//
+			// `!eitherSensor` matters as much here as it does above: the
+			// sweep writes positions DIRECTLY (`ancestor.pos.set(...)`)
+			// rather than going through `respondToCollision`, and it used
+			// to gate only on `isStatic`. A sensor with a single shape was
+			// therefore held in place correctly, and the same sensor with
+			// a second shape was pushed out anyway — the flag silently
+			// stopped working the moment a body became compound.
+			if (
+				!eitherSensor &&
+				(objA.body.shapes.length > 1 || objB.body.shapes.length > 1)
+			) {
+				this.separateCompound(objA, objB);
+			}
+		}
+		return didCollide;
+	}
+
+	/**
 	 * find all the collisions for the specified object using a broadphase algorithm
 	 * @ignore
 	 * @internal
@@ -1032,200 +1854,94 @@ class Detector {
 	 */
 	collisions(objA) {
 		let collisionCounter = 0;
-		// retreive a list of potential colliding objects from the game world
-		const candidates = this.world.broadphase.retrieve(objA);
+		// retreive a list of potential colliding objects from the game world.
+		// The engine's own trees fill their array and say how many entries
+		// of it are candidates: it stays at the length it has grown to, as
+		// cutting it to size for every body allocates it again for the next
+		// one. Any other broadphase answers with an array of its own.
+		const broadphase = this.world.broadphase;
+		let candidates;
+		let len;
+		if (typeof broadphase._candidates === "function") {
+			len = broadphase._candidates(objA);
+			candidates = broadphase._retrieveScratch;
+		} else {
+			candidates = broadphase.retrieve(objA);
+			len = candidates.length;
+		}
 
-		boundsA.addBounds(objA.getBounds(), true);
-		boundsA.addBounds(objA.body.getBounds());
+		// how far the body walked this step, when it is one that may be set
+		// back down on the floor it walked off (see `keepOnFloor`); 0 for
+		// every other body, a 2D one included, and nothing below is done
+		const stride = strideOf(objA.body);
 
-		for (let i = 0, len = candidates.length; i < len; i++) {
+		worldBounds(boxA, 0, objA, stride);
+		if (stride > 0) {
+			// (emptied by `keepOnFloor`; again here, in case a handler threw
+			// before it was reached)
+			this.floorCandidates.length = 0;
+			this.deferredPairs.length = 0;
+		}
+
+		for (let i = 0; i < len; i++) {
 			const objB = candidates[i];
 			// check if both objects "should" collide
 			if (this.shouldCollide(objA, objB)) {
-				boundsB.addBounds(objB.getBounds(), true);
-				boundsB.addBounds(objB.body.getBounds());
+				const boxB = candidateBox(objB, this.frame);
 
 				// fast AABB check if both bounding boxes are overlaping
-				if (boundsA.overlaps(boundsB)) {
-					// Opt-in shape-contact enumeration (#1596). Resolved once
-					// per candidate pair, and when neither side subscribes the
-					// callback stays undefined so `collides()` takes exactly the
-					// path it took before this feature existed.
-					const wantsContacts =
-						this.wantsShapeContacts(objA) || this.wantsShapeContacts(objB);
-					let onContact;
-					if (wantsContacts === true) {
-						this.contactObjA = objA;
-						this.contactObjB = objB;
-						onContact = this.onShapeContact;
+				if (this.boxesMeet(boxB)) {
+					let tested = false;
+					if (stride > 0 && hasMeshShape(objB.body)) {
+						// a level the body may be set back down on, once all of
+						// its pairs are known (see `keepOnFloor`)
+						this.floorCandidates.push(objB);
+						if (objA.body.onSurface !== true) {
+							// Measured first without telling anyone. A level that
+							// stops the body and is not a floor under it (a wall
+							// it walks along) waits for that decision: set down
+							// on the same level, the body meets its floor and
+							// its wall as one contact, as on every other step.
+							if (this.collides(objA.body, objB.body, this.response) !== true) {
+								continue;
+							}
+							// (a sphere or a capsule against the level's mesh: the
+							// one pair that is set down, and that says `grounded`)
+							const mine = objA.body.shapes[this.response.indexShapeA]?.type;
+							if (
+								this.response.grounded !== true &&
+								this.response.isTriggerContact !== true &&
+								(mine === "Sphere" || mine === "Capsule3d") &&
+								objB.body.shapes[this.response.indexShapeB]?.type ===
+									"TriangleMesh3d"
+							) {
+								this.deferredPairs.push(objB);
+								continue;
+							}
+							tested = true;
+						}
 					}
-					const didCollide = this.collides(
-						objA.body,
-						objB.body,
-						this.response,
-						onContact,
-					);
-					if (wantsContacts === true) {
-						this.clearContactPair();
-					}
-					if (didCollide) {
+					const x = objA.pos.x;
+					const y = objA.pos.y;
+					const z = objA.pos.z;
+					if (this.collidePair(objA, objB, tested)) {
 						// we touched something !
 						collisionCounter++;
-
-						// Frame-diff bookkeeping for the modern lifecycle
-						// handlers (`onCollisionStart` / `onCollisionActive` /
-						// `onCollisionEnd`). Each pair is dispatched at most
-						// once per frame to these handlers (regardless of
-						// the SAT detector visiting it twice across the two
-						// outer iterations — once with objA as outer, once
-						// with objB as outer). `frameSeen` is the per-frame
-						// dedup; `activePairs` carries pair state across
-						// frames so we can fire onCollisionStart on entry and
-						// onCollisionEnd on separation.
-						//
-						// IMPORTANT: the new handlers receive a
-						// receiver-symmetric view (response.a === this,
-						// response.b === other, response.normal is the MTV
-						// of `this`). The legacy `onCollision` dispatch
-						// below uses the unmodified SAT response (fixed
-						// a/b, fixed sign) for 19.4 backward compatibility.
-						const pairKey = this.pairKey(objA, objB);
-						const firstVisitThisFrame =
-							pairKey !== undefined && !this.frameSeen.has(pairKey);
-						if (firstVisitThisFrame) {
-							this.frameSeen.set(pairKey, [objA, objB]);
-							const isEntry = !this.activePairs.has(pairKey);
-							const viewA = this.fillSymView(0, this.response, false);
-							const viewB = this.fillSymView(1, this.response, true);
-							// each handler is user code, and may remove either object:
-							// one whose body is gone is no longer part of this contact
-							if (isEntry) {
-								if (typeof objA.onCollisionStart === "function") {
-									objA.onCollisionStart(viewA, objB);
-								}
-								if (
-									objB.body !== undefined &&
-									typeof objB.onCollisionStart === "function"
-								) {
-									objB.onCollisionStart(viewB, objA);
-								}
-							}
-							if (
-								objA.body !== undefined &&
-								typeof objA.onCollisionActive === "function"
-							) {
-								objA.onCollisionActive(viewA, objB);
-							}
-							if (
-								objB.body !== undefined &&
-								typeof objB.onCollisionActive === "function"
-							) {
-								objB.onCollisionActive(viewB, objA);
-							}
-						}
-
-						// Legacy `onCollision` dispatch + SAT push-out.
-						//
-						// Two contracts coexist on this branch, gated by
-						// whether the renderable defines an `onCollision`
-						// handler at all:
-						//
-						//  - **Legacy gate (19.4 contract)** — if
-						//    `onCollision` IS defined, push-out is gated on
-						//    its return value. `return false` opts out;
-						//    anything else (true / undefined / no return)
-						//    applies push-out. `onCollision` itself fires
-						//    twice per frame for dynamic-dynamic pairs (one
-						//    per outer-loop visit), receives the unmodified
-						//    SAT response. Bit-for-bit compatible with
-						//    pre-19.5 behavior.
-						//
-						//  - **Modern default (matter-aligned)** — if
-						//    `onCollision` is NOT defined, push-out happens
-						//    by default for dynamic non-sensor bodies. This
-						//    matches matter-js's "the solver always
-						//    resolves contacts unless you flag the body as
-						//    a sensor" model and removes the migration
-						//    footgun for users who drop `onCollision` in
-						//    favor of `onCollisionActive`.
-						//
-						// Sensor (`body.isSensor === true`) and static
-						// (`body.isStatic === true`) bodies skip push-out
-						// in both contracts, matching matter.
-						// A trigger shape collides and reports normally; only the
-						// position correction is skipped. `isTriggerContact` is
-						// set by `collides` and means "this contact exists ONLY
-						// through trigger shapes" — it is false whenever any
-						// solid pair overlaps, so a trigger can never suppress
-						// a solid sibling's push-out.
-						// The Start / Active dispatch above is user code too, and may
-						// have destroyed either object before the solver reads `body`.
-						if (objA.body === undefined || objB.body === undefined) {
-							continue;
-						}
-						const eitherSensor =
-							objA.body.isSensor === true ||
-							objB.body.isSensor === true ||
-							this.response.isTriggerContact === true;
-						// "supersedes" rule: if a renderable defines the
-						// modern `onCollisionActive`, suppress its legacy
-						// `onCollision` dispatch entirely. They are the
-						// same every-frame contact handler in two API
-						// styles; firing both would invoke two handlers
-						// for one overlap with different response shapes.
-						// Per-side so A and B can migrate independently.
-						const aHasModern = typeof objA.onCollisionActive === "function";
-						const bHasModern = typeof objB.onCollisionActive === "function";
-						const aOptsOut =
-							!aHasModern &&
-							typeof objA.onCollision === "function" &&
-							objA.onCollision(this.response, objB) === false;
-						// `onCollision` is user code and may have torn either object
-						// down: "remove it on pickup" is the commonest reaction there
-						// is, and `Renderable.destroy()` sets `body = undefined`.
-						// Everything below reads `body`, so a destroyed pair has no
-						// collision left to resolve and the step moves on rather than
-						// throwing out of `world.update()`. The deferred
-						// `removeChild()` was always safe; `removeChildNow()` was not.
-						if (objA.body === undefined || objB.body === undefined) {
-							continue;
-						}
-						if (!aOptsOut && objA.body.isStatic === false && !eitherSensor) {
-							objA.body.respondToCollision.call(objA.body, this.response);
-						}
-						const bOptsOut =
-							!bHasModern &&
-							typeof objB.onCollision === "function" &&
-							objB.onCollision(this.response, objA) === false;
-						// B's handler carries the same exposure as A's above
-						if (objA.body === undefined || objB.body === undefined) {
-							continue;
-						}
-						if (!bOptsOut && objB.body.isStatic === false && !eitherSensor) {
-							objB.body.respondToCollision.call(objB.body, this.response);
-						}
-
-						// For multi-shape bodies (e.g. polylines), push out of every
-						// OTHER overlapping shape pair too: `collides` above reported
-						// only the first one it found, and the siblings it stopped
-						// short of are the junctions a body falls through.
-						//
-						// `!eitherSensor` matters as much here as it does above: the
-						// sweep writes positions DIRECTLY (`ancestor.pos.set(...)`)
-						// rather than going through `respondToCollision`, and it used
-						// to gate only on `isStatic`. A sensor with a single shape was
-						// therefore held in place correctly, and the same sensor with
-						// a second shape was pushed out anyway — the flag silently
-						// stopped working the moment a body became compound.
+						// and may have been moved out of it, toward what comes
+						// next: its box is where it is now
+						// (a handler may have destroyed it, position and all)
 						if (
-							!eitherSensor &&
-							(objA.body.shapes.length > 1 || objB.body.shapes.length > 1)
+							objA.body !== undefined &&
+							(objA.pos.x !== x || objA.pos.y !== y || objA.pos.z !== z)
 						) {
-							this.separateCompound(objA, objB);
+							worldBounds(boxA, 0, objA, stride);
 						}
 					}
 				}
 			}
+		}
+		if (stride > 0) {
+			collisionCounter += this.keepOnFloor(objA, stride);
 		}
 		// we could return the amount of objects we collided with ?
 		return collisionCounter > 0;

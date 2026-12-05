@@ -629,7 +629,7 @@ export class Raid {
 		// only legible if it is regular, so the shape itself is exact and it
 		// is the shape AS A WHOLE that is turned: every raid lays its pattern
 		// at a different bearing, rather than points that each wandered.
-		const offset = math.randomFloat(0, Math.PI * 2);
+		const offset = math.randomFloat(0, math.TAU);
 		// the craft's frame taken ONCE, so every point is measured from the
 		// same place even though it is still moving as they fall
 		const origin = frameAt(this.host.shipPos);
@@ -791,7 +791,7 @@ export class Raid {
 		// near and far so the figure has points rather than being a circle
 		for (let i = 0; i < UFO_BOMBS_PER_RUN; i++) {
 			points.push({
-				bearing: offset + (i / UFO_BOMBS_PER_RUN) * Math.PI * 2,
+				bearing: offset + (i / UFO_BOMBS_PER_RUN) * math.TAU,
 				distance: i % 2 === 0 ? BOMB_SPREAD : BOMB_SPREAD_INNER,
 			});
 		}
@@ -1278,7 +1278,7 @@ export class Raid {
 				// one full turn of the high ring before anything is dropped,
 				// so a bombing run is never the first you hear of it
 				this.ufoLapped += step;
-				if (this.ufoLapped >= Math.PI * 2 * UFO_WARNING_LAPS) {
+				if (this.ufoLapped >= math.TAU * UFO_WARNING_LAPS) {
 					// The lap was the warning the player had to be looking up
 					// to catch. This is the one they cannot miss, and it goes
 					// up here rather than at the drop so it is a warning
@@ -1445,7 +1445,7 @@ export class Raid {
 
 		// the running lights, breathing rather than blinking: a cosine so the
 		// turn at each end is gradual and nothing reads as a hard switch
-		const phase = (this.ufoGlowMs / UFO_GLOW_MS) * Math.PI * 2;
+		const phase = (this.ufoGlowMs / UFO_GLOW_MS) * math.TAU;
 		const k =
 			UFO_GLOW_MIN +
 			(UFO_GLOW_MAX - UFO_GLOW_MIN) * (0.5 - 0.5 * Math.cos(phase));

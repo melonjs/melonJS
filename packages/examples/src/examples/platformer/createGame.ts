@@ -68,10 +68,8 @@ export const createGame = async () => {
 		addBackgroundSway(_app);
 
 		// load the texture atlas
-		gameState.texture = new TextureAtlas(
-			loader.getJSON("texture"),
-			loader.getImage("texture"),
-		);
+		// (the image by the name it was loaded under)
+		gameState.texture = new TextureAtlas(loader.getJSON("texture"), "texture");
 
 		// keyboard shortcuts for volume and fullscreen
 		event.on(event.KEYDOWN, (_action, keyCode) => {

@@ -9,7 +9,7 @@
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
-import { Gradient } from "melonjs";
+import { Gradient, math, Renderer } from "melonjs";
 
 /**
  * Render a melonJS {@link Gradient} into a fresh standalone canvas of
@@ -18,9 +18,7 @@ import { Gradient } from "melonjs";
  * `toCanvasGradient(ctx)` directly onto our own 2D context.
  */
 function bakeGradient(g: Gradient, w: number, h: number): HTMLCanvasElement {
-	const c = document.createElement("canvas");
-	c.width = w;
-	c.height = h;
+	const c = Renderer.createCanvas(w, h) as HTMLCanvasElement;
 	const ctx = c.getContext("2d") as CanvasRenderingContext2D;
 	ctx.fillStyle = g.toCanvasGradient(ctx);
 	ctx.fillRect(0, 0, w, h);
@@ -37,9 +35,7 @@ function bakeGradient(g: Gradient, w: number, h: number): HTMLCanvasElement {
  */
 export function makeReticleTexture(): HTMLCanvasElement {
 	const size = 64;
-	const c = document.createElement("canvas");
-	c.width = size;
-	c.height = size;
+	const c = Renderer.createCanvas(size, size) as HTMLCanvasElement;
 	const ctx = c.getContext("2d") as CanvasRenderingContext2D;
 	// Soft white with a hint of warm — matches the After Burner HUD palette.
 	ctx.strokeStyle = "rgba(255, 240, 200, 0.95)";
@@ -80,7 +76,7 @@ export function makeReticleTexture(): HTMLCanvasElement {
 
 	// Small center dot for precise aim reference.
 	ctx.beginPath();
-	ctx.arc(size / 2, size / 2, 2, 0, Math.PI * 2);
+	ctx.arc(size / 2, size / 2, 2, 0, math.TAU);
 	ctx.fill();
 
 	return c;

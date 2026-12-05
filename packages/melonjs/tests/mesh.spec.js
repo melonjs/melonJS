@@ -8,10 +8,12 @@ import {
 	Matrix3d,
 	Mesh,
 	Renderable,
+	Sphere,
 	Sprite3d,
 	Stage,
 	state,
 	TextureAtlas,
+	TriangleMesh3d,
 	Vector2d,
 	Vector3d,
 	video,
@@ -1095,6 +1097,84 @@ describe("Mesh × Camera3d world-space path", () => {
 		// Calling it directly mirrors what addChild does in production.
 		m.onActivateEvent();
 		expect(m._useWorldSpace).toBe(true);
+	});
+
+	it("activation under Camera3d drops the anchor offset, before any draw", () => {
+		// A world-space mesh pivots about its own origin, and the built-in
+		// physics measures its collision shapes from there. The flag used to
+		// be cleared at the first draw only: a body was tested half its
+		// mesh's bounds away from it until then, and for as long as the mesh
+		// stayed out of view.
+		const m = new Mesh(0, 0, buildPyramidSettings());
+		expect(m.applyAnchorTransform).toBe(true);
+		m.onActivateEvent();
+		expect(m.applyAnchorTransform).toBe(false);
+	});
+
+	it("a body made from the mesh is where the mesh is from its first step, with no draw", () => {
+		// a platform as a model has one: flat, facing up (the model's +Y),
+		// 200 across once fitted to its width
+		const platform = new Mesh(0, 0, {
+			vertices: new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]),
+			uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+			indices: new Uint16Array([0, 2, 1, 0, 3, 2]),
+			width: 200,
+			height: 200,
+		});
+		const draw = vi.spyOn(platform, "draw");
+		const shape = TriangleMesh3d.fromMesh(platform);
+		platform.bodyDef = { type: "static", shapes: [shape] };
+		// where its triangles are, about its own origin: 200 across and flat
+		const around = shape.getBounds3d();
+		expect(around.max.x - around.min.x).toBeCloseTo(200, 3);
+		expect(around.max.y - around.min.y).toBeCloseTo(0, 6);
+
+		const world = app.world;
+		world.addChild(platform, 0);
+		platform.pos.set(400, 300, 0);
+		// in the world: about its own origin now, not half its size off it
+		expect(platform.applyAnchorTransform).toBe(false);
+
+		// a ball over each end of it, and one just past each end
+		const drop = (x) => {
+			const ball = new Renderable(0, 0, 20, 20);
+			ball.applyAnchorTransform = false;
+			ball.alwaysUpdate = true;
+			ball.bodyDef = {
+				type: "dynamic",
+				shapes: [new Sphere(0, 0, 0, 10)],
+				maxVelocity: { x: 6, y: 8 },
+			};
+			world.addChild(ball, 0);
+			ball.pos.set(x, 300 + around.min.y - 40, 0);
+			return ball;
+		};
+		const left = 400 + around.min.x;
+		const right = 400 + around.max.x;
+		const on = [drop(left + 5), drop(400), drop(right - 5)];
+		const off = [drop(left - 15), drop(right + 15)];
+		try {
+			for (let i = 0; i < 60; i++) {
+				world.update(1000 / 60);
+			}
+			// nothing was drawn: the steps alone
+			expect(draw).not.toHaveBeenCalled();
+			for (const ball of on) {
+				// at rest on its top, a radius over it
+				expect(ball.pos.y).toBeCloseTo(300 + around.min.y - 10, 3);
+				expect(world.adapter.isGrounded(ball)).toBe(true);
+			}
+			for (const ball of off) {
+				// past its end by more than a radius: fell on by
+				expect(ball.pos.y).toBeGreaterThan(300 + around.min.y + 100);
+				expect(world.adapter.isGrounded(ball)).toBe(false);
+			}
+		} finally {
+			for (const child of [platform, ...on, ...off]) {
+				world.removeChildNow(child);
+			}
+			draw.mockRestore();
+		}
 	});
 
 	it("first draw under Camera3d swaps indices to a winding-reversed copy", () => {

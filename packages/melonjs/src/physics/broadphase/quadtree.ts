@@ -66,21 +66,40 @@ const QT_ARRAY: QuadTree[] = [];
  */
 function QT_ARRAY_POP(
 	world: World,
-	bounds: QuadRect,
+	left: number,
+	top: number,
+	width: number,
+	height: number,
 	max_objects = 4,
 	max_levels = 4,
 	level = 0,
 ): QuadTree {
 	if (QT_ARRAY.length > 0) {
 		const _qt = QT_ARRAY.pop()!;
+		// The box it was given in its last life, written over: a tree is
+		// cleared and divided again at every step, and a new box for each
+		// node each time is so much for the garbage collector.
+		// (a node that was not made here has none yet)
+		let box = _qt._box;
+		if (box === null) {
+			box = _qt._box = { left, top, width, height };
+		} else {
+			box.left = left;
+			box.top = top;
+			box.width = width;
+			box.height = height;
+		}
 		_qt.world = world;
-		_qt.bounds = bounds;
+		_qt.bounds = box;
 		_qt.max_objects = max_objects;
 		_qt.max_levels = max_levels;
 		_qt.level = level;
 		return _qt;
 	} else {
-		return new QuadTree(world, bounds, max_objects, max_levels, level);
+		const box = { left, top, width, height };
+		const _qt = new QuadTree(world, box, max_objects, max_levels, level);
+		_qt._box = box;
+		return _qt;
 	}
 }
 
@@ -99,6 +118,23 @@ function QT_ARRAY_PUSH(qt: QuadTree) {
  * @internal
  */
 const QT_VECTOR = new Vector2d();
+
+/**
+ * The box of the item being inserted, as `left, top, right, bottom`: read
+ * once, for every level it goes down (see `QuadTree#insert`). Numbers in a
+ * typed array, so that nothing is allocated on the way.
+ * @ignore
+ * @internal
+ */
+const QT_ITEM = new Float64Array(4);
+
+/**
+ * The same for an item `getIndex` is asked about: its own, so that asking
+ * never disturbs an insert.
+ * @ignore
+ * @internal
+ */
+const QT_PROBE = new Float64Array(4);
 
 /**
  * a QuadTree implementation in JavaScript, a 2d spatial subdivision algorithm.
@@ -135,6 +171,22 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 	_retrieveScratch: QuadTreeItem[] | null;
 
 	/**
+	 * The box of a node that came from the pool, kept for its next life
+	 * (see `QT_ARRAY_POP`); `null` for a tree made with `new`.
+	 * @ignore
+	 * @internal
+	 */
+	_box: QuadRect | null;
+
+	/**
+	 * The most entries `_candidates` has written into the scratch since
+	 * the tree was last cleared: what `clear` has to let go of.
+	 * @ignore
+	 * @internal
+	 */
+	_scratchUsed: number;
+
+	/**
 	 * @param world - the physic world this QuadTree belongs to
 	 * @param bounds - bounds of the node
 	 * @param [max_objects=4] - max objects a node can hold before splitting into 4 subnodes
@@ -161,6 +213,8 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 
 		this._subtreeCount = 0;
 		this._retrieveScratch = level === 0 ? [] : null;
+		this._box = null;
+		this._scratchUsed = 0;
 	}
 
 	/*
@@ -176,12 +230,10 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 		//top right node
 		this.nodes[0] = QT_ARRAY_POP(
 			this.world,
-			{
-				left: left + subWidth,
-				top: top,
-				width: subWidth,
-				height: subHeight,
-			},
+			left + subWidth,
+			top,
+			subWidth,
+			subHeight,
 			this.max_objects,
 			this.max_levels,
 			nextLevel,
@@ -190,12 +242,10 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 		//top left node
 		this.nodes[1] = QT_ARRAY_POP(
 			this.world,
-			{
-				left: left,
-				top: top,
-				width: subWidth,
-				height: subHeight,
-			},
+			left,
+			top,
+			subWidth,
+			subHeight,
 			this.max_objects,
 			this.max_levels,
 			nextLevel,
@@ -204,12 +254,10 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 		//bottom left node
 		this.nodes[2] = QT_ARRAY_POP(
 			this.world,
-			{
-				left: left,
-				top: top + subHeight,
-				width: subWidth,
-				height: subHeight,
-			},
+			left,
+			top + subHeight,
+			subWidth,
+			subHeight,
 			this.max_objects,
 			this.max_levels,
 			nextLevel,
@@ -218,12 +266,10 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 		//bottom right node
 		this.nodes[3] = QT_ARRAY_POP(
 			this.world,
-			{
-				left: left + subWidth,
-				top: top + subHeight,
-				width: subWidth,
-				height: subHeight,
-			},
+			left + subWidth,
+			top + subHeight,
+			subWidth,
+			subHeight,
 			this.max_objects,
 			this.max_levels,
 			nextLevel,
@@ -238,37 +284,58 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 	 * parent node
 	 */
 	getIndex(item: QuadTreeItem): number {
-		const bounds = item.getBounds();
+		return this._indexOf(this._read(item, QT_PROBE));
+	}
 
-		let rx: number;
-		let ry: number;
+	/**
+	 * Read the box an item is sorted by: where it is in the game world.
+	 * @param item - the item
+	 * @param out - where it is written, as `left, top, right, bottom`
+	 * @returns `out`
+	 * @ignore
+	 */
+	private _read(item: QuadTreeItem, out: Float64Array): Float64Array {
+		const bounds = item.getBounds();
+		let rx = bounds.left;
+		let ry = bounds.top;
 
 		// use game world coordinates for floating items
 		if (item.isFloating === true) {
-			const pos = this.world.app.viewport.localToWorld(
-				bounds.left,
-				bounds.top,
-				QT_VECTOR,
-			);
+			const pos = this.world.app.viewport.localToWorld(rx, ry, QT_VECTOR);
 			rx = pos.x;
 			ry = pos.y;
-		} else {
-			rx = bounds.left;
-			ry = bounds.top;
 		}
 
+		out[0] = rx;
+		out[1] = ry;
+		out[2] = rx + bounds.width;
+		out[3] = ry + bounds.height;
+		return out;
+	}
+
+	/**
+	 * Which subnode a box belongs to: what `getIndex` answers for the item
+	 * it was read from.
+	 * @param box - the box, as `_read` writes it
+	 * @returns integer index of the subnode (0-3), or -1
+	 * @ignore
+	 */
+	private _indexOf(box: Float64Array): number {
+		const rx = box[0];
+		const ry = box[1];
+		const right = box[2];
+		const bottom = box[3];
+
 		let index = -1;
-		const rw = bounds.width;
-		const rh = bounds.height;
 		const verticalMidpoint = this.bounds.left + this.bounds.width / 2;
 		const horizontalMidpoint = this.bounds.top + this.bounds.height / 2;
 		//rect can completely fit within the top quadrants
-		const topQuadrant = ry < horizontalMidpoint && ry + rh < horizontalMidpoint;
+		const topQuadrant = ry < horizontalMidpoint && bottom < horizontalMidpoint;
 		//rect can completely fit within the bottom quadrants
 		const bottomQuadrant = ry > horizontalMidpoint;
 
 		//rect can completely fit within the left quadrants
-		if (rx < verticalMidpoint && rx + rw < verticalMidpoint) {
+		if (rx < verticalMidpoint && right < verticalMidpoint) {
 			if (topQuadrant) {
 				index = 1;
 			} else if (bottomQuadrant) {
@@ -336,6 +403,24 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 	 * @param item - object to be added
 	 */
 	insert(item: QuadTreeItem) {
+		this._insert(item, false);
+	}
+
+	/**
+	 * Insert an item, reading its box once for every level it goes down
+	 * and not at each of them: a tree is filled again at every step, and
+	 * each reading goes through the item's bounds (and the camera, for a
+	 * floating one).
+	 *
+	 * It is read at the first node that has subnodes to choose from, as it
+	 * always was: an item put into a tree that has not divided is not
+	 * looked at, and one whose bounds cannot be read (a renderable that was
+	 * destroyed and left in its container) is held without complaint.
+	 * @param item - object to be added
+	 * @param known - true when `QT_ITEM` holds this item's box already
+	 * @ignore
+	 */
+	private _insert(item: QuadTreeItem, known: boolean) {
 		// Subtree count: this insert adds one object SOMEWHERE in
 		// this subtree (either to `this.objects` or, by recursion,
 		// to a descendant's subtree). Bumping at every level entered
@@ -344,10 +429,13 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 
 		//if we have subnodes ...
 		if (this.nodes.length > 0) {
-			const index = this.getIndex(item);
+			if (!known) {
+				this._read(item, QT_ITEM);
+			}
+			const index = this._indexOf(QT_ITEM);
 
 			if (index !== -1) {
-				this.nodes[index].insert(item);
+				this.nodes[index]._insert(item, true);
 				return;
 			}
 		}
@@ -366,14 +454,16 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 			//add all objects to their corresponding subnodes
 			let writeIdx = 0;
 			for (let i = 0, len = this.objects.length; i < len; i++) {
-				const subIndex = this.getIndex(this.objects[i]);
+				// (the box of the item that was being inserted is done with:
+				// it is in `this.objects` by now, with the others)
+				const subIndex = this._indexOf(this._read(this.objects[i], QT_ITEM));
 				if (subIndex !== -1) {
 					// Redistribution: the item is being MOVED from
 					// `this.objects` into a subnode. The total in this
 					// subtree is unchanged, so we DON'T touch
 					// `this._subtreeCount`. The subnode's `insert`
 					// will increment its own count for the moved item.
-					this.nodes[subIndex].insert(this.objects[i]);
+					this.nodes[subIndex]._insert(this.objects[i], true);
 				} else {
 					this.objects[writeIdx++] = this.objects[i];
 				}
@@ -446,44 +536,134 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 	): QuadTreeItem[] {
 		// Reuse the root's scratch array across calls. Pointer events
 		// fire on every mouse move and each one used to allocate a
-		// fresh `[]`; resetting the existing array's length to 0 is
-		// allocation-free. See the JSDoc above for the re-entrancy
-		// contract that this optimization implies.
+		// fresh `[]`. See the JSDoc above for the re-entrancy contract
+		// that this optimization implies.
 		const isRoot = typeof result === "undefined";
-		let out: QuadTreeItem[];
+		const out = isRoot ? this._retrieveScratch! : result;
+
+		// The scratch is written over from its start and cut to size once
+		// filled. Emptying it first (`length = 0`) hands its storage back,
+		// and filling it again allocates that storage anew, a few times
+		// over as it grows: for every body, at every step.
+		const count = this._collect(item, out, isRoot ? 0 : out.length);
 		if (isRoot) {
-			out = this._retrieveScratch!;
-			out.length = 0;
-		} else {
-			out = result;
-		}
-
-		// add objects at this level
-		const objects = this.objects;
-		for (let i = 0, len = objects.length; i < len; i++) {
-			out.push(objects[i]);
-		}
-
-		//if we have subnodes ...
-		if (this.nodes.length > 0) {
-			const index = this.getIndex(item);
-
-			//if rect fits into a subnode ..
-			if (index !== -1) {
-				this.nodes[index].retrieve(item, undefined, out);
-			} else {
-				//if rect does not fit into a subnode, check it against all subnodes
-				for (let i = 0; i < this.nodes.length; i++) {
-					this.nodes[i].retrieve(item, undefined, out);
-				}
+			if (out.length !== count) {
+				out.length = count;
+			}
+			if (typeof fn === "function") {
+				out.sort(fn);
 			}
 		}
 
-		if (isRoot && typeof fn === "function") {
-			out.sort(fn);
+		return out;
+	}
+
+	/**
+	 * Fill the tree's own array with the objects that could collide with an
+	 * item, for the collision detector: as `retrieve(item)`, but the array
+	 * is left at the length it has grown to, and only its first `count`
+	 * entries are this answer. Cutting it to size after each body makes
+	 * the engine give its storage back and allocate it again for the next
+	 * body that has more candidates.
+	 * @param item - the item to look round
+	 * @returns how many entries of `_retrieveScratch` are candidates
+	 * @ignore
+	 * @internal
+	 */
+	_candidates(item: QuadTreeItem): number {
+		const count = this._collect(item, this._retrieveScratch!, 0);
+		if (count > this._scratchUsed) {
+			this._scratchUsed = count;
+		}
+		return count;
+	}
+
+	/**
+	 * Write the objects that could collide with an item into an array, from
+	 * an index on.
+	 * @param item - the item to look round
+	 * @param out - the array to write into
+	 * @param n - the index to write the first one at
+	 * @returns the index after the last one written
+	 * @ignore
+	 */
+	private _collect(item: QuadTreeItem, out: QuadTreeItem[], n: number): number {
+		// the item's box, read once for the whole walk
+		const bounds = item.getBounds();
+		let left = bounds.left;
+		let top = bounds.top;
+
+		// use game world coordinates for floating items
+		if (item.isFloating === true) {
+			const pos = this.world.app.viewport.localToWorld(left, top, QT_VECTOR);
+			left = pos.x;
+			top = pos.y;
 		}
 
-		return out;
+		return this._collectBox(
+			left,
+			top,
+			left + bounds.width,
+			top + bounds.height,
+			out,
+			n,
+		);
+	}
+
+	/**
+	 * Write the objects that could collide with a box into an array: this
+	 * node's, then those of the subnodes the box reaches.
+	 *
+	 * A subnode holds only the items that lie wholly on its side of both
+	 * midlines (see `getIndex`), so a box that stops short of a midline
+	 * cannot meet anything held on the far side of it. A box over one
+	 * midline is given the two subnodes it reaches, not all four.
+	 * @ignore
+	 */
+	private _collectBox(
+		left: number,
+		top: number,
+		right: number,
+		bottom: number,
+		out: QuadTreeItem[],
+		n: number,
+	): number {
+		// add objects at this level
+		const objects = this.objects;
+		for (let i = 0, len = objects.length; i < len; i++) {
+			out[n++] = objects[i];
+		}
+
+		//if we have subnodes ...
+		const nodes = this.nodes;
+		if (nodes.length > 0) {
+			const verticalMidpoint = this.bounds.left + this.bounds.width / 2;
+			const horizontalMidpoint = this.bounds.top + this.bounds.height / 2;
+			// (said the other way round, so that a box that is not a number
+			// reaches every side and misses nothing)
+			const reachesLeft = !(left > verticalMidpoint);
+			const reachesRight = !(right < verticalMidpoint);
+
+			// the subnodes in their own order: 0 top right, 1 top left,
+			// 2 bottom left, 3 bottom right
+			if (!(top > horizontalMidpoint)) {
+				if (reachesRight) {
+					n = nodes[0]._collectBox(left, top, right, bottom, out, n);
+				}
+				if (reachesLeft) {
+					n = nodes[1]._collectBox(left, top, right, bottom, out, n);
+				}
+			}
+			if (!(bottom < horizontalMidpoint)) {
+				if (reachesLeft) {
+					n = nodes[2]._collectBox(left, top, right, bottom, out, n);
+				}
+				if (reachesRight) {
+					n = nodes[3]._collectBox(left, top, right, bottom, out, n);
+				}
+			}
+		}
+		return n;
 	}
 
 	/**
@@ -589,6 +769,18 @@ export default class QuadTree implements Broadphase<QuadTreeItem> {
 	 */
 	clear(bounds?: Bounds) {
 		this.objects.length = 0;
+
+		// let go of what the detector's candidates left in the scratch (see
+		// `_candidates`): past the latest answer, it would keep objects that
+		// have left the world from being collected
+		if (this._scratchUsed > 0) {
+			const scratch = this._retrieveScratch as unknown[];
+			const used = Math.min(this._scratchUsed, scratch.length);
+			for (let i = 0; i < used; i++) {
+				scratch[i] = undefined;
+			}
+			this._scratchUsed = 0;
+		}
 
 		for (let i = 0; i < this.nodes.length; i++) {
 			this.nodes[i].clear();

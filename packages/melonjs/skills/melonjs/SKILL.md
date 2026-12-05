@@ -44,7 +44,7 @@ it: a project outside the first list is better served by something else.
   glTF models with skeletal animation, instancing, toon shading, billboards,
   fog, picking, and Rapier 3D physics. Arcade 3D, low-poly, isometric with
   height.
-- **The download has to be small**: the whole engine is about 320 kB gzipped,
+- **The download has to be small**: the whole engine is about 345 kB gzipped,
   with no runtime dependency.
 - **It needs more than the core, without leaving the engine**: optional
   packages add rigid-body physics (planck, matter, Rapier in 2D and in 3D), A*
@@ -87,6 +87,7 @@ the few stale calls some examples still carry.)
 | physics puzzle: stacking, catapult, pinball, pool | `melonjs-physics`, which names the adapter for each: `@melonjs/planck-adapter`, `@melonjs/matter-adapter`, `@melonjs/rapier2d-adapter`, or `@melonjs/rapier3d-adapter` in 3D | [Slingshot](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/slingshot), [Pool](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/pool-matter), [Plinko](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/plinko-planck) |
 | endless runner | `melonjs-3d` or `melonjs-tilemaps`, `melonjs-performance` for recycling what scrolls past | [Jungle Rabbit](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/jungleRabbit) |
 | card game, menu-driven or idle game | `melonjs-ui-and-text` (widgets, drag and drop), `melonjs-scenes-and-state` for tweens and saved data | [UI](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/ui), [Drag and Drop](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/dragAndDrop) |
+| 3D platformer, a character walking and jumping on a 3D level | `melonjs-3d` first (its "A character on a level"), then `melonjs-3d-assets` and `melonjs-physics`: the built-in physics is enough, no adapter to download; `@melonjs/gamepad-plugin` for touch | [3D Platformer](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/platformer3d) |
 | 3D arcade game | `melonjs-3d` first, then `melonjs-3d-assets`; `@melonjs/rapier3d-adapter` once things have to tumble, stack or topple | [AfterBurner Clone](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/afterBurner), [Earth Defender](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/earthDefender) |
 | a game inside a portal, an ad or an app | `melonjs-platforms`, `melonjs-deployment`, `melonjs-display-and-scaling`; `@melonjs/capacitor-plugin` for an app in the stores, `@melonjs/gamepad-plugin` for touch | |
 
@@ -287,6 +288,9 @@ check for:
   and asset bundles (`loader.preload({ common: [...], level1: [...] })`, then
   `loader.unload("level1")` / `loader.load("level1")`) to free and reload a
   level's assets.
+- **A character on a 3D level:** the built-in physics, a `Capsule3d` on a
+  `TriangleMesh3d` made with `fromMesh`, and `isGrounded()`, rather than a
+  hand-written ground check or a ray under the feet.
 - **Physics and controls:** a rigid-body adapter (planck, matter or Rapier,
   switched at run time with `world.setAdapter()`, or Rapier 3D for a
   `Camera3d` game) rather than a hand-written solver, `@melonjs/gamepad-plugin` rather than hand-made touch sticks, and

@@ -12,7 +12,7 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 
-import { Gradient, NoiseTexture2d } from "melonjs";
+import { Gradient, NoiseTexture2d, Renderer } from "melonjs";
 
 /** a canvas of the given size, with image smoothing already off */
 const bake = (
@@ -20,9 +20,7 @@ const bake = (
 	h: number,
 	draw: (ctx: CanvasRenderingContext2D) => void,
 ) => {
-	const canvas = document.createElement("canvas");
-	canvas.width = w;
-	canvas.height = h;
+	const canvas = Renderer.createCanvas(w, h) as HTMLCanvasElement;
 	const ctx = canvas.getContext("2d");
 	if (ctx === null) {
 		// a blank canvas would reach the mesh as an untextured surface and say

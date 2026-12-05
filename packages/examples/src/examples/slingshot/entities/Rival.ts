@@ -12,6 +12,7 @@
 import type { Rapier3dAdapter } from "@melonjs/rapier3d-adapter";
 import {
 	type CollisionResponse,
+	type Container,
 	ConvexHull3d,
 	Mesh,
 	type Renderable,
@@ -84,7 +85,7 @@ export class Rival extends Mesh {
 		new Tween(this)
 			.to({ alpha: 0 }, { duration: 450, delay: 150 })
 			.onComplete(() => {
-				this.ancestor?.removeChild(this);
+				(this.ancestor as Container | undefined)?.removeChild(this);
 			})
 			.start();
 	}

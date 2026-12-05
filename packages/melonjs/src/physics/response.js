@@ -1,9 +1,32 @@
 import { Vector2d } from "../math/vector2d.ts";
+import { Vector3d } from "../math/vector3d.ts";
 
 /**
  * additional import for TypeScript
  * @import Renderable from "../renderable/renderable.js";
  */
+
+/**
+ * Add a direction to a list of contact normals, in a vector taken from the
+ * list's pool: the pool grows to the most directions a contact ever had, and
+ * nothing is allocated after that. Used for {@link ResponseObject} and for
+ * the views of one the detector hands to collision handlers.
+ * @param {Vector3d[]} list - the list to add to (`contactNormals`)
+ * @param {Vector3d[]} pool - the vectors it is filled from
+ * @param {number} x - the direction
+ * @param {number} y - the direction
+ * @param {number} z - the direction
+ * @ignore
+ */
+export function pushContactNormal(list, pool, x, y, z) {
+	const index = list.length;
+	let normal = pool[index];
+	if (normal === undefined) {
+		normal = new Vector3d();
+		pool[index] = normal;
+	}
+	list.push(normal.set(x, y, z));
+}
 /**
  * An object representing the result of an intersection.
  */
@@ -79,6 +102,64 @@ class ResponseObject {
 		this.isTriggerContact = false;
 		/** Magnitude of the overlap on the shortest colliding axis */
 		this.overlap = Number.MAX_VALUE;
+
+		/**
+		 * Whether one of the two stands on the other in this contact: the
+		 * body is held up by a surface of the level within 45° of level. It
+		 * is true for both objects of the pair, the body that stands and the
+		 * level it stands on, and it is this that makes
+		 * {@link PhysicsAdapter.isGrounded} true of the body that stands.
+		 *
+		 * Set for a {@link Sphere} or a {@link Capsule3d} against a
+		 * {@link TriangleMesh3d}, the one pair that touches in several
+		 * places at once: a character in a corner stands on the ground and
+		 * leans on two walls, and `overlapN`, the direction of the whole
+		 * push-out, then points between them. `false` for every other pair,
+		 * where `overlapN` says it all.
+		 * @type {boolean}
+		 * @example
+		 * // a platform that falls once something stands on it, and not when
+		 * // something only brushes its side
+		 * platform.onCollisionStart = (response) => {
+		 *     if (response.grounded) {
+		 *         startFalling(platform);
+		 *     }
+		 * };
+		 */
+		this.grounded = false;
+
+		/**
+		 * The directions the first object was stopped along, one
+		 * {@link Vector3d} each, from the first object toward the second as
+		 * `overlapN` is: one for the ground it stands on, which is straight
+		 * down whatever its slope, and one for each wall or ceiling. Its
+		 * `length` is how many there are: none for every pair but a
+		 * {@link Sphere} or a {@link Capsule3d} against a
+		 * {@link TriangleMesh3d}.
+		 *
+		 * The list and its vectors are the engine's own, used again for the
+		 * next contact: they hold this contact for as long as the handler
+		 * that was given it runs. A handler that keeps a direction for later
+		 * keeps a copy of it (`normal.clone()`).
+		 * @type {Vector3d[]}
+		 * @example
+		 * // was the body stopped by a wall of the level?
+		 * for (const normal of response.contactNormals) {
+		 *     // a direction with little of the vertical in it is a wall's
+		 *     if (Math.abs(normal.y) < 0.3) {
+		 *         hero.touchingWall = true;
+		 *     }
+		 * }
+		 */
+		this.contactNormals = [];
+
+		/**
+		 * The vectors `contactNormals` is filled from, kept from one test
+		 * to the next so that none is made per contact.
+		 * @ignore
+		 * @internal
+		 */
+		this._normalPool = [];
 	}
 
 	/**
@@ -101,6 +182,8 @@ class ResponseObject {
 		// be a Z push that no shape in the test has any depth to justify.
 		this.overlapNZ = 0;
 		this.overlapZ = 0;
+		this.grounded = false;
+		this.contactNormals.length = 0;
 		return this;
 	}
 }

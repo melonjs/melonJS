@@ -79,6 +79,19 @@ describe("Vector3d", () => {
 		expect(a.negateSelf().toString()).toEqual(`x:${-x},y:${-y},z:${-z}`);
 	});
 
+	it("negateSelf leaves a zero as 0, never -0", () => {
+		a.set(0, -0, 5);
+		a.negateSelf();
+		expect(Object.is(a.x, 0)).toBe(true);
+		expect(Object.is(a.y, 0)).toBe(true);
+		expect(a.z).toBe(-5);
+		// and what is not zero is negated as ever
+		a.set(-2, Infinity, Number.NaN).negateSelf();
+		expect(a.x).toBe(2);
+		expect(a.y).toBe(-Infinity);
+		expect(Number.isNaN(a.z)).toBe(true);
+	});
+
 	it("dot Product (1, 2, 3) and (-1, -2, -3)", () => {
 		a.set(x, y, z);
 		b.set(-x, -y, -z);

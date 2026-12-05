@@ -1450,6 +1450,76 @@ describe("Rapier3dAdapter, adversarially", () => {
 			}
 		});
 
+		it("on a bank steeper than 45°, no: it is a wall to stand against", () => {
+			const bank = make(400, 300, 0, {
+				type: "static",
+				friction: 1,
+				shapes: [new Box3d(0, 0, 0, 600, 40, 600)],
+			});
+			const b = cube(400, 200, 0, { friction: 1, fixedRotation: true });
+			// 40° is ground; 50° is not, though the body rests against it
+			for (const [angle, ground] of [
+				[(40 * Math.PI) / 180, true],
+				[(50 * Math.PI) / 180, false],
+			] as const) {
+				adapter.setRotation(bank, turn(Z, angle));
+				adapter.setRotation(b, turn(Z, angle));
+				adapter.setPosition(b, new Vector3d(400, 200, 0));
+				adapter.setVelocity(b, new Vector3d(0, 0, 0));
+				// time to land, then a while resting or sliding on it
+				let grounded = 0;
+				for (let i = 0; i < 150; i++) {
+					run(1);
+					if (i >= 90 && adapter.isGrounded(b)) grounded++;
+				}
+				if (ground) {
+					expect(grounded).toBe(60);
+				} else {
+					expect(grounded).toBe(0);
+				}
+			}
+		});
+
+		it("the limit is at 45°: a degree under is ground, a degree over is not, whichever way it leans", () => {
+			const bank = make(400, 300, 0, {
+				type: "static",
+				friction: 1,
+				shapes: [new Box3d(0, 0, 0, 600, 40, 600)],
+			});
+			const b = cube(400, 200, 0, { friction: 1, fixedRotation: true });
+			let touching = 0;
+			b.onCollisionActive = () => {
+				touching++;
+			};
+			// across the screen (about Z), then in depth (about X)
+			for (const [axis, way] of [
+				[Z, 1],
+				[X, -1],
+			] as const) {
+				for (const [degrees, ground] of [
+					[44, true],
+					[46, false],
+				] as const) {
+					const tilt = turn(axis, (way * degrees * Math.PI) / 180);
+					adapter.setRotation(bank, tilt);
+					adapter.setRotation(b, tilt);
+					adapter.setPosition(b, new Vector3d(400, 200, 0));
+					adapter.setVelocity(b, new Vector3d(0, 0, 0));
+					// time to land, then a while resting or sliding on it
+					let grounded = 0;
+					for (let i = 0; i < 150; i++) {
+						if (i === 90) touching = 0;
+						run(1);
+						if (i >= 90 && adapter.isGrounded(b)) grounded++;
+					}
+					// on the bank all the while, at either angle: what
+					// differs is only whether that is ground
+					expect(touching).toBe(60);
+					expect(grounded).toBe(ground ? 60 : 0);
+				}
+			}
+		});
+
 		it("over a sensor, when the sensor is below", () => {
 			const below = make(400, 300, 0, {
 				type: "static",
@@ -1485,6 +1555,75 @@ describe("Rapier3dAdapter, adversarially", () => {
 			expect(
 				adapter.raycast3d(new Vector3d(300, 300, 0), new Vector3d(380, 300, 0)),
 			).toBeNull();
+		});
+
+		it("raycast3d meets only the collision types it is given", () => {
+			const T = collision.types;
+			// three boxes in a row along x, one of each kind
+			const player = cube(300, 300, 0, {
+				gravityScale: 0,
+				collisionType: T.PLAYER_OBJECT,
+			});
+			const coin = cube(400, 300, 0, {
+				gravityScale: 0,
+				isSensor: true,
+				collisionType: T.COLLECTABLE_OBJECT,
+			});
+			const wall = fixed(500, 300, 0, { collisionType: T.WORLD_SHAPE });
+			run(1);
+			const from = new Vector3d(200, 300, 0);
+			const to = new Vector3d(900, 300, 0);
+			expect(adapter.raycast3d(from, to)?.renderable).toBe(player);
+			expect(
+				adapter.raycast3d(from, to, { collisionMask: T.WORLD_SHAPE })
+					?.renderable,
+			).toBe(wall);
+			expect(
+				adapter.raycast3d(from, to, {
+					collisionMask: T.WORLD_SHAPE | T.COLLECTABLE_OBJECT,
+				})?.renderable,
+			).toBe(coin);
+			expect(
+				adapter.raycast3d(from, to, { collisionMask: T.NO_OBJECT }),
+			).toBeNull();
+			expect(
+				adapter.raycast3d(from, to, { collisionMask: T.PROJECTILE_OBJECT }),
+			).toBeNull();
+			// the hit is where it would be with nothing in the way
+			const hit = adapter.raycast3d(from, to, {
+				collisionMask: T.WORLD_SHAPE,
+			});
+			expect(hit?.point.x).toBeCloseTo(484, 1);
+			expect(hit?.normal.x).toBeCloseTo(-1, 4);
+		});
+
+		it("raycast3d leaves out the renderables it is told to", () => {
+			const first = cube(300, 300, 0, { gravityScale: 0 });
+			const second = cube(400, 300, 0, { gravityScale: 0 });
+			const third = cube(500, 300, 0, { gravityScale: 0 });
+			run(1);
+			const from = new Vector3d(200, 300, 0);
+			const to = new Vector3d(900, 300, 0);
+			expect(adapter.raycast3d(from, to, {})?.renderable).toBe(first);
+			expect(adapter.raycast3d(from, to, { exclude: first })?.renderable).toBe(
+				second,
+			);
+			expect(
+				adapter.raycast3d(from, to, { exclude: [first, second] })?.renderable,
+			).toBe(third);
+			expect(adapter.raycast3d(from, to, { exclude: [] })?.renderable).toBe(
+				first,
+			);
+			expect(
+				adapter.raycast3d(from, to, { exclude: [first, second, third] }),
+			).toBeNull();
+			// both: of the allowed types, less what is left out
+			expect(
+				adapter.raycast3d(from, to, {
+					collisionMask: collision.types.ALL_OBJECT,
+					exclude: second,
+				})?.renderable,
+			).toBe(first);
 		});
 
 		it("raycast3d hits a turned body where it is turned to, the nearest first", () => {

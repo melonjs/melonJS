@@ -5,6 +5,7 @@
  */
 import {
 	Application,
+	type CanvasRenderer,
 	Color,
 	ColorLayer,
 	Container,
@@ -14,6 +15,7 @@ import {
 	state,
 	Text,
 	video,
+	type WebGLRenderer,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
 
@@ -38,7 +40,7 @@ class OverflowingRect extends Renderable {
 		this.color.parseCSS(colorHex);
 	}
 
-	draw(renderer: Parameters<Renderable["draw"]>[0]) {
+	override draw(renderer: Parameters<Renderable["draw"]>[0]) {
 		renderer.setColor(this.color);
 		renderer.fillRect(0, 0, this.width, this.height);
 		renderer.setColor("#ffffff");
@@ -70,8 +72,8 @@ class PartialColorLayer extends ColorLayer {
 		this.rectH = h;
 	}
 
-	draw(
-		renderer: Parameters<ColorLayer["draw"]>[0],
+	override draw(
+		renderer: CanvasRenderer | WebGLRenderer,
 		_viewport: Parameters<ColorLayer["draw"]>[1],
 	) {
 		renderer.save();
@@ -96,7 +98,7 @@ class ClipOutline extends Renderable {
 		this.color.parseCSS(color);
 	}
 
-	draw(renderer: Parameters<Renderable["draw"]>[0]) {
+	override draw(renderer: Parameters<Renderable["draw"]>[0]) {
 		renderer.setColor(this.color);
 		renderer.lineWidth = 3;
 		renderer.strokeRect(this.pos.x, this.pos.y, this.width, this.height);
@@ -104,7 +106,7 @@ class ClipOutline extends Renderable {
 }
 
 class PlayScreen extends Stage {
-	onResetEvent() {
+	override onResetEvent() {
 		// full-canvas backdrop + a partial colored band
 		game.world.addChild(new ColorLayer("bg", "#0e1116"), 0);
 		game.world.addChild(

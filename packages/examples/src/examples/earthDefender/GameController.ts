@@ -34,6 +34,7 @@ import {
 	math,
 	ProgressBar,
 	Renderable,
+	Renderer,
 	type ShaderEffect,
 	Sphere,
 	Sprite,
@@ -55,7 +56,6 @@ import {
 	ATM_RADIUS,
 	ATM_SHADER,
 	ATM_SUN,
-	ATM_TEX,
 	ATM_TINT,
 	AXIS_X,
 	AXIS_Z,
@@ -99,7 +99,6 @@ import {
 	DAMAGE_FROM,
 	DAMAGE_MAX,
 	DAMAGE_SHADER,
-	DAMAGE_TEX,
 	DAMAGE_THROB_HZ,
 	DAMAGE_TINT,
 	DOME_MODEL,
@@ -271,7 +270,6 @@ import {
 	SHIELD_BAR_W,
 	SHIELD_BUBBLE_ALPHA,
 	SHIELD_BUBBLE_SCALE,
-	SHIELD_BUBBLE_TEX,
 	SHIELD_EMPTY_BLINK_MS,
 	SHIELD_EMPTY_COLOR,
 	SHIELD_EXPOSURE,
@@ -344,7 +342,7 @@ import {
 	rumbleBetween,
 	SFX,
 } from "./fx/sfx";
-import { GLOW_QUAD, makeBlankQuad, makeLaserTexture } from "./fx/textures";
+import { GLOW_QUAD, makeLaserTexture } from "./fx/textures";
 import {
 	advance,
 	arcBetween,
@@ -946,16 +944,14 @@ export class GameController extends Renderable {
 		// only thing that changes. Floating, so it is drawn in screen space
 		// over everything the 3D camera has just put down.
 		this.damage = new Sprite(0, 0, {
-			image: makeBlankQuad(DAMAGE_TEX),
+			image: Renderer.getWhitePixel(),
 		});
 		this.damage.anchorPoint.set(0, 0);
 		this.damage.floating = true;
 		this.damage.blendMode = "additive";
 		this.damage.setOpacity(0);
-		this.damage.scale(
-			app.renderer.width / DAMAGE_TEX,
-			app.renderer.height / DAMAGE_TEX,
-		);
+		// (a 1x1 texture, so the scale is the size in pixels)
+		this.damage.scale(app.renderer.width, app.renderer.height);
 		// The gradient is generated per fragment rather than baked, so the
 		// quad's texture is blank and nothing has to be repainted when the
 		// window changes size. See `impact.ts` for why it is hosted HERE and
@@ -1223,7 +1219,7 @@ export class GameController extends Renderable {
 		// at full opacity stays in the opaque pass and its soft texels come
 		// out black.
 		const air = new Sprite3d(0, 0, {
-			image: makeBlankQuad(ATM_TEX),
+			image: Renderer.getWhitePixel(),
 			width: ATM_RADIUS * 2,
 			height: ATM_RADIUS * 2,
 			billboard: "spherical",
@@ -1296,7 +1292,7 @@ export class GameController extends Renderable {
 		// per fragment by its own shader, which is why it can have a clear
 		// middle and a bright edge at the same time. See `shield.ts`.
 		this.shieldBubble = new Sprite3d(0, 0, {
-			image: makeBlankQuad(SHIELD_BUBBLE_TEX),
+			image: Renderer.getWhitePixel(),
 			width: SHIP_SIZE * SHIELD_BUBBLE_SCALE,
 			height: SHIP_SIZE * SHIELD_BUBBLE_SCALE,
 			billboard: "spherical",
@@ -1770,7 +1766,7 @@ export class GameController extends Renderable {
 			spin: math.randomFloat(-1.4, 1.4),
 			// anywhere in the turn, so a field of rocks is not all facing
 			// the same way on the frame it spawns
-			spinPhase: math.randomFloat(0, Math.PI * 2),
+			spinPhase: math.randomFloat(0, math.TAU),
 			spinRate:
 				math.randomFloat(ROCK_SPIN_MIN, ROCK_SPIN_MAX) *
 				(Math.random() < 0.5 ? -1 : 1),
@@ -1873,7 +1869,7 @@ export class GameController extends Renderable {
 			// evenly around the compass at the break point, plus jitter
 			const heading = turn(
 				parent.frame,
-				(n / pieces) * Math.PI * 2 + math.randomFloat(-0.4, 0.4),
+				(n / pieces) * math.TAU + math.randomFloat(-0.4, 0.4),
 			);
 			// and stepped out along the way it is going, so the fan is a fan
 			const at = nudge(heading, heading.heading, spread);
@@ -3747,14 +3743,9 @@ export class GameController extends Renderable {
 		// rather than being a fixed direction the player flies out of.
 		viewToWorld(basis, _mat);
 		const [sx, sy, sz] = SUN_DIRECTION;
-		// `.val` because this reads the matrix rather than handing it to a
-		// renderable: `Matrix3d` keeps its sixteen numbers there.
-		const m = _mat.val;
-		this.sun.direction.set(
-			m[0] * sx + m[4] * sy + m[8] * sz,
-			m[1] * sx + m[5] * sy + m[9] * sz,
-			m[2] * sx + m[6] * sy + m[10] * sz,
-		);
+		// (the matrix carries no translation, so `apply` turns the direction
+		// and moves nothing)
+		_mat.apply(this.sun.direction.set(sx, sy, sz));
 
 		this.applyShipAttitude();
 

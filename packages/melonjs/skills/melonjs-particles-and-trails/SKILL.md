@@ -401,6 +401,7 @@ answer when you want discrete puffs rather than a continuous ribbon.
 | `tintOverLife` colours look muddy | the texture is coloured; author it white so the tints come through as given |
 | frame rate drops with many effects | an emitter per event instead of one re-aimed emitter |
 | a 3D burst is invisible under a `Camera3d` | before 20.8 a particle was culled at twice its depth; update |
+| re-aiming one emitter to another depth takes its particles still in the air with it (under a `Camera3d`) | a particle's depth is counted from its emitter's, and `referenceSpace: "world"` keeps x and y only: before moving the emitter, take the change off each live particle (`for (const p of emitter.getChildren()) p.depth -= newDepth - emitter.depth;`), reading `emitter.depth` before `pos.set(x, y)`, which puts it back to 0 |
 | the whole burst launches from one pixel | `width`/`height` are the spawn area and default to `1` |
 | the burst sits down-right of its source | the emitter was moved by setting `pos` to the source: `pos` is the area's top-left corner, so offset by half (only the constructor centres it) |
 | the burst sits up-left of its source | the constructor was given the top-left corner: it centres the area on (x, y), so pass the centre |

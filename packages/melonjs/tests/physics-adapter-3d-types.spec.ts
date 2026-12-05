@@ -13,12 +13,14 @@ import {
 	type BodyShape,
 	type Bounds,
 	Capsule3d,
+	type CollisionResponse,
 	ConvexHull3d,
 	type PhysicsAdapter,
 	type PhysicsBody,
 	Quaternion,
 	type Rect,
 	Renderable,
+	type ShapeCollisionContact,
 	TriangleMesh3d,
 	Vector2d,
 	Vector3d,
@@ -158,6 +160,82 @@ describe("PhysicsAdapter, as a 2D adapter implements it", () => {
 		// and a Vector3d may be given to an adapter that takes one
 		adapter.gravity = new Vector3d(0, 1, 2);
 		expect("z" in adapter.gravity ? adapter.gravity.z : 0).toBe(2);
+	});
+
+	it("a collision response may carry the depth of its contact", () => {
+		// what a handler does with it compiles: the three are numbers when
+		// they are there, and a response without them is still one
+		const depthOf = (response: CollisionResponse): number[] => {
+			return [
+				response.normalZ ?? 0,
+				response.overlapNZ ?? 0,
+				response.overlapZ ?? 0,
+			];
+		};
+		const flat: CollisionResponse = {
+			a: new Renderable(0, 0, 1, 1),
+			b: new Renderable(0, 0, 1, 1),
+			normal: { x: 0, y: -1 },
+			depth: 2,
+		};
+		expect(depthOf(flat)).toEqual([0, 0, 0]);
+		const deep: CollisionResponse = {
+			...flat,
+			normal: { x: 0, y: 0 },
+			normalZ: -1,
+			overlapNZ: 1,
+			overlapZ: 2,
+		};
+		expect(depthOf(deep)).toEqual([-1, 1, 2]);
+		// and the directions it was stopped along: vectors, and no count
+		const stopped: CollisionResponse = {
+			...flat,
+			grounded: true,
+			contactNormals: [new Vector3d(0, 1, 0), new Vector3d(1, 0, 0)],
+		};
+		const walls = (stopped.contactNormals ?? []).filter((normal) => {
+			return Math.abs(normal.y) < 0.3;
+		});
+		expect(walls.length).toBe(1);
+	});
+
+	it("a contact of shapes may say it is ground, and how the body was stopped", () => {
+		// what a handler on one shape does with them compiles, and a contact
+		// that carries neither (another adapter's, or one that ended) is
+		// still one
+		const landed = (contact: ShapeCollisionContact): boolean => {
+			return contact.grounded === true;
+		};
+		const stops = (contact: ShapeCollisionContact): number => {
+			return (contact.contactNormals ?? []).length;
+		};
+		const feet = new Capsule3d(0, 0, 0, 10, 40);
+		const plain: ShapeCollisionContact = {
+			a: new Renderable(0, 0, 1, 1),
+			b: new Renderable(0, 0, 1, 1),
+			shapeA: feet,
+			shapeB: feet,
+			indexShapeA: 0,
+			indexShapeB: 0,
+			isTrigger: false,
+			overlap: 2,
+			depth: 2,
+			overlapV: { x: 0, y: 2 },
+			overlapN: { x: 0, y: 1 },
+			normal: { x: 0, y: -1 },
+			overlapZ: 0,
+			overlapNZ: 0,
+			normalZ: 0,
+		};
+		expect(landed(plain)).toBe(false);
+		expect(stops(plain)).toBe(0);
+		const standing: ShapeCollisionContact = {
+			...plain,
+			grounded: true,
+			contactNormals: [new Vector3d(0, 1, 0)],
+		};
+		expect(landed(standing)).toBe(true);
+		expect(stops(standing)).toBe(1);
 	});
 
 	it("the 3D shapes are body shapes, in a definition anyone can write", () => {

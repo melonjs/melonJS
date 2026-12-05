@@ -250,7 +250,7 @@ function generateOrb(
 }
 
 class PlayScreen extends Stage {
-	onResetEvent() {
+	override onResetEvent() {
 		// The orb's WORLD size, and the resolution its texture is generated
 		// at. The canvas is 728 wide but displays around 1280, so everything
 		// is upscaled ~1.8x — baking the orb at 2x and drawing it back down
@@ -415,7 +415,7 @@ class PlayScreen extends Stage {
 		game.world.addChild(new LampOrbit());
 	}
 
-	onDestroyEvent() {
+	override onDestroyEvent() {
 		// release the pointer handler so re-entering the stage doesn't
 		// accumulate listeners
 		input.releasePointerEvent("pointermove", game.viewport);

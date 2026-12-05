@@ -491,6 +491,30 @@ for (const HOST of HOSTS) {
 			expect(s.onended).toHaveBeenCalledTimes(1);
 		});
 
+		it("onended is undefined until the game sets it", () => {
+			expect(make().onended).toBeUndefined();
+		});
+
+		it("a subclass that defines onended() as a method has it called", () => {
+			const Base = HOST.name === "Sprite" ? Sprite : Sprite3d;
+			let ended = 0;
+			class Ending extends Base {
+				onended() {
+					ended++;
+				}
+			}
+			const s = new Ending(0, 0, {
+				image: makeSheet(),
+				framewidth: 32,
+				frameheight: 32,
+				...(HOST.name === "Sprite" ? {} : { width: 32, height: 32 }),
+			});
+			s.addAnimation("eat", [1], 80);
+			s.setCurrentAnimation("eat", { loop: false });
+			s.update(1000);
+			expect(ended).toBe(1);
+		});
+
 		it("a single-frame animation follows next after its delay", () => {
 			const s = make();
 			s.addAnimation("eat", [1], 80);

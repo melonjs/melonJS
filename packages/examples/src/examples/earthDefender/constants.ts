@@ -1241,12 +1241,6 @@ export const HUNTER_RAM_ARC =
 		2 /
 		HUNTER_ALT) *
 	SHIELD_DRAWN_FRACTION;
-/**
- * The quad it is drawn on, in texels. Nothing is painted into it any more,
- * since the shell is generated per fragment, so this is only the
- * resolution the shader is evaluated at.
- */
-export const SHIELD_BUBBLE_TEX = 128;
 /** the shader asset for the shell, and how hard its rim is driven */
 export const SHIELD_SHADER = "earthDefenderShield";
 export const SHIELD_EXPOSURE = 1.5;
@@ -2041,7 +2035,6 @@ export const RIPPLE_EXPOSURE = 0.95;
  * screen: see `impact.ts`. A quad is also the cheaper answer, since the
  * gradient is fixed and only its opacity changes.
  */
-export const DAMAGE_TEX = 256;
 export const DAMAGE_TINT = "#e8180c";
 export const DAMAGE_FROM = 0.5;
 export const DAMAGE_MAX = 0.55;
@@ -2353,7 +2346,6 @@ export const SUN_DIRECTION: [number, number, number] = [-0.75, 0.57, 0.33];
  * round: the dome is a thing built over the world, not over its sky.
  */
 export const ATM_SHADER = "earthDefenderAtmosphere";
-export const ATM_TEX = 256;
 // Comfortably past DOME_R, not a hair past it. At 1.24 this was 583 against
 // the dome's 573: the whole falloff happened INSIDE the shell, and the nine
 // units that stuck out were not an atmosphere, they were a rounding error.

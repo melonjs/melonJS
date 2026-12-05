@@ -1214,17 +1214,31 @@ export default class Renderer {
 	}
 
 	/**
-	 * Create and return a new Canvas element (or `OffscreenCanvas` when
-	 * supported and `returnOffscreenCanvas` is true). Centralized
-	 * renderer-side allocator so every scratch / fallback / render-
-	 * target canvas in the engine routes through the same
-	 * `OffscreenCanvas`-aware path, instead of duplicating
-	 * `document.createElement` calls that throw in worker contexts.
+	 * Create and return a new canvas: the allocator to use in place of
+	 * `document.createElement("canvas")`, which throws where there is no
+	 * document (a Web Worker).
+	 *
+	 * On a page it is an `HTMLCanvasElement`, unless `returnOffscreenCanvas`
+	 * is true and the platform has `OffscreenCanvas`. Without a document it
+	 * is an `OffscreenCanvas` whatever was asked for. Either one can be drawn
+	 * on with a 2D context and given to a {@link Sprite}, a {@link Mesh} or a
+	 * {@link TextureAtlas} as an image.
+	 *
+	 * In TypeScript the result is the union of the two: code that runs on a
+	 * page only, and needs the element's own members, narrows it with
+	 * `as HTMLCanvasElement`.
 	 * @param {number} width - canvas width in pixels
 	 * @param {number} height - canvas height in pixels
 	 * @param {boolean} [returnOffscreenCanvas=false] - return an
 	 *   `OffscreenCanvas` if the platform supports it
 	 * @returns {HTMLCanvasElement|OffscreenCanvas} a new canvas of the given size
+	 * @throws {Error} when `width` or `height` is 0
+	 * @example
+	 * const canvas = Renderer.createCanvas(64, 64);
+	 * const context = canvas.getContext("2d");
+	 * context.fillStyle = "#39d0ff";
+	 * context.fillRect(0, 0, 64, 64);
+	 * const tile = new Sprite(0, 0, { image: canvas });
 	 */
 	static createCanvas(width, height, returnOffscreenCanvas = false) {
 		return createCanvas(width, height, returnOffscreenCanvas);
@@ -2788,7 +2802,7 @@ export default class Renderer {
 
 	/**
 	 * stroke the given shape
-	 * @param {Rect|RoundRect|Polygon|Line|Ellipse|Bounds|Box3d|Sphere} [shape] - a shape object to stroke
+	 * @param {Rect|RoundRect|Polygon|Line|Ellipse|Bounds|Box3d|Sphere|Capsule3d|TriangleMesh3d} [shape] - a shape object to stroke
 	 * @param {boolean} [fill=false] - fill the shape with the current color if true
 	 */
 	stroke(shape, fill) {
@@ -2852,6 +2866,37 @@ export default class Renderer {
 					this.fillEllipse(shape.pos.x, shape.pos.y, r, r);
 				} else {
 					this.strokeEllipse(shape.pos.x, shape.pos.y, r, r);
+				}
+				break;
+			}
+
+			// Capsule3d — its XY outline, exact as a sphere's is: a rounded
+			// rectangle whose corners are the capsule's radius
+			case "Capsule3d": {
+				const r = Math.abs(shape.radius);
+				const h = shape.halfSegment + r;
+				if (fill) {
+					this.fillRoundRect(shape.pos.x - r, shape.pos.y - h, r * 2, h * 2, r);
+				} else {
+					this.strokeRoundRect(
+						shape.pos.x - r,
+						shape.pos.y - h,
+						r * 2,
+						h * 2,
+						r,
+					);
+				}
+				break;
+			}
+
+			// TriangleMesh3d — the rectangle around it in X and Y: its
+			// triangles are a level's worth, and the overlay is of bounds
+			case "TriangleMesh3d": {
+				const b = shape.getBounds();
+				if (fill) {
+					this.fillRect(b.left, b.top, b.width, b.height);
+				} else {
+					this.strokeRect(b.left, b.top, b.width, b.height);
 				}
 				break;
 			}
@@ -3086,23 +3131,30 @@ export default class Renderer {
 	strokeLine(startX, startY, endX, endY) {}
 
 	/**
-	 * Draw an image or sub-image into the framebuffer.
-	 * Implemented by subclasses (`CanvasRenderer` / `WebGLRenderer` /
-	 * future `WebGPURenderer`).
-	 *
-	 * The 9-argument signature shown here is the canonical form used
-	 * throughout the engine; the concrete renderers also accept the
-	 * shorter `drawImage(image, dx, dy)` and `drawImage(image, dx, dy,
-	 * dWidth, dHeight)` variants from the HTML Canvas2D spec.
+	 * Draw an image, or a part of one, in the three forms a canvas has.
+	 * Implemented by each renderer (`CanvasRenderer`, `WebGLRenderer`,
+	 * `WebGPURenderer`).
+	 * - `drawImage(image, dx, dy)`: the whole image, at its own size
+	 * - `drawImage(image, dx, dy, dw, dh)`: the whole image, stretched into a
+	 *   rectangle
+	 * - `drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh)`: a part of the
+	 *   image, into a rectangle
 	 * @param {HTMLImageElement|SVGImageElement|HTMLVideoElement|HTMLCanvasElement|ImageBitmap|OffscreenCanvas|VideoFrame} image - the source image
-	 * @param {number} sx - source rectangle left
-	 * @param {number} sy - source rectangle top
-	 * @param {number} sw - source rectangle width
-	 * @param {number} sh - source rectangle height
-	 * @param {number} dx - destination left
-	 * @param {number} dy - destination top
-	 * @param {number} dw - destination width
-	 * @param {number} dh - destination height
+	 * @param {number} sx - the left edge of the part, in the image. In the two short forms, where the image's left edge goes
+	 * @param {number} sy - the top edge of the part, in the image. In the two short forms, where the image's top edge goes
+	 * @param {number} [sw] - the width of the part. In the 5-argument form, the width the image is drawn at
+	 * @param {number} [sh] - the height of the part. In the 5-argument form, the height the image is drawn at
+	 * @param {number} [dx] - the left edge of the rectangle the part is drawn into
+	 * @param {number} [dy] - the top edge of that rectangle
+	 * @param {number} [dw] - its width
+	 * @param {number} [dh] - its height
+	 * @example
+	 * // the image, at a place
+	 * renderer.drawImage(image, dx, dy);
+	 * // the image, stretched into a rectangle
+	 * renderer.drawImage(image, dx, dy, dWidth, dHeight);
+	 * // a part of the image, into a rectangle
+	 * renderer.drawImage(image, sx, sy, sWidth, sHeight, dx, dy, dWidth, dHeight);
 	 */
 	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
 	drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh) {}

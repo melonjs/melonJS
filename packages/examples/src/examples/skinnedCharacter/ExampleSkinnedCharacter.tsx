@@ -310,12 +310,9 @@ const createGame = async () => {
 		const target = { x: 0, y: GROUND_Y - FOX_HEIGHT * 0.4, z: 0 };
 		const updateCam = () => {
 			pitch = math.clamp(pitch, 0.08, 1.3);
-			camera.pos.set(
-				target.x + Math.sin(yaw) * Math.cos(pitch) * distance,
-				target.y - Math.sin(pitch) * distance,
-				target.z - Math.cos(yaw) * Math.cos(pitch) * distance,
-			);
-			camera.lookAt(target.x, target.y, target.z);
+			// `yaw` and `pitch` here grow to the right and upward; `orbit`
+			// counts both the other way
+			camera.orbit(target, -yaw, -pitch, distance);
 		};
 		updateCam();
 

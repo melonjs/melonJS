@@ -561,12 +561,16 @@ export default class GLTFModel extends Container {
 		 */
 		this.animationpause = false;
 
-		/**
-		 * a callback fired each time the current animation completes a cycle.
-		 * @type {Function}
-		 * @default undefined
-		 */
-		// this.onended;
+		// (left alone when a subclass defines `onended()` as a method: an own
+		// `undefined` would hide it)
+		if (typeof this.onended !== "function") {
+			/**
+			 * a callback fired each time the current animation completes a cycle.
+			 * @type {Function | undefined}
+			 * @default undefined
+			 */
+			this.onended = undefined;
+		}
 
 		// current animation state
 		/**

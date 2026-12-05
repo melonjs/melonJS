@@ -410,6 +410,42 @@ describe("Octree", () => {
 			expect(octree._retrieveScratch.length).toBe(0);
 		});
 
+		it("a query that finds fewer than the last leaves none of the last one's behind", () => {
+			// a crowd in one corner and one item alone in the opposite one:
+			// enough to split the tree, so the two queries read different nodes
+			const crowd = [];
+			for (let i = 0; i < 12; i++) {
+				const item = makeItem({ x: 10 + i * 4, y: 10 + i * 3, z: -50 });
+				octree.insert(item);
+				crowd.push(item);
+			}
+			const alone = makeItem({ x: 700, y: 500, z: 50 });
+			octree.insert(alone);
+
+			const expectMany = octree.retrieve(crowd[0], undefined, []);
+			const expectFew = octree.retrieve(alone, undefined, []);
+			expect(expectMany.length).toBeGreaterThan(expectFew.length);
+			expect(expectFew).toContain(alone);
+
+			const many = [...octree.retrieve(crowd[0])];
+			const few = [...octree.retrieve(alone)];
+			const manyAgain = [...octree.retrieve(crowd[0])];
+			expect(many).toEqual(expectMany);
+			expect(few).toEqual(expectFew);
+			expect(manyAgain).toEqual(expectMany);
+			expect(octree.retrieve(alone).length).toBe(expectFew.length);
+		});
+
+		it("adds to an array it is given, after what is already there", () => {
+			const a = makeItem({ x: 10, y: 10, z: 0 });
+			octree.insert(a);
+			const mine = ["first", "second"];
+			const result = octree.retrieve(a, undefined, mine);
+			expect(result).toBe(mine);
+			expect(result.slice(0, 2)).toEqual(["first", "second"]);
+			expect(result.slice(2)).toEqual([...octree.retrieve(a)]);
+		});
+
 		it("supports sorting function", () => {
 			const a = makeItem({ x: 500, y: 400, z: 50 });
 			a.id = "a";

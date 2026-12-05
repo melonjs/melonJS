@@ -5,6 +5,7 @@
  */
 import {
 	audio,
+	type BodyDefinition,
 	type CollisionResponse,
 	type Container,
 	collision,
@@ -19,10 +20,25 @@ import {
 import { gameState } from "../gameState";
 
 /**
+ * What Tiled hands an enemy's constructor: the size of the box drawn in the
+ * map, and the custom properties set on it there
+ */
+interface EnemySettings {
+	width: number;
+	height: number;
+	framewidth: number;
+	velX?: number;
+	velY?: number;
+	animationspeed?: number;
+}
+
+/**
  * A base enemy entity using Sprite + adapter-managed body.
  * Follows a horizontal path defined by the box size in Tiled.
  */
 class PathEnemyEntity extends Sprite {
+	// what the body is built from when the enemy joins the world
+	declare bodyDef: BodyDefinition;
 	alive: boolean;
 	startX: number;
 	endX: number;
@@ -38,7 +54,12 @@ class PathEnemyEntity extends Sprite {
 	// (setCollisionMask, setStatic) — set in onActivateEvent.
 	protected adapter!: PhysicsAdapter;
 
-	constructor(x, y, settings, frameNames: string[]) {
+	constructor(
+		x: number,
+		y: number,
+		settings: EnemySettings,
+		frameNames: string[],
+	) {
 		// save the area size defined in Tiled
 		const width = settings.width || settings.framewidth;
 
@@ -77,11 +98,11 @@ class PathEnemyEntity extends Sprite {
 		this.particleTint = "#FFF";
 	}
 
-	onActivateEvent() {
+	override onActivateEvent() {
 		this.adapter = this.parentApp.world.adapter;
 	}
 
-	update(dt) {
+	override update(dt: number) {
 		if (this.alive) {
 			const body = this.body;
 			// preserve gravity-driven Y velocity while we set X each frame
@@ -166,7 +187,7 @@ class PathEnemyEntity extends Sprite {
 		});
 
 		const parent = this.ancestor as Container | undefined;
-		(parent ?? game.world).addChild(emitter, this.pos.z);
+		(parent ?? game.world).addChild(emitter, this.depth);
 		parent?.removeChild(this);
 		emitter.burstParticles();
 
@@ -302,7 +323,7 @@ export class SlimeEnemyEntity extends PathEnemyEntity {
 	trail: SlimeTrail | undefined;
 	pool: Sprite | undefined;
 
-	constructor(x, y, settings) {
+	constructor(x: number, y: number, settings: EnemySettings) {
 		super(x, y, settings, [
 			"slime_normal.png",
 			"slime_walk.png",
@@ -343,17 +364,17 @@ export class SlimeEnemyEntity extends PathEnemyEntity {
 			anchorPoint: { x: 0, y: 0 },
 		});
 		this.placePool();
-		this.ancestor.addChild(this.pool, this.pos.z - 0.5);
+		(this.ancestor as Container).addChild(this.pool, this.depth - 0.5);
 
 		this.trail = new SlimeTrail(this);
-		this.ancestor.addChild(this.trail, this.pos.z - 0.5);
+		(this.ancestor as Container).addChild(this.trail, this.depth - 0.5);
 		this.trail.streamParticles();
 	}
 
 	/**
 	 * the pool follows the slime
 	 */
-	update(dt) {
+	override update(dt: number) {
 		const updated = super.update(dt);
 		this.placePool();
 		return updated;
@@ -364,10 +385,10 @@ export class SlimeEnemyEntity extends PathEnemyEntity {
 	 * the slime, and no new drops fall. The ones on the ground dry up, and
 	 * the emitter goes with the last of them
 	 */
-	onDeactivateEvent() {
+	override onDeactivateEvent() {
 		// unless the level took them away first
 		if (this.pool?.ancestor) {
-			this.pool.ancestor.removeChild(this.pool);
+			(this.pool.ancestor as Container).removeChild(this.pool);
 		}
 		if (this.trail?.ancestor) {
 			this.trail.stopStream();
@@ -386,7 +407,7 @@ export class FlyEnemyEntity extends PathEnemyEntity {
 	endY: number;
 	flyUp: boolean;
 
-	constructor(x, y, settings) {
+	constructor(x: number, y: number, settings: EnemySettings) {
 		super(x, y, settings, ["fly_normal.png", "fly_fly.png", "fly_dead.png"]);
 
 		const bobRange = settings.height || this.height;
@@ -412,7 +433,7 @@ export class FlyEnemyEntity extends PathEnemyEntity {
 		this.particleTint = "#000000";
 	}
 
-	update(dt) {
+	override update(dt: number) {
 		if (this.alive) {
 			const body = this.body;
 			// Fly enemy: control Y velocity directly each frame. Preserve

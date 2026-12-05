@@ -22,15 +22,8 @@
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
-import {
-	type Camera3d,
-	type CanvasRenderer,
-	Renderable,
-	type WebGLRenderer,
-} from "melonjs";
+import { type Camera3d, Renderable, Renderer } from "melonjs";
 import { computeHorizonY } from "./horizonMath";
-
-type Renderer = CanvasRenderer | WebGLRenderer;
 
 // 1-pixel wide is enough — both gradients are purely vertical, so
 // `drawImage` stretches the single pixel column across the canvas
@@ -65,9 +58,7 @@ function bakeVerticalGradient(
 	h: number,
 	stops: ReadonlyArray<[number, string]>,
 ): HTMLCanvasElement {
-	const canvas = document.createElement("canvas");
-	canvas.width = BAKED_W;
-	canvas.height = h;
+	const canvas = Renderer.createCanvas(BAKED_W, h) as HTMLCanvasElement;
 	const ctx = canvas.getContext("2d");
 	if (!ctx) {
 		return canvas;

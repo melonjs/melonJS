@@ -27,7 +27,7 @@ export class CoinEntity extends Collectable {
 	/**
 	 * constructor
 	 */
-	constructor(x, y, _settings) {
+	constructor(x: number, y: number, _settings?: object) {
 		// call the super constructor
 		super(
 			x,
@@ -73,7 +73,7 @@ export class CoinEntity extends Collectable {
 		this.shineSubscribed = false;
 	}
 
-	onActivateEvent() {
+	override onActivateEvent() {
 		super.onActivateEvent();
 		if (this.attachShine()) {
 			this.subscribeShine();
@@ -87,13 +87,13 @@ export class CoinEntity extends Collectable {
 		}
 	}
 
-	onDeactivateEvent() {
+	override onDeactivateEvent() {
 		this.unsubscribeShine();
 		super.onDeactivateEvent();
 	}
 
 	// called by the pool on object recycling
-	onResetEvent(x, y, _settings) {
+	onResetEvent(x: number, y: number, _settings?: object) {
 		this.shift(x, y);
 		// only check for collision against player
 		this.body.setCollisionMask(collision.types.PLAYER_OBJECT);
@@ -102,7 +102,7 @@ export class CoinEntity extends Collectable {
 	/**
 	 * collision handling
 	 */
-	onCollision(/*response*/) {
+	override onCollision(/*response*/) {
 		// do something when collide
 		audio.play("cling", false);
 		// give some score
@@ -116,7 +116,7 @@ export class CoinEntity extends Collectable {
 		return false;
 	}
 
-	onDestroyEvent() {
+	override onDestroyEvent() {
 		// fires only on real destroy (level reset / app shutdown)
 		this.unsubscribeShine();
 		this.shineShader = undefined;

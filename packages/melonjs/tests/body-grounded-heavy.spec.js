@@ -347,4 +347,76 @@ describe("Body : grounded state does not depend on how far a body sinks", () => 
 			expect(r.body.falling).toBe(true);
 		});
 	});
+
+	// `body.jumping` is a legacy flag: the engine never sets it. A jump needs
+	// nothing but `isGrounded()`, and a second jump a count kept by the game.
+	describe("a jump needs isGrounded() and no flag", () => {
+		const JUMP = 12;
+
+		/**
+		 * Ask for a jump on every step, the way a held key would.
+		 * @param {number} jumps - how many jumps the game allows before landing
+		 * @param {number} steps - how long to play
+		 * @returns {{taken: number, highest: number, flagSeen: boolean}} the
+		 * jumps that left, the highest point reached (smallest y) and whether
+		 * the flag was ever set
+		 */
+		const play = (jumps, steps) => {
+			setTick(1);
+			newWorld();
+			box(0, 360, 800, 40, true);
+			const hero = box(100, 316, 44, 44, false);
+			settle(hero, 20);
+			expect(grounded(hero)).toBe(true);
+			let left = jumps;
+			let taken = 0;
+			let highest = hero.pos.y;
+			let flagSeen = false;
+			let wasRising = false;
+			for (let i = 0; i < steps; i++) {
+				if (grounded(hero)) {
+					left = jumps;
+				}
+				// a new jump at the top of the last one, or from the ground
+				const atTop = wasRising && hero.body.vel.y >= 0;
+				if (left > 0 && (grounded(hero) || atTop)) {
+					world.adapter.setVelocity(hero, { x: 0, y: -JUMP });
+					left--;
+					taken++;
+				}
+				wasRising = hero.body.vel.y < 0;
+				world.update(16);
+				highest = Math.min(highest, hero.pos.y);
+				flagSeen = flagSeen || hero.body.jumping === true;
+			}
+			return { taken, highest, flagSeen };
+		};
+
+		// one jump rises 11.02 + 10.04 + ... until gravity wins (gravity is
+		// taken off the speed before the first move)
+		const oneJump = () => {
+			let rise = 0;
+			for (let v = JUMP - 0.98; v > 0; v -= 0.98) {
+				rise += v;
+			}
+			return rise;
+		};
+
+		it("one jump at a time: none in the air, another once landed", () => {
+			// a jump lasts about 25 steps: 60 steps hold two and a bit
+			const { taken, highest, flagSeen } = play(1, 60);
+			expect(taken).toBe(3);
+			expect(316 - highest).toBeCloseTo(oneJump(), 0);
+			expect(flagSeen).toBe(false);
+		});
+
+		it("a count of two gives a second jump in the air, and no third", () => {
+			const { taken, highest, flagSeen } = play(2, 40);
+			expect(taken).toBe(2);
+			// twice as high as one jump, each taken from the top of the last
+			expect(316 - highest).toBeGreaterThan(oneJump() * 1.9);
+			expect(316 - highest).toBeLessThan(oneJump() * 2.1);
+			expect(flagSeen).toBe(false);
+		});
+	});
 });

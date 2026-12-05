@@ -1,8 +1,10 @@
 import type { Box3d } from "../../geometries/box3d.ts";
+import type { Capsule3d } from "../../geometries/capsule3d.ts";
 import type { Ellipse } from "../../geometries/ellipse.ts";
 import { linePool } from "../../geometries/line.ts";
 import type { Polygon } from "../../geometries/polygon.ts";
 import type { Sphere } from "../../geometries/sphere.ts";
+import type { TriangleMesh3d } from "../../geometries/trianglemesh3d.ts";
 import { warnOnce } from "../../lang/console.js";
 import { Vector2d } from "../../math/vector2d.ts";
 import type Renderable from "../../renderable/renderable.js";
@@ -10,6 +12,8 @@ import type { RaycastHit } from "../adapter.ts";
 import type World from "../world.js";
 import Body from "./body.js";
 import { anchorOffsetX, anchorOffsetY } from "./sat.js";
+import { boxOfCapsule } from "./sat3d.js";
+import { boxOfMesh } from "./trimesh.js";
 
 /**
  * Shared internal raycast walker for the built-in physics path. Used by
@@ -74,6 +78,25 @@ function _computeShapeAbsPos(
 }
 
 const _shapeAbs = new Vector2d(0, 0);
+
+/**
+ * The rectangle a shape with depth is read as by a 2D ray: the XY footprint
+ * its mixed SAT pairs test against. Its `pos` is the footprint's min corner,
+ * its points offsets from it.
+ * @param shape - a box (its own footprint), a mesh (the rectangle around it
+ * in X and Y) or a capsule (its bounding rectangle)
+ * @returns the footprint polygon
+ */
+function footprintOf(shape: Box3d | TriangleMesh3d | Capsule3d): Polygon {
+	switch (shape.type) {
+		case "TriangleMesh3d":
+			return boxOfMesh(shape as TriangleMesh3d)._footprint;
+		case "Capsule3d":
+			return boxOfCapsule(shape as Capsule3d)._footprint;
+		default:
+			return (shape as Box3d)._footprint;
+	}
+}
 
 /**
  * Whether a point lies inside a polygon, by the even-odd rule.
@@ -317,10 +340,12 @@ function _raycastShape(
 				_shapeAbs.y,
 			);
 		}
-		case "Box3d": {
-			// the XY footprint the mixed SAT pairs test against: its `pos`
-			// is the footprint's min corner, its points offsets from it
-			const footprint = (shape as Box3d)._footprint;
+		case "Box3d":
+		case "TriangleMesh3d":
+		case "Capsule3d": {
+			const footprint = footprintOf(
+				shape as Box3d | TriangleMesh3d | Capsule3d,
+			);
 			_computeShapeAbsPos(renderable, footprint, _shapeAbs);
 			return _raycastPolygon(
 				fromX,

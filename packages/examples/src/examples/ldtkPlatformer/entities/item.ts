@@ -4,6 +4,7 @@
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
 import {
+	type Container,
 	collision,
 	type LDtkObjectSettings,
 	Rect,
@@ -124,7 +125,7 @@ export class Item extends Sprite {
 		new Tween(this)
 			.to({ alpha: 0 }, { duration: 250 })
 			.onComplete(() => {
-				this.ancestor?.removeChild(this);
+				(this.ancestor as Container | undefined)?.removeChild(this);
 			})
 			.start();
 	}

@@ -220,7 +220,7 @@ class Pet extends Mesh {
 
 A hook can remove a body, its own or the other one, or change its shapes with `updateShape()`. Every renderable that heard a contact start hears it end, after the start: the one whose body is taken out at once, the other when the hooks of that contact are done. A renderable whose body is gone hears nothing more.
 
-`adapter.isGrounded(renderable)` is true while a contact pushes the body up (against Y), on a surface up to about 84° from level.
+`adapter.isGrounded(renderable)` is true while a contact pushes the body up (against Y), on a surface up to 45° from level: a ramp is ground, a wall or a steep bank is not. The built-in physics has the same limit between bodies with depth. (Up to about 84° before 1.1.0.)
 
 ## Queries
 

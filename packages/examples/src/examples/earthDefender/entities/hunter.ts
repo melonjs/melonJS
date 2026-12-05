@@ -28,6 +28,7 @@ import {
 	Matrix3d,
 	Mesh,
 	math,
+	Renderer,
 	type ShaderEffect,
 	Sprite3d,
 	Trail3d,
@@ -125,7 +126,6 @@ import {
 	RUMBLE_HUNTER_FUEL,
 	RUMBLE_HUNTER_HULL,
 	RUMBLE_HUNTER_SHELL,
-	SHIELD_BUBBLE_TEX,
 	SHIELD_EMPTY_COLOR,
 	SHIELD_SHADER,
 	SHIELD_SPIN_A,
@@ -137,7 +137,7 @@ import {
 } from "../constants";
 import type { BlastFx } from "../fx/blastFx";
 import { playAt, playHunterFire, playHunterHit, rumble, SFX } from "../fx/sfx";
-import { makeBlankQuad, makeLaserTexture } from "../fx/textures";
+import { makeLaserTexture } from "../fx/textures";
 import {
 	advance,
 	arcBetween,
@@ -400,7 +400,7 @@ export class Hunter {
 		// pattern as "a shield", so an enemy wearing the same one needs no
 		// explaining, and the hue is what says whose it is.
 		this.bubble = new Sprite3d(0, 0, {
-			image: makeBlankQuad(SHIELD_BUBBLE_TEX),
+			image: Renderer.getWhitePixel(),
 			width: HUNTER_SIZE * HUNTER_SHIELD_SCALE,
 			height: HUNTER_SIZE * HUNTER_SHIELD_SCALE,
 			billboard: "spherical",
@@ -769,7 +769,7 @@ export class Hunter {
 		// another. It comes back on roughly the bearing it left by instead,
 		// which reads as the same craft circling round.
 		const base = frameAt(this.host.shipPos());
-		let bearing = Math.random() * Math.PI * 2;
+		let bearing = Math.random() * math.TAU;
 		if (this.lastSeen !== undefined) {
 			const back = tangentToward(base.pos, this.lastSeen);
 			if (back.x !== 0 || back.y !== 0 || back.z !== 0) {

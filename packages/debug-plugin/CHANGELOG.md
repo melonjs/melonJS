@@ -1,5 +1,13 @@
 # Changelog
 
+## 16.3.0 - _unreleased_
+
+### Added
+- The hitbox overlay draws `Capsule3d` and `TriangleMesh3d` collision shapes (melonJS 20.19); a mesh of more than 6000 edges is drawn as its box
+
+### Fixed
+- Under a `Camera3d`, a `ConvexHull3d` collision shape was drawn as a flat rectangle; it is drawn as its box
+
 ## 16.2.1 - _2026-11-14_
 
 ### Fixed

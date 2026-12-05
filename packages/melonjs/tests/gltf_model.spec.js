@@ -575,6 +575,25 @@ describe("GLTFModel ground shadows (#1515)", () => {
 			return { parent, model };
 		};
 
+		it("onended is undefined until the game sets it", () => {
+			expect(makeModel().onended).toBeUndefined();
+		});
+
+		it("a subclass that defines onended() as a method has it called", () => {
+			let ended = 0;
+			class Ending extends GLTFModel {
+				onended() {
+					ended++;
+				}
+			}
+			const model = new Ending(makeData(), { scale: 1, rightHanded: false });
+			model.setCurrentAnimation("move", { loop: false });
+			for (let i = 0; i < 5; i++) {
+				model.update(500);
+			}
+			expect(ended).toBeGreaterThan(0);
+		});
+
 		it("onended removing the model does not throw", () => {
 			const { parent, model } = hosted();
 			model.onended = () => {

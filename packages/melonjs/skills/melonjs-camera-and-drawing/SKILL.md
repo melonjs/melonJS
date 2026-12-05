@@ -514,8 +514,13 @@ bar.scale(width, height);     // a 1x1 texture, so scale IS the size in pixels
 It is also the right texture under a `ShaderEffect` whose body ignores the
 incoming colour, and it keeps the quad batched with everything else using it.
 When you DO need a real canvas, `Renderer.createCanvas(width, height)` is the
-engine's allocator: it hands back an `OffscreenCanvas` where that is safe and
-throws on a zero dimension, instead of `document.createElement("canvas")`.
+engine's allocator, in place of `document.createElement("canvas")`: it works
+where there is no document (a Web Worker hands back an `OffscreenCanvas`),
+and throws on a zero dimension rather than making a canvas nothing can draw.
+On a page it is an `HTMLCanvasElement`; in TypeScript the result is typed as
+either, so page-only code that needs the element narrows it with
+`as HTMLCanvasElement`. A `Sprite` or a `Sprite3d` takes either as its
+`image` (20.19 for the `OffscreenCanvas` in TypeScript).
 
 `renderer.toFrameTexture()` is the related tool for capturing the *current frame*
 into a texture for a shader to sample.

@@ -3,12 +3,16 @@ import {
 	Box3d,
 	boot,
 	Camera3d,
+	Capsule3d,
 	Container,
+	ConvexHull3d,
 	collision,
 	Matrix3d,
 	Mesh,
 	plugin,
 	Renderable,
+	Sphere,
+	TriangleMesh3d,
 	video,
 } from "melonjs";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -40,6 +44,7 @@ function recorder() {
 	const lines = [];
 	const strokes = [];
 	const rects = [];
+	const roundRects = [];
 	let color = null;
 	const base = {
 		projectionMatrix: new Matrix3d(),
@@ -57,6 +62,9 @@ function recorder() {
 		strokeRect(x, y, w, h) {
 			rects.push({ color, x, y, w, h });
 		},
+		strokeRoundRect(x, y, w, h, radius) {
+			roundRects.push({ color, x, y, w, h, radius });
+		},
 	};
 	// `postDraw` runs the renderable's whole teardown, not just the overlay, so
 	// anything the double does not care about answers with a no-op rather than
@@ -70,7 +78,7 @@ function recorder() {
 		},
 	});
 
-	return { renderer, lines, strokes, rects };
+	return { renderer, lines, strokes, rects, roundRects };
 }
 
 /** a sensor body definition carrying a single Box3d */
@@ -186,6 +194,359 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		expect(withLength).toHaveLength(BOX_EDGE_COUNT);
 	});
 
+	it("draws a Sphere as three rings, each a whole circle round its centre", () => {
+		const subject = mesh();
+		subject.bodyDef = {
+			type: "static",
+			shapes: [new Sphere(0, 0, 0, 20)],
+			isSensor: true,
+		};
+		place(subject);
+		const { renderer, lines, strokes } = recorder();
+
+		subject.postDraw(renderer);
+
+		const red = lines.filter((line) => {
+			return line.color === "red";
+		});
+		// 24 segments a ring, three rings
+		expect(red).toHaveLength(24 * 3);
+		expect(strokes).toHaveLength(0);
+		for (let ring = 0; ring < 3; ring++) {
+			const loop = red.slice(ring * 24, ring * 24 + 24);
+			// connected: each segment starts where the one before ended
+			for (let i = 1; i < loop.length; i++) {
+				expect(loop[i].x0).toBeCloseTo(loop[i - 1].x1, 6);
+				expect(loop[i].y0).toBeCloseTo(loop[i - 1].y1, 6);
+			}
+			// and closed: all the way round, back to where it started
+			expect(loop[23].x1).toBeCloseTo(loop[0].x0, 4);
+			expect(loop[23].y1).toBeCloseTo(loop[0].y0, 4);
+		}
+		// the ring that faces the camera is a circle: as wide as it is tall
+		const front = red.slice(0, 24);
+		const xs = front.flatMap((line) => {
+			return [line.x0, line.x1];
+		});
+		const ys = front.flatMap((line) => {
+			return [line.y0, line.y1];
+		});
+		const width = Math.max(...xs) - Math.min(...xs);
+		const height = Math.max(...ys) - Math.min(...ys);
+		expect(width).toBeGreaterThan(0);
+		expect(width).toBeCloseTo(height, 3);
+	});
+
+	it("draws a Capsule3d as a capsule: two end rings and two upright outlines", () => {
+		// melonJS 20.19 keeps a capsule as itself on the built-in physics. It
+		// has no `halfExtents`, so without a case of its own it was drawn as
+		// its flat XY footprint at the renderable's depth
+		const subject = mesh();
+		subject.bodyDef = {
+			type: "static",
+			shapes: [new Capsule3d(0, 0, 0, 10, 60)],
+			isSensor: true,
+		};
+		place(subject);
+		const { renderer, lines, strokes } = recorder();
+
+		subject.postDraw(renderer);
+
+		const red = lines.filter((line) => {
+			return line.color === "red";
+		});
+		// 24 segments a loop, and one more closing each upright outline
+		expect(red).toHaveLength(24 * 4 + 2);
+		expect(strokes).toHaveLength(0);
+		// every loop is a closed, connected line: each segment starts where
+		// the one before ended, and the outline's two straight sides are
+		// longer than any step round its ends
+		const lengths = red.map((line) => {
+			return Math.hypot(line.x1 - line.x0, line.y1 - line.y0);
+		});
+		const longest = Math.max(...lengths);
+		const sides = lengths.filter((length) => {
+			return length > longest * 0.9;
+		});
+		// the two outlines are seen from the front and from the side: at
+		// least the front one's two straight sides stand out
+		expect(sides.length).toBeGreaterThanOrEqual(2);
+		// and it has a real height on screen: taller than it is wide
+		const xs = red.flatMap((line) => {
+			return [line.x0, line.x1];
+		});
+		const ys = red.flatMap((line) => {
+			return [line.y0, line.y1];
+		});
+		const width = Math.max(...xs) - Math.min(...xs);
+		const height = Math.max(...ys) - Math.min(...ys);
+		expect(height).toBeGreaterThan(width * 2);
+	});
+
+	it("draws a TriangleMesh3d as its own triangles, each edge once", () => {
+		// melonJS 20.19 keeps a mesh as a body shape of its own on the
+		// built-in physics: a character walks on its triangles, so the
+		// overlay shows them, not the box around them
+		const subject = mesh();
+		subject.bodyDef = {
+			type: "static",
+			// two triangles sharing an edge: a tilted quad, a ramp
+			shapes: [
+				new TriangleMesh3d(
+					[-40, 20, -30, 40, -20, -30, 40, -20, 30, -40, 20, 30],
+					[0, 1, 2, 0, 2, 3],
+				),
+			],
+		};
+		place(subject);
+		const { renderer, lines, strokes } = recorder();
+
+		subject.postDraw(renderer);
+
+		const red = lines.filter((line) => {
+			return line.color === "red";
+		});
+		// four sides and the one diagonal, drawn once though two triangles
+		// share it; a box would have been twelve
+		expect(red).toHaveLength(5);
+		expect(strokes).toHaveLength(0);
+		// it is tilted on screen: its four corners are not a level rectangle
+		const ys = new Set(
+			red.flatMap((line) => {
+				return [Math.round(line.y0), Math.round(line.y1)];
+			}),
+		);
+		expect(ys.size).toBeGreaterThan(2);
+	});
+
+	describe.each([
+		{
+			name: "a Capsule3d",
+			at: (x, y, z) => {
+				return new Capsule3d(x, y, z, 10, 60);
+			},
+		},
+		{
+			name: "a TriangleMesh3d",
+			at: (x, y, z) => {
+				// a ramp, as above
+				return new TriangleMesh3d(
+					[-40, 20, -30, 40, -20, -30, 40, -20, 30, -40, 20, 30],
+					[0, 1, 2, 0, 2, 3],
+				).shift(x, y, z);
+			},
+		},
+	])("$name off its body's origin", ({ at }) => {
+		/** the red lines of a body carrying the shape at an offset */
+		const drawn = (x, y, z) => {
+			app.world.reset();
+			const subject = mesh();
+			subject.bodyDef = { type: "static", shapes: [at(x, y, z)] };
+			place(subject);
+			const { renderer, lines } = recorder();
+			subject.postDraw(renderer);
+			return lines.filter((line) => {
+				return line.color === "red";
+			});
+		};
+		/** how far each end of each line moved from one drawing to another */
+		const moved = (from, to) => {
+			expect(to).toHaveLength(from.length);
+			const dx = [];
+			const dy = [];
+			from.forEach((line, i) => {
+				dx.push(to[i].x0 - line.x0, to[i].x1 - line.x1);
+				dy.push(to[i].y0 - line.y0, to[i].y1 - line.y1);
+			});
+			return { dx, dy };
+		};
+		const span = (lines, a, b) => {
+			const values = lines.flatMap((line) => {
+				return [line[a], line[b]];
+			});
+			return Math.max(...values) - Math.min(...values);
+		};
+
+		it("is drawn where the shape is, across and down the screen", () => {
+			const centred = drawn(0, 0, 0);
+			expect(centred.length).toBeGreaterThan(0);
+
+			// to the right: every point of it by the same amount, none up
+			// or down
+			const right = moved(centred, drawn(20, 0, 0));
+			expect(Math.min(...right.dx)).toBeGreaterThan(1);
+			expect(Math.max(...right.dx) - Math.min(...right.dx)).toBeLessThan(
+				Math.min(...right.dx),
+			);
+			for (const d of right.dy) {
+				expect(d).toBeCloseTo(0, 3);
+			}
+
+			// down (Y grows downward): the same, the other way about
+			const down = moved(centred, drawn(0, 20, 0));
+			expect(Math.min(...down.dy)).toBeGreaterThan(1);
+			for (const d of down.dx) {
+				expect(d).toBeCloseTo(0, 3);
+			}
+		});
+
+		it("is drawn at the shape's depth: smaller further away", () => {
+			const centred = drawn(0, 0, 0);
+			// the body is 400 from the camera: its shape 400 further is
+			// half the size on screen
+			const far = drawn(0, 0, 400);
+			expect(far).toHaveLength(centred.length);
+			expect(span(far, "x0", "x1")).toBeLessThan(
+				span(centred, "x0", "x1") * 0.75,
+			);
+			expect(span(far, "y0", "y1")).toBeLessThan(
+				span(centred, "y0", "y1") * 0.75,
+			);
+			expect(span(far, "x0", "x1")).toBeGreaterThan(
+				span(centred, "x0", "x1") * 0.25,
+			);
+		});
+	});
+
+	describe("a shape partly behind the camera", () => {
+		// the camera is at the origin looking along +z, and the body 400 in
+		// front of it: a shape 400 nearer than its body is around the camera
+		/** the red lines of a body carrying one shape, and what drawing it did */
+		const drawn = (shape) => {
+			app.world.reset();
+			const subject = mesh();
+			subject.bodyDef = { type: "static", shapes: [shape] };
+			place(subject);
+			const { renderer, lines, strokes, rects } = recorder();
+			expect(() => {
+				subject.postDraw(renderer);
+			}).not.toThrow();
+			const red = lines.filter((line) => {
+				return line.color === "red";
+			});
+			for (const line of red) {
+				// a point at or behind the camera has no place on screen: a
+				// line to one would come out mirrored, or not a number
+				for (const value of [line.x0, line.y0, line.x1, line.y1]) {
+					expect(Number.isFinite(value)).toBe(true);
+				}
+			}
+			return { red, strokes, rects };
+		};
+
+		it("a Capsule3d: only the loops wholly in front of it are drawn", () => {
+			// its axis 2 in front of the camera, its radius 10: the two end
+			// rings and the outline in depth pass behind it, and the outline
+			// across the screen, flat at that depth, does not
+			const around = drawn(new Capsule3d(0, 0, -398, 10, 60));
+			// one loop: 24 segments and the one that closes it
+			expect(around.red).toHaveLength(25);
+			// and that loop is closed: it ends where it began
+			const first = around.red[0];
+			const last = around.red.at(-1);
+			expect(last.x1).toBeCloseTo(first.x0, 6);
+			expect(last.y1).toBeCloseTo(first.y0, 6);
+			// never as the flat rectangle or the box it was drawn as before
+			expect(around.strokes).toHaveLength(0);
+			expect(around.rects).toHaveLength(0);
+
+			// wholly behind the camera: nothing of it
+			expect(drawn(new Capsule3d(0, 0, -450, 10, 60)).red).toHaveLength(0);
+			// and wholly in front, all four loops, as ever
+			expect(drawn(new Capsule3d(0, 0, -300, 10, 60)).red).toHaveLength(
+				24 * 4 + 2,
+			);
+		});
+
+		it("a TriangleMesh3d: only the edges with both ends in front of it are drawn", () => {
+			// the ramp above, 60 deep: its near side 30 behind the camera and
+			// its far side 30 in front
+			const ramp = (z) => {
+				return new TriangleMesh3d(
+					[-40, 20, -30, 40, -20, -30, 40, -20, 30, -40, 20, 30],
+					[0, 1, 2, 0, 2, 3],
+				).shift(0, 0, z);
+			};
+			const around = drawn(ramp(-400));
+			// of its five edges, the far side alone: the two sides and the
+			// diagonal run back through the camera
+			expect(around.red).toHaveLength(1);
+			// that side runs across the screen, from one end of the ramp to
+			// the other
+			const [far] = around.red;
+			expect(Math.abs(far.x1 - far.x0)).toBeGreaterThan(10);
+			// drawn as its triangles still, not handed on to the box
+			expect(around.strokes).toHaveLength(0);
+
+			// wholly behind the camera: nothing of it
+			expect(drawn(ramp(-500)).red).toHaveLength(0);
+			// and wholly in front, all five
+			expect(drawn(ramp(-300)).red).toHaveLength(5);
+		});
+	});
+
+	it("draws a mesh of too many triangles as the box around it", () => {
+		const vertices = [];
+		const indices = [];
+		// a strip of 4000 triangles: more than 6000 edges
+		for (let i = 0; i <= 2001; i++) {
+			vertices.push(i * 0.05 - 50, 0, -10, i * 0.05 - 50, 0, 10);
+		}
+		for (let i = 0; i < 2000; i++) {
+			const a = i * 2;
+			indices.push(a, a + 2, a + 3, a, a + 3, a + 1);
+		}
+		const subject = mesh();
+		subject.bodyDef = {
+			type: "static",
+			shapes: [new TriangleMesh3d(vertices, indices)],
+		};
+		place(subject);
+		const { renderer, lines } = recorder();
+
+		subject.postDraw(renderer);
+
+		expect(
+			lines.filter((line) => {
+				return line.color === "red";
+			}),
+		).toHaveLength(BOX_EDGE_COUNT);
+	});
+
+	it("draws any other shape with depth as the box around it, at its depth", () => {
+		// a hull or a triangle mesh, as a 3D physics adapter reports them
+		// (the built-in reports its stand-in Box3d instead)
+		const subject = mesh();
+		subject.bodyDef = box3dBody();
+		place(subject);
+		const hull = new ConvexHull3d([
+			-20, -25, -30, 20, -25, -30, 0, 25, -30, 0, 0, 30,
+		]);
+		const adapter = app.world.adapter;
+		const getBodyShapes = adapter.getBodyShapes;
+		adapter.getBodyShapes = () => {
+			return [hull];
+		};
+		const { renderer, lines, strokes } = recorder();
+		try {
+			subject.postDraw(renderer);
+		} finally {
+			adapter.getBodyShapes = getBodyShapes;
+		}
+
+		const red = lines.filter((line) => {
+			return line.color === "red";
+		});
+		expect(red).toHaveLength(BOX_EDGE_COUNT);
+		// with a depth: the edges joining its two faces have a length
+		expect(
+			red.filter((line) => {
+				return line.x0 !== line.x1 || line.y0 !== line.y1;
+			}),
+		).toHaveLength(BOX_EDGE_COUNT);
+		expect(strokes).toHaveLength(0);
+	});
+
 	it("draws nothing extra when the overlay is off", () => {
 		const subject = mesh();
 		subject.bodyDef = box3dBody();
@@ -268,6 +629,112 @@ describe("DebugPanelPlugin hitbox overlay in 2D", () => {
 				return entry.type === "Box3d";
 			}),
 		).toBe(false);
+	});
+
+	it("strokes a Capsule3d body as its rounded outline, itself", () => {
+		const subject = new Renderable(0, 0, 32, 48);
+		subject.isKinematic = false;
+		subject.bodyDef = {
+			type: "static",
+			shapes: [new Capsule3d(0, 0, 0, 10, 60)],
+			isSensor: true,
+		};
+		app.world.addChild(subject);
+		const { renderer, strokes, roundRects } = recorder();
+
+		expect(() => {
+			return subject.postDraw(renderer);
+		}).not.toThrow();
+
+		// 20 wide, 60 tall, rounded by its radius; never through
+		// `stroke(shape)`, which an engine before 20.19 does not know it by
+		expect(roundRects).toHaveLength(1);
+		expect(roundRects[0].w).toBe(20);
+		expect(roundRects[0].h).toBe(60);
+		expect(roundRects[0].radius).toBe(10);
+		expect(
+			strokes.some((entry) => {
+				return entry.type === "Capsule3d";
+			}),
+		).toBe(false);
+	});
+
+	it("strokes a Capsule3d where it is on its body, by the size of its radius", () => {
+		/** the rounded rectangles stroked for a body carrying one capsule */
+		const stroked = (capsule, anchor) => {
+			app.world.reset();
+			const subject = new Renderable(0, 0, 32, 48);
+			subject.anchorPoint.set(anchor, anchor);
+			subject.isKinematic = false;
+			subject.bodyDef = { type: "static", shapes: [capsule], isSensor: true };
+			app.world.addChild(subject);
+			const { renderer, roundRects } = recorder();
+			subject.postDraw(renderer);
+			return roundRects.map(({ x, y, w, h, radius }) => {
+				return { x, y, w, h, radius };
+			});
+		};
+		// On a renderable anchored at its corner, the overlay's frame is the
+		// body's. About its origin: 10 either side of it, 30 above and below
+		expect(stroked(new Capsule3d(0, 0, 0, 10, 60), 0)).toEqual([
+			{ x: -10, y: -30, w: 20, h: 60, radius: 10 },
+		]);
+		// centred on (30, 40) of its body, wherever it is in depth
+		expect(stroked(new Capsule3d(30, 40, 500, 10, 60), 0)).toEqual([
+			{ x: 20, y: 10, w: 20, h: 60, radius: 10 },
+		]);
+		// a radius given negative is its size all the same
+		expect(stroked(new Capsule3d(-5, 8, 0, -4, 20), 0)).toEqual([
+			{ x: -9, y: -2, w: 8, h: 20, radius: 4 },
+		]);
+		// On one anchored at its middle (32 × 48), the frame it is drawn in
+		// starts half its size before the body: the same capsule, 16 and 24
+		// earlier, as the adapter reports its shapes
+		expect(stroked(new Capsule3d(30, 40, 500, 10, 60), 0.5)).toEqual([
+			{ x: 20 - 16, y: 10 - 24, w: 20, h: 60, radius: 10 },
+		]);
+	});
+
+	it("hands a TriangleMesh3d body to the renderer, which draws the rectangle around it", () => {
+		const subject = new Renderable(0, 0, 32, 48);
+		subject.anchorPoint.set(0, 0);
+		subject.isKinematic = false;
+		const ramp = new TriangleMesh3d(
+			[-40, 20, -30, 40, -20, -30, 40, -20, 30, -40, 20, 30],
+			[0, 1, 2, 0, 2, 3],
+		);
+		subject.bodyDef = { type: "static", shapes: [ramp] };
+		app.world.addChild(subject);
+		const { renderer, strokes, lines, roundRects } = recorder();
+
+		expect(() => {
+			return subject.postDraw(renderer);
+		}).not.toThrow();
+
+		// once, in the colour of a collision shape, as itself: a flat view
+		// has no depth to draw its triangles in
+		expect(
+			strokes.filter((entry) => {
+				return entry.type === "TriangleMesh3d";
+			}),
+		).toEqual([{ color: "red", type: "TriangleMesh3d" }]);
+		expect(lines).toHaveLength(0);
+		expect(roundRects).toHaveLength(0);
+
+		// and what the engine's own renderer makes of it: the rectangle
+		// around it in X and Y
+		const drawn = [];
+		const real = app.renderer;
+		const strokeRect = real.strokeRect;
+		real.strokeRect = (x, y, w, h) => {
+			drawn.push([x, y, w, h]);
+		};
+		try {
+			real.stroke(ramp);
+		} finally {
+			real.strokeRect = strokeRect;
+		}
+		expect(drawn).toEqual([[-40, -20, 80, 40]]);
 	});
 
 	it("still strokes the flat bounds under a Camera2d", () => {

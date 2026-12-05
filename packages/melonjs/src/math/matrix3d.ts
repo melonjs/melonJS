@@ -525,9 +525,61 @@ export class Matrix3d {
 	}
 
 	/**
-	 * apply the current transform to the given 2d or 3d vector or point
-	 * @param v - the vector object to be transformed
-	 * @returns result vector object.
+	 * The determinant of this matrix: how much it scales a volume, and
+	 * whether it mirrors. `1` for a matrix that only turns or moves, the
+	 * product of the three factors for a scale, negative for a transform
+	 * that flips handedness (an odd number of negative scales), and `0` for
+	 * one that flattens and so cannot be inverted.
+	 *
+	 * This matrix is left as it is.
+	 * @returns the determinant
+	 * @example
+	 * new Matrix3d().scale(2, 3, 4).determinant(); // 24
+	 * // a mesh flipped along X is drawn inside out unless its winding follows
+	 * if (mesh.currentTransform.determinant() < 0) {
+	 *     // the transform mirrors
+	 * }
+	 */
+	determinant() {
+		const a = this.val;
+		const b00 = a[0] * a[5] - a[1] * a[4];
+		const b01 = a[0] * a[6] - a[2] * a[4];
+		const b02 = a[0] * a[7] - a[3] * a[4];
+		const b03 = a[1] * a[6] - a[2] * a[5];
+		const b04 = a[1] * a[7] - a[3] * a[5];
+		const b05 = a[2] * a[7] - a[3] * a[6];
+		const b06 = a[8] * a[13] - a[9] * a[12];
+		const b07 = a[8] * a[14] - a[10] * a[12];
+		const b08 = a[8] * a[15] - a[11] * a[12];
+		const b09 = a[9] * a[14] - a[10] * a[13];
+		const b10 = a[9] * a[15] - a[11] * a[13];
+		const b11 = a[10] * a[15] - a[11] * a[14];
+		return (
+			b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06
+		);
+	}
+
+	/**
+	 * Put a point through this matrix, in place: the vector is left holding
+	 * where the transform takes it, the matrix's translation included, and
+	 * divided by `w` when the matrix is a projection.
+	 *
+	 * A direction (a light's, a normal, an axis) has to turn with the matrix
+	 * without being moved by it. Give it a matrix that carries no translation,
+	 * a rotation or a basis written into {@link Matrix3d#val}, or the
+	 * translation is added to it as it is to a point.
+	 *
+	 * A {@link Vector2d} or a {@link Point} has no `z`: it goes through with
+	 * a `z` of 1, and only its `x` and `y` are written.
+	 * @param v - the vector or point to transform, changed in place
+	 * @returns the same vector or point
+	 * @example
+	 * // where a point of a model is in the world
+	 * mesh.currentTransform.apply(corner.set(10, 0, 0));
+	 * @example
+	 * // a direction, turned by a matrix that only rotates
+	 * turn.identity().rotate(angle, axis).apply(light.direction.set(0, 1, 0));
+	 * @see {@link Matrix3d#applyInverse} for the way back
 	 */
 	apply(v: Vector3d | Vector2d | Point) {
 		const a = this.val;
@@ -548,9 +600,11 @@ export class Matrix3d {
 	}
 
 	/**
-	 * apply the inverted current transform to the given 2d or 3d vector
-	 * @param v - the vector object to be transformed
-	 * @returns result vector object.
+	 * Put a point through the inverse of this matrix, in place: from where
+	 * {@link Matrix3d#apply} takes a point, back to the point. The matrix
+	 * itself is left as it is.
+	 * @param v - the vector or point to transform, changed in place
+	 * @returns the same vector or point
 	 */
 	applyInverse(v: Vector3d | Vector2d) {
 		// invert the current matrix
