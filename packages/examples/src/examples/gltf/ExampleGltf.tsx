@@ -15,6 +15,7 @@ import {
 	level,
 	loader,
 	Mesh,
+	math,
 	type Pointer,
 	plugin,
 	Renderable,
@@ -161,12 +162,10 @@ const createGame = async () => {
 		const cx = ((min[0] + max[0]) / 2) * SCALE;
 		const cy = -((min[1] + max[1]) / 2) * SCALE;
 		const cz = -((min[2] + max[2]) / 2) * SCALE;
+		const centre = { x: cx, y: cy, z: cz };
 		const spanX = (max[0] - min[0]) * SCALE;
 
 		const camera = app.viewport as InstanceType<typeof Camera3dClass>;
-		const clamp = (v: number, lo: number, hi: number) =>
-			Math.max(lo, Math.min(hi, v));
-
 		// Tighten the clip planes to the scene's actual depth range. Camera3d
 		// defaults to near=0.1 / far=1000 (a 10000:1 ratio) which wastes nearly
 		// all depth-buffer precision up close — distant props then z-fight with
@@ -196,21 +195,19 @@ const createGame = async () => {
 		// FOV-derived horizontal field, with headroom
 		const hfov =
 			2 * Math.atan(Math.tan(camera.fov / 2) * (camera.width / camera.height));
-		let distance = clamp((spanX * 0.5) / Math.tan(hfov / 2) + 200, 120, 3000);
+		let distance = math.clamp(
+			(spanX * 0.5) / Math.tan(hfov / 2) + 200,
+			120,
+			3000,
+		);
 		const initYaw = yaw;
 		const initPitch = pitch;
 		const initDistance = distance;
 
 		const updateCam = () => {
-			distance = clamp(distance, 120, 3000);
-			// x/y via pos, z via `depth` (Camera3d's documented z accessor — the
-			// inherited `pos.set` is typed 2-arg; `depth` proxies to `pos.z`)
-			camera.pos.set(
-				cx + Math.sin(yaw) * Math.cos(pitch) * -distance,
-				cy + Math.sin(pitch) * distance, // up = -Y
-			);
-			camera.depth = cz - Math.cos(yaw) * Math.cos(pitch) * distance;
-			camera.lookAt(cx, cy, cz);
+			distance = math.clamp(distance, 120, 3000);
+			// round the model's centre, looking at it
+			camera.orbit(centre, yaw, pitch, distance);
 		};
 		updateCam();
 
@@ -240,7 +237,7 @@ const createGame = async () => {
 				return;
 			}
 			yaw += (ev.gameScreenX - lastX) * ORBIT_SENSITIVITY;
-			pitch = clamp(
+			pitch = math.clamp(
 				pitch - (ev.gameScreenY - lastY) * ORBIT_SENSITIVITY,
 				-1.45,
 				1.45,
@@ -271,7 +268,7 @@ const createGame = async () => {
 			panel.appendChild(b);
 		};
 		mk("▲", "1 / 2 / 2 / 3", () => {
-			pitch = clamp(pitch + 0.15, -1.45, 1.45);
+			pitch = math.clamp(pitch + 0.15, -1.45, 1.45);
 			updateCam();
 		});
 		mk("◀", "2 / 1 / 3 / 2", () => {
@@ -289,7 +286,7 @@ const createGame = async () => {
 			updateCam();
 		});
 		mk("▼", "3 / 2 / 4 / 3", () => {
-			pitch = clamp(pitch - 0.15, -1.45, 1.45);
+			pitch = math.clamp(pitch - 0.15, -1.45, 1.45);
 			updateCam();
 		});
 		mk("＋", "1 / 1 / 2 / 2", () => {

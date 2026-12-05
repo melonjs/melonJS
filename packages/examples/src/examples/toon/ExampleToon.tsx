@@ -25,19 +25,17 @@ import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 import {
 	Application,
 	Camera3d,
-	type CanvasRenderer,
 	GLTFModel,
 	Light3d,
 	loader,
 	Mesh,
+	math,
 	plugin,
-	Renderable,
 	Stage,
 	state,
 	UICheckbox,
 	Vector3d,
 	video,
-	type WebGLRenderer,
 } from "melonjs";
 import { addKenneyCredit, KENNEY_LOGO } from "../kenneyCredit";
 import { createExampleComponent } from "../utils";
@@ -50,20 +48,6 @@ const GROUND_Y = 0;
 const INK = "#1d1a2b";
 const UP = new Vector3d(0, 1, 0);
 
-/** a flat, pastel sky behind the scene, in screen space */
-class Backdrop extends Renderable {
-	constructor() {
-		super(0, 0, 1, 1);
-		this.floating = true;
-		this.anchorPoint.set(0, 0);
-	}
-
-	override draw(renderer: CanvasRenderer | WebGLRenderer) {
-		renderer.setColor("#fde8c8");
-		renderer.fillRect(0, 0, renderer.width, renderer.height);
-	}
-}
-
 /** a round lit floor, authored Y-UP like any mesh geometry */
 const createFloor = (radius: number) => {
 	const segments = 48;
@@ -71,7 +55,7 @@ const createFloor = (radius: number) => {
 	const normals = [0, 1, 0];
 	const indices: number[] = [];
 	for (let i = 0; i <= segments; i++) {
-		const a = (i / segments) * Math.PI * 2;
+		const a = (i / segments) * math.TAU;
 		vertices.push(Math.cos(a) * radius, 0, Math.sin(a) * radius);
 		normals.push(0, 1, 0);
 		if (i > 0) {
@@ -122,7 +106,8 @@ const createGame = async () => {
 
 	const buildScene = (app: Application) => {
 		const world = app.world;
-		world.addChild(new Backdrop(), -10000);
+		// a flat, pastel sky behind the scene
+		world.backgroundColor.parseCSS("#fde8c8");
 
 		// a key light from the upper left and a cool fill: toon shading needs
 		// a light with a direction, or there is no terminator to band
@@ -254,15 +239,13 @@ const createGame = async () => {
 		const camera = app.viewport as Camera3d;
 		camera.setClipPlanes(10, 6000);
 		const target = { x: 0, y: GROUND_Y - 90, z: 60 };
+		// a circle of radius 760 round the target, 260 above it
+		const ORBIT_DISTANCE = Math.hypot(760, 260);
+		const ORBIT_PITCH = -Math.atan2(260, 760);
 		let turn = 0;
 		const tick = (dt: number) => {
 			turn += dt * 0.00018;
-			camera.setPosition(
-				target.x + Math.sin(turn) * 760,
-				target.y - 260,
-				target.z - Math.cos(turn) * 760,
-			);
-			camera.lookAt(target.x, target.y, target.z);
+			camera.orbit(target, -turn, ORBIT_PITCH, ORBIT_DISTANCE);
 		};
 		tick(0);
 		return tick;

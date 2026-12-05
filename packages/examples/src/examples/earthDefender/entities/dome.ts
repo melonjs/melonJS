@@ -23,6 +23,7 @@ import {
 	loader,
 	Mesh,
 	math,
+	Renderer,
 	Sprite3d,
 	Vector3d,
 } from "melonjs";
@@ -455,7 +456,7 @@ export class Dome {
 			return;
 		}
 		this.panePulseMs = (this.panePulseMs + dt) % PANE_PULSE_MS;
-		const phase = (this.panePulseMs / PANE_PULSE_MS) * Math.PI * 2;
+		const phase = (this.panePulseMs / PANE_PULSE_MS) * math.TAU;
 		const k =
 			PANE_PULSE_MIN +
 			(PANE_PULSE_MAX - PANE_PULSE_MIN) * (0.5 - 0.5 * Math.cos(phase));
@@ -647,10 +648,7 @@ export class Dome {
 		// rather than one getting brighter. Tied to the maximum rather than a
 		// hardcoded third, or two levels would coincide the moment that
 		// maximum changed.
-		decal.currentTransform.rotate(
-			(level / PANE_CRACKS_MAX) * Math.PI * 2,
-			AXIS_Z,
-		);
+		decal.currentTransform.rotate((level / PANE_CRACKS_MAX) * math.TAU, AXIS_Z);
 		this.cracks.push({ decal, pane });
 	}
 
@@ -666,9 +664,7 @@ export class Dome {
 			return this.crackTex;
 		}
 		const size = 128;
-		const canvas = document.createElement("canvas");
-		canvas.width = size;
-		canvas.height = size;
+		const canvas = Renderer.createCanvas(size, size) as HTMLCanvasElement;
 		const ctx = canvas.getContext("2d");
 		this.crackTex = canvas;
 		if (ctx === null) {
@@ -678,7 +674,7 @@ export class Dome {
 		ctx.lineCap = "round";
 		// a few forks out of the middle, each splitting once
 		for (let arm = 0; arm < 5; arm++) {
-			const base = (arm / 5) * Math.PI * 2 + Math.random() * 0.6;
+			const base = (arm / 5) * math.TAU + Math.random() * 0.6;
 			let x = mid;
 			let y = mid;
 			let angle = base;

@@ -46,8 +46,6 @@ import { lineHeightOf, menuText, waveEffect } from "../ui/menuText";
 const AXIS_Y = new Vector3d(0, 1, 0);
 
 export class TitleStage extends Stage {
-	/** latched once the run has been asked for, so one press is one transition */
-	private leaving = false;
 	/** the pieces of the backdrop this stage animates */
 	private backdrop!: ReturnType<typeof buildBackdrop>;
 	/** kept from the reset: `aimFlare` needs it every frame */
@@ -134,7 +132,6 @@ export class TitleStage extends Stage {
 		}
 
 		input.bindKey(input.KEY.SPACE, "start", true);
-		this.leaving = false;
 	}
 
 	update(dt: number) {
@@ -167,16 +164,11 @@ export class TitleStage extends Stage {
 		}
 		this.carrotAngle = turned;
 
-		// One press, one transition. `state.change` under a fade does not switch
-		// immediately — it hands over when the fade completes — and a Stage's
-		// own `update` keeps running for that whole window, so a second tap
-		// inside it queues a SECOND change. The stage is then built, destroyed
-		// and rebuilt: a visible hitch, and `GameStage.onDestroyEvent` stops
-		// the music, which can land after the rebuild has started it and leave
-		// the run silent. `bindKey(..., true)` locks the key per press, so it
-		// is genuinely two presses that get through — this latches the intent.
-		if (this.leaving === false && input.isKeyPressed("start")) {
-			this.leaving = true;
+		// `state.change` under a fade hands over when the fade completes, and
+		// this `update` keeps running until then. A second tap inside that
+		// window needs no guard: the fade already under way makes the change,
+		// once.
+		if (input.isKeyPressed("start")) {
 			state.change(state.PLAY);
 		}
 		return true;

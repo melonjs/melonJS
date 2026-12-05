@@ -9,6 +9,7 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
+import { math, Renderer } from "melonjs";
 import { BURST_TEXTURE_CORE, BURST_TEXTURE_SIZE } from "../constants";
 
 /**
@@ -32,9 +33,7 @@ export const makeLaserTexture = (
 	core: string,
 	edge: string,
 ): HTMLCanvasElement => {
-	const canvas = document.createElement("canvas");
-	canvas.width = w;
-	canvas.height = h;
+	const canvas = Renderer.createCanvas(w, h) as HTMLCanvasElement;
 	const ctx = canvas.getContext("2d");
 	if (ctx === null) {
 		return canvas;
@@ -64,23 +63,6 @@ export const makeLaserTexture = (
 	ctx.globalCompositeOperation = "destination-in";
 	ctx.fillStyle = along;
 	ctx.fillRect(0, 0, w, h);
-	return canvas;
-};
-
-/**
- * A blank white square for a quad whose look comes entirely from a shader.
- * @param size - texture edge in pixels
- * @returns the canvas, solid white
- */
-export const makeBlankQuad = (size: number): HTMLCanvasElement => {
-	const canvas = document.createElement("canvas");
-	canvas.width = size;
-	canvas.height = size;
-	const ctx = canvas.getContext("2d");
-	if (ctx !== null) {
-		ctx.fillStyle = "#ffffff";
-		ctx.fillRect(0, 0, size, size);
-	}
 	return canvas;
 };
 
@@ -221,9 +203,10 @@ const SHARD_SHAPES: readonly (readonly number[])[] = [
 const buildShardSheet = (): HTMLCanvasElement => {
 	const cell = BURST_TEXTURE_SIZE;
 	const rows = Math.ceil(SHARD_SHAPES.length / SHARD_COLUMNS);
-	const canvas = document.createElement("canvas");
-	canvas.width = cell * SHARD_COLUMNS;
-	canvas.height = cell * rows;
+	const canvas = Renderer.createCanvas(
+		cell * SHARD_COLUMNS,
+		cell * rows,
+	) as HTMLCanvasElement;
 	const ctx = canvas.getContext("2d");
 	if (ctx === null) {
 		return canvas;
@@ -240,7 +223,7 @@ const buildShardSheet = (): HTMLCanvasElement => {
 			// Started at a quarter turn per shape so the four do not all
 			// present the same vertex upward, which reads as one shape
 			// rotated rather than as four different ones.
-			const a = (v / radii.length) * Math.PI * 2 + i * 0.4;
+			const a = (v / radii.length) * math.TAU + i * 0.4;
 			const x = cx + Math.cos(a) * reach * r;
 			const y = cy + Math.sin(a) * reach * r;
 			if (v === 0) {
@@ -272,9 +255,7 @@ export const disc = (
 	core: string,
 	falloff: number,
 ): HTMLCanvasElement => {
-	const canvas = document.createElement("canvas");
-	canvas.width = size;
-	canvas.height = size;
+	const canvas = Renderer.createCanvas(size, size) as HTMLCanvasElement;
 	const ctx = canvas.getContext("2d");
 	if (ctx === null) {
 		return canvas;

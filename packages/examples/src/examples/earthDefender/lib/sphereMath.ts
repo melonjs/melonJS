@@ -119,11 +119,11 @@ export const sideOf = (f: SurfaceFrame): Vector3d => cross(f.heading, f.pos);
  * @returns the same direction, in (-PI, PI]
  */
 export const wrapAngle = (angle: number): number => {
-	const a = angle % (Math.PI * 2);
+	const a = angle % math.TAU;
 	if (a > Math.PI) {
-		return a - Math.PI * 2;
+		return a - math.TAU;
 	}
-	return a <= -Math.PI ? a + Math.PI * 2 : a;
+	return a <= -Math.PI ? a + math.TAU : a;
 };
 
 /**
@@ -301,7 +301,7 @@ export const randomSurfacePoint = (): Vector3d => {
 	// Uniform in z and in longitude. Sampling latitude uniformly instead
 	// would bunch everything around the poles.
 	const z = Math.random() * 2 - 1;
-	const a = Math.random() * Math.PI * 2;
+	const a = Math.random() * math.TAU;
 	const r = Math.sqrt(1 - z * z);
 	return new Vector3d(Math.cos(a) * r, Math.sin(a) * r, z);
 };

@@ -14,6 +14,7 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
+import { Renderer } from "melonjs";
 
 /** palette cells, in order; a model's UVs index into these */
 const PALETTE = [
@@ -47,9 +48,7 @@ export const WHITE_CELL = 11;
 
 /** the palette strip every model samples */
 export const bakePalette = () => {
-	const canvas = document.createElement("canvas");
-	canvas.width = PALETTE.length;
-	canvas.height = 1;
+	const canvas = Renderer.createCanvas(PALETTE.length, 1) as HTMLCanvasElement;
 	const ctx = canvas.getContext("2d");
 	if (ctx !== null) {
 		PALETTE.forEach((color, i) => {

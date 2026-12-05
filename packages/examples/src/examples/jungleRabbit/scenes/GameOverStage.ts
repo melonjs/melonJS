@@ -44,8 +44,6 @@ import { menuText, waveEffect } from "../ui/menuText";
 const AXIS_Y = new Vector3d(0, 1, 0);
 
 export class GameOverStage extends Stage {
-	/** latched once a destination has been chosen — one press, one transition */
-	private leaving = false;
 	/** the pieces of the backdrop this stage animates */
 	private backdrop!: ReturnType<typeof buildBackdrop>;
 	/** kept from the reset: `aimFlare` needs it every frame */
@@ -117,7 +115,6 @@ export class GameOverStage extends Stage {
 
 		input.bindKey(input.KEY.SPACE, "again", true);
 		input.bindKey(input.KEY.ESC, "menu", true);
-		this.leaving = false;
 	}
 
 	update(dt: number) {
@@ -138,18 +135,11 @@ export class GameOverStage extends Stage {
 				Math.sin(t * TITLE_CARROT_BOB_RATE + i * Math.PI) * TITLE_CARROT_BOB;
 		}
 		this.carrotAngle = turned;
-		// Latched for the same reason as the title screen: `state.change` under
-		// a fade hands over only once the fade is done, and this `update` keeps
-		// running until then — so a second tap, or SPACE and ESC together,
-		// queues a second change and the target stage is built twice.
-		if (this.leaving === true) {
-			return true;
-		}
+		// As on the title screen, a second tap while the fade is up needs no
+		// guard: the fade under way goes to the last state asked for, once.
 		if (input.isKeyPressed("again")) {
-			this.leaving = true;
 			state.change(state.PLAY);
 		} else if (input.isKeyPressed("menu")) {
-			this.leaving = true;
 			state.change(state.MENU);
 		}
 		return true;

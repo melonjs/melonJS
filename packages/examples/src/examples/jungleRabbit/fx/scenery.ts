@@ -20,6 +20,7 @@ import {
 	Matrix3d,
 	Mesh,
 	math,
+	Renderer,
 	Sprite,
 	Sprite3d,
 	Vector2d,
@@ -29,7 +30,6 @@ import {
 	getFlare,
 	getGround,
 	getPalette,
-	getPuff,
 	getRipples,
 	getSun,
 	getWater,
@@ -122,12 +122,12 @@ export const createSun = (world: ContainerType) => {
 	// label. Above it, the flare tints the text instead — exactly the failure a
 	// camera post-effect would have had, since a camera's pass brackets the
 	// whole world draw including floating children.
-	const puff = getPuff();
-	const flare = new Sprite(0, 0, { image: puff });
 	// the image is never sampled — the effect ignores the incoming colour — so
-	// the puff is here only to give the shader a quad of the right size
+	// the engine's shared white pixel carries the shader; a 1x1 texture, so
+	// the scale is the quad's size in pixels
+	const flare = new Sprite(0, 0, { image: Renderer.getWhitePixel() });
 	flare.anchorPoint.set(0, 0);
-	flare.scale(VIEW_W / puff.width, VIEW_H / puff.height);
+	flare.scale(VIEW_W, VIEW_H);
 	flare.floating = true;
 	flare.blendMode = "additive";
 	flare.addPostEffect(getFlare());
@@ -173,7 +173,7 @@ export const aimFlare = (camera: Camera3d, sunDisc: Sprite3d) => {
 	// the quad fills the frame, so screen space over its size IS its uv
 	fx.setUniform("uSunX", sun.x / VIEW_W);
 	fx.setUniform("uSunY", sun.y / VIEW_H);
-	fx.setUniform("uIntensity", Math.max(0, Math.min(1, inset - 1)));
+	fx.setUniform("uIntensity", math.clamp(inset - 1, 0, 1));
 };
 
 export const buildBackdrop = (app: Application) => {
@@ -287,7 +287,7 @@ export const buildBackdrop = (app: Application) => {
 				.translate(x / MODEL_SCALE, -y / MODEL_SCALE, z / MODEL_SCALE)
 				// each plant faces its own way, so one model does not read as
 				// one plant copied a hundred times
-				.rotate(math.randomFloat(0, Math.PI * 2), AXIS_Y);
+				.rotate(math.randomFloat(0, math.TAU), AXIS_Y);
 			const jitter = math.randomFloat(0.82, 1.18);
 			placement.scale(jitter, jitter, jitter);
 			mesh.setInstance(i, placement);

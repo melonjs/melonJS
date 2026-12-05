@@ -9,7 +9,7 @@
  * behind the planet and the title screen builds another behind the title, and
  * generating it in one place is what keeps them the same place.
  */
-import { loader, Noise } from "melonjs";
+import { loader, math, Noise, Renderer } from "melonjs";
 import {
 	NEBULA_NEAR_REPEAT,
 	NEBULA_NEAR_SEED,
@@ -204,9 +204,10 @@ const compose = (
 	size: number,
 	repeat: number,
 ): HTMLCanvasElement => {
-	const field = document.createElement("canvas");
-	field.width = size * repeat;
-	field.height = size * repeat;
+	const field = Renderer.createCanvas(
+		size * repeat,
+		size * repeat,
+	) as HTMLCanvasElement;
 	const ctx = field.getContext("2d");
 	if (ctx === null) {
 		return tile;
@@ -236,9 +237,7 @@ const compose = (
  * @returns the bake: fill rows `[y0, y1)`, then finish to get the tile
  */
 const startTile = (size: number, seed: number) => {
-	const canvas = document.createElement("canvas");
-	canvas.width = size;
-	canvas.height = size;
+	const canvas = Renderer.createCanvas(size, size) as HTMLCanvasElement;
 	const ctx = canvas.getContext("2d");
 	const cloud = new Noise({
 		type: "simplex",
@@ -309,7 +308,7 @@ const startTile = (size: number, seed: number) => {
 				const r = Math.random() < 0.92 ? 0.6 : 1.3;
 				ctx.fillStyle = `rgba(255,255,255,${(0.35 + Math.random() * 0.6).toFixed(2)})`;
 				ctx.beginPath();
-				ctx.arc(Math.random() * size, Math.random() * size, r, 0, Math.PI * 2);
+				ctx.arc(Math.random() * size, Math.random() * size, r, 0, math.TAU);
 				ctx.fill();
 			}
 			return canvas;

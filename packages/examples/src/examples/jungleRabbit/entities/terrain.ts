@@ -10,7 +10,7 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { Color, Mesh, type NoiseTexture2d } from "melonjs";
+import { Color, Mesh, math, type NoiseTexture2d } from "melonjs";
 import {
 	GROUND_Y,
 	HALF_W,
@@ -96,7 +96,7 @@ const bakeVertexTint = () => {
 		// parabola — so this only has to agree with it. Below it the bed is
 		// silt seen through water; above it, bank.
 		const shore = WATER_HALF_W / HALF_W;
-		const bank = Math.min(1, Math.max(0, (across - shore) / 0.16));
+		const bank = math.clamp((across - shore) / 0.16, 0, 1);
 		const ao = 0.88 + 0.12 * across;
 		// silt is warm, the bank is green: pull the red down and leave the
 		// green, which turns the sandy bed into wet undergrowth
@@ -217,7 +217,7 @@ const WATER_ROWS = 14;
 
 /** world z of a row, from behind the camera to past the haze */
 const rowZ = (iz: number) => {
-	return WATER_BACK + (iz / (WATER_ROWS - 1)) * (WATER_FRONT - WATER_BACK);
+	return math.lerp(WATER_BACK, WATER_FRONT, iz / (WATER_ROWS - 1));
 };
 
 export const createWaterPlane = (ripples: NoiseTexture2d) => {

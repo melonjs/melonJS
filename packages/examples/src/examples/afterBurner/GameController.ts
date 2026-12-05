@@ -18,6 +18,7 @@ import {
 	audio,
 	type Camera3d,
 	ChromaticAberrationEffect,
+	collision,
 	createPool,
 	GlowEffect,
 	input,
@@ -25,6 +26,7 @@ import {
 	math,
 	ParticleEmitter,
 	type Pool,
+	type RaycastOptions,
 	Renderable,
 	type Renderer,
 	ScanlineEffect,
@@ -131,6 +133,15 @@ type CollisionAware = Renderable & {
  */
 const _rayFrom = new Vector3d();
 const _rayTo = new Vector3d();
+
+// what a round may strike: the other side's planes, by the collision type
+// each `Plane` gives its body
+const ENEMIES_ONLY: RaycastOptions = {
+	collisionMask: collision.types.ENEMY_OBJECT,
+};
+const PLAYER_ONLY: RaycastOptions = {
+	collisionMask: collision.types.PLAYER_OBJECT,
+};
 const _aimProbe = new Vector3d();
 /**
  * Scratch for the screen projections in {@link GameController#framedEnemy}.
@@ -429,7 +440,7 @@ export class GameController extends Renderable {
 			textureAdditive: true,
 			totalParticles: 8,
 			angle: 0,
-			angleVariation: Math.PI * 2,
+			angleVariation: math.TAU,
 			minLife: 50,
 			maxLife: 110,
 			// raised from 3 with the 20.2 particle transform fix
@@ -922,7 +933,7 @@ export class GameController extends Renderable {
 			textureAdditive: true,
 			totalParticles: 60,
 			angle: 0,
-			angleVariation: Math.PI * 2,
+			angleVariation: math.TAU,
 			minLife: 320,
 			maxLife: 720,
 			// raised from 7 with the 20.2 particle transform fix — see the
@@ -1004,7 +1015,7 @@ export class GameController extends Renderable {
 			ENEMY_ROLL_DURATION_MAX_MS,
 		);
 		return new Tween(state)
-			.to({ roll: Math.PI * 2 }, { duration })
+			.to({ roll: math.TAU }, { duration })
 			.delay(delay)
 			.onUpdate(() => {
 				mesh.currentTransform.identity();
@@ -1353,8 +1364,9 @@ export class GameController extends Renderable {
 	 * Advance player bullets, resolve what each one flew THROUGH this
 	 * frame, and despawn anything past the far edge.
 	 *
-	 * The hit test is `adapter.raycast3d(from, to)` along the segment the
-	 * bullet just travelled, not a proximity test at its new position.
+	 * The hit test is `adapter.raycast3d(from, to, options)` along the
+	 * segment the bullet just travelled, not a proximity test at its new
+	 * position.
 	 * That matters because a bullet closes on an enemy at 2400 units/s
 	 * (1800 out, 600 back) while an enemy is only about 60 units across:
 	 * sampling a point once a frame asks "was it near something at the
@@ -1364,9 +1376,10 @@ export class GameController extends Renderable {
 	 * `raycast3d` returns the NEAREST hit along the ray, which is the one
 	 * a bullet should stop at, and its `point` is on the surface of the
 	 * body rather than at its centre, so the fireball lands where the
-	 * round actually struck. A renderable carrying a `Box3d` body is
-	 * tested against that box exactly; anything else falls back to its
-	 * bounding sphere, which is why only the planes carry one.
+	 * round actually struck. Its `collisionMask` keeps the ray to the
+	 * enemy planes: without it the nearest thing along the way could be
+	 * the player's own plane, or a sprite with no body at all, met on its
+	 * bounding sphere.
 	 */
 	private tickBullets(dt: number): void {
 		const dts = dt / 1000;
@@ -1378,7 +1391,11 @@ export class GameController extends Renderable {
 			b.sprite.depth += b.vz * dts;
 			_rayTo.set(b.sprite.pos.x, b.sprite.pos.y, b.sprite.depth);
 
-			const hit = this.app.world.adapter.raycast3d?.(_rayFrom, _rayTo);
+			const hit = this.app.world.adapter.raycast3d?.(
+				_rayFrom,
+				_rayTo,
+				ENEMIES_ONLY,
+			);
 			if (hit) {
 				const k = this.enemies.findIndex((e) => e.mesh === hit.renderable);
 				if (k !== -1) {
@@ -1421,12 +1438,15 @@ export class GameController extends Renderable {
 			}
 
 			if (this.invulnRemainingMs > 0) continue;
-			// Swept, exactly as the player's rounds are. Only a hit on the
-			// player counts: `raycast3d` carries no collision mask, and a
-			// bolt that clips a squadron mate on its way down is not
-			// something this game models.
-			const hit = this.app.world.adapter.raycast3d?.(_rayFrom, _rayTo);
-			if (hit?.renderable !== this.player) continue;
+			// Swept, exactly as the player's rounds are, and masked to the
+			// player: a bolt that clips a squadron mate on its way down is
+			// not something this game models.
+			const hit = this.app.world.adapter.raycast3d?.(
+				_rayFrom,
+				_rayTo,
+				PLAYER_ONLY,
+			);
+			if (!hit) continue;
 			this.removeEnemyBullet(i);
 			this.onPlayerHit();
 			if (this.gameOver) return true;

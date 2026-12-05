@@ -91,7 +91,7 @@ const sweeper = (from: number, to: number, duration: number) => {
 	let phase = 0;
 	let last = 0;
 	return (t: number) => {
-		phase += 2 * Math.PI * glide(t, duration, from, to) * (t - last);
+		phase += math.TAU * glide(t, duration, from, to) * (t - last);
 		last = t;
 		return phase;
 	};
@@ -108,7 +108,7 @@ const brown = () => {
 
 /** A one-pole lowpass, for taking the fizz off a noise bed. */
 const lowpass = (cutoff: number) => {
-	const a = Math.min(1, (2 * Math.PI * cutoff) / RATE);
+	const a = Math.min(1, (math.TAU * cutoff) / RATE);
 	let last = 0;
 	return (sample: number) => {
 		last += a * (sample - last);
@@ -195,9 +195,9 @@ const voices: Record<string, () => Float32Array> = {
 			const n = rand();
 			const crack = (n - dull(n)) * decay(t, 0.12, 9);
 			const ring =
-				Math.sin(2 * Math.PI * 2400 * t) * 0.5 +
-				Math.sin(2 * Math.PI * 3170 * t) * 0.35 +
-				Math.sin(2 * Math.PI * 4430 * t) * 0.2;
+				Math.sin(math.TAU * 2400 * t) * 0.5 +
+				Math.sin(math.TAU * 3170 * t) * 0.35 +
+				Math.sin(math.TAU * 4430 * t) * 0.2;
 			return onset(t) * (crack * 0.5 + ring * 0.22 * decay(t, 0.45, 7));
 		});
 	},
@@ -244,7 +244,7 @@ const voices: Record<string, () => Float32Array> = {
 			return (
 				onset(t, 0.001) *
 				((n - dull(n)) * 0.45 * decay(t, 0.05, 14) +
-					Math.sin(2 * Math.PI * 1850 * t) * 0.2 * decay(t, 0.3, 8))
+					Math.sin(math.TAU * 1850 * t) * 0.2 * decay(t, 0.3, 8))
 			);
 		});
 	},

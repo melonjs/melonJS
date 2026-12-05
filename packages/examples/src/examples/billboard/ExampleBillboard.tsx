@@ -269,13 +269,9 @@ const createGame = async () => {
 		// floor plane (y = 0) and never clips below it
 		const pitch = 0.35 + 0.3 * Math.sin(t * 0.5);
 		const dist = 620 + 220 * Math.sin(t * 0.37); // dolly in/out
-		// render space: up = -Y
-		camera.pos.set(
-			TARGET.x + Math.sin(yaw) * Math.cos(pitch) * dist,
-			TARGET.y - Math.sin(pitch) * dist,
-			TARGET.z + Math.cos(yaw) * Math.cos(pitch) * dist,
-		);
-		camera.lookAt(TARGET.x, TARGET.y, TARGET.z);
+		// `orbit` counts a pitch that looks down as negative, and a yaw of 0
+		// from in front of the target: this circle starts behind it
+		camera.orbit(TARGET, yaw + Math.PI, -pitch, dist);
 	};
 	place();
 
