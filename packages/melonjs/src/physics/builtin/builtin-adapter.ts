@@ -29,11 +29,11 @@ import type { Bounds } from "../bounds.ts";
 import { AABB3d } from "../broadphase/aabb3d.ts";
 import Octree from "../broadphase/octree.ts";
 import type World from "../world.js";
+import { anchorOffsetX, anchorOffsetY } from "./2d/sat.js";
+import { boxOfMesh } from "./3d/sat3d.js";
 import Body from "./body.js";
 import Detector from "./detector.js";
 import { raycastQuery } from "./raycast.ts";
-import { anchorOffsetX, anchorOffsetY } from "./sat.js";
-import { boxOfMesh } from "./trimesh.js";
 
 /**
  * The body of a renderable this adapter manages. `Renderable#body` is the

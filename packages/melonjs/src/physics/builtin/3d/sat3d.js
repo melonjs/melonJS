@@ -1,100 +1,23 @@
-import { Box3d, MIN_FOOTPRINT } from "../../geometries/box3d.ts";
-import { Ellipse } from "../../geometries/ellipse.ts";
+import { Box3d, MIN_FOOTPRINT } from "../../../geometries/box3d.ts";
+import { Ellipse } from "../../../geometries/ellipse.ts";
+import { warnOnce } from "../../../lang/console.js";
 import {
-	anchorOffsetX,
-	anchorOffsetY,
 	testEllipseEllipse,
 	testEllipsePolygon,
 	testPolygonEllipse,
 	testPolygonPolygon,
-} from "./sat.js";
+} from "../2d/sat.js";
+import { absCenter, releaseCenters, writeContact } from "./contact3d.js";
+import { resolveRoundMesh } from "./trimesh/resolve.js";
 
 /**
- * @import {Capsule3d} from "../../geometries/capsule3d.ts";
- * @import {Sphere} from "../../geometries/sphere.ts";
- * @import {Polygon} from "../../geometries/polygon.ts";
- * @import {Ellipse} from "../../geometries/ellipse.ts";
- * @import Renderable from "../../renderable/renderable.js";
+ * @import {Capsule3d} from "../../../geometries/capsule3d.ts";
+ * @import {Sphere} from "../../../geometries/sphere.ts";
+ * @import {Polygon} from "../../../geometries/polygon.ts";
+ * @import {Ellipse} from "../../../geometries/ellipse.ts";
+ * @import {TriangleMesh3d} from "../../../geometries/trianglemesh3d.ts";
+ * @import Renderable from "../../../renderable/renderable.js";
  */
-
-/**
- * How far up a contact normal points for the contact to be a floor: within
- * 45° of up, and a hundredth of a radian more so that a slope of exactly 45°
- * is one. The one rule of what is ground between two bodies with depth:
- * {@link Body#respondToCollision} reads the direction of a push-out by it,
- * and the mesh narrowphase each of its contacts.
- * @ignore
- */
-export const FLOOR_NORMAL_UP = Math.cos(Math.PI / 4 + 0.01);
-
-/**
- * A pool of `[x, y, z]` triples the tests work their two centres out into, to
- * avoid allocating memory: the 3D counterpart of `T_VECTORS` in `sat.js`.
- *
- * Typed arrays, not `Vector3d`: a number written into a `Float64Array` is
- * stored as it is, where one written into a field of an object costs an
- * allocation of its own each time it is not a whole number. Measured, a pool
- * of vectors left 37 to 63 kB more for the garbage collector at every step
- * of a scene of 200 bodies.
- * @type {Array.<Float64Array>}
- * @ignore
- * @internal
- */
-const T_CENTERS = [];
-for (let c = 0; c < 8; c++) {
-	T_CENTERS.push(new Float64Array(3));
-}
-/**
- * Stack index for the T_CENTERS pool. Points to the next available slot.
- * @ignore
- * @internal
- */
-let T_CENTERS_IDX = 8;
-
-/**
- * The absolute (world) centre of a shape with depth, as `[x, y, z]` in a
- * triple taken from the pool: give it back with {@link releaseCenters} once
- * it is read.
- *
- * Mirrors the convention the 2D SAT tests use — a shape's world position is
- * `renderable.pos + renderable.ancestor.getAbsolutePosition() + shape.pos` —
- * except that all three terms are read in 3D. `getAbsolutePosition()` already
- * sums z across the whole ancestor chain.
- * @param {Renderable} renderable - the renderable owning the shape
- * @param {object} box - the shape: anything with a 3D `pos`
- * @returns {Float64Array} its centre in the world, a pooled `[x, y, z]`
- * @ignore
- * @internal
- */
-export function absCenter(renderable, box) {
-	const out = T_CENTERS[--T_CENTERS_IDX];
-	const anc = renderable.ancestor.getAbsolutePosition();
-	// `anchorPoint` moves the drawn frame in XY; shapes are measured from
-	// it, so the same offset comes off here. It has no Z term.
-	//
-	// Unless the renderable opts out of the anchor the way `preDraw` reads it,
-	// which is the normal case for the things that carry a `Box3d`: a
-	// `GLTFModel` sets `applyAnchorTransform = false` outright, and a `Mesh`
-	// clears it on the `Camera3d` world-space path, because both emit world
-	// coordinates and pivot about their own model origin. Taking an anchor off
-	// those moved each body by half its OWN bounds box, and a scene sizes that
-	// box per node, so a hull and the props it should hit were displaced by
-	// different amounts and the contact was simply never reported.
-	out[0] = renderable.pos.x + anc.x + box.pos.x - anchorOffsetX(renderable);
-	out[1] = renderable.pos.y + anc.y + box.pos.y - anchorOffsetY(renderable);
-	out[2] = renderable.pos.z + anc.z + box.pos.z;
-	return out;
-}
-
-/**
- * Give back the triples {@link absCenter} handed out, once they are read.
- * @param {number} count - how many: one for each `absCenter` call
- * @ignore
- * @internal
- */
-export function releaseCenters(count) {
-	T_CENTERS_IDX += count;
-}
 
 /**
  * Check whether two axis-aligned 3D boxes collide.
@@ -197,25 +120,6 @@ export function testBox3dBox3d(a, boxA, b, boxB, response) {
 	}
 
 	return true;
-}
-
-/**
- * Write a 3D contact into a response, from a separating direction and a
- * penetration depth.
- *
- * The response splits a 3D normal across a 2D vector and a scalar z, which
- * is how the whole pipeline carries depth: `overlapN` / `overlapV` are the
- * XY part and `overlapNZ` / `overlapZ` the Z part. Doing it in one place
- * keeps the sphere tests from each re-deriving the convention.
- * @ignore
- * @internal
- */
-export function writeContact(response, nx, ny, nz, depth) {
-	response.overlap = depth;
-	response.overlapN.set(nx, ny);
-	response.overlapV.set(nx * depth, ny * depth);
-	response.overlapNZ = nz;
-	response.overlapZ = nz * depth;
 }
 
 /**
@@ -900,4 +804,148 @@ export function testCapsule3dEllipse(a, capsuleA, b, ellipseB, response) {
  */
 export function testEllipseCapsule3d(a, ellipseA, b, capsuleB, response) {
 	return testEllipseBox3d(a, ellipseA, b, boxOfCapsule(capsuleB), response);
+}
+
+/**
+ * Check whether a {@link Sphere} touches a {@link TriangleMesh3d}.
+ * @param {Renderable} a - a reference to the object A.
+ * @param {Sphere} sphereA - a reference to the object A Sphere to be tested
+ * @param {Renderable} b - a reference to the object B.
+ * @param {TriangleMesh3d} meshB - a reference to the object B mesh to be tested
+ * @param {object} [response] - Response object that will be populated if they intersect.
+ * @returns {boolean} true if they intersect, false if they don't.
+ * @ignore
+ * @internal
+ */
+export function testSphereTriangleMesh3d(a, sphereA, b, meshB, response) {
+	return resolveRoundMesh(a, sphereA, 0, b, meshB, response);
+}
+
+/**
+ * Mesh-first form of {@link testSphereTriangleMesh3d}.
+ * @ignore
+ * @internal
+ */
+export function testTriangleMesh3dSphere(a, meshA, b, sphereB, response) {
+	return mirrored(testSphereTriangleMesh3d, a, meshA, b, sphereB, response);
+}
+
+/**
+ * Check whether an upright {@link Capsule3d} touches a {@link TriangleMesh3d}.
+ * @param {Renderable} a - a reference to the object A.
+ * @param {Capsule3d} capsuleA - a reference to the object A Capsule3d to be tested
+ * @param {Renderable} b - a reference to the object B.
+ * @param {TriangleMesh3d} meshB - a reference to the object B mesh to be tested
+ * @param {object} [response] - Response object that will be populated if they intersect.
+ * @returns {boolean} true if they intersect, false if they don't.
+ * @ignore
+ * @internal
+ */
+export function testCapsule3dTriangleMesh3d(a, capsuleA, b, meshB, response) {
+	return resolveRoundMesh(
+		a,
+		capsuleA,
+		capsuleA.halfSegment,
+		b,
+		meshB,
+		response,
+	);
+}
+
+/**
+ * Mesh-first form of {@link testCapsule3dTriangleMesh3d}.
+ * @ignore
+ * @internal
+ */
+export function testTriangleMesh3dCapsule3d(a, meshA, b, capsuleB, response) {
+	return mirrored(testCapsule3dTriangleMesh3d, a, meshA, b, capsuleB, response);
+}
+
+/**
+ * the bounding box of each mesh, for the pairs that are not resolved exactly;
+ * measured again for another `vertices` array or another `pos`, and, like the
+ * grid, not for numbers written into the same array
+ */
+const _boxes = new WeakMap();
+
+/**
+ * The bounding box of a mesh: what it collides as against anything but a
+ * sphere or a capsule, which the built-in physics resolves exactly. Said once
+ * in the console, with the adapter that resolves every pair.
+ * @param {TriangleMesh3d} mesh - the mesh
+ * @returns {Box3d} its bounding box
+ * @ignore
+ */
+export function boxOfMesh(mesh) {
+	let cached = _boxes.get(mesh);
+	if (
+		cached === undefined ||
+		cached.vertices !== mesh.vertices ||
+		cached.x !== mesh.pos.x ||
+		cached.y !== mesh.pos.y ||
+		cached.z !== mesh.pos.z
+	) {
+		const box = mesh.toBox3d(cached?.box);
+		cached = {
+			box,
+			vertices: mesh.vertices,
+			x: mesh.pos.x,
+			y: mesh.pos.y,
+			z: mesh.pos.z,
+		};
+		_boxes.set(mesh, cached);
+	}
+	return cached.box;
+}
+
+/**
+ * Say, once, that a pair with a mesh is resolved by the mesh's bounding box.
+ * @ignore
+ */
+function warnBox(other) {
+	warnOnce(
+		`melonJS: the built-in physics resolves a TriangleMesh3d exactly against a Sphere and a Capsule3d only; against a ${other} it collides as its bounding Box3d. For every pair exact, use @melonjs/rapier3d-adapter.`,
+	);
+}
+
+/** @ignore */
+export function testBox3dTriangleMesh3d(a, boxA, b, meshB, response) {
+	warnBox("Box3d");
+	return testBox3dBox3d(a, boxA, b, boxOfMesh(meshB), response);
+}
+
+/** @ignore */
+export function testTriangleMesh3dBox3d(a, meshA, b, boxB, response) {
+	warnBox("Box3d");
+	return testBox3dBox3d(a, boxOfMesh(meshA), b, boxB, response);
+}
+
+/** @ignore */
+export function testTriangleMesh3dTriangleMesh3d(a, meshA, b, meshB, response) {
+	warnBox("TriangleMesh3d");
+	return testBox3dBox3d(a, boxOfMesh(meshA), b, boxOfMesh(meshB), response);
+}
+
+/** @ignore */
+export function testTriangleMesh3dPolygon(a, meshA, b, polyB, response) {
+	warnBox("2D shape");
+	return testBox3dPolygon(a, boxOfMesh(meshA), b, polyB, response);
+}
+
+/** @ignore */
+export function testPolygonTriangleMesh3d(a, polyA, b, meshB, response) {
+	warnBox("2D shape");
+	return testPolygonBox3d(a, polyA, b, boxOfMesh(meshB), response);
+}
+
+/** @ignore */
+export function testTriangleMesh3dEllipse(a, meshA, b, ellipseB, response) {
+	warnBox("2D shape");
+	return testBox3dEllipse(a, boxOfMesh(meshA), b, ellipseB, response);
+}
+
+/** @ignore */
+export function testEllipseTriangleMesh3d(a, ellipseA, b, meshB, response) {
+	warnBox("2D shape");
+	return testEllipseBox3d(a, ellipseA, b, boxOfMesh(meshB), response);
 }

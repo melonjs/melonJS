@@ -10,10 +10,9 @@ import { Vector2d } from "../../math/vector2d.ts";
 import type Renderable from "../../renderable/renderable.js";
 import type { RaycastHit } from "../adapter.ts";
 import type World from "../world.js";
+import { anchorOffsetX, anchorOffsetY } from "./2d/sat.js";
+import { boxOfCapsule, boxOfMesh } from "./3d/sat3d.js";
 import Body from "./body.js";
-import { anchorOffsetX, anchorOffsetY } from "./sat.js";
-import { boxOfCapsule } from "./sat3d.js";
-import { boxOfMesh } from "./trimesh.js";
 
 /**
  * Shared internal raycast walker for the built-in physics path. Used by

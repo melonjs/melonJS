@@ -5,7 +5,7 @@ import {
 	testEllipsePolygon,
 	testPolygonEllipse,
 	testPolygonPolygon,
-} from "../src/physics/builtin/sat.js";
+} from "../src/physics/builtin/2d/sat.js";
 import ResponseObject from "../src/physics/response.js";
 
 /**
