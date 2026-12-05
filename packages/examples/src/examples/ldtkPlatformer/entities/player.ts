@@ -359,7 +359,6 @@ export class Player extends Sprite {
 		body.gravityScale = under ? WATER_GRAVITY : GRAVITY;
 		body.vel.y = 0;
 		body.force.y = under ? -STROKE : -body.maxVel.y;
-		body.jumping = true;
 
 		if (under) {
 			particles.burst("bubbles", this.centre.x, this.pos.y);
@@ -381,7 +380,6 @@ export class Player extends Sprite {
 		const body = this.body;
 		body.vel.y = 0;
 		body.force.y = -body.maxVel.y * AIR_JUMP;
-		body.jumping = true;
 		this.stretchTo(1.2);
 		sounds.airJump();
 		// a puff where the feet pushed off the air

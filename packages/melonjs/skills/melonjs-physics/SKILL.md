@@ -1209,6 +1209,11 @@ real rigid-body engine:
   about `1.02`, mass above about `1.03`, `timer.tick > 1` at a low frame
   rate, a floor moving up under it — stayed `falling` while sitting flush on
   the floor, and could never jump.
+- **`body.jumping` is a legacy flag** — the engine never sets it, it only
+  clears it. It dates from when "on the ground" was written
+  `!body.jumping && !body.falling`, with the game setting `jumping` at the
+  start of a jump. Gate a jump on `isGrounded()` instead and leave the flag
+  alone: it is read-only in TypeScript.
 - **`def.density` maps 1:1 to `body.mass`** (default `1`), and `def.friction` is
   **ignored** entirely. `body.friction` is a per-axis `Vector2d` of per-step
   velocity damping fed from `def.frictionAir`, not a surface coefficient.
@@ -1452,6 +1457,7 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | a rotated sprite collides as if upright | the built-in solver rotates visually only — `body.angle` never rotates the shapes. Use a rigid-body adapter, or `body.rotate(angle)` |
 | `setAngle` swings a sprite away from where it stood (built-in) | before 20.13 the pivot ignored `anchorPoint`, so a centre-anchored renderable turned about its bottom-right corner; upgrade |
 | `isGrounded()` stays `false` on the floor, so the player cannot jump (built-in) | before 20.13 a body sinking 1px or more per step (gravity or mass above ~1.02, `timer.tick > 1`, a rising floor) never landed; upgrade |
+| TypeScript: `Cannot assign to 'jumping' because it is a read-only property` (built-in) | `body.jumping` is a legacy flag the engine only clears; drop the assignment and gate the jump on `isGrounded()` |
 | `isGrounded()` is `true` in mid-air, for a body with `gravityScale` 0 or one not yet stepped (built-in) | before 20.14 it read the `falling` / `jumping` flags alone, without a surface under the body; upgrade |
 | a ray cast from a body's centre hits that body (built-in, matter) | before 20.14 / matter-adapter 1.6.0 a ray did not skip a body it starts inside; upgrade |
 | `raycast()` / `queryAABB()` find nothing right after the bodies are added (built-in, Rapier) | both index bodies for queries during a world step: query from the next frame on |

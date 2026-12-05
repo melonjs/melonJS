@@ -247,7 +247,6 @@ export class PlayerEntity extends Sprite {
 		let jumped = false;
 		if (input.isKeyPressed("jump")) {
 			this.setCurrentAnimation("jump");
-			this.body.jumping = true;
 			if (this.multipleJump <= 2) {
 				jumped = true;
 				// easy "math" for double jump

@@ -266,9 +266,11 @@ export class Male extends me.Sprite {
 		}
 
 		if (me.input.isKeyPressed("jump")) {
-			if (!body.jumping && !body.falling) {
+			// (only from the ground: `isGrounded()` is what says so)
+			if (
+				(this.parentApp.world.adapter as me.BuiltinAdapter).isGrounded(this)
+			) {
 				body.vel.y = -body.maxVel.y;
-				body.jumping = true;
 			}
 		}
 
