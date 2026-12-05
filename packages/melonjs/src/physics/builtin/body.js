@@ -427,11 +427,13 @@ export default class Body {
 
 		/**
 		 * jumping state of the body<br>
-		 * equal true if the body is jumping<br>
 		 * A legacy flag, from before {@link PhysicsAdapter.isGrounded}: the
-		 * engine never sets it, it only clears it when the body falls, lands
-		 * or meets a ceiling. Whether a body may jump is what `isGrounded()`
-		 * answers, and it needs no flag.
+		 * engine never sets it, so it is only ever `true` when a game set it
+		 * at the start of a jump, and the engine clears it when the body
+		 * falls, lands or meets a ceiling. A jump made by force loses it at
+		 * once: the step that applies the force reads the body as falling.
+		 * Whether a body may jump is what `isGrounded()` answers, and it
+		 * needs no flag; a second jump in the air is a count the game keeps.
 		 * @readonly
 		 * @public
 		 * @type {boolean}

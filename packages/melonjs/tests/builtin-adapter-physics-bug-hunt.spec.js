@@ -135,9 +135,11 @@ describe("Physics : BuiltinAdapter (latent bug hunt)", () => {
 		it("PIN: during an upward jump (force<0, vel<0), falling reports TRUE", () => {
 			// Confusing but documented: `falling = vel.y * sign(force.y) > 0`
 			// → during upward motion, both terms are negative, product is
-			// positive, falling is true. The platformer relies on the
-			// adjacent `this.jumping = falling ? false : this.jumping` to
-			// disambiguate. Test exists to pin this corner.
+			// positive, falling is true, and the adjacent
+			// `this.jumping = falling ? false : this.jumping` wipes a
+			// `jumping` flag set for a jump made by force. (The flag is
+			// legacy: a game gates its jump on `isGrounded()` and sets
+			// nothing.) Test exists to pin this corner.
 			const r = makeBody();
 			r.body.jumping = true;
 			adapter.applyForce(r, new Vector2d(0, -15));

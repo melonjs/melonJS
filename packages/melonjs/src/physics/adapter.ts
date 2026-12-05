@@ -1158,6 +1158,10 @@ export interface PhysicsAdapter {
 	 * Between two bodies with depth (the built-in physics and the Rapier 3D
 	 * adapter) a surface is ground when it is within 45° of level: a ramp
 	 * is, a wall or a steep bank is not.
+	 *
+	 * This is the whole test for "may jump": the `falling` and `jumping`
+	 * flags of the built-in `Body` are not needed next to it. A second jump
+	 * in the air is a count the game keeps, put back when this is true.
 	 * @example
 	 * // jump only from the ground: a floor, a platform, a slope
 	 * if (input.isKeyPressed("jump") && world.adapter.isGrounded?.(hero)) {

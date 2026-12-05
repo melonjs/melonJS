@@ -617,6 +617,39 @@ A velocity cap is in the adapter's velocity unit: pixels per step on the
 built-in and matter, pixels per second on planck and Rapier (see *Porting*
 below).
 
+### Jumping, and a second jump in the air
+
+`isGrounded()` is the whole test for "may jump", and a second jump is a count
+the game keeps. Nothing else is needed, on any adapter that has `isGrounded`
+(see *Porting*):
+
+```js
+// "jump" is bound with its lock, so that one press is one jump:
+// input.bindKey(input.KEY.SPACE, "jump", true);
+update(dt) {
+    if (app.world.adapter.isGrounded(this)) {
+        this.jumpsLeft = 2;                    // on the ground: both are back
+    }
+    if (input.isKeyPressed("jump") && this.jumpsLeft > 0) {
+        const v = this.body.getVelocity();
+        this.body.setVelocity(v.x, -JUMP);     // up is -Y
+        this.jumpsLeft--;
+    }
+    return super.update(dt);
+}
+```
+
+- **Do not set `body.jumping`.** It is a legacy flag of the built-in `Body`
+  that the engine never sets and only clears, from when the ground test was
+  `!body.jumping && !body.falling`. `isGrounded()` replaced that test, and the
+  flag is read-only in TypeScript.
+- **Walking off a ledge keeps both jumps**, so the first one is taken in the
+  air. To allow it for a moment only (coyote time), count the steps since
+  `isGrounded()` was last true and take a jump away past a few. The
+  [3D Platformer](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/platformer3d)'s
+  `Jumping` class does that, remembers a press made just before landing, and
+  cuts a jump short on a short press.
+
 ### Where body settings go
 
 The adapter setters act on the live body, and a renderable has no body until
@@ -1213,7 +1246,9 @@ real rigid-body engine:
   clears it. It dates from when "on the ground" was written
   `!body.jumping && !body.falling`, with the game setting `jumping` at the
   start of a jump. Gate a jump on `isGrounded()` instead and leave the flag
-  alone: it is read-only in TypeScript.
+  alone (see *Jumping, and a second jump in the air* above): it is read-only
+  in TypeScript. A jump made by force never kept it anyway: the step that
+  applies the force reads the body as `falling` and clears the flag.
 - **`def.density` maps 1:1 to `body.mass`** (default `1`), and `def.friction` is
   **ignored** entirely. `body.friction` is a per-axis `Vector2d` of per-step
   velocity damping fed from `def.frictionAir`, not a surface coefficient.
