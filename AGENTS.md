@@ -97,3 +97,8 @@ types.
   version and dates its changelog section, then the **Publish to npm** GitHub
   Action (`publish.yml`, run by hand with the package name, a dry run first).
   It publishes with npm provenance.
+- For the engine, that pull request also sets `.claude-plugin/plugin.json` to
+  the same version: the action tags the release and creates it on GitHub after
+  publishing, and refuses when the two differ. If that last step fails, run
+  the action again with `release-only`, which creates the tag and the release
+  and publishes nothing.
