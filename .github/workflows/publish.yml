@@ -25,6 +25,11 @@ on:
         required: false
         type: boolean
         default: false
+      release-only:
+        description: "Only create the GitHub release (melonjs, already on npm)"
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   publish:
@@ -49,7 +54,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
+      # With `release-only`, the package is on npm already and only its tag and
+      # GitHub release are missing (the release step failed after a publish):
+      # nothing is linted, built or published again.
       - name: Lint & check
+        if: ${{ !inputs.release-only }}
         run: |
           pnpm lint
           pnpm biome check
@@ -96,16 +105,17 @@ jobs:
           fi
 
       - name: Build & test
+        if: ${{ !inputs.release-only }}
         working-directory: ${{ steps.pkg.outputs.dir }}
         run: ${{ steps.pkg.outputs.build_cmd }}
 
       - name: Publish to npm
-        if: ${{ !inputs.dry-run }}
+        if: ${{ !inputs.dry-run && !inputs.release-only }}
         working-directory: ${{ steps.pkg.outputs.dir }}
         run: npm publish --access=public --provenance
 
       - name: Publish (dry run)
-        if: ${{ inputs.dry-run }}
+        if: ${{ inputs.dry-run && !inputs.release-only }}
         working-directory: ${{ steps.pkg.outputs.dir }}
         run: npm publish --access=public --dry-run
 
