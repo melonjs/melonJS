@@ -11,6 +11,9 @@
 - Physics: `raycast3d(from, to, options)` takes what the ray may meet: `collisionMask` for the collision types, `exclude` for renderables to leave out (the built-in physics and `@melonjs/rapier3d-adapter` 1.1)
 - Math: `Matrix3d#determinant()` and `AABB3d#translate()`
 
+### Deprecated
+- Physics: `Body#jumping`, for `adapter.isGrounded()`: the engine never sets the flag, and whether a body may jump needs none. It works as it did for a game that still sets it
+
 ### Performance
 - Built-in physics (2D and 3D): about **80%** less time per frame in a platformer (20 enemies, 300 world shapes: 1.1 to 0.24 ms), **90%** less with 200 moving bodies (5.5 to 0.6 ms), **70%** less with 600 bullets (5.6 to 1.8 ms) and **90%** less with 200 bodies in 3D (9.1 to 0.9 ms)
 - Built-in physics (2D and 3D): over **90%** less memory allocated per frame in the same scenes (282 to 23 kB, 1,808 to 52 kB, 1,691 to 110 kB and 984 to 51 kB): fewer garbage collection pauses

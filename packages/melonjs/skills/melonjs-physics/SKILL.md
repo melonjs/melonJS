@@ -641,8 +641,8 @@ update(dt) {
 
 - **Do not set `body.jumping`.** It is a legacy flag of the built-in `Body`
   that the engine never sets and only clears, from when the ground test was
-  `!body.jumping && !body.falling`. `isGrounded()` replaced that test, and the
-  flag is read-only in TypeScript.
+  `!body.jumping && !body.falling`. `isGrounded()` replaced that test; the
+  flag is deprecated since 20.19 and read-only in TypeScript.
 - **Walking off a ledge keeps both jumps**, so the first one is taken in the
   air. To allow it for a moment only (coyote time), count the steps since
   `isGrounded()` was last true and take a jump away past a few. The
@@ -1244,10 +1244,10 @@ real rigid-body engine:
   about `1.02`, mass above about `1.03`, `timer.tick > 1` at a low frame
   rate, a floor moving up under it — stayed `falling` while sitting flush on
   the floor, and could never jump.
-- **`body.jumping` is a legacy flag** — the engine never sets it, it only
-  clears it. It dates from when "on the ground" was written
-  `!body.jumping && !body.falling`, with the game setting `jumping` at the
-  start of a jump. Gate a jump on `isGrounded()` instead and leave the flag
+- **`body.jumping` is a legacy flag**, deprecated since 20.19 — the engine
+  never sets it, it only clears it. It dates from when "on the ground" was
+  written `!body.jumping && !body.falling`, with the game setting `jumping`
+  at the start of a jump. Gate a jump on `isGrounded()` instead and leave the flag
   alone (see *Jumping, and a second jump in the air* above): it is read-only
   in TypeScript. A jump made by force never kept it anyway: the step that
   applies the force reads the body as `falling` and clears the flag.
@@ -1495,6 +1495,7 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | `setAngle` swings a sprite away from where it stood (built-in) | before 20.13 the pivot ignored `anchorPoint`, so a centre-anchored renderable turned about its bottom-right corner; upgrade |
 | `isGrounded()` stays `false` on the floor, so the player cannot jump (built-in) | before 20.13 a body sinking 1px or more per step (gravity or mass above ~1.02, `timer.tick > 1`, a rising floor) never landed; upgrade |
 | TypeScript: `Cannot assign to 'jumping' because it is a read-only property` (built-in) | `body.jumping` is a legacy flag the engine only clears; drop the assignment and gate the jump on `isGrounded()` |
+| `body.jumping` is struck through in the editor, or a lint rule reports it as deprecated (built-in, 20.19) | the flag is deprecated: ask `adapter.isGrounded()` whether the body may jump, and keep a count for a second jump in the air |
 | `isGrounded()` is `true` in mid-air, for a body with `gravityScale` 0 or one not yet stepped (built-in) | before 20.14 it read the `falling` / `jumping` flags alone, without a surface under the body; upgrade |
 | a ray cast from a body's centre hits that body (built-in, matter) | before 20.14 / matter-adapter 1.6.0 a ray did not skip a body it starts inside; upgrade |
 | `raycast()` / `queryAABB()` find nothing right after the bodies are added (built-in, Rapier) | both index bodies for queries during a world step: query from the next frame on |

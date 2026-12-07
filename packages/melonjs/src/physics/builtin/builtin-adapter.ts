@@ -934,6 +934,7 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 		// not moving down: one never stepped, or held still in the air with
 		// no gravity.
 		const body = bodyOf(renderable);
+		// eslint-disable-next-line @typescript-eslint/no-deprecated -- for a game that still sets `jumping`: the body is then in the air by that flag and not by `falling`
 		return body.onSurface && !body.falling && !body.jumping;
 	}
 
