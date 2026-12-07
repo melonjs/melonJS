@@ -438,6 +438,10 @@ export default class Body {
 		 * @public
 		 * @type {boolean}
 		 * @default false
+		 * @deprecated since 20.19.0 — ask
+		 * {@link PhysicsAdapter.isGrounded} whether a body may jump, and
+		 * keep a count for a second jump in the air. The flag works as it
+		 * did for a game that still sets it.
 		 */
 		this.jumping = false;
 
