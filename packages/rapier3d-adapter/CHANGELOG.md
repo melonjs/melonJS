@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 - _unreleased_
+## 1.1.0 - _2026-12-07_
 
 ### Added
 - `raycast3d(from, to, options)` takes what the ray may meet, as on the built-in physics from melonJS 20.19: `collisionMask` for the collision types, `exclude` for renderables to leave out
