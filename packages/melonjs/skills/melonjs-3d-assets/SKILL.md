@@ -304,8 +304,8 @@ Moving and turning a clip around (20.16):
 - **`reverseAnimation(name?)`** plays the clip backwards, as
   `Sprite#reverseAnimation` does: each call turns it around, and it stays
   reversed the next time it is played, starting from its end. A play-once
-  clip played backwards ends on its first frame, where `onComplete` and
-  `onended` fire. A door's "open" clip reversed is its "close".
+  clip played backwards ends on its first frame, where `onComplete` is
+  called. A door's "open" clip reversed is its "close".
 - **A negative `speed`** plays the clip backwards as well (both together play
   it forwards). Before 20.16 it froze the clip on its first frame and never
   ended it.

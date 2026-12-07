@@ -20,7 +20,9 @@ import { parseAnimationOptions } from "./animation.ts";
  *   the frame changes — the host applies it to its own geometry ({@link Sprite}
  *   swaps its source sub-texture, size and anchor; {@link Sprite3d} maps the
  *   region onto its quad's UVs + vertices) **and marks itself dirty there**;
- * - it fires `host.onended()` at each cycle end.
+ * - for a host that asks for it (a {@link Sprite}, which has called its
+ *   `onended` at each cycle end since it has had one), it calls
+ *   `host.onended()` there.
  *
  * The engine owns no dirty flag: a frame change flows through `applyFrame`, where
  * the host sets its own `isDirty`. Callers read dirtiness from the host (the
@@ -34,17 +36,21 @@ import { parseAnimationOptions } from "./animation.ts";
 export default class FrameAnimation {
 	/**
 	 * @param {object} host - the renderable this engine drives. Read for the
-	 * texture it animates (`source` / `textureAtlas` / `atlasIndices`) and the
-	 * mutable cycle-end callback (`onended`). These are read lazily (the texture is
-	 * usually resolved after the engine is constructed), which is why they live on
-	 * the host rather than being passed in. The engine does not touch `isDirty` —
-	 * the host marks itself dirty inside `applyFrame`.
+	 * texture it animates (`source` / `textureAtlas` / `atlasIndices`). These
+	 * are read lazily (the texture is usually resolved after the engine is
+	 * constructed), which is why they live on the host rather than being passed
+	 * in. The engine does not touch `isDirty` — the host marks itself dirty
+	 * inside `applyFrame`.
 	 * @param {(region: object) => void} applyFrame - called whenever the frame
 	 * changes, with the selected texture region; the host applies it to its own
 	 * geometry (a {@link Sprite} swaps its sub-texture / size / anchor, a
 	 * {@link Sprite3d} remaps its quad's UVs + vertices).
+	 * @param {boolean} [callsOnEnded=false] - whether `host.onended()` is
+	 * called at the end of each cycle. `onended` is a video's callback; a
+	 * {@link Sprite} has called it here as well since it has had it, and
+	 * keeps doing so. No other host has one.
 	 */
-	constructor(host, applyFrame) {
+	constructor(host, applyFrame, callsOnEnded = false) {
 		/**
 		 * the host renderable this engine draws through.
 		 * @type {object}
@@ -60,6 +66,14 @@ export default class FrameAnimation {
 		 * @internal
 		 */
 		this._applyFrame = applyFrame;
+
+		/**
+		 * whether `host.onended()` is called at each cycle end (see constructor).
+		 * @type {boolean}
+		 * @ignore
+		 * @internal
+		 */
+		this._callsOnEnded = callsOnEnded === true;
 
 		/** defined animations, keyed by id @type {object} */
 		this.anim = {};
@@ -336,7 +350,7 @@ export default class FrameAnimation {
 				// a one-frame animation only steps when its cycle end matters:
 				// to complete (`loop: false`), chain (`next`), or give a legacy
 				// callback the chance to return `false`. A looping one does not
-				// step, so its per-cycle `onComplete` (and `onended`) never fire
+				// step, so its per-cycle `onComplete` never fires
 				this._stepSingleFrame =
 					opts.legacyFn === true ||
 					typeof opts.next === "string" ||
@@ -439,7 +453,8 @@ export default class FrameAnimation {
 	 * Whether the current animation is still resolvable.
 	 *
 	 * `update()` hands control to user code in the middle of its frame loop:
-	 * `onended`, and the completion callback behind `resetAnim`. That code is
+	 * the completion callback behind `resetAnim`, and a sprite's `onended`.
+	 * That code is
 	 * free to tear the host down — "remove me once the animation finishes" is
 	 * an entirely reasonable reaction, and `removeChildNow()` destroys the
 	 * sprite, whose `destroy()` empties `anim`. Everything after the callback
@@ -525,7 +540,7 @@ export default class FrameAnimation {
 
 				// Switch animation if we reach the end of the strip and a callback is defined
 				if (this.current.idx === 0) {
-					if (typeof this.host.onended === "function") {
+					if (this._callsOnEnded && typeof this.host.onended === "function") {
 						this.host.onended();
 						// the handler may have destroyed the host
 						if (!this._isCurrentAnimationLive()) {

@@ -482,20 +482,29 @@ for (const HOST of HOSTS) {
 			expect(f.seen).toEqual([0]); // the hold reports no extra frame
 		});
 
-		it("a single-frame play-once animation calls onended once", () => {
+		// `onended` is a video's callback, and only a `Sprite` plays a video.
+		// A `Sprite` has also called it at the end of an animation cycle since
+		// it has had it, and still does; a `Sprite3d` has no `onended` at all.
+		const callsOnEnded = HOST.name === "Sprite";
+
+		it("a single-frame play-once animation completes once", () => {
 			const s = make();
 			s.addAnimation("eat", [1], 80);
+			const done = vi.fn();
 			s.onended = vi.fn();
-			s.setCurrentAnimation("eat", { loop: false });
+			s.setCurrentAnimation("eat", { loop: false, onComplete: done });
 			s.update(1000);
-			expect(s.onended).toHaveBeenCalledTimes(1);
+			expect(done).toHaveBeenCalledTimes(1);
+			expect(s.onended).toHaveBeenCalledTimes(callsOnEnded ? 1 : 0);
 		});
 
-		it("onended is undefined until the game sets it", () => {
-			expect(make().onended).toBeUndefined();
+		it("onended is a Sprite's, undefined until set: a Sprite3d has none", () => {
+			const s = make();
+			expect("onended" in s).toBe(callsOnEnded);
+			expect(s.onended).toBeUndefined();
 		});
 
-		it("a subclass that defines onended() as a method has it called", () => {
+		it("a subclass's onended() method is called by a Sprite's animation only", () => {
 			const Base = HOST.name === "Sprite" ? Sprite : Sprite3d;
 			let ended = 0;
 			class Ending extends Base {
@@ -512,7 +521,7 @@ for (const HOST of HOSTS) {
 			s.addAnimation("eat", [1], 80);
 			s.setCurrentAnimation("eat", { loop: false });
 			s.update(1000);
-			expect(ended).toBe(1);
+			expect(ended).toBe(callsOnEnded ? 1 : 0);
 		});
 
 		it("a single-frame animation follows next after its delay", () => {
@@ -591,7 +600,8 @@ for (const HOST of HOSTS) {
 			s.setCurrentAnimation("eat", { next: "idle" });
 			s.update(1_000_000);
 			expect(s.isCurrentAnimation("idle")).toBe(true);
-			expect(s.onended).toHaveBeenCalledTimes(1); // eat's cycle end only
+			// eat's cycle end only, where the host has an `onended`
+			expect(s.onended).toHaveBeenCalledTimes(callsOnEnded ? 1 : 0);
 		});
 
 		it("ADVERSARIAL: setAnimationFrame wraps an out-of-range index", () => {

@@ -561,17 +561,6 @@ export default class GLTFModel extends Container {
 		 */
 		this.animationpause = false;
 
-		// (left alone when a subclass defines `onended()` as a method: an own
-		// `undefined` would hide it)
-		if (typeof this.onended !== "function") {
-			/**
-			 * a callback fired each time the current animation completes a cycle.
-			 * @type {Function | undefined}
-			 * @default undefined
-			 */
-			this.onended = undefined;
-		}
-
 		// current animation state
 		/**
 		 * @ignore
@@ -788,8 +777,8 @@ export default class GLTFModel extends Container {
 	 * Play the given clip, or the current one when no name is given,
 	 * backwards: each call turns it around. A looping clip loops from its end
 	 * back to its start, and one played once (`loop: false`, or chained with
-	 * `next`) ends on its first frame, where its `onComplete` and the model's
-	 * `onended` fire. Like {@link Sprite#reverseAnimation}, the clip stays
+	 * `next`) ends on its first frame, where its `onComplete` is called. Like
+	 * {@link Sprite#reverseAnimation}, the clip stays
 	 * reversed until it is reversed again, including the next time it is
 	 * played; the current one carries on from where it is.
 	 * @param {string} [name] - animation clip id; the current clip when omitted
@@ -1205,13 +1194,6 @@ export default class GLTFModel extends Container {
 						this.current.time = t % duration;
 					}
 				};
-				if (typeof this.onended === "function") {
-					this.onended();
-					// the handler may have removed this model
-					if (!this._isLive()) {
-						return super.update(dt);
-					}
-				}
 				if (typeof this.resetAnim === "function") {
 					if (this.resetAnim() === false) {
 						// hold the final pose: the last frame it reached
@@ -1277,8 +1259,8 @@ export default class GLTFModel extends Container {
 	/**
 	 * Whether this model is still alive.
 	 *
-	 * `update()` hands control to user code — `onended`, and the completion
-	 * callback behind `resetAnim` — and then poses the hierarchy. A callback
+	 * `update()` hands control to user code — the completion callback behind
+	 * `resetAnim` — and then poses the hierarchy. A callback
 	 * that removed the model (a death animation removing its own model is the
 	 * obvious case) has had `Renderable.destroy()` run, which releases `pos` to
 	 * the pool and leaves it undefined on every part. `_pose()` writes
