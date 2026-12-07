@@ -11,10 +11,6 @@
 - Physics: `raycast3d(from, to, options)` takes what the ray may meet: `collisionMask` for the collision types, `exclude` for renderables to leave out (the built-in physics and `@melonjs/rapier3d-adapter` 1.1)
 - Math: `Matrix3d#determinant()` and `AABB3d#translate()`
 
-### Changed
-- `onended` is the callback of a video, and `Sprite3d` and `GLTFModel`, which play none, no longer have it: they called it at the end of each animation cycle. Pass `onComplete` to `setCurrentAnimation()`, which is called there. On a `Sprite` it is called as before
-- TypeScript: `onended` is declared on `Sprite`, so `sprite.onended = fn` type-checks. A subclass that defined `onended()` as a method writes `override onended = () => { … };` instead
-
 ### Deprecated
 - Physics: `Body#jumping`, for `adapter.isGrounded()`: the engine never sets the flag, and whether a body may jump needs none. It works as it did for a game that still sets it
 
@@ -32,6 +28,8 @@
 - TypeScript: `Sprite` and `Sprite3d` take an `OffscreenCanvas` as their `image`, so `Renderer.getWhitePixel()` needs no cast
 - TypeScript: `renderer.drawImage(image, x, y)` and its 5-argument form type-check on the Canvas and WebGL renderers, as on WebGPU
 - `TintPulseEffect#setTime()` returns the effect, as every effect's does: it returned nothing, so TypeScript refused a `TintPulseEffect` where a `ShaderEffect` is expected, `addPostEffect()` included
+- `Sprite3d`, `GLTFModel`: the `onended` callback is gone. It is a video's callback and neither plays one: it was a leftover of `Sprite`'s, called at the end of each animation cycle. `onComplete`, passed to `setCurrentAnimation()`, is called there
+- TypeScript: `onended` is declared on `Sprite`, so `sprite.onended = fn` type-checks. A subclass that defined `onended()` as a method writes `override onended = () => { … };` instead
 - Math: `negateSelf()` on a vector leaves a zero component as 0, never `-0`
 - Math: `AABB3d#fromVertices()` leaves out a vertex that is not finite, where one made the box infinite
 
