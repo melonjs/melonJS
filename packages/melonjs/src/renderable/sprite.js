@@ -101,14 +101,9 @@ export default class Sprite extends Renderable {
 		 * @ignore
 		 * @internal
 		 */
-		this._frameAnim = new FrameAnimation(
-			this,
-			(region) => {
-				this._applyFrame(region);
-			},
-			// (a sprite's `onended` has always been called at a cycle's end too)
-			true,
-		);
+		this._frameAnim = new FrameAnimation(this, (region) => {
+			this._applyFrame(region);
+		});
 
 		/**
 		 * global offset for the position to draw from on the source image.
@@ -128,20 +123,12 @@ export default class Sprite extends Renderable {
 		// `undefined` would hide it)
 		if (typeof this.onended !== "function") {
 			/**
-			 * A callback for a video sprite: called when the video it plays
-			 * reaches its end. A video that does not loop is left paused there.
-			 *
-			 * It belongs to video. For an animation, pass `onComplete` to
-			 * {@link Sprite#setCurrentAnimation}, which is called at the end
-			 * of each cycle. (A sprite has also called `onended` at the end of
-			 * an animation cycle since it has had it, and still does, for the
-			 * games that rely on it.)
+			 * a callback fired when the end of a video or current animation was reached
 			 * @type {Function | undefined}
 			 * @default undefined
 			 * @example
-			 * const intro = new Sprite(x, y, { image: loader.getVideo("intro") });
-			 * intro.onended = () => {
-			 *     state.change(state.MENU);
+			 * sprite.onended = () => {
+			 *     sprite.ancestor.removeChild(sprite);
 			 * };
 			 */
 			this.onended = undefined;

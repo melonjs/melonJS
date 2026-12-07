@@ -9,12 +9,11 @@ import {
 } from "../src/index.js";
 
 /**
- * `onended` is the callback of a video: a `Sprite` calls it when the video it
- * plays reaches its end, and a game sets it by assignment. A `Sprite3d` and a
- * `GLTFModel` play no video and have no `onended`.
+ * `onended` is the callback a sprite or a model calls when its video or its
+ * animation reaches the end: a game sets it by assignment.
  *
  * This is a `.ts` file on purpose: the type check reads it, so the property
- * has to be declared on `Sprite`, and on `Sprite` alone.
+ * has to be declared on `Sprite` and `GLTFModel` as it is on `Sprite3d`.
  */
 
 const sheet = () => {
@@ -24,13 +23,18 @@ const sheet = () => {
 	return canvas;
 };
 
-// what a game might still write for a model: the type check says it is not there
-const onModelEnd = (model: GLTFModel, done: () => void) => {
-	// @ts-expect-error -- a model has no `onended`
-	model.onended = done;
+// `update()` is the engine's to call: the tests step a sprite by hand
+const step = (sprite: Sprite | Sprite3d, dt: number) => {
+	(sprite as unknown as { update(dt: number): boolean }).update(dt);
 };
 
-describe("onended is a Sprite's, and typed", () => {
+// what a game writes for a model: the type check is the test
+const onModelEnd = (model: GLTFModel, done: () => void) => {
+	model.onended = done;
+	return model.onended;
+};
+
+describe("onended is assignable, and typed", () => {
 	let app: Application;
 
 	beforeAll(async () => {
@@ -46,21 +50,26 @@ describe("onended is a Sprite's, and typed", () => {
 		app.destroy();
 	});
 
-	it("a Sprite takes a function, and gives it up again", () => {
+	it("a Sprite calls the function assigned to it", () => {
 		const sprite = new Sprite(0, 0, {
 			image: sheet(),
 			framewidth: 32,
 			frameheight: 32,
 		});
-		expect(sprite.onended).toBeUndefined();
-		const done = () => {};
-		sprite.onended = done;
-		expect(sprite.onended).toBe(done);
+		let ended = 0;
+		sprite.onended = () => {
+			ended++;
+		};
+		sprite.addAnimation("once", [1], 80);
+		sprite.setCurrentAnimation("once", { loop: false });
+		step(sprite, 1000);
+		expect(ended).toBe(1);
+		// and it can be taken away again
 		sprite.onended = undefined;
 		expect(sprite.onended).toBeUndefined();
 	});
 
-	it("a Sprite3d has none", () => {
+	it("a Sprite3d calls the function assigned to it", () => {
 		const sprite = new Sprite3d(0, 0, {
 			image: sheet(),
 			framewidth: 32,
@@ -68,12 +77,20 @@ describe("onended is a Sprite's, and typed", () => {
 			width: 32,
 			height: 32,
 		});
-		expect("onended" in sprite).toBe(false);
-		// @ts-expect-error -- a Sprite3d has no `onended`
-		sprite.onended = () => {};
+		let ended = 0;
+		sprite.onended = () => {
+			ended++;
+		};
+		sprite.addAnimation("once", [1], 80);
+		sprite.setCurrentAnimation("once", { loop: false });
+		step(sprite, 1000);
+		expect(ended).toBe(1);
+		sprite.onended = undefined;
+		expect(sprite.onended).toBeUndefined();
 	});
 
-	it("nor has a GLTFModel", () => {
-		expect(typeof onModelEnd).toBe("function");
+	it("a GLTFModel takes one the same way", () => {
+		const done = () => {};
+		expect(onModelEnd({} as GLTFModel, done)).toBe(done);
 	});
 });

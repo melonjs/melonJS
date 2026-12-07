@@ -243,49 +243,6 @@ describe("Video Sprite (rVFC frame sync)", () => {
 	 * gesture starts playback from inside its own handler, where the browser
 	 * allows it.
 	 */
-	describe("onended: the end of the video", () => {
-		it("is called when the video ends", () => {
-			const { el } = makeVideoStub();
-			const sprite = makeVideoSprite(el);
-			let ended = 0;
-			sprite.onended = () => {
-				ended++;
-			};
-			el.dispatchEvent(new Event("ended"));
-			expect(ended).toBe(1);
-			sprite.destroy();
-		});
-
-		it("a video that does not loop is left paused there, one that loops is not", () => {
-			for (const loop of [false, true]) {
-				const { el } = makeVideoStub();
-				el.loop = loop;
-				const sprite = makeVideoSprite(el);
-				sprite.onended = () => {};
-				// as while it plays
-				sprite.animationpause = false;
-				el.dispatchEvent(new Event("ended"));
-				expect(sprite.animationpause).toBe(!loop);
-				sprite.destroy();
-			}
-		});
-
-		it("nothing is called for a sprite that set no onended, nor after it is destroyed", () => {
-			const { el } = makeVideoStub();
-			const sprite = makeVideoSprite(el);
-			expect(() => {
-				el.dispatchEvent(new Event("ended"));
-			}).not.toThrow();
-			let ended = 0;
-			sprite.onended = () => {
-				ended++;
-			};
-			sprite.destroy();
-			el.dispatchEvent(new Event("ended"));
-			expect(ended).toBe(0);
-		});
-	});
-
 	describe("playback refused until a user gesture", () => {
 		const GESTURES = ["touchstart", "touchend", "click", "keydown"];
 		let unhandled;

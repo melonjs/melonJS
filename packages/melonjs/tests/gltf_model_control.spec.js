@@ -299,11 +299,10 @@ describe("GLTFModel#reverseAnimation, and a negative speed", () => {
 	it("plays a looping clip from its end back to its start, and round again", () => {
 		const model = makeModel();
 		let cycles = 0;
-		model.reverseAnimation("bend").setCurrentAnimation("bend", {
-			onComplete: () => {
-				cycles++;
-			},
-		});
+		model.onended = () => {
+			cycles++;
+		};
+		model.reverseAnimation("bend").setCurrentAnimation("bend");
 		// it starts at its end
 		expect(model.getCurrentAnimationTime()).toBeCloseTo(1000);
 		expect(kneeAngle(model)).toBeCloseTo(90);
@@ -372,12 +371,10 @@ describe("GLTFModel#reverseAnimation, and a negative speed", () => {
 	it("a negative speed plays the clip backwards too, instead of freezing it", () => {
 		const model = makeModel();
 		let cycles = 0;
-		model.setCurrentAnimation("bend", {
-			speed: -1,
-			onComplete: () => {
-				cycles++;
-			},
-		});
+		model.onended = () => {
+			cycles++;
+		};
+		model.setCurrentAnimation("bend", { speed: -1 });
 		expect(model.getCurrentAnimationTime()).toBeCloseTo(1000);
 		model.update(250);
 		expect(kneeAngle(model)).toBeCloseTo(67.5);

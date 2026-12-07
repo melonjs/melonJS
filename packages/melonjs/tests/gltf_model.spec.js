@@ -554,8 +554,8 @@ describe("GLTFModel ground shadows (#1515)", () => {
 
 	describe("an animation callback that destroys its host", () => {
 		/**
-		 * `GLTFModel.update()` calls the completion callback behind
-		 * `resetAnim`, then called `_pose()` unconditionally. `_pose()`
+		 * `GLTFModel.update()` fires `onended` and the completion callback
+		 * behind `resetAnim`, then calls `_pose()` unconditionally. `_pose()`
 		 * walks the part meshes, so a callback that removed the model left it
 		 * posing a torn-down hierarchy and threw out of the frame:
 		 *
@@ -575,26 +575,36 @@ describe("GLTFModel ground shadows (#1515)", () => {
 			return { parent, model };
 		};
 
-		it("a model has no onended: that is a video's, and one that is set is not called", () => {
-			const model = makeModel();
-			expect("onended" in model).toBe(false);
+		it("onended is undefined until the game sets it", () => {
+			expect(makeModel().onended).toBeUndefined();
+		});
+
+		it("a subclass that defines onended() as a method has it called", () => {
 			let ended = 0;
-			model.onended = () => {
-				ended++;
-			};
 			class Ending extends GLTFModel {
 				onended() {
 					ended++;
 				}
 			}
-			const sub = new Ending(makeData(), { scale: 1, rightHanded: false });
-			for (const one of [model, sub]) {
-				one.setCurrentAnimation("move", { loop: false });
-				for (let i = 0; i < 5; i++) {
-					one.update(500);
-				}
+			const model = new Ending(makeData(), { scale: 1, rightHanded: false });
+			model.setCurrentAnimation("move", { loop: false });
+			for (let i = 0; i < 5; i++) {
+				model.update(500);
 			}
-			expect(ended).toBe(0);
+			expect(ended).toBeGreaterThan(0);
+		});
+
+		it("onended removing the model does not throw", () => {
+			const { parent, model } = hosted();
+			model.onended = () => {
+				parent.removeChildNow(model);
+			};
+			expect(() => {
+				model.setCurrentAnimation("move", { loop: false });
+				for (let i = 0; i < 5; i++) {
+					model.update(500);
+				}
+			}).not.toThrow();
 		});
 
 		it("the {loop:false, onComplete} form removing the model does not throw", () => {
@@ -644,15 +654,13 @@ describe("GLTFModel ground shadows (#1515)", () => {
 			// the guard must not stop a live model that merely changed clip
 			const { model } = hosted();
 			let switched = 0;
-			model.setCurrentAnimation("move", {
-				loop: false,
-				onComplete: () => {
-					if (switched === 0) {
-						switched++;
-						model.setCurrentAnimation("spin", { loop: false });
-					}
-				},
-			});
+			model.onended = () => {
+				if (switched === 0) {
+					switched++;
+					model.setCurrentAnimation("spin", { loop: false });
+				}
+			};
+			model.setCurrentAnimation("move", { loop: false });
 			for (let i = 0; i < 5; i++) {
 				model.update(500);
 			}

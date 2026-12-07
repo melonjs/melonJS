@@ -96,13 +96,12 @@ With both `next` and `onComplete`, the callback runs first and the chained
 animation starts with none of its own, so a one-off action (a pickup, an
 attack) needs no manual switch back to idle.
 
-`sprite.onended = fn` is a video's callback: a video sprite calls it when its
-video reaches the end (see `melonjs-loading-assets` for `loader.getVideo`).
-For an animation, use `onComplete`, which is called at the end of each cycle.
-A `Sprite` also calls `onended` at the end of an animation cycle, as it always
-has; `Sprite3d` and `GLTFModel` play no video and have no `onended` (20.19).
-It is a property, `undefined` until set: a subclass written in TypeScript sets
-it as one (`override onended = () => { … };`).
+`sprite.onended = fn` is the one callback that is not tied to an animation: it
+is called at every cycle end, whichever animation is playing, and when a video
+sprite reaches the end of its video. `Sprite3d` and `GLTFModel` have the same
+one. It is a property, `undefined` until set. A subclass written in TypeScript
+sets it as one (`override onended = () => { … };`); a JavaScript subclass may
+also define an `onended()` method.
 
 Re-selecting the animation that is already current is a no-op, so calling
 `setCurrentAnimation` every frame is safe, and an `isCurrentAnimation` check
@@ -245,8 +244,7 @@ Two consequences:
 | `this` is wrong in a `flicker(ms, callback)` callback, or a flicker started from it stops at once | before 20.13.0 the callback ran on an internal object and the flicker was stopped after it; now `this` is the sprite and the flicker has already ended |
 | sprites do not batch | more distinct textures in one frame than `renderer.maxTextures` |
 | TypeScript: `Class 'Sprite' defines instance member property 'onended', but extended class … defines it as instance member function` | from 20.19 `onended` is declared, as a property: write `override onended = () => { … };` in the subclass, or assign it |
-| TypeScript: `Property 'onended' does not exist on type 'Sprite'` | before 20.19 the callback was not declared; update, or assign through a cast |
-| `onended` is never called on a `Sprite3d` or a `GLTFModel`, or TypeScript says it does not exist there (20.19) | `onended` is a video's callback and only a `Sprite` plays one: pass `onComplete` to `setCurrentAnimation()`, which is called at the end of each cycle |
+| TypeScript: `Property 'onended' does not exist on type 'Sprite'` (or `'GLTFModel'`) | before 20.19 the callback was not declared; update, or assign through a cast |
 | nine-slice corners stretch anyway | `insetX`/`insetY` instead of `insetx`/`insety` |
 | an atlas animation blinks: the sprite vanishes on some of its frames (before 20.17) | the frames the packer stored rotated were drawn off the screen unless the sprite was at (0, 0); a nine-slice sprite from a rotated frame was stretched along the wrong axis. Update; on an older version, turn rotation off in the packer |
 | `Unknown texture atlas format: <name or URL>` from `new TextureAtlas` | before 20.18, an atlas whose `meta.app` named a tool the engine did not know, even in the TexturePacker or Aseprite layout (and `ShoeBox`, matched in lowercase only); since 20.18, a file that is in neither layout: no `meta.size`, a frame with no `frame` rectangle, or a list of frames with no `filename` |
