@@ -118,6 +118,7 @@ These resolve but should not be used in new code:
 | `loader.getTMX` | 20.18.0 (no console notice) | `loader.getTileMap`: the same function |
 | `body.fromJSON()`, a shape list given to `addShape()` | 20.7.0 (the `Body` constructor form throws) | `bodyDef = { type, shapes: "<json asset>", id }` |
 | `body.ignoreGravity` | 19.5.0 | `gravityScale = 0`, or `body.setGravityScale(0)` |
+| `body.jumping` | 20.19.0 (no console notice) | `world.adapter.isGrounded(renderable)` for whether it may jump, and a count kept by the game for a second jump in the air |
 | `app.updateAverageDelta` | 20.0.0 | `app.lastUpdateDelta` |
 | `loader.crossOrigin = …` / `loader.withCredentials = …` | 20.4.0 (assigning throws) | `loader.setOptions({ crossOrigin, withCredentials })` |
 | `UITextButton#bitmapText` | 20.13.0 | `label` |
