@@ -123,12 +123,19 @@ export default class Sprite extends Renderable {
 		// `undefined` would hide it)
 		if (typeof this.onended !== "function") {
 			/**
-			 * a callback fired when the end of a video or current animation was reached
+			 * A callback for the end of what the sprite plays: called when
+			 * its video reaches the end (a video that does not loop is left
+			 * paused there), and at the end of each cycle of its animation.
 			 * @type {Function | undefined}
 			 * @default undefined
 			 * @example
-			 * sprite.onended = () => {
-			 *     sprite.ancestor.removeChild(sprite);
+			 * // a video: on to the menu when it ends
+			 * intro.onended = () => {
+			 *     state.change(state.MENU);
+			 * };
+			 * // an animation: gone once it has played
+			 * explosion.onended = () => {
+			 *     explosion.ancestor.removeChild(explosion);
 			 * };
 			 */
 			this.onended = undefined;
