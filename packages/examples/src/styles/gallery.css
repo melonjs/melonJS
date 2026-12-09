@@ -85,7 +85,6 @@ a {
 .lede {
 	margin: 10px 0 0;
 	color: var(--muted);
-	max-width: 62ch;
 	text-wrap: pretty;
 }
 
