@@ -17,7 +17,7 @@ import {
 	video,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
-import wallpaper from "./assets/pixel-art-16-bit-sega-streets-of-rage-city-wallpaper.jpg";
+import wallpaper from "./assets/pixel-art-16-bit-sega-streets-of-rage-city-wallpaper.jpg?url";
 
 class PlayScreen extends Stage {
 	/**

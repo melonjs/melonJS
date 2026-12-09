@@ -310,7 +310,7 @@ The `bodyDef`s and hooks carry over. What changes:
 
 ## Examples
 
-The [Physics Shapes](https://melonjs.github.io/melonJS/examples/#/physics-shapes) example runs one shape file on all four backends, and switches between them with `world.setAdapter()`; its "rapier" button loads Rapier in the background at start.
+The [Physics Shapes](https://melonjs.github.io/melonJS/examples/physics-shapes/) example runs one shape file on all four backends, and switches between them with `world.setAdapter()`; its "rapier" button loads Rapier in the background at start.
 
 ## License
 

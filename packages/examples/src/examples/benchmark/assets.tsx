@@ -3,18 +3,18 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import AppleGreenPng from "./assets/Apple_Green.png";
-import AppleRedPng from "./assets/Apple_Red.png";
-import AppleYellowPng from "./assets/Apple_Yellow.png";
-import BananaPng from "./assets/Banana.png";
-import BerryPng from "./assets/Berry.png";
-import CherryPng from "./assets/Cherry.png";
-import LemonPng from "./assets/Lemon.png";
-import LimePng from "./assets/Lime.png";
-import OrangePng from "./assets/Orange.png";
-import PearPng from "./assets/Pear.png";
-import PlumPng from "./assets/Plum.png";
-import WatermelonPng from "./assets/Watermelon.png";
+import AppleGreenPng from "./assets/Apple_Green.png?url";
+import AppleRedPng from "./assets/Apple_Red.png?url";
+import AppleYellowPng from "./assets/Apple_Yellow.png?url";
+import BananaPng from "./assets/Banana.png?url";
+import BerryPng from "./assets/Berry.png?url";
+import CherryPng from "./assets/Cherry.png?url";
+import LemonPng from "./assets/Lemon.png?url";
+import LimePng from "./assets/Lime.png?url";
+import OrangePng from "./assets/Orange.png?url";
+import PearPng from "./assets/Pear.png?url";
+import PlumPng from "./assets/Plum.png?url";
+import WatermelonPng from "./assets/Watermelon.png?url";
 
 export const assets = [
 	{

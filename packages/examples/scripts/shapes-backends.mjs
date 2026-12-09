@@ -6,7 +6,7 @@
  * same scene with only the backend changed.
  *
  * Usage (from packages/examples, with the dev server running):
- *   node scripts/shapes-backends.mjs [--wait ms] [--port 5174]
+ *   node scripts/shapes-backends.mjs [--wait ms] [--port 4321]
  */
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -19,7 +19,7 @@ const flag = (name, fallback) => {
 };
 
 const wait = Number(flag("wait", 14000));
-const port = flag("port", "5174");
+const port = flag("port", "4321");
 const outDir = resolve(flag("out", "backend-shots"));
 mkdirSync(outDir, { recursive: true });
 
@@ -47,7 +47,7 @@ for (const backend of ["builtin", "matter", "planck"]) {
 
 	try {
 		await page.goto(
-			`http://localhost:${port}/?physics=${backend}#/physics-shapes`,
+			`http://localhost:${port}/physics-shapes/?physics=${backend}`,
 			{ waitUntil: "commit" },
 		);
 		await page.waitForSelector("canvas", { timeout: 30000 });

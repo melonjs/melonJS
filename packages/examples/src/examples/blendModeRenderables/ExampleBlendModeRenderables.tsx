@@ -20,8 +20,8 @@ import {
 	video,
 	type WebGLRenderer,
 } from "melonjs";
-import galaxyImg from "../sprite/assets/galaxy.png";
-import monsterImg from "../sprite/assets/monster.png";
+import galaxyImg from "../sprite/assets/galaxy.png?url";
+import monsterImg from "../sprite/assets/monster.png?url";
 import { createExampleComponent } from "../utils";
 
 const resources = [

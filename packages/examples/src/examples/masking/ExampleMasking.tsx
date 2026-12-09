@@ -17,7 +17,7 @@ import {
 	video,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
-import bgImage from "./assets/psycool.jpg";
+import bgImage from "./assets/psycool.jpg?url";
 
 const createGame = async () => {
 	try {

@@ -1,0 +1,66 @@
+---
+/**
+ * What every page puts in its <head>: the title and description that Google
+ * shows, the page's structured data, and the image, title and description of
+ * the card that Discord, X, Slack or Facebook draw for a shared link.
+ */
+import { SITE_URL } from "../catalog";
+import { absolute } from "../catalog/seo";
+
+interface Props {
+	title: string;
+	description: string;
+	/** the page's canonical address */
+	url: string;
+	/** a 1200×630 image: an absolute URL, or a path on this site */
+	image: string;
+	imageAlt: string;
+	/** schema.org structured data */
+	jsonLd?: object;
+}
+
+const { title, description, url, image, imageAlt, jsonLd } = Astro.props;
+const imageUrl = absolute(image);
+const favicon = `${SITE_URL}favicon.png`;
+---
+
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>{title}</title>
+<meta name="description" content={description} />
+<link rel="canonical" href={url} />
+<!-- let search results show the screenshot large -->
+<meta name="robots" content="index, follow, max-image-preview:large" />
+<meta name="theme-color" content="#151715" />
+<link rel="icon" type="image/png" sizes="512x512" href={favicon} />
+<link rel="apple-touch-icon" href={favicon} />
+<meta property="og:type" content="website" />
+<meta property="og:locale" content="en_US" />
+<meta property="og:site_name" content="melonJS examples" />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={description} />
+<meta property="og:url" content={url} />
+{
+	imageUrl && (
+		<>
+			<meta property="og:image" content={imageUrl} />
+			<meta property="og:image:width" content="1200" />
+			<meta property="og:image:height" content="630" />
+			<meta property="og:image:alt" content={imageAlt} />
+			<meta name="twitter:image" content={imageUrl} />
+			<meta name="twitter:image:alt" content={imageAlt} />
+		</>
+	)
+}
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content={title} />
+<meta name="twitter:description" content={description} />
+{
+	jsonLd && (
+		<script
+			is:inline
+			type="application/ld+json"
+			set:html={JSON.stringify(jsonLd).replace(/</g, "\\u003c")}
+		/>
+	)
+}

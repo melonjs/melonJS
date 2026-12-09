@@ -31,7 +31,7 @@ A pnpm workspace (`packages/*`), built with Turborepo. Node 24 or later.
 | Package | What it is |
 | --- | --- |
 | `packages/melonjs` | the engine: `src/`, browser tests in `tests/`, the skills in `skills/` |
-| `packages/examples` | the examples site (Vite + React): one folder per example in `src/examples/`, registered in `src/main.tsx` |
+| `packages/examples` | the examples site (Astro, examples in React): one folder per example in `src/examples/`, described by its `meta.ts` |
 | `packages/debug-plugin` | the debug panel |
 | `packages/gamepad-plugin` | on-screen touch controls reported as a gamepad |
 | `packages/pathfinding-plugin` | A* pathfinding on a grid |
@@ -87,6 +87,12 @@ types.
   with its license, in `packages/examples/LICENSE.md`. An example shows how the
   engine is meant to be used, so it uses the engine's features rather than its
   own versions of them (see the skills above).
+- **An example's `meta.ts`** gives its title, description, address (`slug`),
+  module and tags (the tags are listed in `src/catalog/tags.ts`); the gallery
+  and the example's own page are made from it. With `pnpm dev` running,
+  `pnpm -F examples thumbnails <slug>` takes its screenshots (a game shows play,
+  not its title screen: its `thumbnail` steps get it there) and records the
+  renderers it runs on. The build fails on an example without screenshots.
 
 ## Branches, pull requests and releases
 

@@ -18,7 +18,7 @@ import {
 	video,
 	type WebGLRenderer,
 } from "melonjs";
-import galaxyImg from "../sprite/assets/galaxy.png";
+import galaxyImg from "../sprite/assets/galaxy.png?url";
 import { createExampleComponent } from "../utils";
 
 const base = `${import.meta.env.BASE_URL}assets/mesh3d/`;

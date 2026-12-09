@@ -397,9 +397,7 @@ const chooseRenderer = (name: string, state: EditorState) => {
 	} catch {
 		// storage blocked: the page starts from the first preset
 	}
-	const [path] = globalThis.location.hash.split("?");
-	globalThis.location.hash =
-		name === "auto" ? path : `${path}?renderer=${name}`;
+	globalThis.location.hash = name === "auto" ? "" : `renderer=${name}`;
 	globalThis.location.reload();
 };
 

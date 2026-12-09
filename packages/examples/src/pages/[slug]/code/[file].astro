@@ -1,0 +1,32 @@
+---
+/**
+ * One source file of an example, highlighted at build time. The example's
+ * "Show Code" panel loads it when its tab is chosen: `<slug>/code/<n>/`, n
+ * being the file's place in the panel's list.
+ */
+import { Code } from "astro:components";
+import { examples } from "../../../catalog";
+import { sourceFiles } from "../../../catalog/sources";
+
+export function getStaticPaths() {
+	return examples.flatMap((example) =>
+		sourceFiles(example.folder).map((file, i) => ({
+			params: { slug: example.slug, file: String(i) },
+			props: { title: example.title, file },
+		})),
+	);
+}
+
+const { title, file } = Astro.props;
+---
+
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="robots" content="noindex" />
+		<title>{file.name} · {title} · melonJS examples</title>
+	</head>
+	<body>
+		<Code code={file.code} lang={file.lang} theme="one-dark-pro" />
+	</body>
+</html>

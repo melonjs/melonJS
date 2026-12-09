@@ -36,7 +36,7 @@ every tweak costs no texture.
 ## Tuning an effect: the Particle Editor
 
 Settings are easier to find by eye than by reasoning. The
-[Particle Editor](https://melonjs.github.io/melonJS/examples/#/particle-editor)
+[Particle Editor](https://melonjs.github.io/melonJS/examples/particle-editor/)
 runs one emitter live, with every setting on a slider, from a preset (fire,
 smoke, rain, explosions, 3D bursts and rings…), a built-in texture or a sprite
 (sheet) of your own, under a 2D camera or an orbiting 3D one. It writes out the

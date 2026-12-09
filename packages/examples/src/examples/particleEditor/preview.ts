@@ -697,12 +697,12 @@ export class Preview {
 }
 
 /**
- * The renderer named in the address (`#/particle-editor?renderer=webgl`), so
+ * The renderer named in the address (`particle-editor/#renderer=webgl`), so
  * each backend can be tried.
  * @returns "auto", "webgpu", "webgl" or "canvas"
  */
 export const rendererChoice = () => {
-	const query = globalThis.location.hash.split("?")[1] ?? "";
+	const query = globalThis.location.hash.slice(1).replace(/\?/g, "&");
 	const name = new URLSearchParams(query).get("renderer");
 	return name === "webgpu" || name === "webgl" || name === "canvas"
 		? name

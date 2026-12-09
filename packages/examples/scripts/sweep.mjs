@@ -3,12 +3,12 @@
  *
  * Catches boot and first-frames regressions across the gallery: a throw in
  * `Container.addChild` / `registerChildBody`, a bad body definition, a missing
- * asset, an uncaught promise. It does NOT exercise teardown, since navigating
- * between examples reloads the page rather than destroying the scene.
+ * asset, an uncaught promise. It does NOT exercise teardown, since each example
+ * has a page of its own.
  */
 import { chromium } from "playwright";
 
-const port = process.argv[2] ?? "5173";
+const port = process.argv[2] ?? "4321";
 const wait = Number(process.argv[3] ?? 4000);
 const routes = process.argv.slice(4);
 
@@ -25,7 +25,7 @@ for (const route of routes) {
 		if (m.type() === "error") errors.push(`CONSOLE ${m.text().slice(0, 180)}`);
 	});
 	try {
-		await page.goto(`http://localhost:${port}/#/${route}`, {
+		await page.goto(`http://localhost:${port}/${route}/`, {
 			waitUntil: "commit",
 		});
 		await page.waitForSelector("canvas", { timeout: 25000 });

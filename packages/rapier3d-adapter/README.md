@@ -98,7 +98,7 @@ app.world.setAdapter(new Rapier3dAdapter({ gravity: { x: 0, y: 980, z: 0 } }));
 // build the scene from here
 ```
 
-Rapier downloads in parallel with the models and textures, the loading screen shows it from the first frame, and a failed download fails the preload like any other asset. `world.setAdapter()` (melonJS 20.14 and later) rebuilds any body made before it from its `bodyDef`, so the order is safe either way; building the scene after it is simply cheaper. The [Slingshot](https://melonjs.github.io/melonJS/examples/#/slingshot) example loads this way.
+Rapier downloads in parallel with the models and textures, the loading screen shows it from the first frame, and a failed download fails the preload like any other asset. `world.setAdapter()` (melonJS 20.14 and later) rebuilds any body made before it from its `bodyDef`, so the order is safe either way; building the scene after it is simply cheaper. The [Slingshot](https://melonjs.github.io/melonJS/examples/slingshot/) example loads this way.
 
 #### Will this stay asynchronous?
 
@@ -335,7 +335,7 @@ The options, the loading (`load()` / `create()` / `loaded`), the `bodyDef` field
 
 ## Examples
 
-The [Slingshot](https://melonjs.github.io/melonJS/examples/#/slingshot) example launches animals at towers of blocks that topple and tumble.
+The [Slingshot](https://melonjs.github.io/melonJS/examples/slingshot/) example launches animals at towers of blocks that topple and tumble.
 
 ## License
 

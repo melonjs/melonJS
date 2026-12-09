@@ -32,8 +32,8 @@ import {
 	video,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
-import monsterImg from "./assets/monster.png";
-import nebulaImg from "./assets/nebula.webp";
+import monsterImg from "./assets/monster.png?url";
+import nebulaImg from "./assets/nebula.webp?url";
 
 const platformer = `${import.meta.env.BASE_URL}assets/platformer/img/`;
 

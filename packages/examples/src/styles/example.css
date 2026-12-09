@@ -1,0 +1,289 @@
+body {
+	margin: 0;
+	font-family: "Droid Sans", Tahoma, "Lucida Grande", sans-serif;
+	background-color: #202020;
+	color: #e0e0e0;
+}
+
+body:has(#screen canvas) {
+	overflow: hidden;
+}
+
+/*
+ * Centre the engine canvas in the available viewport.
+ *
+ * `scaleMethod: "fit"` on the Application scales the canvas to the
+ * largest dimension that preserves aspect ratio; the unused dimension
+ * leaves margin. Without centring rules the canvas hugs the top-left,
+ * which reads as "broken layout" on portrait examples whose aspect
+ * ratio differs from the browser window (e.g. the 720×900 plinko
+ * example in a typical landscape window).
+ *
+ * Flex with absolute positioning under the 41px example topbar keeps
+ * the centre while leaving room for the controls. When no example is
+ * mounted (`#screen` is empty), the flex container is a no-op.
+ */
+/*
+ * The box the engine measures. It carries the geometry `#screen` used to
+ * own, so `getParentElement(#screen)` is a real element of the right size
+ * rather than `<body>`, which a fixed child contributes no height to.
+ */
+#stage {
+	position: fixed;
+	top: 41px;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	/* see the pointer-events note on #screen below */
+	pointer-events: none;
+}
+
+#screen {
+	width: 100%;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	/*
+	 * #screen fills a `position: fixed` overlay covering everything
+	 * below the 41 px topbar. Without `pointer-events: none`, the
+	 * parts of it the canvas leaves empty would swallow the clicks
+	 * meant for an example's own UI in `#example-root` beneath it.
+	 * Direct children opt back in with `pointer-events: auto` —
+	 * not just the canvas, since examples may also append HTML
+	 * controls (dropdowns, HUDs) to `#screen`.
+	 */
+	pointer-events: none;
+}
+
+#screen > * {
+	pointer-events: auto;
+}
+
+#screen canvas {
+	display: block;
+}
+
+/* Example top bar */
+.example-topbar {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 8px 16px;
+	background: #1a1a1a;
+	border-bottom: 1px solid #333;
+	position: relative;
+	z-index: 999;
+}
+
+.example-back {
+	color: #82c743;
+	text-decoration: none;
+	font-size: 14px;
+	padding: 4px 8px;
+	border-radius: 4px;
+	transition: background-color 0.2s;
+}
+
+.example-back:hover {
+	background: #333;
+}
+
+.example-topbar-title {
+	margin: 0;
+	font-size: 14px;
+	font-weight: normal;
+	color: #aaa;
+}
+
+.example-source {
+	color: #888;
+	text-decoration: none;
+	font-size: 13px;
+	padding: 4px 8px;
+	border-radius: 4px;
+	border: 1px solid #444;
+	margin-left: 4px;
+	transition:
+		border-color 0.2s,
+		color 0.2s;
+}
+
+.example-source:hover {
+	border-color: #82c743;
+	color: #82c743;
+}
+
+/* Code toggle button */
+.example-code-toggle {
+	color: #888;
+	font-size: 13px;
+	padding: 4px 8px;
+	border-radius: 4px;
+	border: 1px solid #444;
+	background: transparent;
+	cursor: pointer;
+	transition:
+		border-color 0.2s,
+		color 0.2s;
+}
+
+.example-code-toggle:hover,
+.example-code-toggle[aria-expanded="true"] {
+	border-color: #82c743;
+	color: #82c743;
+}
+
+/* Code editor panel — fixed right side overlay */
+.example-editor {
+	position: fixed;
+	top: 41px;
+	right: 0;
+	width: min(500px, 100vw);
+	height: calc(100vh - 41px);
+	display: flex;
+	flex-direction: column;
+	border-left: 1px solid #333;
+	background: #282c34;
+	z-index: 998;
+}
+
+/* Editor file tabs */
+.editor-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	background: #21252b;
+	border-bottom: 1px solid #333;
+}
+
+.editor-tab {
+	padding: 6px 14px;
+	font-size: 12px;
+	color: #888;
+	background: transparent;
+	border: none;
+	border-bottom: 2px solid transparent;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.editor-tab:hover {
+	color: #ccc;
+}
+
+.example-editor[hidden] {
+	display: none;
+}
+
+.editor-tab[aria-selected="true"] {
+	color: #e0e0e0;
+	border-bottom-color: #82c743;
+}
+
+/* the highlighted file fills the rest of the panel */
+.editor-body {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	color: #abb2bf;
+	font-size: 13px;
+}
+
+.editor-body pre {
+	margin: 0;
+	padding: 10px 12px;
+	min-height: 100%;
+	font-size: 12.5px;
+	line-height: 1.5;
+	tab-size: 2;
+}
+
+/* About panel: what the example is, its tags, related examples */
+.example-about {
+	overflow: auto;
+	padding: 16px 20px 24px;
+	background: #1a1a1a;
+	color: #c8c8c8;
+	font-size: 14px;
+	line-height: 1.55;
+}
+
+.example-about p {
+	margin: 0 0 12px;
+}
+
+.example-about .about-lede {
+	color: #e0e0e0;
+	font-size: 15px;
+}
+
+.example-about h2 {
+	margin: 18px 0 8px;
+	font-size: 12px;
+	font-weight: normal;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: #888;
+}
+
+.example-about a {
+	color: #82c743;
+}
+
+.example-about code {
+	font-size: 13px;
+	color: #e0e0e0;
+}
+
+.about-tags,
+.about-related {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.about-tags a {
+	display: inline-block;
+	padding: 3px 8px;
+	border: 1px solid #333;
+	border-radius: 5px;
+	color: #c8c8c8;
+	text-decoration: none;
+	font-size: 13px;
+}
+
+.about-tags a:hover {
+	border-color: #82c743;
+	color: #82c743;
+}
+
+.about-related {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+}
+
+.about-related a {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	text-decoration: none;
+	color: #c8c8c8;
+	font-size: 13px;
+}
+
+.about-related a:hover {
+	color: #82c743;
+}
+
+.about-related img {
+	width: 100%;
+	height: auto;
+	aspect-ratio: 16 / 9;
+	object-fit: cover;
+	border-radius: 4px;
+	border: 1px solid #333;
+}
