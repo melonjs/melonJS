@@ -80,7 +80,7 @@ Start the development server to build the engine, watch for changes, and serve t
 pnpm dev
 ```
 
-This launches a [Vite](https://vite.dev) dev server. Open the URL displayed in your terminal to browse the included examples (platformer, isometric RPG, drag-and-drop, lighting, and more). Any changes you make to the engine source will be reflected immediately.
+This launches an [Astro](https://astro.build) dev server. Open the URL displayed in your terminal to browse the included examples (platformer, isometric RPG, drag-and-drop, lighting, and more). Any changes you make to the engine source will be reflected immediately.
 
 ## Running tests
 

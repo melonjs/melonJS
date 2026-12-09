@@ -15,7 +15,7 @@ import {
 	video,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
-import monsterImg from "./assets/monster.png";
+import monsterImg from "./assets/monster.png?url";
 
 class Monster extends Sprite {
 	elapsed: number;

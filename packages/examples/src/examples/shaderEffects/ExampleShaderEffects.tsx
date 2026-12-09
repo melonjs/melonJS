@@ -36,7 +36,7 @@ import {
 	type WebGLRenderer,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
-import monsterImg from "./assets/monster.png";
+import monsterImg from "./assets/monster.png?url";
 
 // six rows of four
 const WIDTH = 1218;

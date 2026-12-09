@@ -1,0 +1,260 @@
+---
+/**
+ * The gallery: every example as a card with its screenshot, filtered by tag
+ * (runtime/gallery.ts). The cards are plain HTML, so search engines read them
+ * without running the page.
+ */
+import {
+	ALIASES,
+	examples,
+	FILTER_GROUPS,
+	GALLERY_PREVIEW,
+	SITE_URL,
+} from "../catalog";
+import { galleryJsonLd, plainText } from "../catalog/seo";
+import { TAG_GROUPS } from "../catalog/tags";
+import Head from "../components/Head.astro";
+import "../styles/gallery.css";
+
+const base = import.meta.env.BASE_URL;
+const types = TAG_GROUPS[0].tags;
+const dimensions: readonly string[] = TAG_GROUPS[1].tags;
+const cardTags = new Set<string>([...types, ...dimensions]);
+const data = examples.map((e) => ({
+	slug: e.slug,
+	title: e.title,
+	description: e.description,
+	tags: [...e.tags, ...e.renderers],
+	added: e.added,
+}));
+const count = (tag: string) => data.filter((d) => d.tags.includes(tag)).length;
+// `code` in a description, as the old gallery wrote it
+const parts = (text: string) =>
+	text.split("`").map((part, i) => ({ part, code: i % 2 === 1 }));
+const title = "melonJS Examples · HTML5 Game Engine Demos and Games";
+// about 155 characters: what a search result shows
+const description = `${examples.length} examples of melonJS, the open source HTML5 game engine: 2D and 3D games, physics, Tiled and LDtk maps, lighting and shaders, with their code.`;
+---
+
+<html lang="en">
+	<head>
+		<!-- an address from the earlier gallery, `#/<slug>?<flags>`, goes to the example's own page -->
+		<script is:inline define:vars={{ base, aliases: ALIASES }}>
+			const old = location.hash.match(/^#\/([^?]*)(?:\?(.*))?$/);
+			if (old) {
+				const slug = aliases[old[1]] || old[1];
+				location.replace(
+					`${base}${slug ? `${slug}/` : ""}${location.search}${old[2] ? `#${old[2]}` : ""}`,
+				);
+			}
+		</script>
+		<Head
+			title={title}
+			description={description}
+			url={SITE_URL}
+			image={GALLERY_PREVIEW}
+			imageAlt="Screenshots of games made with melonJS"
+			jsonLd={galleryJsonLd(title, description)}
+		/>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			rel="stylesheet"
+			href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@600;700&family=Figtree:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap"
+		/>
+	</head>
+	<body>
+		<div class="wrap">
+			<header class="top">
+				<h1 class="wordmark">
+					<span>melon<span class="js">JS</span></span>
+					<small>Examples</small>
+				</h1>
+				<p class="lede">
+					<a href="https://melonjs.org">melonJS</a> is a free, open source HTML5
+					game engine for 2D and 3D games in the browser. These {examples.length}
+					examples run in your browser: open one to play it, then read its code.
+				</p>
+			</header>
+
+			<div class="toolbar" role="search">
+				<label class="search">
+					<svg
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke-width="2.2"
+						stroke-linecap="round"
+						aria-hidden="true"
+						><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"
+						></path></svg
+					>
+					<input
+						id="q"
+						type="search"
+						placeholder="Search examples, e.g. joints, tilemap, shadow"
+						aria-label="Search examples"
+						autocomplete="off"
+					/>
+				</label>
+				<div class="seg" id="type-seg" role="group" aria-label="Type">
+					<button type="button" data-type="" aria-pressed="true"
+						>All<span class="n">{data.length}</span></button
+					>
+					{
+						types.map((t) => (
+							<button type="button" data-type={t} aria-pressed="false">
+								{t}s<span class="n">{count(t)}</span>
+							</button>
+						))
+					}
+				</div>
+				<label class="sort"
+					>Sort
+					<select id="sort">
+						<option value="games">Games first</option>
+						<option value="new">Newest</option>
+						<option value="az">A to Z</option>
+					</select>
+				</label>
+				<button
+					class="linkish filters-toggle"
+					id="filters-toggle"
+					type="button"
+					aria-expanded="false"
+					aria-controls="filters">Filters</button
+				>
+				<span class="count" id="count" aria-live="polite"
+					>{data.length} of {data.length}</span
+				>
+				<button class="linkish" id="clear" type="button" hidden
+					>Clear filters</button
+				>
+			</div>
+
+			<div class="layout">
+				<aside class="filters" id="filters" aria-label="Filters">
+					{
+						FILTER_GROUPS.map((g) => (
+							<fieldset class="group">
+								<legend>{g.name}</legend>
+								<div class="chips">
+									{g.tags.map((t) => (
+										<button
+											type="button"
+											class="chip"
+											data-tag={t}
+											aria-pressed="false"
+										>
+											{t}
+											<span class="n">{count(t)}</span>
+										</button>
+									))}
+								</div>
+								{g.name === "Renderer" && (
+									<p class="hint">
+										Every example runs on WebGPU where the browser has it, and
+										on WebGL otherwise. Some also run on Canvas.
+									</p>
+								)}
+							</fieldset>
+						))
+					}
+				</aside>
+
+				<main class="grid" id="grid">
+					{
+						examples.map((e, i) => (
+							<article class="card" data-slug={e.slug}>
+								<a
+									class="shot"
+									href={`${base}${e.slug}/`}
+									aria-label={`Open ${e.title}`}
+								>
+									{e.card ? (
+										<img
+											src={e.card}
+											alt={`${e.title}: ${plainText(e.description)}`}
+											width="640"
+											height="360"
+											loading={i < 6 ? "eager" : "lazy"}
+											decoding="async"
+										/>
+									) : (
+										<span class="shot-missing">no screenshot yet</span>
+									)}
+									<span class="badges">
+										{e.tags.includes("Game") && (
+											<span class="badge game">Game</span>
+										)}
+										{e.tags.includes("Tool") && (
+											<span class="badge">Tool</span>
+										)}
+										<span class="badge">
+											{e.tags.filter((t) => dimensions.includes(t)).join(" + ")}
+										</span>
+										{e.isNew && <span class="badge new">New</span>}
+									</span>
+								</a>
+								<div class="body">
+									<h2>
+										<a href={`${base}${e.slug}/`}>{e.title}</a>
+									</h2>
+									<p class="desc">
+										{parts(e.description).map(({ part, code }) =>
+											code ? <code>{part}</code> : part,
+										)}
+									</p>
+									<ul class="tags">
+										{e.tags
+											.filter((t) => !cardTags.has(t))
+											.map((t) => (
+												<li>
+													<button
+														type="button"
+														class="tag"
+														data-tag={t}
+														aria-pressed="false"
+													>
+														{t}
+													</button>
+												</li>
+											))}
+									</ul>
+									<div class="foot" title="The renderers this example runs on">
+										{e.renderers.join(" · ") || " "}
+									</div>
+								</div>
+							</article>
+						))
+					}
+					<p class="empty" id="empty" hidden>
+						No example matches these filters. <button
+							class="linkish"
+							type="button"
+							data-clear>Clear filters</button
+						>
+					</p>
+				</main>
+			</div>
+
+			<footer>
+				<a href="https://melonjs.org">melonjs.org</a>
+				<a href="https://github.com/melonjs/melonJS">GitHub</a>
+				<a href="https://melonjs.github.io/melonJS/">API docs</a>
+				<span
+					>Within a group, filters add up (Matter or Planck). Across groups,
+					they narrow (3D and Platformer).</span
+				>
+			</footer>
+		</div>
+		<script
+			type="application/json"
+			id="catalog"
+			is:inline
+			set:html={JSON.stringify(data).replace(/</g, "\\u003c")}
+		/>
+		<script>
+			import "../runtime/gallery";
+		</script>
+	</body>
+</html>

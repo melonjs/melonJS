@@ -189,7 +189,7 @@ export default class Sprite extends Renderable {
 		 * Canvas renderer draws the sprite unlit (see {@link Sprite#normalMap}).
 		 * @type {number}
 		 * @default 0
-		 * @see [Normal Map example](https://melonjs.github.io/melonJS/examples/#/normal-map) — three orbs across the
+		 * @see [Normal Map example](https://melonjs.github.io/melonJS/examples/normal-map/) — three orbs across the
 		 * exponent's range, on a normal-mapped wall, lit by two moving lights
 		 * @example
 		 * // a polished blade: the highlight slides across it as a torch
@@ -575,8 +575,8 @@ export default class Sprite extends Renderable {
 	 * `renderer.shaderLanguage === null`.
 	 * @type {HTMLImageElement|HTMLCanvasElement|OffscreenCanvas|ImageBitmap|null}
 	 * @see {@link Sprite#shininess} to add a specular highlight on top
-	 * @see [Normal Map example](https://melonjs.github.io/melonJS/examples/#/normal-map)
-	 * @see [SpriteIlluminator example](https://melonjs.github.io/melonJS/examples/#/sprite-illuminator)
+	 * @see [Normal Map example](https://melonjs.github.io/melonJS/examples/normal-map/)
+	 * @see [SpriteIlluminator example](https://melonjs.github.io/melonJS/examples/sprite-illuminator/)
 	 * @example
 	 * // the sidecar pattern: one `_n` image beside each diffuse image
 	 * await loader.preload([

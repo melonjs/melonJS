@@ -149,7 +149,7 @@ for (const target of TARGETS) {
 			}
 		});
 
-		await page.goto(`http://localhost:5173/#/${route}`, {
+		await page.goto(`http://localhost:4321/${route}/`, {
 			waitUntil: "commit",
 		});
 		await page.waitForSelector("canvas", { timeout: 30000 });

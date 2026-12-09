@@ -8,7 +8,7 @@ A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration
 [![NPM Package](https://img.shields.io/npm/v/@melonjs/spine-plugin)](https://www.npmjs.com/package/@melonjs/spine-plugin)
 [![Spine Runtime](https://img.shields.io/badge/spine--runtime-4.3-orange)](http://esotericsoftware.com/spine-runtimes)
 
-[Live Example](https://melonjs.github.io/melonJS/examples/#/spine) — 15 official Spine characters including spineboy, raptor, owl, dragon, and more
+[Live Example](https://melonjs.github.io/melonJS/examples/spine/) — 15 official Spine characters including spineboy, raptor, owl, dragon, and more
 
 ## Features
 -------------------------------------------------------------------------------
@@ -144,7 +144,7 @@ if (slider instanceof Slider) {
 }
 ```
 
-See the [diamond example](https://melonjs.github.io/melonJS/examples/#/spine) for an interactive demo.
+See the [diamond example](https://melonjs.github.io/melonJS/examples/spine/) for an interactive demo.
 
 ### Transform
 | Method | Description |

@@ -118,7 +118,7 @@ export default class Stage {
 	 * @default rgba(0,0,0,0)
 	 * @see Light2d
 	 * @see {@link Stage#ambientLightingColor} for the other, easily confused knob
-	 * @see [Lights example](https://melonjs.github.io/melonJS/examples/#/lights)
+	 * @see [Lights example](https://melonjs.github.io/melonJS/examples/lights/)
 	 * @example
 	 * class PlayScene extends Stage {
 	 *     onResetEvent() {
@@ -141,7 +141,7 @@ export default class Stage {
 	 * @default "#000000"
 	 * @see {@link Stage#ambientLight} for the darkness overlay, which is a
 	 * different knob with a confusingly similar name
-	 * @see [Normal Map example](https://melonjs.github.io/melonJS/examples/#/normal-map)
+	 * @see [Normal Map example](https://melonjs.github.io/melonJS/examples/normal-map/)
 	 * @example
 	 * class PlayScene extends Stage {
 	 *     onResetEvent() {

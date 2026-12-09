@@ -199,7 +199,7 @@ or a packer that "cleans" or "bleeds" the colour of fully transparent pixels, or
 that premultiplies, erases the directions of every matte texel. Export the
 normal sheet with those options off, and with the same layout as the colour one.
 
-See it running: [Normal Map example](https://melonjs.github.io/melonJS/examples/#/normal-map).
+See it running: [Normal Map example](https://melonjs.github.io/melonJS/examples/normal-map/).
 
 Unlit areas of a normal-mapped sprite render pure black unless you raise
 `Stage.ambientLightingColor` (default black) — that is the base level added to

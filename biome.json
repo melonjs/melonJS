@@ -6,6 +6,8 @@
 			"**",
 			"!**/docs",
 			"!**/build",
+			"!**/dist",
+			"!**/.astro",
 			"!**/.turbo",
 			"!**/.claude",
 			"!**/examples/**/assets/**/*",
@@ -20,5 +22,18 @@
 			"nursery": { "recommended": true }
 		},
 		"includes": ["**/packages/examples/**", "**/packages/debug-plugin/**"]
-	}
+	},
+	"overrides": [
+		{
+			"includes": ["**/*.astro"],
+			"linter": {
+				"rules": {
+					"correctness": {
+						"noUnusedVariables": "off",
+						"noUnusedImports": "off"
+					}
+				}
+			}
+		}
+	]
 }

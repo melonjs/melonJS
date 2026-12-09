@@ -26,9 +26,9 @@ import type WebGLRenderer from "../video/webgl/webgl_renderer.js";
  * allocation, no renderer reference held.
  * @category Lighting
  * @see stage.lights
- * @see [Lights example](https://melonjs.github.io/melonJS/examples/#/lights) — several coloured lights over a night scene
- * @see [Normal Map example](https://melonjs.github.io/melonJS/examples/#/normal-map) — per-pixel lighting and specular highlights
- * @see [SpriteIlluminator example](https://melonjs.github.io/melonJS/examples/#/sprite-illuminator) — an authored normal-map workflow
+ * @see [Lights example](https://melonjs.github.io/melonJS/examples/lights/) — several coloured lights over a night scene
+ * @see [Normal Map example](https://melonjs.github.io/melonJS/examples/normal-map/) — per-pixel lighting and specular highlights
+ * @see [SpriteIlluminator example](https://melonjs.github.io/melonJS/examples/sprite-illuminator/) — an authored normal-map workflow
  * @example
  * // A soft glowing spot, the simplest case. Add it like any renderable;
  * // it registers itself with the active Stage on activation.

@@ -4,13 +4,16 @@
 	"version": "0.0.0",
 	"type": "module",
 	"scripts": {
-		"dev": "vite",
-		"build": "vite build",
+		"dev": "astro dev",
+		"build": "astro build",
+		"preview": "astro preview",
+		"thumbnails": "node scripts/thumbnails.mjs",
 		"backends": "node scripts/backends.mjs",
 		"sprites": "node scripts/generate-physics-shape-sprites.mjs",
 		"test:types": "tsc -b --noEmit"
 	},
 	"dependencies": {
+		"@astrojs/react": "^7.1.9",
 		"@melonjs/debug-plugin": "workspace:*",
 		"@melonjs/gamepad-plugin": "workspace:*",
 		"@melonjs/matter-adapter": "workspace:*",
@@ -22,14 +25,11 @@
 		"@melonjs/tiled-inflate-plugin": "workspace:*",
 		"@types/react": "^19.2.17",
 		"@types/react-dom": "^19.2.3",
-		"@vitejs/plugin-react": "^6.0.4",
-		"ace-builds": "^1.44.0",
+		"astro": "7.4.13",
 		"melonjs": "workspace:^",
 		"react": "^19.2.8",
 		"react-dom": "^19.2.8",
-		"react-router-dom": "^7.18.6",
 		"tsconfig": "workspace:^",
-		"typescript": "^6.0.2",
-		"vite": "8.3.8"
+		"typescript": "^6.0.2"
 	}
 }

@@ -20,13 +20,13 @@ import {
 	video,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
-import bg01 from "./assets/background_01.png";
-import fg01 from "./assets/foreground_01.png";
-import fg01n from "./assets/foreground_01_n.png";
-import lightbulbImg from "./assets/lightbulb.png";
+import bg01 from "./assets/background_01.png?url";
+import fg01 from "./assets/foreground_01.png?url";
+import fg01n from "./assets/foreground_01_n.png?url";
+import lightbulbImg from "./assets/lightbulb.png?url";
 import spritesheetJsonUrl from "./assets/spritesheet.json?url";
-import spritesheetImg from "./assets/spritesheet.png";
-import spritesheetN from "./assets/spritesheet_n.png";
+import spritesheetImg from "./assets/spritesheet.png?url";
+import spritesheetN from "./assets/spritesheet_n.png?url";
 
 // Faithful conversion of the CodeAndWeb cocos2d-x dynamic-lighting
 // example (https://github.com/CodeAndWeb/cocos2d-x-dynamic-lighting-example).
