@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.19.1] (melonJS 2) - _unreleased_
+
+### Fixed
+- Tween: `Easing.Back.In` and `Easing.Sinusoidal.In` end at exactly 1, and `Easing.Back.Out` starts at exactly 0, so a tween with one of them ends on its target value: a `Back.In` tween of `x` to 100 stopped at 99.99999999999997
+
 ## [20.19.0] (melonJS 2) - _2026-12-07_
 
 **Highlights:** a simple built-in 3D physics: a character can walk, jump and collide on a 3D level with no adapter to download. For a full 3D simulation, see [`@melonjs/rapier3d-adapter`](https://www.npmjs.com/package/@melonjs/rapier3d-adapter). The built-in physics also takes about **70 to 90%** less time, in 2D and in 3D, and leaves about **90%** less for the garbage collector.

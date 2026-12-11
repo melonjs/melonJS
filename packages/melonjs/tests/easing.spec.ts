@@ -2,9 +2,6 @@ import { describe, expect, it } from "vitest";
 import { Easing } from "../src/tweens/easing.js";
 
 describe("Easing", () => {
-	// Tolerance for floating point comparisons
-	const EPSILON = 1e-6;
-
 	describe("Linear", () => {
 		it("None should return the input value unchanged", () => {
 			expect(Easing.Linear.None(0)).toBeCloseTo(0, 6);
@@ -416,6 +413,7 @@ describe("Easing", () => {
 		});
 	});
 
+	// exact, so that a tween ends on its target value
 	describe("All easings boundary conditions", () => {
 		const easings: [string, Record<string, (k: number) => number>][] = [
 			["Quadratic", Easing.Quadratic],
@@ -431,28 +429,28 @@ describe("Easing", () => {
 		];
 
 		for (const [name, easing] of easings) {
-			it(`${name}.In(0) should be approximately 0`, () => {
-				expect(Math.abs(easing.In(0))).toBeLessThan(EPSILON);
+			it(`${name}.In(0) should be 0`, () => {
+				expect(Math.abs(easing.In(0))).toBe(0);
 			});
 
-			it(`${name}.In(1) should be approximately 1`, () => {
-				expect(Math.abs(easing.In(1) - 1)).toBeLessThan(EPSILON);
+			it(`${name}.In(1) should be 1`, () => {
+				expect(easing.In(1)).toBe(1);
 			});
 
-			it(`${name}.Out(0) should be approximately 0`, () => {
-				expect(Math.abs(easing.Out(0))).toBeLessThan(EPSILON);
+			it(`${name}.Out(0) should be 0`, () => {
+				expect(Math.abs(easing.Out(0))).toBe(0);
 			});
 
-			it(`${name}.Out(1) should be approximately 1`, () => {
-				expect(Math.abs(easing.Out(1) - 1)).toBeLessThan(EPSILON);
+			it(`${name}.Out(1) should be 1`, () => {
+				expect(easing.Out(1)).toBe(1);
 			});
 
-			it(`${name}.InOut(0) should be approximately 0`, () => {
-				expect(Math.abs(easing.InOut(0))).toBeLessThan(EPSILON);
+			it(`${name}.InOut(0) should be 0`, () => {
+				expect(Math.abs(easing.InOut(0))).toBe(0);
 			});
 
-			it(`${name}.InOut(1) should be approximately 1`, () => {
-				expect(Math.abs(easing.InOut(1) - 1)).toBeLessThan(EPSILON);
+			it(`${name}.InOut(1) should be 1`, () => {
+				expect(easing.InOut(1)).toBe(1);
 			});
 		}
 	});

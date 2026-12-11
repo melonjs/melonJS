@@ -193,6 +193,15 @@ describe("Tween", () => {
 			expect(obj.x).toBeCloseTo(100, 0);
 		});
 
+		it("ends exactly on the target values with an overshooting easing", () => {
+			obj.y = 30;
+			tween.to({ x: 100, y: 0 }, { duration: 1000, easing: Easing.Back.In });
+			tween.start(0);
+			tween.update(1000);
+			expect(obj.x).toBe(100);
+			expect(obj.y).toBe(0);
+		});
+
 		it("fires onStart callback once", () => {
 			let callCount = 0;
 			tween.to({ x: 100 }, { duration: 1000 }).onStart(() => {
