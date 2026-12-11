@@ -49,6 +49,19 @@ struct MeshUniforms {
 	// xyz = height falloff x the world-up axis, in VIEW space;
 	// w = exp(k * (cameraY - fogHeight)), pre-baked on the CPU
 	fogHeight : vec4f,
+	// the UV transform (uvScale / uvOffset / uvRotation / uvPivot) folded on
+	// the CPU into one affine map, uv' = uv + M * uv + offset: xy and zw are
+	// the rows of M, its 2x2 part LESS the identity, so all zeros is the
+	// identity
+	uvTransform : vec4f,
+	// xy = the UV offset; z, w reserved
+	uvOffset : vec4f,
+	// the texture projection (Mesh#uvMapping): x = mode (0 the mesh's own
+	// coordinates, 1 "object", 2 "world"), y = blend sharpness, z = 1 for an
+	// unlit mesh drawn by the lit tier only for the projection, w = the sign
+	// the axis bridge gives z. Under a projection, uvTransform carries
+	// (scale x, scale y, cos, sin) and uvOffset.xy the offset after turning.
+	uvMapping : vec4f,
 };
 
 @group(0) @binding(0) var<uniform> uFrame : FrameUniforms;
@@ -184,7 +197,9 @@ fn vertex_main(
 	} else {
 		out.vFogDepth = 0.0;
 	}
-	out.vRegion = aRegion;
+	// the mesh's own coordinates through its UV transform; under a texture
+	// projection (uvMapping.x > 0) they are left as they are
+	out.vRegion = select(aRegion + vec2f(dot(uMesh.uvTransform.xy, aRegion), dot(uMesh.uvTransform.zw, aRegion)) + uMesh.uvOffset.xy, aRegion, uMesh.uvMapping.x > 0.5);
 	return out;
 }
 

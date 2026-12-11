@@ -681,6 +681,12 @@ export default class InstancedMesh extends Mesh {
 		}
 		this.indices = this._indicesOriginal;
 		this._captureParentSpace(renderer);
+		// a texture projection (`uvMapping`) is on for this 3D draw, as in
+		// Mesh#draw; the 2D fallback above goes through Mesh#draw itself
+		this._mappingActive = this.uvMapping !== "uv";
+		if (this._mappingActive) {
+			this._prepareMapping();
+		}
 		renderer.drawMesh(this, this._composeModelMatrix());
 		if (this._castsGroundShadow(renderer) === true) {
 			this._drawInstancedGroundShadow(renderer);

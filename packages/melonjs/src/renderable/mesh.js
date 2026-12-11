@@ -112,6 +112,39 @@ const _parentToWorld = new Float64Array(16);
 const _STRETCH = new Float64Array(2);
 
 /**
+ * Copy a UV setting into a vector the mesh owns: one number for both axes,
+ * `[u, v]`, or anything with `x` and `y` (a `Vector2d`).
+ * @param {number|number[]|Vector2d} value - the setting
+ * @param {Vector2d} out - the mesh's own vector
+ * @param {string} name - the setting's name, for the error
+ * @returns {Vector2d} `out`
+ * @ignore
+ * @internal
+ */
+function readUV(value, out, name) {
+	let x;
+	let y;
+	if (typeof value === "number") {
+		x = value;
+		y = value;
+	} else if (Array.isArray(value) || ArrayBuffer.isView(value)) {
+		x = value[0];
+		y = value[1];
+	} else if (value !== null && typeof value === "object") {
+		x = value.x;
+		y = value.y;
+	}
+	// a NaN here would reach the shader and blank the whole mesh, far from
+	// the line that set it
+	if (!Number.isFinite(x) || !Number.isFinite(y)) {
+		throw new TypeError(
+			`Mesh: ${name} takes a number, [u, v] or a Vector2d of finite numbers`,
+		);
+	}
+	return out.set(x, y);
+}
+
+/**
  * Copy a caller's normal into a vector this mesh owns, normalized.
  *
  * Copied rather than retained, the way {@link Light3d} treats its own
@@ -487,7 +520,13 @@ function buildTextureGroups(
  * @property {boolean} [normalize=true] - fit the source geometry into a `[-0.5, 0.5]` unit cube before scaling, so `width`/`height` behave like a Sprite. Set `false` to keep the geometry's real-world coordinates — required when several meshes share one coordinate space (e.g. nodes of an imported glTF scene) so their relative scale and layout are preserved.
  * @property {number} [scale] - world-space scale (pixels per source unit) for the Camera3d path; defaults to `width`. Set this when `width`/`height` describe the renderable's world bounds (frustum culling) rather than the geometry scale — see {@link Mesh#meshScale}.
  * @property {boolean} [rightHanded=false] - treat the source as right-handed (Y-up, e.g. glTF) under the `Camera3d` world path. The default Y-up→Y-down bridge negates Y only (a reflection, which mirrors the scene left/right); `true` negates Y **and** Z (a rotation) so chirality is preserved and the result matches the authoring tool. See {@link Mesh#rightHanded}.
- * @property {string} [textureRepeat] - texture wrap mode (`"repeat"` / `"repeat-x"` / `"repeat-y"` / `"no-repeat"`) this mesh samples its texture with (per-mesh — it does not modify the shared texture, so other meshes/sprites using the same image are unaffected). Use `"repeat"` when the geometry's UVs fall outside the `[0, 1]` range and rely on the texture tiling (e.g. glTF assets, whose default sampler wrap is REPEAT) — otherwise the texture clamps to its edge texels and looks flat. Ignored for the white-pixel fallback. Note: REPEAT on a non-power-of-two texture requires WebGL 2.
+ * @property {string} [textureRepeat] - texture wrap mode (`"repeat"` / `"repeat-x"` / `"repeat-y"` / `"no-repeat"`) this mesh samples its texture with (per-mesh — it does not modify the shared texture, so other meshes/sprites using the same image are unaffected). Use `"repeat"` when the geometry's UVs fall outside the `[0, 1]` range and rely on the texture tiling (e.g. glTF assets, whose default sampler wrap is REPEAT) — otherwise the texture clamps to its edge texels and looks flat. Omit it on a mesh with a UV transform (`uvScale`, `uvOffset` or `uvRotation` away from their defaults) and the mesh samples with `"repeat"`, so the texture tiles. Ignored for the white-pixel fallback. Note: REPEAT on a non-power-of-two texture requires WebGL 2.
+ * @property {number|number[]|Vector2d} [uvScale=[1, 1]] - how many times the texture repeats across the mesh's texture coordinates: `[4, 1]` tiles it four times along U, a single number tiles both axes alike, and `[1 / 4, 1 / 4]` shows a quarter of it (one frame of a 4 × 4 sheet). Applied to the coordinates when the mesh is drawn, never to the geometry. See {@link Mesh#uvScale} for the whole transform.
+ * @property {number|number[]|Vector2d} [uvOffset=[0, 0]] - shifts the texture, in texture units: 1 is the texture's whole width (or height). Change it every frame to scroll a river, a conveyor belt or clouds. See {@link Mesh#uvOffset}.
+ * @property {number} [uvRotation=0] - turns the texture coordinates by this many radians about `uvPivot`. See {@link Mesh#uvRotation}.
+ * @property {string} [uvMapping="uv"] - where the texture coordinates come from: `"uv"`, the mesh's own; `"object"`, the texture projected along the mesh's own axes, so it moves and turns with the mesh; `"world"`, projected along the world's axes, so it stays put as the mesh moves and every surface shows the same texel density whatever its size. `uvScale` then counts repeats per unit. Needs a `Camera3d`. See {@link Mesh#uvMapping}.
+ * @property {number} [uvBlendSharpness=1] - with `uvMapping` "object" or "world", how sharply the three projections blend where the surface turns: higher is a harder seam. See {@link Mesh#uvBlendSharpness}.
+ * @property {number|number[]|Vector2d} [uvPivot=[0, 0]] - the point, in texture coordinates, that `uvRotation` turns about and `uvScale` scales from. `[0.5, 0.5]` is the middle of a texture mapped once across the surface. See {@link Mesh#uvPivot}.
  * @property {string} [textureFilter] - texture magnification filter (`"nearest"` for crisp pixel-art upscaling, `"linear"` for smooth) applied to the resolved texture. Omit to keep the renderer's global `antiAlias` default. On the mesh path, linear filtering also samples a generated mip chain with trilinear minification and 4× anisotropy (distant geometry stops shimmering) — `"nearest"` opts out, keeping crisp pixel-art models on hard level-0 sampling. GPU backends only (ignored by the Canvas renderer).
  * @property {number} [alphaCutoff=0] - alpha cutout threshold. Fragments whose final alpha is below this value are discarded (hard-edged cutout — foliage, fences, decals — with no blending or sorting). `0` disables the cutout. Set automatically by the glTF loader from a material's `alphaMode: "MASK"`. GPU mesh path only (WebGL and WebGPU; the Canvas renderer ignores it).
  * @property {number[]|Float32Array} [emissive] - emissive (self-illumination) color `[r, g, b]` (0..1, may exceed 1 for HDR glow) added on top of the lit/unlit color so the surface glows regardless of scene lights (neon, lava, screens). Omit / all-zero for no emission. Set automatically by the glTF loader (`emissiveFactor`) and OBJ loader (MTL `Ke`). GPU mesh path only (WebGL and WebGPU; the Canvas renderer ignores it).
@@ -817,7 +856,9 @@ export default class Mesh extends Renderable {
 				? sourceNormals instanceof Float32Array
 					? sourceNormals
 					: new Float32Array(sourceNormals)
-				: settings.lit === true
+				: settings.lit === true ||
+						settings.uvMapping === "object" ||
+						settings.uvMapping === "world"
 					? // A lit mesh with no normals has nothing for the shader to
 						// light with, so it renders fullbright — asking for `lit`
 						// and getting flat colour, with nothing said. Hand-built
@@ -1027,6 +1068,121 @@ export default class Mesh extends Renderable {
 		 * @type {Color}
 		 */
 		this.rimColor = toColor(settings.rimColor, 255, 255, 255);
+
+		// The UV transform, read by the GPU backends at every draw: see the
+		// `uvScale` accessor for the whole of it. The vectors belong to the
+		// mesh, and the settings are copied into them, so one settings object
+		// shared by many meshes never ties their textures together.
+		this._uvScale = new Vector2d(1, 1);
+		this._uvOffset = new Vector2d(0, 0);
+		this._uvPivot = new Vector2d(0, 0);
+		if (settings.uvScale !== undefined) {
+			this.uvScale = settings.uvScale;
+		}
+		if (settings.uvOffset !== undefined) {
+			this.uvOffset = settings.uvOffset;
+		}
+		if (settings.uvPivot !== undefined) {
+			this.uvPivot = settings.uvPivot;
+		}
+
+		/**
+		 * Turns the texture coordinates by this many radians about
+		 * {@link Mesh#uvPivot}, after {@link Mesh#uvScale} and before
+		 * {@link Mesh#uvOffset}. A positive angle turns the coordinates
+		 * counter-clockwise as the texture image is laid out (U to the right,
+		 * V down), which turns the image itself clockwise; this is the
+		 * `rotation` of glTF's `KHR_texture_transform`, so a material's value
+		 * means the same here. Read at every draw, like `tint`: changing it
+		 * costs nothing. See {@link Mesh#uvScale} for the whole transform.
+		 * @type {number}
+		 * @default 0
+		 * @example
+		 * // a radar sweep, or a vortex, turning in place about its middle
+		 * dial.uvPivot.set(0.5, 0.5);
+		 * dial.uvRotation += dt * 0.001;
+		 */
+		this.uvRotation =
+			typeof settings.uvRotation === "number" ? settings.uvRotation : 0;
+
+		/**
+		 * Where the texture coordinates come from:
+		 *
+		 * - `"uv"` (the default): the mesh's own, as authored.
+		 * - `"world"`: the texture is projected along the world's three axes
+		 *   and blended by the surface's normal (triplanar mapping), so it
+		 *   stays put as the mesh moves, and every surface shows the same
+		 *   texel density whatever its size: the boxes and planks of a
+		 *   blockout level, terrain whose vertex coordinates stretch on steep
+		 *   slopes, generated geometry that has none.
+		 * - `"object"`: the same projection along the mesh's own axes, so the
+		 *   texture moves and turns with it: a moving platform that carries
+		 *   its texture along.
+		 *
+		 * With a projection, {@link Mesh#uvScale} counts repeats per unit of
+		 * the space projected in: `x` along both horizontal axes (x and z),
+		 * `y` along the vertical, so `uvScale: 1 / 64` is one repeat every 64
+		 * units. {@link Mesh#uvOffset} and {@link Mesh#uvRotation} still
+		 * apply, after it, and {@link Mesh#uvPivot} is then measured in
+		 * repeats. The texture repeats unless {@link Mesh#textureRepeat} says
+		 * otherwise.
+		 *
+		 * - **Needs a `Camera3d`.** Under a 2D camera the mesh's vertices are
+		 *   already on the screen, and it uses its own coordinates there.
+		 * - **"world" is the space the mesh is placed in**: its container's.
+		 *   For a mesh in `app.world` that is the world; inside a moved
+		 *   container, the texture follows the container.
+		 * - **"object" measures in the geometry's own units**: on a mesh fitted
+		 *   to its `width` (the default for `vertices` and `model`), the whole
+		 *   mesh spans one unit, so `uvScale` counts repeats across it.
+		 * - **The base texture and the {@link Mesh#alphaMap} are projected; a
+		 *   {@link Mesh#normalMap} is not applied** while a projection is on
+		 *   (its detail follows the mesh's own coordinates, which the
+		 *   projection does not), and the console says so once.
+		 * - **It reads the surface's normals**, so the mesh draws through the
+		 *   lit pipeline, lit or not; an unlit mesh stays unlit, and its
+		 *   normals are generated when it has none.
+		 * - **Three texture reads per pixel** instead of one (six with an
+		 *   alpha map), on the meshes that use it only.
+		 * - WebGL 2 and WebGPU only; the Canvas renderer draws the mesh's own
+		 *   coordinates. A custom mesh shader does its own texturing.
+		 * @type {string}
+		 * @default "uv"
+		 * @example
+		 * // a blockout: one plank every 64 units on every box, whatever its
+		 * // size, with no texture coordinates to compute
+		 * const crate = new Mesh(x, y, {
+		 *     model: "cube", texture: "planks", width: w, height: h,
+		 *     uvMapping: "world", uvScale: 1 / 64,
+		 * });
+		 */
+		this.uvMapping =
+			settings.uvMapping === "world" || settings.uvMapping === "object"
+				? settings.uvMapping
+				: "uv";
+
+		/**
+		 * With {@link Mesh#uvMapping} `"object"` or `"world"`, how sharply the
+		 * three projections blend where the surface turns: each weighs
+		 * `|normal|` raised to this power, the three summed to 1. `1` blends
+		 * softly across a rounded surface; higher values keep each projection
+		 * to the faces that look along its axis, with a harder seam where they
+		 * meet (a box's faces are flat, so it changes nothing there). `0`
+		 * blends the three evenly everywhere.
+		 * @type {number}
+		 * @default 1
+		 * @example
+		 * // rocky terrain: a sharper split between the cliffs and the ground
+		 * terrain.uvBlendSharpness = 4;
+		 */
+		this.uvBlendSharpness =
+			typeof settings.uvBlendSharpness === "number"
+				? settings.uvBlendSharpness
+				: 1;
+
+		// set by `draw()` on the draws that have a `Camera3d`, which a
+		// projection needs: read through `meshMappingMode`
+		this._mappingActive = false;
 
 		// The material's base colour, applied as the tint. LINEAR per the
 		// glTF spec, so it is encoded rather than scaled: see the setting's
@@ -1744,6 +1900,11 @@ export default class Mesh extends Renderable {
 		 * behavior); the mesh would otherwise clamp to the edge texels and
 		 * look flat / untextured.
 		 *
+		 * Left `undefined`, a mesh with a UV transform ({@link Mesh#uvScale},
+		 * {@link Mesh#uvOffset} or {@link Mesh#uvRotation} away from their
+		 * defaults) samples with `"repeat"`, decided at each draw, so that a
+		 * scaled or scrolled texture tiles. A value set here always wins.
+		 *
 		 * Kept on the mesh and threaded to the batcher at draw time — sampler
 		 * state per use, like a GL sampler object — so it never mutates the
 		 * per-image `TextureAtlas` shared with every other consumer of the
@@ -1758,6 +1919,13 @@ export default class Mesh extends Renderable {
 			hasRealTexture && typeof settings.textureRepeat === "string"
 				? settings.textureRepeat
 				: undefined;
+
+		// whether the mesh samples a texture of its own rather than the shared
+		// white pixel: a UV transform makes such a mesh repeat its texture when
+		// `textureRepeat` is not set (see `meshSamplerRepeat`), and the white
+		// pixel is never switched to a repeating wrap
+		this._samplesTexture =
+			hasRealTexture === true || this.textureGroups !== undefined;
 
 		// Optional texture magnification filter (`"nearest"` for crisp pixel-art
 		// upscaling, `"linear"` for smooth). When omitted the texture keeps the
@@ -2850,6 +3018,137 @@ export default class Mesh extends Renderable {
 	}
 
 	/**
+	 * How many times the texture repeats across the mesh's texture
+	 * coordinates, per axis: `(4, 1)` tiles it four times along U, `(1/4,
+	 * 1/4)` shows a quarter of it.
+	 *
+	 * One of four settings that move the texture over the surface without
+	 * touching the geometry, together with {@link Mesh#uvOffset},
+	 * {@link Mesh#uvRotation} and {@link Mesh#uvPivot}. Each texture
+	 * coordinate `uv` of the mesh is drawn as
+	 *
+	 * `uv' = R·S·(uv − pivot) + pivot + offset`
+	 *
+	 * scaled by `uvScale` first, turned by `uvRotation` next, both about
+	 * `uvPivot`, then shifted by `uvOffset`. With the pivot left at `(0, 0)`
+	 * this is exactly glTF's `KHR_texture_transform`.
+	 *
+	 * - **Free to change every frame.** The four are read at every draw, like
+	 *   `tint`, and applied by the shader: scrolling a texture never
+	 *   re-uploads the mesh.
+	 * - **Tiling needs a repeating texture.** Coordinates past 1 tile only
+	 *   when the texture repeats. While the transform is anything but the
+	 *   identity and {@link Mesh#textureRepeat} is not set, the mesh samples
+	 *   its texture with `"repeat"`, so a texture scaled or scrolled after
+	 *   construction tiles as well. Set `textureRepeat` to keep another wrap:
+	 *   `"no-repeat"` suits a flipbook, whose frames along the edges of the
+	 *   sheet would otherwise blend in texels from the opposite edge.
+	 * - **Every texture of the mesh moves together**: the base texture, the
+	 *   {@link Mesh#alphaMap}, the {@link Mesh#normalMap} (its lighting
+	 *   follows, since the tangent frame comes from these same coordinates)
+	 *   and the coordinates a hosted `ShaderEffect` receives.
+	 * - **One transform per mesh.** A multi-material model moves all its
+	 *   materials together. An {@link InstancedMesh} moves every instance
+	 *   together; a value per instance, such as a different atlas frame for
+	 *   each, needs a custom shader reading `instanceData`.
+	 * - **WebGL 2 and WebGPU only.** The Canvas renderer draws the
+	 *   coordinates as they are.
+	 * - A {@link Sprite3d} is a mesh too, but its coordinates already point
+	 *   at its frame inside an atlas, so the transform moves the whole atlas
+	 *   under it: it is not meant for one.
+	 *
+	 * Takes a number for both axes, `[u, v]` or a `Vector2d`, and keeps a
+	 * copy of its own; read it back as a `Vector2d` and change it in place.
+	 * @type {Vector2d}
+	 * @default <1,1>
+	 * @example
+	 * // a 2048 × 2048 floor with a 64 px stone texture: one tile every
+	 * // 64 units, with no subdivided plane to build
+	 * const floor = new Mesh(0, 0, {
+	 *     model: "plane", texture: "stone", width: 2048, height: 2048,
+	 *     uvScale: 2048 / 64,
+	 * });
+	 * @example
+	 * // play a 4 × 4 sheet of 16 frames on one quad, a frame every 80 ms
+	 * screen.uvScale.set(1 / 4, 1 / 4);
+	 * const frame = Math.floor(time / 80) % 16;
+	 * screen.uvOffset.set((frame % 4) / 4, Math.floor(frame / 4) / 4);
+	 */
+	get uvScale() {
+		return this._uvScale;
+	}
+
+	/**
+	 * @param {number|number[]|Vector2d} value - one number for both axes,
+	 * `[u, v]`, or a `Vector2d`, copied
+	 */
+	set uvScale(value) {
+		readUV(value, this._uvScale, "uvScale");
+	}
+
+	/**
+	 * Shifts the texture over the surface, in texture units: `1` is the
+	 * texture's whole width (or height), so `(0.5, 0)` moves it by half its
+	 * width. Applied last, after {@link Mesh#uvScale} and
+	 * {@link Mesh#uvRotation}, so it is measured in the coordinates those
+	 * produce. Change it every frame to scroll water, lava, a conveyor belt
+	 * or clouds: it costs nothing (see {@link Mesh#uvScale}).
+	 *
+	 * Takes a number for both axes, `[u, v]` or a `Vector2d`, and keeps a
+	 * copy of its own; read it back as a `Vector2d` and change it in place.
+	 * Wrapping it with `% 1` keeps a texture that scrolls for hours precise.
+	 * @type {Vector2d}
+	 * @default <0,0>
+	 * @example
+	 * update(dt) {
+	 *     // the belt runs along U, the river flows along V
+	 *     this.belt.uvOffset.x = (this.belt.uvOffset.x + dt * 0.0005) % 1;
+	 *     this.river.uvOffset.y = (this.river.uvOffset.y - dt * 0.0002) % 1;
+	 *     return true;
+	 * }
+	 */
+	get uvOffset() {
+		return this._uvOffset;
+	}
+
+	/**
+	 * @param {number|number[]|Vector2d} value - one number for both axes,
+	 * `[u, v]`, or a `Vector2d`, copied
+	 */
+	set uvOffset(value) {
+		readUV(value, this._uvOffset, "uvOffset");
+	}
+
+	/**
+	 * The point, in the mesh's own texture coordinates, that
+	 * {@link Mesh#uvRotation} turns about and {@link Mesh#uvScale} scales
+	 * from: it stays where it is while the texture turns or grows around
+	 * it. `(0.5, 0.5)` is the middle of a texture mapped once across the
+	 * surface, which suits a dial or a radar sweep. The default, `(0, 0)`,
+	 * is the texture's top-left corner and glTF's convention.
+	 *
+	 * Takes a number for both axes, `[u, v]` or a `Vector2d`, and keeps a
+	 * copy of its own; read it back as a `Vector2d` and change it in place.
+	 * @type {Vector2d}
+	 * @default <0,0>
+	 * @example
+	 * // zoom into the middle of a texture rather than its corner
+	 * portal.uvPivot.set(0.5, 0.5);
+	 * portal.uvScale.set(0.5, 0.5);
+	 */
+	get uvPivot() {
+		return this._uvPivot;
+	}
+
+	/**
+	 * @param {number|number[]|Vector2d} value - one number for both axes,
+	 * `[u, v]`, or a `Vector2d`, copied
+	 */
+	set uvPivot(value) {
+		readUV(value, this._uvPivot, "uvPivot");
+	}
+
+	/**
 	 * Tint this mesh from a LINEAR material factor.
 	 *
 	 * The counterpart of {@link Renderable#setTint}, which takes an ordinary
@@ -2926,6 +3225,24 @@ export default class Mesh extends Renderable {
 			viewport !== undefined
 				? viewport instanceof Camera3d
 				: this._useWorldSpace === true;
+		// a texture projection (`uvMapping`) needs this pass to be 3D: the
+		// 2D path's vertices are already on the screen, so it uses the mesh's
+		// own coordinates there. Read by the batchers through
+		// `meshMappingMode`, for this draw only.
+		this._mappingActive = useWorldSpace && this.uvMapping !== "uv";
+		if (this._mappingActive) {
+			this._prepareMapping();
+		} else if (
+			this.uvMapping !== "uv" &&
+			!useWorldSpace &&
+			this._useWorldSpace !== true
+		) {
+			// as for `lit`: only when the app's own camera is 2D, since a
+			// Camera2d minimap beside a Camera3d view is supported
+			warnOnce(
+				`melonJS: \`uvMapping: "${this.uvMapping}"\` has no effect under a Camera2d — the texture projection needs world-space positions, which only the 3D path has. Set \`cameraClass: Camera3d\` in the application settings to use it.`,
+			);
+		}
 		if (useWorldSpace) {
 			if (this._worldSpace !== true) {
 				this._setupWorldSpace(renderer.supportsRetainedMesh !== true);
@@ -3009,6 +3326,35 @@ export default class Mesh extends Renderable {
 		renderer.drawMesh(this);
 		if (useWorldSpace && this.outlineWidth > 0) {
 			this._drawOutline(renderer, viewport);
+		}
+	}
+
+	/**
+	 * Get a mesh ready for a texture projection on this draw: the projection
+	 * blends by the surface's normals, so a mesh that has none gets them
+	 * generated, once, as a lit one does (the geometry is then uploaded again
+	 * with them). A normal map is not applied under a projection, and the
+	 * console says so once.
+	 * @ignore
+	 * @internal
+	 */
+	_prepareMapping() {
+		if (this.originalNormals === undefined) {
+			this.originalNormals = generateNormals(
+				this.originalVertices,
+				this._indicesOriginal ?? this.indices,
+			);
+			this.needsUpdate = true;
+		}
+		if (
+			this.normalMap !== undefined ||
+			this.textureGroups?.some((group) => {
+				return group.normalMap !== undefined;
+			})
+		) {
+			warnOnce(
+				`melonJS: a mesh's \`normalMap\` is not applied while \`uvMapping\` is "${this.uvMapping}": its detail follows the mesh's own texture coordinates, which the projection does not.`,
+			);
 		}
 	}
 

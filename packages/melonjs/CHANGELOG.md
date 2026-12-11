@@ -1,5 +1,14 @@
 # Changelog
 
+## [20.20.0] (melonJS 2) - _unreleased_
+
+### Added
+- Mesh: `uvScale`, `uvOffset`, `uvRotation` and `uvPivot` tile, scroll, turn or flip through a texture at draw time, with no geometry upload ([#1891](https://github.com/melonjs/melonJS/issues/1891))
+- Mesh: `uvMapping: "world"` or `"object"` projects a texture along three axes, so blockouts, terrain and generated geometry need no texture coordinates
+- glTF: quantized models (`KHR_mesh_quantization`, what gltfpack makes by default) load as their originals: smaller downloads, same picture
+- glTF: a material's `KHR_texture_transform` offsets, scales and turns its texture, as authored in Blender and other tools
+- glTF: a model requiring an extension the loader does not read says which in the console; required KTX2 textures fail with their name
+
 ## [20.19.0] (melonJS 2) - _2026-12-07_
 
 **Highlights:** a simple built-in 3D physics: a character can walk, jump and collide on a 3D level with no adapter to download. For a full 3D simulation, see [`@melonjs/rapier3d-adapter`](https://www.npmjs.com/package/@melonjs/rapier3d-adapter). The built-in physics also takes about **70 to 90%** less time, in 2D and in 3D, and leaves about **90%** less for the garbage collector.

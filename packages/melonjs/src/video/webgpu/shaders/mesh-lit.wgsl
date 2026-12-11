@@ -45,6 +45,19 @@ struct MeshUniforms {
 	// xyz = height falloff x the world-up axis, in VIEW space;
 	// w = exp(k * (cameraY - fogHeight)), pre-baked on the CPU
 	fogHeight : vec4f,
+	// the UV transform (uvScale / uvOffset / uvRotation / uvPivot) folded on
+	// the CPU into one affine map, uv' = uv + M * uv + offset: xy and zw are
+	// the rows of M, its 2x2 part LESS the identity, so all zeros is the
+	// identity
+	uvTransform : vec4f,
+	// xy = the UV offset; z, w reserved
+	uvOffset : vec4f,
+	// the texture projection (Mesh#uvMapping): x = mode (0 the mesh's own
+	// coordinates, 1 "object", 2 "world"), y = blend sharpness, z = 1 for an
+	// unlit mesh drawn by the lit tier only for the projection, w = the sign
+	// the axis bridge gives z. Under a projection, uvTransform carries
+	// (scale x, scale y, cos, sin) and uvOffset.xy the offset after turning.
+	uvMapping : vec4f,
 };
 
 // One light, type inferred from sentinels (see std140.ts):
@@ -93,6 +106,10 @@ struct VSOut {
 	@location(3) vWorldPos : vec3f,
 	// radial view-space distance for distance fog
 	@location(4) vFogDepth : f32,
+	// what a texture projection reads (Mesh#uvMapping): the model's own
+	// position and normal for "object", the placed ones for "world"
+	@location(5) vMapPos : vec3f,
+	@location(6) vMapNormal : vec3f,
 };
 
 // Distance fog is behind a PIPELINE-OVERRIDABLE CONSTANT rather than a plain
@@ -179,6 +196,44 @@ fn apply_fog(rgb : vec3f, a : f32, fogDepth : f32) -> vec3f {
 // and every frame drawing an instanced lit mesh failed to compile.
 fn ME_effect(c : vec4f, uv : vec2f) -> vec4f { return c; }
 
+// One projected coordinate: turned by uvRotation about uvPivot and moved by
+// uvOffset, both folded on the CPU into the cos / sin and the offset. Twin of
+// `projectUV` in mesh-lit.frag. Above `@vertex`, like ME_effect, so the
+// instanced module keeps it.
+fn project_uv(c : vec2f) -> vec2f {
+	let t = uMesh.uvTransform;
+	return vec2f(t.z * c.x + t.w * c.y, -t.w * c.x + t.z * c.y)
+		+ uMesh.uvOffset.xy;
+}
+
+// The three projected coordinates of a fragment (triplanar mapping), and
+// their weights: |normal|^sharpness, summed to 1. Twin of `triplanar` in
+// mesh-lit.frag, which explains the axes and signs.
+struct Triplanar {
+	x : vec2f,
+	y : vec2f,
+	z : vec2f,
+	weights : vec3f,
+};
+
+fn triplanar(mapPos : vec3f, mapNormal : vec3f) -> Triplanar {
+	var axes = vec3f(1.0);
+	if (uMesh.uvMapping.x < 1.5) {
+		axes = vec3f(1.0, -1.0, uMesh.uvMapping.w);
+	}
+	let p = mapPos * axes;
+	let n = mapNormal * axes;
+	let a = pow(max(abs(n), vec3f(1e-5)), vec3f(uMesh.uvMapping.y));
+	var out : Triplanar;
+	out.weights = a / (a.x + a.y + a.z);
+	// uvScale.x along both horizontal axes, uvScale.y along the vertical
+	let s = p * vec3f(uMesh.uvTransform.x, uMesh.uvTransform.y, uMesh.uvTransform.x);
+	out.x = project_uv(vec2f(select(s.z, -s.z, n.x < 0.0), s.y));
+	out.y = project_uv(vec2f(select(-s.x, s.x, n.y < 0.0), -s.z));
+	out.z = project_uv(vec2f(select(-s.x, s.x, n.z < 0.0), s.y));
+	return out;
+}
+
 // Above `@vertex` for the very same reason as `ME_effect` right above: the
 // instanced module keeps `slice(0, vertexAt)` and `slice(fragmentAt)`, so a
 // helper the FRAGMENT stage calls has to live in the head or its definition
@@ -236,7 +291,9 @@ fn vertex_main(
 	out.position = vec4f(clip.xy, (clip.z + clip.w) * 0.5, clip.w);
 	let tinted = aColor * uMesh.tint;
 	out.vColor = vec4f(tinted.rgb * tinted.a, tinted.a);
-	out.vRegion = aRegion;
+	// the mesh's own coordinates through its UV transform; under a texture
+	// projection (uvMapping.x > 0) they are left as they are
+	out.vRegion = select(aRegion + vec2f(dot(uMesh.uvTransform.xy, aRegion), dot(uMesh.uvTransform.zw, aRegion)) + uMesh.uvOffset.xy, aRegion, uMesh.uvMapping.x > 0.5);
 	out.vWorldPos = worldPos.xyz;
 	if (enable_fog) {
 		let viewPos = (uMesh.view * worldPos).xyz;
@@ -251,27 +308,47 @@ fn vertex_main(
 	// would need the inverse-transpose.
 	let m = uMesh.model;
 	out.vNormal = mat3x3f(m[0].xyz, m[1].xyz, m[2].xyz) * aNormal;
+	out.vMapPos = select(worldPos.xyz, aVertex, uMesh.uvMapping.x < 1.5);
+	out.vMapNormal = select(out.vNormal, aNormal, uMesh.uvMapping.x < 1.5);
 	return out;
 }
 
 @fragment
 fn fragment_main(in : VSOut) -> @location(0) vec4f {
-	// sampled unconditionally, before the discard (uniform control flow)
-	var base = textureSample(uTexture, uSampler, in.vRegion);
-	// Per-texel opacity (MTL map_d), applied BEFORE the cutout so one
-	// material can cut out to the shape of a leaf rather than at a single
-	// threshold across the whole surface. Sampled unconditionally and
-	// WEIGHTED: with no map bound the second pair is filler, and this keeps
-	// the sample in uniform control flow (and identical to the GLSL twin).
-	base.a = base.a * mix(1.0, textureSample(uAlphaMap, uAlphaSampler, in.vRegion).r, uMesh.params.y);
+	// sampled before the discard, in uniform control flow: the projection
+	// branch tests a uniform, so every fragment of a draw takes the same side
+	let projected = uMesh.uvMapping.x > 0.5;
+	var base : vec4f;
+	if (projected) {
+		let t = triplanar(in.vMapPos, in.vMapNormal);
+		base = textureSample(uTexture, uSampler, t.x) * t.weights.x
+			+ textureSample(uTexture, uSampler, t.y) * t.weights.y
+			+ textureSample(uTexture, uSampler, t.z) * t.weights.z;
+		// the opacity map is projected alike, so a cutout keeps its shape
+		let mapped = textureSample(uAlphaMap, uAlphaSampler, t.x).r * t.weights.x
+			+ textureSample(uAlphaMap, uAlphaSampler, t.y).r * t.weights.y
+			+ textureSample(uAlphaMap, uAlphaSampler, t.z).r * t.weights.z;
+		base.a = base.a * mix(1.0, mapped, uMesh.params.y);
+	} else {
+		base = textureSample(uTexture, uSampler, in.vRegion);
+		// Per-texel opacity (MTL map_d), applied BEFORE the cutout so one
+		// material can cut out to the shape of a leaf rather than at a single
+		// threshold across the whole surface. Sampled unconditionally and
+		// WEIGHTED: with no map bound the second pair is filler, and this
+		// keeps the sample in uniform control flow (and identical to the GLSL
+		// twin).
+		base.a = base.a * mix(1.0, textureSample(uAlphaMap, uAlphaSampler, in.vRegion).r, uMesh.params.y);
+	}
 	// The perturbed shading normal is resolved HERE, above the cutout, because
 	// the tangent frame is built from `dpdx`/`dpdy` and a `discard` makes
 	// everything after it non-uniform control flow — where WGSL forbids
 	// derivatives outright. Costs a frame's worth of work on texels that are
 	// about to be discarded; the alternative is no normal mapping on a cutout
 	// material at all.
+	// not under a projection: the map's detail follows the mesh's own
+	// coordinates, which the projection does not
 	var shadingNormal = in.vNormal;
-	if (uMesh.params.z > 0.5) {
+	if (uMesh.params.z > 0.5 && !projected) {
 		shadingNormal = perturbNormal(in.vNormal, in.vWorldPos, in.vRegion);
 	}
 	// hard alpha cutout (glTF alphaMode MASK) — discard before any shading
@@ -287,8 +364,10 @@ fn fragment_main(in : VSOut) -> @location(0) vec4f {
 
 	// see mesh-lit.frag: a `lit` mesh with no usable normals must degrade to
 	// unlit rather than normalize a zero vector to NaN and render black
+	// An unlit mesh drawn here only for its texture projection takes the same
+	// way out, so it is shaded exactly as the unlit tier would.
 	let nLength = length(in.vNormal);
-	if (nLength < 1e-6) {
+	if (nLength < 1e-6 || uMesh.uvMapping.z > 0.5) {
 		return vec4f(
 			apply_fog(base.rgb + uMesh.emissive.rgb, base.a, in.vFogDepth),
 			base.a

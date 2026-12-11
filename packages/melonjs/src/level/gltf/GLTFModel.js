@@ -198,6 +198,12 @@ export default class GLTFModel extends Container {
 	 * @param {string} [options.outlineMode="world"] - what `outlineWidth` is measured in, world units or `"screen"` pixels (see {@link Mesh#outlineMode})
 	 * @param {number} [options.rimLight=0] - a rim light on every lit part, this strong (see {@link Mesh#rimLight})
 	 * @param {Color|string|number[]} [options.rimColor="#ffffff"] - the rim light's colour (see {@link Mesh#rimColor})
+	 * @param {number|number[]|Vector2d} [options.uvScale=1] - how many times every part's texture repeats, on top of what its material sets (see {@link Mesh#uvScale}). Applied once, to every part: to change it later, change it on each part: the parts are the model's `Mesh` children
+	 * @param {number|number[]|Vector2d} [options.uvOffset=0] - shift every part's texture by this much, in texture units (see {@link Mesh#uvOffset})
+	 * @param {number} [options.uvRotation=0] - turn every part's texture by this many radians (see {@link Mesh#uvRotation})
+	 * @param {number|number[]|Vector2d} [options.uvPivot=0] - the point `uvRotation` and `uvScale` work about (see {@link Mesh#uvPivot})
+	 * @param {string} [options.uvMapping="uv"] - project every part's texture along the part's own axes (`"object"`) or the world's (`"world"`) instead of using its texture coordinates (see {@link Mesh#uvMapping})
+	 * @param {number} [options.uvBlendSharpness=1] - how sharply those projections blend where a surface turns (see {@link Mesh#uvBlendSharpness})
 	 * @param {number} [options.crossfade=0] - the default crossfade between clips, in milliseconds (see {@link GLTFModel#crossfade})
 	 * @param {boolean} [options.pickable=true] - set `false` to have {@link Camera3d#pick} pass over the whole model (see {@link GLTFModel#pickable})
 	 */
@@ -452,6 +458,12 @@ export default class GLTFModel extends Container {
 					outlineMode: options.outlineMode,
 					rimLight: options.rimLight,
 					rimColor: options.rimColor,
+					uvScale: options.uvScale,
+					uvOffset: options.uvOffset,
+					uvRotation: options.uvRotation,
+					uvPivot: options.uvPivot,
+					uvMapping: options.uvMapping,
+					uvBlendSharpness: options.uvBlendSharpness,
 				});
 				if (prim.instances) {
 					fillInstances(mesh, prim.instances);

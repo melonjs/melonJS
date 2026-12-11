@@ -1007,6 +1007,49 @@ describe("GLTFScene → Mesh instantiation", () => {
 		expect(mesh.shadowLight).toBe(sun);
 	});
 
+	it("forwards the UV transform to every mesh, each with vectors of its own (#1891)", () => {
+		const scene = new GLTFScene(NAME);
+		const container = {
+			autoDepth: true,
+			kids: [],
+			addChild(c) {
+				this.kids.push(c);
+			},
+		};
+		scene.addTo(container, {
+			scale: 10,
+			uvScale: [2, 3],
+			uvOffset: 0.25,
+			uvRotation: 0.5,
+			uvPivot: [0.5, 0.75],
+			uvMapping: "world",
+			uvBlendSharpness: 3,
+		});
+		const meshes = container.kids.filter((k) => {
+			return k.uvScale !== undefined;
+		});
+		expect(meshes.length).toBeGreaterThan(0);
+		for (const mesh of meshes) {
+			expect([mesh.uvScale.x, mesh.uvScale.y]).toEqual([2, 3]);
+			expect([mesh.uvOffset.x, mesh.uvOffset.y]).toEqual([0.25, 0.25]);
+			expect(mesh.uvRotation).toBe(0.5);
+			expect([mesh.uvPivot.x, mesh.uvPivot.y]).toEqual([0.5, 0.75]);
+			expect(mesh.uvMapping).toBe("world");
+			expect(mesh.uvBlendSharpness).toBe(3);
+		}
+		// and a Tiled trigger may name them too
+		for (const name of [
+			"uvScale",
+			"uvOffset",
+			"uvRotation",
+			"uvPivot",
+			"uvMapping",
+			"uvBlendSharpness",
+		]) {
+			expect(GLTFScene.loadOptions).toContain(name);
+		}
+	});
+
 	it("leaves the shadow settings at their defaults when none are given", () => {
 		const scene = new GLTFScene(NAME);
 		const container = {

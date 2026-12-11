@@ -35,9 +35,15 @@ import {
  * group 0 `FrameUniforms {projection : mat4x4<f32>, lineWidth : f32}`,
  * group 1 the mesh texture + sampler, group 2 the `Light3dBlock` (lit
  * host only), group 3 `MeshUniforms {model, view : mat4x4<f32>,
- * tint, params, emissive : vec4f}` (`params.x` = alpha cutout). The
- * vertex stage owns the projection (`projection * view * model`) and must
- * remap the GL-convention clip z: `(clip.z + clip.w) * 0.5`. WGSL
+ * tint, params, emissive, specular, eye, fogColor, fogParams, fogHeight,
+ * uvTransform, uvOffset : vec4f}` (`params.x` = alpha cutout), of which a
+ * module declares the members up to the last one it reads, in this order.
+ * The vertex stage owns the projection (`projection * view * model`) and must
+ * remap the GL-convention clip z: `(clip.z + clip.w) * 0.5`. To honour the
+ * mesh's UV transform ({@link Mesh#uvScale}), it reads its texture
+ * coordinates as `aRegion + vec2f(dot(uMesh.uvTransform.xy, aRegion),
+ * dot(uMesh.uvTransform.zw, aRegion)) + uMesh.uvOffset.xy`; reading
+ * `aRegion` as it is ignores the transform. WGSL
  * validation is asynchronous and never throws — a failing module logs its
  * errors once and the mesh falls back to the built-in shading.
  * @category Rendering

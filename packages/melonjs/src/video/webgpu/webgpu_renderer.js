@@ -25,6 +25,7 @@ import BlendEffect from "../effects/blendEffect.js";
 import { meshHostingBlocker } from "../effects/mesh_splice.js";
 import RadialGradientEffect from "../effects/radialGradient.js";
 import { frameClampMode } from "../gpu/frame.js";
+import { meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
 import { Gradient } from "../gradient.js";
 import Renderer from "../renderer.js";
@@ -1489,7 +1490,9 @@ export default class WebGPURenderer extends Renderer {
 	 */
 	_meshBatcherFor(mesh) {
 		return this.batchers.get(
-			mesh.lit === true && this.batchers.has("litMesh") ? "litMesh" : "mesh",
+			meshUsesLitPipeline(mesh) && this.batchers.has("litMesh")
+				? "litMesh"
+				: "mesh",
 		);
 	}
 
@@ -2765,7 +2768,7 @@ export default class WebGPURenderer extends Renderer {
 			this.customShader.wgslRealization.meshModule(
 				this.batchers
 					.get(
-						mesh.lit === true && this.batchers.has("litMesh")
+						meshUsesLitPipeline(mesh) && this.batchers.has("litMesh")
 							? "litMesh"
 							: "mesh",
 					)
@@ -2801,7 +2804,9 @@ export default class WebGPURenderer extends Renderer {
 		}
 
 		const batcher = this.setBatcher(
-			mesh.lit === true && this.batchers.has("litMesh") ? "litMesh" : "mesh",
+			meshUsesLitPipeline(mesh) && this.batchers.has("litMesh")
+				? "litMesh"
+				: "mesh",
 		);
 		batcher.customShader = customShader;
 		// An INSTANCED draw does not host an effect. Its module and pipeline

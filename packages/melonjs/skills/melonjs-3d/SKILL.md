@@ -1,6 +1,6 @@
 ---
 name: melonjs-3d
-description: "Use this skill for anything 3D or 2.5D in melonJS — Camera3d, Mesh, InstancedMesh, Sprite3d billboards, Light3d, ground shadows, glTF/GLB scenes, and depth sorting. Covers the Y-down/+Z-forward convention (OpenGL's inverse), the cameraClass opt-in, orthographic (isometric) projection, clip planes, and the Canvas fallback's limits. Triggers on: Camera3d, toon, cel shading, toonBands, outlineWidth, outlineMode, rimLight, orthographic, isometric, orthoHeight, orthoWidth, projection, Mesh, InstancedMesh, Sprite3d, Trail3d, Light3d, billboard, glTF, glb, 3D, 2.5D, depth, cameraClass, fov, setClipPlanes, setFog, fog, heightFalloff, transparent, transparency, blendMode, castGroundShadow, shadowGroundPoint, lit, emissive, specular, shininess, normalMap, alphaCutoff, depthTest, vertexColors, worldToScreen, screenToRay, screenToWorld, pick, pickable, Ray3d, intersectRay, hit3d, followOffset, setBasis, getBasis, lookAt, orbit, up vector, gimbal, slerp, turn a direction, physics, rapier3d, Capsule3d, TriangleMesh3d."
+description: "Use this skill for anything 3D or 2.5D in melonJS — Camera3d, Mesh, InstancedMesh, Sprite3d billboards, Light3d, ground shadows, glTF/GLB scenes, and depth sorting. Covers the Y-down/+Z-forward convention (OpenGL's inverse), the cameraClass opt-in, orthographic projection, clip planes, tiled or scrolling textures, and the Canvas fallback's limits. Triggers on: Camera3d, toon, cel shading, toonBands, outlineWidth, outlineMode, rimLight, orthographic, isometric, orthoHeight, orthoWidth, projection, Trail3d, Light3d, billboard, glTF, glb, 3D, 2.5D, depth, cameraClass, fov, setClipPlanes, setFog, fog, heightFalloff, transparent, transparency, blendMode, castGroundShadow, shadowGroundPoint, lit, emissive, specular, shininess, normalMap, alphaCutoff, uvScale, uvMapping, triplanar, depthTest, vertexColors, worldToScreen, screenToRay, screenToWorld, pick, pickable, intersectRay, followOffset, setBasis, getBasis, lookAt, orbit, up vector, gimbal, slerp, turn a direction, physics, rapier3d, Capsule3d, TriangleMesh3d."
 license: MIT
 ---
 
@@ -647,6 +647,8 @@ ignores them.
 | `alphaCutoff` | discard texels below this alpha: foliage, fences | nothing |
 | `alphaMap` | per-texel opacity, multiplied in before the cutoff | a non-zero `alphaCutoff` |
 | `baseColorFactor` | a LINEAR colour, encoded into `tint` (see `melonjs-3d-assets`) | nothing |
+| `uvScale` / `uvOffset` / `uvRotation` / `uvPivot` | move the texture over the surface: tile, scroll, turn, play a flipbook (see the UV transform below) | nothing |
+| `uvMapping` + `uvBlendSharpness` | project the texture along the world's or the mesh's axes instead of its texture coordinates (see world mapping below) | a `Camera3d` |
 | `toonBands` | cel shading: the light cut into this many flat bands, a hard specular spot | `lit`, a `Light3d` |
 | `outlineWidth` + `outlineColor` | an ink line round the silhouette, in world units | a `Camera3d` |
 
@@ -832,6 +834,159 @@ A fractional `alpha` fades it, through the transparent pass described under
 Transparency above, which needs a `Camera3d` on a GPU backend. Without that pass
 (a 2D camera on a GPU backend, or `transparent: false`) the mesh path does not
 blend, and a faded mesh darkens instead of turning see-through.
+
+## Moving a texture over a mesh: the UV transform
+
+Four settings move a mesh's texture over its surface without touching the
+geometry. They are read at every draw, like `tint`, and applied by the
+shader, so changing them every frame costs nothing: scrolling a river never
+re-uploads it.
+
+| setting | default | what it does |
+|---|---|---|
+| `uvScale` | `(1, 1)` | how many times the texture repeats: `[4, 1]` tiles it four times along U; `[1/4, 1/4]` shows a quarter of it |
+| `uvOffset` | `(0, 0)` | shifts the texture, in texture units: 1 is its whole width (or height) |
+| `uvRotation` | `0` | turns it, in radians, about `uvPivot` |
+| `uvPivot` | `(0, 0)` | the point `uvRotation` turns about and `uvScale` scales from |
+
+Each texture coordinate is drawn as `R·S·(uv − pivot) + pivot + offset`:
+scaled first, turned next, both about the pivot, shifted last. With the pivot
+at `(0, 0)` that is glTF's `KHR_texture_transform`.
+
+`uvScale`, `uvOffset` and `uvPivot` are `Vector2d`s the mesh owns. Change them
+in place (`mesh.uvOffset.x += 0.01`), or assign one number for both axes,
+`[u, v]` or a `Vector2d`, which is copied: one settings object shared by many
+meshes does not tie their textures together. A value that is not a finite
+number throws.
+
+```js
+// a 2048 × 2048 floor with a 64 px stone texture, one stone every 64 units,
+// with no subdivided plane to build
+const floor = new Mesh(0, 0, {
+    model: "plane", texture: "stone", width: 2048, height: 2048,
+    uvScale: 2048 / 64,
+});
+
+// water and a conveyor belt: change the offset every frame
+update(dt) {
+    this.belt.uvOffset.x = (this.belt.uvOffset.x + dt * 0.0005) % 1;
+    this.river.uvOffset.y = (this.river.uvOffset.y - dt * 0.0002) % 1;
+    return true;
+}
+
+// a flipbook: a 4 × 4 sheet of 16 frames on one quad, a frame every 80 ms
+screen.uvScale.set(1 / 4, 1 / 4);
+const frame = Math.floor(time / 80) % 16;
+screen.uvOffset.set((frame % 4) / 4, Math.floor(frame / 4) / 4);
+
+// a radar sweep turning about the middle of its texture, not its corner
+dial.uvPivot.set(0.5, 0.5);
+dial.uvRotation += dt * 0.001;
+```
+
+What to know before using it:
+
+- **Tiling needs a repeating texture, and gets one.** Coordinates past 1 tile
+  only when the texture repeats. A mesh whose transform is anything but the
+  identity samples with `"repeat"` unless `textureRepeat` says otherwise,
+  decided at each draw, so a texture scaled or scrolled after construction
+  tiles too. A `textureRepeat` you set always wins, so remove it (or set
+  `"repeat"`) if a tiled texture comes out stretched at its edges.
+- **A flipbook wants `textureRepeat: "no-repeat"`.** With repeat, frames along
+  the edges of the sheet blend in texels from the opposite edge.
+- **Keep a scrolling offset small: wrap it with `% 1`.** It reaches the GPU as
+  a 32-bit float, so an offset that grows for an hour loses the precision a
+  smooth scroll needs and starts to step. Wrapping by a whole number of
+  repeats changes nothing on screen.
+- **Rotation and scale work about the pivot.** The default pivot is the
+  texture's top-left corner (glTF's convention); a dial, a vortex or a zoom
+  into the middle wants `uvPivot.set(0.5, 0.5)`. A positive `uvRotation`
+  turns the image clockwise as it is laid out in its file.
+- **Every texture of the mesh moves together**: the base texture, the
+  `alphaMap`, the `normalMap` (the lighting follows, since the tangent frame
+  comes from these same coordinates) and the coordinates a hosted
+  `ShaderEffect` receives.
+- **One transform per mesh.** A multi-material model moves all its materials
+  together. An `InstancedMesh` moves every instance together: a different
+  atlas frame or scroll phase per instance needs a custom shader reading
+  `instanceData`.
+- **On a glTF model it is set once.** `GLTFModel`, `level.load` and `GLTFScene`
+  take `uvScale`, `uvOffset`, `uvRotation`, `uvPivot`, `uvMapping` and
+  `uvBlendSharpness` and hand a copy to every part. To animate them afterwards, change each part, the model's
+  `Mesh` children.
+- **Not for a `Sprite3d`.** Its coordinates already point at its frame inside
+  an atlas, so the transform would move the whole atlas under it.
+- **GPU backends only.** The Canvas renderer draws the coordinates as they
+  are.
+- **A custom mesh shader honours it only if it reads it.** In GLSL, declare
+  `uniform vec4 uUVTransform; uniform vec2 uUVOffset;` and use
+  `aRegion + vec2(dot(uUVTransform.xy, aRegion), dot(uUVTransform.zw, aRegion)) + uUVOffset`;
+  in WGSL, `uMesh.uvTransform` and `uMesh.uvOffset`, declared after
+  `fogHeight` in `MeshUniforms` (see `GLShader`). Reading `aRegion` as it is
+  ignores the transform.
+
+### World mapping: a texture with no texture coordinates
+
+`uvMapping` projects the texture along three axes instead of reading the
+mesh's texture coordinates, and blends the three by the surface's normal
+(triplanar mapping):
+
+```js
+// a blockout level: every box tiles its planks at one plank per 64 units,
+// whatever its size, with no texture coordinates to compute
+const box = new Mesh(x, y, {
+    model: "cube", texture: "planks", width: w, height: h,
+    uvMapping: "world",
+    uvScale: 1 / 64,
+});
+```
+
+| `uvMapping` | the texture | for |
+|---|---|---|
+| `"uv"` (default) | follows the mesh's own texture coordinates | everything authored |
+| `"world"` | is projected along the world's axes: it stays put as the mesh moves, and every surface shows the same density whatever its size | blockouts made of scaled boxes, terrain whose coordinates stretch on steep slopes, generated geometry with none |
+| `"object"` | is projected along the mesh's own axes: it moves and turns with the mesh | a moving platform that carries its texture along |
+
+- **`uvScale` counts repeats per unit**: `x` along both horizontal axes (x and
+  z), `y` along the vertical, so `uvScale: 1 / 64` is one repeat every 64
+  units, and `[1 / 64, 1 / 32]` stretches the texture twice as tall on the
+  walls. `uvOffset` and `uvRotation` still apply after it; `uvPivot` is then
+  measured in repeats. The texture repeats unless `textureRepeat` says
+  otherwise.
+- **`uvBlendSharpness`** (default 1) sets how sharply the projections blend
+  where the surface turns: each weighs `|normal|` to that power. A box's faces
+  are flat, so it changes nothing there; on rounded terrain, 4 to 8 keeps the
+  cliffs and the ground apart with a harder seam, 0 blends all three evenly.
+- **Each face reads the right way round from outside.** Walls stand upright
+  (the image's top is up), and a floor reads with the image's top away from a
+  camera looking along +z.
+- **Needs a `Camera3d`.** Under a 2D camera the mesh's vertices are already on
+  the screen, so it uses its own coordinates there; when the app's camera is
+  2D the console says so once.
+- **"world" is the space the mesh is placed in**, its container's: for a mesh
+  in `app.world` that is the world. Inside a moved container the texture
+  follows the container.
+- **"object" measures in the geometry's own units.** A mesh fitted to its
+  `width` (the default for `vertices` and `model`) spans one unit, so
+  `uvScale` counts repeats across it; a glTF part (`normalize: false`) keeps
+  its authored units, usually metres.
+- **The base texture and the `alphaMap` are projected; a `normalMap` is not
+  applied** while a projection is on, since its detail follows the mesh's own
+  coordinates. The console says so once.
+- **It draws through the lit pipeline, lit or not**, because the blend needs
+  the surface's normals: an unlit mesh stays unlit there. A mesh without
+  normals gets them generated (12 more bytes per vertex, and one upload when
+  the mapping is switched on after construction).
+- **Three texture reads per pixel** instead of one, six with an `alphaMap`, on
+  the meshes that use it only.
+- **On an `InstancedMesh`**, `"world"` projects each instance where it stands;
+  `"object"` gives every instance the same placement of the texture.
+- **The normals decide the blend, so they must be right.** A box whose
+  vertices are shared between its faces has its normals averaged at the
+  corners, and its faces show a blurred mix of the projections: give each
+  face its own vertices, or raise `uvBlendSharpness`.
+- Canvas draws the mesh's own coordinates, and a custom mesh shader does its
+  own texturing.
 
 ## Moving a mesh in 3D
 
@@ -1551,6 +1706,16 @@ if (!app.renderer.supportsDepthBuffer) {
 | a rim light glows on the dark side too | as intended: it is added like `emissive`; lower `rimLight` or pick a dimmer `rimColor` |
 | an outline is a hairline on distant meshes and a thick band up close | `outlineWidth` is in world units; `outlineMode: "screen"` keeps it in pixels |
 | an outline is missing on an instanced scatter or a billboard | `InstancedMesh` and `Sprite3d` do not draw one |
+| a tiled or scrolled texture is stretched at its edges, or shows streaks | the mesh has `textureRepeat: "no-repeat"` (or `"repeat-x"` / `"repeat-y"`), which wins over the repeat a UV transform asks for: remove it, or set `"repeat"` |
+| a scrolling texture steps or jitters after running a while | its `uvOffset` grew without bound and lost float precision on the GPU: wrap it with `% 1` |
+| a texture turns about its corner instead of its middle | `uvPivot` defaults to `(0, 0)`, the top-left corner: set it to `(0.5, 0.5)` |
+| `uvScale` / `uvOffset` change nothing | the renderer is Canvas, the mesh draws with a custom shader that reads `aRegion` as it is, or the value was set on a `GLTFModel` after it was built rather than on its parts |
+| every instance of an `InstancedMesh` shows the same atlas frame | the UV transform is one per set: give each instance its frame through `instanceData` and a custom shader |
+| `uvMapping` changes nothing | the camera is a `Camera2d` (the console says so), the renderer is Canvas, or the mesh draws with a custom shader |
+| a world-mapped box shows a blurred mix of its texture across its faces | its vertices are shared between faces, so the normals are averaged at the corners: give each face its own vertices, or raise `uvBlendSharpness` |
+| a world-mapped texture slides across a moving mesh | as intended for `"world"`, which stays put; `"object"` moves the texture with the mesh |
+| a normal map vanishes once `uvMapping` is set | it is not applied under a projection (the console says so) |
+| world-mapped meshes tile at different densities inside different containers | "world" is the container's space: a scaled container scales the texture with it; place them under one container |
 | an orthographic camera shows nothing, or half a scene | it sits inside the scene: stand it back like a perspective camera, since `near` / `far` are measured from its position |
 | zooming an orthographic camera does nothing | `fov` does not apply to it: set `zoom` (or `orthoHeight`) |
 | a crate under physics slides and stacks but never tips over | the built-in bodies never turn in 3D; use `@melonjs/rapier3d-adapter` |

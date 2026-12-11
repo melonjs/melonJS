@@ -35,11 +35,26 @@ uniform mat4 uProjectionMatrix;
 uniform mat4 uViewMatrix;
 uniform mat4 uModelMatrix;
 uniform vec4 uTint;
+// The mesh's UV transform (uvScale / uvOffset / uvRotation / uvPivot), folded
+// on the CPU into one affine map: uv' = uv + M * uv + uUVOffset, where xy and
+// zw are the rows of M, the 2x2 part LESS the identity. Stored that way so
+// that zero, which is what a uniform nobody wrote reads, is the identity.
+uniform vec4 uUVTransform;
+uniform vec2 uUVOffset;
+// The texture projection (Mesh#uvMapping): x = mode (0 the mesh's own
+// coordinates, 1 "object", 2 "world"), y = blend sharpness, z = 1 for an
+// unlit mesh drawn here only for the projection, w = the sign the axis bridge
+// gives z. Zero, which is what a uniform nobody wrote reads, is mode 0.
+uniform vec4 uUVMapping;
 
 out vec2 vRegion;
 out vec4 vColor;
 out vec3 vNormal;
 out vec3 vWorldPos;
+// what a projection reads: the model's own position and normal for "object",
+// the placed ones for "world" (unread in mode 0)
+out vec3 vMapPos;
+out vec3 vMapNormal;
 #ifdef FOG
 out float vFogDepth;
 #endif
@@ -112,7 +127,6 @@ void main(void) {
     tinted *= aInstanceColor;
 #endif
     vColor = vec4(tinted.rgb * tinted.a, tinted.a);
-    vRegion = aRegion;
 
     // Rotate the normal into world space through BOTH transforms, in the same
     // order the position takes them. Uniform scale cancels when the fragment
@@ -121,6 +135,13 @@ void main(void) {
     // inverse-transpose) — so an instanced mesh shades like its uninstanced
     // twin rather than subtly differently.
     vNormal = mat3(uModelMatrix) * mat3(instance) * aNormal;
+    // the mesh's own coordinates through its UV transform; under a
+    // projection they are left as they are, and the fragment stage projects
+    vRegion = uUVMapping.x < 0.5
+        ? aRegion + vec2(dot(uUVTransform.xy, aRegion), dot(uUVTransform.zw, aRegion)) + uUVOffset
+        : aRegion;
+    vMapPos = uUVMapping.x < 1.5 ? aVertex : worldPos.xyz;
+    vMapNormal = uUVMapping.x < 1.5 ? aNormal : vNormal;
 #ifdef INSTANCE_DATA
     vInstanceData = aInstanceData;
 #endif

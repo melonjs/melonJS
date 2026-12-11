@@ -24,6 +24,7 @@ import {
 import AmbientLightEffect from "../effects/ambientlight.js";
 import BlendEffect from "../effects/blendEffect.js";
 import RadialGradientEffect from "../effects/radialGradient.js";
+import { meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
 import { Gradient } from "../gradient.js";
 import Renderer from "./../renderer.js";
@@ -1069,7 +1070,7 @@ export default class WebGLRenderer extends Renderer {
 			return;
 		}
 		const batcher = this.batchers.get(
-			renderable.lit === true ? "litMesh" : "mesh",
+			meshUsesLitPipeline(renderable) ? "litMesh" : "mesh",
 		);
 		if (batcher === undefined) {
 			return;
@@ -3166,8 +3167,10 @@ export default class WebGLRenderer extends Renderer {
 		}
 
 		// Route to the lit or unlit mesh batcher. `mesh.lit` meshes use the
-		// `LitMeshBatcher` (world-space normals + lighting); everything else
-		// uses the lean unlit `MeshBatcher`. Both share the mesh-mode depth
+		// `LitMeshBatcher` (world-space normals + lighting), and so does a mesh
+		// projecting its texture (`uvMapping`), which needs those normals and
+		// is shaded unlit there when it is not lit (`meshUsesLitPipeline`);
+		// everything else uses the lean unlit `MeshBatcher`. Both share the mesh-mode depth
 		// state, so mixing them keeps inter-mesh occlusion correct.
 		//
 		// `setBatcher` delegates mesh-mode state setup (DEPTH_TEST enable,
@@ -3178,7 +3181,7 @@ export default class WebGLRenderer extends Renderer {
 		// `unbind()`. Consecutive same-kind `drawMesh` calls pay zero state cost
 		// between them; the GPU's LEQUAL depth test resolves inter-mesh
 		// occlusion per pixel against the accumulated depth buffer.
-		this.setBatcher(mesh.lit === true ? "litMesh" : "mesh");
+		this.setBatcher(meshUsesLitPipeline(mesh) ? "litMesh" : "mesh");
 
 		// apply custom shader if set on the renderable (via preDraw) —
 		// hostable only when it carries a live GL program (a WGSL-only

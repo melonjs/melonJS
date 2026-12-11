@@ -34,6 +34,12 @@ uniform mat4 uProjectionMatrix;
 uniform mat4 uViewMatrix;
 uniform mat4 uModelMatrix;
 uniform vec4 uTint;
+// The mesh's UV transform (uvScale / uvOffset / uvRotation / uvPivot), folded
+// on the CPU into one affine map: uv' = uv + M * uv + uUVOffset, where xy and
+// zw are the rows of M, the 2x2 part LESS the identity. Stored that way so
+// that zero, which is what a uniform nobody wrote reads, is the identity.
+uniform vec4 uUVTransform;
+uniform vec2 uUVOffset;
 
 varying vec2 vRegion;
 varying vec4 vColor;
@@ -109,7 +115,7 @@ void main(void) {
 #endif
     // tint first, then premultiply — matches the fragment shader's expectation
     vColor = vec4(tinted.rgb * tinted.a, tinted.a);
-    vRegion = aRegion;
+    vRegion = aRegion + vec2(dot(uUVTransform.xy, aRegion), dot(uUVTransform.zw, aRegion)) + uUVOffset;
 #ifdef INSTANCE_DATA
     vInstanceData = aInstanceData;
 #endif

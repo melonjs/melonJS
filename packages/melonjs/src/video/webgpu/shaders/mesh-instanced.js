@@ -122,7 +122,9 @@ export function buildInstancedMeshWGSL(source, options) {
 			: "\tlet tinted = aColor * uMesh.tint;",
 		"\t// tint first, then premultiply — matches the fragment's expectation",
 		"\tout.vColor = vec4f(tinted.rgb * tinted.a, tinted.a);",
-		"\tout.vRegion = aRegion;",
+		"\t// the mesh's own coordinates through its UV transform; under a",
+		"\t// texture projection (uvMapping.x > 0) they are left as they are",
+		"\tout.vRegion = select(aRegion + vec2f(dot(uMesh.uvTransform.xy, aRegion), dot(uMesh.uvTransform.zw, aRegion)) + uMesh.uvOffset.xy, aRegion, uMesh.uvMapping.x > 0.5);",
 		hasData ? `\tout.vInstanceData = ${INSTANCE_ATTRIBUTE_NAMES.data};` : null,
 		"\treturn out;",
 		"}",
@@ -204,8 +206,9 @@ export const UNLIT_INSTANCED = {
  */
 export const LIT_INSTANCED = {
 	baseLocation: 4,
-	// 4 is vFogDepth in the base module now; the instance slot follows it
-	varyingLocation: 5,
+	// 4 is vFogDepth, 5 and 6 the texture projection's position and normal;
+	// the instance slot follows them
+	varyingLocation: 7,
 	geometryInputs: [
 		"\t@location(0) aVertex : vec3f,",
 		"\t@location(1) aRegion : vec2f,",
@@ -231,5 +234,10 @@ export const LIT_INSTANCED = {
 		"\tlet m = uMesh.model;",
 		"\tlet mi = mat3x3f(instance[0].xyz, instance[1].xyz, instance[2].xyz);",
 		"\tout.vNormal = mat3x3f(m[0].xyz, m[1].xyz, m[2].xyz) * mi * aNormal;",
+		"\t// what a texture projection reads: the model's own position and",
+		'\t// normal for "object" (shared by every instance), the placed ones for',
+		'\t// "world" (each instance where it stands)',
+		"\tout.vMapPos = select(worldPos.xyz, aVertex, uMesh.uvMapping.x < 1.5);",
+		"\tout.vMapNormal = select(out.vNormal, aNormal, uMesh.uvMapping.x < 1.5);",
 	].join("\n"),
 };
