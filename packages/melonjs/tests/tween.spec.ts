@@ -190,7 +190,42 @@ describe("Tween", () => {
 			expect(obj.x).toBeGreaterThan(0);
 
 			tween.update(500);
-			expect(obj.x).toBeCloseTo(100, 0);
+			expect(obj.x).toBe(100);
+		});
+
+		it("ends exactly on the target values with an overshooting easing", () => {
+			obj.y = 30;
+			tween.to({ x: 100, y: 0 }, { duration: 1000, easing: Easing.Back.In });
+			tween.start(0);
+			tween.update(1000);
+			expect(obj.x).toBe(100);
+			expect(obj.y).toBe(0);
+		});
+
+		// `start + (end - start) * 1` is not always `end` in floating point
+		it.for([
+			[12.3, 45.6],
+			[1, 0.1],
+			[-0.4, 0.15],
+		])(
+			"ends exactly on its target value with the default easing, from %s to %s",
+			([from, to]) => {
+				obj.x = from;
+				tween.to({ x: to }, { duration: 1000 });
+				tween.start(0);
+				tween.update(1000);
+				expect(obj.x).toBe(to);
+			},
+		);
+
+		it("a yoyo comes back exactly to where it started", () => {
+			obj.x = 45.6;
+			tween.to({ x: 12.3 }, { duration: 100, repeat: 1, yoyo: true });
+			tween.start(0);
+			tween.update(100);
+			expect(obj.x).toBe(12.3);
+			tween.update(100);
+			expect(obj.x).toBe(45.6);
 		});
 
 		it("fires onStart callback once", () => {
@@ -290,7 +325,7 @@ describe("Tween", () => {
 
 			// first pass
 			tween.update(100);
-			expect(obj.x).toBeCloseTo(100, 0);
+			expect(obj.x).toBe(100);
 			expect(completeCount).toEqual(0); // not complete yet, still repeating
 
 			// second pass
@@ -321,7 +356,7 @@ describe("Tween", () => {
 
 			// first pass completes at t=100
 			tween.update(100);
-			expect(obj.x).toBeCloseTo(100, 0);
+			expect(obj.x).toBe(100);
 			expect(completeCount).toEqual(0);
 
 			// during repeat delay, not yet complete
@@ -330,7 +365,7 @@ describe("Tween", () => {
 
 			// after delay (50ms) + second pass (100ms) = 150ms more
 			tween.update(125);
-			expect(obj.x).toBeCloseTo(100, 0);
+			expect(obj.x).toBe(100);
 			expect(completeCount).toEqual(1);
 		});
 
@@ -343,15 +378,15 @@ describe("Tween", () => {
 
 			// initial delay of 50ms
 			tween.update(50);
-			expect(obj.x).toBeCloseTo(0, 0);
+			expect(obj.x).toBe(0);
 
 			// first pass
 			tween.update(100);
-			expect(obj.x).toBeCloseTo(100, 0);
+			expect(obj.x).toBe(100);
 
 			// repeat should start immediately (repeatDelay: 0, not delay: 50)
 			tween.update(100);
-			expect(obj.x).toBeCloseTo(100, 0);
+			expect(obj.x).toBe(100);
 		});
 
 		it("returns this for chaining", () => {
@@ -368,11 +403,11 @@ describe("Tween", () => {
 
 			// forward pass
 			tween.update(100);
-			expect(obj.x).toBeCloseTo(100, 0);
+			expect(obj.x).toBe(100);
 
 			// yoyo back
 			tween.update(100);
-			expect(obj.x).toBeCloseTo(0, 0);
+			expect(obj.x).toBe(0);
 		});
 
 		it("returns this for chaining", () => {
@@ -557,7 +592,7 @@ describe("Tween", () => {
 			for (let i = 0; i < 100; i++) {
 				tween.update(16);
 			}
-			expect(obj.x).toBeCloseTo(100, 0);
+			expect(obj.x).toBe(100);
 		});
 	});
 
@@ -570,7 +605,7 @@ describe("Tween", () => {
 			tween.start(0);
 
 			tween.update(100);
-			expect(obj.x).toBeCloseTo(150, 0);
+			expect(obj.x).toBe(150);
 		});
 	});
 
@@ -582,7 +617,7 @@ describe("Tween", () => {
 			tween.start(0);
 			tween.update(100);
 			expect(tween._isRunning).toBe(false);
-			expect(obj.x).toBeCloseTo(100, 0);
+			expect(obj.x).toBe(100);
 
 			// reset object and restart
 			obj.x = 0;
@@ -591,7 +626,7 @@ describe("Tween", () => {
 			expect(tween._isRunning).toBe(true);
 
 			tween.update(100);
-			expect(obj.x).toBeCloseTo(200, 0);
+			expect(obj.x).toBe(200);
 		});
 
 		it("duration of 0 does not divide by zero", () => {
@@ -667,8 +702,8 @@ describe("Tween", () => {
 			tweenX.update(100);
 			tweenY.update(100);
 
-			expect(obj.x).toBeCloseTo(100, 0);
-			expect(obj.y).toBeCloseTo(200, 0);
+			expect(obj.x).toBe(100);
+			expect(obj.y).toBe(200);
 		});
 
 		it("stop during onUpdate callback is safe", () => {
@@ -708,7 +743,7 @@ describe("Tween", () => {
 				t.update(100);
 			}).not.toThrow();
 			// numeric property should be tweened
-			expect(strObj.x).toBeCloseTo(100, 0);
+			expect(strObj.x).toBe(100);
 			// string property should be unchanged (not corrupted to NaN)
 			expect(strObj.name).toEqual("hello");
 		});
@@ -719,7 +754,7 @@ describe("Tween", () => {
 
 			// simulate a huge frame skip
 			tween.update(999999);
-			expect(obj.x).toBeCloseTo(100, 0);
+			expect(obj.x).toBe(100);
 			expect(tween._isRunning).toBe(false);
 		});
 
@@ -740,7 +775,7 @@ describe("Tween", () => {
 
 			tween.update(100);
 			// completes normally (yoyo only matters with repeat)
-			expect(obj.x).toBeCloseTo(100, 0);
+			expect(obj.x).toBe(100);
 			expect(tween._isRunning).toBe(false);
 		});
 

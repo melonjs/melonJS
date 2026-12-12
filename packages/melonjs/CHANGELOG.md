@@ -17,6 +17,7 @@
 - glTF: a model with KTX2 textures and PNG or JPEG copies loads, showing the copies, instead of failing on the KTX2 images
 - 3D: distance fog is measured per pixel, so a large floor of few triangles no longer fogs over right in front of the camera
 - 3D: the ground shadows of an `InstancedMesh` modelled in world units no longer flicker in stripes on the floor
+- Tween: a tween ends exactly on its target value, whatever its easing: a `Back.In` tween to 100 stopped at 99.99999999999997 (thanks @SwastikTripathi)
 
 ## [20.19.0] (melonJS 2) - _2026-12-07_
 

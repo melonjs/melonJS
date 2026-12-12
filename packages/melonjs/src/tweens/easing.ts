@@ -100,7 +100,8 @@ export const Easing = {
 
 	Sinusoidal: {
 		In: (k: number) => {
-			return 1 - Math.cos((k * Math.PI) / 2);
+			// 1 - cos(k * PI / 2), written with sin so that it is exactly 1 at k = 1
+			return 1 - Math.sin(((1 - k) * Math.PI) / 2);
 		},
 		Out: (k: number) => {
 			return Math.sin((k * Math.PI) / 2);
@@ -185,13 +186,14 @@ export const Easing = {
 	},
 
 	Back: {
+		// k * k * ((s + 1) * k - s), arranged so that the ends are exactly 0 and 1
 		In: (k: number) => {
 			const s = 1.70158;
-			return k * k * ((s + 1) * k - s);
+			return k * k * (s * (k - 1) + k);
 		},
 		Out: (k: number) => {
 			const s = 1.70158;
-			return --k * k * ((s + 1) * k + s) + 1;
+			return --k * k * (s * (k + 1) + k) + 1;
 		},
 		InOut: (k: number) => {
 			const s = 1.70158 * 1.525;
