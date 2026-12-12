@@ -571,7 +571,7 @@ function buildTextureGroups(
  * @property {number[]|Float32Array|undefined} [baseColorFactor] - the material's base colour factor `[r, g, b]` in 0..1, LINEAR, applied as the mesh tint. That is the form a glTF material states it in (spec 3.9.2) and the form the loader hands back, so a mesh built from a node passes the node's own field straight through. It is ENCODED rather than scaled: a linear factor pushed through `tint.setColor` by multiplying by 255 renders every untextured material 60 to 70 counts too dark in the midtones, which reads as a lighting fault and gets debugged as one. For an ordinary sRGB colour use {@link Renderable#setTint}. The type admits `undefined` deliberately: the loader declares the field optional, so `baseColorFactor: node.baseColorFactor` is the headline use and it has to compile for a consumer building under `exactOptionalPropertyTypes`.
  * @property {number[]|Float32Array} [specular] - specular color `[r, g, b]` (0..1) for the lit path. Set by the OBJ loader from MTL `Ks`, and derived from glTF metallic/roughness.
  * @property {number} [shininess=0] - specular exponent for the lit path (MTL `Ns`). `0` for a fully diffuse surface.
- * @property {boolean} [pickable=true] - set `false` to have {@link Camera3d#pick} pass over this mesh (see {@link Mesh#pickable})
+ * @property {boolean} [pickable] - set `false` to have {@link Camera3d#pick} pass over this mesh, `true` to have it picked. Omit for the default: picked, unless it is an `overlay` (see {@link Mesh#pickable})
  * @property {number} [toonBands=0] - cel (toon) shading for the lit path: the light on the surface is cut into this many flat bands, from unlit to fully lit, and a specular highlight becomes a hard-edged spot. `0` (or anything under 2) is the usual smooth shading. Needs `lit` and a `Camera3d`.
  * @property {number} [outlineWidth=0] - draw an outline this many world units (pixels) wide around the mesh's silhouette, the inked edge of a cartoon look — an "inverted hull" drawn behind it. `0` for none. `Camera3d` only; not drawn by an `InstancedMesh` or a `Sprite3d`.
  * @property {Color|string|number[]} [outlineColor="#000000"] - the outline's colour: a {@link Color}, a CSS colour string, or `[r, g, b]` in 0..1.
@@ -581,8 +581,10 @@ function buildTextureGroups(
  * @property {string|TextureAtlas|HTMLImageElement} [normalMap] - tangent-space normal map (MTL `map_bump`/`bump`/`norm`), perturbing the lit path's shading normal per fragment. Needs `lit` to have any effect, and a `Camera3d`. See the [Material Textures example](https://melonjs.github.io/melonJS/examples/material-textures/).
  * @property {string|TextureAtlas|HTMLImageElement} [alphaMap] - per-texel opacity map, sampled in addition to the diffuse texture (MTL `map_d`).
  * @property {boolean} [castGroundShadow] - give this mesh a blob ground shadow, overriding the application's `castGroundShadow` setting in both directions. Omit to inherit. Needs a GPU backend and a `Camera3d`.
+ * @property {boolean} [autoInstancing] - whether this mesh may share one instanced draw with the meshes of the same geometry and material, overriding the application's `autoInstancing` setting in both directions. Omit to inherit (on). See {@link Mesh#autoInstancing}.
  * @property {boolean} [transparent] - draw in the transparent pass (blended, back-to-front, no depth write). Omit and a mesh goes transparent whenever its draw alpha is fractional; `true` for soft-alpha textures; `false` to stay opaque however faded
- * @property {boolean} [depthTest=true] - whether geometry in front of this mesh hides it. `false` draws it over whatever is already there, for a glow or an overlay that has no surface to be occluded ON. Separate from the depth WRITE the transparent pass turns off on its own. Transparent pass only, GPU backends only
+ * @property {boolean} [depthTest=true] - whether geometry in front of this mesh hides it. `false` draws it over whatever is already there, for a glow or a label that has no surface to be occluded ON. Separate from the depth WRITE the transparent pass turns off on its own. Transparent pass only, GPU backends only
+ * @property {boolean} [overlay=false] - draw this mesh on the surface it lies on, such as a highlight on a floor tile or a road marking: after every opaque mesh, nudged toward the camera so it neither disappears nor flickers. It is not picked and casts no ground shadow unless `pickable` or `castGroundShadow` says so. See {@link Mesh#overlay}.
  * @property {boolean} [fog] - set `false` to exempt this mesh from the camera's distance fog ({@link Camera3d#setFog}); omit to fog whenever the camera does
  * @property {number} [shadowGroundY] - world Y of the floor the shadow lands on. Omit and the blob sits at the object's own base at full strength; set it and the blob shrinks and fades as the object rises. Render space is Y-down, so the floor is a **greater** Y than the object above it.
  * @property {number} [shadowOpacity=0.45] - opacity of the shadow directly beneath the object, before any height fade.
@@ -978,48 +980,10 @@ export default class Mesh extends Renderable {
 		this.shininess =
 			typeof settings.shininess === "number" ? settings.shininess : 0;
 
-		/**
-		 * Whether {@link Camera3d#pick} can return this mesh. `false` has it
-		 * passed over, as though it were not there, so a floor, a skybox or a
-		 * decoration does not stand in front of what is behind it. A
-		 * {@link GLTFModel} passes over such a part too.
-		 *
-		 * It is **not** {@link Renderable#isKinematic}, and the two do not
-		 * stand in for each other:
-		 * - `isKinematic` (default `true`, so left out) is an opt-IN to
-		 *   physics collisions and pointer events: set it `false` for a mesh
-		 *   to collide, or to receive the events registered on it.
-		 * - `pickable` (default `true`, so included) is an opt-OUT of
-		 *   `pick()` alone, a query of what is drawn under a pixel, which
-		 *   needs nothing registered and ignores `isKinematic`.
-		 *
-		 * So a floor that collides (`isKinematic = false`) but should not be
-		 * picked sets `pickable = false`, and a mesh with no body and no
-		 * events is picked without touching `isKinematic`. Like
-		 * {@link Mesh#fog}, `pickable` opts out of one feature only: pointer
-		 * events and {@link Mesh#intersectRay} called directly still see the
-		 * mesh.
-		 * @type {boolean}
-		 * @default true
-		 * @see Renderable#isKinematic
-		 * @see Camera3d#pick
-		 * @example
-		 * // the floor collides, so it is not kinematic, but a click should
-		 * // pick what stands on it
-		 * floor.isKinematic = false;
-		 * floor.pickable = false;
-		 * const hit = camera.pick(x, y, app.world); // the crate on the floor
-		 *
-		 * // the crate needs neither flag to be picked: it has no body and no
-		 * // events, and stays kinematic
-		 * crate.isKinematic; // true, and pick() still finds it
-		 *
-		 * // a lever that answers its own pointer events opts in to those with
-		 * // isKinematic; pickable has no say over its events
-		 * lever.isKinematic = false;
-		 * input.registerPointerEvent("pointerdown", lever, pull);
-		 */
-		this.pickable = settings.pickable !== false;
+		// what `pickable` was set to, `undefined` for the default (see the
+		// accessor): only a boolean counts, so `pickable: null` is the default
+		this._pickable =
+			typeof settings.pickable === "boolean" ? settings.pickable : undefined;
 
 		/**
 		 * Cel (toon) shading on the lit path: the light on the surface is cut
@@ -1188,8 +1152,9 @@ export default class Mesh extends Renderable {
 		 * application's `castGroundShadow` setting — with one safeguard: a
 		 * scene-wide opt-in skips meshes with no vertical extent, because a
 		 * flat plane lying on the floor is the floor, and shadowing it with
-		 * itself smears the whole ground. Setting the property here is an
-		 * explicit instruction and always obeyed, safeguard included.
+		 * itself smears the whole ground. An {@link Mesh#overlay} casts none.
+		 * Setting the property here is an explicit instruction and always
+		 * obeyed, safeguard included.
 		 * @type {boolean|undefined}
 		 * @default undefined
 		 * @see Mesh#shadowGroundY
@@ -1197,6 +1162,28 @@ export default class Mesh extends Renderable {
 		this.castGroundShadow =
 			typeof settings.castGroundShadow === "boolean"
 				? settings.castGroundShadow
+				: undefined;
+
+		/**
+		 * Whether this mesh may be drawn in one instanced draw with the
+		 * meshes that share its geometry and its material (see the
+		 * application's `autoInstancing` setting).
+		 *
+		 * Left **unset** (`undefined`, the default) this follows the
+		 * application's setting, which is on. `false` always draws this mesh
+		 * on its own; `true` groups it even where the application setting is
+		 * off. Grouping changes only the number of draw calls, with one
+		 * exception: grouped meshes may draw in a different order, so of two
+		 * opaque surfaces at exactly the same depth (a highlight on the
+		 * identical quad below it), the other may show. Make the one that
+		 * must show an {@link Mesh#overlay}, or set `false` on it to keep its
+		 * place in the draw order.
+		 * @type {boolean|undefined}
+		 * @default undefined
+		 */
+		this.autoInstancing =
+			typeof settings.autoInstancing === "boolean"
+				? settings.autoInstancing
 				: undefined;
 
 		/**
@@ -1275,6 +1262,9 @@ export default class Mesh extends Renderable {
 		 * faded — it will darken rather than fade, and it will keep writing
 		 * depth.
 		 *
+		 * Ignored on an {@link Mesh#overlay}, which is always drawn in the
+		 * transparent pass.
+		 *
 		 * Sorting is **per object**, by distance from the camera, so two
 		 * intersecting or mutually enclosing transparent meshes may pop as the
 		 * camera moves; split them, or accept it. Needs a GPU backend and a
@@ -1339,6 +1329,46 @@ export default class Mesh extends Renderable {
 		 * });
 		 */
 		this.depthTest = settings.depthTest !== false;
+
+		/**
+		 * Draw this mesh on the surface it lies on: a highlight on the
+		 * selected floor tile, a road marking, a scorch mark, a painted sign.
+		 *
+		 * A flat mesh laid exactly on another is at the same depth as the
+		 * surface under it, so without this it shows only when it happens to
+		 * be drawn after that surface, and flickers as the camera moves
+		 * whenever the two do not share their vertices. An overlay:
+		 * - is drawn **after every opaque mesh**, in the transparent pass, so
+		 *   its place in the draw order no longer matters. It blends by its
+		 *   alpha, so a texture that fades at its edges works.
+		 *   {@link Mesh#transparent} is ignored: an overlay is always drawn
+		 *   there.
+		 * - is **depth tested as if slightly nearer the camera**: it shows on
+		 *   the surface it lies on at any distance, and is still hidden by
+		 *   anything really in front of it. Its geometry does not move.
+		 * - **writes no depth**, so overlapping overlays blend, drawn from
+		 *   the farthest to the nearest.
+		 * - is **not picked** and casts **no ground shadow**, unless
+		 *   {@link Mesh#pickable} or {@link Mesh#castGroundShadow} is set to
+		 *   say otherwise. It is lit and fogged like any mesh.
+		 *
+		 * Lay it on the surface, not above it: a lift to keep it visible is
+		 * what this replaces. Needs a GPU backend and a {@link Camera3d}; the
+		 * Canvas renderer has no depth buffer, and draws it like any mesh.
+		 * @type {boolean}
+		 * @default false
+		 * @example
+		 * // the selected tile, highlighted by a square lying exactly on it
+		 * const highlight = new Mesh(x, 0, {
+		 *     ...tileGeometry,
+		 *     texture: "highlight",
+		 *     overlay: true,
+		 * });
+		 *
+		 * // or on a mesh that already exists
+		 * mark.overlay = true;
+		 */
+		this.overlay = settings.overlay === true;
 
 		/**
 		 * World Y of the floor the shadow lands on, or `undefined` (the
@@ -2084,6 +2114,64 @@ export default class Mesh extends Renderable {
 	}
 
 	/**
+	 * Whether {@link Camera3d#pick} can return this mesh. `false` has it
+	 * passed over, as though it were not there, so a floor, a skybox or a
+	 * decoration does not stand in front of what is behind it. A
+	 * {@link GLTFModel} passes over such a part too.
+	 *
+	 * `true` by default, except on an {@link Mesh#overlay}: a click on a
+	 * highlighted floor tile picks the tile under the highlight. Setting it
+	 * either way overrides that default; setting it `undefined` puts it back.
+	 *
+	 * It is **not** {@link Renderable#isKinematic}, and the two do not
+	 * stand in for each other:
+	 * - `isKinematic` (default `true`, so left out) is an opt-IN to
+	 *   physics collisions and pointer events: set it `false` for a mesh
+	 *   to collide, or to receive the events registered on it.
+	 * - `pickable` (default `true`, so included) is an opt-OUT of
+	 *   `pick()` alone, a query of what is drawn under a pixel, which
+	 *   needs nothing registered and ignores `isKinematic`.
+	 *
+	 * So a floor that collides (`isKinematic = false`) but should not be
+	 * picked sets `pickable = false`, and a mesh with no body and no
+	 * events is picked without touching `isKinematic`. Like
+	 * {@link Mesh#fog}, `pickable` opts out of one feature only: pointer
+	 * events and {@link Mesh#intersectRay} called directly still see the
+	 * mesh.
+	 * @type {boolean}
+	 * @default true, or false on an overlay
+	 * @see Renderable#isKinematic
+	 * @see Camera3d#pick
+	 * @example
+	 * // the floor collides, so it is not kinematic, but a click should
+	 * // pick what stands on it
+	 * floor.isKinematic = false;
+	 * floor.pickable = false;
+	 * const hit = camera.pick(x, y, app.world); // the crate on the floor
+	 *
+	 * // the crate needs neither flag to be picked: it has no body and no
+	 * // events, and stays kinematic
+	 * crate.isKinematic; // true, and pick() still finds it
+	 *
+	 * // a lever that answers its own pointer events opts in to those with
+	 * // isKinematic; pickable has no say over its events
+	 * lever.isKinematic = false;
+	 * input.registerPointerEvent("pointerdown", lever, pull);
+	 */
+	get pickable() {
+		return this._pickable ?? this.overlay !== true;
+	}
+
+	/**
+	 * `true` or `false` overrides the default; anything else, `undefined`
+	 * included, puts the default back: picked, unless it is an overlay.
+	 * @param {boolean|undefined} value - whether `pick()` can return it
+	 */
+	set pickable(value) {
+		this._pickable = typeof value === "boolean" ? value : undefined;
+	}
+
+	/**
 	 * Compose this mesh's placement into a single matrix: where its model-space
 	 * geometry sits in the world.
 	 *
@@ -2473,13 +2561,30 @@ export default class Mesh extends Renderable {
 	}
 
 	/**
+	 * whether this mesh may be drawn in one instanced draw with others: its
+	 * own `autoInstancing`, or else the application's setting (on unless set
+	 * `false`)
+	 * @param {WebGLRenderer|WebGPURenderer} renderer - the active renderer
+	 * @returns {boolean} true if it may be grouped
+	 * @ignore
+	 * @internal
+	 */
+	_autoInstances(renderer) {
+		if (typeof this.autoInstancing === "boolean") {
+			return this.autoInstancing;
+		}
+		return renderer.settings?.autoInstancing !== false;
+	}
+
+	/**
 	 * Whether this mesh casts a ground shadow on this draw (#1515).
 	 *
 	 * Precedence, most specific first: the mesh's own `castGroundShadow`, then
-	 * the application's `castGroundShadow` setting. A per-mesh value is an
-	 * explicit instruction and is obeyed as given; the application default is a
-	 * blanket one, so it skips meshes with no vertical extent — which is what a
-	 * ground plane is, and a flat plane lying on the floor has nothing to cast.
+	 * none for an overlay, then the application's `castGroundShadow` setting.
+	 * A per-mesh value is an explicit instruction and is obeyed as given; the
+	 * application default is a blanket one, so it skips meshes with no
+	 * vertical extent — which is what a ground plane is, and a flat plane
+	 * lying on the floor has nothing to cast.
 	 * Read off the renderer rather than the global application instance, the
 	 * same way the `textureFilter` default is.
 	 * @param {WebGLRenderer|WebGPURenderer} renderer - the active renderer
@@ -2490,6 +2595,10 @@ export default class Mesh extends Renderable {
 	_castsGroundShadow(renderer) {
 		if (typeof this.castGroundShadow === "boolean") {
 			return this.castGroundShadow;
+		}
+		// a mark on a surface, which has nothing to cast
+		if (this.overlay === true) {
+			return false;
 		}
 		if (renderer.settings?.castGroundShadow !== true) {
 			return false;

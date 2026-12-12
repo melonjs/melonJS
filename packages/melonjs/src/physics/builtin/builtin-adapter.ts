@@ -6,6 +6,7 @@ import type { Rect } from "../../geometries/rectangle.ts";
 import { Sphere } from "../../geometries/sphere.ts";
 import type { TriangleMesh3d } from "../../geometries/trianglemesh3d.ts";
 import { warnOnce } from "../../lang/console.js";
+import type { ObservableVector3d } from "../../math/observableVector3d.ts";
 import { Quaternion } from "../../math/quaternion.ts";
 import { Vector2d } from "../../math/vector2d.ts";
 import { Vector3d } from "../../math/vector3d.ts";
@@ -724,13 +725,19 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 	 * @param p - the new position, in `renderable.pos` space
 	 */
 	setPosition(renderable: Renderable, p: Vector2d | Vector3d): void {
-		renderable.pos.x = p.x;
-		renderable.pos.y = p.y;
 		const z = (p as Vector3d).z;
 		const body = renderable.body as Body | undefined;
-		if (typeof z === "number" && body?.hasDepth === true) {
-			renderable.depth = z;
-		}
+		// ONE write: every write to `pos` recomputes the renderable's bounds,
+		// so x, y and depth one by one would cost three, on a call a game may
+		// make for every kinematic body every frame. Straight to `pos` rather
+		// than through `renderable.setPosition`, which a game may override to
+		// call this. `pos` is declared `Vector2d` up the shape chain but is
+		// really an `ObservableVector3d` (melonjs/melonJS#817).
+		(renderable.pos as unknown as ObservableVector3d).set(
+			p.x,
+			p.y,
+			typeof z === "number" && body?.hasDepth === true ? z : renderable.depth,
+		);
 	}
 
 	setAngle(renderable: Renderable, angle: number): void {

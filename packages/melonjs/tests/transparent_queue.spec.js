@@ -150,6 +150,8 @@ describe("the transparent pass (#1516)", () => {
 		mesh.preDraw(renderer);
 		mesh.draw(renderer);
 		mesh.postDraw(renderer);
+		// lands now: opaque mesh draws wait in a run until the batcher flushes
+		renderer.flush();
 	};
 
 	describe("the symptom", () => {

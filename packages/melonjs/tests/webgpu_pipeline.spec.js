@@ -2,6 +2,10 @@ import "./helpers/webgpu-globals.js";
 import { describe, expect, it } from "vitest";
 import { normalizeBlendMode } from "../src/video/blendmodes.js";
 import {
+	OVERLAY_DEPTH_BIAS,
+	OVERLAY_SLOPE_BIAS,
+} from "../src/video/gpu/meshmaterial.js";
+import {
 	CLEAR_UNIFORM_SIZE,
 	FRAME_UNIFORM_SIZE,
 	GROUP_EFFECT,
@@ -271,6 +275,47 @@ describe("WebGPU pipeline (device-free units)", () => {
 			// second mesh to ask would silently get the first one's state
 			depthOf({ ...mesh, depthTest: false, depthWrite: false });
 			expect(device.pipelines).toHaveLength(4);
+		});
+
+		it("an overlay is its own pipeline axis, depth biased toward the camera", () => {
+			const { device, cache } = makeCache();
+			const mesh = { cullMode: "back", frontFace: "ccw", depthWrite: false };
+			const depthOf = (state) => {
+				return cache.get("quad", "triangle-list", "normal", true, "none", state)
+					.descriptor.depthStencil;
+			};
+
+			// every other mesh pipeline has no bias at all
+			const plain = depthOf(mesh);
+			expect(plain.depthBias).toBeUndefined();
+			expect(plain.depthBiasSlopeScale).toBeUndefined();
+
+			// an overlay (`Mesh#overlay`): nearer the camera, by both terms,
+			// and still tested and not written
+			const overlay = depthOf({ ...mesh, overlay: true });
+			expect(overlay.depthBias).toBe(OVERLAY_DEPTH_BIAS);
+			expect(overlay.depthBiasSlopeScale).toBe(OVERLAY_SLOPE_BIAS);
+			expect(overlay.depthBias).toBeLessThan(0);
+			expect(overlay.depthBiasSlopeScale).toBeLessThan(0);
+			expect(overlay.depthCompare).toBe("less-equal");
+			expect(overlay.depthWriteEnabled).toBe(false);
+			// a pipeline of its own
+			expect(device.pipelines).toHaveLength(2);
+
+			// and its own again under fog, the two suffixes side by side
+			depthOf({ ...mesh, overlay: true, fog: true });
+			expect(device.pipelines).toHaveLength(3);
+
+			// not depth tested: the bias is still there, and changes nothing
+			const untested = depthOf({ ...mesh, overlay: true, depthTest: false });
+			expect(untested.depthCompare).toBe("always");
+			expect(untested.depthBias).toBe(OVERLAY_DEPTH_BIAS);
+			expect(device.pipelines).toHaveLength(4);
+
+			// and the 2D tier, which has no mesh state, never gets one
+			const flat = cache.get("quad", "triangle-list", "normal", true).descriptor
+				.depthStencil;
+			expect(flat.depthBias).toBeUndefined();
 		});
 
 		it("leaves the 2D tier's descriptors untouched", () => {

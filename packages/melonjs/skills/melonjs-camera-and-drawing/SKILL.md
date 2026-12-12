@@ -585,6 +585,8 @@ const data = await rt.toImageData(0, 0, w, h);
 | a `MaskEffect` closes on the middle of the screen | it closes on `center`, the screen's centre by default: pass the renderable or point |
 | a `rotate()` or `scale()` on the camera is lost | `roll` owns the camera's `currentTransform` and rebuilds it; use `roll` and `zoom` |
 | an SVG path from an editor comes out scrambled | `parseSVGPath` reads absolute commands only, and `H` / `V` as offsets |
+| an SVG path with its numbers run together (`10-5`, `20.5.5`) loses points | before 20.20 `parseSVGPath` split numbers on spaces and commas only; upgrade |
+| a stroked round rectangle with a large radius (a pill) is scrambled on WebGL or WebGPU | before 20.20 `strokeRoundRect` did not limit the radius to half the shorter side as the fill does; upgrade |
 | a hole in a path fills in, on Canvas only | it is wound the same way as the outline; wind it the opposite way |
 | `fill(new Path2D(...))` throws `Invalid geometry for fill/stroke` | that is the browser's `Path2D`; build on `renderer.path2D` and call `fill()` |
 | a repainted `CanvasRenderTarget` still shows the old pixels | call `rt.invalidate(renderer)` after painting |

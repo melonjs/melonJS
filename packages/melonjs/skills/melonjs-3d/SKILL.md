@@ -1,6 +1,6 @@
 ---
 name: melonjs-3d
-description: "Use this skill for anything 3D or 2.5D in melonJS — Camera3d, Mesh, InstancedMesh, Sprite3d billboards, Light3d, ground shadows, glTF/GLB scenes, and depth sorting. Covers the Y-down/+Z-forward convention (OpenGL's inverse), the cameraClass opt-in, orthographic projection, clip planes, tiled or scrolling textures, and the Canvas fallback's limits. Triggers on: Camera3d, toon, cel shading, toonBands, outlineWidth, outlineMode, rimLight, orthographic, isometric, orthoHeight, orthoWidth, projection, Trail3d, Light3d, billboard, glTF, glb, 3D, 2.5D, depth, cameraClass, fov, setClipPlanes, setFog, fog, heightFalloff, transparent, transparency, blendMode, castGroundShadow, shadowGroundPoint, lit, emissive, specular, shininess, normalMap, alphaCutoff, uvScale, uvMapping, triplanar, depthTest, vertexColors, worldToScreen, screenToRay, screenToWorld, pick, pickable, intersectRay, followOffset, setBasis, getBasis, lookAt, orbit, up vector, gimbal, slerp, turn a direction, physics, rapier3d, Capsule3d, TriangleMesh3d."
+description: "Use this skill for anything 3D or 2.5D in melonJS — Camera3d, Mesh, InstancedMesh, Sprite3d billboards, Light3d, ground shadows, glTF/GLB scenes, and depth sorting. Covers the Y-down/+Z-forward convention (OpenGL's inverse), the cameraClass opt-in, orthographic projection, clip planes, tiled or scrolling textures, and the Canvas fallback's limits. Triggers on: Camera3d, toon, cel shading, toonBands, outlineWidth, outlineMode, rimLight, isometric, orthoHeight, orthoWidth, projection, Trail3d, billboard, glTF, glb, 3D, 2.5D, depth, cameraClass, fov, setClipPlanes, setFog, fog, heightFalloff, transparent, transparency, blendMode, overlay, z-fighting, castGroundShadow, shadowGroundPoint, lit, emissive, specular, shininess, normalMap, alphaCutoff, uvScale, uvMapping, triplanar, depthTest, vertexColors, worldToScreen, screenToRay, screenToWorld, pick, pickable, intersectRay, followOffset, setBasis, getBasis, lookAt, orbit, up vector, gimbal, slerp, turn a direction, physics, rapier3d, Capsule3d, TriangleMesh3d."
 license: MIT
 ---
 
@@ -491,6 +491,10 @@ Honoured in the **transparent pass only**, on both GPU backends: a mesh drawn
 in the opaque pass ignores it, so pair it with `transparent: true` as above.
 The Canvas renderer has no depth buffer and ignores it.
 
+A mark that lies **on** a surface, such as a highlight on a floor tile, is the
+opposite case: `depthTest: false` would show it through the walls in front of
+it. It wants `overlay` (below), which keeps the depth test.
+
 Blending uses the renderable's existing `blendMode`, so a glow is one property.
 The advanced modes (`"overlay"`, `"difference"`, and the rest that need a
 compositing pass) fall back to `"normal"` here, on both backends:
@@ -511,6 +515,41 @@ const glow = new Mesh(0, 0, {
 
 Ground shadows ride the same pass — a blob is a decal, and decals are its first
 client rather than a feature of their own.
+
+### A mark laid on a surface: `overlay`
+
+A highlight on the selected floor tile, a road marking, a scorch mark, a
+painted sign: a flat mesh laid exactly on another is at the same depth as the
+surface under it. Left opaque, it shows only when it happens to be drawn after
+that surface, and where the two do not share their vertices it flickers as the
+camera moves (z-fighting). Say what it is instead:
+
+```js
+const highlight = new Mesh(x, 0, {
+    ...tileGeometry,          // the same quad as the tile, or a smaller one on it
+    texture: "highlight",
+    overlay: true,
+});
+selected.overlay = true;      // or on a mesh that already exists
+```
+
+An overlay is drawn in the transparent pass, after every opaque mesh, and
+depth tested as if slightly nearer the camera, so it shows on its surface at
+any distance and angle and is still hidden by what stands in front of it. It
+writes no depth, blends by its alpha (a texture that fades at its edges
+works), and `transparent` is ignored on it. It is lit and fogged like any
+mesh, but **not picked and casts no ground shadow** by default: a click on a
+highlighted tile picks the tile, and `pickable: true` or
+`castGroundShadow: true` say otherwise. `Sprite3d` takes it too, for a flat
+(non-billboard) sprite used as a mark, and drops its `alphaCutoff` to `1/255`
+as for `transparent`.
+
+Lay it **on** the surface: a lift to keep it visible is what this replaces,
+and one big enough to stop the flicker floats visibly up close. The nudge is
+a slope-scaled depth bias, so at a grazing angle a wall standing within a few
+units in front of an overlay can let one row of its pixels through at the
+wall's base. Like `transparent`, it needs a GPU backend and a `Camera3d`; the
+Canvas renderer draws it like any mesh.
 
 **`Trail3d`** is the transparent pass's other obvious client: a camera-facing
 ribbon for an exhaust streak, a speed trail or a tyre mark. It is a `Mesh`, so
@@ -715,6 +754,61 @@ crate.outlineWidth = 0;      // off
   `outlineColor`, `outlineMode`, `rimLight` and `rimColor` for every part at
   once.
 
+### Many copies of one model: plain meshes group by themselves
+
+Opaque meshes that share a model and a material are drawn as **one instanced
+draw** on WebGL 2 and WebGPU, without any change to the game. A hundred crates
+are still a hundred `Mesh` objects, each with its own position, rotation,
+scale, `tint`, depth sort, ground shadow, picking and `removeChild`; only the
+draw calls collapse.
+
+Meshes share a draw when, in the same frame and the same camera, they have:
+
+- **the same geometry by content**: the same vertices, UVs, normals and
+  indices. Every mesh built from one model qualifies, however it was built.
+- **the same texture image object** and the same material settings (`lit`,
+  `fog`, `alphaCutoff`, the UV transform, culling, the lighting terms).
+  `tint` and the transform may differ.
+- **the same transform above them**: meshes under two containers that are
+  placed differently draw apart.
+
+These meshes draw on their own, as before:
+
+- transparent meshes (they are sorted and blended one by one);
+- meshes with `depthTest: false`;
+- a mesh with a `ShaderEffect` or a custom shader;
+- a mesh whose geometry was edited (`needsUpdate`, `setVertexColor`), and so
+  an animated `Sprite3d`, whose frames edit its UVs;
+- a multi-material glTF primitive.
+
+A mesh with an outline (`outlineWidth`) still groups; its outline hull draws
+on its own.
+
+Turn it off for the whole game with `autoInstancing: false` in the
+`Application` settings, or for one mesh with `mesh.autoInstancing = false`
+(`true` turns it on for that mesh when the game has it off). Either way the
+picture is the same, with the one exception below.
+
+**Grouped meshes may draw in a different order.** Opaque meshes are drawn
+group by group, which the depth buffer makes invisible everywhere but one
+case: two opaque surfaces at **exactly** the same depth, where the one drawn
+last shows. An opaque highlight on the same quad as the tile under it is that
+case. Make the highlight an `overlay` (see "A mark laid on a surface" above),
+which also stops it flickering; `autoInstancing = false` on it keeps it in its
+place among the others, but does nothing for the flicker.
+
+**Mesh draws wait for the batcher to flush.** Code that reads pixels in
+the middle of a frame (a test, a screenshot tool) calls `renderer.flush()`
+first, as it already had to for sprites.
+
+**It saves the draw calls, not the cost of each object.** Every `Mesh` still
+has its own update and draw in the scene graph, and its own working arrays
+the size of its model (about 30 kB for a 500-vertex model). For thousands of
+objects the
+game addresses one by one (collectibles, enemies, pickable props), keep plain
+meshes. For tens of thousands of pieces of scenery, an `InstancedMesh` is one
+object for the whole set.
+
 ### InstancedMesh, and when it is the wrong tool
 
 **`InstancedMesh`** draws one mesh many times in a single draw call — the
@@ -756,9 +850,10 @@ individually"**:
   map and repair it on every removal. At small counts a pooled `Mesh` each is
   less code and no slower.
 
-Under a few hundred objects the draw-call saving is not what limits you
-anyway — reach for it when the count is in the thousands, or when the objects
-are pure scenery and it costs nothing to.
+Plain meshes of one model already share their draws (see above), so what
+`InstancedMesh` saves on top is the per-object cost: one scene-graph object
+instead of thousands. Reach for it when the count is in the tens of thousands,
+or when the objects are pure scenery and it costs nothing to.
 
 ## Normals are generated for you
 
@@ -1734,6 +1829,10 @@ if (!app.renderer.supportsDepthBuffer) {
 | an orbiting camera snaps back every frame | it has a `follow()` target, which puts it back at the target on each update: orbit with no target set |
 | an orbiting camera flips or spins as it passes over the top | the pitch reached a quarter turn, where yaw has no meaning: clamp it short, e.g. to ±1.4 |
 | a drag to orbit jumps or runs away | it reads `gameX` / `gameY`, which move with the camera: use `gameScreenX` / `gameScreenY` |
+| identical meshes still cost one draw call each | they differ in a material setting or in the texture **image object** (one loaded image shares; a canvas made per mesh does not), or they are transparent, `depthTest: false`, hosting an effect, edited, or opted out with `autoInstancing: false` |
+| a mark laid on a surface (a highlight, a road marking) disappears or flickers | it is at the surface's own depth, so it shows only when drawn last, and fights it where their vertices differ: set `overlay: true` on the mark, and do not lift it |
+| a click on a highlighted tile returns the highlight, or a mark casts a blob shadow | it is not an `overlay`, or `pickable` / `castGroundShadow` was set on it |
+| a pixel read in the middle of a frame is missing meshes | mesh draws wait for the batcher's flush: call `renderer.flush()` before reading |
 | `toonBands` changes nothing | the mesh is not `lit`, or the scene has only ambient light: banding needs a directional, point or spot light |
 | an outline covers the mesh instead of ringing it | the model is wound inside out (its normals point in); the hull is pushed along them |
 | no rim light shows | the mesh is not `lit`, or `rimLight` is 0, or its normals face the camera everywhere (a flat card) |
@@ -1798,6 +1897,7 @@ if (!app.renderer.supportsDepthBuffer) {
 | fog hangs in the sky as thickly as in the valley | uniform fog — add `heightFalloff` so it pools low |
 | mist sits on the ridges instead of the valley floor | the `fogHeight` sign — Y is DOWN here, density rises below it |
 | distant geometry pops in against the sky | no fog — `camera.setFog({})` picks up the clip planes and background colour |
+| distant geometry fades to black under a coloured sky | the sky is `app.world.backgroundColor`, and fog follows `renderer.backgroundColor`: pass the sky's `Color` as `color` |
 | fog does not match the sky after a background fade | an explicit `color` was passed; omit it to track `renderer.backgroundColor` |
 | geometry clips before it has finished fading | fog `far` beyond the clip far — omit the distances and they default to the clip planes |
 | one marker must stay readable in fog | `fog: false` on that mesh |

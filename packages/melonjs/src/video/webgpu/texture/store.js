@@ -157,7 +157,7 @@ export default class WebGPUTextureStore extends TextureStore {
 						);
 					}
 					if (typeof record !== "undefined") {
-						this.retire(record.texture);
+						this.retireRecord(record);
 					}
 					const gpuTexture = this.device.createTexture({
 						label: "melonJS compressed texture",
@@ -238,7 +238,7 @@ export default class WebGPUTextureStore extends TextureStore {
 				// at frame end — destroying it now would invalidate draws
 				// already recorded against it (submit rejects the whole frame)
 				if (typeof record !== "undefined") {
-					this.retire(record.texture);
+					this.retireRecord(record);
 				}
 				// full chain down to 1×1 when the mesh path asks for mips
 				const mipLevelCount =
@@ -624,6 +624,22 @@ export default class WebGPUTextureStore extends TextureStore {
 	}
 
 	/**
+	 * Retire a record's texture together with the views made over it, so
+	 * the batchers drop the bind groups they cached over those views once
+	 * the texture is destroyed.
+	 * @param {object} record - the record being replaced or removed
+	 * @ignore
+	 * @internal
+	 */
+	retireRecord(record) {
+		const views =
+			record.fullView !== undefined && record.fullView !== record.view
+				? [record.view, record.fullView]
+				: [record.view];
+		this.renderer.retireTexture(record.texture, views);
+	}
+
+	/**
 	 * drop every (texture, sampler) bind-group pairing while keeping the
 	 * textures resident — the filter setting changed and the next draw
 	 * re-pairs each texture with the newly-resolved sampler
@@ -649,7 +665,7 @@ export default class WebGPUTextureStore extends TextureStore {
 				: texture;
 		const record = this.records.get(source);
 		if (record !== undefined) {
-			this.retire(record.texture);
+			this.retireRecord(record);
 			this.records.delete(source);
 		}
 	}

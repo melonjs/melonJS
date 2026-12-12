@@ -493,6 +493,34 @@ describe("Camera3d#pick", () => {
 		expect(cam.pick(SIZE / 2, SIZE / 2, world).renderable).toBe(front);
 	});
 
+	it("passes over an overlay to the surface under it, unless the overlay is pickable", () => {
+		const cam = camera();
+		const world = root();
+		// a cube whose face toward the camera is at z = 350, and a mark on
+		// that face, a hair nearer
+		const block = cube(0, 0, 400);
+		const mark = new Mesh(0, 0, {
+			vertices: new Float32Array([
+				-20, -20, 0, 20, -20, 0, 20, 20, 0, -20, 20, 0,
+			]),
+			uvs: new Float32Array(8),
+			indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
+			width: 40,
+			height: 40,
+			scale: 1,
+			normalize: false,
+			castGroundShadow: false,
+			overlay: true,
+		});
+		mark.depth = 349;
+		world.addChild(block, 400);
+		world.addChild(mark, 349);
+		expect(cam.pick(SIZE / 2, SIZE / 2, world).renderable).toBe(block);
+		// one the game needs to pick says so
+		mark.pickable = true;
+		expect(cam.pick(SIZE / 2, SIZE / 2, world).renderable).toBe(mark);
+	});
+
 	it("takes pickable as a setting, and only an explicit false opts out", () => {
 		const off = new Mesh(0, 0, { ...cubeGeometry(10), pickable: false });
 		expect(off.pickable).toBe(false);

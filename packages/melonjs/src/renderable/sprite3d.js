@@ -165,7 +165,7 @@ export default class Sprite3d extends Mesh {
 	 * @param {boolean} [settings.flipX=false] - mirror the sprite horizontally (see {@link Sprite3d#flipX})
 	 * @param {boolean} [settings.flipY=false] - mirror the sprite vertically (see {@link Sprite3d#flipY})
 	 * @param {boolean} [settings.lit=false] - shade through the lit mesh batcher (see {@link Mesh})
-	 * @param {boolean} [settings.pickable=true] - set `false` to have {@link Camera3d#pick} pass over it (see {@link Mesh#pickable})
+	 * @param {boolean} [settings.pickable] - set `false` to have {@link Camera3d#pick} pass over it, `true` to have it picked; omit for the default, picked unless it is an `overlay` (see {@link Mesh#pickable})
 	 * @param {number[]|Float32Array} [settings.emissive] - emissive color (see {@link Mesh})
 	 * @param {number} [settings.shadowGroundY] - world Y of the floor the blob shadow lands on. Omit and it falls back to the sprite's own base — which for a billboard moves with the camera, so a scene that knows where its floor is should say so.
 	 * @param {number} [settings.shadowOpacity=0.45] - opacity of the shadow directly beneath the sprite, before any height fade
@@ -181,11 +181,13 @@ export default class Sprite3d extends Mesh {
 	 * @param {boolean} [settings.castGroundShadow] - give this sprite a blob ground shadow, overriding the application's `castGroundShadow` setting in both directions. Omit to inherit. Needs a GPU backend and a {@link Camera3d}.
 	 * @param {boolean} [settings.fog] - set `false` to exempt this sprite from the camera's distance fog ({@link Camera3d#setFog}); omit to fog whenever the camera does. A sun or a moon wants this — everything else at that distance dissolves into the haze, and so would it.
 	 * @param {boolean} [settings.transparent] - draw in the transparent pass (blended, back-to-front, no depth write) instead of the opaque one. Omit and the sprite goes transparent whenever its draw alpha is fractional; `true` for a soft-alpha sprite such as an additive glow; `false` to stay opaque however faded.
-	 * @param {boolean} [settings.depthTest=true] - whether geometry in front of this sprite hides it. `false` draws it over whatever is already there, for a glow or an overlay with no surface to be occluded ON — a flat billboard left depth tested is cut along a hard straight line wherever nearer geometry crosses it. Separate from the depth WRITE the transparent pass turns off on its own. See {@link Mesh#depthTest}.
+	 * @param {boolean} [settings.depthTest=true] - whether geometry in front of this sprite hides it. `false` draws it over whatever is already there, for a glow or a label with no surface to be occluded ON — a flat billboard left depth tested is cut along a hard straight line wherever nearer geometry crosses it. Separate from the depth WRITE the transparent pass turns off on its own. See {@link Mesh#depthTest}.
 	 * @param {number|number[]|Vector2d} [settings.uvScale=[1, 1]] - how many times the image repeats across the quad, applied as it draws: `3` tiles it three times each way (see {@link Mesh#uvScale})
 	 * @param {number|number[]|Vector2d} [settings.uvOffset=[0, 0]] - shifts the image across the quad, in image widths and heights: animate it to scroll (see {@link Mesh#uvOffset})
 	 * @param {number} [settings.uvRotation=0] - turns the image on the quad, in radians (see {@link Mesh#uvRotation})
 	 * @param {number|number[]|Vector2d} [settings.uvPivot=[0, 0]] - the point `uvRotation` turns about and `uvScale` scales from (see {@link Mesh#uvPivot})
+	 * @param {boolean} [settings.overlay=false] - draw this sprite on the surface it lies on, such as a mark on the floor: after every opaque mesh, nudged toward the camera, not picked and with no ground shadow. For a flat sprite laid on a surface, not a billboard. It blends, so `alphaCutoff` drops to `1/255` like `transparent` (see {@link Mesh#overlay})
+	 * @param {boolean} [settings.autoInstancing] - whether this sprite may share one instanced draw with others of the same image and settings (see {@link Mesh#autoInstancing}). Omit to follow the application
 	 * @param {number} [settings.alphaCutoff=0.5] - alpha cutout threshold (see {@link Mesh}). The mesh pass is opaque (no alpha blending), so this defaults to `0.5` to discard a sprite's transparent background (clean cutout silhouette, correct depth, no sorting). Set `0` for a fully-opaque quad, or tune the threshold.
 	 */
 	constructor(x, y, settings) {
@@ -283,10 +285,11 @@ export default class Sprite3d extends Mesh {
 			// blending can see it, which is exactly the case `transparent: true`
 			// exists for. So an explicitly transparent sprite drops to the
 			// invisible-texel threshold unless the caller named a cutoff.
+			// An overlay blends too, so it gets the same threshold.
 			alphaCutoff:
 				typeof settings.alphaCutoff === "number"
 					? settings.alphaCutoff
-					: settings.transparent === true
+					: settings.transparent === true || settings.overlay === true
 						? 1 / 255
 						: 0.5,
 			// ground shadow (#1515) — forwarded explicitly, like everything
@@ -297,6 +300,8 @@ export default class Sprite3d extends Mesh {
 			// flatten it to an explicit false, silently opting every sprite out
 			// of a scene-wide default
 			castGroundShadow: settings.castGroundShadow,
+			// raw for the same reason: `undefined` follows the application
+			autoInstancing: settings.autoInstancing,
 			fog: settings.fog,
 			// raw for the same reason as above: `undefined` means "decide from
 			// the draw's alpha", and coercing it would pin every sprite opaque
@@ -304,6 +309,7 @@ export default class Sprite3d extends Mesh {
 			// raw for the same reason: `Mesh` reads it as `!== false`, so an
 			// omitted value has to arrive as `undefined` to mean "depth tested"
 			depthTest: settings.depthTest,
+			overlay: settings.overlay,
 			shadowGroundY: settings.shadowGroundY,
 			shadowOpacity: settings.shadowOpacity,
 			shadowScale: settings.shadowScale,

@@ -1,4 +1,8 @@
 import { blendStateFor, normalizeBlendMode } from "../../blendmodes.js";
+import {
+	OVERLAY_DEPTH_BIAS,
+	OVERLAY_SLOPE_BIAS,
+} from "../../gpu/meshmaterial.js";
 import blitWGSL from "../shaders/blit.wgsl";
 
 import clearWGSL from "../shaders/clear.wgsl";
@@ -22,10 +26,12 @@ import { CLEAR_UNIFORM_SIZE, FRAME_UNIFORM_SIZE } from "./bindgroups.js";
  * @internal
  */
 function gpuBlendState(mode, premultipliedAlpha) {
-	const component = blendStateFor(mode, premultipliedAlpha);
-	return typeof component === "undefined"
-		? undefined
-		: { color: component, alpha: component };
+	const state = blendStateFor(mode, premultipliedAlpha);
+	if (typeof state === "undefined") {
+		return undefined;
+	}
+	const { alpha, ...color } = state;
+	return { color, alpha: alpha ?? color };
 }
 
 /**
@@ -578,6 +584,10 @@ export default class WebGPUPipelineCache {
 			if (meshState.fog === true) {
 				key += "|fog";
 			}
+			// an overlay's depth bias (`Mesh#overlay`), appended only when set
+			if (meshState.overlay === true) {
+				key += "|ov";
+			}
 		}
 		return key;
 	}
@@ -589,7 +599,7 @@ export default class WebGPUPipelineCache {
 	 * @param {string} blendMode - blend mode (normalized internally)
 	 * @param {boolean} premultipliedAlpha - source premultiplication flag
 	 * @param {string} [stencilMode="none"] - "none" | "write" | "test" | "tag" | "mark"
-	 * @param {{cullMode: string, frontFace: string, depthWrite?: boolean, depthTest?: boolean, fog?: boolean}} [meshState] - mesh pass
+	 * @param {{cullMode: string, frontFace: string, depthWrite?: boolean, depthTest?: boolean, fog?: boolean, overlay?: boolean}} [meshState] - mesh pass
 	 *   state: its presence switches the depth half of the attachment on —
 	 *   depth writes enabled, "less-equal" testing (the GL mesh mode's
 	 *   LEQUAL, keeping coplanar geometry stable) — and sets the per-mesh
@@ -990,6 +1000,14 @@ export default class WebGPUPipelineCache {
 				// it by asking, which is what `Mesh#depthTest = false` does.
 				depthCompare:
 					meshState && meshState.depthTest !== false ? "less-equal" : "always",
+				// an overlay is depth tested as if slightly nearer the camera
+				// (`Mesh#overlay`); every other pipeline keeps the default, none
+				...(meshState?.overlay === true
+					? {
+							depthBias: OVERLAY_DEPTH_BIAS,
+							depthBiasSlopeScale: OVERLAY_SLOPE_BIAS,
+						}
+					: {}),
 				stencilFront: stencil.stencil,
 				stencilBack: stencil.stencil,
 				stencilReadMask: stencil.readMask,

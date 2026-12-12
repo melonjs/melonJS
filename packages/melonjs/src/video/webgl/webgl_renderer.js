@@ -24,7 +24,7 @@ import {
 import AmbientLightEffect from "../effects/ambientlight.js";
 import BlendEffect from "../effects/blendEffect.js";
 import RadialGradientEffect from "../effects/radialGradient.js";
-import { meshUsesLitPipeline } from "../gpu/meshmaterial.js";
+import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
 import { Gradient } from "../gradient.js";
 import Renderer from "./../renderer.js";
@@ -123,6 +123,37 @@ function initBlendEnums(gl) {
 		"dst-alpha": gl.DST_ALPHA,
 		"one-minus-dst-alpha": gl.ONE_MINUS_DST_ALPHA,
 	};
+}
+
+/**
+ * Turn blending on with a state from `blendStateFor`, applying its `alpha`
+ * pair separately where it has one.
+ * @param {WebGL2RenderingContext} gl - a live context
+ * @param {object} state - the blend state
+ * @ignore
+ * @internal
+ */
+function applyBlendState(gl, state) {
+	gl.enable(gl.BLEND);
+	const alpha = state.alpha;
+	if (alpha === undefined) {
+		gl.blendEquation(GL_BLEND_OP[state.operation]);
+		gl.blendFunc(
+			GL_BLEND_FACTOR[state.srcFactor],
+			GL_BLEND_FACTOR[state.dstFactor],
+		);
+		return;
+	}
+	gl.blendEquationSeparate(
+		GL_BLEND_OP[state.operation],
+		GL_BLEND_OP[alpha.operation],
+	);
+	gl.blendFuncSeparate(
+		GL_BLEND_FACTOR[state.srcFactor],
+		GL_BLEND_FACTOR[state.dstFactor],
+		GL_BLEND_FACTOR[alpha.srcFactor],
+		GL_BLEND_FACTOR[alpha.dstFactor],
+	);
 }
 
 /**
@@ -3102,12 +3133,7 @@ export default class WebGLRenderer extends Renderer {
 			gl.disable(gl.BLEND);
 			return;
 		}
-		gl.enable(gl.BLEND);
-		gl.blendEquation(GL_BLEND_OP[state.operation]);
-		gl.blendFunc(
-			GL_BLEND_FACTOR[state.srcFactor],
-			GL_BLEND_FACTOR[state.dstFactor],
-		);
+		applyBlendState(gl, state);
 	}
 
 	drawInstancedShadow(mesh, shadowMatrix, quad) {
@@ -3148,12 +3174,14 @@ export default class WebGLRenderer extends Renderer {
 		// writes premultiplied colour with blending off, so a faded mesh
 		// darkens toward black instead of fading, which is a bug rather than a
 		// contract. `_blendedDraw` marks the internal decal quads.
+		// An overlay (`Mesh#overlay`) is always drawn there, whatever
+		// `transparent` says: after every opaque mesh, and biased toward the
+		// camera by the batcher.
 		const packedTint = this.currentTint.toUint32(this.getGlobalAlpha());
 		if (
 			retained &&
 			this._transparentFlushing !== true &&
-			(mesh._blendedDraw === true ||
-				mesh.transparent === true ||
+			(meshAlwaysBlended(mesh) ||
 				(mesh.transparent !== false && packedTint >>> 24 !== 0xff))
 		) {
 			this.queueTransparent(
@@ -3527,12 +3555,7 @@ export default class WebGLRenderer extends Renderer {
 				// included, matching the WebGPU backend's absent blend state
 				gl.disable(gl.BLEND);
 			} else {
-				gl.enable(gl.BLEND);
-				gl.blendEquation(GL_BLEND_OP[state.operation]);
-				gl.blendFunc(
-					GL_BLEND_FACTOR[state.srcFactor],
-					GL_BLEND_FACTOR[state.dstFactor],
-				);
+				applyBlendState(gl, state);
 			}
 
 			// An unimplemented mode reports — and remembers — "normal". The six

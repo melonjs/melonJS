@@ -2,6 +2,7 @@
 	"after-burner": ["WebGPU", "WebGL"],
 	"aquarium": ["WebGPU", "WebGL", "Canvas"],
 	"aseprite": ["WebGPU", "WebGL", "Canvas"],
+	"automatic-instancing": ["WebGPU", "WebGL"],
 	"benchmark": ["WebGPU", "WebGL", "Canvas"],
 	"billboard": ["WebGPU", "WebGL"],
 	"blend-mode-renderables": ["WebGPU", "WebGL", "Canvas"],

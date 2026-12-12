@@ -491,5 +491,11 @@ export type {
 } from "./renderable/text/glypheffect.ts";
 export type { EasingFunction } from "./tweens/easing.ts";
 export type { InterpolationFunction } from "./tweens/interpolation.ts";
+export type {
+	OnCompleteCallback,
+	OnStartCallback,
+	OnUpdateCallback,
+	TweenValueCallback,
+} from "./tweens/tween.ts";
 export type { Topology } from "./video/gpu/topology.ts";
 export type { VertexFormat } from "./video/gpu/vertexformat.ts";

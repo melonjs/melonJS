@@ -2,23 +2,33 @@
 
 ## [20.20.0] (melonJS 2) - _unreleased_
 
-**Highlights:** a mesh's texture now moves at draw time: tile, scroll, turn or flip it, or project it along the world's axes so a blockout needs no texture coordinates. glTF models load smaller: quantized, or compressed with Draco, meshopt and KTX2 through the new [`@melonjs/gltf-compression-plugin`](https://www.npmjs.com/package/@melonjs/gltf-compression-plugin).
+**Highlights:** a mesh's texture now moves at draw time: tile, scroll, turn or flip it, or project it along the world's axes so a blockout needs no texture coordinates. glTF models load smaller: quantized, or compressed with Draco, meshopt and KTX2 through the new [`@melonjs/gltf-compression-plugin`](https://www.npmjs.com/package/@melonjs/gltf-compression-plugin). Many copies of one model now draw as one, with nothing to change in the game.
 
 ### Added
-- Mesh: `uvScale`, `uvOffset`, `uvRotation` and `uvPivot` tile, scroll, turn or flip through a texture at draw time, with no geometry upload ([#1891](https://github.com/melonjs/melonJS/issues/1891))
-- Mesh: `uvMapping: "world"` or `"object"` projects a texture along three axes, so blockouts, terrain and generated geometry need no texture coordinates
-- glTF: quantized models (`KHR_mesh_quantization`, what gltfpack makes by default) load as their originals: smaller downloads, same picture
-- glTF: a material's `KHR_texture_transform` offsets, scales and turns its texture, as authored in Blender and other tools
-- glTF: Draco, meshopt and KTX2 compressed models load with `@melonjs/gltf-compression-plugin`, through the new `GLTFUtils.setDecoder` ([#1895](https://github.com/melonjs/melonJS/issues/1895))
-- glTF: a model requiring an extension the loader does not read says which in the console
-- Loader: `.ktx2` images in Basis Universal load with `@melonjs/gltf-compression-plugin`, transcoded for the renderer in use
+- Mesh: opaque meshes of one model and one material draw as one instanced draw, each keeping its own transform and tint; `autoInstancing` turns it off ([#1890](https://github.com/melonjs/melonJS/issues/1890))
+- Mesh: `overlay` draws a mark laid on a surface, such as a tile highlight or a road marking, without disappearing or flickering ([#1938](https://github.com/melonjs/melonJS/issues/1938))
+- Mesh: `uvScale`, `uvOffset`, `uvRotation` and `uvPivot` move a texture at draw time, and `uvMapping: "world"` or `"object"` projects it along three axes, for geometry with no texture coordinates ([#1891](https://github.com/melonjs/melonJS/issues/1891))
+- glTF: quantized models load as they are, and Draco, meshopt and KTX2 models and `.ktx2` images through `@melonjs/gltf-compression-plugin` and the new `GLTFUtils.setDecoder` ([#1895](https://github.com/melonjs/melonJS/issues/1895))
+- glTF: a material's `KHR_texture_transform` offsets, scales and turns its texture as authored, and a model requiring an extension the loader does not read names it in the console
+- Tween: `delay`, `repeat` and `repeatDelay` take a function, read at each start or before each cycle: a random pause between repeats
 
 ### Fixed
-- glTF: a model with KTX2 textures and PNG or JPEG copies loads, showing the copies, instead of failing on the KTX2 images
 - 3D: distance fog is measured per pixel, so a large floor of few triangles no longer fogs over right in front of the camera
 - 3D: the ground shadows of an `InstancedMesh` modelled in world units no longer flicker in stripes on the floor
+- 3D: on WebGPU, the ground shadows of an `InstancedMesh` no longer show through the scenery when drawn after a mesh with `depthTest: false`
+- 3D: `Ray3d#intersectPlane` no longer misses a plane given by a short normal, such as a tiny triangle's (thanks @SwastikTripathi)
+- glTF: a model with KTX2 textures and PNG or JPEG copies loads, showing the copies, instead of failing on the KTX2 images
+- Rendering: on a transparent canvas, an `exclusion` sprite no longer cuts a hole through to the page on WebGL and WebGPU
+- Rendering: textures no longer pile up GPU bindings: on WebGPU, two gradients drawn in one frame leaked a bind group every frame, and on WebGL the texture that ran the units out took a second one
+- Path2D: `roundRect`, and so `strokeRoundRect`, limits its corner radius to half the shorter side as Canvas does, and `parseSVGPath` reads numbers run together (`10-5`, `20.5.5`)
 - Tween: a tween ends exactly on its target value, whatever its easing: a `Back.In` tween to 100 stopped at 99.99999999999997 (thanks @SwastikTripathi)
-- 3D: `Ray3d#intersectPlane` no longer takes a ray for parallel to a plane given by a short normal, such as the cross product of a tiny triangle's edges, and the slab test of `raycast3d()` gives the same hit whatever the length of the segment
+- Device: `lockOrientation()` locks the screen in Chrome and other Chromium browsers on Android, and its promise says whether it did
+- Color: `new Color(null)` throws "Color: invalid parameter" instead of a `TypeError`
+
+### Performance
+- Mesh: 1,000 copies of one model take about 40% less time per frame on WebGL 2 (1.0 to 0.6 ms) and 65% less on WebGPU (2.1 to 0.7 ms)
+- Mesh: meshes built from the same geometry share one copy of it on the GPU
+- Physics: the built-in adapter's `setPosition` moves a renderable in one write: about 40% less time (1,000 bodies a frame, 0.15 to 0.09 ms)
 
 ## [20.19.0] (melonJS 2) - _2026-12-07_
 

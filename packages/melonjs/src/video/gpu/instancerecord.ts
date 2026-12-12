@@ -127,6 +127,26 @@ export function writeInstanceTransform(
 }
 
 /**
+ * Write a packed tint (`Color#toUint32`, ARGB) as four floats from 0 to 1,
+ * in RGBA order: a per-instance colour slot, or a `uTint` uniform.
+ * @param target - the array to write into
+ * @param offset - float offset of the first channel
+ * @param argb - the packed tint
+ * @ignore
+ * @internal
+ */
+export function writePackedColor(
+	target: Float32Array,
+	offset: number,
+	argb: number,
+): void {
+	target[offset] = ((argb >>> 16) & 0xff) / 255;
+	target[offset + 1] = ((argb >>> 8) & 0xff) / 255;
+	target[offset + 2] = (argb & 0xff) / 255;
+	target[offset + 3] = ((argb >>> 24) & 0xff) / 255;
+}
+
+/**
  * Write a translation / rotation / scale triple into an instance record.
  *
  * This is the shape authored instancing arrives in: glTF's

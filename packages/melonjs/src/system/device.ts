@@ -571,46 +571,106 @@ export function getScreenOrientation(): string {
 }
 
 /**
- * locks the device screen into the specified orientation.<br>
- * This method only works for installed Web apps or for Web pages in full-screen mode.
- * @see https://developer.mozilla.org/en-US/docs/Web/API/Screen/lockOrientation
- * @param orientation - The orientation into which to lock the screen.
- * @returns true if the orientation was unsuccessfully locked
- * @category Application
+ * the screen's `ScreenOrientation`, or `undefined` where there is none, or
+ * where reading it throws (nx.js implements it as a getter that throws "not
+ * implemented")
  */
-export function lockOrientation(orientation: string | string[]) {
-	const screen = globalThis.screen as ScreenLegacy | undefined;
-	if (typeof screen !== "undefined") {
-		const _lockOrientation = prefixed(
-			"lockOrientation",
-			screen as unknown as Record<string, unknown>,
-		) as ((orientation: string | string[]) => boolean) | undefined;
-		if (typeof _lockOrientation !== "undefined") {
-			return _lockOrientation(orientation);
-		}
+function currentOrientationApi(): ScreenOrientation | undefined {
+	try {
+		return typeof screen !== "undefined" ? screen.orientation : undefined;
+	} catch {
+		return undefined;
 	}
-	return false;
 }
 
 /**
- * unlocks the device screen into the specified orientation.<br>
- * This method only works for installed Web apps or for Web pages in full-screen mode.
- * @see https://developer.mozilla.org/en-US/docs/Web/API/Screen/lockOrientation
- * @returns true if the orientation was unsuccessfully unlocked
+ * Lock the device screen into an orientation.
+ *
+ * Only an installed web app, or a page in fullscreen, can lock its
+ * orientation, and only on a device that turns: on a desktop browser, and on
+ * iOS, which has no orientation lock for web pages, the promise resolves
+ * `false`. Firefox before 144 is locked through its older, prefixed call.
+ * @see https://developer.mozilla.org/en-US/docs/Web/API/ScreenOrientation/lock
+ * @param orientation - the orientation to lock the screen into:
+ * `"landscape"`, `"portrait"`, `"landscape-primary"` and the other values of
+ * `ScreenOrientation.lock()`. Given an array, the browser's current API is
+ * passed its first entry, and the older one the whole array.
+ * @returns a promise that resolves `true` once the screen is locked, and
+ * `false` when it cannot be. It never rejects.
+ * @example
+ * // once the game is fullscreen, or installed as an app
+ * if (!(await device.lockOrientation("landscape"))) {
+ *     // show a "turn your device" hint instead
+ * }
  * @category Application
  */
-export function unlockOrientation() {
-	const screen = globalThis.screen as ScreenLegacy | undefined;
-	if (typeof screen !== "undefined") {
-		const _unlockOrientation = prefixed(
-			"unlockOrientation",
-			screen as unknown as Record<string, unknown>,
-		) as (() => boolean) | undefined;
-		if (typeof _unlockOrientation !== "undefined") {
-			return _unlockOrientation();
+export async function lockOrientation(
+	orientation: string | string[],
+): Promise<boolean> {
+	const current = currentOrientationApi();
+	if (current !== undefined && typeof current.lock === "function") {
+		try {
+			await current.lock(
+				(Array.isArray(orientation)
+					? orientation[0]
+					: orientation) as OrientationLockType,
+			);
+			return true;
+		} catch {
+			// outside fullscreen or an installed app, or on a desktop
+			return false;
 		}
 	}
-	return false;
+	const legacy = legacyOrientationCall("lockOrientation");
+	if (legacy === undefined) {
+		return false;
+	}
+	try {
+		return legacy.call(globalThis.screen, orientation) === true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Release the orientation lock set by {@link device.lockOrientation}, so the
+ * screen turns with the device again.
+ * @see https://developer.mozilla.org/en-US/docs/Web/API/ScreenOrientation/unlock
+ * @returns true if the lock was released
+ * @category Application
+ */
+export function unlockOrientation(): boolean {
+	const current = currentOrientationApi();
+	try {
+		if (current !== undefined && typeof current.unlock === "function") {
+			current.unlock();
+			return true;
+		}
+		const legacy = legacyOrientationCall("unlockOrientation");
+		return legacy !== undefined && legacy.call(globalThis.screen) === true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * The prefixed `screen.lockOrientation` / `unlockOrientation` that predate
+ * `ScreenOrientation`, still the only lock in Firefox before 144. A native
+ * method, so the caller binds it to `screen`: called on its own it throws.
+ * @param name - which of the two
+ * @returns the method, or `undefined` where the browser has neither form
+ */
+function legacyOrientationCall(
+	name: "lockOrientation" | "unlockOrientation",
+): ((...args: unknown[]) => unknown) | undefined {
+	const screen = globalThis.screen as ScreenLegacy | undefined;
+	if (typeof screen === "undefined") {
+		return undefined;
+	}
+	const call = prefixed(name, screen as unknown as Record<string, unknown>);
+	return typeof call === "function"
+		? (call as (...args: unknown[]) => unknown)
+		: undefined;
 }
 
 /**

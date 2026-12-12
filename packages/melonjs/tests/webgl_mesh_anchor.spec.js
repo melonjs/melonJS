@@ -234,6 +234,8 @@ describe("Mesh anchor-point leak under Camera3d (glTF prop-sink bug)", () => {
 		mesh.preDraw(renderer);
 		mesh.draw(renderer, cam);
 		mesh.postDraw(renderer);
+		// lands now: opaque mesh draws wait in a run until the batcher flushes
+		renderer.flush();
 	};
 
 	const readCenter = () => {

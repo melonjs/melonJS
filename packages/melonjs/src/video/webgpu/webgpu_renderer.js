@@ -25,7 +25,7 @@ import BlendEffect from "../effects/blendEffect.js";
 import { meshHostingBlocker } from "../effects/mesh_splice.js";
 import RadialGradientEffect from "../effects/radialGradient.js";
 import { frameClampMode } from "../gpu/frame.js";
-import { meshUsesLitPipeline } from "../gpu/meshmaterial.js";
+import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
 import { Gradient } from "../gradient.js";
 import Renderer from "../renderer.js";
@@ -424,6 +424,11 @@ export default class WebGPURenderer extends Renderer {
 		/** @ignore
 		 * @internal */
 		this.retiredTextures = [];
+		// the views made over those textures, so the batchers can drop what
+		// they cached over them once the textures are destroyed
+		/** @ignore
+		 * @internal */
+		this.retiredViews = [];
 		// the lineWidth value written into the current frame-globals slot —
 		// the primitive batcher compares against THIS (not its own cache)
 		// because clear() rewrites the slot every frame
@@ -964,14 +969,36 @@ export default class WebGPURenderer extends Renderer {
 	 * would make the whole `queue.submit()` fail validation — so it parks
 	 * on the retired list and is destroyed after submit (or abandon).
 	 * @param {GPUTexture} texture - the texture to dispose of
+	 * @param {GPUTextureView[]} [views] - views made over it, whose cached
+	 * bind groups the batchers drop once it is destroyed
 	 * @ignore
 	 * @internal
 	 */
-	retireTexture(texture) {
+	retireTexture(texture, views) {
 		if (this.commandEncoder !== null) {
 			this.retiredTextures.push(texture);
+			if (views !== undefined) {
+				this.retiredViews.push(...views);
+			}
 		} else {
 			texture.destroy();
+			if (views !== undefined) {
+				this.forgetTextureViews(views);
+			}
+		}
+	}
+
+	/**
+	 * Have every batcher drop the bind groups it cached over these views,
+	 * whose texture is destroyed: they can never be drawn again, and kept,
+	 * they piled up.
+	 * @param {GPUTextureView[]} views - views of destroyed textures
+	 * @ignore
+	 * @internal
+	 */
+	forgetTextureViews(views) {
+		for (const batcher of this.batchers.values()) {
+			batcher.forgetViews?.(views);
 		}
 	}
 
@@ -1537,7 +1564,8 @@ export default class WebGPURenderer extends Renderer {
 	 * Warm the pipelines one mesh draw resolves to, keyed on the mesh's own
 	 * culling, depth test and transparency exactly as `drawMesh` keys them:
 	 * the opaque pass, the transparent pass, or both when `transparent` is
-	 * left unset (blended whenever the mesh is faded).
+	 * left unset (blended whenever the mesh is faded). An overlay is drawn in
+	 * the transparent pass alone.
 	 * @param {object} mesh - the mesh
 	 * @param {string} family - the pipeline family it draws with
 	 * @param {Array<Array<string|number>>} scene - the targets it can land on
@@ -1578,8 +1606,10 @@ export default class WebGPURenderer extends Renderer {
 			// grows a fog suffix for `true`
 			fog: fog ? true : undefined,
 		};
-		const blendedOnly = mesh.transparent === true || mesh._blendedDraw === true;
-		const blended = mesh.transparent !== false || mesh._blendedDraw === true;
+		// an overlay is always drawn in the transparent pass, with its bias
+		const overlay = mesh.overlay === true;
+		const blendedOnly = meshAlwaysBlended(mesh);
+		const blended = blendedOnly || mesh.transparent !== false;
 		for (const [format, sampleCount] of scene) {
 			if (!blendedOnly) {
 				void this.pipelineCache.warm(
@@ -1601,7 +1631,7 @@ export default class WebGPURenderer extends Renderer {
 					mesh._blendedDraw === true ? "normal" : mesh.blendMode,
 					true,
 					"none",
-					{ ...state, depthWrite: false },
+					{ ...state, depthWrite: false, overlay: overlay ? true : undefined },
 					format,
 					sampleCount,
 				);
@@ -2408,6 +2438,12 @@ export default class WebGPURenderer extends Renderer {
 			}
 			this.retiredTextures.length = 0;
 		}
+		// after the frame: every bind group it composed is cached by now,
+		// so this reaches the ones made over a view retired mid-frame too
+		if (this.retiredViews.length > 0) {
+			this.forgetTextureViews(this.retiredViews);
+			this.retiredViews.length = 0;
+		}
 	}
 
 	/**
@@ -2711,12 +2747,14 @@ export default class WebGPURenderer extends Renderer {
 		// pipeline writes premultiplied colour with blend `"none"`, so a faded
 		// mesh darkens toward black instead of fading. `_blendedDraw` marks the
 		// internal decal quads. Kept in step with the WebGL twin.
+		// An overlay (`Mesh#overlay`) is always drawn there, whatever
+		// `transparent` says: after every opaque mesh, and biased toward the
+		// camera by the batcher.
 		const packedTint = this.currentTint.toUint32(this.getGlobalAlpha());
 		if (
 			retained &&
 			this._transparentFlushing !== true &&
-			(mesh._blendedDraw === true ||
-				mesh.transparent === true ||
+			(meshAlwaysBlended(mesh) ||
 				(mesh.transparent !== false && packedTint >>> 24 !== 0xff))
 		) {
 			this.queueTransparent(
