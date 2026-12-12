@@ -1,13 +1,17 @@
 import "./helpers/webgpu-globals.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Color, Matrix3d } from "../src/index.js";
-import { instanceRecordLayout } from "../src/video/gpu/instancerecord.ts";
 import Renderer from "../src/video/renderer.js";
 import WebGLRenderer from "../src/video/webgl/webgl_renderer.js";
 import WebGPUMeshBatcher from "../src/video/webgpu/batchers/mesh_batcher.js";
 import meshWGSL from "../src/video/webgpu/shaders/mesh.wgsl";
 import meshLitWGSL from "../src/video/webgpu/shaders/mesh-lit.wgsl";
 import WebGPURenderer from "../src/video/webgpu/webgpu_renderer.js";
+import {
+	makeGroupableMesh,
+	makeInstancedMesh,
+	makeRetainedMesh,
+} from "./helpers/webgpu-mesh-stubs.js";
 import { createMockWebGPURenderer } from "./helpers/webgpu-mock-renderer.js";
 
 /**
@@ -114,6 +118,24 @@ describe("the routing predicate agrees across backends", () => {
 			opts: { flushing: true },
 			routes: false,
 		},
+		{
+			what: "an overlay routes at full opacity",
+			mesh: { overlay: true },
+			opts: {},
+			routes: true,
+		},
+		{
+			what: "an overlay routes whatever `transparent` says",
+			mesh: { overlay: true, transparent: false },
+			opts: {},
+			routes: true,
+		},
+		{
+			what: "an overlay off the retained path does not route",
+			mesh: { overlay: true },
+			opts: { retained: false },
+			routes: false,
+		},
 	];
 
 	for (const [name, RendererClass] of BACKENDS) {
@@ -155,53 +177,6 @@ describe("the routing predicate agrees across backends", () => {
 		}
 	});
 });
-
-/**
- * A mesh shaped for the retained WebGPU path. Mirrors
- * `webgpu_mesh_retained.spec.js`.
- * @param {object} overrides - fields to replace
- * @returns {object} the mesh stand-in
- */
-function makeRetainedMesh(overrides = {}) {
-	return {
-		originalVertices: new Float32Array([
-			-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0,
-		]),
-		uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
-		_indicesOriginal: new Uint16Array([0, 1, 2, 0, 2, 3]),
-		_geometryVersion: 0,
-		vertexCount: 4,
-		texture: { id: "atlas" },
-		alphaCutoff: 0,
-		lit: false,
-		cullBackFaces: true,
-		rightHanded: false,
-		...overrides,
-	};
-}
-
-/**
- * The same, plus the per-instance fields `instanceBufferFor` consumes.
- * @param {object} overrides - fields to replace
- * @returns {object} the instanced mesh stand-in
- */
-function makeInstancedMesh(overrides = {}) {
-	const layout = instanceRecordLayout(false, false);
-	const instanceCount = 2;
-	return makeRetainedMesh({
-		instanceLayout: layout,
-		instanceCount,
-		visibleInstanceCount: instanceCount,
-		instanceBuffer: new Float32Array(
-			(instanceCount * layout.stride) / Float32Array.BYTES_PER_ELEMENT,
-		),
-		instanceUpload: () => {
-			return { full: true, first: 0, count: instanceCount, revision: 1 };
-		},
-		clearInstanceDirty: () => {},
-		...overrides,
-	});
-}
 
 const MODEL = new Matrix3d();
 
@@ -280,8 +255,88 @@ describe("the replay installs its blend state (mock device)", () => {
 				drawIt(make());
 				expect(lastKey().premultiplied).toBe("true");
 			});
+
+			it("biases an overlay toward the camera, in the transparent pass only", () => {
+				renderer._replayBlend = "normal";
+				drawIt(make({ overlay: true }));
+				expect(states.at(-1).overlay).toBe(true);
+				expect(states.at(-1).depthWrite).toBe(false);
+				// another entry of the pass is not an overlay
+				drawIt(make());
+				expect(states.at(-1).overlay).toBeUndefined();
+				// nor is an overlay drawn outside the pass, which `drawMesh`
+				// never does, but the bias belongs to the pass
+				renderer._replayBlend = null;
+				drawIt(make({ overlay: true }));
+				expect(states.at(-1).overlay).toBeUndefined();
+			});
 		});
 	}
+
+	// an entry of the transparent pass that is an overlay and is not depth
+	// tested: neither must reach a draw that follows it
+	describe("an entry's depth state does not reach the next draw", () => {
+		const overlayDrawn = () => {
+			renderer._replayBlend = "normal";
+			batcher.drawRetainedMesh(
+				makeRetainedMesh({ overlay: true, depthTest: false }),
+				MODEL,
+				-1,
+			);
+			renderer._replayBlend = null;
+			expect(states.at(-1).overlay).toBe(true);
+			expect(states.at(-1).depthTest).toBe(false);
+		};
+		/** the last draw was biased toward nothing, and depth tested */
+		const expectDefaultDepth = () => {
+			expect(states.at(-1).overlay).toBeUndefined();
+			expect(states.at(-1).depthTest).toBeUndefined();
+		};
+
+		it("an instanced ground shadow", () => {
+			overlayDrawn();
+			renderer._replayBlend = "normal";
+			batcher.drawInstancedShadow(
+				makeInstancedMesh(),
+				MODEL,
+				0x80000000,
+				makeRetainedMesh(),
+			);
+			expectDefaultDepth();
+		});
+
+		it("a mesh drawn through the 2D path", () => {
+			overlayDrawn();
+			batcher.addMesh(
+				{
+					vertices: new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]),
+					uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+					indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
+					vertexCount: 4,
+					texture: { id: "atlas" },
+					alphaCutoff: 0,
+					lit: false,
+				},
+				0xffffffff,
+			);
+			batcher.flush();
+			expectDefaultDepth();
+		});
+
+		it("meshes drawn as one instanced draw", () => {
+			overlayDrawn();
+			renderer.supportsInstancing = true;
+			// the mock arena has no page size of its own
+			renderer.vertexArena.pageSize = 1 << 16;
+			// one texture object: meshes on two textures draw apart
+			const texture = { id: "atlas" };
+			batcher.drawRetainedMesh(makeGroupableMesh(texture), MODEL, -1);
+			batcher.drawRetainedMesh(makeGroupableMesh(texture), MODEL, -1);
+			batcher.flush();
+			expect(renderer.calls.drawIndexedArgs.at(-1).instanceCount).toBe(2);
+			expectDefaultDepth();
+		});
+	});
 });
 
 describe("the instanced ground-shadow decal defers exactly once", () => {

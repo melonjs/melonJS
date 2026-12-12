@@ -19,6 +19,12 @@
 export interface GlowGroup {
 	/** emissive `[r, g, b]` (may exceed 1 for a hot glow). */
 	color: [number, number, number];
+	/**
+	 * whether it lies ON a surface (the windows on their walls, the light
+	 * pools on their roads), so it is drawn as an overlay; the lamp heads are
+	 * solid cubes and are not
+	 */
+	overlay: boolean;
 	vertices: number[];
 	normals: number[];
 	indices: number[];
@@ -176,8 +182,9 @@ export function generateCity(grid = 10, seed = 1337): CityGeometry {
 		indices: [] as number[],
 		colors: [] as number[],
 	};
-	const glow: GlowGroup[] = GLOW_COLORS.map((color) => ({
+	const glow: GlowGroup[] = GLOW_COLORS.map((color, i) => ({
 		color,
+		overlay: i !== STREETLAMP_GROUP,
 		vertices: [],
 		normals: [],
 		indices: [],
@@ -257,7 +264,6 @@ export function generateCity(grid = 10, seed = 1337): CityGeometry {
 			const PITCH = 0.85; // window cell size
 			const WIN = 0.5; // lit pane size within the cell
 			const margin = (PITCH - WIN) / 2;
-			const eps = 0.02; // outset so the pane sits proud of the wall
 			for (const f of faces) {
 				const cols = Math.max(1, Math.floor(f.width / PITCH));
 				const rows = Math.max(1, Math.floor((sy - 1) / PITCH));
@@ -283,9 +289,10 @@ export function generateCity(grid = 10, seed = 1337): CityGeometry {
 						}
 						const u = pad + c * PITCH + margin;
 						const v = 0.6 + r * PITCH + margin;
-						// pane origin in world, outset along the face normal
-						const ox = f.ox + f.ux * u + f.nx * eps;
-						const oz = f.oz + f.uz * u + f.nz * eps;
+						// pane origin in world, ON the wall: the glow meshes are
+						// overlays, drawn on the surface they lie on
+						const ox = f.ox + f.ux * u;
+						const oz = f.oz + f.uz * u;
 						quad(
 							glow[gi],
 							ox,
@@ -337,7 +344,7 @@ export function generateCity(grid = 10, seed = 1337): CityGeometry {
 	const POLE_W = 0.12; // pole thickness
 	const HEAD = 0.34; // glowing lamp-head size
 	const POOL = 0.9; // cast-light pool diameter
-	const dropLamp = (x: number, z: number) => {
+	const dropLamp = (x: number, z: number, roadY: number) => {
 		// pole (dark, lit) — no caps, it's thin
 		box(walls, x, z, 0, POLE_H, POLE_W, POLE_W);
 		// glowing head (emissive cube at the top, all faces so it reads from the
@@ -353,11 +360,11 @@ export function generateCity(grid = 10, seed = 1337): CityGeometry {
 			true,
 			true,
 		);
-		// faint pool of cast light on the road
+		// faint pool of cast light ON the road (an overlay, like the windows)
 		quad(
 			pool,
 			x - POOL / 2,
-			0.03,
+			roadY,
 			z - POOL / 2,
 			POOL,
 			0,
@@ -374,8 +381,9 @@ export function generateCity(grid = 10, seed = 1337): CityGeometry {
 		const line = -half - CELL / 2 + k * CELL;
 		for (let j = 0; j < grid; j++) {
 			const along = -half + j * CELL; // mid-block points
-			dropLamp(line, along); // along the Z-running road at x = line
-			dropLamp(along, line); // along the X-running road at z = line
+			// each pool at its own road's height (see the road grid above)
+			dropLamp(line, along, 0.0); // along the Z-running road at x = line
+			dropLamp(along, line, 0.01); // along the X-running road at z = line
 		}
 	}
 

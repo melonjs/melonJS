@@ -1,7 +1,11 @@
 import "./helpers/webgpu-globals.js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Matrix3d, Vector2d, WebGPURenderer } from "../src/index.js";
+import { Matrix3d, WebGPURenderer } from "../src/index.js";
 import WebGPUMeshBatcher from "../src/video/webgpu/batchers/mesh_batcher.js";
+import {
+	makeGroupableMesh,
+	makeRetainedMesh,
+} from "./helpers/webgpu-mesh-stubs.js";
 import { createMockWebGPURenderer } from "./helpers/webgpu-mock-renderer.js";
 
 /**
@@ -11,26 +15,6 @@ import { createMockWebGPURenderer } from "./helpers/webgpu-mock-renderer.js";
  * that already drew this frame lands in FRESH buffers with the old pair
  * retired, never an in-place write.
  */
-function makeRetainedMesh(overrides = {}) {
-	return {
-		originalVertices: new Float32Array([
-			-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0,
-		]),
-		uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
-		_indicesOriginal: new Uint16Array([0, 1, 2, 0, 2, 3]),
-		_geometryVersion: 0,
-		vertexCount: 4,
-		texture: { id: "atlas" },
-		textureRepeat: undefined,
-		vertexColors: undefined,
-		alphaCutoff: 0,
-		emissive: undefined,
-		lit: false,
-		cullBackFaces: true,
-		rightHanded: false,
-		...overrides,
-	};
-}
 
 const MODEL = (() => {
 	// stand-in model matrix: identity with a translation — only .val is read
@@ -268,15 +252,7 @@ describe("WebGPU automatic instancing (mock device)", () => {
 
 	/** a mesh the batcher may hold: what grouping reads off a real `Mesh` */
 	const groupable = () => {
-		return makeRetainedMesh({
-			texture,
-			uvScale: new Vector2d(1, 1),
-			uvOffset: new Vector2d(0, 0),
-			uvPivot: new Vector2d(0, 0),
-			_autoInstances: () => {
-				return true;
-			},
-		});
+		return makeGroupableMesh(texture);
 	};
 	const at = (x, y) => {
 		return new Matrix3d().translate(x, y, 0);

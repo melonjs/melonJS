@@ -24,7 +24,7 @@ import {
 import AmbientLightEffect from "../effects/ambientlight.js";
 import BlendEffect from "../effects/blendEffect.js";
 import RadialGradientEffect from "../effects/radialGradient.js";
-import { meshUsesLitPipeline } from "../gpu/meshmaterial.js";
+import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
 import { Gradient } from "../gradient.js";
 import Renderer from "./../renderer.js";
@@ -3174,12 +3174,14 @@ export default class WebGLRenderer extends Renderer {
 		// writes premultiplied colour with blending off, so a faded mesh
 		// darkens toward black instead of fading, which is a bug rather than a
 		// contract. `_blendedDraw` marks the internal decal quads.
+		// An overlay (`Mesh#overlay`) is always drawn there, whatever
+		// `transparent` says: after every opaque mesh, and biased toward the
+		// camera by the batcher.
 		const packedTint = this.currentTint.toUint32(this.getGlobalAlpha());
 		if (
 			retained &&
 			this._transparentFlushing !== true &&
-			(mesh._blendedDraw === true ||
-				mesh.transparent === true ||
+			(meshAlwaysBlended(mesh) ||
 				(mesh.transparent !== false && packedTint >>> 24 !== 0xff))
 		) {
 			this.queueTransparent(

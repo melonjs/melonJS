@@ -19,7 +19,8 @@
  *   `false`, so a click on a pet is not also a click on the floor behind it.
  * - **`camera.screenToWorld`** turns the pointer position into the point on
  *   the floor under it, every move, with no event registered on anything:
- *   that is what the ring is following.
+ *   that is what the ring is following. The ring lies exactly on the floor,
+ *   as an `overlay`: it neither flickers against the floor nor gets picked.
  *
  * The pets are Kenney's Cube Pets (CC0, see `packages/examples/LICENSE.md`).
  *
@@ -149,8 +150,9 @@ const createRing = (radius: number, thickness: number) => {
 		height: radius * 2,
 		cullBackFaces: false,
 		castGroundShadow: false,
-		// drawn after the opaque scene, so a crate in front of it still hides it
-		transparent: true,
+		// a mark lying on the floor: drawn on it at any distance, still hidden
+		// by a pet in front of it, and never picked instead of the floor
+		overlay: true,
 	});
 	ring.tint.setColor(255, 120, 40);
 	return ring;
@@ -353,8 +355,8 @@ const createGame = async () => {
 			);
 			ring.alpha = p === null ? 0 : 1;
 			if (p !== null) {
-				// just above the floor (up is -y), so the two do not fight for depth
-				ring.pos.set(p.x, p.y - 2);
+				// on the floor itself: the ring is an overlay
+				ring.pos.set(p.x, p.y);
 				ring.depth = p.z;
 			}
 			// a held pet becomes a drag once the pointer has really moved, and

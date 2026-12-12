@@ -269,6 +269,28 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 	}
 
 	/**
+	 * Set every per-draw axis of the mesh pipeline state at once, so no draw
+	 * inherits one from the draw before it. Each takes `undefined` for its
+	 * default: the pipeline key grows a suffix only for a value that differs
+	 * from it, so an ordinary draw keeps the pipeline it always had.
+	 * @param {boolean|undefined} depthWrite - `false` for a blended draw
+	 * @param {boolean|undefined} depthTest - `false` for `Mesh#depthTest`
+	 * off, in the transparent pass
+	 * @param {boolean|undefined} overlay - `true` for an overlay's depth bias
+	 * (`Mesh#overlay`), in the transparent pass
+	 * @ignore
+	 * @internal
+	 */
+	setDrawAxes(depthWrite, depthTest, overlay) {
+		const state = this.meshState;
+		state.depthWrite = depthWrite;
+		state.depthTest = depthTest;
+		state.overlay = overlay;
+		// fog is a pipeline axis too, and follows the camera drawing
+		state.fog = this.renderer._fog3d != null ? true : undefined;
+	}
+
+	/**
 	 * Get (creating on first use) the GPU instance buffer for one mesh, with
 	 * its dirty span already uploaded.
 	 * @param {InstancedMesh} mesh - the mesh being drawn
@@ -344,12 +366,11 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 		// rules — its own blend mode, depth test on, depth writes off
 		const blend = renderer._replayBlend ?? null;
 		const blended = blend !== null;
-		this.meshState.depthWrite = blended ? false : undefined;
-		// `undefined` unless the mesh asks, for the same reason as above:
-		// the axis reads `!== false`, so an unset field keeps every existing
-		// pipeline exactly where it was
-		this.meshState.depthTest = mesh.depthTest === false ? false : undefined;
-		this.meshState.fog = renderer._fog3d != null ? true : undefined;
+		this.setDrawAxes(
+			blended ? false : undefined,
+			mesh.depthTest === false ? false : undefined,
+			blended && mesh.overlay === true ? true : undefined,
+		);
 		const pipeline = renderer.pipelineCache.get(
 			this.instancedFamilyFor(mesh.instanceLayout),
 			"triangle-list",
@@ -483,9 +504,9 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 		const instances = this.instanceBufferFor(mesh);
 
 		// blended, and no depth write: overlapping blobs blend rather than
-		// fight under LEQUAL
-		this.meshState.depthWrite = false;
-		this.meshState.fog = renderer._fog3d != null ? true : undefined;
+		// fight under LEQUAL. Depth tested, and not biased, whatever the
+		// entry before it asked for
+		this.setDrawAxes(false, undefined, undefined);
 		const pipeline = renderer.pipelineCache.get(
 			this.instancedShadowFamily(mesh.instanceLayout),
 			"triangle-list",
@@ -1206,8 +1227,7 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 
 		// the accumulated path is opaque; a blended draw only reaches the
 		// retained path, so this must never inherit a stale flag
-		this.meshState.depthWrite = undefined;
-		this.meshState.fog = renderer._fog3d != null ? true : undefined;
+		this.setDrawAxes(undefined, undefined, undefined);
 		const pipeline = renderer.pipelineCache.get(
 			this.activeShaderKey(),
 			"triangle-list",
@@ -1456,9 +1476,7 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 
 		const pass = renderer.ensurePass();
 		const geometry = leader.geometry;
-		this.meshState.depthWrite = undefined;
-		this.meshState.depthTest = undefined;
-		this.meshState.fog = renderer._fog3d != null ? true : undefined;
+		this.setDrawAxes(undefined, undefined, undefined);
 		const pipeline = renderer.pipelineCache.get(
 			this.instancedFamilyFor(GROUP_LAYOUT),
 			"triangle-list",
@@ -1516,15 +1534,11 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 		// resolve to exactly the pipeline it always did.
 		const blend = renderer._replayBlend ?? null;
 		const blended = blend !== null;
-		// `undefined` rather than `true` for the ordinary case: the axis reads
-		// `!== false`, so leaving it unset keeps `meshState` byte-for-byte what
-		// it was before this existed, and the pipeline key gains nothing
-		this.meshState.depthWrite = blended ? false : undefined;
-		// `undefined` unless the mesh asks, for the same reason as above:
-		// the axis reads `!== false`, so an unset field keeps every existing
-		// pipeline exactly where it was
-		this.meshState.depthTest = mesh.depthTest === false ? false : undefined;
-		this.meshState.fog = renderer._fog3d != null ? true : undefined;
+		this.setDrawAxes(
+			blended ? false : undefined,
+			mesh.depthTest === false ? false : undefined,
+			blended && mesh.overlay === true ? true : undefined,
+		);
 		const pipeline = renderer.pipelineCache.get(
 			this.activeShaderKey(),
 			"triangle-list",
