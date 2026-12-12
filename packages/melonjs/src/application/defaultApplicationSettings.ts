@@ -18,6 +18,7 @@ export const defaultApplicationSettings = {
 	textureFilter: "auto",
 	maxTextures: "auto",
 	castGroundShadow: true,
+	autoInstancing: true,
 	consoleHeader: true,
 	blendMode: "normal",
 	physic: "builtin",

@@ -135,3 +135,72 @@ export function buildLitMeshVertexData(
 	}
 	return o;
 }
+
+/**
+ * one 32-bit lane of {@link geometryKey}: a murmur3-style accumulator
+ * @param h - the lane so far
+ * @param word - the next 32 bits of data
+ * @returns the lane with the word mixed in
+ */
+function mixLane(h: number, word: number): number {
+	let k = Math.imul(word, 0xcc9e2d51);
+	k = (k << 15) | (k >>> 17);
+	k = Math.imul(k, 0x1b873593);
+	h ^= k;
+	h = (h << 13) | (h >>> 19);
+	return (Math.imul(h, 5) + 0xe6546b64) | 0;
+}
+
+/**
+ * murmur3's final avalanche
+ * @param h - the lane
+ * @param length - how many words were mixed in
+ * @returns the finished lane, unsigned
+ */
+function finishLane(h: number, length: number): number {
+	h ^= length;
+	h ^= h >>> 16;
+	h = Math.imul(h, 0x85ebca6b);
+	h ^= h >>> 13;
+	h = Math.imul(h, 0xc2b2ae35);
+	h ^= h >>> 16;
+	return h >>> 0;
+}
+
+/**
+ * A content key for built vertex data and its indices: two retained meshes
+ * whose geometry has the same key can share one GPU copy.
+ *
+ * Two independent 32-bit lanes, so a 64-bit hash, over the exact bits of
+ * every float and every index, prefixed with both lengths. Hashing the data
+ * rather than keying on the arrays a mesh was built from is what keeps this
+ * safe: a game may refill one scratch array for several meshes, and a mesh's
+ * own arrays are copies whenever it normalized them.
+ * @param data - the built vertex data (only its first `floats` are read)
+ * @param floats - how many floats of `data` hold this geometry
+ * @param indices - the mesh's indices
+ * @returns the key
+ * @ignore
+ * @internal
+ */
+export function geometryKey(
+	data: Float32Array,
+	floats: number,
+	indices: ArrayLike<number>,
+): string {
+	const bits = new Uint32Array(data.buffer, data.byteOffset, floats);
+	let a = 0x9747b28c;
+	let b = 0x2f6c7d3e;
+	for (let i = 0; i < floats; i++) {
+		const word = bits[i];
+		a = mixLane(a, word);
+		b = mixLane(b, word ^ 0x5bd1e995);
+	}
+	const count = indices.length;
+	for (let i = 0; i < count; i++) {
+		const word = indices[i];
+		a = mixLane(a, word);
+		b = mixLane(b, word ^ 0x5bd1e995);
+	}
+	return `${floats}:${count}:${finishLane(a, floats + count).toString(36)}:${finishLane(b, floats + count).toString(36)}`;
+}

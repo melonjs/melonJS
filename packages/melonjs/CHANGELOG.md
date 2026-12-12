@@ -2,9 +2,10 @@
 
 ## [20.20.0] (melonJS 2) - _unreleased_
 
-**Highlights:** a mesh's texture now moves at draw time: tile, scroll, turn or flip it, or project it along the world's axes so a blockout needs no texture coordinates. glTF models load smaller: quantized, or compressed with Draco, meshopt and KTX2 through the new [`@melonjs/gltf-compression-plugin`](https://www.npmjs.com/package/@melonjs/gltf-compression-plugin).
+**Highlights:** a mesh's texture now moves at draw time: tile, scroll, turn or flip it, or project it along the world's axes so a blockout needs no texture coordinates. glTF models load smaller: quantized, or compressed with Draco, meshopt and KTX2 through the new [`@melonjs/gltf-compression-plugin`](https://www.npmjs.com/package/@melonjs/gltf-compression-plugin). Many copies of one model now draw as one, with nothing to change in the game.
 
 ### Added
+- Mesh: opaque meshes of one model and one material draw as one instanced draw, each keeping its own transform and tint; `autoInstancing` turns it off ([#1890](https://github.com/melonjs/melonJS/issues/1890))
 - Mesh: `uvScale`, `uvOffset`, `uvRotation` and `uvPivot` tile, scroll, turn or flip through a texture at draw time, with no geometry upload ([#1891](https://github.com/melonjs/melonJS/issues/1891))
 - Mesh: `uvMapping: "world"` or `"object"` projects a texture along three axes, so blockouts, terrain and generated geometry need no texture coordinates
 - glTF: quantized models (`KHR_mesh_quantization`, what gltfpack makes by default) load as their originals: smaller downloads, same picture
@@ -18,6 +19,10 @@
 - 3D: distance fog is measured per pixel, so a large floor of few triangles no longer fogs over right in front of the camera
 - 3D: the ground shadows of an `InstancedMesh` modelled in world units no longer flicker in stripes on the floor
 - Tween: a tween ends exactly on its target value, whatever its easing: a `Back.In` tween to 100 stopped at 99.99999999999997 (thanks @SwastikTripathi)
+
+### Performance
+- Mesh: 1,000 copies of one model take about 40% less time per frame on WebGL 2 (1.0 to 0.6 ms) and 65% less on WebGPU (2.1 to 0.7 ms)
+- Mesh: meshes built from the same geometry share one copy of it on the GPU
 
 ## [20.19.0] (melonJS 2) - _2026-12-07_
 

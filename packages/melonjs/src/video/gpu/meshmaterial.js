@@ -255,3 +255,64 @@ export function meshSamplerRepeat(mesh) {
 		? "repeat"
 		: undefined;
 }
+
+/** two optional colour triples (`emissive`, `specular`) hold the same values */
+function sameTriple(a, b) {
+	if (a === b) {
+		return true;
+	}
+	if (a === undefined || a === null || b === undefined || b === null) {
+		return false;
+	}
+	return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+}
+
+/**
+ * Whether two meshes draw with the same material and pipeline state, so
+ * that one instanced draw can stand for both: every mesh property the mesh
+ * batchers read when they draw, other than the placement and the tint,
+ * which travel per instance (and `blendMode`, which only the transparent
+ * pass reads: an opaque draw ignores it). The caller compares the geometry
+ * (shared geometry is one object) and the view.
+ *
+ * A property read by a mesh batcher's draw that is missing here would make
+ * grouped meshes draw with another's value: keep the two in step.
+ * @param {object} a - a mesh
+ * @param {object} b - another mesh
+ * @returns {boolean} whether they can share a draw
+ * @ignore
+ * @internal
+ */
+export function sameMeshMaterial(a, b) {
+	if (a === b) {
+		return true;
+	}
+	return (
+		a.texture === b.texture &&
+		a.textureRepeat === b.textureRepeat &&
+		a.normalMap === b.normalMap &&
+		a.alphaMap === b.alphaMap &&
+		(a.alphaCutoff || 0) === (b.alphaCutoff || 0) &&
+		a.lit === b.lit &&
+		a.fog === b.fog &&
+		a.cullBackFaces === b.cullBackFaces &&
+		a.rightHanded === b.rightHanded &&
+		a.depthTest === b.depthTest &&
+		a.shininess === b.shininess &&
+		a.toonBands === b.toonBands &&
+		a.rimLight === b.rimLight &&
+		// a `rimColor` that is not a Color draws no rim (`Mesh#_rimInto`)
+		(a.rimColor === b.rimColor ||
+			(typeof a.rimColor?.equals === "function" &&
+				typeof b.rimColor?.equals === "function" &&
+				a.rimColor.equals(b.rimColor))) &&
+		sameTriple(a.emissive, b.emissive) &&
+		sameTriple(a.specular, b.specular) &&
+		a.uvMapping === b.uvMapping &&
+		a.uvBlendSharpness === b.uvBlendSharpness &&
+		a.uvRotation === b.uvRotation &&
+		a.uvScale.equals(b.uvScale) &&
+		a.uvOffset.equals(b.uvOffset) &&
+		a.uvPivot.equals(b.uvPivot)
+	);
+}

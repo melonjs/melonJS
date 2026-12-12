@@ -1,6 +1,9 @@
 import { warnOnce } from "../../../lang/console.js";
 import { Matrix3d } from "../../../math/matrix3d.ts";
-import { instanceAttributes } from "../../gpu/instancerecord.ts";
+import {
+	instanceAttributes,
+	writePackedColor,
+} from "../../gpu/instancerecord.ts";
 import {
 	assignIndex,
 	beginChunk,
@@ -13,7 +16,18 @@ import {
 	meshUVMappingInto,
 	meshUVTransformInto,
 } from "../../gpu/meshmaterial.js";
-import { buildMeshVertexData, retainedScratch } from "../../gpu/meshvertex.ts";
+import {
+	canHoldMesh,
+	GROUP_LAYOUT,
+	GROUP_MODEL,
+	MeshRun,
+} from "../../gpu/meshrun.js";
+import { buildMeshVertexData } from "../../gpu/meshvertex.ts";
+import {
+	releaseAllRetainedGeometry,
+	releaseRetainedGeometry,
+	retainedGeometryFor,
+} from "../../gpu/retainedgeometry.js";
 import WebGPUInstanceBuffer from "../buffer/instance_buffer.js";
 import WebGPURetainedGeometry from "../buffer/retained_geometry.js";
 import meshWGSL from "../shaders/mesh.wgsl";
@@ -34,6 +48,9 @@ import WebGPUBatcher from "./webgpu_batcher.js";
  * @internal
  */
 const _INVERSE_VIEW = new Matrix3d();
+
+// Automatic instancing (#1890): the transform a run is drawn back under
+const _SAVED_TRANSFORM = new Matrix3d();
 
 /**
  * Byte size of the per-draw mesh uniform block:
@@ -174,6 +191,8 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 			this.releaseAllRetained();
 		}
 		this.retained = new Map();
+		// the geometry meshes share by content (see `gpu/retainedgeometry.js`)
+		this.sharedGeometry = new Map();
 
 		// Per-mesh instance record buffers, and the pipeline-cache family key
 		// per declared slot combination. Same lifetime rule as `retained`: a
@@ -183,6 +202,9 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 		}
 		this.instanced = new Map();
 		this.instancedKeys = new Map();
+		// Automatic instancing (#1890): the run of opaque draws held until the
+		// next flush
+		this.meshRun = new MeshRun();
 		// ground-shadow families, keyed by record shape like `instancedKeys`
 		// — the module is shared, the instance buffer's stride is not
 		this.shadowFamilyKeys = new Map();
@@ -519,6 +541,8 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 			buffer.destroy();
 		});
 		this.instanced?.clear();
+		// held draws go with it
+		this.meshRun?.clear();
 	}
 
 	/**
@@ -851,10 +875,7 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 		const scratch = UNIFORM_SCRATCH;
 		scratch.set(modelMatrix.val, 0);
 		scratch.set(renderer.currentTransform.val, 16);
-		scratch[32] = ((tint >>> 16) & 0xff) / 255;
-		scratch[33] = ((tint >>> 8) & 0xff) / 255;
-		scratch[34] = (tint & 0xff) / 255;
-		scratch[35] = ((tint >>> 24) & 0xff) / 255;
+		writePackedColor(scratch, 32, tint);
 		scratch[36] = mesh.alphaCutoff || 0;
 		scratch[37] = 0;
 		scratch[38] = 0;
@@ -1025,6 +1046,11 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 	 * @param {number} tint - tint color in UINT32 (argb) format
 	 */
 	addMesh(mesh, tint) {
+		// held draws came first, and draw with uniforms of their own: they
+		// land before this mesh sets its own (#1890)
+		if (this.meshRun.length > 0) {
+			this.flush();
+		}
 		this.updatePassState();
 
 		const slices = mesh.textureGroups;
@@ -1132,6 +1158,22 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 	 * @override
 	 */
 	flush() {
+		if (
+			this.meshRun !== undefined &&
+			this.meshRun.length > 0 &&
+			this._drawingRun !== true
+		) {
+			this.drawRun();
+		}
+		this._flushVertices();
+	}
+
+	/**
+	 * Draw what is accumulated on the dynamic path (not the held run).
+	 * @ignore
+	 * @internal
+	 */
+	_flushVertices() {
 		const vertexData = this.vertexData;
 		const vertexCount = vertexData.vertexCount;
 		const indexCount = this.indexCount;
@@ -1232,25 +1274,26 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 
 	/**
 	 * Get this mesh's retained geometry, building or refreshing it when
-	 * the mesh's geometry version has moved on.
+	 * the mesh's geometry version has moved on. A mesh never edited shares
+	 * one copy with every mesh of the same geometry (see
+	 * `gpu/retainedgeometry.js`).
 	 * @param {object} mesh - the mesh whose geometry is wanted
 	 * @returns {WebGPURetainedGeometry} up-to-date geometry for the mesh
 	 * @ignore
 	 * @internal
 	 */
 	retainedGeometryFor(mesh) {
-		let geometry = this.retained.get(mesh);
-		if (geometry === undefined) {
-			geometry = new WebGPURetainedGeometry(this.renderer);
-			this.retained.set(mesh, geometry);
-		}
-		const version = mesh._geometryVersion ?? 0;
-		if (geometry.uploadedVersion !== version) {
-			const scratch = retainedScratch(mesh.vertexCount * this.vertexSize);
-			const floats = this.buildRetainedVertexData(mesh, scratch);
-			geometry.upload(scratch, floats, mesh._indicesOriginal, version);
-		}
-		return geometry;
+		return retainedGeometryFor(this, mesh);
+	}
+
+	/**
+	 * A new, empty retained geometry for this batcher's device.
+	 * @returns {WebGPURetainedGeometry} the geometry, not yet uploaded
+	 * @ignore
+	 * @internal
+	 */
+	createRetainedGeometry() {
+		return new WebGPURetainedGeometry(this.renderer);
 	}
 
 	/**
@@ -1269,10 +1312,190 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 	 * @internal
 	 */
 	drawRetainedMesh(mesh, modelMatrix, tint) {
-		// anything queued must land first, or this draw would reorder
-		// ahead of it
+		if (this.canHold(mesh)) {
+			// what is queued lands first; the draw itself waits for the run
+			this._flushVertices();
+			this.meshRun.hold(
+				mesh,
+				modelMatrix,
+				this.renderer.currentTransform,
+				tint,
+				this.retainedGeometryFor(mesh),
+			);
+			return;
+		}
+		// anything queued must land first, held draws included, or this
+		// draw would reorder ahead of it
 		this.flush();
+		this._drawRetainedNow(mesh, modelMatrix, tint);
+	}
 
+	/**
+	 * Whether a retained draw can wait in the run for others to share an
+	 * instanced draw with (#1890): see {@link canHoldMesh}, and drawn with
+	 * the built-in shading (no custom shader, no hosted effect).
+	 * @param {object} mesh - the mesh
+	 * @returns {boolean} whether to hold it
+	 * @ignore
+	 * @internal
+	 */
+	canHold(mesh) {
+		return (
+			this.customShader == null &&
+			this.hostedEffect == null &&
+			canHoldMesh(this.renderer, mesh)
+		);
+	}
+
+	/**
+	 * Draw the held run: each group of draws sharing a geometry, a view and
+	 * a material as one instanced draw, and a draw alone as it always was.
+	 * What the renderer set up for whatever is flushing the run (the hosted
+	 * shader, the culling axes, the transform) is put back afterwards.
+	 * @ignore
+	 * @internal
+	 */
+	drawRun() {
+		const run = this.meshRun;
+		const renderer = this.renderer;
+		const state = this.meshState;
+		this._drawingRun = true;
+		const savedCustom = this.customShader;
+		const savedEffect = this.hostedEffect;
+		const savedCull = state.cullMode;
+		const savedFront = state.frontFace;
+		_SAVED_TRANSFORM.copy(renderer.currentTransform);
+		this.customShader = null;
+		this.hostedEffect = null;
+		try {
+			const groups = run.groups();
+			for (let i = 0; i < groups.length; i++) {
+				this.drawGroup(groups[i].entries, groups[i].count);
+			}
+		} finally {
+			run.clear();
+			renderer.currentTransform.copy(_SAVED_TRANSFORM);
+			this.customShader = savedCustom;
+			this.hostedEffect = savedEffect;
+			state.cullMode = savedCull;
+			state.frontFace = savedFront;
+			this._drawingRun = false;
+		}
+	}
+
+	/**
+	 * Draw one group of held draws.
+	 * @param {object[]} entries - the held draws, `count` of them used
+	 * @param {number} count - how many
+	 * @ignore
+	 * @internal
+	 */
+	drawGroup(entries, count) {
+		const leader = entries[0];
+		const mesh = leader.mesh;
+		// culled as `WebGPURenderer.drawMesh` culls a retained mesh draw
+		const culling = mesh.cullBackFaces === true;
+		this.meshState.cullMode = culling ? "back" : "none";
+		this.meshState.frontFace =
+			culling && mesh.rightHanded !== true ? "cw" : "ccw";
+		// under the transform it was held with, and its texture projection flag
+		this.renderer.currentTransform.copy(leader.view);
+		const mapping = mesh._mappingActive;
+		mesh._mappingActive = leader.mapping;
+		try {
+			// as many records per draw as one vertex arena page holds
+			const chunk = Math.max(
+				1,
+				Math.floor(this.renderer.vertexArena.pageSize / GROUP_LAYOUT.stride),
+			);
+			for (let first = 0; first < count; first += chunk) {
+				const n = Math.min(chunk, count - first);
+				if (n === 1) {
+					// alone: exactly the draw it would have been
+					const entry = entries[first];
+					this._drawRetainedNow(entry.mesh, entry.model, entry.tint);
+				} else {
+					this._drawGroupChunk(entries, first, n);
+				}
+			}
+		} finally {
+			mesh._mappingActive = mapping;
+		}
+	}
+
+	/**
+	 * One instanced draw for `n` held draws from `first`, their records
+	 * written to the frame's vertex arena: a region of its own per draw, as
+	 * the queue law needs (a buffer written twice in a frame would show the
+	 * last write in every draw).
+	 * @param {object[]} entries - the held draws
+	 * @param {number} first - the first of them
+	 * @param {number} n - how many
+	 * @ignore
+	 * @internal
+	 */
+	_drawGroupChunk(entries, first, n) {
+		const renderer = this.renderer;
+		const leader = entries[first];
+		const mesh = leader.mesh;
+		this.updatePassState();
+		this.applyMeshMaterial(mesh);
+		// placed and tinted per instance: the group itself is neither
+		this.setPlacementUniforms(GROUP_MODEL, 0xffffffff, mesh);
+
+		const data = this.meshRun.records(entries, first, n);
+		const bytes = n * GROUP_LAYOUT.stride;
+		const region = renderer.vertexArena.alloc(bytes);
+		this.device.queue.writeBuffer(
+			region.buffer,
+			region.offset,
+			data.buffer,
+			data.byteOffset,
+			bytes,
+		);
+
+		const pass = renderer.ensurePass();
+		const geometry = leader.geometry;
+		this.meshState.depthWrite = undefined;
+		this.meshState.depthTest = undefined;
+		this.meshState.fog = renderer._fog3d != null ? true : undefined;
+		const pipeline = renderer.pipelineCache.get(
+			this.instancedFamilyFor(GROUP_LAYOUT),
+			"triangle-list",
+			"none",
+			renderer.premultipliedAlpha,
+			renderer.stencilMode,
+			this.meshState,
+		);
+		if (pipeline !== renderer.currentPipeline) {
+			pass.setPipeline(pipeline);
+			renderer.currentPipeline = pipeline;
+		}
+		const frame = renderer.currentFrameBinding;
+		pass.setBindGroup(0, frame.bindGroup, [frame.dynamicOffset]);
+		this.bindLights(pass);
+		pass.setBindGroup(
+			3,
+			this.uniformBinding.bindGroup,
+			this.uniformBinding.offsets,
+		);
+		pass.setVertexBuffer(0, geometry.vertexBuffer);
+		pass.setVertexBuffer(1, region.buffer, region.offset, bytes);
+		pass.setIndexBuffer(geometry.indexBuffer, geometry.indexFormat);
+		pass.setBindGroup(1, this.currentMaterial);
+		pass.drawIndexed(geometry.indexCount, n);
+		geometry.lastDrawnFrameId = renderer.frameId;
+	}
+
+	/**
+	 * The retained draw itself, with nothing pending ahead of it.
+	 * @param {object} mesh - the mesh to draw
+	 * @param {Matrix3d} modelMatrix - where the mesh sits in the world
+	 * @param {number} tint - tint colour in UINT32 (argb) format
+	 * @ignore
+	 * @internal
+	 */
+	_drawRetainedNow(mesh, modelMatrix, tint) {
 		this.updatePassState();
 		// on the split path every range resolves its own binding below, so
 		// resolving the mesh-level one here would reserve a texture unit (and
@@ -1355,12 +1578,13 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 	 * @internal
 	 */
 	releaseRetained(mesh) {
-		this.releaseInstanced(mesh);
-		const geometry = this.retained.get(mesh);
-		if (geometry !== undefined) {
-			geometry.destroy();
-			this.retained.delete(mesh);
+		// a draw still held may be this mesh's: the run is drawn while its
+		// geometry is alive, as the draw would have been without the run
+		if (this.meshRun?.length > 0) {
+			this.flush();
 		}
+		this.releaseInstanced(mesh);
+		releaseRetainedGeometry(this, mesh);
 	}
 
 	/**
@@ -1370,10 +1594,7 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 	 */
 	releaseAllRetained() {
 		this.releaseAllInstanced();
-		this.retained.forEach((geometry) => {
-			geometry.destroy();
-		});
-		this.retained.clear();
+		releaseAllRetainedGeometry(this);
 	}
 
 	/**

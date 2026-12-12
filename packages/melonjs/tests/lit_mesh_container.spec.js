@@ -80,7 +80,7 @@ describe("lit mesh inside a transformed container", () => {
 	};
 
 	// a lit 200 × 200 quad centred on its origin, normal toward the camera
-	const litQuad = () => {
+	const litQuad = (texture = white()) => {
 		const mesh = new Mesh(0, 0, {
 			vertices: new Float32Array([
 				-100, -100, 0, 100, -100, 0, 100, 100, 0, -100, 100, 0,
@@ -88,7 +88,7 @@ describe("lit mesh inside a transformed container", () => {
 			uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
 			indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
 			normals: new Float32Array([0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1]),
-			texture: white(),
+			texture,
 			width: 200,
 			height: 200,
 			scale: 1,
@@ -179,6 +179,42 @@ describe("lit mesh inside a transformed container", () => {
 			expect(Math.abs(centre(root, [lamp()]) - expected)).toBeLessThanOrEqual(
 				2,
 			);
+		});
+
+		it("meshes drawn as one instanced draw there are lit as when drawn alone", (ctx) => {
+			requireWebGL(ctx);
+			const flat = makeRoot();
+			flat.addChild(litQuad(), 300);
+			const expected = centre(flat, [lamp()]);
+
+			// two identical quads (one texture) in the container moved 1000 to
+			// the right: one at the centre, one beside it, grouped (#1890)
+			const texture = white();
+			const root = makeRoot();
+			const group = new Container(0, 0, Infinity, Infinity);
+			group.autoDepth = false;
+			group.pos.x = 1000;
+			root.addChild(group, 0);
+			const middle = litQuad(texture);
+			group.addChild(middle, 300);
+			middle.pos.x = -1000;
+			const beside = litQuad(texture);
+			group.addChild(beside, 300);
+			beside.pos.x = -1000 + 300;
+			const gl = renderer.gl;
+			const drawElementsInstanced = gl.drawElementsInstanced;
+			const instanced = [];
+			gl.drawElementsInstanced = (...args) => {
+				instanced.push(args[4]);
+				return drawElementsInstanced.apply(gl, args);
+			};
+			try {
+				const lit = centre(root, [lamp()]);
+				expect(instanced).toEqual([2]);
+				expect(Math.abs(lit - expected)).toBeLessThanOrEqual(2);
+			} finally {
+				gl.drawElementsInstanced = drawElementsInstanced;
+			}
 		});
 
 		it("a face turned away by its container is not lit as if it faced the sun", (ctx) => {
