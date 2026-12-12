@@ -158,6 +158,8 @@ function _raycastPolygon(
 	}
 	let bestT = Infinity;
 	let bestNormalIdx = -1;
+	// the ray's squared length, for the parallel test below
+	const dd = dx * dx + dy * dy;
 
 	for (let i = 0; i < edgeCount; i++) {
 		const p0 = points[i];
@@ -169,7 +171,10 @@ function _raycastPolygon(
 
 		const denom = _cross(dx, dy, ex, ey);
 		// Parallel (or near-parallel) — skip; SAT handled the grazing case.
-		if (Math.abs(denom) < 1e-9) {
+		// Relative to the lengths of the ray and of the edge, so a short ray
+		// or a small shape is not taken for parallel; compared squared, to
+		// spare a square root per edge.
+		if (denom * denom <= 1e-24 * dd * (ex * ex + ey * ey)) {
 			continue;
 		}
 		const fx = ax - fromX;

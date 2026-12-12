@@ -156,13 +156,16 @@ export function closestAxisEdge(
 	// (the axis has a length: a capsule whose straight part has none is
 	// tested as a sphere)
 	const c = d1y * ry;
-	if (ee <= 1e-12) {
+	// both tests below are relative to the lengths of the axis and of the
+	// edge, so a small capsule or a small mesh is measured as a large one
+	if (ee <= 1e-12 * aa) {
 		// an edge with no length: a point
 		s = clamp(-c / aa, 0, 1);
 	} else {
 		const b2 = d1y * d2y;
 		const denom = aa * ee - b2 * b2;
-		s = denom > 1e-12 ? clamp((b2 * f - c * ee) / denom, 0, 1) : 0;
+		// not parallel to the axis
+		s = denom > 1e-12 * aa * ee ? clamp((b2 * f - c * ee) / denom, 0, 1) : 0;
 		t = (b2 * s + f) / ee;
 		if (t < 0) {
 			t = 0;

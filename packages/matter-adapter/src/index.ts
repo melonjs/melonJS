@@ -1316,6 +1316,8 @@ export class MatterAdapter implements PhysicsAdapter {
 		let bestEdgeX = 0;
 		let bestEdgeY = 0;
 		let bestBody: Matter.Body | null = null;
+		// the ray's squared length, for the parallel test below
+		const dd = dx * dx + dy * dy;
 
 		for (const collision of collisions) {
 			const candidate = collision.bodyA;
@@ -1341,8 +1343,10 @@ export class MatterAdapter implements PhysicsAdapter {
 					const ex = b.x - a.x;
 					const ey = b.y - a.y;
 					const denom = dx * ey - dy * ex;
-					// Inline `|denom| < eps` without the Math.abs call.
-					if (denom > -1e-9 && denom < 1e-9) continue;
+					// Parallel: relative to the lengths of the ray and of the
+					// edge, so a short ray or a small body is not taken for
+					// parallel; compared squared, to spare a square root.
+					if (denom * denom <= 1e-24 * dd * (ex * ex + ey * ey)) continue;
 					const fx = a.x - from.x;
 					const fy = a.y - from.y;
 					const t = (fx * ey - fy * ex) / denom;

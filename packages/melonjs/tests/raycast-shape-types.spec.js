@@ -157,6 +157,42 @@ describe("Raycast : every shape type", () => {
 		});
 	});
 
+	describe("at any scale", () => {
+		// the same shape and ray, shrunk: a small shape and a short ray are
+		// not taken for parallel to its edges, so the hit scales with them
+		for (const scale of [1, 1e-4, 1e-7]) {
+			it(`a Rect and a Polygon, at ${scale}`, () => {
+				const r = new Renderable(100, 100, 100 * scale, 100 * scale);
+				r.anchorPoint.set(0, 0);
+				r.isKinematic = false;
+				r.body = new Body(r, [
+					new Rect(20 * scale, 20 * scale, 60 * scale, 60 * scale),
+				]);
+				world.addChild(r);
+				rebuild(world);
+				const y = 100 + 50 * scale;
+				const [hit] = raycastQuery(world, 100, y, 100 + 400 * scale, y);
+				expect(hit).toBeDefined();
+				expect((hit.point.x - 100) / scale).toBeCloseTo(20, 3);
+				expect(hit.normal.x).toBeCloseTo(-1, 6);
+				// and a diamond, whose edges meet the ray at an angle
+				r.body = new Body(r, [
+					new Polygon(0, 0, [
+						{ x: 50 * scale, y: 0 },
+						{ x: 100 * scale, y: 50 * scale },
+						{ x: 50 * scale, y: 100 * scale },
+						{ x: 0, y: 50 * scale },
+					]),
+				]);
+				rebuild(world);
+				const y2 = 100 + 75 * scale;
+				const [corner] = raycastQuery(world, 100, y2, 100 + 400 * scale, y2);
+				expect(corner).toBeDefined();
+				expect((corner.point.x - 100) / scale).toBeCloseTo(25, 3);
+			});
+		}
+	});
+
 	describe("a rotated Ellipse is hit where it is", () => {
 		it("the repro: 100x20, turned a quarter, is 20 wide and 100 tall", () => {
 			// centred on (200, 200)

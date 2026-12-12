@@ -896,6 +896,31 @@ describe("MatterAdapter — feature parity with BuiltinAdapter", () => {
 			expect(hit?.renderable).toBe(target);
 		});
 
+		it("raycast hits a body at any scale", () => {
+			// the same body and ray, shrunk: a small body and a short ray are
+			// not taken for parallel to its edges
+			for (const scale of [1, 1e-4, 1e-7]) {
+				const target = new Renderable(200, 100, 32 * scale, 32 * scale);
+				target.anchorPoint.set(0, 0);
+				adapter.addBody(target, {
+					type: "static",
+					shapes: [new Rect(0, 0, 32 * scale, 32 * scale)],
+				});
+				adapter.step(16);
+				const y = 100 + 16 * scale;
+				const hit = adapter.raycast(
+					new Vector2d(200 - 100 * scale, y),
+					new Vector2d(200 + 300 * scale, y),
+				);
+				expect(hit?.renderable, `at ${scale}`).toBe(target);
+				expect(((hit?.point.x ?? 0) - 200) / scale, `at ${scale}`).toBeCloseTo(
+					0,
+					3,
+				);
+				adapter.removeBody(target);
+			}
+		});
+
 		it("raycast returns null when nothing is in the path", () => {
 			adapter.step(16);
 			const hit = adapter.raycast(new Vector2d(0, 0), new Vector2d(10, 0));
