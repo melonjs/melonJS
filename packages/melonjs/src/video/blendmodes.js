@@ -148,10 +148,20 @@ export function reportedBlendMode(mode) {
  * "approximate", but the algebra works out and measurement agrees. The two
  * that genuinely could not be expressed this way, `darken` and `lighten`,
  * moved to the shader path instead of staying approximate.
+ *
+ * The factors serve alpha too, unless a mode gives its own `alpha` pair.
+ * That matters on a transparent canvas only, where the page shows through
+ * the alpha left behind: `exclusion`'s colour factors applied to alpha leave
+ * 0 for an opaque source over an opaque backdrop, so it keeps source-over
+ * alpha instead. `multiply` is exact over an opaque backdrop and leaves
+ * nothing over a transparent one: its exact colour there would need a
+ * factor of `dst + 1 - dst-alpha`, which fixed-function blending cannot
+ * express.
  * @param {string} mode - a canonical mode from {@link normalizeBlendMode}
  * @param {boolean} premultipliedAlpha - whether sources are premultiplied
- * @returns {{operation: string, srcFactor: string, dstFactor: string}|undefined} the
- * blend state, or `undefined` for `"none"`, which means replace (no blending)
+ * @returns {{operation: string, srcFactor: string, dstFactor: string, alpha?: {operation: string, srcFactor: string, dstFactor: string}}|undefined} the
+ * blend state, with an `alpha` pair where alpha blends differently, or
+ * `undefined` for `"none"`, which means replace (no blending)
  * @ignore
  * @internal
  */
@@ -170,11 +180,17 @@ export function blendStateFor(mode, premultipliedAlpha) {
 				dstFactor: "one-minus-src-alpha",
 			};
 		case "exclusion":
-			// exclusion(a, b) = a + b - 2ab, expressed as s*(1-d) + d*(1-s)
+			// exclusion(a, b) = a + b - 2ab, expressed as s*(1-d) + d*(1-s);
+			// alpha composites as source-over (see above)
 			return {
 				operation: "add",
 				srcFactor: "one-minus-dst",
 				dstFactor: "one-minus-src",
+				alpha: {
+					operation: "add",
+					srcFactor: "one",
+					dstFactor: "one-minus-src-alpha",
+				},
 			};
 		case "screen":
 			return {

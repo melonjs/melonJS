@@ -1155,6 +1155,34 @@ Fullscreen does not resize a fixed-resolution game: with
 unchanged and only the canvas scales, so a HUD built from
 `renderer.width`/`height` needs no repositioning.
 
+### Locking the screen's orientation
+
+A game made for landscape can keep the phone from turning it to portrait
+once it is fullscreen (or installed as an app):
+
+```js
+// once fullscreen: the lock is refused before
+if (!(await device.lockOrientation("landscape"))) {
+    // not possible here: show a "turn your device" hint instead
+}
+// later, back in a menu that works both ways
+device.unlockOrientation();
+```
+
+- **It returns a promise of whether the screen locked**, which never rejects.
+  Test it with `await`: a promise is always truthy, so
+  `if (device.lockOrientation(…))` is true even when the lock failed.
+- **`false` is the common answer.** The browser refuses outside fullscreen
+  or an installed app, a desktop browser has nothing to turn, and iOS has no
+  orientation lock for web pages at all. Plan for the hint, not just the lock.
+- **Lock once `app.isFullscreen()` is true.** `app.requestFullscreen()`
+  returns at once and the browser enters fullscreen a moment later; a lock
+  asked for in between is refused. Check `app.isFullscreen()` in `update()`,
+  or listen to the page's own `fullscreenchange` event.
+- Values: `"landscape"`, `"portrait"`, or a precise one such as
+  `"landscape-primary"`. A native app built with Capacitor uses the Capacitor
+  plugin's own `lockOrientation` (see `melonjs-plugins`).
+
 ### Dragging: `isDraggable`, or `Draggable` and `DropTarget`
 
 Any UI element follows the pointer while held once `isDraggable` is set:
@@ -1332,6 +1360,8 @@ City and Instanced Forest examples park a floating sky at `-10000` or `100000`.
 
 | symptom | cause | fix |
 |---|---|---|
+| `device.lockOrientation()` "works" but the phone still turns | it was tested as `if (device.lockOrientation(…))`: a promise is always truthy. `await` it, and handle `false` | `if (!(await device.lockOrientation("landscape"))) { … }` |
+| `device.lockOrientation()` always resolves `false` | the page is not fullscreen or installed, the lock was asked for before fullscreen finished, or the device is a desktop or an iPhone, which cannot lock | lock once fullscreen is on, and show a "turn your device" hint where it cannot |
 | loading saved settings plays the music, saves again or fires game logic | the game called its own change handler while restoring | set `checkbox.checked` / `slider.value`, which never call `onChange`, then apply the setting once yourself |
 | `onChange` never fires when settings are restored | by design: only user input calls it | apply the restored value yourself |
 | a button in a scrolling list fires when the user only meant to scroll | the work is in the `onClick()` METHOD, which runs on the press | use the `onClick` SETTING, called on a completed click; a scroll cancels the press |

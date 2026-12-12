@@ -394,6 +394,140 @@ describe("Tween", () => {
 		});
 	});
 
+	// --- delay, repeat and repeatDelay as functions ---
+
+	describe("delay, repeat and repeatDelay as functions", () => {
+		it("reads a delay function at each start, with the tweened object as `this`", () => {
+			const seen: unknown[] = [];
+			const delays = [50, 100];
+			tween.to(
+				{ x: 100 },
+				{
+					duration: 100,
+					delay: function (this: object) {
+						seen.push(this);
+						return delays[seen.length - 1];
+					},
+				},
+			);
+			tween.start(0);
+			expect(seen).toEqual([obj]);
+			// a 50 ms delay: half way through at 100 ms
+			tween.update(100);
+			expect(obj.x).toBe(50);
+
+			// started again: the function is read again, 100 ms this time
+			obj.x = 0;
+			tween.start(0);
+			expect(seen).toEqual([obj, obj]);
+			tween.update(150);
+			expect(obj.x).toBe(50);
+		});
+
+		it("reads a repeat function at each start, and not before", () => {
+			let calls = 0;
+			let completed = 0;
+			tween
+				.to(
+					{ x: 100 },
+					{
+						duration: 100,
+						repeat: () => {
+							calls++;
+							return calls === 1 ? 2 : 0;
+						},
+					},
+				)
+				.onComplete(() => {
+					completed++;
+				});
+			// configured, not started: nothing read yet
+			expect(calls).toBe(0);
+
+			// first start: 2 repeats, so three cycles
+			tween.start(0);
+			tween.update(100);
+			tween.update(100);
+			expect(completed).toBe(0);
+			tween.update(100);
+			expect(completed).toBe(1);
+
+			// started again: no repeat this time
+			tween.start(0);
+			tween.update(100);
+			expect(completed).toBe(2);
+			expect(calls).toBe(2);
+		});
+
+		it("reads a repeatDelay function before each cycle", () => {
+			const delays = [50, 150];
+			let calls = 0;
+			tween.to(
+				{ x: 100 },
+				{
+					duration: 100,
+					repeat: 2,
+					repeatDelay: () => {
+						return delays[calls++];
+					},
+				},
+			);
+			tween.start(0);
+			// first cycle ends at 100, the second starts after 50 ms
+			tween.update(100);
+			tween.update(100);
+			expect(obj.x).toBe(50);
+			// the second ends at 250, the third waits 150 ms this time
+			tween.update(50);
+			tween.update(100);
+			expect(obj.x).toBe(100);
+			tween.update(100);
+			expect(obj.x).toBe(50);
+			expect(calls).toBe(2);
+		});
+
+		it("without a repeatDelay, reads a delay function again for each repeat", () => {
+			let calls = 0;
+			tween.to(
+				{ x: 100 },
+				{
+					duration: 100,
+					repeat: 1,
+					delay: () => {
+						calls++;
+						return calls * 10;
+					},
+				},
+			);
+			tween.start(0);
+			// starts at 10, ends at 110, then waits 20 ms
+			tween.update(110);
+			expect(calls).toBe(2);
+			tween.update(70);
+			expect(obj.x).toBe(50);
+		});
+
+		it("reads a repeat function at once on a running tween", () => {
+			let completed = 0;
+			tween.to({ x: 100 }, { duration: 100 }).onComplete(() => {
+				completed++;
+			});
+			tween.start(0);
+			tween.update(50);
+			let calls = 0;
+			tween.repeat(() => {
+				calls++;
+				return 1;
+			});
+			expect(calls).toBe(1);
+			// one more cycle to play
+			tween.update(50);
+			expect(completed).toBe(0);
+			tween.update(100);
+			expect(completed).toBe(1);
+		});
+	});
+
 	// --- yoyo ---
 
 	describe("yoyo()", () => {
@@ -521,6 +655,27 @@ describe("Tween", () => {
 			expect(tween._onStartCallback).toBeNull();
 			expect(tween._onUpdateCallback).toBeNull();
 			expect(tween._onCompleteCallback).toBeNull();
+		});
+
+		it("drops a delay, repeat or repeatDelay function, for a pooled tween's next use", () => {
+			tween.to(
+				{ x: 100 },
+				{
+					delay: () => {
+						return 50;
+					},
+					repeat: () => {
+						return 2;
+					},
+					repeatDelay: () => {
+						return 20;
+					},
+				},
+			);
+			tween.setProperties({ x: 0 });
+			expect(tween._delayTime).toBe(0);
+			expect(tween._repeatCount).toBe(0);
+			expect(tween._repeatDelayTime).toBeUndefined();
 		});
 
 		it("unsubscribes a running tween", () => {
