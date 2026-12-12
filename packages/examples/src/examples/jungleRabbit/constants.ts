@@ -195,14 +195,12 @@ export const TILE_LEN = 2400;
  * Columns across a tile, rows along it.
  *
  * The columns shape the parabola and carry the baked ambient occlusion, so
- * they stay dense. The rows carried nothing but the old per-vertex distance
- * haze — the profile, the normals, the UVs and the vertex colours are all
- * constant along Z — so with `camera.setFog` doing that per fragment they came
- * down from 9. Measured rather than assumed: the largest step in the fog
- * gradient is under a quarter of one colour level at every value from 9 to 2.
+ * they stay dense. The rows carry nothing: the profile, the normals, the UVs
+ * and the vertex colours are all constant along Z, and `camera.setFog`
+ * measures the haze for each pixel, so a tile needs only its two ends.
  */
 export const TILE_NX = 21;
-export const TILE_NZ = 3;
+export const TILE_NZ = 2;
 /**
  * World units per texture repeat.
  *

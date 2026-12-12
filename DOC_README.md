@@ -77,6 +77,7 @@ engine, and each entry carries that package's own README.
 | **Debug panel** | `@melonjs/debug-plugin` | {@link DebugPanelPlugin | DebugPanelPlugin} |
 | **Touch controls** | `@melonjs/gamepad-plugin` | {@link GamepadPlugin | GamepadPlugin} |
 | **Compressed Tiled maps** | `@melonjs/tiled-inflate-plugin` | {@link TiledInflatePlugin | TiledInflatePlugin} |
+| **Compressed glTF models** | `@melonjs/gltf-compression-plugin` | {@link GLTFCompressionPlugin | GLTFCompressionPlugin} |
 | **Capacitor / native** | `@melonjs/capacitor-plugin` | {@link CapacitorPlugin | CapacitorPlugin} |
 
 ## Common Tasks

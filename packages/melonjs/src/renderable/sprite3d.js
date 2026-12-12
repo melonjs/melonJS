@@ -182,6 +182,10 @@ export default class Sprite3d extends Mesh {
 	 * @param {boolean} [settings.fog] - set `false` to exempt this sprite from the camera's distance fog ({@link Camera3d#setFog}); omit to fog whenever the camera does. A sun or a moon wants this — everything else at that distance dissolves into the haze, and so would it.
 	 * @param {boolean} [settings.transparent] - draw in the transparent pass (blended, back-to-front, no depth write) instead of the opaque one. Omit and the sprite goes transparent whenever its draw alpha is fractional; `true` for a soft-alpha sprite such as an additive glow; `false` to stay opaque however faded.
 	 * @param {boolean} [settings.depthTest=true] - whether geometry in front of this sprite hides it. `false` draws it over whatever is already there, for a glow or an overlay with no surface to be occluded ON — a flat billboard left depth tested is cut along a hard straight line wherever nearer geometry crosses it. Separate from the depth WRITE the transparent pass turns off on its own. See {@link Mesh#depthTest}.
+	 * @param {number|number[]|Vector2d} [settings.uvScale=[1, 1]] - how many times the image repeats across the quad, applied as it draws: `3` tiles it three times each way (see {@link Mesh#uvScale})
+	 * @param {number|number[]|Vector2d} [settings.uvOffset=[0, 0]] - shifts the image across the quad, in image widths and heights: animate it to scroll (see {@link Mesh#uvOffset})
+	 * @param {number} [settings.uvRotation=0] - turns the image on the quad, in radians (see {@link Mesh#uvRotation})
+	 * @param {number|number[]|Vector2d} [settings.uvPivot=[0, 0]] - the point `uvRotation` turns about and `uvScale` scales from (see {@link Mesh#uvPivot})
 	 * @param {number} [settings.alphaCutoff=0.5] - alpha cutout threshold (see {@link Mesh}). The mesh pass is opaque (no alpha blending), so this defaults to `0.5` to discard a sprite's transparent background (clean cutout silhouette, correct depth, no sorting). Set `0` for a fully-opaque quad, or tune the threshold.
 	 */
 	constructor(x, y, settings) {
@@ -311,6 +315,10 @@ export default class Sprite3d extends Mesh {
 			shadowGroundPoint: settings.shadowGroundPoint,
 			shadowLight: settings.shadowLight,
 			baseColorFactor: settings.baseColorFactor,
+			uvScale: settings.uvScale,
+			uvOffset: settings.uvOffset,
+			uvRotation: settings.uvRotation,
+			uvPivot: settings.uvPivot,
 		});
 
 		/**

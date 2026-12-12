@@ -353,17 +353,6 @@ describe("parseGLTF and the extensions a file requires", () => {
 		);
 	};
 
-	it("fails on required KTX2 textures, naming the extension, rather than on an image that does not decode", async () => {
-		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-		try {
-			await expect(parseGLTF(requiring("KHR_texture_basisu"))).rejects.toThrow(
-				/KTX2.*KHR_texture_basisu.*PNG or JPEG/,
-			);
-		} finally {
-			warn.mockRestore();
-		}
-	});
-
 	it("loads a file requiring an extension it does not read, and says which", async () => {
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		try {

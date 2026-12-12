@@ -104,8 +104,8 @@ struct VSOut {
 	// fall off with distance, so the fragment stage needs where the
 	// surface IS
 	@location(3) vWorldPos : vec3f,
-	// radial view-space distance for distance fog
-	@location(4) vFogDepth : f32,
+	// view-space position: the fog distance is measured from it per fragment
+	@location(4) vFogPos : vec3f,
 	// what a texture projection reads (Mesh#uvMapping): the model's own
 	// position and normal for "object", the placed ones for "world"
 	@location(5) vMapPos : vec3f,
@@ -163,7 +163,7 @@ fn fog_height_factor(viewPos : vec3f) -> f32 {
 // fragment's own coverage — a plain mix would paint fog onto near-transparent
 // fragments and halo every alpha-cutout leaf. Mode 0 returns the input
 // untouched, so a scene with no fog is bit-identical.
-fn apply_fog(rgb : vec3f, a : f32, fogDepth : f32) -> vec3f {
+fn apply_fog(rgb : vec3f, a : f32, viewPos : vec3f) -> vec3f {
 	if (!enable_fog) {
 		return rgb;
 	}
@@ -171,6 +171,11 @@ fn apply_fog(rgb : vec3f, a : f32, fogDepth : f32) -> vec3f {
 	if (mode < 0.5) {
 		return rgb;
 	}
+	// measured here, per fragment, from the interpolated position: a
+	// distance does not interpolate across a triangle, and a position does.
+	// Radial rather than view-space z, so the fog holds steady as the
+	// camera turns, and stretched by the height falloff.
+	let fogDepth = length(viewPos) * fog_height_factor(viewPos);
 	var f : f32;
 	if (mode < 1.5) {
 		f = 1.0 - clamp((fogDepth - uMesh.fogParams.y) * uMesh.fogParams.z, 0.0, 1.0);
@@ -297,9 +302,9 @@ fn vertex_main(
 	out.vWorldPos = worldPos.xyz;
 	if (enable_fog) {
 		let viewPos = (uMesh.view * worldPos).xyz;
-		out.vFogDepth = length(viewPos) * fog_height_factor(viewPos);
+		out.vFogPos = viewPos;
 	} else {
-		out.vFogDepth = 0.0;
+		out.vFogPos = vec3f(0.0);
 	}
 	// Rotate the normal into world space with the model matrix's upper
 	// 3×3. Lighting is evaluated in world space, so the view transform is
@@ -369,7 +374,7 @@ fn fragment_main(in : VSOut) -> @location(0) vec4f {
 	let nLength = length(in.vNormal);
 	if (nLength < 1e-6 || uMesh.uvMapping.z > 0.5) {
 		return vec4f(
-			apply_fog(base.rgb + uMesh.emissive.rgb, base.a, in.vFogDepth),
+			apply_fog(base.rgb + uMesh.emissive.rgb, base.a, in.vFogPos),
 			base.a
 		);
 	}
@@ -470,7 +475,7 @@ fn fragment_main(in : VSOut) -> @location(0) vec4f {
 		apply_fog(
 			base.rgb * lit + specular * uMesh.specular.rgb + uMesh.emissive.rgb + rim,
 			base.a,
-			in.vFogDepth
+			in.vFogPos
 		),
 		base.a
 	);

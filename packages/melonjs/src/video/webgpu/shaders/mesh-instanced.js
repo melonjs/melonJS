@@ -177,7 +177,7 @@ export function buildInstancedMeshWGSL(source, options) {
  */
 export const UNLIT_INSTANCED = {
 	baseLocation: 3,
-	// 2 is vFogDepth in the base module now; the instance slot follows it
+	// 2 is vFogPos in the base module; the instance slot follows it
 	varyingLocation: 3,
 	geometryInputs: [
 		"\t@location(0) aVertex : vec3f,",
@@ -187,14 +187,13 @@ export const UNLIT_INSTANCED = {
 	body: [
 		"\tlet clip = uFrame.projection * uMesh.view * uMesh.model * instance",
 		"\t\t* vec4f(aVertex, 1.0);",
-		"\t// radial view-space distance for distance fog, behind the same",
-		"\t// pipeline-overridable constant the base module declares",
+		"\t// the view-space position the fragment stage measures the fog from,",
+		"\t// behind the same pipeline-overridable constant the base module declares",
 		"\tif (enable_fog) {",
 		"\t\tlet viewPos = uMesh.view * uMesh.model * instance * vec4f(aVertex, 1.0);",
-		"\t\tout.vFogDepth = length(viewPos.xyz)",
-		"\t\t\t* fog_height_factor(viewPos.xyz);",
+		"\t\tout.vFogPos = viewPos.xyz;",
 		"\t} else {",
-		"\t\tout.vFogDepth = 0.0;",
+		"\t\tout.vFogPos = vec3f(0.0);",
 		"\t}",
 	].join("\n"),
 };
@@ -206,7 +205,7 @@ export const UNLIT_INSTANCED = {
  */
 export const LIT_INSTANCED = {
 	baseLocation: 4,
-	// 4 is vFogDepth, 5 and 6 the texture projection's position and normal;
+	// 4 is vFogPos, 5 and 6 the texture projection's position and normal;
 	// the instance slot follows them
 	varyingLocation: 7,
 	geometryInputs: [
@@ -219,13 +218,13 @@ export const LIT_INSTANCED = {
 		"\tlet worldPos = uMesh.model * instance * vec4f(aVertex, 1.0);",
 		"\tlet clip = uFrame.projection * uMesh.view * worldPos;",
 		"\tout.vWorldPos = worldPos.xyz;",
-		"\t// radial view-space distance for distance fog, behind the same",
-		"\t// pipeline-overridable constant the base module declares",
+		"\t// the view-space position the fragment stage measures the fog from,",
+		"\t// behind the same pipeline-overridable constant the base module declares",
 		"\tif (enable_fog) {",
 		"\t\tlet viewPos = (uMesh.view * worldPos).xyz;",
-		"\t\tout.vFogDepth = length(viewPos) * fog_height_factor(viewPos);",
+		"\t\tout.vFogPos = viewPos;",
 		"\t} else {",
-		"\t\tout.vFogDepth = 0.0;",
+		"\t\tout.vFogPos = vec3f(0.0);",
 		"\t}",
 		"\t// Rotate the normal through BOTH transforms, in the order the",
 		"\t// position takes them. Non-uniform scale is approximated exactly as",

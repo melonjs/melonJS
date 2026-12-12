@@ -337,6 +337,32 @@ describe("Sprite3d billboard projection", () => {
 		).toBe(true);
 	});
 
+	it("REGRESSION: forwards the UV transform to the mesh, as Mesh takes it", () => {
+		// Dropped by the constructor's own settings object, like depthTest
+		// above: a sky tiled with `uvScale: 3` drew the image once, stretched
+		// three times wider.
+		const img = document.createElement("canvas");
+		img.width = 32;
+		img.height = 32;
+		const sprite = new Sprite3d(0, 0, {
+			image: img,
+			width: 32,
+			height: 32,
+			uvScale: 3,
+			uvOffset: [0.25, 0.5],
+			uvRotation: Math.PI / 2,
+			uvPivot: [0.5, 0.5],
+		});
+		expect([sprite.uvScale.x, sprite.uvScale.y]).toEqual([3, 3]);
+		expect([sprite.uvOffset.x, sprite.uvOffset.y]).toEqual([0.25, 0.5]);
+		expect(sprite.uvRotation).toBe(Math.PI / 2);
+		expect([sprite.uvPivot.x, sprite.uvPivot.y]).toEqual([0.5, 0.5]);
+		// and omitted, the mesh's own defaults
+		const plain = new Sprite3d(0, 0, { image: img, width: 32, height: 32 });
+		expect([plain.uvScale.x, plain.uvScale.y]).toEqual([1, 1]);
+		expect(plain.uvRotation).toBe(0);
+	});
+
 	it("world quad size falls back to the frame size when width is omitted", () => {
 		const sheet = document.createElement("canvas");
 		sheet.width = 64;

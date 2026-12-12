@@ -16,6 +16,7 @@
 		"@astrojs/react": "^7.1.9",
 		"@melonjs/debug-plugin": "workspace:*",
 		"@melonjs/gamepad-plugin": "workspace:*",
+		"@melonjs/gltf-compression-plugin": "workspace:*",
 		"@melonjs/matter-adapter": "workspace:*",
 		"@melonjs/pathfinding-plugin": "workspace:*",
 		"@melonjs/planck-adapter": "workspace:*",

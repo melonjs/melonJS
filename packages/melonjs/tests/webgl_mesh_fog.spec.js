@@ -10,8 +10,10 @@ import {
 	TextureAtlas,
 	Vector3d,
 } from "../src/index.js";
+import meshFrag from "../src/video/webgl/shaders/mesh.frag";
 import meshVert from "../src/video/webgl/shaders/mesh.vert";
 import meshInstancedVert from "../src/video/webgl/shaders/mesh-instanced.vert";
+import meshLitFrag from "../src/video/webgl/shaders/mesh-lit.frag";
 import meshLitVert from "../src/video/webgl/shaders/mesh-lit.vert";
 import meshLitInstancedVert from "../src/video/webgl/shaders/mesh-lit-instanced.vert";
 import meshShadowInstancedVert from "../src/video/webgl/shaders/mesh-shadow-instanced.vert";
@@ -82,9 +84,8 @@ describe("mesh distance fog (#1622)", () => {
 	};
 
 	/**
-	 * A small quad centred on world (x, 0). Kept small on purpose: the fog
-	 * distance is interpolated from the corners, so a tiny quad's centre
-	 * pixel reads essentially the quad's own distance.
+	 * A small quad centred on world (x, 0), so its centre pixel reads
+	 * essentially the quad's own distance.
 	 */
 	const quad = (x = 0, half = 4, lit = false) => {
 		const mesh = new Mesh(0, 0, {
@@ -834,38 +835,55 @@ describe("mesh distance fog (#1622)", () => {
 		});
 	});
 
-	describe("every mesh vertex shader takes the height in view space", () => {
+	describe("the fog is measured per fragment, from a view-space position", () => {
 		// The ground-shadow tier has no pixel coverage here — its fog could be
 		// deleted outright and the whole suite stayed green. These are source
 		// contracts rather than behaviour, which is a weaker guarantee, but
 		// they do pin the one thing #1641 got wrong: the height must come from
 		// a VIEW-space position, never from `uModelMatrix * position`, which
 		// is the mesh's parent space once an ancestor is folded into the view.
-		const SHADERS = [
+		// `mesh_fog_backends.spec.js` draws the per-fragment distance itself.
+		const VERTEX = [
 			["mesh.vert", meshVert],
 			["mesh-lit.vert", meshLitVert],
 			["mesh-instanced.vert", meshInstancedVert],
 			["mesh-lit-instanced.vert", meshLitInstancedVert],
 			["mesh-shadow-instanced.vert", meshShadowInstancedVert],
 		];
+		const FRAGMENT = [
+			["mesh.frag", meshFrag],
+			["mesh-lit.frag", meshLitFrag],
+		];
 
-		it("declares the view-space signature", () => {
-			for (const [name, src] of SHADERS) {
+		it("hands the fragment stage the view-space position", () => {
+			for (const [name, src] of VERTEX) {
+				expect(src, name).toMatch(/vec3 vFogPos;/);
+				// the position the view matrix produced, and nothing else
+				expect(src, name).toMatch(/viewPos = \(?uViewMatrix \*/);
+				expect(src, name).toMatch(/vFogPos = viewPos(\.xyz)?;/);
+				// the distance is not taken here any more
+				expect(src, name).not.toContain("fogHeightFactor");
+				expect(src, name).not.toContain("vFogDepth");
+			}
+		});
+
+		it("declares the view-space height signature where the fog is mixed", () => {
+			for (const [name, src] of FRAGMENT) {
 				expect(src, name).toContain("float fogHeightFactor(vec3 viewPos)");
 				expect(src, name).toContain("dot(uFogHeight.xyz, viewPos)");
 				expect(src, name).toContain("return uFogHeight.w * t;");
 			}
 		});
 
-		it("feeds it the view-space position, and still writes vFogDepth", () => {
-			for (const [name, src] of SHADERS) {
+		it("measures the distance from that position, per fragment", () => {
+			for (const [name, src] of FRAGMENT) {
 				// the #1641 bug in the shape it had
 				expect(src, name).not.toMatch(/fogHeightFactor\([^)]*\.y\)/);
-				expect(src, name).not.toMatch(/fogHeightFactor\(\s*worldPos\./);
-				// and the depth is a real length, not stubbed out
+				// a real length of the interpolated position, not stubbed out
 				expect(src, name).toMatch(
-					/vFogDepth = length\(viewPos(\.xyz)?\)\s*\*\s*fogHeightFactor\(\s*viewPos(\.xyz)?\s*\)/,
+					/length\(vFogPos[^;]*\*\s*fogHeightFactor\(vFogPos\)/,
 				);
+				expect(src, name).toContain("float fogDepth = fogDistance();");
 			}
 		});
 	});

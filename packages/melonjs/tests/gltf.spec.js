@@ -272,7 +272,7 @@ describe("parseGLTF()", () => {
 // A malformed asset must degrade gracefully (empty-but-valid descriptor or a
 // clear thrown error) — never crash the engine or silently render nothing.
 
-describe("parseGLTF() with mesh compression it cannot decode", () => {
+describe("parseGLTF() with mesh compression and no decoder set", () => {
 	/** a one-triangle model, its mesh compressed with `ext` */
 	const compressed = (ext, required) => {
 		const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
@@ -321,7 +321,9 @@ describe("parseGLTF() with mesh compression it cannot decode", () => {
 				);
 				expect(warn).toHaveBeenCalledTimes(1);
 				expect(warn.mock.calls[0][0]).toMatch(ext);
-				expect(warn.mock.calls[0][0]).toMatch(/export it again/);
+				expect(warn.mock.calls[0][0]).toMatch(
+					/register @melonjs\/gltf-compression-plugin/,
+				);
 			} finally {
 				warn.mockRestore();
 			}

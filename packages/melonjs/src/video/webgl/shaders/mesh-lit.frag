@@ -87,7 +87,58 @@ out vec4 fragColor;
 uniform vec3 uFogColor;   // straight (unpremultiplied) fog colour
 uniform vec4 uFogParams;  // x = mode (0 off / 1 linear / 2 exp2),
                           // y = near, z = 1/(far - near), w = density
-in float vFogDepth;       // radial view-space distance, interpolated
+uniform vec4 uFogHeight;  // xyz = falloff x world-up axis, in VIEW space;
+                          // w = exp(k * (cameraY - fogHeight)), pre-baked
+// The view-space position, interpolated. The fog distance is measured from
+// it here, per fragment, rather than at the vertices: a distance does not
+// interpolate across a triangle, and a position does. Measured at the
+// vertices, a floor of two triangles reaching past the fog had all four
+// corners fogged, and every pixel between them with them, the ones at the
+// camera's feet included.
+in vec3 vFogPos;
+
+// How much the height falloff scales the fog along this view ray.
+//
+// Density falls off exponentially with altitude, and an exponential integrates
+// analytically along a straight segment, so the whole ray costs one `exp` and
+// no marching. The result multiplies the distance, which leaves both fog
+// curves exactly as they are.
+//
+// Takes the VIEW-space position, not a height. The only position the vertex
+// stage has is pre-view — `uModelMatrix * position` — and that is the mesh's
+// parent space rather than the world, because `Container.draw` folds every
+// ancestor into the view matrix. Reading a height straight off it put the
+// fog floor at the wrong altitude for anything under a scaled container.
+// Dotting the view-space position against the world-up axis expressed in
+// view space gives the height above the camera whatever those ancestors did,
+// since they are inside the very matrix that produced this position.
+// `uFogHeight.xyz` carries the falloff too, so the exponent is one dot
+// product.
+//
+// Render space is Y-DOWN: density rises as height INCREASES, the opposite
+// sign to every published form of this. The axis is signed that way round,
+// and there is a test that catches it being flipped.
+//
+// A falloff of 0 gives exactly 1: the axis is all zero, so `kdy` is 0, the
+// series limit is taken, and the pre-baked term is exp(0) — uniform fog is
+// not a special case, it is this with the dial at zero.
+float fogHeightFactor(vec3 viewPos) {
+    float kdy = dot(uFogHeight.xyz, viewPos);
+    // (exp(x) - 1) / x is 0/0 at x = 0, and a horizontal view ray — looking
+    // straight across a valley — is exactly that case. Take the limit rather
+    // than guarding, or the fog steps as the ray approaches horizontal.
+    float t = abs(kdy) < 1e-4 ? 1.0 : (exp(kdy) - 1.0) / kdy;
+    return uFogHeight.w * t;
+}
+
+// The fog distance along this fragment's view ray: radial rather than
+// view-space z, so the fog holds steady as the camera turns, and stretched
+// by the height falloff. Measured on a scaled-down copy of the position:
+// at medium precision the squares inside `length` overflow past a distance
+// of 256.
+float fogDistance() {
+    return length(vFogPos * (1.0 / 1024.0)) * 1024.0 * fogHeightFactor(vFogPos);
+}
 
 // Fold distance fog into a PREMULTIPLIED colour. Twin of the block in
 // mesh.frag — keep the two in step; they are duplicated rather than shared
@@ -107,10 +158,11 @@ vec3 applyFog(vec3 rgb, float a) {
         return rgb;
     }
     float f; // fraction of the scene colour that survives
+    float fogDepth = fogDistance();
     if (mode < 1.5) {
-        f = 1.0 - clamp((vFogDepth - uFogParams.y) * uFogParams.z, 0.0, 1.0);
+        f = 1.0 - clamp((fogDepth - uFogParams.y) * uFogParams.z, 0.0, 1.0);
     } else {
-        float dd = vFogDepth * uFogParams.w;
+        float dd = fogDepth * uFogParams.w;
         f = exp(-dd * dd);
     }
     return mix(uFogColor * a, rgb, f);

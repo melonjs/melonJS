@@ -26,6 +26,7 @@ export * from "../../src/index.ts";
 
 export { CapacitorPlugin } from "../../../capacitor-plugin/src/index.ts";
 export { DebugPanelPlugin } from "../../../debug-plugin/src/index.js";
+export { GLTFCompressionPlugin } from "../../../gltf-compression-plugin/src/index.ts";
 export {
 	type ButtonOptions,
 	type ControlArea,

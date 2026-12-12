@@ -43,7 +43,12 @@ import {
  * mesh's UV transform ({@link Mesh#uvScale}), it reads its texture
  * coordinates as `aRegion + vec2f(dot(uMesh.uvTransform.xy, aRegion),
  * dot(uMesh.uvTransform.zw, aRegion)) + uMesh.uvOffset.xy`; reading
- * `aRegion` as it is ignores the transform. WGSL
+ * `aRegion` as it is ignores the transform. On a mesh that projects its
+ * texture ({@link Mesh#uvMapping} `"object"` or `"world"`) the same two
+ * uniforms hold the projection's values instead, `[scale x, scale y, cos,
+ * sin]` and the shift after the turn, so that expression does not apply
+ * there; the GLSL `uUVTransform` / `uUVOffset` change meaning the same way.
+ * WGSL
  * validation is asynchronous and never throws — a failing module logs its
  * errors once and the mesh falls back to the built-in shading.
  * @category Rendering

@@ -1,13 +1,13 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { InstancedMesh, Matrix3d } from "../src/index.js";
+import { GPU_BACKENDS, useGPUBackend } from "./helpers/backends.js";
+import { grabFrame } from "./helpers/pixels.js";
 import {
-	Application,
-	boot,
-	InstancedMesh,
-	Matrix3d,
-	Mesh,
-	video,
-} from "../src/index.js";
-import { drawOffscreen, grabFrame } from "./helpers/pixels.js";
+	colours,
+	splitTexture,
+	tiltedQuad,
+	uvQuad,
+} from "./helpers/uv-quads.js";
 
 /**
  * The UV transform and the texture projection (#1891), drawn for real on each
@@ -21,45 +21,7 @@ import { drawOffscreen, grabFrame } from "./helpers/pixels.js";
 
 const SIZE = 128;
 
-/** 4×4: left half red and right half blue, or top red and bottom blue */
-const split = (vertical = false) => {
-	const c = document.createElement("canvas");
-	c.width = 4;
-	c.height = 4;
-	const g = c.getContext("2d");
-	g.fillStyle = "#ff0000";
-	g.fillRect(0, 0, vertical ? 4 : 2, vertical ? 2 : 4);
-	g.fillStyle = "#0000ff";
-	g.fillRect(
-		vertical ? 0 : 2,
-		vertical ? 2 : 0,
-		vertical ? 4 : 2,
-		vertical ? 2 : 4,
-	);
-	return c;
-};
-
-// facing the camera: render space looks along +z
-const TOWARD = [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1];
-
-const quad = (half, x, y, extra = {}, Kind = Mesh) => {
-	const mesh = new Kind(0, 0, {
-		vertices: [-half, -half, 0, half, -half, 0, half, half, 0, -half, half, 0],
-		uvs: [0, 0, 1, 0, 1, 1, 0, 1],
-		indices: [0, 1, 2, 0, 2, 3],
-		normals: TOWARD,
-		texture: split(),
-		width: half * 2,
-		height: half * 2,
-		...extra,
-	});
-	mesh.pos.set(x, y, 0);
-	mesh._useWorldSpace = true;
-	mesh.cullBackFaces = false;
-	return mesh;
-};
-
-/** draw the meshes on a black frame, and return a reader of its pixels */
+/** draw the meshes on a black frame, and name the colour of its pixels */
 const frame = async (renderer, ...meshes) => {
 	renderer.backgroundColor.parseCSS("#000000");
 	renderer.clear();
@@ -70,96 +32,23 @@ const frame = async (renderer, ...meshes) => {
 		mesh.postDraw(renderer);
 		renderer.restore();
 	}
-	let read;
-	if (renderer.type === "WebGPU") {
-		const image = await grabFrame(renderer);
-		read = (x, y) => {
-			const o = (y * image.width + x) * 4;
-			return image.data.subarray(o, o + 4);
-		};
-	} else {
-		renderer.flush();
-		const gl = renderer.gl;
-		const px = new Uint8Array(4);
-		read = (x, y) => {
-			gl.readPixels(x, SIZE - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-			return px;
-		};
-	}
-	const colour = (x, y) => {
-		const p = read(x, y);
-		return p[0] > 200 && p[2] < 60
-			? "R"
-			: p[2] > 200 && p[0] < 60
-				? "B"
-				: p[0] + p[1] + p[2] < 60
-					? "."
-					: "?";
-	};
-	return {
-		row(y, x0, x1) {
-			let out = "";
-			for (let x = x0; x < x1; x++) {
-				out += colour(x, y);
-			}
-			return out;
-		},
-		column(x, y0, y1) {
-			let out = "";
-			for (let y = y0; y < y1; y++) {
-				out += colour(x, y);
-			}
-			return out;
-		},
-	};
+	return colours(await grabFrame(renderer));
 };
 
-for (const [name, renderer] of [
-	["WebGL 2", video.WEBGL],
-	["WebGPU", video.WEBGPU],
-]) {
+/** a string read backwards */
+const reversed = (text) => {
+	return [...text].reverse().join("");
+};
+
+for (const [name, backend] of GPU_BACKENDS) {
 	describe(`UV transform and texture projection on ${name}`, () => {
-		let app;
-		let available = false;
-
-		beforeAll(async () => {
-			boot();
-			try {
-				app = new Application(SIZE, SIZE, {
-					parent: "screen",
-					renderer,
-					consoleHeader: false,
-					failIfMajorPerformanceCaveat: false,
-				});
-				await app.init();
-				available =
-					renderer === video.WEBGPU
-						? app.renderer.type === "WebGPU"
-						: app.renderer.type.startsWith("WebGL");
-				if (available) {
-					const r = drawOffscreen(app.renderer);
-					r.projectionMatrix.ortho(0, SIZE, SIZE, 0, -1000, 1000);
-					r.setProjection(r.projectionMatrix);
-				}
-			} catch {
-				available = false;
-			}
+		const getRenderer = useGPUBackend(backend, SIZE, {
+			failIfMajorPerformanceCaveat: false,
 		});
-
-		afterAll(() => {
-			app?.destroy();
-		});
-
-		const getRenderer = (ctx) => {
-			if (!available) {
-				ctx.skip(`${name} not available in this environment`);
-			}
-			return app.renderer;
-		};
 
 		it("uvOffset shifts the texture, and it repeats past 1", async (ctx) => {
 			const r = getRenderer(ctx);
-			const f = await frame(r, quad(24, 64, 64, { uvOffset: [0.5, 0] }));
+			const f = await frame(r, uvQuad(24, 64, 64, { uvOffset: [0.5, 0] }));
 			// the quad spans 40..88: its left half now shows blue, its right
 			// half red (0.75 + 0.5 repeats to 0.25)
 			expect(f.row(64, 44, 60)).toBe("B".repeat(16));
@@ -170,7 +59,7 @@ for (const [name, renderer] of [
 			const r = getRenderer(ctx);
 			const f = await frame(
 				r,
-				quad(24, 64, 64, { lit: true, uvOffset: [0.5, 0] }),
+				uvQuad(24, 64, 64, { lit: true, uvOffset: [0.5, 0] }),
 			);
 			expect(f.row(64, 44, 60)).toBe("B".repeat(16));
 			expect(f.row(64, 68, 84)).toBe("R".repeat(16));
@@ -178,7 +67,7 @@ for (const [name, renderer] of [
 
 		it("an InstancedMesh applies it to every instance", async (ctx) => {
 			const r = getRenderer(ctx);
-			const set = quad(
+			const set = uvQuad(
 				24,
 				64,
 				64,
@@ -196,8 +85,8 @@ for (const [name, renderer] of [
 			const settings = { uvMapping: "world", uvScale: 1 / 16 };
 			const f = await frame(
 				r,
-				quad(48, 64, 32, settings),
-				quad(24, 64, 96, settings),
+				uvQuad(48, 64, 32, settings),
+				uvQuad(24, 64, 96, settings),
 			);
 			const big = f.row(32, 40, 88);
 			expect(big).toBe("BBBBBBBBRRRRRRRR".repeat(3));
@@ -206,7 +95,7 @@ for (const [name, renderer] of [
 
 		it("object: the texture moves with the mesh", async (ctx) => {
 			const r = getRenderer(ctx);
-			const mesh = quad(24, 64, 64, { uvMapping: "object", uvScale: 2 });
+			const mesh = uvQuad(24, 64, 64, { uvMapping: "object", uvScale: 2 });
 			const before = (await frame(r, mesh)).row(64, 44, 76);
 			expect(before).toBe("R".repeat(8) + "B".repeat(12) + "R".repeat(12));
 			mesh.pos.x += 4;
@@ -217,8 +106,8 @@ for (const [name, renderer] of [
 			const r = getRenderer(ctx);
 			const wall = await frame(
 				r,
-				quad(24, 64, 64, {
-					texture: split(true),
+				uvQuad(24, 64, 64, {
+					texture: splitTexture(true),
 					uvMapping: "world",
 					uvScale: 1 / 48,
 				}),
@@ -227,34 +116,12 @@ for (const [name, renderer] of [
 			expect(wall.column(64, 52, 70)).toBe("R".repeat(18));
 			expect(wall.column(64, 74, 86)).toBe("B".repeat(12));
 
-			const half = 24;
-			const floor = new Mesh(0, 0, {
-				vertices: [
-					-half,
-					-half,
-					-half,
-					half,
-					-half,
-					-half,
-					half,
-					half,
-					half,
-					-half,
-					half,
-					half,
-				],
-				uvs: [0, 0, 1, 0, 1, 1, 0, 1],
-				indices: [0, 1, 2, 0, 2, 3],
-				normals: [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0],
-				texture: split(true),
-				width: half * 2,
-				height: half * 2,
+			// its depth follows the frame's y; facing up (the source is Y-up)
+			const floor = tiltedQuad(24, 64, 64, "floor", [0, 1, 0], {
+				texture: splitTexture(true),
 				uvMapping: "world",
 				uvScale: [1 / 16, 1 / 48],
 			});
-			floor.pos.set(64, 64, 0);
-			floor._useWorldSpace = true;
-			floor.cullBackFaces = false;
 			const runs = (await frame(r, floor))
 				.column(64, 44, 84)
 				.match(/R+|B+|\?+|\.+/g)
@@ -266,6 +133,86 @@ for (const [name, renderer] of [
 			for (const length of runs) {
 				expect(length).toBe(8);
 			}
+		});
+
+		it("a floor reads left to right as a wall facing the camera does", async (ctx) => {
+			const r = getRenderer(ctx);
+			const settings = { uvMapping: "world", uvScale: 1 / 16 };
+			const wall = (await frame(r, uvQuad(24, 64, 64, settings))).row(
+				64,
+				40,
+				88,
+			);
+			const floor = (
+				await frame(r, tiltedQuad(24, 64, 64, "floor", [0, 1, 0], settings))
+			).row(64, 40, 88);
+			// red where the world x falls in the first half of a repeat
+			expect(wall).toBe("BBBBBBBBRRRRRRRR".repeat(3));
+			expect(floor).toBe(wall);
+		});
+
+		it("a wall seen from its left runs its texture away from the camera", async (ctx) => {
+			const r = getRenderer(ctx);
+			// its depth follows the frame's x, from z -24 on the left to 24:
+			// facing -x, the viewer's right is -z, so U grows towards the left
+			const side = await frame(
+				r,
+				tiltedQuad(24, 64, 64, "side", [-1, 0, 0], {
+					uvMapping: "world",
+					uvScale: 1 / 16,
+				}),
+			);
+			expect(side.row(64, 40, 88)).toBe("RRRRRRRRBBBBBBBB".repeat(3));
+		});
+
+		it("each face reads the right way round from outside: its back is the mirror of its front", async (ctx) => {
+			const r = getRenderer(ctx);
+			const settings = { uvMapping: "world", uvScale: 1 / 16 };
+			// the quads are centred on x 64, a whole number of repeats, so
+			// the mirror of the row 40..88 is the row read backwards
+			for (const [tilt, normal] of [
+				["flat", [0, 0, -1]],
+				["floor", [0, 1, 0]],
+				["side", [-1, 0, 0]],
+			]) {
+				const make = (n) => {
+					return tilt === "flat"
+						? uvQuad(24, 64, 64, {
+								...settings,
+								normals: [...n, ...n, ...n, ...n],
+							})
+						: tiltedQuad(24, 64, 64, tilt, n, settings);
+				};
+				const front = (await frame(r, make(normal))).row(64, 40, 88);
+				const back = (
+					await frame(
+						r,
+						make(
+							normal.map((c) => {
+								return -c;
+							}),
+						),
+					)
+				).row(64, 40, 88);
+				expect(back, tilt).toBe(reversed(front));
+				expect(back, tilt).not.toBe(front);
+			}
+		});
+
+		it("uvRotation turns a projected texture: a quarter turn lays its top and bottom halves side by side", async (ctx) => {
+			const r = getRenderer(ctx);
+			const f = await frame(
+				r,
+				uvQuad(24, 64, 64, {
+					texture: splitTexture(true),
+					uvMapping: "world",
+					uvScale: 1 / 16,
+					uvRotation: Math.PI / 2,
+				}),
+			);
+			// unturned, a row would be one colour; turned, V follows -x, so
+			// the image's top (red) comes first along each repeat
+			expect(f.row(64, 40, 88)).toBe("RRRRRRRRBBBBBBBB".repeat(3));
 		});
 
 		it("the alpha map is projected with the texture", async (ctx) => {
@@ -280,7 +227,7 @@ for (const [name, renderer] of [
 			g.fillRect(2, 0, 2, 4);
 			const f = await frame(
 				r,
-				quad(24, 64, 64, {
+				uvQuad(24, 64, 64, {
 					uvMapping: "world",
 					uvScale: 1 / 16,
 					alphaMap: mask,
@@ -292,7 +239,7 @@ for (const [name, renderer] of [
 
 		it("an instanced set projects each instance where it stands", async (ctx) => {
 			const r = getRenderer(ctx);
-			const set = quad(
+			const set = uvQuad(
 				16,
 				64,
 				64,

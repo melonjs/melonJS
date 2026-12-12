@@ -164,6 +164,20 @@ Godot project and scripts (MIT) are not. The files are unchanged, apart from an
 `.mp3` copy of each `.ogg` sound, encoded for the browsers that do not play
 Ogg Vorbis.
 
+### `textureMapping` example
+
+`public/assets/textureMapping/town/town.glb` is built from models of four kits
+published by Kenney: **"City Kit (Commercial)"**, **"City Kit (Suburban)"**,
+**"City Kit (Roads)"** and **"City Kit (Industrial)"**
+(<https://www.kenney.nl/assets/city-kit-commercial>,
+<https://www.kenney.nl/assets/city-kit-suburban>,
+<https://www.kenney.nl/assets/city-kit-roads>,
+<https://www.kenney.nl/assets/city-kit-industrial>), released under **CC0 1.0
+Universal**. The models and their `colormap.png` textures are placed into one
+glTF file, unchanged apart from their tangents (removed); the file is then
+quantized and compressed with meshopt. Every other texture in the example is
+drawn at run time.
+
 ### `text` example
 
 Pixel bitmap fonts `minogram` and `thick` in `public/assets/text/` are from

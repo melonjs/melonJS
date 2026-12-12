@@ -40,13 +40,22 @@ export type SkyName = keyof typeof SKIES;
 const fields = new Map<string, HTMLCanvasElement>();
 
 /**
- * One of the game's skies, as the bitmap its backdrop quad draws.
+ * One of the game's skies, as the settings of the quad that draws it: the
+ * tile, and how many times it repeats across the quad.
+ *
+ * The repeat is the quad's `uvScale`, so the GPU wraps the one tile rather
+ * than the tile being copied into a bitmap `repeat` times wider. The wrap is
+ * a texel-exact read of the opposite edge, so the joins cannot show, and the
+ * tile is all the memory the sky costs.
  * @param name - which sky
- * @returns the composed field, baked by the preload in the normal course
+ * @returns `{ image, uvScale }`, the tile baked by the preload in the normal
+ * course
  */
-export const nebulaSky = (name: SkyName): HTMLCanvasElement => {
+export const nebulaSky = (
+	name: SkyName,
+): { image: HTMLCanvasElement; uvScale: number } => {
 	const [size, repeat, seed] = SKIES[name];
-	return nebulaField(size, repeat, seed);
+	return { image: nebulaField(size, seed), uvScale: repeat };
 };
 
 /**
@@ -68,23 +77,13 @@ export const NEBULA_ASSET = "nebula";
 const SLICE_MS = 8;
 
 /**
- * Repeat the generated tile into the single bitmap the backdrop draws.
- *
- * `drawImage` at whole-pixel offsets is a straight copy, so the joins inside
- * here are exact and the tile is seamless across them. That is the whole
- * point: the same repeat expressed as adjacent quads has real edges, and real
- * edges show.
+ * The generated tile, made once and held.
  * @param size - edge of the generated tile, in pixels
- * @param repeat - how many copies per axis
  * @param seed - deterministic: the same seed is the same sky
- * @returns the composed bitmap, `size * repeat` square
+ * @returns the tile, `size` square
  */
-const nebulaField = (
-	size: number,
-	repeat: number,
-	seed: number,
-): HTMLCanvasElement => {
-	// Baked ONCE for a given (size, repeat, seed), and held.
+const nebulaField = (size: number, seed: number): HTMLCanvasElement => {
+	// Baked ONCE for a given (size, seed), and held.
 	//
 	// Both stages call this from `onResetEvent`, which runs on every entry
 	// to that state, and the bake is 512 squared pixels times two noise
@@ -94,14 +93,14 @@ const nebulaField = (
 	// module. The preload bakes both skies ahead of the stages (see
 	// `registerNebulaAsset`), so this normally just finds them here; baking
 	// on the spot is the fallback for a field nobody declared.
-	const key = `${size}:${repeat}:${seed}`;
+	const key = `${size}:${seed}`;
 	const held = fields.get(key);
 	if (held !== undefined) {
 		return held;
 	}
 	const bake = startTile(size, seed);
 	bake.fill(0, size);
-	const field = compose(bake.finish(), size, repeat);
+	const field = bake.finish();
 	fields.set(key, field);
 	return field;
 };
@@ -113,16 +112,14 @@ const nebulaField = (
  * yielding between them. It is what the preload runs: a stage entered later
  * then finds the field already held and pays nothing for it.
  * @param size - edge of the generated tile, in pixels
- * @param repeat - how many copies per axis
  * @param seed - deterministic: the same seed is the same sky
- * @returns the composed bitmap, held for {@link nebulaField} to return
+ * @returns the tile, held for {@link nebulaField} to return
  */
 const bakeNebulaField = async (
 	size: number,
-	repeat: number,
 	seed: number,
 ): Promise<HTMLCanvasElement> => {
-	const key = `${size}:${repeat}:${seed}`;
+	const key = `${size}:${seed}`;
 	const held = fields.get(key);
 	if (held !== undefined) {
 		return held;
@@ -147,7 +144,7 @@ const bakeNebulaField = async (
 			});
 		}
 	}
-	const field = compose(bake.finish(), size, repeat);
+	const field = bake.finish();
 	fields.set(key, field);
 	return field;
 };
@@ -182,42 +179,14 @@ export const registerNebulaAsset = () => {
 				onerror(new Error(`nebula: no sky named "${asset.name}"`));
 				return 1;
 			}
-			const [size, repeat, seed] = sky;
-			bakeNebulaField(size, repeat, seed).then(() => {
+			const [size, , seed] = sky;
+			bakeNebulaField(size, seed).then(() => {
 				onload();
 			}, onerror);
 			// one asset, finished asynchronously
 			return 1;
 		},
 	);
-};
-
-/**
- * Stamp the tile `repeat` times per axis into the bitmap the backdrop draws.
- * @param tile - the generated tile
- * @param size - tile edge in pixels
- * @param repeat - how many copies per axis
- * @returns the composed bitmap, or the tile alone without a 2D context
- */
-const compose = (
-	tile: HTMLCanvasElement,
-	size: number,
-	repeat: number,
-): HTMLCanvasElement => {
-	const field = Renderer.createCanvas(
-		size * repeat,
-		size * repeat,
-	) as HTMLCanvasElement;
-	const ctx = field.getContext("2d");
-	if (ctx === null) {
-		return tile;
-	}
-	for (let y = 0; y < repeat; y++) {
-		for (let x = 0; x < repeat; x++) {
-			ctx.drawImage(tile, x * size, y * size);
-		}
-	}
-	return field;
 };
 
 /**

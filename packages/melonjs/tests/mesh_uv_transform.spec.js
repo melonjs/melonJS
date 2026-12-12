@@ -20,6 +20,13 @@ import {
 	UNLIT_INSTANCED,
 } from "../src/video/webgpu/shaders/mesh-instanced.js";
 import meshLitWGSL from "../src/video/webgpu/shaders/mesh-lit.wgsl";
+import { copyFrame } from "./helpers/pixels.js";
+import {
+	colours,
+	splitTexture,
+	tiltedQuad,
+	uvQuad,
+} from "./helpers/uv-quads.js";
 import {
 	getWebGLRenderer,
 	releaseWebGLRenderer,
@@ -259,6 +266,34 @@ describe("Mesh UV settings", () => {
 		expect(() => {
 			mesh.uvPivot = [Number.POSITIVE_INFINITY, 0];
 		}).toThrow(/uvPivot/);
+	});
+
+	it("refuses a turn or a blend sharpness that is not a finite number, set up front or later", (ctx) => {
+		requireWebGL(ctx, renderer);
+		expect(() => {
+			return quad({ uvRotation: Number.NaN });
+		}).toThrow(/uvRotation/);
+		expect(() => {
+			return quad({ uvBlendSharpness: Number.POSITIVE_INFINITY });
+		}).toThrow(/uvBlendSharpness/);
+		const mesh = quad({ uvRotation: 0.5 });
+		expect(() => {
+			mesh.uvRotation += undefined;
+		}).toThrow(/uvRotation/);
+		expect(() => {
+			mesh.uvBlendSharpness = Number.NaN;
+		}).toThrow(/uvBlendSharpness/);
+		// a negative power has no meaning for a blend weight
+		expect(() => {
+			mesh.uvBlendSharpness = -1;
+		}).toThrow(/uvBlendSharpness/);
+		// and what was there is kept
+		expect(mesh.uvRotation).toBe(0.5);
+		expect(mesh.uvBlendSharpness).toBe(1);
+		mesh.uvRotation = -2;
+		mesh.uvBlendSharpness = 0;
+		expect(mesh.uvRotation).toBe(-2);
+		expect(mesh.uvBlendSharpness).toBe(0);
 	});
 
 	it("knows whether it samples a texture of its own, or the white pixel", (ctx) => {
@@ -729,9 +764,32 @@ describe("texture projection: Mesh", () => {
 		expect(mesh.uvBlendSharpness).toBe(1);
 		expect(quad({ uvMapping: "world" }).uvMapping).toBe("world");
 		expect(quad({ uvMapping: "object" }).uvMapping).toBe("object");
-		// anything else is the default, as `outlineMode` treats its own
-		expect(quad({ uvMapping: "planar" }).uvMapping).toBe("uv");
 		expect(quad({ uvBlendSharpness: 6 }).uvBlendSharpness).toBe(6);
+	});
+
+	it("draws an unknown mapping with the mesh's own coordinates, set up front or later, and says so once a name", (ctx) => {
+		requireWebGL(ctx, renderer);
+		resetWarnOnce();
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			// anything else is the default, as `outlineMode` treats its own
+			expect(quad({ uvMapping: "planar" }).uvMapping).toBe("uv");
+			const mesh = quad();
+			mesh.uvMapping = "World";
+			expect(mesh.uvMapping).toBe("uv");
+			// so nothing of the projection path runs: no normals made for it,
+			// no projection on the draw
+			drawOnce(mesh, true);
+			expect(mesh.originalNormals).toBeUndefined();
+			expect(mesh._mappingActive).toBe(false);
+			// once per name
+			mesh.uvMapping = "World";
+			expect(warn).toHaveBeenCalledTimes(2);
+			expect(String(warn.mock.calls[0][0])).toMatch(/"planar" draws with "uv"/);
+			expect(String(warn.mock.calls[1][0])).toMatch(/"World" draws with "uv"/);
+		} finally {
+			warn.mockRestore();
+		}
 	});
 
 	it("gives an unlit projected mesh normals at construction, and leaves a plain one without", (ctx) => {
@@ -802,58 +860,6 @@ describe("texture projection: WebGL pixels", () => {
 		releaseWebGLRenderer();
 	});
 
-	/** 4×4: left half red and right half blue, or top red and bottom blue */
-	const split = (vertical = false) => {
-		const c = document.createElement("canvas");
-		c.width = 4;
-		c.height = 4;
-		const g = c.getContext("2d");
-		g.fillStyle = "#ff0000";
-		g.fillRect(0, 0, vertical ? 4 : 2, vertical ? 2 : 4);
-		g.fillStyle = "#0000ff";
-		g.fillRect(
-			vertical ? 0 : 2,
-			vertical ? 2 : 0,
-			vertical ? 4 : 2,
-			vertical ? 2 : 4,
-		);
-		return c;
-	};
-
-	// the quad faces the camera: render space looks along +z, so its normal
-	// is -z (the bridge negates y only, so the source normal is -z too)
-	const TOWARD = [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1];
-
-	const quad = (half, x, y, extra = {}, Kind = Mesh) => {
-		const mesh = new Kind(0, 0, {
-			vertices: [
-				-half,
-				-half,
-				0,
-				half,
-				-half,
-				0,
-				half,
-				half,
-				0,
-				-half,
-				half,
-				0,
-			],
-			uvs: [0, 0, 1, 0, 1, 1, 0, 1],
-			indices: [0, 1, 2, 0, 2, 3],
-			normals: TOWARD,
-			texture: split(),
-			width: half * 2,
-			height: half * 2,
-			...extra,
-		});
-		mesh.pos.set(x, y, 0);
-		mesh._useWorldSpace = true;
-		mesh.cullBackFaces = false;
-		return mesh;
-	};
-
 	const frame = (...meshes) => {
 		renderer.clearColor("#000000");
 		// a new frame clears depth too: the next mesh draw does it, as at a
@@ -870,73 +876,50 @@ describe("texture projection: WebGL pixels", () => {
 			mesh.postDraw(renderer);
 			renderer.restore();
 		}
-		renderer.flush();
-	};
-
-	/** "R", "B" or "." per pixel along a row, from x0 to x1 */
-	const row = (y, x0, x1) => {
-		const gl = renderer.gl;
-		const px = new Uint8Array(4);
-		let out = "";
-		for (let x = x0; x < x1; x++) {
-			gl.readPixels(x, 128 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-			out +=
-				px[0] > 200 && px[2] < 60
-					? "R"
-					: px[2] > 200 && px[0] < 60
-						? "B"
-						: px[0] + px[1] + px[2] < 60
-							? "."
-							: "?";
-		}
-		return out;
+		return colours(copyFrame(renderer));
 	};
 
 	it("world: two meshes of different sizes tile at the same density, in step", (ctx) => {
 		requireWebGL(ctx, renderer);
 		const settings = { uvMapping: "world", uvScale: 1 / 16 };
-		frame(quad(48, 64, 32, settings), quad(24, 64, 96, settings));
+		const f = frame(uvQuad(48, 64, 32, settings), uvQuad(24, 64, 96, settings));
 		// one repeat every 16 units, wherever the mesh is: red where the
 		// world x falls in the first half of a repeat (x = 32 to 39, 48 to
 		// 55…), blue in the second
-		const big = row(32, 40, 88);
-		const small = row(96, 40, 88);
+		const big = f.row(32, 40, 88);
+		const small = f.row(96, 40, 88);
 		expect(big).toBe("BBBBBBBBRRRRRRRR".repeat(3));
 		expect(small).toBe(big);
 	});
 
 	it("world: the texture stays put as the mesh moves; object: it moves with it", (ctx) => {
 		requireWebGL(ctx, renderer);
-		const world = quad(24, 64, 64, { uvMapping: "world", uvScale: 1 / 16 });
-		frame(world);
-		const before = row(64, 48, 80);
+		const world = uvQuad(24, 64, 64, { uvMapping: "world", uvScale: 1 / 16 });
+		const before = frame(world).row(64, 48, 80);
 		world.pos.x += 4;
-		frame(world);
-		expect(row(64, 48, 80)).toBe(before);
+		expect(frame(world).row(64, 48, 80)).toBe(before);
 
-		const object = quad(24, 64, 64, { uvMapping: "object", uvScale: 2 });
-		frame(object);
-		const start = row(64, 44, 76);
+		const object = uvQuad(24, 64, 64, { uvMapping: "object", uvScale: 2 });
+		const start = frame(object).row(64, 44, 76);
 		object.pos.x += 4;
-		frame(object);
 		// the same pattern, four pixels to the right
-		expect(row(64, 48, 80)).toBe(start);
+		expect(frame(object).row(64, 48, 80)).toBe(start);
 	});
 
 	it("object: counts repeats across a mesh fitted to its width, reading left to right", (ctx) => {
 		requireWebGL(ctx, renderer);
-		frame(quad(24, 64, 64, { uvMapping: "object", uvScale: 2 }));
+		const f = frame(uvQuad(24, 64, 64, { uvMapping: "object", uvScale: 2 }));
 		// two repeats over 48 px: 12 red, 12 blue, twice
-		expect(row(64, 40, 88)).toBe(
+		expect(f.row(64, 40, 88)).toBe(
 			"R".repeat(12) + "B".repeat(12) + "R".repeat(12) + "B".repeat(12),
 		);
 	});
 
 	it("stands a wall's texture upright: V runs down the screen", (ctx) => {
 		requireWebGL(ctx, renderer);
-		frame(
-			quad(24, 64, 64, {
-				texture: split(true),
+		const f = frame(
+			uvQuad(24, 64, 64, {
+				texture: splitTexture(true),
 				uvMapping: "world",
 				uvScale: 1 / 48,
 			}),
@@ -944,17 +927,11 @@ describe("texture projection: WebGL pixels", () => {
 		// a column through the quad, which spans y 40 to 88; one repeat every
 		// 48 units, so y 48 to 71 is the top half of one (red, the top of the
 		// image) and 72 to 95 its bottom half
-		const gl = renderer.gl;
-		const px = new Uint8Array(4);
-		const at = (y) => {
-			gl.readPixels(64, 128 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-			return px[0] > 200 ? "R" : px[2] > 200 ? "B" : "?";
-		};
-		expect(at(44)).toBe("B");
-		expect(at(52)).toBe("R");
-		expect(at(68)).toBe("R");
-		expect(at(76)).toBe("B");
-		expect(at(84)).toBe("B");
+		expect(f.at(64, 44)).toBe("B");
+		expect(f.at(64, 52)).toBe("R");
+		expect(f.at(64, 68)).toBe("R");
+		expect(f.at(64, 76)).toBe("B");
+		expect(f.at(64, 84)).toBe("B");
 	});
 
 	it("on a floor, uvScale.x runs along both horizontal axes: x and z alike", (ctx) => {
@@ -962,46 +939,16 @@ describe("texture projection: WebGL pixels", () => {
 		// a quad tilted so its depth follows the screen's y, its normal set
 		// to face up (-y, render space being Y-down): the floor projection
 		// reads (x, z), and an orthographic view still shows it whole
-		const half = 24;
-		const floor = new Mesh(0, 0, {
-			vertices: [
-				-half,
-				-half,
-				-half,
-				half,
-				-half,
-				-half,
-				half,
-				half,
-				half,
-				-half,
-				half,
-				half,
-			],
-			uvs: [0, 0, 1, 0, 1, 1, 0, 1],
-			indices: [0, 1, 2, 0, 2, 3],
-			normals: [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0],
-			texture: split(true),
-			width: half * 2,
-			height: half * 2,
+		const floor = tiltedQuad(24, 64, 64, "floor", [0, 1, 0], {
+			texture: splitTexture(true),
 			// 16 units a repeat horizontally, 48 vertically: a floor has no
 			// vertical axis, so z must tile every 16 as x does
 			uvMapping: "world",
 			uvScale: [1 / 16, 1 / 48],
 		});
-		floor.pos.set(64, 64, 0);
-		floor._useWorldSpace = true;
-		floor.cullBackFaces = false;
-		frame(floor);
 		// a column down the quad: the image's top (red) and bottom (blue)
 		// halves alternate every 8 px of depth, so every run inside is 8 long
-		const gl = renderer.gl;
-		const px = new Uint8Array(4);
-		let column = "";
-		for (let y = 44; y < 84; y++) {
-			gl.readPixels(64, 128 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-			column += px[0] > 200 ? "R" : px[2] > 200 ? "B" : "?";
-		}
+		const column = frame(floor).column(64, 44, 84);
 		const runs = column.match(/R+|B+|\?+/g);
 		// the first and last runs are cut by the window; the rest are whole
 		const inner = runs.slice(1, -1).map((r) => {
@@ -1023,8 +970,8 @@ describe("texture projection: WebGL pixels", () => {
 		g.fillRect(0, 0, 2, 4);
 		g.fillStyle = "#000000";
 		g.fillRect(2, 0, 2, 4);
-		frame(
-			quad(24, 64, 64, {
+		const f = frame(
+			uvQuad(24, 64, 64, {
 				uvMapping: "world",
 				uvScale: 1 / 16,
 				alphaMap: mask,
@@ -1032,7 +979,7 @@ describe("texture projection: WebGL pixels", () => {
 			}),
 		);
 		// kept where the texture is red, cut where it is blue
-		expect(row(64, 48, 80)).toBe("RRRRRRRR........".repeat(2));
+		expect(f.row(64, 48, 80)).toBe("RRRRRRRR........".repeat(2));
 	});
 
 	it("draws an unlit mesh through the lit program, flagged unlit; a lit one, not", (ctx) => {
@@ -1043,16 +990,16 @@ describe("texture projection: WebGL pixels", () => {
 			const location = gl.getUniformLocation(shader.program, "uUVMapping");
 			return Array.from(gl.getUniform(shader.program, location));
 		};
-		frame(quad(24, 64, 64, { uvMapping: "world", uvBlendSharpness: 3 }));
+		frame(uvQuad(24, 64, 64, { uvMapping: "world", uvBlendSharpness: 3 }));
 		expect(renderer.currentBatcher).toBe(renderer.batchers.get("litMesh"));
 		expect(read()).toEqual([2, 3, 1, 1]);
-		frame(quad(24, 64, 64, { uvMapping: "object", lit: true }));
+		frame(uvQuad(24, 64, 64, { uvMapping: "object", lit: true }));
 		expect(read()).toEqual([1, 1, 0, 1]);
 	});
 
 	it("uses the mesh's own coordinates on a 2D draw, through the unlit batcher", (ctx) => {
 		requireWebGL(ctx, renderer);
-		const mesh = quad(24, 64, 64, { uvMapping: "world", uvScale: 1 / 16 });
+		const mesh = uvQuad(24, 64, 64, { uvMapping: "world", uvScale: 1 / 16 });
 		mesh._useWorldSpace = false;
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		try {
@@ -1067,7 +1014,7 @@ describe("texture projection: WebGL pixels", () => {
 
 	it("projects an InstancedMesh, each instance where it stands", (ctx) => {
 		requireWebGL(ctx, renderer);
-		const set = quad(
+		const set = uvQuad(
 			16,
 			0,
 			0,
@@ -1082,11 +1029,11 @@ describe("texture projection: WebGL pixels", () => {
 		// a plain mesh with the same projection first: the instanced draw
 		// then switches program, and must send the projection to the new
 		// one rather than trust what the batcher sent the last
-		frame(quad(16, 64, 64, { uvMapping: "world", uvScale: 1 / 16 }));
-		frame(set);
+		frame(uvQuad(16, 64, 64, { uvMapping: "world", uvScale: 1 / 16 }));
+		const f = frame(set);
 		// both instances show the world's stripes, in step with each other
-		const left = row(64, 32, 48);
-		const right = row(64, 80, 96);
+		const left = f.row(64, 32, 48);
+		const right = f.row(64, 80, 96);
 		expect(left).toBe("RRRRRRRRBBBBBBBB");
 		expect(right).toBe(left);
 	});

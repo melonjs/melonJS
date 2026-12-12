@@ -191,10 +191,10 @@ export const createTerrainTile = (ground: HTMLCanvasElement) => {
  * plane that follows the camera has no seams to misalign and no boundary to
  * cross. It is the same trick a racing game plays with its road.
  *
- * The plane moves with the boat; the water drifts. `scrollWaterPlane` offsets
- * the UVs by the part of the journey the river does not carry downstream with
- * it, so the surface slides past gently instead of either rushing past or
- * being dragged along rigidly.
+ * The plane moves with the boat; the water drifts. `scrollWaterPlane` slides
+ * the texture (`uvOffset`) by the part of the journey the river does not carry
+ * downstream with it, so the surface slides past gently instead of either
+ * rushing past or being dragged along rigidly.
  *
  * `transparent: true` is required, not decorative: the mesh pass is opaque and
  * disables blending, so without it the surface composites as a solid sheet and
@@ -203,17 +203,13 @@ export const createTerrainTile = (ground: HTMLCanvasElement) => {
  * @returns a mesh spanning from behind the camera to past the fog
  */
 /**
- * Rows of vertices along the plane.
+ * Rows of vertices along the plane: its near edge and its far one.
  *
- * Not one long quad. Fog depth is computed PER VERTEX and interpolated, so a
- * quad spanning the whole visible run interpolates between one point behind
- * the camera and one past the horizon — and every fragment between them comes
- * out uniformly hazed, whatever its real distance. The symptom is a river the
- * colour of the fog from the boat to the skyline, which looks like a texture
- * or lighting fault and is neither. The bed never showed it because its tiles
- * carry rows every twelve hundred units.
+ * Nothing changes along it, neither the height, the normal nor the texture's
+ * spacing, and the fog is measured for each pixel, so one long quad from
+ * behind the camera to past the horizon fogs as finely as any grid would.
  */
-const WATER_ROWS = 14;
+const WATER_ROWS = 2;
 
 /** world z of a row, from behind the camera to past the haze */
 const rowZ = (iz: number) => {
@@ -281,12 +277,9 @@ export const createWaterPlane = (ripples: NoiseTexture2d) => {
  * world.
  *
  * The plane's depth follows the run, so it is always beneath the camera; the
- * UVs are offset by the same distance in the opposite sense, which pins the
- * texture to world space. Without the second half the pattern would ride along
- * with the boat and the river would look frozen.
- *
- * Eight vertices, so rewriting the UV array per frame is free — but the GPU
- * copy only refreshes when `needsUpdate` says so.
+ * texture is offset by the same distance in the opposite sense, which pins it
+ * to world space. Without the second half the pattern would ride along with
+ * the boat and the river would look frozen.
  * @param plane - the mesh from {@link createWaterPlane}
  * @param travelled - how far down the course the boat has come
  */
@@ -307,15 +300,13 @@ export const scrollWaterPlane = (plane: Mesh, travelled: number) => {
  * @param distance - how far the water has flowed, in world units
  */
 export const driftWaterPlane = (plane: Mesh, distance: number) => {
-	const travelled = distance;
-	const uvs = plane.uvs;
-	const columns = 4;
-	for (let iz = 0; iz < WATER_ROWS; iz++) {
-		// only the part of the travel the river does NOT carry with it
-		const v = (rowZ(iz) + travelled * (1 - RIVER_FLOW)) / RIPPLE_UV;
-		for (let ix = 0; ix < columns; ix++) {
-			uvs[(iz * columns + ix) * 2 + 1] = v;
-		}
-	}
-	plane.needsUpdate = true;
+	// Only the part of the travel the river does NOT carry with it, in
+	// repeats of the texture. Applied as the plane draws, so no geometry is
+	// touched.
+	//
+	// NOT wrapped with `% 1`, as a plain scroll would be. The ripples effect
+	// hosted on this plane (`shaders/ripples.ts`) computes its waves from the
+	// same coordinates, at frequencies that do not repeat every 1, so a wrap
+	// moves every crest at once: the surface jumped every RIPPLE_UV units.
+	plane.uvOffset.y = (distance * (1 - RIVER_FLOW)) / RIPPLE_UV;
 };

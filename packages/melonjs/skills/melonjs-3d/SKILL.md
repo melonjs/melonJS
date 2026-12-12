@@ -598,9 +598,12 @@ uniform vec4 uFogHeight;  // height falloff: xyz = falloff x world-up axis,
                           // in VIEW space; w = pre-baked altitude term
 ```
 
-Your vertex stage computes the distance itself — `length((uViewMatrix *
-uModelMatrix * vec4(aVertex, 1.0)).xyz)`, radially so it does not swim as the
-camera turns — and the blend must scale the fog colour by the fragment's own
+Your shader measures the distance itself. Hand the fragment stage the
+view-space position, `(uViewMatrix * uModelMatrix * vec4(aVertex, 1.0)).xyz`,
+and take its `length` there, radially so the fog does not swim as the camera
+turns. Taking the length in the vertex stage instead fogs a large triangle as
+far as its corners, because a distance does not interpolate across a triangle
+and a position does. The blend must scale the fog colour by the fragment's own
 alpha, `mix(uFogColor * a, rgb, f)`, because `vColor` arrives premultiplied.
 Mixing toward the unscaled colour haloes every alpha-cutout edge.
 
@@ -857,7 +860,8 @@ at `(0, 0)` that is glTF's `KHR_texture_transform`.
 in place (`mesh.uvOffset.x += 0.01`), or assign one number for both axes,
 `[u, v]` or a `Vector2d`, which is copied: one settings object shared by many
 meshes does not tie their textures together. A value that is not a finite
-number throws.
+number throws, here and in `uvRotation` and `uvBlendSharpness`, set up front
+or later.
 
 ```js
 // a 2048 × 2048 floor with a 64 px stone texture, one stone every 64 units,
@@ -894,6 +898,12 @@ What to know before using it:
   `"repeat"`) if a tiled texture comes out stretched at its edges.
 - **A flipbook wants `textureRepeat: "no-repeat"`.** With repeat, frames along
   the edges of the sheet blend in texels from the opposite edge.
+- **Wrap a scroll with `% 1` only when the texture is all that reads the
+  coordinates.** A `ShaderEffect` hosted on the mesh receives the same
+  shifted `uv`; one that computes a pattern from it (waves, a sine, noise)
+  repeats at its own period, not at 1, so every wrap moves the pattern at
+  once. Leave that offset unwrapped, or wrap it at a multiple of the
+  effect's period.
 - **Keep a scrolling offset small: wrap it with `% 1`.** It reaches the GPU as
   a 32-bit float, so an offset that grows for an hour loses the precision a
   smooth scroll needs and starts to step. Wrapping by a whole number of
@@ -914,16 +924,21 @@ What to know before using it:
   take `uvScale`, `uvOffset`, `uvRotation`, `uvPivot`, `uvMapping` and
   `uvBlendSharpness` and hand a copy to every part. To animate them afterwards, change each part, the model's
   `Mesh` children.
-- **Not for a `Sprite3d`.** Its coordinates already point at its frame inside
-  an atlas, so the transform would move the whole atlas under it.
+- **On a `Sprite3d`, only with a whole image.** Its settings take the four,
+  and `uvScale: 3` tiles a seamless sky three times each way across one quad.
+  A frame of a spritesheet or an atlas points inside a larger texture, so
+  there the transform moves the whole atlas under the frame.
 - **GPU backends only.** The Canvas renderer draws the coordinates as they
   are.
 - **A custom mesh shader honours it only if it reads it.** In GLSL, declare
   `uniform vec4 uUVTransform; uniform vec2 uUVOffset;` and use
   `aRegion + vec2(dot(uUVTransform.xy, aRegion), dot(uUVTransform.zw, aRegion)) + uUVOffset`;
-  in WGSL, `uMesh.uvTransform` and `uMesh.uvOffset`, declared after
-  `fogHeight` in `MeshUniforms` (see `GLShader`). Reading `aRegion` as it is
-  ignores the transform.
+  in WGSL, `uMesh.uvTransform` and `uMesh.uvOffset`, both `vec4f` (the offset
+  is its `.xy`), declared after `fogHeight` in `MeshUniforms` (see
+  `GLShader`). Reading `aRegion` as it is ignores the transform. On a mesh
+  with a `uvMapping` projection the same uniforms hold the projection's
+  values instead (`[scale x, scale y, cos, sin]`, and the shift after the
+  turn), so that expression does not apply there.
 
 ### World mapping: a texture with no texture coordinates
 
@@ -957,6 +972,8 @@ const box = new Mesh(x, y, {
   where the surface turns: each weighs `|normal|` to that power. A box's faces
   are flat, so it changes nothing there; on rounded terrain, 4 to 8 keeps the
   cliffs and the ground apart with a harder seam, 0 blends all three evenly.
+- **An unknown `uvMapping`** (`"World"`, `"triplanar"`) draws with `"uv"`, set
+  up front or later, and the console names it once.
 - **Each face reads the right way round from outside.** Walls stand upright
   (the image's top is up), and a floor reads with the image's top away from a
   camera looking along +z.
@@ -1012,10 +1029,10 @@ not under the 3D one.
 This matters most for the case it is least obvious for: a horizontal plane.
 `Sprite3d` with `billboard: false` is a quad in the sprite plane — upright —
 and the way to lay one flat (water, a road, a shadow decal) is to rotate it a
-quarter turn about X, **not** to hand-build vertices. The one reason to build
-geometry instead is tiling: a `Sprite3d` bakes its UVs 0..1 from its atlas
-frame, so a surface that needs `textureRepeat` across many world units still
-wants an explicit `vertices`/`uvs` mesh.
+quarter turn about X, **not** to hand-build vertices. A `Sprite3d` bakes its
+UVs from its atlas frame, so it does not tile: a surface that repeats its
+texture across many world units is a `Mesh` with `uvScale` (see "Moving a
+texture over a mesh" below), which needs no geometry of its own either.
 
 ## The opaque pass does not blend
 
@@ -1185,6 +1202,7 @@ is read **every draw**, so all of them can be animated.
 | `shadowLight` | yes | yes |
 | height fade as the caster rises | yes | **no** |
 | a different value per instance | n/a | **no**, and there is no plan for one |
+| the blob turns with the caster | yes, while it stays upright | **no**: every blob keeps the set's axes |
 
 The last two "no"s are the same limitation seen twice: a set gets ONE shadow
 plane and ONE shared quad, so the instance's own height is dropped and nothing
@@ -1204,6 +1222,22 @@ storing it, so a game cannot think it took.
 Apart from that one, if a claim that a setting "does not work on an
 `InstancedMesh`" is in your head, it is out of date: `shadowOffset` and
 `shadowStretch` both reached the instanced tier in 20.8.
+
+Three limits of the blob's place and shape, on every tier unless said:
+
+- **It is centred on the caster's origin**, the point it is placed by, not
+  on the middle of its footprint, and made wide enough to cover the whole
+  model. A model whose origin sits at a corner gets its blob centred on that
+  corner, half of it on empty ground: move the origin under the middle of
+  the model's base in the modelling tool.
+- **Its shape follows an upright caster.** It is built from the caster's own
+  horizontal axes, so an object tipped onto its side (a crate knocked over
+  under `@melonjs/rapier3d-adapter`) keeps a blob sized from its old
+  footprint, and its height, now lying along the ground, casts nothing.
+- **In an `InstancedMesh` it does not turn with each instance**, and is sized
+  by the instance's x scale alone. A long object turned a quarter turn gets
+  its blob across it rather than along it: give a set near-square
+  footprints, or make long objects that turn per-object meshes.
 
 Ground shadows are **on by default** (the `castGroundShadow` application
 setting), and need a GPU backend and a `Camera3d`. As a blanket default they
@@ -1708,10 +1742,11 @@ if (!app.renderer.supportsDepthBuffer) {
 | an outline is missing on an instanced scatter or a billboard | `InstancedMesh` and `Sprite3d` do not draw one |
 | a tiled or scrolled texture is stretched at its edges, or shows streaks | the mesh has `textureRepeat: "no-repeat"` (or `"repeat-x"` / `"repeat-y"`), which wins over the repeat a UV transform asks for: remove it, or set `"repeat"` |
 | a scrolling texture steps or jitters after running a while | its `uvOffset` grew without bound and lost float precision on the GPU: wrap it with `% 1` |
+| the pattern of a `ShaderEffect` on a scrolling mesh jumps at regular intervals | the scroll is wrapped with `% 1`, and the effect computes from `uv`, which the wrap shifts by a whole repeat: leave the offset unwrapped, or wrap at a multiple of the effect's own period |
 | a texture turns about its corner instead of its middle | `uvPivot` defaults to `(0, 0)`, the top-left corner: set it to `(0.5, 0.5)` |
 | `uvScale` / `uvOffset` change nothing | the renderer is Canvas, the mesh draws with a custom shader that reads `aRegion` as it is, or the value was set on a `GLTFModel` after it was built rather than on its parts |
 | every instance of an `InstancedMesh` shows the same atlas frame | the UV transform is one per set: give each instance its frame through `instanceData` and a custom shader |
-| `uvMapping` changes nothing | the camera is a `Camera2d` (the console says so), the renderer is Canvas, or the mesh draws with a custom shader |
+| `uvMapping` changes nothing | the camera is a `Camera2d` (the console says so), the name is not `"object"` or `"world"` exactly (the console names it), the renderer is Canvas, or the mesh draws with a custom shader |
 | a world-mapped box shows a blurred mix of its texture across its faces | its vertices are shared between faces, so the normals are averaged at the corners: give each face its own vertices, or raise `uvBlendSharpness` |
 | a world-mapped texture slides across a moving mesh | as intended for `"world"`, which stays put; `"object"` moves the texture with the mesh |
 | a normal map vanishes once `uvMapping` is set | it is not applied under a projection (the console says so) |
@@ -1772,6 +1807,9 @@ if (!app.renderer.supportsDepthBuffer) {
 | a blob vanishes completely after setting `shadowGroundPoint` | the point is on the wrong side of the caster; the fade reads that as height and hides it |
 | `shadowGroundPoint` throws | it is the one shadow setting that rejects a bad value instead of clamping: all three components must be finite |
 | a scatter ignores `shadowGroundPoint` | `InstancedMesh` shares one plane across the set and warns; use one set per facet, or per-object meshes |
+| a blob sits to one side of its object, half of it on empty ground | the model's origin is not under its middle (a corner, say), and the blob is centred on the origin: move the origin in the modelling tool |
+| an object knocked onto its side keeps a small blob | the blob's shape follows an upright caster: its height, now along the ground, casts nothing |
+| in an `InstancedMesh`, a long object's blob lies across it | instanced blobs do not turn with each instance: near-square footprints, or per-object meshes for long objects that turn |
 | a mesh sits at the wrong depth after being added | `autoDepth` overwrote `pos.z` with the child index — pass `addChild(mesh, z)` |
 | a mesh sits half its size off | `anchorPoint` — only on the 2D-camera path; a `Camera3d` mesh pivots on its model origin |
 | a billboard tips over when the camera looks down | `"spherical"`, or a mistyped mode string falling through to it — use `true` / `"cylindrical"` |
