@@ -40,6 +40,8 @@ jobs:
         run: pnpm -F @melonjs/pathfinding-plugin build
       - name: Build tiled-inflate-plugin
         run: pnpm -F @melonjs/tiled-inflate-plugin build
+      - name: Build gltf-compression-plugin
+        run: pnpm -F @melonjs/gltf-compression-plugin build
       - name: Build spine-plugin
         run: pnpm -F @melonjs/spine-plugin build
       - name: Build matter-adapter

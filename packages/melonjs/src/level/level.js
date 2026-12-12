@@ -166,6 +166,12 @@ function levelIdAt(offset) {
  * @property {string} [outlineMode] - (glTF/GLB only) what `outlineWidth` is measured in, world units or `"screen"` pixels ({@link Mesh#outlineMode})
  * @property {number} [rimLight] - (glTF/GLB only) a rim light on every lit mesh, this strong ({@link Mesh#rimLight})
  * @property {Color|string|number[]} [rimColor] - (glTF/GLB only) the rim light's colour ({@link Mesh#rimColor})
+ * @property {number|number[]|Vector2d} [uvScale] - (glTF/GLB only) how many times every mesh's texture repeats, on top of what its material sets ({@link Mesh#uvScale})
+ * @property {number|number[]|Vector2d} [uvOffset] - (glTF/GLB only) shift every mesh's texture by this much, in texture units ({@link Mesh#uvOffset})
+ * @property {number} [uvRotation] - (glTF/GLB only) turn every mesh's texture by this many radians ({@link Mesh#uvRotation})
+ * @property {number|number[]|Vector2d} [uvPivot] - (glTF/GLB only) the point `uvRotation` and `uvScale` work about ({@link Mesh#uvPivot})
+ * @property {string} [uvMapping] - (glTF/GLB only) project every mesh's texture along its own axes (`"object"`) or the world's (`"world"`) instead of using its texture coordinates ({@link Mesh#uvMapping})
+ * @property {number} [uvBlendSharpness] - (glTF/GLB only) how sharply those projections blend where a surface turns ({@link Mesh#uvBlendSharpness})
  * @property {boolean} [pickable] - (glTF/GLB only) set `false` to have {@link Camera3d#pick} pass over the scene's meshes ({@link Mesh#pickable})
  * @property {number} [crossfade] - (glTF/GLB only) for an animated or skinned asset, the default crossfade between its clips, in milliseconds ({@link GLTFModel#crossfade})
  */

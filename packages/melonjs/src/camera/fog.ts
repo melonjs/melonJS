@@ -111,7 +111,7 @@ export interface Fog3dState {
 	heightAxis: Float32Array;
 	/**
 	 * The altitude term of the height integral, `exp(k * (cameraY -
-	 * fogHeight))`, evaluated once per frame here rather than per vertex in
+	 * fogHeight))`, evaluated once per frame here rather than per fragment in
 	 * the shader — both operands are camera-global. Clamped before the
 	 * exponential: a camera far below the reference height would otherwise
 	 * overflow it and whiten the frame. Exactly 1 when the falloff is 0.

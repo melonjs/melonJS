@@ -51,6 +51,19 @@ struct MeshUniforms {
 	// xyz = height falloff x the world-up axis, in VIEW space;
 	// w = exp(k * (cameraY - fogHeight)), pre-baked on the CPU
 	fogHeight : vec4f,
+	// the UV transform (uvScale / uvOffset / uvRotation / uvPivot) folded on
+	// the CPU into one affine map, uv' = uv + M * uv + offset: xy and zw are
+	// the rows of M, its 2x2 part LESS the identity, so all zeros is the
+	// identity
+	uvTransform : vec4f,
+	// xy = the UV offset; z, w reserved
+	uvOffset : vec4f,
+	// the texture projection (Mesh#uvMapping): x = mode (0 the mesh's own
+	// coordinates, 1 "object", 2 "world"), y = blend sharpness, z = 1 for an
+	// unlit mesh drawn by the lit tier only for the projection, w = the sign
+	// the axis bridge gives z. Under a projection, uvTransform carries
+	// (scale x, scale y, cos, sin) and uvOffset.xy the offset after turning.
+	uvMapping : vec4f,
 };
 
 @group(0) @binding(0) var<uniform> uFrame : FrameUniforms;
@@ -106,8 +119,8 @@ struct VSOut {
 	@builtin(position) position : vec4f,
 	@location(0) vRegion : vec2f,
 	@location(1) vColor : vec4f,
-	// radial view-space distance for distance fog
-	@location(2) vFogDepth : f32,
+	// view-space position: the fog distance is measured from it per fragment
+	@location(2) vFogPos : vec3f,
 };
 
 @vertex
@@ -141,10 +154,9 @@ fn vertex_main(
 	// a blob fades with distance like the ground it lies on
 	if (enable_fog) {
 		let viewPos = uMesh.view * uMesh.model * vec4f(local, 1.0);
-		out.vFogDepth = length(viewPos.xyz)
-			* fog_height_factor(viewPos.xyz);
+		out.vFogPos = viewPos.xyz;
 	} else {
-		out.vFogDepth = 0.0;
+		out.vFogPos = vec3f(0.0);
 	}
 	out.vRegion = aRegion;
 	return out;
@@ -155,7 +167,7 @@ fn vertex_main(
 // loads shaders as raw text). Present here because on WebGL this vertex
 // shader pairs with mesh.frag, which fogs; without this the two backends would
 // disagree on whether distant shadows fade.
-fn apply_fog(rgb : vec3f, a : f32, fogDepth : f32) -> vec3f {
+fn apply_fog(rgb : vec3f, a : f32, viewPos : vec3f) -> vec3f {
 	if (!enable_fog) {
 		return rgb;
 	}
@@ -163,6 +175,11 @@ fn apply_fog(rgb : vec3f, a : f32, fogDepth : f32) -> vec3f {
 	if (mode < 0.5) {
 		return rgb;
 	}
+	// measured here, per fragment, from the interpolated position: a
+	// distance does not interpolate across a triangle, and a position does.
+	// Radial rather than view-space z, so the fog holds steady as the
+	// camera turns, and stretched by the height falloff.
+	let fogDepth = length(viewPos) * fog_height_factor(viewPos);
 	var f : f32;
 	if (mode < 1.5) {
 		f = 1.0 - clamp((fogDepth - uMesh.fogParams.y) * uMesh.fogParams.z, 0.0, 1.0);
@@ -177,5 +194,5 @@ fn apply_fog(rgb : vec3f, a : f32, fogDepth : f32) -> vec3f {
 fn fragment_main(in : VSOut) -> @location(0) vec4f {
 	let texel = textureSample(uTexture, uSampler, in.vRegion);
 	let color = texel * in.vColor;
-	return vec4f(apply_fog(color.rgb, color.a, in.vFogDepth), color.a);
+	return vec4f(apply_fog(color.rgb, color.a, in.vFogPos), color.a);
 }

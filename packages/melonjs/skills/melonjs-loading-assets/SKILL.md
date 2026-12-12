@@ -23,7 +23,7 @@ The type strings are melonJS-specific — this is not a generic loader:
 
 | type | for |
 |---|---|
-| `"image"` | textures, sprite sheets, normal maps; `src` may be an array tried in order, such as compressed formats (`.ktx`, `.ktx2`, `.dds`, `.pvr`, `.pkm`) by priority with a PNG last |
+| `"image"` | textures, sprite sheets, normal maps; `src` may be an array tried in order, such as compressed formats (`.ktx`, `.ktx2`, `.dds`, `.pvr`, `.pkm`) by priority with a PNG last. A `.ktx2` in Basis Universal needs `@melonjs/gltf-compression-plugin`, which transcodes it for the renderer in use |
 | `"json"` | data, texture-atlas descriptors, collision shapes from a shape editor |
 | `"tmx"` / `"tsx"` | [Tiled](https://www.mapeditor.org) maps (`.tmx`, `.tmj`, `.json`, `.xml`) and external tilesets (`.tsx`, `.tsj`, `.json`, `.xml`) |
 | `"tilemap"` | a tile map, whatever editor wrote it (`.tmx`, `.tmj`, `.json`, `.xml`): the same as `"tmx"`, under a name that is not an editor's (20.18) |

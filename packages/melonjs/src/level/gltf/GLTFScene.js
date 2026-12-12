@@ -101,6 +101,12 @@ export default class GLTFScene {
 		"pickable",
 		"rimLight",
 		"rimColor",
+		"uvScale",
+		"uvOffset",
+		"uvRotation",
+		"uvPivot",
+		"uvMapping",
+		"uvBlendSharpness",
 		"outlineMode",
 		// `shadowGroundPoint` is deliberately NOT here. Every option in this
 		// list is handed to each part of the scene, and one floor POINT
@@ -159,6 +165,12 @@ export default class GLTFScene {
 	 * @param {string} [options.outlineMode] - what `outlineWidth` is measured in, world units or `"screen"` pixels ({@link Mesh#outlineMode})
 	 * @param {number} [options.rimLight] - a rim light on every lit mesh, this strong ({@link Mesh#rimLight})
 	 * @param {Color|string|number[]} [options.rimColor] - the rim light's colour ({@link Mesh#rimColor})
+	 * @param {number|number[]|Vector2d} [options.uvScale] - how many times every mesh's texture repeats, on top of what its material sets ({@link Mesh#uvScale})
+	 * @param {number|number[]|Vector2d} [options.uvOffset] - shift every mesh's texture by this much, in texture units ({@link Mesh#uvOffset})
+	 * @param {number} [options.uvRotation] - turn every mesh's texture by this many radians ({@link Mesh#uvRotation})
+	 * @param {number|number[]|Vector2d} [options.uvPivot] - the point `uvRotation` and `uvScale` work about ({@link Mesh#uvPivot})
+	 * @param {string} [options.uvMapping] - project every mesh's texture along its own axes (`"object"`) or the world's (`"world"`) instead of using its texture coordinates ({@link Mesh#uvMapping})
+	 * @param {number} [options.uvBlendSharpness] - how sharply those projections blend where a surface turns ({@link Mesh#uvBlendSharpness})
 	 * @param {boolean} [options.pickable] - set `false` to have {@link Camera3d#pick} pass over the scene's meshes ({@link Mesh#pickable})
 	 * @example
 	 * // a loaded scene lit by a sun the game owns, so a day/night cycle
@@ -202,6 +214,13 @@ export default class GLTFScene {
 			rimLight: options.rimLight,
 			rimColor: options.rimColor,
 			pickable: options.pickable,
+			// the UV transform, copied by each mesh into vectors of its own
+			uvScale: options.uvScale,
+			uvOffset: options.uvOffset,
+			uvRotation: options.uvRotation,
+			uvPivot: options.uvPivot,
+			uvMapping: options.uvMapping,
+			uvBlendSharpness: options.uvBlendSharpness,
 		};
 		const scale = options.scale ?? 1;
 		const rightHanded = options.rightHanded !== false;

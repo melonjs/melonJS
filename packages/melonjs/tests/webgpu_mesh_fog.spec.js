@@ -99,10 +99,11 @@ describe("WebGPU mesh distance fog (#1622)", () => {
 	};
 
 	describe("the uniform block", () => {
-		it("grew to 256 bytes, and the layout key moved with it", () => {
-			// 176 before #1575, 208 before fog, 240 before its height falloff
-			expect(MESH_UNIFORM_SIZE).toBe(256);
-			expect(renderer.pipelineCache.effectLayouts.has("mesh:u256")).toBe(true);
+		it("grew to 304 bytes, and the layout key moved with it", () => {
+			// 176 before #1575, 208 before fog, 240 before its height falloff,
+			// 256 before the UV transform and the texture projection
+			expect(MESH_UNIFORM_SIZE).toBe(304);
+			expect(renderer.pipelineCache.effectLayouts.has("mesh:u304")).toBe(true);
 		});
 
 		it("writes the fog colour at 52-54 and the params at 56-59", () => {
@@ -247,6 +248,26 @@ describe("WebGPU mesh distance fog (#1622)", () => {
 			}
 		});
 
+		it("measures the distance per fragment, from the view-space position", () => {
+			// a distance taken in the vertex stage is interpolated across the
+			// triangle, and a distance is not linear across one: a large
+			// floor fogged as far as its corners
+			for (const [name, src] of SOURCES) {
+				expect(src, name).toMatch(/vFogPos : vec3f/);
+				expect(src, name).toContain(
+					"fn apply_fog(rgb : vec3f, a : f32, viewPos : vec3f)",
+				);
+				expect(src, name).toContain(
+					"let fogDepth = length(viewPos) * fog_height_factor(viewPos);",
+				);
+				expect(src, name).toMatch(/apply_fog\([\s\S]*?in\.vFogPos/);
+				expect(src, name).not.toContain("vFogDepth");
+				// and the position handed over is the one the view produced
+				expect(src, name).toMatch(/let viewPos = \(?uMesh\.view \*/);
+				expect(src, name).toMatch(/out\.vFogPos = viewPos(\.xyz)?;/);
+			}
+		});
+
 		it("never passes a PRE-VIEW height to it again", () => {
 			// the #1641 bug, in the shape it had: `model * position` read for
 			// its `.y`. That position is the mesh's parent space.
@@ -293,16 +314,17 @@ describe("WebGPU mesh distance fog (#1622)", () => {
 				});
 				// the builder's own guards would throw on a varying that VSOut
 				// declares and the body never writes; this pins the pairing
-				expect(module).toContain("out.vFogDepth");
+				expect(module).toContain("out.vFogPos");
 			}
 		});
 
 		it("keeps the instance slot clear of the fog varying's location", () => {
-			// vFogDepth took the location the instance slot used to sit at, so
+			// the fog varying took the location the instance slot used to sit at, so
 			// these must have moved — the builder throws on a duplicate, which
-			// makes this a guard against a silent zeroed-fog build
+			// makes this a guard against a silent zeroed-fog build. The lit
+			// tier's texture projection (vMapPos, vMapNormal) took 5 and 6.
 			expect(UNLIT_INSTANCED.varyingLocation).toBe(3);
-			expect(LIT_INSTANCED.varyingLocation).toBe(5);
+			expect(LIT_INSTANCED.varyingLocation).toBe(7);
 		});
 	});
 });

@@ -300,7 +300,7 @@ export class TitleScreen extends Stage {
 	/** the same generated nebula the game flies in front of */
 	private addSky(app: Application) {
 		const cloud = new Sprite3d(0, 0, {
-			image: nebulaSky("far"),
+			...nebulaSky("far"),
 			width: NEBULA_SPAN,
 			height: NEBULA_SPAN,
 			billboard: "spherical",

@@ -57,7 +57,7 @@ Graphics
 - 3D mesh rendering with OBJ/MTL model loading, multi-material support, hardware depth testing, and perspective projection via `Camera3d` — retained-mode geometry, uploaded to the GPU once and re-drawn from there, so moving, rotating, scaling or re-tinting a mesh costs no vertex upload and no per-vertex CPU work at all. 3D is built for the GPU backends; the Canvas fallback still draws a mesh under a 2D camera, as a last resort
 - Mipmapped and anisotropically-filtered mesh textures on both GPU backends, so distant and grazing-angle geometry stops shimmering (opt out per mesh with `textureFilter: "nearest"` for crisp pixel-art models)
 - Crisp or smooth, application-wide: `textureFilter` (`"nearest"`, `"linear"`, or `"linear-mipmap"`, which mipmaps sprites, text and tile layers too), and integer scaling with letterboxing (`scaleRounding: "integer"`) for pixel art
-- 3D mesh materials: tangent-space normal maps, specular, emissive, alpha cutout, per-vertex colors, toon (cel) shading and inked outlines, and a back-to-front transparent pass for glass and additive glows; GPU instancing draws one mesh many times in one call (`InstancedMesh`, and glTF `EXT_mesh_gpu_instancing`)
+- 3D mesh materials: tangent-space normal maps, specular, emissive, alpha cutout, per-vertex colors, toon (cel) shading and inked outlines, and a back-to-front transparent pass for glass and additive glows; GPU instancing draws one mesh many times in one call (`InstancedMesh`, and glTF `EXT_mesh_gpu_instancing`); textures tiled, scrolled, turned or flipped at draw time (`uvScale`, `uvOffset`, `uvRotation`), or projected along the world's axes (`uvMapping: "world"`), so blockouts and terrain need no texture coordinates
 - Lighting, in 2D and 3D:
     - **2D** — `Light2d` as a first-class `Renderable` (multiple dynamic lights, radial-gradient falloff, adjustable edge `softness`, illumination-only mode, procedural rendering via `drawLight`), plus optional per-pixel normal-map shading and specular highlights (`shininess`) on sprites for 3D-looking dynamic lights
     - **3D** — `Light3d` directional, point, spot and ambient lights, added to the world like `Light2d` (half-Lambert diffuse + ambient fill, quadratic falloff and cone angles on the punctual types, runtime-manipulable for day/night), auto-loaded from a glTF scene's authored suns and lamps
@@ -142,6 +142,7 @@ Scenes
     - Node animation — walk/idle/sprint characters, spinning pickups, doors, lifts — played through the same `setCurrentAnimation` / `play` / `pause` / `stop` API as a 2D `Sprite`
     - Skinned characters (`JOINTS_0` / `WEIGHTS_0`, the format of Mixamo and most rigged character packs) deformed by their skeleton, with `crossfade` blending between clips
     - `.glb` and `.gltf` files, with embedded *or* external buffers & textures
+    - Smaller files: quantized models (what [gltfpack](https://github.com/zeux/meshoptimizer/tree/master/gltf) makes by default) load as they are, and Draco, meshopt and KTX2 textures with the [glTF compression plugin](https://github.com/melonjs/melonJS/tree/master/packages/gltf-compression-plugin)
     - Works with any glTF authoring tool (Blender, Maya, 3ds Max, Cinema 4D, …)
 
 Assets
@@ -279,6 +280,7 @@ melonJS provides a plugin system allowing to extend the engine capabilities.
 Here is the list of official plugins maintained by the melonJS team:
 - [debug-plugin](https://github.com/melonjs/melonJS/tree/master/packages/debug-plugin) - a debug panel for inspecting game objects
 - [tiled-inflate-plugin](https://github.com/melonjs/melonJS/tree/master/packages/tiled-inflate-plugin) - enable loading and parsing of zlib, gzip and zstd compressed [Tiled](https://www.mapeditor.org/) maps
+- [gltf-compression-plugin](https://github.com/melonjs/melonJS/tree/master/packages/gltf-compression-plugin) - load glTF models compressed with Draco or meshopt, and KTX2 textures in Basis Universal, each decoder downloaded only when a model needs it
 - [spine-plugin](https://github.com/melonjs/melonJS/tree/master/packages/spine-plugin) - [Spine](http://esotericsoftware.com) runtime integration to render Spine skeletal animations, with a dedicated batcher on each renderer (WebGPU, WebGL and Canvas)
 - [gamepad-plugin](https://github.com/melonjs/melonJS/tree/master/packages/gamepad-plugin) - on-screen touch controls (sticks and buttons) reported as a gamepad, so the same bindings cover a real pad and a touch screen
 - [pathfinding-plugin](https://github.com/melonjs/melonJS/tree/master/packages/pathfinding-plugin) - A* pathfinding on a grid built from a Tiled layer or a level's collision shapes, with costs, diagonals, smoothing and a debug overlay

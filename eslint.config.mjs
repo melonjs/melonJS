@@ -17,6 +17,8 @@ export default tseslint.config(
 			"**/docs/**/*",
 			"**/node_modules",
 			"**/examples",
+			// third-party code kept exactly as its publisher builds it
+			"**/vendor",
 			// vitest config files are runtime build configs, intentionally
 			// outside the TS project graph — `@typescript-eslint`'s type-aware
 			// rules can't resolve them and report "not found by the project

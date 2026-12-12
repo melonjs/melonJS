@@ -114,6 +114,32 @@ const childOf = (model) => {
 
 describe("GLTFModel", () => {
 	let app;
+
+	it("hands the UV transform to every part, copied (#1891)", () => {
+		const model = new GLTFModel(makeData(), {
+			scale: 1,
+			rightHanded: false,
+			uvScale: [2, 3],
+			uvOffset: [0.25, 0.5],
+			uvRotation: 0.5,
+			uvPivot: 0.5,
+			uvMapping: "object",
+			uvBlendSharpness: 2,
+		});
+		const part = childOf(model);
+		expect([part.uvScale.x, part.uvScale.y]).toEqual([2, 3]);
+		expect([part.uvOffset.x, part.uvOffset.y]).toEqual([0.25, 0.5]);
+		expect(part.uvRotation).toBe(0.5);
+		expect([part.uvPivot.x, part.uvPivot.y]).toEqual([0.5, 0.5]);
+		expect(part.uvMapping).toBe("object");
+		expect(part.uvBlendSharpness).toBe(2);
+		// a part scrolls on its own: the option was copied, not shared
+		const other = childOf(
+			new GLTFModel(makeData(), { scale: 1, uvOffset: [0.25, 0.5] }),
+		);
+		part.uvOffset.x = 0.75;
+		expect(other.uvOffset.x).toBe(0.25);
+	});
 	beforeAll(async () => {
 		boot();
 		app = new Application(800, 600, {

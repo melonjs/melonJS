@@ -1,7 +1,11 @@
 import { fetchData } from "../../utils/fetchdata.js";
 import { getExtension } from "../../utils/file.ts";
 import { imgList } from "../cache.js";
-import { parseCompressedImage } from "./compressed_textures/compressed_image.js";
+import {
+	decodeBasisTexture,
+	isBasisKTX2,
+	parseCompressedImage,
+} from "./compressed_textures/compressed_image.js";
 
 /**
  * load an image through an `Image` element, for a runtime without
@@ -53,6 +57,15 @@ function tryLoadSource(imgPath, imgName, settings) {
 		case "ktx":
 		case "ktx2":
 			return fetchData(imgPath, "arrayBuffer", settings).then((arrayBuffer) => {
+				// Basis Universal: transcoded by the decoder a plugin sets, for
+				// the renderer in use (Canvas included: it gets plain pixels)
+				if (imgExt === "ktx2" && isBasisKTX2(arrayBuffer)) {
+					return decodeBasisTexture(new Uint8Array(arrayBuffer), imgPath).then(
+						(image) => {
+							imgList[imgName] = image;
+						},
+					);
+				}
 				// parseCompressedImage will throw if the format is not supported
 				imgList[imgName] = parseCompressedImage(arrayBuffer, imgExt);
 			});

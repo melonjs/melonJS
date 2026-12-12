@@ -13,6 +13,11 @@ import {
 	ensureRemapCapacity,
 	remapIndex,
 } from "../../gpu/meshchunk.ts";
+import {
+	meshSamplerRepeat,
+	meshUVMappingInto,
+	meshUVTransformInto,
+} from "../../gpu/meshmaterial.js";
 import { buildMeshVertexData, retainedScratch } from "../../gpu/meshvertex.ts";
 import WebGLInstanceBuffer from "../buffer/instance_buffer.js";
 import RetainedGeometry from "../buffer/retained_geometry.js";
@@ -66,6 +71,14 @@ const _TINT_RGBA = new Float32Array(4);
 const _ZERO_EMISSIVE = new Float32Array(3);
 // the rim light pushed for one mesh, colour x strength (see Mesh#_rimInto)
 const _RIM = new Float32Array(3);
+// one draw's UV transform, as `meshUVTransformInto` writes it, and the two
+// uniforms it is split into: the 2×2 part (less the identity) and the offset
+const _UV_TRANSFORM = new Float32Array(6);
+const _UV_MATRIX = new Float32Array(4);
+const _UV_OFFSET = new Float32Array(2);
+// one draw's texture projection (`meshUVMappingInto`): mode, blend sharpness,
+// unlit flag, z sign
+const _UV_MAPPING = new Float32Array(4);
 
 // scratch for the camera's world position, recomputed per draw that needs it
 const _EYE_POSITION = new Float32Array(3);
@@ -168,6 +181,14 @@ export default class MeshBatcher extends MaterialBatcher {
 		// valid unit or flag, so the first mesh of a pass always sets both
 		this.currentAlphaMapUnit = -1;
 		this.currentHasAlphaMap = -1;
+
+		// last `uUVTransform` / `uUVOffset` pushed, as the six floats
+		// `meshUVTransformInto` writes; NaN never compares equal, so the first
+		// mesh of a pass always sets them
+		this.currentUVTransform = new Float32Array(6).fill(Number.NaN);
+		// last `uUVMapping` pushed, same sentinel; only the lit programs
+		// declare it
+		this.currentUVMapping = new Float32Array(4).fill(Number.NaN);
 
 		// same pair for the normal map (MTL `map_bump`)
 		this.currentNormalMapUnit = -1;
@@ -367,6 +388,8 @@ export default class MeshBatcher extends MaterialBatcher {
 			this.currentHasAlphaMap = -1;
 			this.currentNormalMapUnit = -1;
 			this.currentHasNormalMap = -1;
+			this.currentUVTransform.fill(Number.NaN);
+			this.currentUVMapping.fill(Number.NaN);
 		}
 		super.useShader(shader);
 	}
@@ -1733,13 +1756,16 @@ export default class MeshBatcher extends MaterialBatcher {
 		// state per mesh, never a mutation of the shared per-image atlas
 		// (#1503). The unit cache keys by `(source, repeat)`, so meshes with
 		// different wraps over one image coexist on distinct GL textures.
+		// Without one, a mesh with a UV transform repeats (see
+		// `meshSamplerRepeat`), and every map of the mesh samples alike.
+		const repeat = meshSamplerRepeat(mesh);
 		const unit = this.uploadTexture(
 			texture,
 			undefined,
 			undefined,
 			false,
 			true,
-			mesh.textureRepeat,
+			repeat,
 		);
 		this.bindSamplerUnit(unit);
 
@@ -1811,7 +1837,7 @@ export default class MeshBatcher extends MaterialBatcher {
 							undefined,
 							false,
 							true,
-							mesh.textureRepeat,
+							repeat,
 						)
 					: unit;
 			// change-guarded like every other per-mesh uniform here: an
@@ -1849,7 +1875,7 @@ export default class MeshBatcher extends MaterialBatcher {
 							undefined,
 							false,
 							true,
-							mesh.textureRepeat,
+							repeat,
 						)
 					: unit;
 			const hasNormalMap = normalMap !== undefined ? 1 : 0;
@@ -1953,6 +1979,48 @@ export default class MeshBatcher extends MaterialBatcher {
 			this.currentEmissiveR = er;
 			this.currentEmissiveG = eg;
 			this.currentEmissiveB = eb;
+		}
+
+		// the UV transform (uvScale / uvOffset / uvRotation / uvPivot), as the
+		// difference from the identity: all zeros for a mesh that sets none,
+		// which is also what a program that was never given it reads. Same
+		// change guard as above — the common case is "identity, again".
+		if (this.currentShader.uniforms.uUVTransform !== undefined) {
+			const uv = meshUVTransformInto(mesh, _UV_TRANSFORM);
+			const last = this.currentUVTransform;
+			if (
+				uv[0] !== last[0] ||
+				uv[1] !== last[1] ||
+				uv[2] !== last[2] ||
+				uv[3] !== last[3] ||
+				uv[4] !== last[4] ||
+				uv[5] !== last[5]
+			) {
+				_UV_MATRIX[0] = uv[0];
+				_UV_MATRIX[1] = uv[1];
+				_UV_MATRIX[2] = uv[2];
+				_UV_MATRIX[3] = uv[3];
+				_UV_OFFSET[0] = uv[4];
+				_UV_OFFSET[1] = uv[5];
+				this.currentShader.setUniform("uUVTransform", _UV_MATRIX);
+				this.currentShader.setUniform("uUVOffset", _UV_OFFSET);
+				last.set(uv);
+			}
+		}
+		// the texture projection (`uvMapping`), read by the lit programs only:
+		// a projected mesh draws through them, lit or not
+		if (this.currentShader.uniforms.uUVMapping !== undefined) {
+			const map = meshUVMappingInto(mesh, _UV_MAPPING);
+			const last = this.currentUVMapping;
+			if (
+				map[0] !== last[0] ||
+				map[1] !== last[1] ||
+				map[2] !== last[2] ||
+				map[3] !== last[3]
+			) {
+				this.currentShader.setUniform("uUVMapping", map);
+				last.set(map);
+			}
 		}
 		return unit;
 	}

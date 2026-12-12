@@ -282,6 +282,21 @@ export function tiltOntoPlane(nx, ny, nz, px, pz, out) {
 export const SHADOW_MAX_TILT_COS = Math.cos((75 * Math.PI) / 180);
 
 /**
+ * How far a blob is lifted off the ground plane, as a fraction of its own
+ * radius. A shadow drawn EXACTLY coplanar with the floor it sits on is
+ * order-dependent: both survive the LEQUAL depth test at equal depth, so
+ * whichever draws last wins, and the sort between two objects at one depth is
+ * arbitrary. Lifting it a hair toward the sky makes it win by depth instead of
+ * by luck. Proportional to the radius so it holds at any scale — a fixed
+ * epsilon would z-fight on a large shadow and float visibly on a small one.
+ * Shared by the per-object and the instanced tier, so the same asset sits
+ * the same height off the floor drawn either way.
+ * @ignore
+ * @internal
+ */
+export const SHADOW_LIFT = 0.01;
+
+/**
  * Clamp a floor normal to the tilt ceiling, keeping it unit length.
  *
  * Clamped toward up rather than refused: a game sliding a normal off a

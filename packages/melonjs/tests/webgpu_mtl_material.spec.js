@@ -72,8 +72,9 @@ describe("WebGPU MTL specular and alpha maps (#1575)", () => {
 	};
 
 	describe("the uniform block", () => {
-		it("grew to 256 bytes: specular at float 44, eye at 48, fog at 52", () => {
-			expect(MESH_UNIFORM_SIZE).toBe(256);
+		it("grew to 304 bytes: specular at float 44, eye at 48, fog at 52", () => {
+			// 256 before the UV transform and the texture projection
+			expect(MESH_UNIFORM_SIZE).toBe(304);
 			const mesh = makeMesh({
 				specular: new Float32Array([0.25, 0.5, 0.75]),
 				shininess: 64,

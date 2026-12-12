@@ -7,7 +7,12 @@ import {
 	ensureRemapCapacity,
 	remapIndex,
 } from "../../gpu/meshchunk.ts";
-import { meshHasNormalMap } from "../../gpu/meshmaterial.js";
+import {
+	meshHasNormalMap,
+	meshSamplerRepeat,
+	meshUVMappingInto,
+	meshUVTransformInto,
+} from "../../gpu/meshmaterial.js";
 import { buildMeshVertexData, retainedScratch } from "../../gpu/meshvertex.ts";
 import WebGPUInstanceBuffer from "../buffer/instance_buffer.js";
 import WebGPURetainedGeometry from "../buffer/retained_geometry.js";
@@ -36,14 +41,23 @@ const _INVERSE_VIEW = new Matrix3d();
  * (alphaCutoff, hasAlphaMap, hasNormalMap, rim red) (16) + vec4 emissive
  * (rgb + rim green) (16) + vec4 specular (rgb + shininess) (16) + vec4 eye
  * (camera world position; w = cel-shading bands) (16) + vec4 fogColor
- * (rgb + rim blue) (16) + vec4 fogParams (16) + vec4 fogHeight (16) → 256.
- * The rim light rides in the three `w` slots that were free rather than
- * growing the block past 256 bytes, which the uniform offset alignment
- * would round up to 512 per draw.
+ * (rgb + rim blue) (16) + vec4 fogParams (16) + vec4 fogHeight (16) + vec4
+ * uvTransform (the UV transform's 2×2 part less the identity, row by row)
+ * (16) + vec4 uvOffset (its offset in xy; z, w reserved) (16) + vec4
+ * uvMapping (the texture projection: mode, blend sharpness, unlit flag, z
+ * sign) (16) → 304.
+ *
+ * The rim light took the last three free `w` slots, so the UV transform
+ * grows the block past 256 bytes. The uniform offset alignment (256 bytes
+ * by default) rounds each draw's region up to 512 in the arena, as it would
+ * any block from 257 to 512 bytes, while the bytes actually written grow by
+ * 48:
+ * the arena pages hold half as many draws, and the upload grows by about a
+ * fifth.
  * @ignore
  * @internal
  */
-export const MESH_UNIFORM_SIZE = 256;
+export const MESH_UNIFORM_SIZE = 304;
 
 // Shared identity model matrix for draws whose vertices are already placed
 // (the 2D-camera path pre-projects them on the CPU). Never mutated.
@@ -55,6 +69,10 @@ const IDENTITY_MATRIX = new Matrix3d();
 const UNIFORM_SCRATCH = new Float32Array(MESH_UNIFORM_SIZE / 4);
 // the rim light for one draw, colour x strength (see Mesh#_rimInto)
 const RIM_SCRATCH = new Float32Array(3);
+// one draw's UV transform, as `meshUVTransformInto` writes it
+const UV_SCRATCH = new Float32Array(6);
+// one draw's texture projection, as `meshUVMappingInto` writes it
+const UV_MAPPING_SCRATCH = new Float32Array(4);
 
 /**
  * The WebGPU mesh batcher — textured triangle meshes with the same
@@ -797,7 +815,9 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 			mesh.alphaMap ?? texture,
 			normalMap ?? renderer.getFlatNormalAtlas(),
 			{
-				repeat: mesh.textureRepeat,
+				// the mesh's own wrap, or "repeat" while it carries a UV
+				// transform (see `meshSamplerRepeat`)
+				repeat: meshSamplerRepeat(mesh),
 				// mesh textures sample a generated mip chain — trilinear
 				// minification keeps distant geometry from shimmering, while
 				// "nearest" opts out (crisp pixel-art models) and 2D consumers
@@ -916,6 +936,26 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 		scratch[39] = rim[0];
 		scratch[43] = rim[1];
 		scratch[55] = rim[2];
+
+		// the UV transform, as the difference from the identity: all zeros
+		// for a mesh that sets none (a ground-shadow quad has no fields at
+		// all), which the shader reads as the coordinates untouched
+		const uv = meshUVTransformInto(mesh, UV_SCRATCH);
+		scratch[64] = uv[0];
+		scratch[65] = uv[1];
+		scratch[66] = uv[2];
+		scratch[67] = uv[3];
+		scratch[68] = uv[4];
+		scratch[69] = uv[5];
+		scratch[70] = 0;
+		scratch[71] = 0;
+		// the texture projection (`uvMapping`): all zeros, mode 0, for a mesh
+		// using its own coordinates
+		const map = meshUVMappingInto(mesh, UV_MAPPING_SCRATCH);
+		scratch[72] = map[0];
+		scratch[73] = map[1];
+		scratch[74] = map[2];
+		scratch[75] = map[3];
 
 		const region = renderer.effectUniformArena.alloc(
 			MESH_UNIFORM_SIZE,

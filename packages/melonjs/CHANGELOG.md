@@ -1,9 +1,23 @@
 # Changelog
 
-## [20.19.1] (melonJS 2) - _unreleased_
+## [20.20.0] (melonJS 2) - _unreleased_
+
+**Highlights:** a mesh's texture now moves at draw time: tile, scroll, turn or flip it, or project it along the world's axes so a blockout needs no texture coordinates. glTF models load smaller: quantized, or compressed with Draco, meshopt and KTX2 through the new [`@melonjs/gltf-compression-plugin`](https://www.npmjs.com/package/@melonjs/gltf-compression-plugin).
+
+### Added
+- Mesh: `uvScale`, `uvOffset`, `uvRotation` and `uvPivot` tile, scroll, turn or flip through a texture at draw time, with no geometry upload ([#1891](https://github.com/melonjs/melonJS/issues/1891))
+- Mesh: `uvMapping: "world"` or `"object"` projects a texture along three axes, so blockouts, terrain and generated geometry need no texture coordinates
+- glTF: quantized models (`KHR_mesh_quantization`, what gltfpack makes by default) load as their originals: smaller downloads, same picture
+- glTF: a material's `KHR_texture_transform` offsets, scales and turns its texture, as authored in Blender and other tools
+- glTF: Draco, meshopt and KTX2 compressed models load with `@melonjs/gltf-compression-plugin`, through the new `GLTFUtils.setDecoder` ([#1895](https://github.com/melonjs/melonJS/issues/1895))
+- glTF: a model requiring an extension the loader does not read says which in the console
+- Loader: `.ktx2` images in Basis Universal load with `@melonjs/gltf-compression-plugin`, transcoded for the renderer in use
 
 ### Fixed
-- Tween: `Easing.Back.In` and `Easing.Sinusoidal.In` end at exactly 1, and `Easing.Back.Out` starts at exactly 0, so a tween with one of them ends on its target value: a `Back.In` tween of `x` to 100 stopped at 99.99999999999997
+- glTF: a model with KTX2 textures and PNG or JPEG copies loads, showing the copies, instead of failing on the KTX2 images
+- 3D: distance fog is measured per pixel, so a large floor of few triangles no longer fogs over right in front of the camera
+- 3D: the ground shadows of an `InstancedMesh` modelled in world units no longer flicker in stripes on the floor
+- Tween: a tween ends exactly on its target value, whatever its easing: a `Back.In` tween to 100 stopped at 99.99999999999997 (thanks @SwastikTripathi)
 
 ## [20.19.0] (melonJS 2) - _2026-12-07_
 

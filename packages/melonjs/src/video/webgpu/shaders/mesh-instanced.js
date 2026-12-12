@@ -122,7 +122,9 @@ export function buildInstancedMeshWGSL(source, options) {
 			: "\tlet tinted = aColor * uMesh.tint;",
 		"\t// tint first, then premultiply — matches the fragment's expectation",
 		"\tout.vColor = vec4f(tinted.rgb * tinted.a, tinted.a);",
-		"\tout.vRegion = aRegion;",
+		"\t// the mesh's own coordinates through its UV transform; under a",
+		"\t// texture projection (uvMapping.x > 0) they are left as they are",
+		"\tout.vRegion = select(aRegion + vec2f(dot(uMesh.uvTransform.xy, aRegion), dot(uMesh.uvTransform.zw, aRegion)) + uMesh.uvOffset.xy, aRegion, uMesh.uvMapping.x > 0.5);",
 		hasData ? `\tout.vInstanceData = ${INSTANCE_ATTRIBUTE_NAMES.data};` : null,
 		"\treturn out;",
 		"}",
@@ -175,7 +177,7 @@ export function buildInstancedMeshWGSL(source, options) {
  */
 export const UNLIT_INSTANCED = {
 	baseLocation: 3,
-	// 2 is vFogDepth in the base module now; the instance slot follows it
+	// 2 is vFogPos in the base module; the instance slot follows it
 	varyingLocation: 3,
 	geometryInputs: [
 		"\t@location(0) aVertex : vec3f,",
@@ -185,14 +187,13 @@ export const UNLIT_INSTANCED = {
 	body: [
 		"\tlet clip = uFrame.projection * uMesh.view * uMesh.model * instance",
 		"\t\t* vec4f(aVertex, 1.0);",
-		"\t// radial view-space distance for distance fog, behind the same",
-		"\t// pipeline-overridable constant the base module declares",
+		"\t// the view-space position the fragment stage measures the fog from,",
+		"\t// behind the same pipeline-overridable constant the base module declares",
 		"\tif (enable_fog) {",
 		"\t\tlet viewPos = uMesh.view * uMesh.model * instance * vec4f(aVertex, 1.0);",
-		"\t\tout.vFogDepth = length(viewPos.xyz)",
-		"\t\t\t* fog_height_factor(viewPos.xyz);",
+		"\t\tout.vFogPos = viewPos.xyz;",
 		"\t} else {",
-		"\t\tout.vFogDepth = 0.0;",
+		"\t\tout.vFogPos = vec3f(0.0);",
 		"\t}",
 	].join("\n"),
 };
@@ -204,8 +205,9 @@ export const UNLIT_INSTANCED = {
  */
 export const LIT_INSTANCED = {
 	baseLocation: 4,
-	// 4 is vFogDepth in the base module now; the instance slot follows it
-	varyingLocation: 5,
+	// 4 is vFogPos, 5 and 6 the texture projection's position and normal;
+	// the instance slot follows them
+	varyingLocation: 7,
 	geometryInputs: [
 		"\t@location(0) aVertex : vec3f,",
 		"\t@location(1) aRegion : vec2f,",
@@ -216,13 +218,13 @@ export const LIT_INSTANCED = {
 		"\tlet worldPos = uMesh.model * instance * vec4f(aVertex, 1.0);",
 		"\tlet clip = uFrame.projection * uMesh.view * worldPos;",
 		"\tout.vWorldPos = worldPos.xyz;",
-		"\t// radial view-space distance for distance fog, behind the same",
-		"\t// pipeline-overridable constant the base module declares",
+		"\t// the view-space position the fragment stage measures the fog from,",
+		"\t// behind the same pipeline-overridable constant the base module declares",
 		"\tif (enable_fog) {",
 		"\t\tlet viewPos = (uMesh.view * worldPos).xyz;",
-		"\t\tout.vFogDepth = length(viewPos) * fog_height_factor(viewPos);",
+		"\t\tout.vFogPos = viewPos;",
 		"\t} else {",
-		"\t\tout.vFogDepth = 0.0;",
+		"\t\tout.vFogPos = vec3f(0.0);",
 		"\t}",
 		"\t// Rotate the normal through BOTH transforms, in the order the",
 		"\t// position takes them. Non-uniform scale is approximated exactly as",
@@ -231,5 +233,10 @@ export const LIT_INSTANCED = {
 		"\tlet m = uMesh.model;",
 		"\tlet mi = mat3x3f(instance[0].xyz, instance[1].xyz, instance[2].xyz);",
 		"\tout.vNormal = mat3x3f(m[0].xyz, m[1].xyz, m[2].xyz) * mi * aNormal;",
+		"\t// what a texture projection reads: the model's own position and",
+		'\t// normal for "object" (shared by every instance), the placed ones for',
+		'\t// "world" (each instance where it stands)',
+		"\tout.vMapPos = select(worldPos.xyz, aVertex, uMesh.uvMapping.x < 1.5);",
+		"\tout.vMapNormal = select(out.vNormal, aNormal, uMesh.uvMapping.x < 1.5);",
 	].join("\n"),
 };
