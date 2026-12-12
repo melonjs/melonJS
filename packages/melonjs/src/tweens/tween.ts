@@ -664,7 +664,15 @@ export default class Tween {
 				if (typeof end === "number") {
 					// @ts-expect-error todo
 					// eslint-disable-next-line @typescript-eslint/restrict-plus-operands
-					this._object[property] = start + (end - start) * value;
+					let next = start + (end - start) * value;
+					// The end value itself once the easing reaches 1: the sum
+					// above is not always `end` in floating point, and a fade
+					// from 1 to 0.1 stopped at 0.09999999999999998.
+					if (value === 1) {
+						next = end;
+					}
+					// @ts-expect-error todo
+					this._object[property] = next;
 				}
 			}
 		}
