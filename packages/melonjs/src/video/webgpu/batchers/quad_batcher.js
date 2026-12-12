@@ -498,6 +498,44 @@ export default class WebGPUQuadBatcher extends WebGPUBatcher {
 	}
 
 	/**
+	 * Drop the composed bind groups built over any of these views. Their
+	 * texture has been destroyed, so those groups can never be drawn again,
+	 * and kept, they piled up: a shared canvas re-baked in a frame that
+	 * already drew it (two different gradients in one frame) gets a new
+	 * texture every frame, and so a new key every frame.
+	 * @param {GPUTextureView[]} views - views of destroyed textures
+	 * @ignore
+	 * @internal
+	 */
+	forgetViews(views) {
+		if (this.composedGroups.size === 0) {
+			return;
+		}
+		// a key is `viewId.samplerId|` per slot: with a "|" in front, each
+		// view id is matched whole ("|1." is not in "|11.")
+		const tokens = [];
+		for (const view of views) {
+			const id = this.resourceIds.get(view);
+			if (id !== undefined) {
+				tokens.push(`|${id}.`);
+			}
+		}
+		if (tokens.length === 0) {
+			return;
+		}
+		for (const key of this.composedGroups.keys()) {
+			const padded = `|${key}`;
+			if (
+				tokens.some((token) => {
+					return padded.includes(token);
+				})
+			) {
+				this.composedGroups.delete(key);
+			}
+		}
+	}
+
+	/**
 	 * Transform and queue the four corners of a quad — shared by the base
 	 * and lit addQuad paths. Stamps per-sprite depth onto z BEFORE
 	 * `m.apply` so Camera3d's view matrix (3D R⁻¹ ∘ T(-pos)) fully rotates

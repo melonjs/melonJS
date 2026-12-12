@@ -230,15 +230,21 @@ class TextureCache {
 		const wrap = normalizeRepeat(
 			typeof repeat === "string" ? repeat : texture.repeat,
 		);
+		const unit = this.units.get(source)?.get(wrap);
+		if (unit !== undefined) {
+			return unit;
+		}
+		// Claim first, then file it: running out of units clears the whole
+		// index, so an entry looked up before the claim could be dropped by
+		// it, and the unit written to an entry no longer in the index.
+		const claimed = this.allocateTextureUnit();
 		let perRepeat = this.units.get(source);
 		if (perRepeat === undefined) {
 			perRepeat = new Map();
 			this.units.set(source, perRepeat);
 		}
-		if (!perRepeat.has(wrap)) {
-			perRepeat.set(wrap, this.allocateTextureUnit());
-		}
-		return perRepeat.get(wrap);
+		perRepeat.set(wrap, claimed);
+		return claimed;
 	}
 
 	/**

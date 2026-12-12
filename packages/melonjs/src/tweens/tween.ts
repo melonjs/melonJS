@@ -33,6 +33,15 @@ export type OnUpdateCallback<T> = (this: T, value: number) => void;
  * @see Tween#onComplete
  */
 export type OnCompleteCallback<T> = (this: T) => void;
+/**
+ * A delay or a repeat count given as a function: called with `this` bound to
+ * the tweened object each time the value is needed, and returns it. A random
+ * pause between repeats is `() => math.randomFloat(500, 2000)`.
+ * @see Tween#delay
+ * @see Tween#repeat
+ * @see Tween#repeatDelay
+ */
+export type TweenValueCallback<T> = (this: T) => number;
 
 /**
  * A tweening engine for smoothly interpolating object properties over time.
@@ -104,11 +113,12 @@ export default class Tween {
 	/**
 	 * the repeat count given to {@link Tween#repeat} (or the `repeat` option):
 	 * `_repeat` counts down as the cycles play, and `start()` restores it from
-	 * this, so a finished tween started again repeats as configured
+	 * this, so a finished tween started again repeats as configured. A
+	 * function is read again at each `start()`.
 	 * @ignore
 	 * @internal
 	 */
-	_repeatCount: number;
+	_repeatCount: number | TweenValueCallback<object>;
 	/**
 	 * @ignore
 	 * @internal
@@ -123,12 +133,12 @@ export default class Tween {
 	 * @ignore
 	 * @internal
 	 */
-	_delayTime: number;
+	_delayTime: number | TweenValueCallback<object>;
 	/**
 	 * @ignore
 	 * @internal
 	 */
-	_repeatDelayTime: number | undefined;
+	_repeatDelayTime: number | TweenValueCallback<object> | undefined;
 	/**
 	 * @ignore
 	 * @internal
@@ -367,10 +377,10 @@ export default class Tween {
 	 * @param [options] - tween configuration
 	 * @param [options.duration] - tween duration in milliseconds
 	 * @param [options.easing] - easing function (e.g. `Tween.Easing.Quadratic.InOut`)
-	 * @param [options.delay] - delay before starting, in milliseconds
+	 * @param [options.delay] - delay before starting, in milliseconds, or a function returning it, read at each start (see {@link Tween#delay})
 	 * @param [options.yoyo] - bounce back to original values when finished (use with `repeat`)
-	 * @param [options.repeat] - number of times to repeat (use `Infinity` for endless loops)
-	 * @param [options.repeatDelay] - delay in milliseconds before each repeat cycle
+	 * @param [options.repeat] - number of times to repeat (use `Infinity` for endless loops), or a function returning it, read at each start (see {@link Tween#repeat})
+	 * @param [options.repeatDelay] - delay in milliseconds before each repeat cycle, or a function returning it, read before each cycle (see {@link Tween#repeatDelay})
 	 * @param [options.interpolation] - interpolation function for array values
 	 * @param [options.autoStart] - start the tween immediately without calling `start()`
 	 * @returns this instance for object chaining
@@ -381,9 +391,9 @@ export default class Tween {
 			duration?: number | undefined;
 			easing?: EasingFunction | undefined;
 			yoyo?: boolean | undefined;
-			repeat?: number | undefined;
-			delay?: number | undefined;
-			repeatDelay?: number | undefined;
+			repeat?: number | TweenValueCallback<object> | undefined;
+			delay?: number | TweenValueCallback<object> | undefined;
+			repeatDelay?: number | TweenValueCallback<object> | undefined;
 			interpolation?: InterpolationFunction | undefined;
 			autoStart?: boolean | undefined;
 		},
@@ -450,11 +460,11 @@ export default class Tween {
 		this._lastTick = globalThis.performance.now();
 		this._subscribe();
 
-		this._startTime = time + this._delayTime;
+		this._startTime = time + this._valueOf(this._delayTime);
 		this._reversed = false;
 		// `update()` counts `_repeat` down to 0, so without this a finished
 		// repeating (or yoyo) tween started again ran a single cycle
-		this._repeat = this._repeatCount;
+		this._repeat = this._valueOf(this._repeatCount);
 		// re-read below for every target; cleared so a property an earlier
 		// `to()` named does not linger and get swapped back in by a yoyo
 		this._valuesStart = {};
@@ -506,11 +516,22 @@ export default class Tween {
 	}
 
 	/**
-	 * delay the tween
-	 * @param amount - delay amount expressed in milliseconds
+	 * Delay the start of the tween. A function is called with `this` bound to
+	 * the tweened object at each `start()`, so a tween started again, or
+	 * chained back round, waits a new delay. Without a
+	 * {@link Tween#repeatDelay}, each repeat waits this delay too, read again
+	 * for each one.
+	 * @param amount - delay in milliseconds, or a function returning it
 	 * @returns this instance for object chaining
+	 * @example
+	 * // coins fading in one after another: each coin carries its own
+	 * // `column`, and the delay is read from the tweened coin
+	 * new Tween(coin).to({ alpha: 1 }, {
+	 *     duration: 300,
+	 *     delay: function () { return this.column * 80; },
+	 * });
 	 */
-	delay(amount: number) {
+	delay(amount: number | TweenValueCallback<object>) {
 		this._delayTime = amount;
 		return this;
 	}
@@ -519,24 +540,58 @@ export default class Tween {
 	 * Repeat the tween. The count applies to every `start()`: a tween that has
 	 * finished and is started again (or is chained back round) plays its
 	 * repeats again.
+	 * A function is called with `this` bound to the tweened object at each
+	 * `start()`, and when this is called on a tween already running, which
+	 * then plays that many more repeats.
 	 * @param times - amount of times the tween should be repeated, after the
-	 * first run (`Infinity` for an endless loop)
+	 * first run (`Infinity` for an endless loop), or a function returning it
 	 * @returns this instance for object chaining
+	 * @example
+	 * // a lamp that flickers 2 to 5 more times, a new count at each start
+	 * new Tween(lamp).to({ alpha: 0.2 }, {
+	 *     duration: 60,
+	 *     yoyo: true,
+	 *     repeat: () => math.random(2, 6),
+	 * });
 	 */
-	repeat(times: number) {
-		this._repeat = times;
+	repeat(times: number | TweenValueCallback<object>) {
 		this._repeatCount = times;
+		// a running tween plays the new count from now on; one not started
+		// yet reads it in `start()`, so a function is not called twice
+		if (this._isRunning || typeof times !== "function") {
+			this._repeat = this._valueOf(times);
+		}
 		return this;
 	}
 
 	/**
-	 * Set a delay before each repeat.
-	 * @param amount - delay in milliseconds before each repeat cycle
+	 * Set a delay before each repeat. A function is called with `this` bound
+	 * to the tweened object before every cycle, so each pause can differ.
+	 * @param amount - delay in milliseconds before each repeat cycle, or a
+	 * function returning it
 	 * @returns this instance for object chaining
+	 * @example
+	 * // an idle blink, with a random pause between blinks
+	 * new Tween(eyelid.scale).to({ y: 0.1 }, {
+	 *     duration: 80,
+	 *     yoyo: true,
+	 *     repeat: Infinity,
+	 *     repeatDelay: () => math.randomFloat(1500, 4000),
+	 * }).start();
 	 */
-	repeatDelay(amount: number) {
+	repeatDelay(amount: number | TweenValueCallback<object>) {
 		this._repeatDelayTime = amount;
 		return this;
+	}
+
+	/**
+	 * a delay or a repeat count as a number: a function is called now, with
+	 * `this` bound to the tweened object
+	 * @ignore
+	 * @internal
+	 */
+	_valueOf(value: number | TweenValueCallback<object>) {
+		return typeof value === "function" ? value.call(this._object) : value;
 	}
 
 	/**
@@ -720,7 +775,8 @@ export default class Tween {
 					this._reversed = !this._reversed;
 				}
 
-				this._startTime = time + (this._repeatDelayTime ?? this._delayTime);
+				this._startTime =
+					time + this._valueOf(this._repeatDelayTime ?? this._delayTime);
 
 				return true;
 			} else {

@@ -22,10 +22,12 @@ import { CLEAR_UNIFORM_SIZE, FRAME_UNIFORM_SIZE } from "./bindgroups.js";
  * @internal
  */
 function gpuBlendState(mode, premultipliedAlpha) {
-	const component = blendStateFor(mode, premultipliedAlpha);
-	return typeof component === "undefined"
-		? undefined
-		: { color: component, alpha: component };
+	const state = blendStateFor(mode, premultipliedAlpha);
+	if (typeof state === "undefined") {
+		return undefined;
+	}
+	const { alpha, ...color } = state;
+	return { color, alpha: alpha ?? color };
 }
 
 /**

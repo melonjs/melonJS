@@ -429,6 +429,24 @@ that comes back round runs the same path, and with `yoyo` the return leg plays
 it back the way it came. Before 20.13 a restart ran a longer path each time and
 a `yoyo` path turned the property into `NaN`.
 
+**`delay`, `repeat` and `repeatDelay` can be functions** that return the
+number, read again each time it is needed: `delay` and `repeat` at each
+`start()`, `repeatDelay` before each cycle. That is how a loop gets a random
+pause between cycles, without stopping and rebuilding the tween:
+
+```js
+// an idle blink: a new random pause before each blink, forever
+new Tween(eyelid.scale).to({ y: 0.1 }, {
+    duration: 80, yoyo: true, repeat: Infinity,
+    repeatDelay: () => math.randomFloat(1500, 4000),
+}).start();
+```
+
+The function gets the tweened object as `this`, like `onStart` and `onUpdate`,
+so it must be a `function`, not an arrow, to read it:
+`delay: function () { return this.column * 80; }`. Without a `repeatDelay`,
+each repeat waits a `delay` function read again.
+
 **To animate something that is not a property, tween a holder and push the
 value in `onUpdate`.** A shader uniform and a light's intensity are both set
 through a method, so there is nothing for `to()` to interpolate directly. The
@@ -624,6 +642,8 @@ When `setStorage()` switches storage:
 | an array (path) tween wanders further on each replay, or goes `NaN` with `yoyo` | before 20.13 `start()` re-prepended the start value to the path and `yoyo` swapped the array into the start value; upgrade |
 | a repeating or `yoyo` tween runs a single cycle when started again (a pulse pulses once, a yoyo stays at the far end) | before 20.13 `start()` did not restore the `repeat` count the first run had used up; upgrade |
 | effect stops during a hit-stop | tween needs `updateWhenPaused = true` |
+| a `delay` / `repeat` / `repeatDelay` function reads the wrong `this` (the stage, or `undefined`) | it is an arrow function, which keeps the `this` of the code around it: use a `function` to get the tweened object |
+| a random `repeatDelay` is the same on every cycle | it was a number worked out once (`repeatDelay: math.randomFloat(…)`); pass a function, `() => math.randomFloat(…)`, which is read before each cycle |
 | crash after a stage switch | callback ran during teardown — guard with `state.isCurrent` |
 | HUD scrolls away with the camera | missing `floating = true` |
 | a `save` key set again after `save.remove()` reads back fine, then is gone (or back at its default) after a reload (before 20.13) | the write skipped the list of keys restored at boot; update |

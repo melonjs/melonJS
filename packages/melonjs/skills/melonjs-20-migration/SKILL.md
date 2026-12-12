@@ -159,6 +159,10 @@ bundler's `target` setting will never add.
 
 Code written against an early 20.x release can still trip on these:
 
+- **`device.lockOrientation()` returns a promise** (20.20), of whether the
+  screen locked; it never rejects. `if (device.lockOrientation(…))` is now
+  always true: `await` it. It works in Chrome on Android, where it did
+  nothing before.
 - **`world.adapter` is read-only** (20.14): assigning it throws a
   `TypeError`. `app.world.setAdapter(adapter)` switches adapters, rebuilding
   every body from its `bodyDef`.
