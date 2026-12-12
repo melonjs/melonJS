@@ -230,8 +230,8 @@ queries one at a time, usually not. See `melonjs-3d` for the decision table.
 - Move an object in **one** write: `setPosition(x, y, z)`, not `pos.x += …`,
   `pos.y = …` and `depth += …` in turn. Every write to `pos` recomputes the
   object's bounds, so three writes cost three. On 10,000 moving meshes that
-  was a third of the frame. For a player, a camera or a few dozen objects it
-  is a few microseconds: not worth rewriting code that works.
+  was about a sixth of the frame. For a player, a camera or a few dozen
+  objects it is a few microseconds: not worth rewriting code that works.
 - Use `timer.setTimeout` / `setInterval`, which are pause-aware. `window` timers
   keep firing behind a pause menu.
 
