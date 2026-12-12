@@ -136,6 +136,8 @@ describe("mesh distance fog (#1622)", () => {
 		mesh.preDraw(renderer);
 		mesh.draw(renderer);
 		mesh.postDraw(renderer);
+		// lands now: opaque mesh draws wait in a run until the batcher flushes
+		renderer.flush();
 	};
 
 	const readPixel = (x = SIZE / 2, y = SIZE / 2) => {
@@ -262,6 +264,8 @@ describe("mesh distance fog (#1622)", () => {
 			const mesh = quad();
 			mesh.depth = 500;
 			batcher.drawRetainedMesh(mesh, mesh._composeModelMatrix(), 0xffffffff);
+			// the draw waits in the batcher's run until it flushes
+			batcher.flush();
 			const fogged = batcher.currentShader;
 			expect(fogged).not.toBe(batcher.defaultShader);
 			// every compiled variant lives in one keyed cache, so there is a
@@ -270,6 +274,7 @@ describe("mesh distance fog (#1622)", () => {
 
 			renderer.setFog(null);
 			batcher.drawRetainedMesh(mesh, mesh._composeModelMatrix(), 0xffffffff);
+			batcher.flush();
 			expect(batcher.currentShader).toBe(batcher.defaultShader);
 		});
 	});
@@ -293,6 +298,8 @@ describe("mesh distance fog (#1622)", () => {
 			const mesh = quad();
 			mesh.depth = 500;
 			batcher.drawRetainedMesh(mesh, mesh._composeModelMatrix(), 0xffffffff);
+			// drawn at the flush, while the fog is still on
+			batcher.flush();
 			renderer.setFog(null);
 
 			expect(batcher.shaderVariants.has("mesh|fog")).toBe(true);
@@ -399,6 +406,7 @@ describe("mesh distance fog (#1622)", () => {
 				mesh.preDraw(renderer);
 				mesh.draw(renderer);
 				mesh.postDraw(renderer);
+				renderer.flush();
 				const px = readPixel(SIZE / 2, glY);
 				renderer.setFog(null);
 				return px;

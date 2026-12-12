@@ -581,6 +581,7 @@ function buildTextureGroups(
  * @property {string|TextureAtlas|HTMLImageElement} [normalMap] - tangent-space normal map (MTL `map_bump`/`bump`/`norm`), perturbing the lit path's shading normal per fragment. Needs `lit` to have any effect, and a `Camera3d`. See the [Material Textures example](https://melonjs.github.io/melonJS/examples/material-textures/).
  * @property {string|TextureAtlas|HTMLImageElement} [alphaMap] - per-texel opacity map, sampled in addition to the diffuse texture (MTL `map_d`).
  * @property {boolean} [castGroundShadow] - give this mesh a blob ground shadow, overriding the application's `castGroundShadow` setting in both directions. Omit to inherit. Needs a GPU backend and a `Camera3d`.
+ * @property {boolean} [autoInstancing] - whether this mesh may share one instanced draw with the meshes of the same geometry and material, overriding the application's `autoInstancing` setting in both directions. Omit to inherit (on). See {@link Mesh#autoInstancing}.
  * @property {boolean} [transparent] - draw in the transparent pass (blended, back-to-front, no depth write). Omit and a mesh goes transparent whenever its draw alpha is fractional; `true` for soft-alpha textures; `false` to stay opaque however faded
  * @property {boolean} [depthTest=true] - whether geometry in front of this mesh hides it. `false` draws it over whatever is already there, for a glow or an overlay that has no surface to be occluded ON. Separate from the depth WRITE the transparent pass turns off on its own. Transparent pass only, GPU backends only
  * @property {boolean} [fog] - set `false` to exempt this mesh from the camera's distance fog ({@link Camera3d#setFog}); omit to fog whenever the camera does
@@ -1197,6 +1198,27 @@ export default class Mesh extends Renderable {
 		this.castGroundShadow =
 			typeof settings.castGroundShadow === "boolean"
 				? settings.castGroundShadow
+				: undefined;
+
+		/**
+		 * Whether this mesh may be drawn in one instanced draw with the
+		 * meshes that share its geometry and its material (see the
+		 * application's `autoInstancing` setting).
+		 *
+		 * Left **unset** (`undefined`, the default) this follows the
+		 * application's setting, which is on. `false` always draws this mesh
+		 * on its own; `true` groups it even where the application setting is
+		 * off. Grouping changes only the number of draw calls, with one
+		 * exception: grouped meshes may draw in a different order, so of two
+		 * opaque surfaces at exactly the same depth (an overlay on the
+		 * identical quad below it), the other may show. `false` on the one
+		 * that must show keeps its place.
+		 * @type {boolean|undefined}
+		 * @default undefined
+		 */
+		this.autoInstancing =
+			typeof settings.autoInstancing === "boolean"
+				? settings.autoInstancing
 				: undefined;
 
 		/**
@@ -2470,6 +2492,22 @@ export default class Mesh extends Renderable {
 		this.applyAnchorTransform =
 			this._useWorldSpace !== true && this._anchorBaked !== true;
 		super.preDraw(renderer);
+	}
+
+	/**
+	 * whether this mesh may be drawn in one instanced draw with others: its
+	 * own `autoInstancing`, or else the application's setting (on unless set
+	 * `false`)
+	 * @param {WebGLRenderer|WebGPURenderer} renderer - the active renderer
+	 * @returns {boolean} true if it may be grouped
+	 * @ignore
+	 * @internal
+	 */
+	_autoInstances(renderer) {
+		if (typeof this.autoInstancing === "boolean") {
+			return this.autoInstancing;
+		}
+		return renderer.settings?.autoInstancing !== false;
 	}
 
 	/**

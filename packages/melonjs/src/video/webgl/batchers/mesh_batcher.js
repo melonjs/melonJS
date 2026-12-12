@@ -6,7 +6,10 @@ import {
 	meshHostingBlocker,
 	spliceEffect,
 } from "../../effects/mesh_splice.js";
-import { instanceAttributes } from "../../gpu/instancerecord.ts";
+import {
+	instanceAttributes,
+	writePackedColor,
+} from "../../gpu/instancerecord.ts";
 import {
 	assignIndex,
 	beginChunk,
@@ -18,7 +21,18 @@ import {
 	meshUVMappingInto,
 	meshUVTransformInto,
 } from "../../gpu/meshmaterial.js";
-import { buildMeshVertexData, retainedScratch } from "../../gpu/meshvertex.ts";
+import {
+	canHoldMesh,
+	GROUP_LAYOUT,
+	GROUP_MODEL,
+	MeshRun,
+} from "../../gpu/meshrun.js";
+import { buildMeshVertexData } from "../../gpu/meshvertex.ts";
+import {
+	releaseAllRetainedGeometry,
+	releaseRetainedGeometry,
+	retainedGeometryFor,
+} from "../../gpu/retainedgeometry.js";
 import WebGLInstanceBuffer from "../buffer/instance_buffer.js";
 import RetainedGeometry from "../buffer/retained_geometry.js";
 import WebGLVertexState from "../buffer/vertexstate.js";
@@ -109,6 +123,9 @@ function prewarmYield() {
 		setTimeout(resolve, 0);
 	});
 }
+
+// Automatic instancing (#1890): the transform a run is drawn back under
+const _SAVED_TRANSFORM = new Matrix3d();
 
 /**
  * A WebGL Batcher for rendering textured triangle meshes.
@@ -221,6 +238,8 @@ export default class MeshBatcher extends MaterialBatcher {
 			this.releaseAllRetained();
 		}
 		this.retained = new Map();
+		// the geometry meshes share by content (see `gpu/retainedgeometry.js`)
+		this.sharedGeometry = new Map();
 
 		// Per-mesh instance buffers, and the vertex states pairing a mesh's
 		// retained geometry with its instance records. Same lifetime rule as
@@ -229,6 +248,12 @@ export default class MeshBatcher extends MaterialBatcher {
 			this.releaseAllInstanced();
 		}
 		this.instanced = new Map();
+
+		// Automatic instancing (#1890): the run of opaque draws held until the
+		// next flush, and the vertex state pairing each geometry with the
+		// records of its grouped draws. Same lifetime rule.
+		this.meshRun = new MeshRun();
+		this.groupStates = new Map();
 
 		// Instanced shader variants, keyed on the opt-in slots a mesh
 		// declares. Compiled on first use rather than up front: most scenes
@@ -574,32 +599,33 @@ export default class MeshBatcher extends MaterialBatcher {
 
 	/**
 	 * Get this mesh's retained geometry, building or refreshing it when the
-	 * mesh's geometry version has moved on.
+	 * mesh's geometry version has moved on. A mesh never edited shares one
+	 * copy with every mesh of the same geometry (see
+	 * `gpu/retainedgeometry.js`).
 	 * @param {object} mesh - the mesh whose geometry is wanted
 	 * @returns {RetainedGeometry} up-to-date geometry for the mesh
 	 * @ignore
 	 * @internal
 	 */
 	retainedGeometryFor(mesh) {
-		let geometry = this.retained.get(mesh);
-		if (geometry === undefined) {
-			geometry = new RetainedGeometry(
-				this.gl,
-				this.attributes,
-				this.stride,
-				(name) => {
-					return this.defaultShader.getAttribLocation(name);
-				},
-			);
-			this.retained.set(mesh, geometry);
-		}
-		const version = mesh._geometryVersion ?? 0;
-		if (geometry.uploadedVersion !== version) {
-			const scratch = retainedScratch(mesh.vertexCount * this.vertexSize);
-			const floats = this.buildRetainedVertexData(mesh, scratch);
-			geometry.upload(scratch, floats, mesh._indicesOriginal, version);
-		}
-		return geometry;
+		return retainedGeometryFor(this, mesh);
+	}
+
+	/**
+	 * A new, empty retained geometry in this batcher's vertex layout.
+	 * @returns {RetainedGeometry} the geometry, not yet uploaded
+	 * @ignore
+	 * @internal
+	 */
+	createRetainedGeometry() {
+		return new RetainedGeometry(
+			this.gl,
+			this.attributes,
+			this.stride,
+			(name) => {
+				return this.defaultShader.getAttribLocation(name);
+			},
+		);
 	}
 
 	/**
@@ -619,11 +645,250 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * @internal
 	 */
 	drawRetainedMesh(mesh, modelMatrix, tint) {
+		if (this.canHold(mesh)) {
+			// what is queued lands first; the draw itself waits for the run
+			super.flush();
+			this.meshRun.hold(
+				mesh,
+				modelMatrix,
+				this.viewMatrix,
+				tint,
+				this.retainedGeometryFor(mesh),
+			);
+			return;
+		}
+		// anything the caller had queued must land first, held draws
+		// included, or this draw would reorder ahead of it
+		this.flush();
+		this._drawRetainedNow(mesh, modelMatrix, tint);
+	}
+
+	/**
+	 * Whether a retained draw can wait in the run for others to share an
+	 * instanced draw with (#1890): see {@link canHoldMesh}, and drawn with
+	 * this batcher's own programs (no custom shader, no hosted effect).
+	 * @param {object} mesh - the mesh
+	 * @returns {boolean} whether to hold it
+	 * @ignore
+	 * @internal
+	 */
+	canHold(mesh) {
+		return canHoldMesh(this.renderer, mesh) && this._ownsCurrentShader();
+	}
+
+	/**
+	 * Draw the held run before anything else pending: a flush is the point
+	 * past which nothing may draw out of order.
+	 * @param {number|string} [mode] - the topology to flush with
+	 * @ignore
+	 */
+	flush(mode) {
+		if (
+			this.meshRun !== undefined &&
+			this.meshRun.length > 0 &&
+			this._drawingRun !== true
+		) {
+			this.drawRun();
+		}
+		return super.flush(mode);
+	}
+
+	/**
+	 * Draw the held run: each group of draws sharing a geometry, a view and
+	 * a material as one instanced draw, and a draw alone as it always was.
+	 * The culling the renderer set up for whatever is flushing the run is
+	 * put back afterwards, and the batcher ends on its own mesh program, as
+	 * a direct draw leaves it. (No foreign program can be current here: one
+	 * only becomes current through `useShader`, which flushes the run first.)
+	 * @ignore
+	 * @internal
+	 */
+	drawRun() {
+		const gl = this.gl;
+		const run = this.meshRun;
+		this._drawingRun = true;
+		// each group draws under the transform it was held with, as the
+		// transparent pass replays its entries: the view uniform and the
+		// space the lights are carried into both read it
+		const transform = this.renderer.currentTransform;
+		_SAVED_TRANSFORM.copy(transform);
+		const cullEnabled = gl.isEnabled(gl.CULL_FACE);
+		const cullFace = gl.getParameter(gl.CULL_FACE_MODE);
+		const frontFace = gl.getParameter(gl.FRONT_FACE);
+		try {
+			const groups = run.groups();
+			for (let i = 0; i < groups.length; i++) {
+				this.drawGroup(groups[i].entries, groups[i].count);
+			}
+		} finally {
+			run.clear();
+			transform.copy(_SAVED_TRANSFORM);
+			this._drawingRun = false;
+			if (cullEnabled) {
+				gl.enable(gl.CULL_FACE);
+			} else {
+				gl.disable(gl.CULL_FACE);
+			}
+			gl.cullFace(cullFace);
+			gl.frontFace(frontFace);
+			const next = this.meshShader();
+			if (this.currentShader !== next) {
+				this.useShader(next);
+			}
+			this.vertexState.bind();
+			gl.bindBuffer(gl.ARRAY_BUFFER, this.uploadBuffer);
+		}
+	}
+
+	/**
+	 * Draw one group of held draws.
+	 * @param {object[]} entries - the held draws, `count` of them used
+	 * @param {number} count - how many
+	 * @ignore
+	 * @internal
+	 */
+	drawGroup(entries, count) {
+		const gl = this.gl;
+		const leader = entries[0];
+		const mesh = leader.mesh;
+		// culled as `WebGLRenderer.drawMesh` culls a mesh draw
+		if (mesh.cullBackFaces) {
+			gl.enable(gl.CULL_FACE);
+			gl.cullFace(gl.BACK);
+			gl.frontFace(mesh.rightHanded !== true ? gl.CW : gl.CCW);
+		} else {
+			gl.disable(gl.CULL_FACE);
+		}
+		// under the transform it was held with, and its texture projection flag
+		this.renderer.currentTransform.copy(leader.view);
+		const mapping = mesh._mappingActive;
+		mesh._mappingActive = leader.mapping;
+		try {
+			if (count === 1) {
+				// alone: exactly the draw it would have been
+				this.useShader(this.meshShader());
+				this._drawRetainedNow(mesh, leader.model, leader.tint);
+				return;
+			}
+			this.useShader(this.instancedShaderFor(GROUP_LAYOUT));
+			this.updatePassState();
+			this.applyMeshMaterial(mesh);
+			// placed and tinted per instance: the group itself is neither
+			this.setPlacementUniforms(GROUP_MODEL, 0xffffffff, mesh);
+			const geometry = leader.geometry;
+			this.groupStateFor(geometry, entries, count).vertexState.bind();
+			gl.drawElementsInstanced(
+				this.mode,
+				geometry.indexCount,
+				geometry.indexType,
+				0,
+				count,
+			);
+		} finally {
+			mesh._mappingActive = mapping;
+		}
+	}
+
+	/**
+	 * Upload a group's records (each draw's placement and tint) and return
+	 * the vertex state pairing its geometry with them.
+	 * @param {object} geometry - the group's retained geometry
+	 * @param {object[]} entries - the held draws
+	 * @param {number} count - how many
+	 * @returns {object} the group state, `vertexState` bound by the caller
+	 * @ignore
+	 * @internal
+	 */
+	groupStateFor(geometry, entries, count) {
+		const gl = this.gl;
+		const floats = count * GROUP_LAYOUT.floats;
+		const data = this.meshRun.records(entries, 0, count);
+		if (this.groupBuffer === undefined || this.groupBuffer === null) {
+			this.groupBuffer = new WebGLInstanceBuffer(gl);
+		}
+		this.groupBuffer.upload(
+			data,
+			0,
+			floats,
+			floats * Float32Array.BYTES_PER_ELEMENT,
+		);
+
+		let state = this.groupStates.get(geometry);
+		if (state === undefined) {
+			state = {
+				vertexState: null,
+				builtGeometry: null,
+				builtShader: null,
+				builtBuffer: null,
+			};
+			this.groupStates.set(geometry, state);
+		}
+		if (
+			state.vertexState === null ||
+			state.builtGeometry !== geometry.vertexBuffer ||
+			state.builtShader !== this.currentShader ||
+			state.builtBuffer !== this.groupBuffer.buffer
+		) {
+			const descriptor = {
+				buffers: [
+					{
+						buffer: geometry.vertexBuffer,
+						stride: this.stride,
+						attributes: this.attributes,
+					},
+					{
+						buffer: this.groupBuffer.buffer,
+						stride: GROUP_LAYOUT.stride,
+						stepMode: "instance",
+						attributes: this._instanceAttributeRecords(GROUP_LAYOUT),
+					},
+				],
+				indexBuffer: {
+					bind: () => {
+						gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, geometry.glIndexBuffer);
+					},
+				},
+				resolveLocation: (name) => {
+					return this.currentShader.getAttribLocation(name);
+				},
+			};
+			if (state.vertexState === null) {
+				state.vertexState = new WebGLVertexState(gl, descriptor);
+			} else {
+				state.vertexState.build(descriptor);
+			}
+			state.builtGeometry = geometry.vertexBuffer;
+			state.builtShader = this.currentShader;
+			state.builtBuffer = this.groupBuffer.buffer;
+		}
+		return state;
+	}
+
+	/**
+	 * Drop the group vertex state built over a geometry being destroyed.
+	 * @param {object} geometry - the retained geometry
+	 * @ignore
+	 * @internal
+	 */
+	forgetGeometry(geometry) {
+		const state = this.groupStates?.get(geometry);
+		if (state !== undefined) {
+			state.vertexState?.destroy();
+			this.groupStates.delete(geometry);
+		}
+	}
+
+	/**
+	 * The retained draw itself, with nothing pending ahead of it.
+	 * @param {object} mesh - the mesh to draw
+	 * @param {Matrix3d} modelMatrix - where the mesh sits in the world
+	 * @param {number} tint - tint colour in UINT32 (argb) format
+	 * @ignore
+	 * @internal
+	 */
+	_drawRetainedNow(mesh, modelMatrix, tint) {
 		const gl = this.gl;
 
-		// anything the caller had queued must land first, or this draw would
-		// reorder ahead of it
-		this.flush();
 		// Fog is a compiled variant, so the program depends on the camera's fog
 		// state and not only on the batcher.
 		//
@@ -1534,6 +1799,15 @@ export default class MeshBatcher extends MaterialBatcher {
 			state.instances.destroy();
 		});
 		this.instanced?.clear();
+		// the automatic instancing state goes with it: held draws, the group
+		// vertex states and their record buffer
+		this.meshRun?.clear();
+		this.groupStates?.forEach((state) => {
+			state.vertexState?.destroy();
+		});
+		this.groupStates?.clear();
+		this.groupBuffer?.destroy();
+		this.groupBuffer = null;
 	}
 
 	/**
@@ -1543,12 +1817,13 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * @internal
 	 */
 	releaseRetained(mesh) {
-		this.releaseInstanced(mesh);
-		const geometry = this.retained.get(mesh);
-		if (geometry !== undefined) {
-			geometry.destroy();
-			this.retained.delete(mesh);
+		// a draw still held may be this mesh's: the run is drawn while its
+		// geometry is alive, as the draw would have been without the run
+		if (this.meshRun?.length > 0) {
+			this.flush();
 		}
+		this.releaseInstanced(mesh);
+		releaseRetainedGeometry(this, mesh);
 	}
 
 	/**
@@ -1558,10 +1833,7 @@ export default class MeshBatcher extends MaterialBatcher {
 	 */
 	releaseAllRetained() {
 		this.releaseAllInstanced();
-		this.retained.forEach((geometry) => {
-			geometry.destroy();
-		});
-		this.retained.clear();
+		releaseAllRetainedGeometry(this);
 	}
 
 	/**
@@ -1646,10 +1918,7 @@ export default class MeshBatcher extends MaterialBatcher {
 			shader.setUniform("uModelMatrix", modelMatrix);
 		}
 		if (tint !== this.currentTintValue && uniforms.uTint !== undefined) {
-			_TINT_RGBA[0] = ((tint >>> 16) & 0xff) / 255;
-			_TINT_RGBA[1] = ((tint >>> 8) & 0xff) / 255;
-			_TINT_RGBA[2] = (tint & 0xff) / 255;
-			_TINT_RGBA[3] = ((tint >>> 24) & 0xff) / 255;
+			writePackedColor(_TINT_RGBA, 0, tint);
 			shader.setUniform("uTint", _TINT_RGBA);
 			this.currentTintValue = tint;
 		}
@@ -2045,6 +2314,11 @@ export default class MeshBatcher extends MaterialBatcher {
 	}
 
 	addMesh(mesh, tint) {
+		// held draws came first, and draw with uniforms of their own: they
+		// land before this mesh sets its own (#1890)
+		if (this.meshRun.length > 0) {
+			this.flush();
+		}
 		this.updatePassState();
 
 		const slices = mesh.textureGroups;

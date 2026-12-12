@@ -991,6 +991,9 @@ export default class Renderer {
 		// drained again. `_transparentFlushing` guards the same door from the
 		// other side, and covers the re-entry into `drawMesh`.
 		queue.count = 0;
+		// every opaque draw lands before the pass blends over it, held mesh
+		// draws included (automatic instancing, #1890)
+		this.currentBatcher?.flush();
 		/** @ignore @internal */
 		this._transparentFlushing = true;
 		try {

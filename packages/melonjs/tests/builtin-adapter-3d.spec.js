@@ -216,6 +216,19 @@ describe("Physics : BuiltinAdapter 3D interface", () => {
 			expect(r.pos.z).toBe(-7);
 		});
 
+		it("sets x, y and the depth in one write: the bounds are recomputed once", () => {
+			const { r } = make(new Box3d(0, 0, 0, 32, 32, 32));
+			let recomputes = 0;
+			const updateBounds = r.updateBounds.bind(r);
+			r.updateBounds = (...args) => {
+				recomputes++;
+				return updateBounds(...args);
+			};
+			adapter.setPosition(r, new Vector3d(5, 6, -7));
+			expect(recomputes).toBe(1);
+			expect([r.pos.x, r.pos.y, r.depth]).toEqual([5, 6, -7]);
+		});
+
 		it("a flat body keeps its depth (its draw order) whatever it is given", () => {
 			const { r } = make();
 			r.depth = 3;

@@ -456,6 +456,37 @@ export type ApplicationSettings = {
 	castGroundShadow: boolean;
 
 	/**
+	 * Draw the {@link Mesh}es that share a geometry and a material as one
+	 * instanced draw, by themselves: two hundred crates of one model cost one
+	 * draw call instead of two hundred, with no change to the scene.
+	 *
+	 * Meshes of the same geometry also share one GPU copy of it, whatever
+	 * this says. Grouped meshes still draw as they would one by one: each
+	 * keeps its own placement, tint, picking, culling and events. Opaque
+	 * meshes are grouped wherever they come in the draw order, until
+	 * something else is drawn in between (a sprite, a mask, another camera);
+	 * a transparent mesh, a mesh with `depthTest: false`, a custom shader or
+	 * a `ShaderEffect`, and a multi-material model draw on their own, as do
+	 * the Canvas renderer and the 2D-camera path. Grouped meshes may draw in
+	 * a different order, which shows only between two opaque surfaces at
+	 * exactly the same depth: see {@link Mesh#autoInstancing}.
+	 *
+	 * **On by default.** Set it `false` to draw every mesh on its own, as before
+	 * 20.20, to compare or while debugging. A mesh's own
+	 * {@link Mesh#autoInstancing} wins over this. For tens of thousands of
+	 * copies, or per-copy shader data, {@link InstancedMesh} is still the tool.
+	 * @default true
+	 * @example
+	 * // draw every mesh on its own, to compare draw counts
+	 * const app = new Application(1024, 768, {
+	 *     cameraClass: Camera3d,
+	 *     autoInstancing: false,
+	 * });
+	 * await app.init();
+	 */
+	autoInstancing: boolean;
+
+	/**
 	 * whether to display melonJS version and basic device information in the console
 	 * @default true
 	 */

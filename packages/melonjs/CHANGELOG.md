@@ -2,9 +2,10 @@
 
 ## [20.20.0] (melonJS 2) - _unreleased_
 
-**Highlights:** a mesh's texture now moves at draw time: tile, scroll, turn or flip it, or project it along the world's axes so a blockout needs no texture coordinates. glTF models load smaller: quantized, or compressed with Draco, meshopt and KTX2 through the new [`@melonjs/gltf-compression-plugin`](https://www.npmjs.com/package/@melonjs/gltf-compression-plugin).
+**Highlights:** a mesh's texture now moves at draw time: tile, scroll, turn or flip it, or project it along the world's axes so a blockout needs no texture coordinates. glTF models load smaller: quantized, or compressed with Draco, meshopt and KTX2 through the new [`@melonjs/gltf-compression-plugin`](https://www.npmjs.com/package/@melonjs/gltf-compression-plugin). Many copies of one model now draw as one, with nothing to change in the game.
 
 ### Added
+- Mesh: opaque meshes of one model and one material draw as one instanced draw, each keeping its own transform and tint; `autoInstancing` turns it off ([#1890](https://github.com/melonjs/melonJS/issues/1890))
 - Mesh: `uvScale`, `uvOffset`, `uvRotation` and `uvPivot` move a texture at draw time, and `uvMapping: "world"` or `"object"` projects it along three axes, for geometry with no texture coordinates ([#1891](https://github.com/melonjs/melonJS/issues/1891))
 - glTF: quantized models load as they are, and Draco, meshopt and KTX2 models and `.ktx2` images through `@melonjs/gltf-compression-plugin` and the new `GLTFUtils.setDecoder` ([#1895](https://github.com/melonjs/melonJS/issues/1895))
 - glTF: a material's `KHR_texture_transform` offsets, scales and turns its texture as authored, and a model requiring an extension the loader does not read names it in the console
@@ -20,6 +21,11 @@
 - Tween: a tween ends exactly on its target value, whatever its easing: a `Back.In` tween to 100 stopped at 99.99999999999997 (thanks @SwastikTripathi)
 - Device: `lockOrientation()` locks the screen in Chrome and other Chromium browsers on Android, and its promise says whether it did
 - Color: `new Color(null)` throws "Color: invalid parameter" instead of a `TypeError`
+
+### Performance
+- Mesh: 1,000 copies of one model take about 40% less time per frame on WebGL 2 (1.0 to 0.6 ms) and 65% less on WebGPU (2.1 to 0.7 ms)
+- Mesh: meshes built from the same geometry share one copy of it on the GPU
+- Physics: the built-in adapter's `setPosition` moves a renderable in one write: about 40% less time (1,000 bodies a frame, 0.15 to 0.09 ms)
 
 ## [20.19.0] (melonJS 2) - _2026-12-07_
 

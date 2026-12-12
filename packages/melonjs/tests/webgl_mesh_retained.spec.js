@@ -378,6 +378,9 @@ describe("Retained-mode mesh rendering (issue #1507)", () => {
 		requireWebGL2(ctx);
 		const mesh = makeMesh();
 		const survivor = makeMesh();
+		// a copy of its own, so the mesh destroyed below is the only user of
+		// its geometry (meshes of one geometry share it, tested below)
+		survivor.needsUpdate = true;
 		frame(mesh);
 		frame(survivor);
 		const { calls, restore } = spy();
@@ -395,6 +398,61 @@ describe("Retained-mode mesh rendering (issue #1507)", () => {
 		} finally {
 			restore();
 			survivor.destroy();
+		}
+	});
+
+	it("meshes of the same geometry share one GPU copy, released with its last user", (ctx) => {
+		requireWebGL2(ctx);
+		// two hundred crates of one model held two hundred copies of it
+		const first = makeMesh();
+		const second = makeMesh();
+		const batcher = renderer.batchers.get("mesh");
+		const { calls, restore } = spy();
+		try {
+			frame(first);
+			const uploads = calls.arrayUploads;
+			frame(second);
+			// no second upload: the second mesh draws from the first's buffers
+			expect(calls.arrayUploads).toBe(uploads);
+			expect(batcher.retained.get(second)).toBe(batcher.retained.get(first));
+
+			// still in use by the second, so nothing is freed yet
+			first.destroy();
+			expect(calls.deleteBuffer).toBe(0);
+			frame(second);
+			expect(calls.arrayUploads).toBe(uploads);
+			expect(renderer.gl.getError()).toBe(renderer.gl.NO_ERROR);
+
+			// its last user gone, it goes too
+			second.destroy();
+			expect(calls.deleteBuffer).toBeGreaterThanOrEqual(2);
+		} finally {
+			restore();
+		}
+	});
+
+	it("an edited mesh leaves the shared copy, and the others keep it", (ctx) => {
+		requireWebGL2(ctx);
+		const edited = makeMesh();
+		const kept = makeMesh();
+		const batcher = renderer.batchers.get("mesh");
+		try {
+			frame(edited);
+			frame(kept);
+			const shared = batcher.retained.get(kept);
+			expect(batcher.retained.get(edited)).toBe(shared);
+
+			edited.originalVertices[0] -= 0.25;
+			edited.needsUpdate = true;
+			frame(edited);
+			expect(batcher.retained.get(edited)).not.toBe(shared);
+			expect(batcher.retained.get(kept)).toBe(shared);
+			// the shared copy was not rewritten with the edit
+			expect(shared.uploadedVersion).toBe(0);
+			expect(renderer.gl.getError()).toBe(renderer.gl.NO_ERROR);
+		} finally {
+			edited.destroy();
+			kept.destroy();
 		}
 	});
 

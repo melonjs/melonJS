@@ -186,6 +186,7 @@ export default class Sprite3d extends Mesh {
 	 * @param {number|number[]|Vector2d} [settings.uvOffset=[0, 0]] - shifts the image across the quad, in image widths and heights: animate it to scroll (see {@link Mesh#uvOffset})
 	 * @param {number} [settings.uvRotation=0] - turns the image on the quad, in radians (see {@link Mesh#uvRotation})
 	 * @param {number|number[]|Vector2d} [settings.uvPivot=[0, 0]] - the point `uvRotation` turns about and `uvScale` scales from (see {@link Mesh#uvPivot})
+	 * @param {boolean} [settings.autoInstancing] - whether this sprite may share one instanced draw with others of the same image and settings (see {@link Mesh#autoInstancing}). Omit to follow the application
 	 * @param {number} [settings.alphaCutoff=0.5] - alpha cutout threshold (see {@link Mesh}). The mesh pass is opaque (no alpha blending), so this defaults to `0.5` to discard a sprite's transparent background (clean cutout silhouette, correct depth, no sorting). Set `0` for a fully-opaque quad, or tune the threshold.
 	 */
 	constructor(x, y, settings) {
@@ -297,6 +298,8 @@ export default class Sprite3d extends Mesh {
 			// flatten it to an explicit false, silently opting every sprite out
 			// of a scene-wide default
 			castGroundShadow: settings.castGroundShadow,
+			// raw for the same reason: `undefined` follows the application
+			autoInstancing: settings.autoInstancing,
 			fog: settings.fog,
 			// raw for the same reason as above: `undefined` means "decide from
 			// the draw's alpha", and coercing it would pin every sprite opaque

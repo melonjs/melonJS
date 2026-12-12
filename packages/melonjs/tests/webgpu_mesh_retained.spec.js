@@ -1,6 +1,6 @@
 import "./helpers/webgpu-globals.js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { WebGPURenderer } from "../src/index.js";
+import { Matrix3d, Vector2d, WebGPURenderer } from "../src/index.js";
 import WebGPUMeshBatcher from "../src/video/webgpu/batchers/mesh_batcher.js";
 import { createMockWebGPURenderer } from "./helpers/webgpu-mock-renderer.js";
 
@@ -178,6 +178,60 @@ describe("WebGPU retained mesh geometry (mock device)", () => {
 		expect(renderer.calls.retiredBuffers).toEqual(buffers);
 	});
 
+	it("meshes of the same geometry share one copy, retired with its last user", () => {
+		const first = makeRetainedMesh();
+		const second = makeRetainedMesh();
+		batcher.drawRetainedMesh(first, MODEL, 0xffffffff);
+		batcher.drawRetainedMesh(second, MODEL, 0xffffffff);
+		// one upload of vertices and indices between them
+		expect(geometryWrites()).toHaveLength(2);
+		const shared = batcher.retained.get(first);
+		expect(batcher.retained.get(second)).toBe(shared);
+		expect(batcher.sharedGeometry.size).toBe(1);
+
+		const buffers = [shared.vertexBuffer, shared.indexBuffer];
+		batcher.releaseRetained(first);
+		expect(renderer.calls.retiredBuffers).toHaveLength(0);
+		batcher.releaseRetained(second);
+		expect(renderer.calls.retiredBuffers).toEqual(buffers);
+		expect(batcher.sharedGeometry.size).toBe(0);
+	});
+
+	it("an edit moves only that mesh off the shared copy", () => {
+		const edited = makeRetainedMesh();
+		const kept = makeRetainedMesh();
+		batcher.drawRetainedMesh(edited, MODEL, 0xffffffff);
+		batcher.drawRetainedMesh(kept, MODEL, 0xffffffff);
+		const shared = batcher.retained.get(kept);
+
+		renderer.frameId++;
+		edited.originalVertices[0] = -0.75;
+		edited._geometryVersion++;
+		batcher.drawRetainedMesh(edited, MODEL, 0xffffffff);
+		expect(batcher.retained.get(edited)).not.toBe(shared);
+		expect(batcher.retained.get(kept)).toBe(shared);
+		// the shared copy is neither rewritten nor retired
+		expect(shared.uploadedVersion).toBe(0);
+		expect(renderer.calls.retiredBuffers).toHaveLength(0);
+	});
+
+	it("meshes with different data do not share", () => {
+		const plain = makeRetainedMesh();
+		const flipped = makeRetainedMesh({
+			uvs: new Float32Array([1, 0, 0, 0, 0, 1, 1, 1]),
+		});
+		// the same vertices, the triangles wound the other way
+		const rewound = makeRetainedMesh({
+			_indicesOriginal: new Uint16Array([0, 2, 1, 0, 3, 2]),
+		});
+		batcher.drawRetainedMesh(plain, MODEL, 0xffffffff);
+		batcher.drawRetainedMesh(flipped, MODEL, 0xffffffff);
+		batcher.drawRetainedMesh(rewound, MODEL, 0xffffffff);
+		expect(batcher.retained.get(flipped)).not.toBe(batcher.retained.get(plain));
+		expect(batcher.retained.get(rewound)).not.toBe(batcher.retained.get(plain));
+		expect(batcher.sharedGeometry.size).toBe(3);
+	});
+
 	it("a device-loss re-init drops every retained geometry", () => {
 		batcher.drawRetainedMesh(makeRetainedMesh(), MODEL, 0xffffffff);
 		batcher.drawRetainedMesh(makeRetainedMesh(), MODEL, 0xffffffff);
@@ -204,5 +258,136 @@ describe("WebGPU retained mesh geometry (mock device)", () => {
 		const iBind = renderer.calls.indexBufferBinds.at(-1);
 		expect(iBind.buffer).toBe(renderer.indexArena.page);
 		expect(renderer.calls.drawIndexed).toEqual([6, 6]);
+	});
+});
+
+describe("WebGPU automatic instancing (mock device)", () => {
+	let renderer;
+	let batcher;
+	const texture = { id: "atlas" };
+
+	/** a mesh the batcher may hold: what grouping reads off a real `Mesh` */
+	const groupable = () => {
+		return makeRetainedMesh({
+			texture,
+			uvScale: new Vector2d(1, 1),
+			uvOffset: new Vector2d(0, 0),
+			uvPivot: new Vector2d(0, 0),
+			_autoInstances: () => {
+				return true;
+			},
+		});
+	};
+	const at = (x, y) => {
+		return new Matrix3d().translate(x, y, 0);
+	};
+	const instanceCounts = () => {
+		return renderer.calls.drawIndexedArgs.map((a) => {
+			return a.instanceCount ?? 1;
+		});
+	};
+	/** the records written to the vertex arena */
+	const records = () => {
+		return renderer.calls.writes.filter((w) => {
+			return w.buffer === renderer.vertexArena.page;
+		});
+	};
+	/** the per-draw uniform snapshots, in the order they were written */
+	const uniforms = () => {
+		return renderer.calls.writes.filter((w) => {
+			return w.buffer === renderer.effectUniformArena.page;
+		});
+	};
+
+	beforeEach(() => {
+		renderer = createMockWebGPURenderer();
+		renderer.supportsInstancing = true;
+		// the mock arena hands out one region: give each allocation its own,
+		// as the real one does, so the regions can be told apart
+		let offset = 0;
+		renderer.vertexArena.pageSize = 1 << 16;
+		renderer.vertexArena.alloc = function (bytes) {
+			const region = { buffer: this.page, offset };
+			offset += bytes;
+			return region;
+		};
+		batcher = new WebGPUMeshBatcher(renderer);
+	});
+
+	it("holds identical meshes, and draws them as one instanced draw when flushed", () => {
+		batcher.drawRetainedMesh(groupable(), at(10, 20), 0xffffffff);
+		batcher.drawRetainedMesh(groupable(), at(30, 40), 0x80ff0000);
+		expect(renderer.calls.drawIndexed).toEqual([]);
+		batcher.flush();
+		expect(instanceCounts()).toEqual([2]);
+		const [write] = records();
+		const f = write.floats;
+		// each record: three transposed rows, translation in the last column,
+		// then the tint as RGBA
+		expect([f[3], f[7], f[19], f[23]]).toEqual([10, 20, 30, 40]);
+		expect(Array.from(f.subarray(12, 16))).toEqual([1, 1, 1, 1]);
+		expect(Array.from(f.subarray(28, 32))).toEqual([
+			1,
+			0,
+			0,
+			Math.fround(128 / 255),
+		]);
+		// and those records are the draw's instance buffer
+		expect(renderer.calls.vertexBufferBinds.at(-1)).toMatchObject({
+			slot: 1,
+			buffer: write.buffer,
+			offset: write.offset,
+		});
+	});
+
+	it("splits a group larger than a vertex arena page, each part in a region of its own", () => {
+		// three records a page
+		renderer.vertexArena.pageSize = 3 * 64;
+		for (let i = 0; i < 7; i++) {
+			batcher.drawRetainedMesh(groupable(), at(i, 0), 0xffffffff);
+		}
+		batcher.flush();
+		// the seventh, alone, draws as a plain retained draw
+		expect(instanceCounts()).toEqual([3, 3, 1]);
+		expect(
+			records().map((w) => {
+				return w.offset;
+			}),
+		).toEqual([0, 192]);
+	});
+
+	it("a mesh drawn through the 2D path after a held draw is drawn with its own placement", () => {
+		batcher.drawRetainedMesh(groupable(), at(10, 20), 0xffffffff);
+		batcher.addMesh(
+			{
+				vertices: new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]),
+				uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+				indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
+				vertexCount: 4,
+				texture,
+				alphaCutoff: 0,
+				lit: false,
+			},
+			0xff00ff00,
+		);
+		batcher.flush();
+		// the held draw, then the 2D one
+		expect(instanceCounts()).toEqual([1, 1]);
+		// the snapshot the 2D draw is drawn with is the last written: its own
+		// identity placement and green tint, not the held mesh's
+		const f = uniforms().at(-1).floats;
+		expect([f[12], f[13]]).toEqual([0, 0]);
+		expect(Array.from(f.subarray(32, 36))).toEqual([0, 1, 0, 1]);
+	});
+
+	it("a mesh released while its draw is held is drawn first, and not brought back", () => {
+		const mesh = groupable();
+		batcher.drawRetainedMesh(groupable(), at(0, 0), 0xffffffff);
+		batcher.drawRetainedMesh(mesh, at(10, 0), 0xffffffff);
+		batcher.releaseRetained(mesh);
+		expect(instanceCounts()).toEqual([2]);
+		expect(batcher.meshRun.length).toBe(0);
+		batcher.flush();
+		expect(batcher.retained.has(mesh)).toBe(false);
 	});
 });
