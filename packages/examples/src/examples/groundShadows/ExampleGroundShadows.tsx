@@ -170,6 +170,10 @@ class SkyBackdrop extends Renderable {
  * A pale checkerboard. The point of a check rather than a flat wash is that a
  * soft dark ellipse on a flat colour is hard to read as lying ON something,
  * and the squares also make the slope's foreshortening visible.
+ * The dark cells run along the other diagonal from the usual one because the
+ * floor projects it from above, which reads it with its top away from a
+ * camera looking along +z: drawn this way, the check lands where the
+ * floor's own texture coordinates used to put it.
  * @returns a tiling 2x2 check
  */
 function bakeChecker() {
@@ -182,13 +186,13 @@ function bakeChecker() {
 		ctx.fillStyle = "#cfcabd";
 		ctx.fillRect(0, 0, CELL * 2, CELL * 2);
 		ctx.fillStyle = "#b9b3a4";
-		ctx.fillRect(0, 0, CELL, CELL);
-		ctx.fillRect(CELL, CELL, CELL, CELL);
+		ctx.fillRect(0, CELL, CELL, CELL);
+		ctx.fillRect(CELL, 0, CELL, CELL);
 		// a hairline grid on top, so a single cell still reads at a grazing angle
 		ctx.strokeStyle = "rgba(255,255,255,0.35)";
 		ctx.lineWidth = 2;
-		ctx.strokeRect(0, 0, CELL, CELL);
-		ctx.strokeRect(CELL, CELL, CELL, CELL);
+		ctx.strokeRect(0, CELL, CELL, CELL);
+		ctx.strokeRect(CELL, 0, CELL, CELL);
 	}
 	return c;
 }
@@ -303,6 +307,7 @@ const createFloor = (checker: HTMLCanvasElement) => {
 	const nx = Math.round((X_MAX - X_MIN) / FLOOR_STEP) + 1;
 	const nz = Math.round((Z_MAX - Z_MIN) / FLOOR_STEP) + 1;
 	const verts = new Float32Array(nx * nz * 3);
+	// unread: the check is projected onto the floor (see `uvMapping` below)
 	const uvs = new Float32Array(nx * nz * 2);
 	const norms = new Float32Array(nx * nz * 3);
 	// 16 bits tops out at 65 535; this grid is 69 x 51, so the indices fit,
@@ -310,7 +315,6 @@ const createFloor = (checker: HTMLCanvasElement) => {
 	const indices = new Uint32Array((nx - 1) * (nz - 1) * 6);
 
 	let v = 0;
-	let t = 0;
 	for (let iz = 0; iz < nz; iz++) {
 		const z = Z_MIN + iz * FLOOR_STEP;
 		for (let ix = 0; ix < nx; ix++) {
@@ -327,9 +331,6 @@ const createFloor = (checker: HTMLCanvasElement) => {
 			norms[v + 1] = 1 / len;
 			norms[v + 2] = 0;
 			v += 3;
-			uvs[t] = x / CHECK_SPAN;
-			uvs[t + 1] = z / CHECK_SPAN;
-			t += 2;
 		}
 	}
 
@@ -361,9 +362,14 @@ const createFloor = (checker: HTMLCanvasElement) => {
 		scale: 1,
 		width: X_MAX - X_MIN,
 		height: Z_MAX - Z_MIN,
-		// the UVs run well past 1, and without this the check clamps to its
-		// edge texels and the whole floor reads as one flat wash
-		textureRepeat: "repeat",
+		// The check is projected straight down onto the floor, one repeat
+		// every CHECK_SPAN world pixels, so it tiles the flat and the slope
+		// alike with nothing to compute per vertex. The sharp blend keeps the
+		// slope on the top-down projection alone: at its 29 degrees the
+		// default blend would mix in a third of the side-on one.
+		uvMapping: "world",
+		uvScale: 1 / CHECK_SPAN,
+		uvBlendSharpness: 16,
 		textureFilter: "linear",
 		cullBackFaces: false,
 		// lit, so the floor itself darkens as the sun goes down: the blobs are

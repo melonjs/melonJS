@@ -81,10 +81,10 @@ export interface SkyLayer {
  */
 export function buildSky(app: Application): SkyLayer[] {
 	const sky: SkyLayer[] = [];
-	// The nebula: one generated tile, repeated into one bitmap, drawn as
-	// ONE quad. The repeat lives inside the texture on purpose, where it
-	// is a texel-aligned copy of a seamless tile; as a grid of separate
-	// quads the shared edges rasterised as bright lines.
+	// The nebula: one generated tile, repeated across ONE quad by its
+	// `uvScale`. The repeat lives in the texture read on purpose, where it
+	// is a texel-exact wrap of a seamless tile; as a grid of separate quads
+	// the shared edges rasterised as bright lines.
 	const field = nebulaSky("far");
 	// `width` / `height` are the quad's size in world units. On a plain
 	// `Sprite` this was `scale`, because `resize` moves the BOUNDS and
@@ -92,7 +92,7 @@ export function buildSky(app: Application): SkyLayer[] {
 	// authored at a size instead. `scale` would work too, but the cloud
 	// never changes size, so saying it once here beats a transform.
 	const cloud = new Sprite3d(0, 0, {
-		image: field,
+		...field,
 		width: NEBULA_SPAN,
 		height: NEBULA_SPAN,
 		billboard: "spherical",
@@ -121,7 +121,7 @@ export function buildSky(app: Application): SkyLayer[] {
 	// the depth cue. Its pan comes from its depth, through `addSky`, so
 	// placing it nearer is the whole of the setup.
 	const veil = new Sprite3d(0, 0, {
-		image: nebulaSky("near"),
+		...nebulaSky("near"),
 		width: NEBULA_NEAR_SPAN,
 		height: NEBULA_NEAR_SPAN,
 		billboard: "spherical",

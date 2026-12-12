@@ -12,6 +12,7 @@ import ShakeEffect from "./camera/effects/shake_effect.ts";
 import Frustum from "./camera/frustum.ts";
 import Pointer from "./input/pointer.ts";
 import GLTFModel from "./level/gltf/GLTFModel.js";
+import * as GLTFUtils from "./level/gltf/GLTFUtils.js";
 import { IntGrid } from "./level/ldtk/intgrid.ts";
 import { LDtkLevel, LDtkWorld } from "./level/ldtk/level.ts";
 import { LDtkProject } from "./level/ldtk/project.ts";
@@ -230,8 +231,11 @@ export {
 export type { PlacedTile } from "./level/tilemap/PlacedTileLayer.js";
 export type { TilesetDefinition } from "./level/tilemap/Tileset.js";
 export { Light3d } from "./lighting/light3d.ts";
-
 export * as loader from "./loader/loader.js";
+export type {
+	CompressedImage,
+	CompressedTextureLevel,
+} from "./loader/parsers/compressed_textures/compressed_image.js";
 export { Color } from "./math/color.ts";
 export * as math from "./math/math.ts";
 export { Matrix2d } from "./math/matrix2d.ts";
@@ -361,6 +365,7 @@ export {
 	Frustum,
 	GLShader,
 	GLTFModel,
+	GLTFUtils,
 	GlowEffect,
 	Gradient,
 	GradientMapEffect,

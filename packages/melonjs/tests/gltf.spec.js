@@ -272,7 +272,7 @@ describe("parseGLTF()", () => {
 // A malformed asset must degrade gracefully (empty-but-valid descriptor or a
 // clear thrown error) — never crash the engine or silently render nothing.
 
-describe("parseGLTF() with mesh compression it cannot decode", () => {
+describe("parseGLTF() with mesh compression and no decoder set", () => {
 	/** a one-triangle model, its mesh compressed with `ext` */
 	const compressed = (ext, required) => {
 		const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
@@ -321,7 +321,9 @@ describe("parseGLTF() with mesh compression it cannot decode", () => {
 				);
 				expect(warn).toHaveBeenCalledTimes(1);
 				expect(warn.mock.calls[0][0]).toMatch(ext);
-				expect(warn.mock.calls[0][0]).toMatch(/export it again/);
+				expect(warn.mock.calls[0][0]).toMatch(
+					/register @melonjs\/gltf-compression-plugin/,
+				);
 			} finally {
 				warn.mockRestore();
 			}
@@ -1005,6 +1007,49 @@ describe("GLTFScene → Mesh instantiation", () => {
 		expect(mesh.shadowDirectionZ).toBe(4);
 		expect(mesh.shadowGroundNormal.x).toBeCloseTo(0.5, 6);
 		expect(mesh.shadowLight).toBe(sun);
+	});
+
+	it("forwards the UV transform to every mesh, each with vectors of its own (#1891)", () => {
+		const scene = new GLTFScene(NAME);
+		const container = {
+			autoDepth: true,
+			kids: [],
+			addChild(c) {
+				this.kids.push(c);
+			},
+		};
+		scene.addTo(container, {
+			scale: 10,
+			uvScale: [2, 3],
+			uvOffset: 0.25,
+			uvRotation: 0.5,
+			uvPivot: [0.5, 0.75],
+			uvMapping: "world",
+			uvBlendSharpness: 3,
+		});
+		const meshes = container.kids.filter((k) => {
+			return k.uvScale !== undefined;
+		});
+		expect(meshes.length).toBeGreaterThan(0);
+		for (const mesh of meshes) {
+			expect([mesh.uvScale.x, mesh.uvScale.y]).toEqual([2, 3]);
+			expect([mesh.uvOffset.x, mesh.uvOffset.y]).toEqual([0.25, 0.25]);
+			expect(mesh.uvRotation).toBe(0.5);
+			expect([mesh.uvPivot.x, mesh.uvPivot.y]).toEqual([0.5, 0.75]);
+			expect(mesh.uvMapping).toBe("world");
+			expect(mesh.uvBlendSharpness).toBe(3);
+		}
+		// and a Tiled trigger may name them too
+		for (const name of [
+			"uvScale",
+			"uvOffset",
+			"uvRotation",
+			"uvPivot",
+			"uvMapping",
+			"uvBlendSharpness",
+		]) {
+			expect(GLTFScene.loadOptions).toContain(name);
+		}
 	});
 
 	it("leaves the shadow settings at their defaults when none are given", () => {

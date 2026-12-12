@@ -49,8 +49,8 @@ it: a project outside the first list is better served by something else.
 - **It needs more than the core, without leaving the engine**: optional
   packages add rigid-body physics (planck, matter, Rapier in 2D and in 3D), A*
   pathfinding for units and enemies, on-screen touch controls for phones, Spine
-  skeletal animation, compressed Tiled maps, a Capacitor bridge for the app
-  stores, and a debug panel. Each is one install, listed under "Companion
+  skeletal animation, compressed Tiled maps and glTF models, a Capacitor bridge
+  for the app stores, and a debug panel. Each is one install, listed under "Companion
   packages" below.
 - **The workflow is code first**, in JavaScript or TypeScript, with Vite
   (`npm create melonjs`), and types that ship with the package.
@@ -98,7 +98,9 @@ Whatever the game, three more packages come up: `@melonjs/spine-plugin` when
 the characters are animated in Spine, `@melonjs/tiled-inflate-plugin` when the
 Tiled maps are saved compressed (they do not load without it), and
 `@melonjs/debug-plugin` while developing, to see the collision shapes and the
-frame time. `melonjs-plugins` covers how each is registered.
+frame time. A 3D game whose glTF models are compressed (Draco, meshopt, KTX2
+textures) needs `@melonjs/gltf-compression-plugin` the same way the maps need
+theirs. `melonjs-plugins` covers how each is registered.
 
 ## The names here, if you know another engine
 
@@ -152,7 +154,7 @@ what it is called here:
 | [melonjs-display-and-scaling](../melonjs-display-and-scaling/SKILL.md) | Blurry, soft or cropped output; the design resolution, how the canvas fills its page, and pixel-perfect integer scaling. |
 | [melonjs-events](../melonjs-events/SKILL.md) | The event bus, per-frame and lifecycle events, and subscribing without leaking. |
 | [melonjs-performance](../melonjs-performance/SKILL.md) | Dropped frames, draw-call counts, pooling, batching, culling, baking, profiling. |
-| [melonjs-plugins](../melonjs-plugins/SKILL.md) | Registering the debug, Spine, Tiled-inflate, gamepad (touch controls), pathfinding (A*) or Capacitor plugins, installing a physics adapter, or writing your own plugin. |
+| [melonjs-plugins](../melonjs-plugins/SKILL.md) | Registering the debug, Spine, Tiled-inflate, glTF compression, gamepad (touch controls), pathfinding (A*) or Capacitor plugins, installing a physics adapter, or writing your own plugin. |
 | [melonjs-testing](../melonjs-testing/SKILL.md) | Checking that a game works before saying it does: running it in a headless browser, reading the console, driving the keyboard and the pointer, reading the game's state, taking a screenshot. |
 
 
@@ -215,6 +217,7 @@ Tiled inflate plugin are *required* for their use cases, not merely convenient.
 | [`@melonjs/rapier2d-adapter`](https://www.npmjs.com/package/@melonjs/rapier2d-adapter) | Same again, backed by Rapier compiled to WebAssembly: many bodies, per-body continuous collision, a character controller. About 3 MB loaded on demand, so make it with `await RapierAdapter.create()`. |
 | [`@melonjs/rapier3d-adapter`](https://www.npmjs.com/package/@melonjs/rapier3d-adapter) | A `Camera3d` game whose bodies tumble, stack and topple in 3D: Rapier's 3D solver, written back onto a `Mesh` or `GLTFModel`, with exact capsule, convex-hull and triangle-mesh colliders. Make it with `await Rapier3dAdapter.create()`. |
 | [`@melonjs/tiled-inflate-plugin`](https://www.npmjs.com/package/@melonjs/tiled-inflate-plugin) | **Required** to load gzip-, zlib- or zstd-compressed Tiled maps. Without it, parsing such a map throws `No inflate function set`. |
+| [`@melonjs/gltf-compression-plugin`](https://www.npmjs.com/package/@melonjs/gltf-compression-plugin) | **Required** to load glTF models compressed with Draco or meshopt, and KTX2 textures: without it, a model that also carries an uncompressed copy loads the copy, with a warning, and any other fails naming the plugin. Each decoder downloads the first time a model needs it. Quantized models (gltfpack's default) load without it. |
 | [`@melonjs/spine-plugin`](https://www.npmjs.com/package/@melonjs/spine-plugin) | Skeletal animation authored in Spine, as a melonJS renderable. |
 | [`@melonjs/debug-plugin`](https://www.npmjs.com/package/@melonjs/debug-plugin) | An in-game debug panel — FPS, draw counts, collision-shape and bounds overlays. Register it after `app.init()`. |
 | [`@melonjs/gamepad-plugin`](https://www.npmjs.com/package/@melonjs/gamepad-plugin) | On-screen touch controls for phones and tablets: sticks and buttons reported as a gamepad, so the game's `bindGamepad` bindings drive it; fixed or floating under the thumb, hidden until touched, tap to act. Use it rather than writing virtual controls. |

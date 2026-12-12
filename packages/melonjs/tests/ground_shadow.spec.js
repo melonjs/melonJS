@@ -1217,6 +1217,24 @@ describe("Ground shadows (#1515)", () => {
 		};
 
 		/**
+		 * How far a set's blobs sit above a level floor, read back from the
+		 * matrix handed to the shadow draw. It depends on the prototype and
+		 * the set's scale alone, so one instance answers for any set built
+		 * from the same settings.
+		 */
+		const levelLift = (settings = {}) => {
+			const mesh = makeInstanced(1, { ...settings, shadowGroundY: 40 });
+			const spy = vi.spyOn(renderer, "drawInstancedShadow");
+			try {
+				drawOnce(mesh);
+				return 40 - spy.mock.calls[0][1].val[13];
+			} finally {
+				spy.mockRestore();
+				mesh.destroy();
+			}
+		};
+
+		/**
 		 * `shadowGroundNormal` on a SET: one plane for all of it, tilted.
 		 *
 		 * The vertex stage builds `instancePos + (v.x, 0, v.z) * footprint`
@@ -1283,7 +1301,7 @@ describe("Ground shadows (#1515)", () => {
 				requireWebGL(ctx, renderer);
 				const mesh = sloped({ shadowGroundY: 40, shadowGroundNormal: NORMAL });
 				const m = shadowMatrix(mesh);
-				const lift = mesh.meshScale * 0.01;
+				const lift = levelLift();
 				const sx = -NORMAL[0] / NORMAL[1];
 				// the plane through the set's origin at groundY, lifted along
 				// its normal
@@ -1325,15 +1343,15 @@ describe("Ground shadows (#1515)", () => {
 			it("is ignored without shadowGroundY, like the per-object tier", (ctx) => {
 				requireWebGL(ctx, renderer);
 				const mesh = sloped({ shadowGroundNormal: NORMAL });
+				const plain = sloped();
 				const m = shadowMatrix(mesh);
 				expect(m[1]).toBe(0);
 				expect(m[5]).toBe(0);
 				expect(m[9]).toBe(0);
-				expect(m[13]).toBeCloseTo(
-					mesh.getBounds3d().bottom - mesh.meshScale * 0.01,
-					6,
-				);
+				expect(m[13]).toBeCloseTo(mesh.getBounds3d().bottom - levelLift(), 5);
+				expect(m[13]).toBeCloseTo(shadowMatrix(plain)[13], 5);
 				mesh.destroy();
+				plain.destroy();
 			});
 
 			it("clamps the tilt at 75 degrees on a set too", (ctx) => {
@@ -1576,11 +1594,13 @@ describe("Ground shadows (#1515)", () => {
 					shadowStretch: 2.5,
 					...EAST,
 				});
+				// read first: the matrix handed to the draw is a shared scratch,
+				// which another set's draw overwrites
+				const lift = levelLift();
 				const spy = vi.spyOn(renderer, "drawInstancedShadow");
 				try {
 					drawOnce(mesh);
 					const m = spy.mock.calls[0][1].val;
-					const lift = mesh.meshScale * 0.01;
 					const sx = -normal[0] / normal[1];
 					const q = mesh._shadowQuad.originalVertices;
 					for (let i = 0; i < 3; i++) {
@@ -2028,6 +2048,35 @@ describe("Ground shadows (#1515)", () => {
 			// and it is NOT the shared unit quad
 			expect(quad).not.toBe(renderer._shadowQuads?.unlit);
 			wide.destroy();
+		});
+
+		it("REGRESSION: a set is lifted off the floor by its blob's size, as a single mesh is", (ctx) => {
+			requireWebGL(ctx, renderer);
+			// The lift was 1% of `meshScale` alone, so a set authored in world
+			// units at `scale: 1` sat a hundredth of a unit off the floor,
+			// closer than the depth buffer can tell apart from it: its blobs
+			// drew in stripes. The same shape built 100 times smaller at
+			// `scale: 100` was lifted 100 times higher and drew clean.
+			const big = GEOMETRY.vertices.map((v) => {
+				return v * 100;
+			});
+			const authored = levelLift({ vertices: big, scale: 1 });
+			const scaled = levelLift({ scale: 100 });
+			// the same asset standalone, on the same floor
+			const single = makeMesh({
+				vertices: big,
+				scale: 1,
+				castGroundShadow: true,
+				shadowGroundY: 40,
+			});
+			drawOnce(single);
+			drawOnce(single);
+			const standalone = 40 - shadowGroundY();
+			single.destroy();
+
+			expect(standalone).toBeGreaterThan(0.1);
+			expect(authored).toBeCloseTo(standalone, 6);
+			expect(scaled).toBeCloseTo(standalone, 6);
 		});
 
 		it("REGRESSION: the shadow draw does not rebuild the MAIN vertex state", (ctx) => {

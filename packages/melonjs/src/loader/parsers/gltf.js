@@ -1,3 +1,4 @@
+import { getDecoder } from "../../level/gltf/GLTFUtils.js";
 import {
 	computeJointMatrices,
 	normalizeSkinWeights,
@@ -8,8 +9,17 @@ import { writeRotationScale } from "../../math/rotation.ts";
 import { transformedBounds } from "../../math/vertex.ts";
 import { hasDOM } from "../../system/dom.ts";
 import { fetchData } from "../../utils/fetchdata.js";
+import { meshUVTransformInto } from "../../video/gpu/meshmaterial.js";
 import { gltfList } from "../cache.js";
+import {
+	COMPRESSION_PLUGIN,
+	decodeBasisTexture,
+} from "./compressed_textures/compressed_image.js";
 import { specularFromMetallicRoughness } from "./pbr.ts";
+
+/**
+ * @import {CompressedImage} from "./compressed_textures/compressed_image.js";
+ */
 
 /**
  * glTF 2.0 (.gltf / .glb) scene loader — Tier 1.
@@ -24,9 +34,17 @@ import { specularFromMetallicRoughness } from "./pbr.ts";
  * hierarchical animation used by e.g. Kenney's blocky characters) + skins
  * (JOINTS_0 / WEIGHTS_0 with inverse bind matrices, deformed on the CPU by
  * `GLTFModel`).
+ * Also read: quantized vertex data (`KHR_mesh_quantization`, and the
+ * normalized accessors core glTF allows), the base colour texture's
+ * `KHR_texture_transform`, `KHR_materials_unlit`,
+ * `KHR_materials_emissive_strength`, `KHR_lights_punctual` and
+ * `EXT_mesh_gpu_instancing`.
+ * Compressed models (Draco, meshopt) and KTX2 textures in Basis Universal are
+ * decoded by the decoders `GLTFUtils.setDecoder` sets, which
+ * `@melonjs/gltf-compression-plugin` provides.
  * Out of scope: morph targets, more than four joint influences per vertex
- * (JOINTS_1 / WEIGHTS_1), full PBR maps, most KHR extensions, Draco
- * compression.
+ * (JOINTS_1 / WEIGHTS_1), full PBR maps, a second set of texture
+ * coordinates.
  * @ignore
  * @internal
  */
@@ -139,6 +157,17 @@ function decodeDataURI(uri) {
 function resolveBuffers(json, bin, baseURI, settings) {
 	return Promise.all(
 		(json.buffers || []).map((buffer) => {
+			// a meshopt fallback buffer: the uncompressed copy of the views
+			// compressed into another buffer. Not fetched when they are
+			// decoded, and empty when the file carries no copy.
+			const fallback = meshoptExtension(buffer);
+			if (
+				fallback !== undefined &&
+				buffer.extensions[fallback].fallback === true &&
+				(buffer.uri === undefined || getDecoder(fallback) !== undefined)
+			) {
+				return null;
+			}
 			if (buffer.uri === undefined) {
 				return bin;
 			}
@@ -200,6 +229,77 @@ export function readAccessor(json, buffers, accessorIndex) {
 }
 
 /**
+ * What a normalized integer component is divided by to bring it back to
+ * `[-1, 1]` (signed) or `[0, 1]` (unsigned), per glTF componentType. A signed
+ * result is clamped at -1 as well: two's complement has one more negative
+ * value than positive, and the spec maps it to -1 too. `UNSIGNED_INT` and
+ * `FLOAT` cannot be normalized.
+ * @ignore
+ */
+const NORMALIZED_DIVISOR = {
+	5120: 127,
+	5121: 255,
+	5122: 32767,
+	5123: 65535,
+};
+
+/**
+ * Bring normalized integer components back to the floats they stand for.
+ * @param {ArrayLike<number>} raw - the raw component values
+ * @param {number} componentType - the accessor's glTF componentType
+ * @returns {Float32Array} the values in `[-1, 1]` or `[0, 1]`
+ * @ignore
+ * @internal
+ */
+export function denormalize(raw, componentType) {
+	const divisor = NORMALIZED_DIVISOR[componentType];
+	if (divisor === undefined) {
+		throw new Error(
+			`glTF: componentType ${componentType} cannot be normalized (only byte and short, signed or not)`,
+		);
+	}
+	const signed = componentType === 5120 || componentType === 5122;
+	const out = new Float32Array(raw.length);
+	for (let i = 0; i < raw.length; i++) {
+		const value = raw[i] / divisor;
+		out[i] = signed && value < -1 ? -1 : value;
+	}
+	return out;
+}
+
+/**
+ * Read an accessor as 32-bit floats, whatever it is stored as: the form every
+ * attribute the engine draws with (positions, normals, texture coordinates)
+ * and every animation track arrives in.
+ *
+ * A `normalized` integer accessor is scaled back as the glTF spec defines
+ * (`c / 127`, `c / 255`, `c / 32767` or `c / 65535`); a plain integer one is
+ * converted as it is, since what scales it back is the node's own transform.
+ * That covers `KHR_mesh_quantization`, which stores positions, normals and
+ * texture coordinates as 8- or 16-bit integers to shrink a model's download
+ * (gltfpack does it by default), and the normalized texture coordinates and
+ * rotation tracks core glTF already allows. Read raw, a normalized texture
+ * coordinate arrives as 0 to 65535 and the texture as one smeared texel.
+ * @param {object} json - the glTF document
+ * @param {Uint8Array[]} buffers - the resolved binary buffers
+ * @param {number} accessorIndex - the accessor to read
+ * @returns {Float32Array} its components, as floats
+ * @ignore
+ * @internal
+ */
+export function readFloatAccessor(json, buffers, accessorIndex) {
+	const accessor = json.accessors[accessorIndex];
+	const raw = readAccessor(json, buffers, accessorIndex);
+	if (raw instanceof Float32Array) {
+		return raw;
+	}
+	if (accessor.normalized === true) {
+		return denormalize(raw, accessor.componentType);
+	}
+	return Float32Array.from(raw);
+}
+
+/**
  * Read an `EXT_mesh_gpu_instancing` node's per-instance TRS accessors.
  *
  * The extension stores up to three parallel accessors — `TRANSLATION`
@@ -235,8 +335,7 @@ function normalizeQuaternions(raw, componentType) {
 	}
 	// signed normalized: c / MAX, clamped at -1 (the spec's rule for the
 	// extra negative value two's complement allows)
-	const max = componentType === 5120 ? 127 : componentType === 5122 ? 32767 : 0;
-	if (max === 0) {
+	if (componentType !== 5120 && componentType !== 5122) {
 		// An unsigned encoding cannot represent a quaternion's negative
 		// components. Passing it through raw is not "looking wrong" — a
 		// component of 255 makes the basis blow up by ~1e5 and destroys the
@@ -245,11 +344,7 @@ function normalizeQuaternions(raw, componentType) {
 			`glTF: EXT_mesh_gpu_instancing ROTATION must be float or normalized signed byte/short (componentType ${componentType})`,
 		);
 	}
-	const out = new Float32Array(raw.length);
-	for (let i = 0; i < raw.length; i++) {
-		out[i] = Math.max(raw[i] / max, -1);
-	}
-	return out;
+	return denormalize(raw, componentType);
 }
 
 /**
@@ -290,9 +385,11 @@ function readInstanceAttributes(json, buffers, attributes) {
 	expect("ROTATION", "VEC4");
 	expect("SCALE", "VEC3");
 
+	// TRANSLATION and SCALE may be integers under KHR_mesh_quantization,
+	// normalized or not
 	const translation =
 		attributes.TRANSLATION !== undefined
-			? readAccessor(json, buffers, attributes.TRANSLATION)
+			? readFloatAccessor(json, buffers, attributes.TRANSLATION)
 			: undefined;
 	const rotation =
 		attributes.ROTATION !== undefined
@@ -303,7 +400,7 @@ function readInstanceAttributes(json, buffers, attributes) {
 			: undefined;
 	const scale =
 		attributes.SCALE !== undefined
-			? readAccessor(json, buffers, attributes.SCALE)
+			? readFloatAccessor(json, buffers, attributes.SCALE)
 			: undefined;
 
 	// The spec requires every supplied accessor to have the same count. Take
@@ -349,11 +446,9 @@ function readVertexColors(json, buffers, accessorIndex) {
 	const numComp = TYPE_COUNT[accessor.type]; // 3 (rgb) or 4 (rgba)
 	// normalize integer encodings to 0..1; float is already 0..1
 	const div =
-		accessor.componentType === 5121
-			? 255
-			: accessor.componentType === 5123
-				? 65535
-				: 1;
+		accessor.componentType === 5126
+			? 1
+			: (NORMALIZED_DIVISOR[accessor.componentType] ?? 1);
 	const out = new Uint32Array(accessor.count);
 	for (let i = 0; i < accessor.count; i++) {
 		const o = i * numComp;
@@ -550,62 +645,78 @@ export function multiplyMatrix(a, b) {
  */
 function decodeImage(json, buffers, imageIndex, baseURI, settings) {
 	const image = json.images[imageIndex];
-	let blob;
+	let source;
+	try {
+		source = imageSource(json, buffers, image, baseURI);
+	} catch (error) {
+		return Promise.reject(error);
+	}
+	if (source.bytes !== undefined) {
+		return decodeBlob(
+			new Blob([source.bytes], { type: image.mimeType || "image/png" }),
+		);
+	}
+	// a file the browser fetches directly (no object-URL to revoke). Forward
+	// the loader's crossOrigin so a cross-origin texture isn't tainted (which
+	// would throw on the WebGL `texImage2D` upload); same-origin and `data:`
+	// URIs are unaffected.
+	const { url, embedded } = source;
+	const crossOrigin = embedded ? undefined : settings?.crossOrigin;
+	if (
+		typeof globalThis.createImageBitmap === "function" &&
+		typeof crossOrigin !== "string"
+	) {
+		return fetch(url)
+			.then((r) => {
+				if (!r.ok) {
+					throw new Error(`glTF: failed to fetch image (${r.status})`);
+				}
+				return r.blob();
+			})
+			.then(decodeBlob)
+			.catch(() => {
+				return loadImageFromUrl(url, false, crossOrigin);
+			});
+	}
+	return loadImageFromUrl(url, false, crossOrigin);
+}
+
+/**
+ * Where an image's bytes are: a slice of a buffer view, or a URI, either a
+ * `data:` one or a file's, resolved against the asset URL. Shared by the
+ * PNG/JPEG and the KTX2 paths, which read them differently.
+ * @param {object} json - the glTF JSON
+ * @param {Uint8Array[]} buffers - the model's buffers
+ * @param {object} image - the glTF image
+ * @param {string} [baseURI] - the asset URL, for a file beside the model
+ * @returns {{bytes: Uint8Array}|{url: string, embedded: boolean}} the bytes,
+ * or the URL to read them from (`embedded` for a `data:` URI)
+ * @throws {Error} for an image with neither, or a relative file and no asset
+ * URL to resolve it against
+ * @ignore
+ * @internal
+ */
+function imageSource(json, buffers, image, baseURI) {
 	if (image.bufferView !== undefined) {
 		const view = json.bufferViews[image.bufferView];
-		const bytes = buffers[view.buffer];
-		const slice = bytes.subarray(
-			view.byteOffset || 0,
-			(view.byteOffset || 0) + view.byteLength,
-		);
-		blob = new Blob([slice], { type: image.mimeType || "image/png" });
-	} else if (image.uri && image.uri.startsWith("data:")) {
-		if (typeof globalThis.createImageBitmap === "function") {
-			return fetch(image.uri)
-				.then((r) => {
-					return r.blob();
-				})
-				.then(decodeBlob)
-				.catch(() => {
-					return loadImageFromUrl(image.uri);
-				});
-		}
-		return loadImageFromUrl(image.uri);
-	} else if (image.uri) {
-		// external image file — resolve relative to the asset URL and let the
-		// browser fetch it directly (no object-URL to revoke). Forward the
-		// loader's crossOrigin so a cross-origin texture isn't tainted (which
-		// would throw on the WebGL `texImage2D` upload); same-origin is
-		// unaffected.
-		const url = resolveURI(image.uri, baseURI);
-		if (url === null) {
-			return Promise.reject(
-				new Error(
-					`glTF: external image "${image.uri}" cannot be resolved without the asset URL`,
-				),
-			);
-		}
-		if (
-			typeof globalThis.createImageBitmap === "function" &&
-			typeof settings?.crossOrigin !== "string"
-		) {
-			return fetch(url)
-				.then((r) => {
-					if (!r.ok) {
-						throw new Error(`glTF: failed to fetch image (${r.status})`);
-					}
-					return r.blob();
-				})
-				.then(decodeBlob)
-				.catch(() => {
-					return loadImageFromUrl(url, false, settings?.crossOrigin);
-				});
-		}
-		return loadImageFromUrl(url, false, settings?.crossOrigin);
-	} else {
-		return Promise.reject(new Error("glTF: unsupported image source"));
+		const offset = view.byteOffset || 0;
+		return {
+			bytes: buffers[view.buffer].subarray(offset, offset + view.byteLength),
+		};
 	}
-	return decodeBlob(blob);
+	if (!image.uri) {
+		throw new Error("glTF: unsupported image source");
+	}
+	if (image.uri.startsWith("data:")) {
+		return { url: image.uri, embedded: true };
+	}
+	const url = resolveURI(image.uri, baseURI);
+	if (url === null) {
+		throw new Error(
+			`glTF: external image "${image.uri}" cannot be resolved without the asset URL`,
+		);
+	}
+	return { url, embedded: false };
 }
 
 /**
@@ -659,8 +770,8 @@ function loadImageFromUrl(url, revoke = false, crossOrigin) {
 }
 
 /**
- * The glTF mesh compression extensions the loader cannot decode, and what
- * to call each in a message.
+ * The glTF mesh compression extensions, decoded by the decoders
+ * `GLTFUtils.setDecoder` sets, and what to call each in a message.
  * @ignore
  */
 const MESH_COMPRESSION = {
@@ -670,35 +781,364 @@ const MESH_COMPRESSION = {
 };
 
 /**
- * Say so in the console when a model's meshes are compressed in a way the
- * loader cannot decode, rather than failing on an accessor with no data.
+ * The glTF extensions the loader reads. A file that requires one of them
+ * loads as it was authored.
+ * @ignore
+ */
+const SUPPORTED_EXTENSIONS = new Set([
+	"EXT_mesh_gpu_instancing",
+	"KHR_lights_punctual",
+	"KHR_materials_emissive_strength",
+	"KHR_materials_unlit",
+	"KHR_mesh_quantization",
+	"KHR_texture_transform",
+]);
+
+/** scratch for one material's texture transform, as six floats */
+const _TEXTURE_TRANSFORM = new Float64Array(6);
+
+/**
+ * Apply a material's `KHR_texture_transform` to a primitive's texture
+ * coordinates, once, as the model loads.
  *
- * A file that only uses the extension (`extensionsUsed`) also carries its
- * meshes uncompressed, and loads from those, with a warning. One that
- * requires it (`extensionsRequired`) has nothing else to read: it warns, and
- * the load fails with the same message.
+ * Applied to the data rather than handed to the mesh as its `uvScale` /
+ * `uvOffset` / `uvRotation`, so those stay the game's own: scrolling a loaded
+ * model's texture does not erase what its material authored, and a quantized
+ * model (gltfpack maps its integer texture coordinates back through this very
+ * extension) stays correct whatever the game does with them. The math is the
+ * mesh's own (`meshUVTransformInto`), so the two cannot disagree on order or
+ * on the sign of the rotation.
+ * @param {Float32Array} uvs - the texture coordinates, changed in place
+ * @param {object} transform - the extension's `{offset, rotation, scale}`
+ * @ignore
+ * @internal
+ */
+export function applyTextureTransform(uvs, transform) {
+	const offset = transform.offset ?? [0, 0];
+	const scale = transform.scale ?? [1, 1];
+	const m = meshUVTransformInto(
+		{
+			uvScale: { x: scale[0], y: scale[1] },
+			uvOffset: { x: offset[0], y: offset[1] },
+			uvRotation: transform.rotation ?? 0,
+		},
+		_TEXTURE_TRANSFORM,
+	);
+	if (
+		m[0] === 0 &&
+		m[1] === 0 &&
+		m[2] === 0 &&
+		m[3] === 0 &&
+		m[4] === 0 &&
+		m[5] === 0
+	) {
+		return;
+	}
+	for (let i = 0; i < uvs.length; i += 2) {
+		const u = uvs[i];
+		const v = uvs[i + 1];
+		uvs[i] = u + m[0] * u + m[1] * v + m[4];
+		uvs[i + 1] = v + m[2] * u + m[3] * v + m[5];
+	}
+}
+
+/**
+ * Where a model came from, for a message: ` (its URL)`, or nothing for one
+ * parsed from bytes alone.
+ * @param {string} [baseURI] - the asset URL
+ * @returns {string}
+ * @ignore
+ * @internal
+ */
+function whereLabel(baseURI) {
+	return baseURI ? ` (${baseURI})` : "";
+}
+
+/**
+ * The message for a model that needs a decoder no plugin has set.
+ * @ignore
+ */
+function missingDecoder(what, ext, where) {
+	return `melonJS: this glTF model${where} uses ${what} (${ext}): register ${COMPRESSION_PLUGIN} to decode it`;
+}
+
+/**
+ * Which meshopt extension a buffer or a buffer view carries, if any.
+ * @ignore
+ */
+function meshoptExtension(object) {
+	const extensions = object.extensions;
+	if (extensions?.EXT_meshopt_compression !== undefined) {
+		return "EXT_meshopt_compression";
+	}
+	if (extensions?.KHR_meshopt_compression !== undefined) {
+		return "KHR_meshopt_compression";
+	}
+	return undefined;
+}
+
+/**
+ * Check the extensions a model uses and requires against what the loader
+ * reads and the decoders set (`GLTFUtils.setDecoder`), and say so in the
+ * console, naming each, rather than failing later on an accessor with no data
+ * or an image that does not decode.
+ *
+ * - **Mesh compression** (Draco, meshopt), with no decoder set: a file that
+ *   only uses it (`extensionsUsed`) also carries its meshes uncompressed, and
+ *   loads from those, with a warning. One that requires it
+ *   (`extensionsRequired`) has nothing else to read: it warns, and the load
+ *   fails with the same message, naming the plugin that decodes it.
+ * - **KTX2 textures** (`KHR_texture_basisu`), with no decoder set: a texture
+ *   with a PNG or JPEG copy shows that, with a warning; one without fails the
+ *   load, naming the plugin.
+ * - **Any other required extension the loader does not read** (a material
+ *   model, variants…): a warning naming it, and the model loads without it,
+ *   as it always has. Failing would refuse files that load usefully today.
  * @ignore
  * @internal
  * @param {object} json - the glTF JSON
  * @param {string} [baseURI] - where the file came from, for the message
  */
-export function checkMeshCompression(json, baseURI) {
+export function checkExtensions(json, baseURI) {
+	const where = whereLabel(baseURI);
 	const required = json.extensionsRequired || [];
-	for (const ext of json.extensionsUsed || []) {
-		const name = MESH_COMPRESSION[ext];
-		if (name === undefined) {
+	for (const ext of required) {
+		if (SUPPORTED_EXTENSIONS.has(ext) || getDecoder(ext) !== undefined) {
 			continue;
 		}
-		const where = baseURI ? ` (${baseURI})` : "";
-		if (required.includes(ext)) {
-			const message = `melonJS: this glTF model${where} uses ${name} (${ext}), which the loader cannot decode: export it again without mesh compression`;
+		const mesh = MESH_COMPRESSION[ext];
+		if (mesh !== undefined) {
+			const message = missingDecoder(mesh, ext, where);
 			console.warn(message);
 			throw new Error(message);
 		}
+		// texture by texture, below: most carry a PNG or JPEG copy
+		if (ext === "KHR_texture_basisu") {
+			continue;
+		}
 		console.warn(
-			`melonJS: this glTF model${where} uses ${name} (${ext}), which the loader cannot decode: its uncompressed copy is loaded instead`,
+			`melonJS: this glTF model${where} requires ${ext}, which the loader does not read: it is loaded without it, and may not look as it was authored`,
 		);
 	}
+	for (const ext of json.extensionsUsed || []) {
+		const name = MESH_COMPRESSION[ext];
+		if (
+			name === undefined ||
+			required.includes(ext) ||
+			getDecoder(ext) !== undefined
+		) {
+			continue;
+		}
+		console.warn(
+			`melonJS: this glTF model${where} uses ${name} (${ext}): its uncompressed copy is loaded instead; register ${COMPRESSION_PLUGIN} to decode it`,
+		);
+	}
+	if (getDecoder("KHR_texture_basisu") === undefined) {
+		const ktx2 = (json.textures || []).filter((texture) => {
+			return texture.extensions?.KHR_texture_basisu !== undefined;
+		});
+		if (
+			ktx2.some((texture) => {
+				return texture.source === undefined;
+			})
+		) {
+			const message = `melonJS: this glTF model${where} has KTX2 textures in Basis Universal (KHR_texture_basisu) with no PNG or JPEG copy: register ${COMPRESSION_PLUGIN} to decode them`;
+			console.warn(message);
+			throw new Error(message);
+		}
+		if (ktx2.length > 0) {
+			console.warn(
+				`melonJS: this glTF model${where} has KTX2 textures in Basis Universal (KHR_texture_basisu): their PNG or JPEG copies are shown instead; register ${COMPRESSION_PLUGIN} to decode them`,
+			);
+		}
+	}
+}
+
+/**
+ * Name what a decoder returned, for a message.
+ * @ignore
+ */
+function describeValue(value) {
+	if (ArrayBuffer.isView(value)) {
+		return `a ${value.constructor.name} of ${value.length ?? value.byteLength}`;
+	}
+	return value === null ? "null" : typeof value;
+}
+
+/**
+ * Decode a model's compressed geometry with the decoders set
+ * (`GLTFUtils.setDecoder`): meshopt buffer views, then Draco primitives.
+ *
+ * Each block decoded becomes a buffer and a view of its own, and what pointed
+ * at the compressed data points at those, so the rest of the loader reads
+ * them as it reads any other data. The JSON returned is a copy, with its own
+ * `bufferViews` and `accessors` arrays: the one passed in is not changed.
+ *
+ * With no decoder set, compressed data that has an uncompressed copy is read
+ * from that, and data that has none fails the load, naming the plugin.
+ * @param {object} json - the glTF JSON
+ * @param {Array<Uint8Array|null>} buffers - its resolved buffers (null: a meshopt fallback with no data)
+ * @param {string} where - where the file came from, for a message
+ * @returns {Promise<{json: object, buffers: Array<Uint8Array|null>}>} what the rest of the loader reads
+ * @ignore
+ * @internal
+ */
+async function decodeCompressedGeometry(json, buffers, where) {
+	const views = json.bufferViews ? json.bufferViews.slice() : [];
+	const accessors = json.accessors ? json.accessors.slice() : [];
+	const out = buffers.slice();
+
+	// meshopt: a compressed view decodes to the whole of its uncompressed self
+	await Promise.all(
+		views.map(async (view, index) => {
+			const ext = meshoptExtension(view);
+			if (ext === undefined) {
+				return;
+			}
+			const decoder = getDecoder(ext);
+			if (decoder === undefined) {
+				// the uncompressed copy, read as it is
+				if (out[view.buffer] !== null) {
+					return;
+				}
+				throw new Error(missingDecoder("meshopt compression", ext, where));
+			}
+			const info = view.extensions[ext];
+			const offset = info.byteOffset || 0;
+			const size = info.count * info.byteStride;
+			const result = await decoder.decodeBufferView({
+				source: out[info.buffer].subarray(offset, offset + info.byteLength),
+				count: info.count,
+				byteStride: info.byteStride,
+				mode: info.mode,
+				filter: info.filter ?? "NONE",
+			});
+			if (!(result instanceof Uint8Array) || result.byteLength !== size) {
+				throw new Error(
+					`glTF: the meshopt decoder returned ${describeValue(result)} for buffer view ${index}, expected ${size} bytes`,
+				);
+			}
+			views[index] = {
+				...view,
+				buffer: out.push(result) - 1,
+				byteOffset: 0,
+				byteLength: size,
+			};
+		}),
+	);
+
+	// Draco: a compressed primitive decodes to its attributes and indices,
+	// each one replacing the accessor that had no data of its own
+	const draco = getDecoder("KHR_draco_mesh_compression");
+	const install = (accessorIndex, data, label) => {
+		const accessor = accessors[accessorIndex];
+		const comp = COMPONENT[accessor.componentType];
+		const length = accessor.count * (TYPE_COUNT[accessor.type] ?? 0);
+		if (
+			!ArrayBuffer.isView(data) ||
+			comp === undefined ||
+			data.BYTES_PER_ELEMENT !== comp.size ||
+			data.length !== length
+		) {
+			throw new Error(
+				`glTF: the Draco decoder returned ${describeValue(data)} for ${label}, expected ${length} values of ${comp?.array.name}`,
+			);
+		}
+		const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+		const view = views.push({
+			buffer: out.push(bytes) - 1,
+			byteOffset: 0,
+			byteLength: bytes.byteLength,
+		});
+		accessors[accessorIndex] = {
+			...accessor,
+			bufferView: view - 1,
+			byteOffset: 0,
+		};
+	};
+	for (const mesh of json.meshes || []) {
+		for (const prim of mesh.primitives || []) {
+			const info = prim.extensions?.KHR_draco_mesh_compression;
+			if (info === undefined) {
+				continue;
+			}
+			const names = Object.keys(info.attributes || {}).filter((name) => {
+				return prim.attributes?.[name] !== undefined;
+			});
+			if (draco === undefined) {
+				const lacking =
+					names.some((name) => {
+						return accessors[prim.attributes[name]]?.bufferView === undefined;
+					}) ||
+					(prim.indices !== undefined &&
+						accessors[prim.indices]?.bufferView === undefined);
+				if (lacking) {
+					throw new Error(
+						missingDecoder(
+							"Draco mesh compression",
+							"KHR_draco_mesh_compression",
+							where,
+						),
+					);
+				}
+				continue;
+			}
+			const view = views[info.bufferView];
+			const offset = view.byteOffset || 0;
+			const attributes = {};
+			for (const name of names) {
+				const accessor = accessors[prim.attributes[name]];
+				attributes[name] = {
+					id: info.attributes[name],
+					componentType: accessor.componentType,
+					itemSize: TYPE_COUNT[accessor.type],
+					normalized: accessor.normalized === true,
+				};
+			}
+			const result = await draco.decodePrimitive({
+				source: out[view.buffer].subarray(offset, offset + view.byteLength),
+				attributes,
+				indices:
+					prim.indices !== undefined
+						? { componentType: accessors[prim.indices].componentType }
+						: undefined,
+			});
+			for (const name of names) {
+				install(prim.attributes[name], result?.attributes?.[name], name);
+			}
+			if (prim.indices !== undefined) {
+				install(prim.indices, result?.indices, "indices");
+			}
+		}
+	}
+	return { json: { ...json, bufferViews: views, accessors }, buffers: out };
+}
+
+/**
+ * Read a KTX2 image's bytes, from a buffer view, a `data:` URI or a file
+ * beside the model, and transcode it with the decoder set for
+ * `KHR_texture_basisu`.
+ * @ignore
+ * @internal
+ */
+function decodeKTX2Image(json, buffers, imageIndex, baseURI, settings, where) {
+	const image = json.images[imageIndex];
+	const what = `the texture ${image.name ?? image.uri ?? imageIndex} of this glTF model${where}`;
+	let source;
+	try {
+		source = imageSource(json, buffers, image, baseURI);
+	} catch (error) {
+		return Promise.reject(error);
+	}
+	if (source.bytes !== undefined) {
+		return decodeBasisTexture(source.bytes, what);
+	}
+	if (source.embedded) {
+		return decodeBasisTexture(decodeDataURI(source.url), what);
+	}
+	return fetchData(source.url, "arrayBuffer", settings).then((bytes) => {
+		return decodeBasisTexture(new Uint8Array(bytes), what);
+	});
 }
 
 /**
@@ -763,13 +1203,40 @@ function readSkinInfluences(json, buffers, prim, vertexCount, skin) {
 }
 
 export async function parseGLTF(arrayBuffer, baseURI, settings) {
-	const { json, bin } = parseGLB(arrayBuffer);
-	checkMeshCompression(json, baseURI);
-	const buffers = await resolveBuffers(json, bin, baseURI, settings);
+	const where = whereLabel(baseURI);
+	const parsed = parseGLB(arrayBuffer);
+	checkExtensions(parsed.json, baseURI);
+	// compressed geometry (meshopt, Draco) decoded up front: everything below
+	// reads it as uncompressed data
+	const { json, buffers } = await decodeCompressedGeometry(
+		parsed.json,
+		await resolveBuffers(parsed.json, parsed.bin, baseURI, settings),
+		where,
+	);
 
-	// decode every image once, keyed by image index
+	// the image each texture shows: its KTX2 image when it has one and a
+	// decoder is set for it (checkExtensions made sure of one or the other),
+	// its PNG or JPEG otherwise
+	const basis = getDecoder("KHR_texture_basisu") !== undefined;
+	const ktx2Images = new Set();
+	const textureImages = (json.textures || []).map((texture) => {
+		const ktx2 = texture.extensions?.KHR_texture_basisu?.source;
+		if (ktx2 !== undefined && (basis || texture.source === undefined)) {
+			ktx2Images.add(ktx2);
+			return ktx2;
+		}
+		return texture.source;
+	});
+
+	// decode each image a texture shows once, keyed by image index
 	const images = await Promise.all(
 		(json.images || []).map((_, i) => {
+			if (ktx2Images.has(i)) {
+				return decodeKTX2Image(json, buffers, i, baseURI, settings, where);
+			}
+			if (!textureImages.includes(i)) {
+				return null;
+			}
 			return decodeImage(json, buffers, i, baseURI, settings);
 		}),
 	);
@@ -784,8 +1251,34 @@ export async function parseGLTF(arrayBuffer, baseURI, settings) {
 		if (!tex) {
 			return null;
 		}
-		const imageIndex = json.textures?.[tex.index]?.source;
+		const imageIndex = textureImages[tex.index];
 		return imageIndex !== undefined ? images[imageIndex] || null : null;
+	};
+
+	// resolve material index -> its base colour texture's KHR_texture_transform
+	// (applied to the texture coordinates as they are read), or undefined. A
+	// second set of texture coordinates is not read: a texture that asks for
+	// one (`texCoord`, core or in the extension) is said so once, and drawn
+	// with the first.
+	let warnedTexCoord = false;
+	const materialTextureTransform = (materialIndex) => {
+		const info =
+			materialIndex !== undefined
+				? json.materials?.[materialIndex]?.pbrMetallicRoughness
+						?.baseColorTexture
+				: undefined;
+		if (info === undefined) {
+			return undefined;
+		}
+		const transform = info.extensions?.KHR_texture_transform;
+		const texCoord = transform?.texCoord ?? info.texCoord ?? 0;
+		if (texCoord !== 0 && !warnedTexCoord) {
+			warnedTexCoord = true;
+			console.warn(
+				`melonJS: this glTF model${where} draws a texture with a second set of texture coordinates (texCoord ${texCoord}), which the loader does not read: it uses the first`,
+			);
+		}
+		return transform;
 	};
 
 	// resolve material index -> baseColorFactor [r,g,b,a] in 0..1 (defaults to
@@ -988,11 +1481,23 @@ export async function parseGLTF(arrayBuffer, baseURI, settings) {
 	// list and the hierarchical `graph` (animated path) so geometry is read
 	// exactly once per primitive and both views share the same typed arrays.
 	const readPrimitiveGeometry = (prim, skin) => {
-		const vertices = readAccessor(json, buffers, prim.attributes.POSITION);
+		// as floats whatever they are stored as: a quantized model
+		// (KHR_mesh_quantization) keeps them as 8- or 16-bit integers
+		const vertices = readFloatAccessor(json, buffers, prim.attributes.POSITION);
 		const uvs =
 			prim.attributes.TEXCOORD_0 !== undefined
-				? readAccessor(json, buffers, prim.attributes.TEXCOORD_0)
+				? readFloatAccessor(json, buffers, prim.attributes.TEXCOORD_0)
 				: new Float32Array((vertices.length / 3) * 2);
+		// the material's KHR_texture_transform, applied to the data: the
+		// mesh's own uvScale / uvOffset stay free for the game. The arrays
+		// are this read's own, never shared with another primitive.
+		const textureTransform = materialTextureTransform(prim.material);
+		if (
+			textureTransform !== undefined &&
+			prim.attributes.TEXCOORD_0 !== undefined
+		) {
+			applyTextureTransform(uvs, textureTransform);
+		}
 		const vertexCount = vertices.length / 3;
 		let indices;
 		if (prim.indices !== undefined) {
@@ -1012,7 +1517,7 @@ export async function parseGLTF(arrayBuffer, baseURI, settings) {
 		// authored normals can still be lit.
 		const normals =
 			prim.attributes.NORMAL !== undefined
-				? readAccessor(json, buffers, prim.attributes.NORMAL)
+				? readFloatAccessor(json, buffers, prim.attributes.NORMAL)
 				: computeFlatNormals(vertices, indices, vertexCount);
 		// optional per-vertex colors (COLOR_0) → packed ARGB Uint32, for
 		// untextured vertex-colored meshes (MagicaVoxel, vertex paint).
@@ -1238,8 +1743,10 @@ export async function parseGLTF(arrayBuffer, baseURI, settings) {
 				continue;
 			}
 			const sampler = anim.samplers[ch.sampler];
-			const times = readAccessor(json, buffers, sampler.input);
-			const values = readAccessor(json, buffers, sampler.output);
+			const times = readFloatAccessor(json, buffers, sampler.input);
+			// a rotation track may be stored as normalized bytes or shorts,
+			// which core glTF allows and gltfpack writes
+			const values = readFloatAccessor(json, buffers, sampler.output);
 			if (times.length > 0) {
 				duration = Math.max(duration, times[times.length - 1]);
 			}
@@ -1284,7 +1791,7 @@ export async function parseGLTF(arrayBuffer, baseURI, settings) {
  * @property {Float32Array} uvs - texture coordinates, u,v pairs
  * @property {Uint16Array|Uint32Array} indices - triangle vertex indices
  * @property {number} vertexCount - number of vertices
- * @property {HTMLImageElement|null} image - decoded baseColor texture, or `null`
+ * @property {HTMLImageElement|ImageBitmap|CompressedImage|HTMLCanvasElement|null} image - decoded baseColor texture, or `null` (a KTX2 texture is a `CompressedImage`, or a canvas on a renderer without compressed textures)
  * @property {number[]} [baseColorFactor] - material baseColor factor, `[r, g, b, a]`
  * @property {Uint32Array} [colors] - per-vertex colour, packed RGBA8
  * @property {string} [textureRepeat] - wrap mode derived from the glTF sampler

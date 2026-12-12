@@ -33,6 +33,15 @@ uniform sampler2D uAlphaMap;              // per-texel opacity (MTL map_d)
 uniform float uHasAlphaMap;               // 0 = uAlphaMap is filler, ignore it
 uniform sampler2D uNormalMap;             // tangent-space normals (MTL map_bump)
 uniform float uHasNormalMap;              // 0 = uNormalMap is filler, ignore it
+// The texture projection (Mesh#uvMapping): x = mode (0 the mesh's own
+// coordinates, 1 "object", 2 "world"), y = blend sharpness, z = 1 for an
+// unlit mesh drawn here only for the projection, w = the sign the axis bridge
+// gives z. Under a projection, uUVTransform carries (scale x, scale y, cos,
+// sin) and uUVOffset the offset applied after turning. Shared with the
+// vertex stage, at the same (default) precision.
+uniform vec4 uUVMapping;
+uniform vec4 uUVTransform;
+uniform vec2 uUVOffset;
 
 // One light, type inferred from sentinels (see std140.ts):
 // posRange.w < 0 -> directional (dirCone.xyz = surface->light, normalized);
@@ -60,6 +69,8 @@ in vec4 vColor;
 in vec2 vRegion;
 in vec3 vNormal;
 in vec3 vWorldPos;
+in vec3 vMapPos;     // the position a projection reads (unread in mode 0)
+in vec3 vMapNormal;  // and the normal it blends by
 #ifdef INSTANCE_DATA
 // per-instance custom slot — read as emissive by this built-in shading
 in vec4 vInstanceData;
@@ -76,7 +87,58 @@ out vec4 fragColor;
 uniform vec3 uFogColor;   // straight (unpremultiplied) fog colour
 uniform vec4 uFogParams;  // x = mode (0 off / 1 linear / 2 exp2),
                           // y = near, z = 1/(far - near), w = density
-in float vFogDepth;       // radial view-space distance, interpolated
+uniform vec4 uFogHeight;  // xyz = falloff x world-up axis, in VIEW space;
+                          // w = exp(k * (cameraY - fogHeight)), pre-baked
+// The view-space position, interpolated. The fog distance is measured from
+// it here, per fragment, rather than at the vertices: a distance does not
+// interpolate across a triangle, and a position does. Measured at the
+// vertices, a floor of two triangles reaching past the fog had all four
+// corners fogged, and every pixel between them with them, the ones at the
+// camera's feet included.
+in vec3 vFogPos;
+
+// How much the height falloff scales the fog along this view ray.
+//
+// Density falls off exponentially with altitude, and an exponential integrates
+// analytically along a straight segment, so the whole ray costs one `exp` and
+// no marching. The result multiplies the distance, which leaves both fog
+// curves exactly as they are.
+//
+// Takes the VIEW-space position, not a height. The only position the vertex
+// stage has is pre-view — `uModelMatrix * position` — and that is the mesh's
+// parent space rather than the world, because `Container.draw` folds every
+// ancestor into the view matrix. Reading a height straight off it put the
+// fog floor at the wrong altitude for anything under a scaled container.
+// Dotting the view-space position against the world-up axis expressed in
+// view space gives the height above the camera whatever those ancestors did,
+// since they are inside the very matrix that produced this position.
+// `uFogHeight.xyz` carries the falloff too, so the exponent is one dot
+// product.
+//
+// Render space is Y-DOWN: density rises as height INCREASES, the opposite
+// sign to every published form of this. The axis is signed that way round,
+// and there is a test that catches it being flipped.
+//
+// A falloff of 0 gives exactly 1: the axis is all zero, so `kdy` is 0, the
+// series limit is taken, and the pre-baked term is exp(0) — uniform fog is
+// not a special case, it is this with the dial at zero.
+float fogHeightFactor(vec3 viewPos) {
+    float kdy = dot(uFogHeight.xyz, viewPos);
+    // (exp(x) - 1) / x is 0/0 at x = 0, and a horizontal view ray — looking
+    // straight across a valley — is exactly that case. Take the limit rather
+    // than guarding, or the fog steps as the ray approaches horizontal.
+    float t = abs(kdy) < 1e-4 ? 1.0 : (exp(kdy) - 1.0) / kdy;
+    return uFogHeight.w * t;
+}
+
+// The fog distance along this fragment's view ray: radial rather than
+// view-space z, so the fog holds steady as the camera turns, and stretched
+// by the height falloff. Measured on a scaled-down copy of the position:
+// at medium precision the squares inside `length` overflow past a distance
+// of 256.
+float fogDistance() {
+    return length(vFogPos * (1.0 / 1024.0)) * 1024.0 * fogHeightFactor(vFogPos);
+}
 
 // Fold distance fog into a PREMULTIPLIED colour. Twin of the block in
 // mesh.frag — keep the two in step; they are duplicated rather than shared
@@ -96,10 +158,11 @@ vec3 applyFog(vec3 rgb, float a) {
         return rgb;
     }
     float f; // fraction of the scene colour that survives
+    float fogDepth = fogDistance();
     if (mode < 1.5) {
-        f = 1.0 - clamp((vFogDepth - uFogParams.y) * uFogParams.z, 0.0, 1.0);
+        f = 1.0 - clamp((fogDepth - uFogParams.y) * uFogParams.z, 0.0, 1.0);
     } else {
-        float dd = vFogDepth * uFogParams.w;
+        float dd = fogDepth * uFogParams.w;
         f = exp(-dd * dd);
     }
     return mix(uFogColor * a, rgb, f);
@@ -158,28 +221,82 @@ vec3 perturbNormal(vec3 rawN, vec3 worldPos, vec2 uv) {
     return mix(rawN, frame * nl, ok);
 }
 
+// One projected coordinate: turned by uvRotation about uvPivot and moved by
+// uvOffset, both folded on the CPU into the cos / sin and the offset.
+vec2 projectUV(vec2 c) {
+    return vec2(
+        uUVTransform.z * c.x + uUVTransform.w * c.y,
+        -uUVTransform.w * c.x + uUVTransform.z * c.y
+    ) + uUVOffset;
+}
+
+// The three projected coordinates of this fragment (triplanar mapping), and
+// the weight of each: |normal|^sharpness, summed to 1. Render space is Y-down
+// like a texture, so a wall's texture stands upright with V = y; the sign of
+// the normal turns U over on the back faces, so that each face reads the
+// right way round from outside rather than mirrored. A floor (normal -y)
+// reads with its top away from a camera looking along +z.
+//
+// "object" reads the model's own axes, which are Y-up like every source
+// model: the bridge the model matrix applies (y negated, and z under
+// `rightHanded`) is applied here, so both modes project in the same axes.
+void triplanar(out vec2 uvX, out vec2 uvY, out vec2 uvZ, out vec3 weights) {
+    vec3 axes = uUVMapping.x < 1.5 ? vec3(1.0, -1.0, uUVMapping.w) : vec3(1.0);
+    vec3 p = vMapPos * axes;
+    vec3 n = vMapNormal * axes;
+    vec3 a = pow(max(abs(n), vec3(1e-5)), vec3(uUVMapping.y));
+    weights = a / (a.x + a.y + a.z);
+    // uvScale.x along both horizontal axes, uvScale.y along the vertical
+    vec3 s = p * vec3(uUVTransform.x, uUVTransform.y, uUVTransform.x);
+    uvX = projectUV(vec2(n.x < 0.0 ? -s.z : s.z, s.y));
+    uvY = projectUV(vec2(n.y < 0.0 ? s.x : -s.x, -s.z));
+    uvZ = projectUV(vec2(n.z < 0.0 ? s.x : -s.x, s.y));
+}
+
 vec4 ME_effect(vec4 c, vec2 uv) { return c; }
 
 void main(void) {
-    vec4 base = texture(uSampler, vRegion);
-
-    // per-texel opacity (MTL map_d) multiplies in BEFORE the cutout, so one
-    // material can cut out to the shape of a leaf rather than at a single
-    // threshold across the whole surface. Red channel: the format stores a
-    // greyscale map, and every channel carries the same value.
-    // Sampled unconditionally and WEIGHTED rather than branched: when no map
-    // is bound the second sampler is filler (the diffuse texture), so the
-    // value is thrown away — and both backends run the identical expression
-    // instead of one branching and the other not.
-    base.a *= mix(1.0, texture(uAlphaMap, vRegion).r, uHasAlphaMap);
+    vec4 base;
+    // a branch on a uniform: every fragment of the draw takes the same side,
+    // so the samples inside keep their derivatives, and a mesh with no
+    // projection pays one comparison
+    bool projected = uUVMapping.x > 0.5;
+    if (projected) {
+        vec2 uvX;
+        vec2 uvY;
+        vec2 uvZ;
+        vec3 w;
+        triplanar(uvX, uvY, uvZ, w);
+        base = texture(uSampler, uvX) * w.x
+            + texture(uSampler, uvY) * w.y
+            + texture(uSampler, uvZ) * w.z;
+        // the opacity map is projected alike, so a cutout keeps its shape
+        float mapped = texture(uAlphaMap, uvX).r * w.x
+            + texture(uAlphaMap, uvY).r * w.y
+            + texture(uAlphaMap, uvZ).r * w.z;
+        base.a *= mix(1.0, mapped, uHasAlphaMap);
+    } else {
+        base = texture(uSampler, vRegion);
+        // per-texel opacity (MTL map_d) multiplies in BEFORE the cutout, so
+        // one material can cut out to the shape of a leaf rather than at a
+        // single threshold across the whole surface. Red channel: the format
+        // stores a greyscale map, and every channel carries the same value.
+        // Sampled unconditionally and WEIGHTED rather than branched: when no
+        // map is bound the second sampler is filler (the diffuse texture), so
+        // the value is thrown away — and both backends run the identical
+        // expression instead of one branching and the other not.
+        base.a *= mix(1.0, texture(uAlphaMap, vRegion).r, uHasAlphaMap);
+    }
 
     // Resolved HERE, above the cutout, to match the WGSL twin: the tangent
     // frame comes from dFdx/dFdy, and a `discard` leaves derivatives
     // undefined for every fragment after it. GLSL does not reject that the
     // way WGSL does — it simply produces garbage on some drivers — so both
     // backends take the same shape rather than one relying on leniency.
+    // A normal map is not applied under a projection: its detail follows the
+    // mesh's own coordinates, which the projection does not.
     vec3 shadingNormal = vNormal;
-    if (uHasNormalMap > 0.5) {
+    if (uHasNormalMap > 0.5 && !projected) {
         shadingNormal = perturbNormal(vNormal, vWorldPos, vRegion);
     }
 
@@ -201,8 +318,10 @@ void main(void) {
     // which leaves world normals unwritten, or geometry that supplied none —
     // would normalize a zero vector to NaN and render BLACK. Degrade to
     // unlit instead: wrong, but recognisably the model rather than a hole.
+    // An unlit mesh drawn here only for its texture projection takes the same
+    // way out, so it is shaded exactly as the unlit pipeline would.
     float nLength = length(vNormal);
-    if (nLength < 1e-6) {
+    if (nLength < 1e-6 || uUVMapping.z > 0.5) {
         // the emissive term is built exactly as the lit path below builds
         // it, per-instance slot included — degrading to unlit must not also
         // drop an instance's glow

@@ -1,5 +1,23 @@
 # Changelog
 
+## [20.20.0] (melonJS 2) - _unreleased_
+
+**Highlights:** a mesh's texture now moves at draw time: tile, scroll, turn or flip it, or project it along the world's axes so a blockout needs no texture coordinates. glTF models load smaller: quantized, or compressed with Draco, meshopt and KTX2 through the new [`@melonjs/gltf-compression-plugin`](https://www.npmjs.com/package/@melonjs/gltf-compression-plugin).
+
+### Added
+- Mesh: `uvScale`, `uvOffset`, `uvRotation` and `uvPivot` tile, scroll, turn or flip through a texture at draw time, with no geometry upload ([#1891](https://github.com/melonjs/melonJS/issues/1891))
+- Mesh: `uvMapping: "world"` or `"object"` projects a texture along three axes, so blockouts, terrain and generated geometry need no texture coordinates
+- glTF: quantized models (`KHR_mesh_quantization`, what gltfpack makes by default) load as their originals: smaller downloads, same picture
+- glTF: a material's `KHR_texture_transform` offsets, scales and turns its texture, as authored in Blender and other tools
+- glTF: Draco, meshopt and KTX2 compressed models load with `@melonjs/gltf-compression-plugin`, through the new `GLTFUtils.setDecoder` ([#1895](https://github.com/melonjs/melonJS/issues/1895))
+- glTF: a model requiring an extension the loader does not read says which in the console
+- Loader: `.ktx2` images in Basis Universal load with `@melonjs/gltf-compression-plugin`, transcoded for the renderer in use
+
+### Fixed
+- glTF: a model with KTX2 textures and PNG or JPEG copies loads, showing the copies, instead of failing on the KTX2 images
+- 3D: distance fog is measured per pixel, so a large floor of few triangles no longer fogs over right in front of the camera
+- 3D: the ground shadows of an `InstancedMesh` modelled in world units no longer flicker in stripes on the floor
+
 ## [20.19.0] (melonJS 2) - _2026-12-07_
 
 **Highlights:** a simple built-in 3D physics: a character can walk, jump and collide on a 3D level with no adapter to download. For a full 3D simulation, see [`@melonjs/rapier3d-adapter`](https://www.npmjs.com/package/@melonjs/rapier3d-adapter). The built-in physics also takes about **70 to 90%** less time, in 2D and in 3D, and leaves about **90%** less for the garbage collector.

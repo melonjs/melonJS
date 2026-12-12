@@ -49,6 +49,19 @@ struct MeshUniforms {
 	// xyz = height falloff x the world-up axis, in VIEW space;
 	// w = exp(k * (cameraY - fogHeight)), pre-baked on the CPU
 	fogHeight : vec4f,
+	// the UV transform (uvScale / uvOffset / uvRotation / uvPivot) folded on
+	// the CPU into one affine map, uv' = uv + M * uv + offset: xy and zw are
+	// the rows of M, its 2x2 part LESS the identity, so all zeros is the
+	// identity
+	uvTransform : vec4f,
+	// xy = the UV offset; z, w reserved
+	uvOffset : vec4f,
+	// the texture projection (Mesh#uvMapping): x = mode (0 the mesh's own
+	// coordinates, 1 "object", 2 "world"), y = blend sharpness, z = 1 for an
+	// unlit mesh drawn by the lit tier only for the projection, w = the sign
+	// the axis bridge gives z. Under a projection, uvTransform carries
+	// (scale x, scale y, cos, sin) and uvOffset.xy the offset after turning.
+	uvMapping : vec4f,
 };
 
 @group(0) @binding(0) var<uniform> uFrame : FrameUniforms;
@@ -65,7 +78,8 @@ struct VSOut {
 	@builtin(position) position : vec4f,
 	@location(0) vRegion : vec2f,
 	@location(1) vColor : vec4f,
-	@location(2) vFogDepth : f32,
+	// view-space position: the fog distance is measured from it per fragment
+	@location(2) vFogPos : vec3f,
 };
 
 // Distance fog is behind a PIPELINE-OVERRIDABLE CONSTANT rather than a plain
@@ -122,7 +136,7 @@ fn fog_height_factor(viewPos : vec3f) -> f32 {
 //
 // Mode 0 returns the input untouched, so a scene with no fog is bit-identical
 // to one built before fog existed.
-fn apply_fog(rgb : vec3f, a : f32, fogDepth : f32) -> vec3f {
+fn apply_fog(rgb : vec3f, a : f32, viewPos : vec3f) -> vec3f {
 	if (!enable_fog) {
 		return rgb;
 	}
@@ -130,6 +144,11 @@ fn apply_fog(rgb : vec3f, a : f32, fogDepth : f32) -> vec3f {
 	if (mode < 0.5) {
 		return rgb;
 	}
+	// measured here, per fragment, from the interpolated position: a
+	// distance does not interpolate across a triangle, and a position does.
+	// Radial rather than view-space z, so the fog holds steady as the
+	// camera turns, and stretched by the height falloff.
+	let fogDepth = length(viewPos) * fog_height_factor(viewPos);
 	var f : f32;
 	if (mode < 1.5) {
 		// linear: 1 at `near`, reaching 0 at `far`
@@ -171,20 +190,21 @@ fn vertex_main(
 	// tint first, then premultiply — matches the fragment's expectation
 	let tinted = aColor * uMesh.tint;
 	out.vColor = vec4f(tinted.rgb * tinted.a, tinted.a);
-	// Radial view-space distance for distance fog. Radial rather than view-space
-	// z, so fog holds steady as the camera turns. The clip position above keeps
-	// its own product: re-associating it could shift vertices by an ulp, and
-	// fog-off output must stay bit-identical.
+	// The view-space position, for the fragment stage to measure the fog
+	// distance from (see apply_fog). The clip position above keeps its own
+	// product: re-associating it could shift vertices by an ulp, and fog-off
+	// output must stay bit-identical.
 	// the slot is always declared — an override cannot remove an inter-stage
 	// variable — but the work behind it folds away with the constant
 	if (enable_fog) {
 		let viewPos = uMesh.view * uMesh.model * vec4f(aVertex, 1.0);
-		out.vFogDepth = length(viewPos.xyz)
-			* fog_height_factor(viewPos.xyz);
+		out.vFogPos = viewPos.xyz;
 	} else {
-		out.vFogDepth = 0.0;
+		out.vFogPos = vec3f(0.0);
 	}
-	out.vRegion = aRegion;
+	// the mesh's own coordinates through its UV transform; under a texture
+	// projection (uvMapping.x > 0) they are left as they are
+	out.vRegion = select(aRegion + vec2f(dot(uMesh.uvTransform.xy, aRegion), dot(uMesh.uvTransform.zw, aRegion)) + uMesh.uvOffset.xy, aRegion, uMesh.uvMapping.x > 0.5);
 	return out;
 }
 
@@ -212,7 +232,7 @@ fn fragment_main(in : VSOut) -> @location(0) vec4f {
 	// emissive adds a self-lit color on top (neon, lava, screens); the
 	// unlit path has no lighting, so it is simply added to the base color
 	return vec4f(
-		apply_fog(color.rgb + uMesh.emissive.rgb, color.a, in.vFogDepth),
+		apply_fog(color.rgb + uMesh.emissive.rgb, color.a, in.vFogPos),
 		color.a
 	);
 }

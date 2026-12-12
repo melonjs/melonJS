@@ -1,6 +1,6 @@
 ---
 name: melonjs-3d-assets
-description: "Use this skill when loading 3D models into melonJS — glTF and GLB scenes, OBJ/MTL models, materials, imported lights, node animation, skinned characters, crossfades and attachments, ground shadows and GPU instancing. Covers level.load options including the async flag, the rightHanded conversion, and exactly what the loader does and does not support. Triggers on: glTF, gltf, glb, OBJ, MTL, 3D model, getGLTF, getOBJ, getMTL, GLTFModel, GLTFScene, level.load glb, rightHanded, lightIntensityScale, castGroundShadow, shadowGroundY, EXT_mesh_gpu_instancing, KHR_lights_punctual, alphaMode, doubleSided, map_d, map_bump, normalize, animationspeed, skinning, skinned mesh, skin, JOINTS_0, WEIGHTS_0, rigged character, Mixamo, crossfade, blend animations, reverseAnimation, setAnimationTime, play backwards, attach to bone, addChildToNode, getNodeTransform, getNodeNames, Blender export, 3D asset."
+description: "Use this skill when loading 3D models into melonJS — glTF and GLB scenes, OBJ/MTL models, materials, imported lights, node animation, skinned characters, crossfades and attachments, ground shadows and GPU instancing. Covers level.load options including the async flag, the rightHanded conversion, and exactly what the loader does and does not support. Triggers on: glTF, gltf, glb, OBJ, MTL, 3D model, getGLTF, getOBJ, getMTL, GLTFModel, GLTFScene, level.load glb, rightHanded, lightIntensityScale, castGroundShadow, shadowGroundY, EXT_mesh_gpu_instancing, KHR_lights_punctual, KHR_texture_transform, KHR_mesh_quantization, gltfpack, quantized, Draco, meshopt, KTX2, Basis, alphaMode, doubleSided, map_d, map_bump, normalize, animationspeed, skinning, skinned mesh, skin, JOINTS_0, WEIGHTS_0, rigged character, Mixamo, crossfade, blend animations, reverseAnimation, setAnimationTime, play backwards, attach to bone, addChildToNode, getNodeTransform, getNodeNames, Blender export, 3D asset."
 license: MIT
 ---
 
@@ -52,6 +52,8 @@ or it renders flat. See `melonjs-3d` for the camera.
 | `outlineMode` | `"world"` | `"screen"` measures `outlineWidth` in pixels, the same thickness near or far |
 | `rimLight` / `rimColor` | `0` / white | a rim light on every lit mesh (see `melonjs-3d`) |
 | `pickable` | `true` | `false` has `camera.pick` pass over the scene's meshes (see `melonjs-3d`) |
+| `uvScale` / `uvOffset` / `uvRotation` / `uvPivot` | `1` / `0` / `0` / `0` | move every mesh's texture over its surface, a copy for each (see `melonjs-3d`) |
+| `uvMapping` / `uvBlendSharpness` | `"uv"` / `1` | project every mesh's texture along its own axes (`"object"`) or the world's (`"world"`) instead of its texture coordinates, and how sharply the projections blend (see `melonjs-3d`) |
 | `crossfade` | `0` | an animated or skinned asset's default blend between clips, in ms (see Crossfading below) |
 
 Those `game.` defaults are the engine's, not a recommendation. `game` is
@@ -149,23 +151,42 @@ The importer covers a deliberate subset:
 - `doubleSided`
 - the base colour texture's sampler: `wrapS` / `wrapT` (repeat by default, as
   the spec says) and `magFilter`
+- the base colour texture's `KHR_texture_transform` (offset, scale, rotation),
+  applied to the texture coordinates as the model loads. The meshes' own
+  `uvScale` / `uvOffset` / `uvRotation` therefore start at their defaults and
+  stay the game's to set: scrolling a loaded model's texture moves it on from
+  what the material authored, never erases it (`melonjs-3d` covers the UV
+  transform). A texture that asks for a second set of texture coordinates
+  (`texCoord` 1 or more) is drawn with the first, and the console says so
+- quantized vertex data (`KHR_mesh_quantization`, and the normalized
+  accessors core glTF allows): see "Smaller files" below
 
 `alphaMode: "BLEND"` is read as opaque: the loader does not set `transparent`,
 because one loaded mesh can merge materials and the flag routes the whole mesh.
 Set `transparent: true` on the part yourself (see `melonjs-3d`).
 
-Not imported: **normal maps**, metallic/roughness *textures*, occlusion maps,
-`KHR_texture_transform`. Nothing errors — the material simply
+Not imported: **normal maps**, metallic/roughness *textures*, occlusion maps.
+Nothing errors — the material simply
 arrives without them, which reads as "flatter than the preview in my authoring
 tool". Bake what you need into the base colour. (OBJ/MTL does carry a normal
 map, see below.)
 
-**Mesh compression is the exception that does error.** Draco
-(`KHR_draco_mesh_compression`) and meshopt (`EXT_meshopt_compression`,
-`KHR_meshopt_compression`) cannot be decoded. A file that requires one warns in
-the console, naming it, and fails to load; a file that only uses one (it also
-carries its meshes uncompressed) warns and loads the uncompressed copy. Export
-without mesh compression.
+**Compression is the exception that does error, until the plugin is
+registered.** Draco (`KHR_draco_mesh_compression`), meshopt
+(`EXT_meshopt_compression`, `KHR_meshopt_compression`) and KTX2 textures
+(`KHR_texture_basisu`) are decoded by `@melonjs/gltf-compression-plugin` (see
+"Compressed models" below). Without it, a file that requires Draco or meshopt
+warns, naming it and the plugin, and fails to load; one that only uses them
+(it also carries its meshes uncompressed) warns and loads the copy. A KTX2
+texture with a PNG or JPEG copy shows the copy, with a warning; one without
+fails the load.
+
+**Any other extension a file requires but the loader does not read** (a
+different material model, material variants…) is named in a console warning,
+and the model loads without it, as it would have before the check existed. The
+extensions it does read — `KHR_mesh_quantization`, `KHR_texture_transform`,
+`KHR_materials_unlit`, `KHR_materials_emissive_strength`,
+`KHR_lights_punctual` and `EXT_mesh_gpu_instancing` — load without a word.
 
 `textureFilter` on the Application settings (`"auto"` / `"nearest"` /
 `"linear"` / `"linear-mipmap"`) drives sampling; glTF materials that declare
@@ -674,6 +695,97 @@ placement.scale(j, j, j);
 Sizing every prop against **one** scale constant, rather than giving each its
 own, keeps "this looks wrong" a modelling question instead of a scaling one.
 
+## Smaller files: quantized models
+
+A model's vertex data is mostly 32-bit floats. **Quantizing** stores positions,
+normals and texture coordinates as 8- or 16-bit integers instead
+(`KHR_mesh_quantization`), which the loader reads back to floats as it loads.
+Everything downstream sees the floats: picking, bounds, skinning, physics
+(`TriangleMesh3d.fromMesh`) and the shaders work as with the original.
+
+[gltfpack](https://github.com/zeux/meshoptimizer/tree/master/gltf) quantizes
+by default:
+
+```sh
+npx gltfpack -i rock.glb -o rock-small.glb -kn
+```
+
+- **What it saves** is mostly vertex and animation data, so it shows most on
+  models whose geometry and clips outweigh their textures: the skinned Fox of
+  the examples drops from 163 kB to 84 kB, a 5 kB rock to 3.8 kB. A model that
+  is mostly texture saves little; shrink the image instead.
+- **`-kn` keeps the named nodes.** gltfpack otherwise merges the nodes it
+  considers static, and their names go with them: a game that finds a node by
+  name (`addChildToNode`, `getNodeTransform`, `getNodeNames`) no longer finds
+  it.
+  Animated nodes and a skin's joints are kept either way.
+- **It resamples clips at 30 frames a second**, which can lengthen one by up to
+  a frame (the Fox's Walk goes from 0.708 to 0.733 s). A game that times
+  something to a clip's exact length reads it again from
+  `loader.getGLTF(name).animations`, or keeps the keys with `-af 0`.
+- **Its texture coordinates rely on `KHR_texture_transform`**, which maps the
+  integers back onto the texture; the loader applies it as it loads.
+- **Precision:** the defaults (14-bit positions, 8-bit normals, 12-bit texture
+  coordinates) are invisible on game models. A very large single mesh, such as
+  a whole terrain, can show steps at 14 bits: raise it with `-vp 16`.
+- A file quantized this way is still a plain `.glb`: preload it as one, no
+  plugin needed.
+
+## Compressed models: meshopt, Draco and KTX2
+
+Compression makes a file smaller again, and needs a decoder at load time:
+register `@melonjs/gltf-compression-plugin` once, before loading, and
+compressed models then preload and load as any other.
+
+```js
+import { GLTFCompressionPlugin } from "@melonjs/gltf-compression-plugin";
+
+await app.init();
+plugin.register(GLTFCompressionPlugin);
+await loader.preload([{ name: "fox", type: "glb", src: "models/fox-small.glb" }]);
+```
+
+| compression | made with | compresses | the decoder a game downloads, the first time a model needs it |
+|---|---|---|---|
+| meshopt | `npx gltfpack -i fox.glb -o fox-small.glb -c -kn` (`-cc` smaller still) | geometry and animation, on top of quantization | about 8 kB |
+| Draco | Blender's glTF export, *Compression*; `gltf-transform draco` | geometry | about 100 kB |
+| KTX2 (Basis Universal) | `gltfpack -tc` (its native build: the npm one has no texture encoder); `gltf-transform etc1s` / `uastc` | textures, which also stay compressed on the GPU | about 350 kB |
+
+(Sizes gzipped. Each decoder is WebAssembly embedded in a chunk of its own,
+so there is no `.wasm` file to host and no bundler setting.)
+
+- **Pick meshopt** for models from gltfpack: the smallest decoder, and it
+  compresses animation too. **Draco** when the model comes straight from
+  Blender's exporter. **KTX2** when textures are what weighs: big or many of
+  them, or GPU memory on phones.
+- **Compressed data is not bit-for-bit.** `gltfpack -cc` filters normals and
+  rotations, and Draco quantizes and reorders vertices and triangles: a game
+  that reads `getGLTF(name).nodes` sees the same shape, not the same arrays.
+- **KTX2: ETC1S or UASTC.** ETC1S (`gltfpack -tc`) is the smallest, and suits
+  most textures: a 512 × 512 Kenney colormap comes out smaller than its PNG,
+  within 7 levels of 255. It shares colours across each 4 × 4 block, so a
+  palette whose colours are a pixel or two wide smears: use UASTC for that
+  (`gltfpack -tc -tu`, about four times the size), or keep it PNG.
+- **Which KTX2 textures stay compressed on the GPU:** opaque ones whose sides
+  are whole numbers of 4 × 4 blocks, on a GPU renderer that reads ASTC, BC7,
+  ETC or BC1 (every current device reads one). The others become plain pixels:
+  a texture with **alpha** (melonJS blends premultiplied colours, which
+  compressed blocks cannot hold), on the **Canvas** renderer, or of an odd
+  size. HDR KTX2, texture arrays and cube maps are not supported.
+- **A `.ktx2` image loads on its own** too, with the plugin: `{ type: "image",
+  src: "rock.ktx2" }`, transcoded for the renderer in use. A `src` list with a
+  PNG after it loads the PNG where the plugin is missing.
+- **After `app.init()`**, like every compressed texture: which GPU formats it
+  can be transcoded to is only known once the renderer exists, and a load
+  before fails naming `app.init()`.
+- **Draco and Basis are let go a second after their last decode**: each keeps
+  about 17 MB of memory while loaded. A later load compiles them again, which
+  takes milliseconds.
+
+`GLTFUtils.setDecoder(extension, decoder)` is what the plugin calls: a game
+can set its own decoder for one extension the same way, or remove one with
+`undefined`.
+
 ## Packaging
 
 A self-contained GLB is one file with nothing to resolve — the safest thing to
@@ -692,9 +804,22 @@ need a prefix.
 | model mirrored — text backwards, gear on the wrong side | `Mesh` defaults `rightHanded` to `false`; pass `true` |
 | model upside down | a manual axis flip on top of the loader's conversion |
 | scene is enormous or invisibly small | `scale` left at 1 against a metre-scale export |
-| the asset fails to load entirely | an external buffer/image `uri` that 404s, or mesh compression the loader cannot decode (Draco, meshopt): the console names it |
+| the asset fails to load entirely | an external buffer/image `uri` that 404s, or compression with no decoder (Draco, meshopt, KTX2 textures): the console names it and the plugin |
+| `register @melonjs/gltf-compression-plugin to decode it` (or `them`) | the model, its KTX2 textures or a `.ktx2` image are compressed: `plugin.register(GLTFCompressionPlugin)` before loading |
+| `… is a compressed texture, made for the renderer: load it after app.init()` | a model with KTX2 textures, or a `.ktx2` (`.dds`, `.ktx`…) image, was loaded before `await app.init()` |
+| a model with KTX2 textures warns and shows PNG or JPEG ones | the plugin is not registered: the model's copies are shown |
+| a palette-coloured model's colours bleed into each other after `gltfpack -tc` | its colours are narrower than ETC1S's 4 × 4 blocks: `-tc -tu` (UASTC), or keep the palette PNG |
+| a KTX2 texture with alpha takes as much GPU memory as a PNG | it is transcoded to plain pixels: compressed blocks cannot be premultiplied |
+| `Basis: …` when a texture loads | a damaged KTX2, or an HDR one, a texture array or a cube map |
+| `Draco: …` or `Malformed buffer data` when a model loads | its Draco or meshopt data is damaged, or does not match its accessors: export or compress it again |
+| `Draco: the primitive does not decode` | the model's Draco data is damaged: export it again |
 | everything is blown out white | authored lux/candela intensities; use `lightIntensityScale` |
 | materials flatter than the authoring-tool preview | no normal or metallic/roughness *textures* are imported |
+| a model run through gltfpack loads with no error, but its texture is smeared into streaks or its lighting is wrong (before 20.20) | its quantized vertex data and the texture transform mapping it back were not read: update |
+| after gltfpack, `addChildToNode` or `getNodeTransform` cannot find a node | gltfpack merged the static nodes, and their names with them: run it with `-kn` |
+| a tiled or offset texture authored in Blender draws untiled (before 20.20) | its `KHR_texture_transform` was not read: update |
+| the console says a model "requires" an extension "the loader does not read" | it loaded without that extension, which may change how it looks; export it again without it if it matters |
+| a texture shows the wrong part of the image, and the console mentions `texCoord` | the material draws it with a second set of texture coordinates, which is not read: give it the first in the exporter |
 | a glTF `alphaMode: "BLEND"` material draws opaque | the loader does not set `transparent`; set it on that part yourself |
 | an MTL `map_d` cuts nothing out | it needs a non-zero `alphaCutoff`, which the loader does not set |
 | a mesh built from `getGLTF(name).nodes` comes out unit-sized | `normalize` defaults to `true`; pass `normalize: false` to keep the authored units |
@@ -741,4 +866,5 @@ need a prefix.
 - `melonjs-lighting` — the 2D `Light2d` system; imported lights are `Light3d`,
   covered in `melonjs-3d`
 - `melonjs-loading-assets` — the loader, asset types and base URLs
-- `melonjs-plugins` — the Spine plugin, for skeletal characters
+- `melonjs-plugins` — the Spine plugin, for skeletal characters, and the glTF
+  compression plugin

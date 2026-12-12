@@ -4,5 +4,13 @@
 		"noEmit": true,
 		"skipLibCheck": true
 	},
-	"include": ["src", "tests", "vitest.config.ts", "scripts"]
+	"include": [
+		"src",
+		"tests",
+		"vitest.config.ts",
+		"scripts",
+		// the docs entry reaches this plugin's source, which imports its
+		// WebAssembly through these declarations
+		"../gltf-compression-plugin/src/modules.d.ts"
+	]
 }

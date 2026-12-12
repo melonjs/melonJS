@@ -93,9 +93,12 @@ export function parseKTX2(data) {
 	const levelCount = Math.max(1, header.getUint32(28, true));
 	const supercompressionScheme = header.getUint32(32, true);
 
-	// reject Basis Universal (vkFormat = 0) and supercompressed data
+	// Basis Universal (vkFormat = 0) is transcoded by a decoder, before this
+	// (see decodeBasisTexture); supercompressed GPU formats are not read
 	if (vkFormat === 0) {
-		throw new Error("KTX2 Basis Universal transcoding is not supported");
+		throw new Error(
+			"KTX2 in Basis Universal needs transcoding: register @melonjs/gltf-compression-plugin",
+		);
 	}
 
 	if (supercompressionScheme !== 0) {

@@ -2228,20 +2228,16 @@ export const STAR_COUNT = 180;
 /** edge of the generated nebula tile, in pixels */
 export const NEBULA_TEX = 512;
 /**
- * How many times the tile is repeated into the texture that is actually
- * drawn, per axis.
+ * How many times the tile repeats across the backdrop, per axis: the quad's
+ * `uvScale`.
  *
  * The backdrop is ONE quad, not a grid of them. A grid has edges, and two
  * quads meeting on an edge do not rasterise to exactly one pixel each
  * along it: the boundary column is claimed by both or by neither, and
  * under additive blending that showed up as a bright line straight down
- * the sky. Repeating the tile into a single bitmap instead puts the joins
- * inside a texture, where they are texel-aligned copies with no filtering
- * and no blending, so they cannot show.
- *
- * The cost of the repeat is memory rather than time: the expensive part is
- * generating the {@link NEBULA_TEX} tile, and the copies are nine
- * `drawImage` calls.
+ * the sky. Repeating the texture read instead puts the joins inside the
+ * texture, where the GPU wraps to the opposite edge texel for texel, so
+ * they cannot show, and the repeat costs neither time nor memory.
  */
 export const NEBULA_REPEAT = 3;
 /** the far cloud's seed: the same seed is the same sky */

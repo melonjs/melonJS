@@ -53,6 +53,7 @@
 	"sprite-illuminator": ["WebGPU", "WebGL", "Canvas"],
 	"svg-shapes": ["WebGPU", "WebGL", "Canvas"],
 	"text": ["WebGPU", "WebGL", "Canvas"],
+	"texture-mapping": ["WebGPU", "WebGL"],
 	"texture-packer": ["WebGPU", "WebGL", "Canvas"],
 	"tiled-map-loader": ["WebGPU", "WebGL", "Canvas"],
 	"toon": ["WebGPU", "WebGL"],

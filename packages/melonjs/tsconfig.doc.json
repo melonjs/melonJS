@@ -15,6 +15,7 @@
 		"../capacitor-plugin/src",
 		"../debug-plugin/src",
 		"../gamepad-plugin/src",
+		"../gltf-compression-plugin/src",
 		"../matter-adapter/src",
 		"../planck-adapter/src",
 		"../rapier2d-adapter/src",

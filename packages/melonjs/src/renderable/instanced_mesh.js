@@ -13,6 +13,7 @@ import {
 	clampShadowTilt,
 	getInstancedShadowQuad,
 	resolveShadowStretch,
+	SHADOW_LIFT,
 	stretchAlong,
 	tiltOntoPlane,
 } from "./groundshadow.js";
@@ -681,6 +682,12 @@ export default class InstancedMesh extends Mesh {
 		}
 		this.indices = this._indicesOriginal;
 		this._captureParentSpace(renderer);
+		// a texture projection (`uvMapping`) is on for this 3D draw, as in
+		// Mesh#draw; the 2D fallback above goes through Mesh#draw itself
+		this._mappingActive = this.uvMapping !== "uv";
+		if (this._mappingActive) {
+			this._prepareMapping();
+		}
 		renderer.drawMesh(this, this._composeModelMatrix());
 		if (this._castsGroundShadow(renderer) === true) {
 			this._drawInstancedGroundShadow(renderer);
@@ -1034,14 +1041,21 @@ export default class InstancedMesh extends Mesh {
 		out[5] = sx * group[4] + sz * group[6];
 		out[9] = sx * group[8] + sz * group[10];
 		// ...and put that plane at the ground, lifted a hair along its normal
-		// for the reason spelled out at `SHADOW_LIFT` in mesh.js: a coplanar
-		// blob is order-dependent. The plane passes through the set's ORIGIN,
-		// so the translation's own X and Z drop out of the intercept, and a
-		// lift of `l` along the unit normal moves the intercept by `l / nY`:
-		// at the default normal that is `groundY - l`, off the floor in a
-		// Y-down space, where the floor is a GREATER Y than what stands on it.
+		// for the reason spelled out at `SHADOW_LIFT`: a coplanar blob is
+		// order-dependent. The plane passes through the set's ORIGIN, so the
+		// translation's own X and Z drop out of the intercept, and a lift of
+		// `l` along the unit normal moves the intercept by `l / nY`: at the
+		// default normal that is `groundY - l`, off the floor in a Y-down
+		// space, where the floor is a GREATER Y than what stands on it.
+		//
+		// `l` is a fraction of the blob's own radius in world units, measured
+		// before the spread as the per-object tier measures it. A fixed
+		// fraction of `meshScale` instead left a set authored in world units
+		// at `scale: 1` a hundredth of a unit off the floor, which the depth
+		// buffer cannot hold apart from it: the blobs drew in stripes.
+		const radius = ((hx + hz) * 0.5 * this.meshScale) / spread;
 		const ground = groundY !== undefined ? groundY : this.getBounds3d().bottom;
-		out[13] = ground + (this.meshScale * 0.01) / nY;
+		out[13] = ground + (radius * SHADOW_LIFT) / nY;
 
 		// And the throw along the light, which the shared matrix CAN carry: it
 		// is one translation, the same for every blob in the set, so moving
