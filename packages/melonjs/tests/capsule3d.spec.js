@@ -15,6 +15,11 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	axisPoint,
+	closestAxisEdge,
+	edgePoint,
+} from "../src/geometries/closest3d.ts";
+import {
 	Application,
 	Body,
 	Box3d,
@@ -1058,4 +1063,24 @@ describe("Capsule3d and the ray casts", () => {
 			),
 		).toBeNull();
 	});
+});
+
+describe("Capsule3d: the closest points of its axis and a mesh edge", () => {
+	// an upright axis from y = 0 to 1, and a level edge across it at half its
+	// height, a tenth in front: the closest points are the middle of the axis
+	// and the point of the edge in front of it. Shrunk, the answer shrinks
+	// with it: a small capsule or a small mesh is not taken for parallel to
+	// the edge, nor its edge for a point.
+	for (const scale of [1, 1e-4, 1e-7]) {
+		it(`at ${scale}`, () => {
+			const v = [-1, 0.5, 0.1, 1, 0.5, 0.1].map((c) => {
+				return c * scale;
+			});
+			const d2 = closestAxisEdge(0, 0, scale, 0, v, 0, 3);
+			expect(d2 / (scale * scale)).toBeCloseTo(0.01, 6);
+			expect(axisPoint[1] / scale).toBeCloseTo(0.5, 6);
+			expect(edgePoint[0] / scale).toBeCloseTo(0, 6);
+			expect(edgePoint[2] / scale).toBeCloseTo(0.1, 6);
+		});
+	}
 });

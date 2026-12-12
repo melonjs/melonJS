@@ -357,4 +357,21 @@ describe("rayBox — the face a ray comes in through", () => {
 		expect(cast(-5, 100, 15, 1, 0, 0, normal)).toBeNull();
 		expect([normal.x, normal.y, normal.z]).toEqual([7, 7, 7]);
 	});
+
+	it("does not depend on the length of the direction", () => {
+		// the result is the ray parameter, so a direction a million million
+		// times shorter reaches the box at a parameter that much larger
+		for (const scale of [1e-12, 1e-16, 1e-300]) {
+			const normal = { x: 0, y: 0, z: 0 };
+			const t = cast(-5, 10, 15, scale, 0, 0, normal);
+			expect(t * scale).toBeCloseTo(5, 10);
+			expect([normal.x, normal.y, normal.z]).toEqual([-1, 0, 0]);
+			expect(cast(-5, -20, 15, scale, 2 * scale, 0) * scale).toBeCloseTo(
+				10,
+				10,
+			);
+		}
+		// and a component tiny next to the others still reads as parallel
+		expect(cast(-5, 10, 15, 1, 1e-17, 0)).toBe(5);
+	});
 });

@@ -16,6 +16,8 @@
 - 3D: distance fog is measured per pixel, so a large floor of few triangles no longer fogs over right in front of the camera
 - 3D: the ground shadows of an `InstancedMesh` modelled in world units no longer flicker in stripes on the floor
 - 3D: on WebGPU, the ground shadows of an `InstancedMesh` no longer show through the scenery when drawn after a mesh with `depthTest: false`
+- 3D: `Ray3d#intersectPlane` no longer misses a plane given by a short normal, such as a tiny triangle's (thanks @SwastikTripathi)
+- Physics: on the built-in physics, raycasts and a capsule's contacts with a mesh no longer go wrong on small shapes, whose edges were taken for parallel
 - glTF: a model with KTX2 textures and PNG or JPEG copies loads, showing the copies, instead of failing on the KTX2 images
 - Rendering: on a transparent canvas, an `exclusion` sprite no longer cuts a hole through to the page on WebGL and WebGPU
 - Rendering: textures no longer pile up GPU bindings: on WebGPU, two gradients drawn in one frame leaked a bind group every frame, and on WebGL the texture that ran the units out took a second one
