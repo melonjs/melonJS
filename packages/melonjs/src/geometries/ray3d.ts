@@ -229,7 +229,19 @@ export class Ray3d {
 			normal.x * this.direction.x +
 			normal.y * this.direction.y +
 			normal.z * this.direction.z;
-		if (Math.abs(denom) < 1e-12) {
+		// relative to the lengths of the normal and the direction, so a small
+		// normal (the cross product of a tiny triangle's edges) is not taken
+		// for a parallel ray
+		const scale =
+			Math.sqrt(
+				normal.x * normal.x + normal.y * normal.y + normal.z * normal.z,
+			) *
+			Math.sqrt(
+				this.direction.x * this.direction.x +
+					this.direction.y * this.direction.y +
+					this.direction.z * this.direction.z,
+			);
+		if (!(Math.abs(denom) > scale * 1e-12)) {
 			return null;
 		}
 		const t =
@@ -354,8 +366,9 @@ function slab(
 	lo: number,
 	hi: number,
 	axis: number,
+	parallel: number,
 ): boolean {
-	if (Math.abs(d) < 1e-15) {
+	if (Math.abs(d) <= parallel) {
 		return o >= lo && o <= hi;
 	}
 	const inv = 1 / d;
@@ -416,10 +429,13 @@ export function rayBox(
 	_face[0] = Number.NEGATIVE_INFINITY;
 	_face[1] = 0;
 	_face[2] = -1;
+	// an axis counts as parallel relative to the longest component, so the
+	// result does not depend on the length of the direction
+	const parallel = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) * 1e-15;
 	if (
-		!slab(ox, dx, minX, maxX, 0) ||
-		!slab(oy, dy, minY, maxY, 1) ||
-		!slab(oz, dz, minZ, maxZ, 2)
+		!slab(ox, dx, minX, maxX, 0, parallel) ||
+		!slab(oy, dy, minY, maxY, 1, parallel) ||
+		!slab(oz, dz, minZ, maxZ, 2, parallel)
 	) {
 		return null;
 	}

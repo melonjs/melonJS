@@ -18,6 +18,7 @@
 - 3D: distance fog is measured per pixel, so a large floor of few triangles no longer fogs over right in front of the camera
 - 3D: the ground shadows of an `InstancedMesh` modelled in world units no longer flicker in stripes on the floor
 - Tween: a tween ends exactly on its target value, whatever its easing: a `Back.In` tween to 100 stopped at 99.99999999999997 (thanks @SwastikTripathi)
+- 3D: `Ray3d#intersectPlane` no longer takes a ray for parallel to a plane given by a short normal, such as the cross product of a tiny triangle's edges, and the slab test of `raycast3d()` gives the same hit whatever the length of the segment
 
 ## [20.19.0] (melonJS 2) - _2026-12-07_
 

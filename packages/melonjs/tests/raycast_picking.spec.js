@@ -148,6 +148,22 @@ describe("Ray3d", () => {
 		expect(away.intersectPlane(point, new Vector3d(0, 1, 0))).toBeNull();
 	});
 
+	it("intersectPlane: a short normal is not taken for a parallel ray", () => {
+		// the normal need not be unit length, e.g. the cross product of the
+		// edges of a tiny triangle
+		const ray = new Ray3d(0, -10, 0, 0, 1, 0);
+		const point = new Vector3d(0, 0, 0);
+		expect(ray.intersectPlane(point, new Vector3d(0, 1e-13, 0))).toBeCloseTo(
+			10,
+		);
+		expect(ray.intersectPlane(point, new Vector3d(0, -1e-20, 0))).toBeCloseTo(
+			10,
+		);
+		const flat = new Ray3d(0, -10, 0, 1, 0, 0);
+		expect(flat.intersectPlane(point, new Vector3d(0, 1e-13, 0))).toBeNull();
+		expect(ray.intersectPlane(point, new Vector3d(0, 0, 0))).toBeNull();
+	});
+
 	it("intersectSphere: entry, inside, miss, behind", () => {
 		const s = new Sphere(0, 0, 100, 10);
 		expect(new Ray3d(0, 0, 0, 0, 0, 1).intersectSphere(s)).toBeCloseTo(90);
