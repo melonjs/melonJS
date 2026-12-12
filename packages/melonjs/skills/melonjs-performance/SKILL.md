@@ -227,6 +227,11 @@ queries one at a time, usually not. See `melonjs-3d` for the decision table.
   `true` unconditionally forces redraw work every frame.
 - Use `dt` for motion rather than assuming a fixed step — the engine already
   paces it, and a fixed assumption breaks on high-refresh displays.
+- Move an object in **one** write: `setPosition(x, y, z)`, not `pos.x += …`,
+  `pos.y = …` and `depth += …` in turn. Every write to `pos` recomputes the
+  object's bounds, so three writes cost three. On 10,000 moving meshes that
+  was a third of the frame. For a player, a camera or a few dozen objects it
+  is a few microseconds: not worth rewriting code that works.
 - Use `timer.setTimeout` / `setInterval`, which are pause-aware. `window` timers
   keep firing behind a pause menu.
 
@@ -381,6 +386,7 @@ In rough order for a typical 2D game:
 |---|---|
 | the game stops updating for good after a long hitch, or freezes on the first frame of a new state, while `requestAnimationFrame` keeps running (20.12 and 20.13) | one update slower than ten frames made the next step need more saved time than the loop keeps: update |
 | high draw-call count | the texture-unit pool overflows, or primitives/meshes are interleaved with sprites |
+| frame time grows with the number of moving objects, `updateBounds` near the top of a profile | each object's `pos` is written one axis at a time: move it with one `setPosition(x, y, z)` |
 | one draw call per mesh for many copies of a model | they differ in material or texture image object, or are transparent, `depthTest: false` or hosting an effect (see `melonjs-3d`) |
 | draw calls jump when one effect is enabled | a custom shader on the quad batcher disables multi-texture batching |
 | frame time spikes and GC pauses | allocating per frame instead of pooling |

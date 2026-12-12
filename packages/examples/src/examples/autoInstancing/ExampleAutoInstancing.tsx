@@ -141,13 +141,16 @@ class Pet extends Mesh {
 			this.heading = Math.atan2(-x, -z) + this.turn;
 		}
 		const pace = this.speed * (scared ? 5 : 1) * s;
-		this.pos.x += Math.sin(this.heading) * pace;
-		this.depth += Math.cos(this.heading) * pace;
 		// a hop, higher when running (up is -y)
 		this.phase += this.hopRate * (scared ? 1.6 : 1) * s;
-		this.pos.y =
+		// moved in ONE write: each write to `pos` refreshes the bounds, so
+		// setting x, y and depth one by one would cost three
+		this.setPosition(
+			x + Math.sin(this.heading) * pace,
 			GROUND_Y -
-			Math.abs(Math.sin(this.phase)) * this.hopHeight * (scared ? 4 : 1);
+				Math.abs(Math.sin(this.phase)) * this.hopHeight * (scared ? 4 : 1),
+			z + Math.cos(this.heading) * pace,
+		);
 		// facing the way it goes: a turn, not new geometry
 		this.currentTransform.identity().rotate(this.heading, AXIS_Y);
 		if (scared) {

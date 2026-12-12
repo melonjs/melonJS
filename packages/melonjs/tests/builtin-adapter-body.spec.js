@@ -439,6 +439,34 @@ describe("Physics : BuiltinAdapter (Body parity with body.spec.js)", () => {
 			adapter.setPosition(r, new Vector2d(10, 20));
 			expect(r.pos.z).toEqual(42);
 		});
+
+		it("moves the renderable in one write: its bounds are recomputed once", () => {
+			const r = new Renderable(0, 0, 32, 32);
+			adapter.addBody(r, { type: "dynamic", shapes: [new Rect(0, 0, 32, 32)] });
+			let recomputes = 0;
+			const updateBounds = r.updateBounds.bind(r);
+			r.updateBounds = (...args) => {
+				recomputes++;
+				return updateBounds(...args);
+			};
+			adapter.setPosition(r, new Vector2d(100, 200));
+			expect(recomputes).toBe(1);
+			// and they are where the renderable now is
+			expect(r.getBounds().centerX).toBe(100);
+			expect(r.getBounds().centerY).toBe(200);
+		});
+
+		it("works for a renderable whose own setPosition calls it", () => {
+			const r = new Renderable(0, 0, 32, 32);
+			adapter.addBody(r, { type: "dynamic", shapes: [new Rect(0, 0, 32, 32)] });
+			// a game moving its bodies through the adapter from setPosition
+			r.setPosition = (x, y) => {
+				adapter.setPosition(r, new Vector2d(x, y));
+				return r;
+			};
+			r.setPosition(7, 8);
+			expect([r.pos.x, r.pos.y]).toEqual([7, 8]);
+		});
 	});
 
 	describe("gravity", () => {
