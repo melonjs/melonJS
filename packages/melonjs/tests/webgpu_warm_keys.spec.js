@@ -357,6 +357,29 @@ describe("warm-up keys match the draw path (WebGPU)", () => {
 		expect(renderer.pipelinesBuilt()).toBe(warmed);
 	});
 
+	it("an overlay's own draw: the transparent pass alone, biased", async () => {
+		const host = makeMesh({ overlay: true, transparent: false });
+		renderer._warmDraw(host);
+		await settle();
+		const warmed = renderer.pipelinesBuilt();
+		expect(warmed).toBeGreaterThan(0);
+		bindTarget(renderer, "bgra8unorm", 1);
+		renderer.customShader = undefined;
+		// queued for the transparent pass, whatever `transparent` says
+		renderer.drawMesh(host, MODEL);
+		expect(renderer.queued).toHaveLength(1);
+		// and replayed there
+		renderer._transparentFlushing = true;
+		renderer._replayBlend = "normal";
+		renderer.drawMesh(host, MODEL);
+		expect(renderer.pipelinesBuilt()).toBe(warmed);
+		// nothing was warmed for the opaque pass, where it is never drawn
+		renderer._transparentFlushing = false;
+		renderer._replayBlend = null;
+		renderer.drawMesh(makeMesh({ transparent: false }), MODEL);
+		expect(renderer.pipelinesBuilt()).toBe(warmed + 1);
+	});
+
 	it("a sprite's own draw, with its blend mode", async () => {
 		const sprite = { blendMode: "multiply" };
 		renderer._warmDraw(sprite);

@@ -1,6 +1,6 @@
 ---
 name: melonjs-3d
-description: "Use this skill for anything 3D or 2.5D in melonJS — Camera3d, Mesh, InstancedMesh, Sprite3d billboards, Light3d, ground shadows, glTF/GLB scenes, and depth sorting. Covers the Y-down/+Z-forward convention (OpenGL's inverse), the cameraClass opt-in, orthographic projection, clip planes, tiled or scrolling textures, and the Canvas fallback's limits. Triggers on: Camera3d, toon, cel shading, toonBands, outlineWidth, outlineMode, rimLight, orthographic, isometric, orthoHeight, orthoWidth, projection, Trail3d, Light3d, billboard, glTF, glb, 3D, 2.5D, depth, cameraClass, fov, setClipPlanes, setFog, fog, heightFalloff, transparent, transparency, blendMode, castGroundShadow, shadowGroundPoint, lit, emissive, specular, shininess, normalMap, alphaCutoff, uvScale, uvMapping, triplanar, depthTest, vertexColors, worldToScreen, screenToRay, screenToWorld, pick, pickable, intersectRay, followOffset, setBasis, getBasis, lookAt, orbit, up vector, gimbal, slerp, turn a direction, physics, rapier3d, Capsule3d, TriangleMesh3d."
+description: "Use this skill for anything 3D or 2.5D in melonJS — Camera3d, Mesh, InstancedMesh, Sprite3d billboards, Light3d, ground shadows, glTF/GLB scenes, and depth sorting. Covers the Y-down/+Z-forward convention (OpenGL's inverse), the cameraClass opt-in, orthographic projection, clip planes, tiled or scrolling textures, and the Canvas fallback's limits. Triggers on: Camera3d, toon, cel shading, toonBands, outlineWidth, outlineMode, rimLight, isometric, orthoHeight, orthoWidth, projection, Trail3d, billboard, glTF, glb, 3D, 2.5D, depth, cameraClass, fov, setClipPlanes, setFog, fog, heightFalloff, transparent, transparency, blendMode, overlay, z-fighting, castGroundShadow, shadowGroundPoint, lit, emissive, specular, shininess, normalMap, alphaCutoff, uvScale, uvMapping, triplanar, depthTest, vertexColors, worldToScreen, screenToRay, screenToWorld, pick, pickable, intersectRay, followOffset, setBasis, getBasis, lookAt, orbit, up vector, gimbal, slerp, turn a direction, physics, rapier3d, Capsule3d, TriangleMesh3d."
 license: MIT
 ---
 
@@ -491,6 +491,10 @@ Honoured in the **transparent pass only**, on both GPU backends: a mesh drawn
 in the opaque pass ignores it, so pair it with `transparent: true` as above.
 The Canvas renderer has no depth buffer and ignores it.
 
+A mark that lies **on** a surface, such as a highlight on a floor tile, is the
+opposite case: `depthTest: false` would show it through the walls in front of
+it. It wants `overlay` (below), which keeps the depth test.
+
 Blending uses the renderable's existing `blendMode`, so a glow is one property.
 The advanced modes (`"overlay"`, `"difference"`, and the rest that need a
 compositing pass) fall back to `"normal"` here, on both backends:
@@ -511,6 +515,41 @@ const glow = new Mesh(0, 0, {
 
 Ground shadows ride the same pass — a blob is a decal, and decals are its first
 client rather than a feature of their own.
+
+### A mark laid on a surface: `overlay`
+
+A highlight on the selected floor tile, a road marking, a scorch mark, a
+painted sign: a flat mesh laid exactly on another is at the same depth as the
+surface under it. Left opaque, it shows only when it happens to be drawn after
+that surface, and where the two do not share their vertices it flickers as the
+camera moves (z-fighting). Say what it is instead:
+
+```js
+const highlight = new Mesh(x, 0, {
+    ...tileGeometry,          // the same quad as the tile, or a smaller one on it
+    texture: "highlight",
+    overlay: true,
+});
+selected.overlay = true;      // or on a mesh that already exists
+```
+
+An overlay is drawn in the transparent pass, after every opaque mesh, and
+depth tested as if slightly nearer the camera, so it shows on its surface at
+any distance and angle and is still hidden by what stands in front of it. It
+writes no depth, blends by its alpha (a texture that fades at its edges
+works), and `transparent` is ignored on it. It is lit and fogged like any
+mesh, but **not picked and casts no ground shadow** by default: a click on a
+highlighted tile picks the tile, and `pickable: true` or
+`castGroundShadow: true` say otherwise. `Sprite3d` takes it too, for a flat
+(non-billboard) sprite used as a mark, and drops its `alphaCutoff` to `1/255`
+as for `transparent`.
+
+Lay it **on** the surface: a lift to keep it visible is what this replaces,
+and one big enough to stop the flicker floats visibly up close. The nudge is
+a slope-scaled depth bias, so at a grazing angle a wall standing within a few
+units in front of an overlay can let one row of its pixels through at the
+wall's base. Like `transparent`, it needs a GPU backend and a `Camera3d`; the
+Canvas renderer draws it like any mesh.
 
 **`Trail3d`** is the transparent pass's other obvious client: a camera-facing
 ribbon for an exhaust streak, a speed trail or a tyre mark. It is a `Mesh`, so
@@ -754,8 +793,9 @@ picture is the same, with the one exception below.
 group by group, which the depth buffer makes invisible everywhere but one
 case: two opaque surfaces at **exactly** the same depth, where the one drawn
 last shows. An opaque highlight on the same quad as the tile under it is that
-case. Set `autoInstancing = false` on the highlight: a mesh that does not
-group keeps its place among the others.
+case. Make the highlight an `overlay` (see "A mark laid on a surface" above),
+which also stops it flickering; `autoInstancing = false` on it keeps it in its
+place among the others, but does nothing for the flicker.
 
 **Mesh draws wait for the batcher to flush.** Code that reads pixels in
 the middle of a frame (a test, a screenshot tool) calls `renderer.flush()`
@@ -1790,7 +1830,8 @@ if (!app.renderer.supportsDepthBuffer) {
 | an orbiting camera flips or spins as it passes over the top | the pitch reached a quarter turn, where yaw has no meaning: clamp it short, e.g. to ±1.4 |
 | a drag to orbit jumps or runs away | it reads `gameX` / `gameY`, which move with the camera: use `gameScreenX` / `gameScreenY` |
 | identical meshes still cost one draw call each | they differ in a material setting or in the texture **image object** (one loaded image shares; a canvas made per mesh does not), or they are transparent, `depthTest: false`, hosting an effect, edited, or opted out with `autoInstancing: false` |
-| an opaque overlay on the identical quad below it sometimes disappears | grouping drew the quad below after it: set `autoInstancing = false` on the overlay, or lift it off the surface |
+| a mark laid on a surface (a highlight, a road marking) disappears or flickers | it is at the surface's own depth, so it shows only when drawn last, and fights it where their vertices differ: set `overlay: true` on the mark, and do not lift it |
+| a click on a highlighted tile returns the highlight, or a mark casts a blob shadow | it is not an `overlay`, or `pickable` / `castGroundShadow` was set on it |
 | a pixel read in the middle of a frame is missing meshes | mesh draws wait for the batcher's flush: call `renderer.flush()` before reading |
 | `toonBands` changes nothing | the mesh is not `lit`, or the scene has only ambient light: banding needs a directional, point or spot light |
 | an outline covers the mesh instead of ringing it | the model is wound inside out (its normals point in); the hull is pushed along them |

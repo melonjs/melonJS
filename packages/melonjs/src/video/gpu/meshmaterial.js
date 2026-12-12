@@ -268,6 +268,48 @@ function sameTriple(a, b) {
 }
 
 /**
+ * Whether a retained mesh is ALWAYS drawn in the transparent pass, whatever
+ * its alpha: an internal decal quad (`_blendedDraw`), an overlay
+ * ({@link Mesh#overlay}), or a mesh set `transparent: true`. Any other mesh
+ * goes there only when it is faded, unless it is set `transparent: false`.
+ * Read by both renderers' `drawMesh` and by the WebGPU pipeline warm-up, so
+ * the three agree.
+ * @param {object} mesh - the mesh
+ * @returns {boolean} true if every draw of it is blended
+ * @ignore
+ * @internal
+ */
+export function meshAlwaysBlended(mesh) {
+	return (
+		mesh._blendedDraw === true ||
+		mesh.overlay === true ||
+		mesh.transparent === true
+	);
+}
+
+/**
+ * How much nearer the camera an overlay ({@link Mesh#overlay}) is depth
+ * tested, in the smallest depth steps the depth buffer can tell apart:
+ * WebGL's `polygonOffset` units and WebGPU's `depthBias`, which mean the
+ * same thing. It covers the rounding between two surfaces in the same
+ * plane that do not share their vertices. Negative is toward the camera.
+ * @ignore
+ * @internal
+ */
+export const OVERLAY_DEPTH_BIAS = -2;
+
+/**
+ * The part of an overlay's bias that grows with how steeply its depth
+ * changes across the screen: WebGL's `polygonOffset` factor and WebGPU's
+ * `depthBiasSlopeScale`. A floor seen at a grazing angle changes depth
+ * quickly from one pixel to the next, so a fixed bias alone falls short
+ * there.
+ * @ignore
+ * @internal
+ */
+export const OVERLAY_SLOPE_BIAS = -1;
+
+/**
  * Whether two meshes draw with the same material and pipeline state, so
  * that one instanced draw can stand for both: every mesh property the mesh
  * batchers read when they draw, other than the placement and the tint,

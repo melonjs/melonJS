@@ -20,6 +20,8 @@ import {
 	meshSamplerRepeat,
 	meshUVMappingInto,
 	meshUVTransformInto,
+	OVERLAY_DEPTH_BIAS,
+	OVERLAY_SLOPE_BIAS,
 } from "../../gpu/meshmaterial.js";
 import {
 	canHoldMesh,
@@ -911,46 +913,50 @@ export default class MeshBatcher extends MaterialBatcher {
 
 		const blend = this.renderer._replayBlend ?? null;
 		if (blend !== null) {
-			this.beginBlendedDraw(blend, mesh.depthTest);
+			this.beginBlendedDraw(blend, mesh.depthTest, mesh.overlay === true);
 		}
 
-		const slices = mesh.textureGroups;
-		if (slices === undefined) {
-			this.applyMeshMaterial(mesh);
-		}
-		this.setPlacementUniforms(modelMatrix, tint, mesh);
-
-		const geometry = this.retainedGeometryFor(mesh);
-		geometry.bind();
-		if (slices === undefined) {
-			gl.drawElements(this.mode, geometry.indexCount, geometry.indexType, 0);
-		} else {
-			const indexBytes = geometry.indexType === gl.UNSIGNED_INT ? 4 : 2;
-			for (let i = 0; i < slices.length; i++) {
-				// Bound one range at a time, immediately before its own draw.
-				// Resolving every range's texture up front would be faster
-				// but is wrong: exhausting the unit budget makes the texture
-				// cache recycle units from unit 0, which silently invalidates
-				// the units already handed out. Binding per range means a
-				// later range recycling an earlier one's unit is harmless —
-				// that range has already drawn.
-				//
-				// Safe between `geometry.bind()` and these draws because
-				// nothing is accumulated on this path: the flush a texture
-				// upload may trigger returns immediately at zero vertices,
-				// touching neither the vertex array nor ARRAY_BUFFER.
-				this.applyMeshMaterial(mesh, slices[i].texture, slices[i].normalMap);
-				gl.drawElements(
-					this.mode,
-					slices[i].count,
-					geometry.indexType,
-					slices[i].start * indexBytes,
-				);
+		// ended on a throw too: the overlay's depth offset is not reset by
+		// `bind()`, so a draw that throws would leave every later mesh biased
+		try {
+			const slices = mesh.textureGroups;
+			if (slices === undefined) {
+				this.applyMeshMaterial(mesh);
 			}
-		}
+			this.setPlacementUniforms(modelMatrix, tint, mesh);
 
-		if (blend !== null) {
-			this.endBlendedDraw();
+			const geometry = this.retainedGeometryFor(mesh);
+			geometry.bind();
+			if (slices === undefined) {
+				gl.drawElements(this.mode, geometry.indexCount, geometry.indexType, 0);
+			} else {
+				const indexBytes = geometry.indexType === gl.UNSIGNED_INT ? 4 : 2;
+				for (let i = 0; i < slices.length; i++) {
+					// Bound one range at a time, immediately before its own draw.
+					// Resolving every range's texture up front would be faster
+					// but is wrong: exhausting the unit budget makes the texture
+					// cache recycle units from unit 0, which silently invalidates
+					// the units already handed out. Binding per range means a
+					// later range recycling an earlier one's unit is harmless —
+					// that range has already drawn.
+					//
+					// Safe between `geometry.bind()` and these draws because
+					// nothing is accumulated on this path: the flush a texture
+					// upload may trigger returns immediately at zero vertices,
+					// touching neither the vertex array nor ARRAY_BUFFER.
+					this.applyMeshMaterial(mesh, slices[i].texture, slices[i].normalMap);
+					gl.drawElements(
+						this.mode,
+						slices[i].count,
+						geometry.indexType,
+						slices[i].start * indexBytes,
+					);
+				}
+			}
+		} finally {
+			if (blend !== null) {
+				this.endBlendedDraw();
+			}
 		}
 
 		// hand the batcher's own vertex state back, so a subsequent
@@ -971,10 +977,14 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * `setBlendEnabled(true)` is no better: it inherits whatever function the
 	 * last 2D draw left, and under `"additive"` a dark shadow would *brighten*
 	 * the ground.
+	 * @param {string} [mode="normal"] - the entry's blend mode
+	 * @param {boolean} [depthTest=true] - whether the entry is depth tested
+	 * @param {boolean} [overlay=false] - whether the entry is an overlay,
+	 * depth tested as if slightly nearer the camera (`Mesh#overlay`)
 	 * @ignore
 	 * @internal
 	 */
-	beginBlendedDraw(mode = "normal", depthTest = true) {
+	beginBlendedDraw(mode = "normal", depthTest = true, overlay = false) {
 		// straight through the renderer's tables rather than the cached
 		// `setBlendMode`: this state belongs to one entry of the transparent
 		// pass and is torn down after it, so the 2D cache must not learn it
@@ -990,6 +1000,14 @@ export default class MeshBatcher extends MaterialBatcher {
 			this.gl.disable(this.gl.DEPTH_TEST);
 			/** @ignore @internal */
 			this._blendedDepthTestOff = true;
+		}
+		// an overlay wins against the surface it lies on: its depth is
+		// offset toward the camera, its geometry untouched
+		if (overlay === true) {
+			this.gl.enable(this.gl.POLYGON_OFFSET_FILL);
+			this.gl.polygonOffset(OVERLAY_SLOPE_BIAS, OVERLAY_DEPTH_BIAS);
+			/** @ignore @internal */
+			this._blendedOffset = true;
 		}
 	}
 
@@ -1014,6 +1032,11 @@ export default class MeshBatcher extends MaterialBatcher {
 			gl.enable(gl.DEPTH_TEST);
 			/** @ignore @internal */
 			this._blendedDepthTestOff = false;
+		}
+		if (this._blendedOffset === true) {
+			gl.disable(gl.POLYGON_OFFSET_FILL);
+			/** @ignore @internal */
+			this._blendedOffset = false;
 		}
 		gl.depthMask(true);
 		const renderer = this.renderer;
@@ -1568,44 +1591,48 @@ export default class MeshBatcher extends MaterialBatcher {
 		// drawn opaque anyway, which is strictly worse than not deferring it.
 		const blend = this.renderer._replayBlend ?? null;
 		if (blend !== null) {
-			this.beginBlendedDraw(blend, mesh.depthTest);
+			this.beginBlendedDraw(blend, mesh.depthTest, mesh.overlay === true);
 		}
 
-		const slices = mesh.textureGroups;
-		if (slices === undefined) {
-			this.applyMeshMaterial(mesh);
-		}
-		this.setPlacementUniforms(modelMatrix, tint, mesh);
+		// ended on a throw too: the overlay's depth offset is not reset by
+		// `bind()`, so a draw that throws would leave every later mesh biased
+		try {
+			const slices = mesh.textureGroups;
+			if (slices === undefined) {
+				this.applyMeshMaterial(mesh);
+			}
+			this.setPlacementUniforms(modelMatrix, tint, mesh);
 
-		const { geometry, state } = this.instancedStateFor(mesh);
-		state.vertexState.bind();
-		if (slices === undefined) {
-			gl.drawElementsInstanced(
-				this.mode,
-				geometry.indexCount,
-				geometry.indexType,
-				0,
-				count,
-			);
-		} else {
-			// a multi-material prototype: every instance draws the same split
-			// (#1573), so each range is one instanced draw over the whole set
-			// — bound per range for the reason spelled out in drawRetainedMesh
-			const indexBytes = geometry.indexType === gl.UNSIGNED_INT ? 4 : 2;
-			for (let i = 0; i < slices.length; i++) {
-				this.applyMeshMaterial(mesh, slices[i].texture, slices[i].normalMap);
+			const { geometry, state } = this.instancedStateFor(mesh);
+			state.vertexState.bind();
+			if (slices === undefined) {
 				gl.drawElementsInstanced(
 					this.mode,
-					slices[i].count,
+					geometry.indexCount,
 					geometry.indexType,
-					slices[i].start * indexBytes,
+					0,
 					count,
 				);
+			} else {
+				// a multi-material prototype: every instance draws the same split
+				// (#1573), so each range is one instanced draw over the whole set
+				// — bound per range for the reason spelled out in drawRetainedMesh
+				const indexBytes = geometry.indexType === gl.UNSIGNED_INT ? 4 : 2;
+				for (let i = 0; i < slices.length; i++) {
+					this.applyMeshMaterial(mesh, slices[i].texture, slices[i].normalMap);
+					gl.drawElementsInstanced(
+						this.mode,
+						slices[i].count,
+						geometry.indexType,
+						slices[i].start * indexBytes,
+						count,
+					);
+				}
 			}
-		}
-
-		if (blend !== null) {
-			this.endBlendedDraw();
+		} finally {
+			if (blend !== null) {
+				this.endBlendedDraw();
+			}
 		}
 
 		// Hand the default shader and this batcher's own vertex state back.

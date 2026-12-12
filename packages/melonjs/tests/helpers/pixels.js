@@ -333,3 +333,19 @@ export function paintTile(c, image, sx, sy, size, x, y, flip = 0, alpha = 1) {
 	c.drawImage(image, sx, sy, size, size, 0, 0, size, size);
 	c.restore();
 }
+
+/**
+ * A canvas of one colour, to use as a texture whose every texel is known.
+ * @param {string} css - the colour, any CSS colour
+ * @param {number} [size=4] - its width and height
+ * @returns {HTMLCanvasElement} the canvas
+ */
+export function solidCanvas(css, size = 4) {
+	const canvas = document.createElement("canvas");
+	canvas.width = size;
+	canvas.height = size;
+	const context = canvas.getContext("2d");
+	context.fillStyle = css;
+	context.fillRect(0, 0, size, size);
+	return canvas;
+}

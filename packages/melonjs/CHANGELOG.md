@@ -6,6 +6,7 @@
 
 ### Added
 - Mesh: opaque meshes of one model and one material draw as one instanced draw, each keeping its own transform and tint; `autoInstancing` turns it off ([#1890](https://github.com/melonjs/melonJS/issues/1890))
+- Mesh: `overlay` draws a mark laid on a surface, such as a tile highlight or a road marking, without disappearing or flickering ([#1938](https://github.com/melonjs/melonJS/issues/1938))
 - Mesh: `uvScale`, `uvOffset`, `uvRotation` and `uvPivot` move a texture at draw time, and `uvMapping: "world"` or `"object"` projects it along three axes, for geometry with no texture coordinates ([#1891](https://github.com/melonjs/melonJS/issues/1891))
 - glTF: quantized models load as they are, and Draco, meshopt and KTX2 models and `.ktx2` images through `@melonjs/gltf-compression-plugin` and the new `GLTFUtils.setDecoder` ([#1895](https://github.com/melonjs/melonJS/issues/1895))
 - glTF: a material's `KHR_texture_transform` offsets, scales and turns its texture as authored, and a model requiring an extension the loader does not read names it in the console
@@ -14,6 +15,7 @@
 ### Fixed
 - 3D: distance fog is measured per pixel, so a large floor of few triangles no longer fogs over right in front of the camera
 - 3D: the ground shadows of an `InstancedMesh` modelled in world units no longer flicker in stripes on the floor
+- 3D: on WebGPU, the ground shadows of an `InstancedMesh` no longer show through the scenery when drawn after a mesh with `depthTest: false`
 - glTF: a model with KTX2 textures and PNG or JPEG copies loads, showing the copies, instead of failing on the KTX2 images
 - Rendering: on a transparent canvas, an `exclusion` sprite no longer cuts a hole through to the page on WebGL and WebGPU
 - Rendering: textures no longer pile up GPU bindings: on WebGPU, two gradients drawn in one frame leaked a bind group every frame, and on WebGL the texture that ran the units out took a second one

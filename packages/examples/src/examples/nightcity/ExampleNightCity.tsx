@@ -148,7 +148,12 @@ const createGame = async () => {
 			indices: number[];
 			colors?: number[];
 		},
-		opts: { lit: boolean; tint?: Color; emissive?: [number, number, number] },
+		opts: {
+			lit: boolean;
+			tint?: Color;
+			emissive?: [number, number, number];
+			overlay?: boolean;
+		},
 	) => {
 		const m = new Mesh(0, 0, {
 			vertices: new Float32Array(geo.vertices),
@@ -163,6 +168,7 @@ const createGame = async () => {
 			cullBackFaces: false,
 			lit: opts.lit,
 			...(opts.emissive ? { emissive: opts.emissive } : {}),
+			overlay: opts.overlay === true,
 		});
 		if (opts.tint) {
 			m.tint.copy(opts.tint);
@@ -174,11 +180,16 @@ const createGame = async () => {
 		return m;
 	};
 
+	// Every mesh of the city at depth 0. `addChild` without a depth stacks
+	// each child one unit further along Z than the last, and under a
+	// `Camera3d` that is a real offset: the windows would sit off their walls,
+	// in front of one face and inside the opposite one.
 	// ground plane + street grid (per-vertex colored), shaded by the moon
-	app.world.addChild(makeMesh(city.ground, { lit: true }));
+	app.world.addChild(makeMesh(city.ground, { lit: true }), 0);
 	// dark concrete shells, shaded by the moon (lit)
 	app.world.addChild(
 		makeMesh(city.walls, { lit: true, tint: new Color(34, 40, 58) }),
+		0,
 	);
 	// lit windows: one emissive mesh per glow color. Near-black tint so the
 	// (untextured) pane shows ONLY its emissive color — a glowing window.
@@ -190,8 +201,10 @@ const createGame = async () => {
 			lit: false,
 			tint: new Color(0, 0, 0),
 			emissive: grp.color,
+			// windows and light pools lie on their walls and roads
+			overlay: grp.overlay,
 		});
-		app.world.addChild(m);
+		app.world.addChild(m, 0);
 	}
 
 	// ── lighting: a dim cool moon + low blue ambient so the shells read as
