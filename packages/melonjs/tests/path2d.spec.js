@@ -29,6 +29,38 @@ describe("Path2D", () => {
 		path = new Path2D();
 	});
 
+	describe("roundRect", () => {
+		it("REGRESSION: clamps a corner radius to half the shorter side, as Canvas does", () => {
+			// a pill, asked with a radius bigger than half its height: Canvas
+			// and the renderers' own fillRoundRect shrink it to 20, and a
+			// stroke must outline the same shape rather than a scrambled one
+			// reaching outside the rectangle
+			path.roundRect(0, 0, 100, 40, 50);
+			const xs = path.points.map((p) => {
+				return p.x;
+			});
+			const ys = path.points.map((p) => {
+				return p.y;
+			});
+			expect(Math.min(...xs)).toBeCloseTo(0, 6);
+			expect(Math.max(...xs)).toBeCloseTo(100, 6);
+			expect(Math.min(...ys)).toBeCloseTo(0, 6);
+			expect(Math.max(...ys)).toBeCloseTo(40, 6);
+			// and it is the same outline as the radius it was clamped to
+			const clamped = new Path2D();
+			clamped.roundRect(0, 0, 100, 40, 20);
+			expect(
+				path.points.map((p) => {
+					return [p.x, p.y];
+				}),
+			).toEqual(
+				clamped.points.map((p) => {
+					return [p.x, p.y];
+				}),
+			);
+		});
+	});
+
 	describe("parseSVGPath", () => {
 		it("should parse M and L commands into points", () => {
 			path.parseSVGPath("M 10 20 L 30 40 L 50 60");
@@ -44,6 +76,24 @@ describe("Path2D", () => {
 			expect(path.points[2].y).toBe(40);
 			expect(path.points[3].x).toBe(50);
 			expect(path.points[3].y).toBe(60);
+		});
+
+		it("REGRESSION: reads numbers written with no separator between them", () => {
+			// minified or exported path data drops the separator wherever a
+			// sign or a second decimal point already ends a number: "10-5" is
+			// 10 then -5, "20.5.5" is 20.5 then .5. Splitting on spaces and
+			// commas alone read "10-5" as 10 and left y as NaN.
+			path.parseSVGPath("M10-5L20.5.5L1e1-2.5e0");
+			expect(
+				path.points.map((p) => {
+					return [p.x, p.y];
+				}),
+			).toEqual([
+				[10, -5],
+				[20.5, 0.5],
+				[20.5, 0.5],
+				[10, -2.5],
+			]);
 		});
 
 		it("should parse Z command and close the path", () => {

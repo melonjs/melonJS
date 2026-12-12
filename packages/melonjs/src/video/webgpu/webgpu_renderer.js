@@ -424,6 +424,11 @@ export default class WebGPURenderer extends Renderer {
 		/** @ignore
 		 * @internal */
 		this.retiredTextures = [];
+		// the views made over those textures, so the batchers can drop what
+		// they cached over them once the textures are destroyed
+		/** @ignore
+		 * @internal */
+		this.retiredViews = [];
 		// the lineWidth value written into the current frame-globals slot —
 		// the primitive batcher compares against THIS (not its own cache)
 		// because clear() rewrites the slot every frame
@@ -964,14 +969,36 @@ export default class WebGPURenderer extends Renderer {
 	 * would make the whole `queue.submit()` fail validation — so it parks
 	 * on the retired list and is destroyed after submit (or abandon).
 	 * @param {GPUTexture} texture - the texture to dispose of
+	 * @param {GPUTextureView[]} [views] - views made over it, whose cached
+	 * bind groups the batchers drop once it is destroyed
 	 * @ignore
 	 * @internal
 	 */
-	retireTexture(texture) {
+	retireTexture(texture, views) {
 		if (this.commandEncoder !== null) {
 			this.retiredTextures.push(texture);
+			if (views !== undefined) {
+				this.retiredViews.push(...views);
+			}
 		} else {
 			texture.destroy();
+			if (views !== undefined) {
+				this.forgetTextureViews(views);
+			}
+		}
+	}
+
+	/**
+	 * Have every batcher drop the bind groups it cached over these views,
+	 * whose texture is destroyed: they can never be drawn again, and kept,
+	 * they piled up.
+	 * @param {GPUTextureView[]} views - views of destroyed textures
+	 * @ignore
+	 * @internal
+	 */
+	forgetTextureViews(views) {
+		for (const batcher of this.batchers.values()) {
+			batcher.forgetViews?.(views);
 		}
 	}
 
@@ -2407,6 +2434,12 @@ export default class WebGPURenderer extends Renderer {
 				texture.destroy();
 			}
 			this.retiredTextures.length = 0;
+		}
+		// after the frame: every bind group it composed is cached by now,
+		// so this reaches the ones made over a view retired mid-frame too
+		if (this.retiredViews.length > 0) {
+			this.forgetTextureViews(this.retiredViews);
+			this.retiredViews.length = 0;
 		}
 	}
 

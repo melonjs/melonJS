@@ -3,6 +3,9 @@ import { earcut } from "./earcut.ts";
 import { type Point, pointPool } from "./point.ts";
 import { endpointToCenterParameterization } from "./toarccanvas.ts";
 
+/** one number in SVG path data: a sign, digits with at most one point, an exponent */
+const SVG_NUMBER = /[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;
+
 /**
  * A 2D path builder used by both the WebGL and Canvas renderers to build and
  * interpolate paths from SVG command strings or direct method calls. Its method
@@ -142,11 +145,12 @@ class Path2D {
 		for (let i = 0; i < pathCommands.length; i++) {
 			const pathCommand = pathCommands[i];
 			const command = pathCommand[0].toUpperCase();
-			const coordinates = pathCommand
-				.slice(1)
-				.trim()
-				.split(/[\s,]+/)
-				.map(parseFloat);
+			// each number, separated or not: path data drops the separator
+			// wherever a sign or a second decimal point already ends a number,
+			// as in "10-5" (10, -5) or "20.5.5" (20.5, 0.5)
+			const coordinates = (pathCommand.slice(1).match(SVG_NUMBER) ?? []).map(
+				Number,
+			);
 
 			switch (command) {
 				case "A":
@@ -849,6 +853,10 @@ class Path2D {
 		height: number,
 		radius: number,
 	) {
+		// no larger than half the shorter side, as Canvas and the renderers'
+		// fillRoundRect draw it: a larger radius makes the corners overlap and
+		// the outline reach outside the rectangle
+		radius = Math.min(radius, width / 2, height / 2);
 		this.moveTo(x + radius, y);
 		this.lineTo(x + width - radius, y);
 		this.arcTo(x + width, y, x + width, y + radius, radius);

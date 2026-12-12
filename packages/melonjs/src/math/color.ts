@@ -246,7 +246,8 @@ export class Color {
 		} else if (typeof r === "string") {
 			this.normalizedRGBA = new Float32Array([0, 0, 0, 1]);
 			this.parseCSS(r);
-		} else if (typeof r === "object") {
+			// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a plain-JS caller can pass null, which `typeof` calls an object
+		} else if (typeof r === "object" && r !== null) {
 			this.normalizedRGBA = r.normalizedRGBA.slice();
 		} else {
 			throw new Error("Color: invalid parameter");

@@ -208,4 +208,41 @@ describe("GPU texture cache reset (cross-batcher binding-tracker regression)", (
 			}
 		});
 	});
+
+	it("REGRESSION: the texture whose unit overflows the cache keeps that unit", (ctx) => {
+		if (!(renderer instanceof WebGLRenderer)) {
+			ctx.skip("needs WebGL");
+		}
+		// Running out of units clears the source-keyed index, and that
+		// happened INSIDE the allocation for a texture whose entry had just
+		// been put in the index: the unit was written to an entry no longer
+		// in it. The next draw of that texture missed, claimed a second
+		// unit and bound the texture twice, and the next overflow came one
+		// texture early.
+		const texture = () => {
+			const canvas = document.createElement("canvas");
+			canvas.width = 4;
+			canvas.height = 4;
+			return {
+				sources: new Map([["d", canvas]]),
+				activeAtlas: "d",
+				repeat: "no-repeat",
+			};
+		};
+		const originalMax = cache.max_size;
+		cache.clear();
+		cache.max_size = 2;
+		try {
+			cache.getUnit(texture());
+			cache.getUnit(texture());
+			const third = texture();
+			const unit = cache.getUnit(third); // the cache overflows here
+			expect(cache.peekUnit(third)).toBe(unit);
+			expect(cache.getUnit(third)).toBe(unit);
+			expect(cache.usedUnits.size).toBe(1);
+		} finally {
+			cache.max_size = originalMax;
+			cache.clear();
+		}
+	});
 });

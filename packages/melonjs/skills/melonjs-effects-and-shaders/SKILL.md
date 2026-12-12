@@ -810,6 +810,11 @@ and `none` (blending off — the source replaces the destination, alpha included
 `none` is the one mode the Canvas backend does not implement; it reports
 `"normal"` instead.
 
+**On a transparent canvas** (`transparent: true`), where the page shows
+through the alpha the game leaves, `multiply` draws nothing where nothing is
+behind it: its exact colour there needs a blend factor the GPU does not have.
+Canvas shows the source. Over an opaque backdrop it is exact everywhere.
+
 The other eight cannot be expressed as a multiply-add on the destination, so the
 GPU backends capture the destination and composite through `BlendEffect` — one
 capture plus one composite **per draw**: `difference`, `overlay`, `hard-light`,
@@ -855,6 +860,8 @@ same question after construction.
 
 | symptom | cause |
 |---|---|
+| on a transparent canvas, an `exclusion` sprite cuts a hole through to the page | before 20.20 its blend left alpha 0 over an opaque backdrop; upgrade |
+| on a transparent canvas, a `multiply` sprite is invisible where nothing is behind it | as intended on WebGL and WebGPU: multiply needs a backdrop. Draw a backdrop under it, or use `normal` with a darker tint there |
 | a camera's post effect hides another camera drawn before it | before 20.13 a later camera's pass replaced the whole frame; update. Since then each camera's effects apply to what it draws, over the cameras before it |
 | effect does nothing, warning in console | Canvas fallback — no programmable pipeline |
 | effect does nothing on some machines only | GLSL-only shader, `video.AUTO` chose WebGPU |

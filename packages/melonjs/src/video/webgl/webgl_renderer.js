@@ -126,6 +126,37 @@ function initBlendEnums(gl) {
 }
 
 /**
+ * Turn blending on with a state from `blendStateFor`, applying its `alpha`
+ * pair separately where it has one.
+ * @param {WebGL2RenderingContext} gl - a live context
+ * @param {object} state - the blend state
+ * @ignore
+ * @internal
+ */
+function applyBlendState(gl, state) {
+	gl.enable(gl.BLEND);
+	const alpha = state.alpha;
+	if (alpha === undefined) {
+		gl.blendEquation(GL_BLEND_OP[state.operation]);
+		gl.blendFunc(
+			GL_BLEND_FACTOR[state.srcFactor],
+			GL_BLEND_FACTOR[state.dstFactor],
+		);
+		return;
+	}
+	gl.blendEquationSeparate(
+		GL_BLEND_OP[state.operation],
+		GL_BLEND_OP[alpha.operation],
+	);
+	gl.blendFuncSeparate(
+		GL_BLEND_FACTOR[state.srcFactor],
+		GL_BLEND_FACTOR[state.dstFactor],
+		GL_BLEND_FACTOR[alpha.srcFactor],
+		GL_BLEND_FACTOR[alpha.dstFactor],
+	);
+}
+
+/**
  * How long, in milliseconds, the mesh-effect warm-up may link programs in
  * one task before giving the page a frame. Linking is synchronous; a budget
  * keeps a stage's worth of it from landing in a single frame.
@@ -3102,12 +3133,7 @@ export default class WebGLRenderer extends Renderer {
 			gl.disable(gl.BLEND);
 			return;
 		}
-		gl.enable(gl.BLEND);
-		gl.blendEquation(GL_BLEND_OP[state.operation]);
-		gl.blendFunc(
-			GL_BLEND_FACTOR[state.srcFactor],
-			GL_BLEND_FACTOR[state.dstFactor],
-		);
+		applyBlendState(gl, state);
 	}
 
 	drawInstancedShadow(mesh, shadowMatrix, quad) {
@@ -3527,12 +3553,7 @@ export default class WebGLRenderer extends Renderer {
 				// included, matching the WebGPU backend's absent blend state
 				gl.disable(gl.BLEND);
 			} else {
-				gl.enable(gl.BLEND);
-				gl.blendEquation(GL_BLEND_OP[state.operation]);
-				gl.blendFunc(
-					GL_BLEND_FACTOR[state.srcFactor],
-					GL_BLEND_FACTOR[state.dstFactor],
-				);
+				applyBlendState(gl, state);
 			}
 
 			// An unimplemented mode reports — and remembers — "normal". The six

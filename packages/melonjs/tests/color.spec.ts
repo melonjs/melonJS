@@ -21,6 +21,15 @@ describe("Color", () => {
 			expect(green_color.alpha).toEqual(1);
 		});
 
+		it("REGRESSION: rejects null as an invalid parameter, not with a TypeError", () => {
+			// `typeof null` is "object", so null was read as a Color and the
+			// constructor failed on `null.normalizedRGBA`
+			expect(() => {
+				// @ts-expect-error null is not a Color, which is the point
+				return new Color(null);
+			}).toThrow("Color: invalid parameter");
+		});
+
 		it("creates a new Color instance using another Color object as parameter", () => {
 			const color = new Color(red_color);
 			expect(color.r).toEqual(255);
