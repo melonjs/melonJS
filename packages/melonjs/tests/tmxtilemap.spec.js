@@ -814,8 +814,98 @@ describe("TileMap", () => {
 			const map = new TileMap("test", textMap);
 			const objects = map.getObjects(true);
 
-			expect(objects[0].pos.x).toEqual(10);
+			// centered on the 100 wide box at x 10, as Tiled draws it
+			expect(objects[0].pos.x).toEqual(60);
 			expect(objects[0].pos.y).toEqual(20);
+		});
+
+		// one text object in a 100x40 box at (10, 20)
+		function textObject(text) {
+			const map = new TileMap("test", {
+				...textMap,
+				layers: [
+					{
+						...textMap.layers[0],
+						objects: [
+							{
+								id: 11,
+								name: "",
+								type: "",
+								x: 10,
+								y: 20,
+								width: 100,
+								height: 40,
+								text: { text: "Hi", pixelsize: 10, ...text },
+							},
+						],
+					},
+				],
+			});
+			return map.getObjects(true)[0];
+		}
+
+		it("keeps a top-left text at the box's top-left corner", () => {
+			const obj = textObject({});
+			expect([obj.pos.x, obj.pos.y]).toEqual([10, 20]);
+			expect([obj.textAlign, obj.textBaseline]).toEqual(["left", "top"]);
+		});
+
+		it("aligns the text in the object's box, like Tiled", () => {
+			const cases = [
+				[
+					{ halign: "center", valign: "center" },
+					[60, 40],
+					["center", "middle"],
+				],
+				[{ halign: "right", valign: "bottom" }, [110, 60], ["right", "bottom"]],
+				[{ halign: "justify", valign: "top" }, [10, 20], ["left", "top"]],
+				[{ halign: "left", valign: "bottom" }, [10, 60], ["left", "bottom"]],
+			];
+			for (const [text, position, alignment] of cases) {
+				const obj = textObject(text);
+				const label = JSON.stringify(text);
+				expect([obj.pos.x, obj.pos.y], label).toEqual(position);
+				expect([obj.textAlign, obj.textBaseline], label).toEqual(alignment);
+			}
+		});
+
+		it("draws an aligned text inside the object's box", () => {
+			for (const halign of ["left", "center", "right"]) {
+				for (const valign of ["top", "center", "bottom"]) {
+					const bounds = textObject({ halign, valign }).getBounds();
+					const label = `${halign} ${valign}`;
+					expect(bounds.left, label).toBeGreaterThanOrEqual(10 - 1);
+					expect(bounds.right, label).toBeLessThanOrEqual(110 + 1);
+					expect(bounds.top, label).toBeGreaterThanOrEqual(20 - 1);
+					expect(bounds.bottom, label).toBeLessThanOrEqual(60 + 1);
+				}
+			}
+		});
+
+		it("wraps the lines at the box's width when wrap is set", () => {
+			const words = "one two three four five six seven eight nine ten";
+			expect(textObject({ text: words, wrap: true }).wordWrapWidth).toEqual(
+				100,
+			);
+			// a TMX file says wrap="1"
+			expect(textObject({ text: words, wrap: 1 }).wordWrapWidth).toEqual(100);
+			expect(textObject({ text: words }).wordWrapWidth).toEqual(-1);
+			const wrapped = textObject({ text: words, wrap: true });
+			expect(wrapped.getBounds().width).toBeLessThanOrEqual(100 + 1);
+		});
+
+		it("reads the alignment and wrapping of a TMX text object", () => {
+			const xml =
+				'<map version="1.10" orientation="orthogonal" renderorder="right-down" width="4" height="4" tilewidth="32" tileheight="32" infinite="0">' +
+				'<objectgroup id="1" name="TextGroup"><object id="1" x="10" y="20" width="100" height="40">' +
+				'<text pixelsize="10" wrap="1" halign="center" valign="bottom">one two three four five six seven eight nine ten</text>' +
+				"</object></objectgroup></map>";
+			const data = parse(new DOMParser().parseFromString(xml, "text/xml")).map;
+			const obj = new TileMap("test", data).getObjects(true)[0];
+			expect(obj).toBeInstanceOf(Text);
+			expect([obj.pos.x, obj.pos.y]).toEqual([60, 60]);
+			expect([obj.textAlign, obj.textBaseline]).toEqual(["center", "bottom"]);
+			expect(obj.wordWrapWidth).toEqual(100);
 		});
 	});
 

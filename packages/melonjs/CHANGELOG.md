@@ -25,6 +25,7 @@
 - Tween: a tween ends exactly on its target value, whatever its easing: a `Back.In` tween to 100 stopped at 99.99999999999997 (thanks @SwastikTripathi)
 - Device: `lockOrientation()` locks the screen in Chrome and other Chromium browsers on Android, and its promise says whether it did
 - Color: `new Color(null)` throws "Color: invalid parameter" instead of a `TypeError`
+- Tiled: a text object is drawn in its box as in Tiled: centered and right aligned text was drawn around the box's left edge, and vertically centered or bottom aligned text above the box; `wrap` now wraps the lines at the box's width
 
 ### Performance
 - Mesh: 1,000 copies of one model take about 40% less time per frame on WebGL 2 (1.0 to 0.6 ms) and 65% less on WebGPU (2.1 to 0.7 ms)
