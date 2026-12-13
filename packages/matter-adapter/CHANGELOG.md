@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.8.1 - _unreleased_
+## 1.8.1 - _2026-12-14_
 
 ### Fixed
 - `raycast()` no longer misses a small body: with a short ray and short edges, an edge was taken for parallel to the ray
