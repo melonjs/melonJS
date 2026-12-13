@@ -1585,6 +1585,30 @@ describe("Mesh × Camera3d world-space path", () => {
 			expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0);
 		});
 
+		it("toPolygon() builds its points on the first call, then reuses them", () => {
+			// one Vector2d per vertex, which a mesh that never asks for a hull
+			// should not carry
+			const m = makeQuad();
+			expect(m._hullPoints).toBeNull();
+			m.pos.set(30, 40, 0);
+			m._setupWorldSpace();
+			const first = m.toPolygon();
+			const points = m._hullPoints;
+			expect(points.length).toBe(m.vertexCount);
+			const snapshot = first.points.map((p) => {
+				return [p.x, p.y];
+			});
+			// the same hull from the same points, nothing rebuilt
+			const second = m.toPolygon();
+			expect(m._hullPoints).toBe(points);
+			expect(second).toBe(first);
+			expect(
+				second.points.map((p) => {
+					return [p.x, p.y];
+				}),
+			).toEqual(snapshot);
+		});
+
 		it("skips the reversed index copy when the renderer is retained", () => {
 			// the retained path corrects winding with frontFace, so building the
 			// copy duplicates the whole index array for nothing — megabytes on a

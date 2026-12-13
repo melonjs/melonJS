@@ -4,6 +4,7 @@ import { Quaternion } from "../math/quaternion.ts";
 import Container, {
 	hasRegisteredBody,
 	registerTreeBodies,
+	releaseDepthSort,
 	unregisterTreeBodies,
 } from "../renderable/container.js";
 import {
@@ -323,6 +324,8 @@ export default class World extends Container {
 		off(LEVEL_LOADED, this.onLevelLoaded);
 		this.onLevelLoaded = undefined;
 		super.destroy(...arguments);
+		// the depth sort's memory too, as on a reset
+		releaseDepthSort();
 		// after the children, whose bodies the adapter takes out as they go:
 		// an adapter can hold memory the garbage collector does not reclaim
 		// (Rapier's WebAssembly), so it is released with its world
@@ -686,6 +689,11 @@ export default class World extends Container {
 
 		// call the parent method
 		super.reset();
+
+		// the next level may be smaller, and may not sort by depth at all (a
+		// stage with a 2D camera has set `sortOn` back to "z" by now): give
+		// back the memory the depth sort grew to
+		releaseDepthSort();
 
 		// save the bodies of what the reset kept (only meaningful for the
 		// builtin adapter). Not only the persistent renderables themselves:

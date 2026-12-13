@@ -1145,8 +1145,8 @@ export default class Renderable extends Rect {
 		if (this.isRenderable) {
 			const bounds = this.getBounds();
 
-			bounds.clear();
 			if (this.autoTransform === true && !this.currentTransform.isIdentity()) {
+				bounds.clear();
 				// temporarily translate the matrix based on the anchor point
 				this.currentTransform.translate(
 					-this.width * this.anchorPoint.x,
@@ -1157,22 +1157,40 @@ export default class Renderable extends Rect {
 					this.width * this.anchorPoint.x,
 					this.height * this.anchorPoint.y,
 				);
-			} else {
-				bounds.addFrame(0, 0, this.width, this.height);
-				// translate the bounds based on the anchor point
-				bounds.translate(
-					-this.width * this.anchorPoint.x,
-					-this.height * this.anchorPoint.y,
-				);
+				if (absolute === true) {
+					const absPos = this.getAbsolutePosition();
+					bounds.centerOn(
+						absPos.x + bounds.x + bounds.width / 2,
+						absPos.y + bounds.y + bounds.height / 2,
+					);
+				}
+				return bounds;
 			}
 
+			// No transform (every Mesh, and most moving sprites): the frame
+			// placed by its anchor, written in one go. These are the
+			// operations clear(), addFrame(), translate() and centerOn() would
+			// make, in the same order, so the result is the same to the last
+			// bit, without the calls and the reads of the box between them.
+			const w = this.width;
+			const h = this.height;
+			const tx = -w * this.anchorPoint.x;
+			const ty = -h * this.anchorPoint.y;
+			let minX = Math.min(0, w) + tx;
+			let minY = Math.min(0, h) + ty;
+			let maxX = Math.max(0, w) + tx;
+			let maxY = Math.max(0, h) + ty;
 			if (absolute === true) {
+				const width = maxX - minX;
+				const height = maxY - minY;
 				const absPos = this.getAbsolutePosition();
-				bounds.centerOn(
-					absPos.x + bounds.x + bounds.width / 2,
-					absPos.y + bounds.y + bounds.height / 2,
-				);
+				// centerOn()'s arithmetic, kept as it is for its rounding
+				minX = absPos.x + minX + width / 2 - width / 2;
+				minY = absPos.y + minY + height / 2 - height / 2;
+				maxX = minX + width;
+				maxY = minY + height;
 			}
+			bounds.setMinMax(minX, minY, maxX, maxY);
 			return bounds;
 		} else {
 			// manage the case where updateBounds is called
