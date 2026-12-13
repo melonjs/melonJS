@@ -1094,7 +1094,8 @@ new UISlider(0, 0, {
 ```
 
 With no `valueFormat`, the value text shows as many decimals as `step`
-has, and follows a later change of `step`.
+and `min` have (the values are counted from `min`: `min: 0.5, step: 1`
+shows "1.5"), and follows a later change of `step`, `min` or `max`.
 
 ### A fullscreen option
 

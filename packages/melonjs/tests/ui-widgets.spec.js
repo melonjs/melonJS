@@ -1691,6 +1691,47 @@ describe("UI widgets", () => {
 				expect(textOf(s.valueText)).toBe("1");
 			});
 
+			it("the default value text keeps the decimals of a min lowered by max", () => {
+				const s = new UISlider(0, 0, {
+					showValue: true,
+					min: 1,
+					max: 10,
+					step: 1,
+					value: 5,
+				});
+				expect(textOf(s.valueText)).toBe("5");
+				// a max below min lowers min to it: the values carry its decimals
+				s.max = 0.5;
+				expect(s.min).toBe(0.5);
+				expect(s.value).toBe(0.5);
+				expect(textOf(s.valueText)).toBe("0.5");
+				s.max = 4;
+				s.value = 2.5;
+				expect(textOf(s.valueText)).toBe("2.5");
+			});
+
+			it("keeps the float noise of a computed min or step out of the value and its text", () => {
+				// 0.1 * 3 is 0.30000000000000004: one decimal, not seventeen
+				const s = new UISlider(0, 0, {
+					showValue: true,
+					min: 0.1 * 3,
+					max: 10,
+					step: 1,
+					value: 1.3,
+				});
+				expect(s.value).toBe(1.3);
+				expect(textOf(s.valueText)).toBe("1.3");
+				const t = new UISlider(0, 0, {
+					showValue: true,
+					min: 0,
+					max: 1,
+					step: 0.1 + 0.2,
+					value: 0.9,
+				});
+				expect(t.value).toBe(0.9);
+				expect(textOf(t.valueText)).toBe("0.9");
+			});
+
 			it("snaps inside a range that is not a whole number of steps, swaps min and max, ignores NaN", () => {
 				const s = new UISlider(0, 0, { min: 0, max: 10, step: 3, value: 10 });
 				expect(s.value).toBe(9);
