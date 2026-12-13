@@ -1,4 +1,5 @@
 import {
+	afterAll,
 	afterEach,
 	beforeAll,
 	beforeEach,
@@ -11,13 +12,17 @@ import {
 	Application,
 	Body,
 	boot,
+	Camera2d,
+	Camera3d,
 	Container,
 	Rect,
 	Renderable,
+	Stage,
 	state,
 	video,
 	World,
 } from "../src/index.js";
+import { depthSortCapacity } from "../src/renderable/container.js";
 
 describe("Container", () => {
 	let container;
@@ -1031,6 +1036,203 @@ describe("Container", () => {
 			expect(container._comparator).toBe(container._sortDepth);
 			container.sortOn = "z";
 			expect(container._comparator).toBe(container._sortZ);
+		});
+	});
+
+	describe("a depth sort", () => {
+		// seeded, so a failure can be replayed
+		const random = (seed) => {
+			return () => {
+				seed = (seed * 16807) % 2147483647;
+				return seed / 2147483647;
+			};
+		};
+		// whole coordinates in a small cube: many children end up at the
+		// same distance, so the order kept between equals is checked too
+		const make = (n, seed) => {
+			const next = random(seed);
+			const coord = () => {
+				return Math.round(next() * 16) - 8;
+			};
+			return Array.from({ length: n }, (_, i) => {
+				const r = new Renderable(0, 0, 1, 1);
+				r.pos.set(coord(), coord(), coord());
+				// a few on the screen, measured by their depth alone
+				r.floating = i % 17 === 0;
+				r.name = `child ${i}`;
+				return r;
+			});
+		};
+		const names = (list) => {
+			return list.map((r) => {
+				return r.name;
+			});
+		};
+		// the order the comparator gives, which a depth sort used before
+		// it computed each key once
+		const byComparator = (start) => {
+			return start.slice().sort((a, b) => {
+				return container._sortDepth(a, b);
+			});
+		};
+		// sortNow, counting the times it gave up on the insertion pass and
+		// sorted the indices instead (a typed array, sorted by the shared
+		// typed-array sort)
+		const typedArray = Object.getPrototypeOf(Uint32Array.prototype);
+		const sortNow = (start) => {
+			container.children = start.slice();
+			const indexSort = vi.spyOn(typedArray, "sort");
+			try {
+				container.sortNow();
+				return indexSort.mock.calls.length;
+			} finally {
+				indexSort.mockRestore();
+			}
+		};
+
+		beforeEach(() => {
+			container.sortOn = "depth";
+			container.autoSort = false;
+		});
+
+		it("gives the comparator's order, equals kept in place, whatever the starting order", () => {
+			const shuffled = make(300, 7);
+			// sortNow first: it captures the camera the comparator measures from
+			sortNow(shuffled);
+			const sorted = byComparator(shuffled);
+			expect(names(container.children)).toEqual(names(sorted));
+
+			// last frame's order, with a few neighbours swapped
+			const nearly = sorted.slice();
+			for (let i = 5; i < nearly.length - 1; i += 37) {
+				[nearly[i], nearly[i + 1]] = [nearly[i + 1], nearly[i]];
+			}
+			sortNow(nearly);
+			expect(names(container.children)).toEqual(names(byComparator(nearly)));
+
+			// a camera cut: everything the other way round
+			const reversed = sorted.slice().reverse();
+			sortNow(reversed);
+			expect(names(container.children)).toEqual(names(byComparator(reversed)));
+
+			// all at the same distance: nothing moves
+			const ring = [
+				[5, 0, 0],
+				[0, -5, 0],
+				[3, 4, 0],
+				[0, 0, 5],
+				[-4, 0, 3],
+			].map((p, i) => {
+				const r = new Renderable(0, 0, 1, 1);
+				r.pos.set(p[0], p[1], p[2]);
+				r.name = `ring ${i}`;
+				return r;
+			});
+			sortNow(ring);
+			expect(names(container.children)).toEqual(names(ring));
+		});
+
+		it("moves only what changed places when the order is nearly right", () => {
+			const sorted = byComparator(make(300, 11));
+			sortNow(sorted);
+			const nearly = container.children.slice();
+			[nearly[10], nearly[40]] = [nearly[40], nearly[10]];
+			expect(sortNow(nearly)).toEqual(0);
+			expect(names(container.children)).toEqual(names(byComparator(nearly)));
+		});
+
+		it("sorts the indices instead when the order is far from right", () => {
+			const sorted = byComparator(make(300, 13));
+			sortNow(sorted);
+			const reversed = container.children.slice().reverse();
+			expect(sortNow(reversed)).toEqual(1);
+			expect(names(container.children)).toEqual(names(byComparator(reversed)));
+		});
+
+		it("the deferred sort() gives the same order", () => {
+			const shuffled = make(100, 17);
+			sortNow(shuffled);
+			const expected = names(byComparator(shuffled));
+			container.children = shuffled.slice();
+			vi.useFakeTimers();
+			try {
+				container.sort();
+				vi.runAllTimers();
+			} finally {
+				vi.useRealTimers();
+			}
+			expect(names(container.children)).toEqual(expected);
+		});
+
+		it("sorts lists of none, one and two children", () => {
+			for (const n of [0, 1, 2]) {
+				const list = make(n, 29).reverse();
+				sortNow(list);
+				expect(names(container.children)).toEqual(names(byComparator(list)));
+				// the deferred sort() takes any length, sortNow() only two and more
+				container.children = list.slice();
+				vi.useFakeTimers();
+				try {
+					container.sort();
+					vi.runAllTimers();
+				} finally {
+					vi.useRealTimers();
+				}
+				expect(names(container.children)).toEqual(names(byComparator(list)));
+			}
+			// two at the same distance stay as they are, the other way round too
+			const pair = [
+				[3, 4, 0],
+				[0, 0, 5],
+			].map((p, i) => {
+				const r = new Renderable(0, 0, 1, 1);
+				r.pos.set(p[0], p[1], p[2]);
+				r.name = `pair ${i}`;
+				return r;
+			});
+			sortNow(pair);
+			expect(names(container.children)).toEqual(["pair 0", "pair 1"]);
+			sortNow(pair.slice().reverse());
+			expect(names(container.children)).toEqual(["pair 1", "pair 0"]);
+		});
+
+		it("keeps its memory when a container is emptied, gives it back on a world reset", () => {
+			// a camera cut, so both arrays grow: the keys and the indices
+			const sorted = byComparator(make(300, 19));
+			sortNow(sorted);
+			expect(sortNow(sorted.slice().reverse())).toEqual(1);
+			const held = depthSortCapacity();
+			expect(held).toBeGreaterThanOrEqual(600);
+
+			// emptied and destroyed containers, as particle emitters are all
+			// the time: the next frame's sort finds its arrays as they were
+			container.reset();
+			const emitter = new Container(0, 0, 100, 100);
+			emitter.sortOn = "depth";
+			emitter.destroy();
+			expect(depthSortCapacity()).toEqual(held);
+
+			// a world reset, whatever the world sorts on: a stage with a 2D
+			// camera has set it back to "z" by the time the world is reset
+			const world = new World(0, 0, 100, 100);
+			try {
+				world.sortOn = "z";
+				world.reset();
+				expect(depthSortCapacity()).toEqual(0);
+
+				// the next sort allocates again, at its own size
+				const shuffled = make(50, 23);
+				sortNow(shuffled);
+				expect(depthSortCapacity()).toBeGreaterThanOrEqual(50);
+				expect(depthSortCapacity()).toBeLessThan(held);
+				expect(names(container.children)).toEqual(
+					names(byComparator(shuffled)),
+				);
+			} finally {
+				world.destroy();
+			}
+			// and a world's destroy
+			expect(depthSortCapacity()).toEqual(0);
 		});
 	});
 
@@ -2142,6 +2344,53 @@ describe("Container", () => {
 			const plain = counting(world, true);
 			world.update(16);
 			expect(plain.calls).toBe(0);
+		});
+	});
+
+	describe("the depth sort across a state change", () => {
+		const STAGE_3D = state.USER + 71;
+		const STAGE_2D = state.USER + 72;
+		let app;
+
+		beforeAll(async () => {
+			boot();
+			app = new Application(320, 240, {
+				parent: "screen",
+				renderer: video.CANVAS,
+				consoleHeader: false,
+			});
+			await app.init();
+		});
+
+		afterAll(() => {
+			state.change(state.DEFAULT, true);
+			app?.destroy();
+		});
+
+		it("gives its memory back when a 3D stage hands over to a 2D one", () => {
+			state.set(
+				STAGE_3D,
+				new Stage({
+					cameraClass: Camera3d,
+					onResetEvent(game) {
+						for (let i = 0; i < 300; i++) {
+							game.world.addChild(new Renderable(i % 17, i % 13, 1, 1));
+						}
+					},
+				}),
+			);
+			state.set(STAGE_2D, new Stage({ cameraClass: Camera2d }));
+			state.setTransition(STAGE_3D, false);
+			state.setTransition(STAGE_2D, false);
+
+			state.change(STAGE_3D, true);
+			expect(app.world.sortOn).toEqual("depth");
+			app.world.sortNow();
+			expect(depthSortCapacity()).toBeGreaterThanOrEqual(300);
+
+			state.change(STAGE_2D, true);
+			expect(app.world.sortOn).toEqual("z");
+			expect(depthSortCapacity()).toEqual(0);
 		});
 	});
 });

@@ -216,6 +216,154 @@ function depthKey(r) {
 }
 
 /**
+ * The depth sort's arrays before any sort, and again once released.
+ * @ignore
+ */
+const NO_DEPTH_KEYS = new Float64Array(0);
+const NO_DEPTH_ORDER = new Uint32Array(0);
+
+/**
+ * The keys of the last `"depth"` sort, the key of `children[i]` at index
+ * `i`. Read in order from one array, they are much faster to reach than a
+ * key kept on each child, wherever that child sits in memory. Kept between
+ * frames and grown when a longer list comes, so a frame allocates nothing;
+ * given back by {@link releaseDepthSort}. Every container shares it, as one
+ * sort never runs inside another. It holds numbers only, never a child.
+ * @ignore
+ */
+let depthKeys = NO_DEPTH_KEYS;
+
+/**
+ * Child indices, put in key order when the insertion pass of
+ * {@link sortByDepth} gives up. Made on the first time it does, then kept and
+ * grown like `depthKeys`. Numbers only, too.
+ * @ignore
+ */
+let depthOrder = NO_DEPTH_ORDER;
+
+/**
+ * Compare two children, given by index, by their key in `depthKeys`; equal
+ * keys by index, so they keep their order without relying on the sort.
+ * @param {number} a - a child's index
+ * @param {number} b - another child's index
+ * @returns {number} negative when `a` is nearer the camera
+ * @ignore
+ * @internal
+ */
+function byDepthIndex(a, b) {
+	return depthKeys[a] - depthKeys[b] || a - b;
+}
+
+/**
+ * Sort children by {@link depthKey}, into the order `_sortDepth` gives.
+ * Each child's key is computed once, not once per comparison. Last frame's
+ * order is nearly right, so an insertion pass only moves the children that
+ * changed places, each with its key; past a budget (a camera cut) the indices
+ * are sorted by key instead and the children moved to match. Both keep equal
+ * keys in their existing order, so the result is the same either way. Once
+ * the arrays have grown, neither allocates more than the small view of the
+ * indices the fallback sorts through.
+ * @param {Renderable[]} children - the children to sort, in place
+ * @ignore
+ * @internal
+ */
+function sortByDepth(children) {
+	const n = children.length;
+	if (depthKeys.length < n) {
+		depthKeys = new Float64Array(n * 2);
+	}
+	const keys = depthKeys;
+	for (let i = 0; i < n; i++) {
+		keys[i] = depthKey(children[i]);
+	}
+	const budget = n * 16;
+	let moves = 0;
+	for (let i = 1; i < n; i++) {
+		const key = keys[i];
+		let j = i - 1;
+		// most children are already in place: read their key, not the child
+		if (!(keys[j] > key)) {
+			continue;
+		}
+		const child = children[i];
+		do {
+			keys[j + 1] = keys[j];
+			children[j + 1] = children[j];
+			j--;
+		} while (j >= 0 && keys[j] > key);
+		keys[j + 1] = key;
+		children[j + 1] = child;
+		moves += i - 1 - j;
+		if (moves > budget) {
+			sortByDepthIndex(children, n);
+			return;
+		}
+	}
+}
+
+/**
+ * The fallback of {@link sortByDepth}: sort the indices `0..n-1` by key,
+ * then move each child to its place by following them round, one cycle at a
+ * time, so no second list of the children is needed. Index `k` then holds
+ * the child that was at `order[k]`; a placed index is marked by setting
+ * `order[k] = k`.
+ * @param {Renderable[]} children - the children, with their keys in `depthKeys`
+ * @param {number} n - how many children
+ * @ignore
+ * @internal
+ */
+function sortByDepthIndex(children, n) {
+	if (depthOrder.length < n) {
+		depthOrder = new Uint32Array(depthKeys.length);
+	}
+	const order = depthOrder.subarray(0, n);
+	for (let k = 0; k < n; k++) {
+		order[k] = k;
+	}
+	order.sort(byDepthIndex);
+	for (let start = 0; start < n; start++) {
+		if (order[start] === start) {
+			continue;
+		}
+		const first = children[start];
+		let k = start;
+		let from = order[k];
+		while (from !== start) {
+			children[k] = children[from];
+			order[k] = k;
+			k = from;
+			from = order[k];
+		}
+		children[k] = first;
+		order[k] = k;
+	}
+}
+
+/**
+ * Give back the memory of the depth sort's arrays, sized for the longest list
+ * sorted so far. Called by {@link World#reset}, which a game reset, a state
+ * change and a level load all go through, and by {@link World#destroy}. The
+ * arrays hold no child, so they never kept anything of the old level alive;
+ * the next depth sort allocates them again, at its own size.
+ * @ignore
+ * @internal
+ */
+export function releaseDepthSort() {
+	depthKeys = NO_DEPTH_KEYS;
+	depthOrder = NO_DEPTH_ORDER;
+}
+
+/**
+ * How many numbers the depth sort's arrays hold now, together. For the tests.
+ * @returns {number} the length of `depthKeys` plus that of `depthOrder`
+ * @ignore
+ * @internal
+ */
+export function depthSortCapacity() {
+	return depthKeys.length + depthOrder.length;
+}
+
+/**
  * Capture the world-space position of the given container into the
  * module-level `_depthOffset*` triple. Called once per sort by `sort` /
  * `sortNow` before walking the children, so `_sortDepth` can translate
@@ -1492,7 +1640,11 @@ export default class Container extends Renderable {
 					captureDepthOffset(this);
 				}
 				// sort everything in this container
-				this.getChildren().sort(this._comparator);
+				if (this._sortOn === "depth") {
+					sortByDepth(this.getChildren());
+				} else {
+					this.getChildren().sort(this._comparator);
+				}
 				// clear the defer id
 				this.pendingSort = null;
 				// make sure we redraw everything
@@ -1503,7 +1655,7 @@ export default class Container extends Renderable {
 
 	/**
 	 * Synchronous variant of {@link Container#sort}. Sorts immediately
-	 * — no defer — using the current `_comparator`. Intended for
+	 * — no defer — in the order the current `_comparator` gives. Intended for
 	 * per-frame callers that need the order to be valid for the very
 	 * next render (e.g. `Camera3d` refreshing the `"depth"` sort after
 	 * the camera has moved, where waiting for the deferred sort tick
@@ -1517,7 +1669,11 @@ export default class Container extends Renderable {
 		}
 		const children = this.getChildren();
 		if (children.length > 1) {
-			children.sort(this._comparator);
+			if (this._sortOn === "depth") {
+				sortByDepth(children);
+			} else {
+				children.sort(this._comparator);
+			}
 			this.isDirty = true;
 		}
 		if (recursive === true) {

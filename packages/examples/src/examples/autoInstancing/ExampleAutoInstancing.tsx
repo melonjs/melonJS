@@ -81,10 +81,11 @@ const GROUND_Y = 0;
 // false`), so an elephant stays bigger than a chick, and a pet uses the
 // loaded model's arrays instead of a resized copy of its own
 const PET_SCALE = 60;
-// the herd roams a disc this wide around the middle of the meadow
-const MEADOW = 3200;
+// the herd roams a disc this wide around the middle of the meadow: room
+// enough for ten thousand pets to stand apart, its far edge lost in the fog
+const MEADOW = 6000;
 const START_COUNT = 10000;
-// each pet is a whole mesh, with its own arrays: about 30 kB apiece
+// each pet is a whole mesh, with its own arrays: about 20 kB apiece
 const MAX_COUNT = 20000;
 // how far a click on the meadow scares the pets, and for how long
 const SCARE_RADIUS = 420;
@@ -329,7 +330,9 @@ class MeadowStage extends Stage {
 		// (by reference); left out, it would follow the renderer's own
 		this.camera.setFog({ near: 2200, far: 7500, color: world.backgroundColor });
 
-		addKenneyCredit(app, "#2e3440");
+		// at the HUD's depth: in front of the herd, and drawn after it, so it
+		// does not split a species' draw in two
+		addKenneyCredit(app, "#2e3440", -150);
 	}
 
 	/** grow or shrink the herd to `count` pets */
@@ -344,10 +347,12 @@ class MeadowStage extends Stage {
 			app.world.addChild(pet, z);
 			this.pets.push(pet);
 		}
+		// the slider calls this from a pointer event, between two frames, so
+		// the pets can go at once instead of each on its own deferred removal
 		while (this.pets.length > count) {
 			const pet = this.pets.pop();
 			if (pet !== undefined) {
-				app.world.removeChild(pet);
+				app.world.removeChildNow(pet);
 			}
 		}
 	}

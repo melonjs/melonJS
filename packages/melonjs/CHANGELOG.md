@@ -29,6 +29,9 @@
 ### Performance
 - Mesh: 1,000 copies of one model take about 40% less time per frame on WebGL 2 (1.0 to 0.6 ms) and 65% less on WebGPU (2.1 to 0.7 ms)
 - Mesh: meshes built from the same geometry share one copy of it on the GPU
+- Mesh: a mesh builds the points `toPolygon()` needs on its first call: a third less memory, and half the time to create 10,000 meshes
+- Container: a `"depth"` sort, which a `Camera3d` world runs every frame, takes about 75% less time (10,000 meshes: 1.8 to 0.4 ms)
+- Renderable: updating the bounds of a renderable with no rotation or scale, any mesh included, takes about 20% less time
 - Physics: the built-in adapter's `setPosition` moves a renderable in one write: about 40% less time (1,000 bodies a frame, 0.15 to 0.09 ms)
 
 ## [20.19.0] (melonJS 2) - _2026-12-07_

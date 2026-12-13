@@ -1977,14 +1977,13 @@ export default class Mesh extends Renderable {
 		// the full 3D transform is applied to vertices in draw() instead
 		this.autoTransform = false;
 
-		// pre-allocate points array and polygon for toPolygon() (avoids per-call allocation)
+		// the points and polygon toPolygon() fills: built on its first call
+		// (one Vector2d per vertex, which most meshes never need), then reused
 		/**
 		 * @ignore
 		 * @internal
 		 */
-		this._hullPoints = Array.from({ length: this.vertexCount }, () => {
-			return new Vector2d();
-		});
+		this._hullPoints = null;
 		/**
 		 * @ignore
 		 * @internal
@@ -3971,6 +3970,11 @@ export default class Mesh extends Renderable {
 		// collapsed onto the origin.
 		if (this._worldSpace === true) {
 			this._projectVerticesWorld(this.pos.x, this.pos.y, this.depth);
+		}
+		if (this._hullPoints === null) {
+			this._hullPoints = Array.from({ length: this.vertexCount }, () => {
+				return new Vector2d();
+			});
 		}
 		// update cached points from projected vertices
 		for (let i = 0; i < this.vertexCount; i++) {

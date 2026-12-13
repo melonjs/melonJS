@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	Application,
+	Bounds,
 	boot,
 	Container,
 	Renderable,
@@ -48,6 +49,103 @@ describe("Renderable", () => {
 		it("resizing the renderable changes its bounds height", () => {
 			renderable.resize(20, 20);
 			expect(renderable.getBounds().height).toEqual(20);
+		});
+	});
+
+	describe("bounds with no transform", () => {
+		// the box as it was computed before the no-transform path wrote it
+		// directly: a cleared Bounds, the frame added, moved by the anchor,
+		// then centred on the absolute position
+		const reference = (r, absolute) => {
+			const b = new Bounds();
+			b.clear();
+			b.addFrame(0, 0, r.width, r.height);
+			b.translate(-r.width * r.anchorPoint.x, -r.height * r.anchorPoint.y);
+			if (absolute) {
+				const p = r.getAbsolutePosition();
+				b.centerOn(p.x + b.x + b.width / 2, p.y + b.y + b.height / 2);
+			}
+			return [b.min.x, b.min.y, b.max.x, b.max.y];
+		};
+		const box = (b) => {
+			return [b.min.x, b.min.y, b.max.x, b.max.y];
+		};
+
+		it("gives the same box as clear, addFrame, translate and centerOn, to the last bit", () => {
+			const positions = [
+				0, 0.1, -0.3, 12.345678, 1e-7, 123456789.123, -98765.4321,
+			];
+			const sizes = [
+				0,
+				0.1,
+				7.3,
+				33.333333,
+				1000000.7,
+				-5,
+				// negative and fractional: the right edge is not the left one plus
+				// the width, to the last bit
+				-12.077,
+				Infinity,
+				Number.NaN,
+			];
+			const anchors = [0, 0.5, 1, 0.3, 1 / 3];
+			const parent = new Container(0.1, 0.7, 100, 100);
+			parent.autoDepth = false;
+			const r = new Renderable(0, 0, 10, 10);
+			parent.addChild(r);
+			let checked = 0;
+			for (const x of positions) {
+				for (const w of sizes) {
+					for (const a of anchors) {
+						r.pos.set(x, -x * 0.7, 0);
+						r.width = w;
+						r.height = sizes[(sizes.indexOf(w) + 3) % sizes.length];
+						r.anchorPoint.set(a, 1 - a);
+						for (const absolute of [true, false]) {
+							// Object.is on each number: -0 and NaN must match too
+							expect(box(r.updateBounds(absolute))).toEqual(
+								reference(r, absolute),
+							);
+							checked++;
+						}
+					}
+				}
+			}
+			expect(checked).toEqual(
+				positions.length * sizes.length * anchors.length * 2,
+			);
+		});
+
+		it("ignores a transform the renderable does not apply, as a mesh does", () => {
+			const r = new Renderable(40.25, 13.5, 30, 20);
+			r.autoTransform = false;
+			r.rotate(0.7);
+			r.scale(2, 3);
+			expect(box(r.updateBounds())).toEqual(reference(r, true));
+			expect(r.getBounds().width).toEqual(30);
+		});
+
+		it("takes the same path once a transform is undone", () => {
+			const r = new Renderable(40.25, 13.5, 30, 20);
+			r.rotate(0.5);
+			r.currentTransform.identity();
+			expect(box(r.updateBounds())).toEqual(reference(r, true));
+		});
+
+		it("a rotated renderable is still bounded by its turned corners, around its position", () => {
+			const r = new Renderable(200, 100, 100, 100);
+			r.anchorPoint.set(0.5, 0.5);
+			r.rotate(Math.PI / 4);
+			// the matrix holds 32-bit floats: exact to about 1e-6
+			const b = r.updateBounds();
+			expect(b.width).toBeCloseTo(100 * Math.SQRT2, 4);
+			expect(b.height).toBeCloseTo(100 * Math.SQRT2, 4);
+			expect(b.centerX).toBeCloseTo(200, 4);
+			expect(b.centerY).toBeCloseTo(100, 4);
+			// relative to the renderable alone, without its position
+			const local = r.updateBounds(false);
+			expect(local.centerX).toBeCloseTo(0, 4);
+			expect(local.centerY).toBeCloseTo(0, 4);
 		});
 	});
 
