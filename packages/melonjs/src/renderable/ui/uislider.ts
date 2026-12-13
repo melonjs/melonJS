@@ -136,7 +136,8 @@ export interface UISliderSettings extends UIJuiceSettings {
 	/**
 	 * How the value text is written, given the value and the ratio (where
 	 * the value is between `min` and `max`, 0 to 1). By default, the value
-	 * with as many decimals as `step` has, or 2 decimals with no step.
+	 * with as many decimals as `step` and `min` have, or 2 decimals with no
+	 * step.
 	 * @example
 	 * valueFormat: (value, ratio) => `${Math.round(ratio * 100)}%`
 	 */
@@ -235,7 +236,8 @@ interface Box {
  * `label` is a caption drawn above the track. `showValue` adds the value as
  * text, written by `valueFormat(value, ratio)`. The default format shows
  * as many decimals as `step` has: `step: 1` shows "7", `step: 0.1` shows
- * "0.7", and no step shows "0.70". On a horizontal slider the caption and
+ * "0.7", and no step shows "0.70". The values are counted from `min`, so
+ * its decimals are shown too: `min: 0.5, step: 1` shows "1.5". On a horizontal slider the caption and
  * the value share the row above the track, and the value moves below the
  * track when the two would run into each other. `labelText` changes the
  * caption later; the slider resizes to fit its texts.
@@ -463,7 +465,8 @@ export default class UISlider extends UIBaseElement {
 		this.orientation = settings.orientation ?? "horizontal";
 		this.onChange = settings.onChange;
 		this.onChangeEnd = settings.onChangeEnd;
-		this._valueFormat = settings.valueFormat ?? defaultFormat(this._step);
+		this._valueFormat =
+			settings.valueFormat ?? defaultFormat(this._step, this._min);
 		this._defaultFormat = settings.valueFormat === undefined;
 
 		this.trackColor = settings.trackColor ?? "#00000033";
@@ -543,6 +546,7 @@ export default class UISlider extends UIBaseElement {
 	set min(v: number) {
 		this._min = v;
 		this._max = Math.max(this._max, v);
+		this.refreshDefaultFormat();
 		this.resnap();
 	}
 
@@ -561,6 +565,7 @@ export default class UISlider extends UIBaseElement {
 	set max(v: number) {
 		this._max = v;
 		this._min = Math.min(this._min, v);
+		this.refreshDefaultFormat();
 		this.resnap();
 	}
 
@@ -575,10 +580,7 @@ export default class UISlider extends UIBaseElement {
 
 	set step(v: number) {
 		this._step = Math.max(0, v);
-		if (this._defaultFormat) {
-			// the default shows as many decimals as the step has
-			this._valueFormat = defaultFormat(this._step);
-		}
+		this.refreshDefaultFormat();
 		this.resnap();
 	}
 
@@ -611,6 +613,18 @@ export default class UISlider extends UIBaseElement {
 		this._defaultFormat = false;
 		this.layoutText();
 		this.isDirty = true;
+	}
+
+	/**
+	 * With the default `valueFormat`, show as many decimals as the values can
+	 * have again after the step or the range changed.
+	 * @ignore
+	 * @internal
+	 */
+	private refreshDefaultFormat() {
+		if (this._defaultFormat) {
+			this._valueFormat = defaultFormat(this._step, this._min);
+		}
 	}
 
 	/**
@@ -1140,12 +1154,16 @@ function decimals(step: number): number {
 }
 
 /**
- * The default value text: whole numbers for a whole step, two decimals
- * otherwise.
+ * The default value text: the decimals of the step and of `min` (the values
+ * are `min` plus whole steps, as `snap` rounds them), two decimals with no
+ * step.
  * @ignore
  * @internal
  */
-function defaultFormat(step: number): (value: number, ratio: number) => string {
-	const digits = step > 0 ? decimals(step) : 2;
+function defaultFormat(
+	step: number,
+	min: number,
+): (value: number, ratio: number) => string {
+	const digits = step > 0 ? Math.max(decimals(step), decimals(min)) : 2;
 	return (value: number) => value.toFixed(digits);
 }

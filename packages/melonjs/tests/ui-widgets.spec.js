@@ -1674,6 +1674,23 @@ describe("UI widgets", () => {
 				expect(textOf(s.valueText)).toBe("5!");
 			});
 
+			it("the default value text keeps the decimals of min", () => {
+				const s = new UISlider(0, 0, {
+					showValue: true,
+					min: 0.5,
+					max: 10,
+					step: 1,
+					value: 1.5,
+				});
+				expect(s.value).toBe(1.5);
+				expect(textOf(s.valueText)).toBe("1.5");
+				s.min = 0.25;
+				expect(s.value).toBe(1.25);
+				expect(textOf(s.valueText)).toBe("1.25");
+				s.min = 0;
+				expect(textOf(s.valueText)).toBe("1");
+			});
+
 			it("snaps inside a range that is not a whole number of steps, swaps min and max, ignores NaN", () => {
 				const s = new UISlider(0, 0, { min: 0, max: 10, step: 3, value: 10 });
 				expect(s.value).toBe(9);
