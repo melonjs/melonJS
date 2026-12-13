@@ -255,8 +255,10 @@ export default class TMXObject {
 			const valign = settings.text.valign;
 			this.text.textBaseline =
 				valign === "center" ? "middle" : valign === "bottom" ? "bottom" : "top";
-			// Tiled wraps the lines at the box's width (wrap="1" in a TMX file)
-			if (settings.text.wrap) {
+			// Tiled wraps the lines at the box's width: `wrap: true` in a JSON
+			// map, wrap="1" in a TMX file, whose attributes are strings ("0" is
+			// off, and a string is never false)
+			if (Number(settings.text.wrap) > 0) {
 				this.text.wordWrapWidth = this.width;
 			}
 			this.text.width = this.width;

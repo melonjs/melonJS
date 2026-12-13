@@ -104,6 +104,12 @@ Tiled **class**, then its **name**, then, for a tile object with no class of
 its own, its **tile's class**, then the structural fallbacks `"text"`,
 `"tile"` and `"shape"`.
 
+A Tiled text object becomes a `Text` (a `BitmapText` when the object has a
+`bitmap` property set to true, with `fontfamily` naming a preloaded bitmap
+font). It sits in the object's box as Tiled draws it: `halign` and `valign`
+align it inside the box (`justify` as `left`), and `wrap` breaks its lines at
+the box's width.
+
 ```js
 import { registerObjectClass, registerObjectFactory } from "melonjs";
 
@@ -929,6 +935,7 @@ layer into the offscreen-bake path instead.
 |---|---|
 | objects a screen added just before `level.load` draw in the order they were added (a background over everything) | before 20.13 the reset inside `level.load` dropped the sort still pending for the persistent children it kept; update, or call `sort()` on their container once the level is loaded |
 | a Tiled object becomes a plain shape with no behaviour | its class/name does not match any registered factory, or it was registered after `level.load` |
+| a word of a wrapped Tiled text object runs past its box | `wrap` breaks lines at spaces only, never inside a word as Tiled can: shorten the word or widen the box |
 | the world is still empty right after `level.load` | the load is deferred to a timer while the loop runs — `await level.load(id, { async: true })`, or use `onLoaded` / `LEVEL_LOADED` |
 | `await level.load(id)` returned `true` rather than a promise | without `async: true` the call returns a boolean; `await true` resolves immediately and the load has not run yet — pass the flag when you mean to await |
 | `level <id> not found` | the map was never preloaded, its bundle was unloaded (`await loader.load(bundleId)` first), or the asset `name` differs from the id passed to `load` |

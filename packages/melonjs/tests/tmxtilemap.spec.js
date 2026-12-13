@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	Application,
+	BitmapText,
 	boot,
 	Container,
 	collision,
 	ImageLayer,
+	loader,
 	pool,
 	Renderable,
 	registerTiledObjectClass,
@@ -802,6 +804,19 @@ describe("TileMap", () => {
 	// Text objects
 	// ---------------------------------------------------------------
 	describe("getObjects: text objects", () => {
+		beforeAll(async () => {
+			// a text object with a `bitmap` property is a BitmapText
+			await new Promise((resolve) => {
+				loader.preload(
+					[
+						{ name: "xolo12", type: "image", src: "/data/fnt/xolo12.png" },
+						{ name: "xolo12", type: "binary", src: "/data/fnt/xolo12.fnt" },
+					],
+					resolve,
+				);
+			});
+		});
+
 		it("should create Text instances for text objects", () => {
 			const map = new TileMap("test", textMap);
 			const objects = map.getObjects(true);
@@ -819,8 +834,9 @@ describe("TileMap", () => {
 			expect(objects[0].pos.y).toEqual(20);
 		});
 
-		// one text object in a 100x40 box at (10, 20)
-		function textObject(text) {
+		// one text object in a 100x40 box at (10, 20); `object` adds to the
+		// object itself (its properties)
+		function textObject(text, object = {}) {
 			const map = new TileMap("test", {
 				...textMap,
 				layers: [
@@ -836,6 +852,7 @@ describe("TileMap", () => {
 								width: 100,
 								height: 40,
 								text: { text: "Hi", pixelsize: 10, ...text },
+								...object,
 							},
 						],
 					},
@@ -887,8 +904,12 @@ describe("TileMap", () => {
 			expect(textObject({ text: words, wrap: true }).wordWrapWidth).toEqual(
 				100,
 			);
-			// a TMX file says wrap="1"
-			expect(textObject({ text: words, wrap: 1 }).wordWrapWidth).toEqual(100);
+			// a TMX file gives its attributes as strings: "1", and "0" for off
+			expect(textObject({ text: words, wrap: "1" }).wordWrapWidth).toEqual(100);
+			expect(textObject({ text: words, wrap: "0" }).wordWrapWidth).toEqual(-1);
+			expect(textObject({ text: words, wrap: false }).wordWrapWidth).toEqual(
+				-1,
+			);
 			expect(textObject({ text: words }).wordWrapWidth).toEqual(-1);
 			const wrapped = textObject({ text: words, wrap: true });
 			expect(wrapped.getBounds().width).toBeLessThanOrEqual(100 + 1);
@@ -906,6 +927,52 @@ describe("TileMap", () => {
 			expect([obj.pos.x, obj.pos.y]).toEqual([60, 60]);
 			expect([obj.textAlign, obj.textBaseline]).toEqual(["center", "bottom"]);
 			expect(obj.wordWrapWidth).toEqual(100);
+		});
+
+		it('does not wrap a TMX text object with wrap="0"', () => {
+			const xml =
+				'<map version="1.10" orientation="orthogonal" renderorder="right-down" width="4" height="4" tilewidth="32" tileheight="32" infinite="0">' +
+				'<objectgroup id="1" name="TextGroup"><object id="1" x="10" y="20" width="100" height="40">' +
+				'<text pixelsize="10" wrap="0">one two three four five six seven eight nine ten</text>' +
+				"</object></objectgroup></map>";
+			const data = parse(new DOMParser().parseFromString(xml, "text/xml")).map;
+			const obj = new TileMap("test", data).getObjects(true)[0];
+			expect(obj.wordWrapWidth).toEqual(-1);
+		});
+
+		it("centers a block of several lines in the box, not its first line", () => {
+			// three 10 px lines in the 40 px box at y 20: from 25 to 55
+			const bounds = textObject({
+				text: "one\ntwo\nthree",
+				valign: "center",
+			}).getBounds();
+			expect(Math.abs(bounds.top - 25)).toBeLessThanOrEqual(1);
+			expect(Math.abs(bounds.bottom - 55)).toBeLessThanOrEqual(1);
+		});
+
+		it("places a bitmap text object at the same place in its box", () => {
+			// a bitmap font's size is a scale: 1 draws it as authored
+			const bitmap = {
+				properties: [{ name: "bitmap", type: "bool", value: true }],
+			};
+			for (const [halign, valign, position] of [
+				["left", "top", [10, 20]],
+				["center", "center", [60, 40]],
+				["right", "bottom", [110, 60]],
+			]) {
+				const obj = textObject(
+					{ fontfamily: "xolo12", pixelsize: 1, halign, valign },
+					bitmap,
+				);
+				const label = `${halign} ${valign}`;
+				expect(obj, label).toBeInstanceOf(BitmapText);
+				expect([obj.pos.x, obj.pos.y], label).toEqual(position);
+				const b = obj.getBounds();
+				expect(b.left, label).toBeGreaterThanOrEqual(10 - 2);
+				expect(b.right, label).toBeLessThanOrEqual(110 + 2);
+				expect(b.top, label).toBeGreaterThanOrEqual(20 - 2);
+				expect(b.bottom, label).toBeLessThanOrEqual(60 + 2);
+			}
 		});
 	});
 
