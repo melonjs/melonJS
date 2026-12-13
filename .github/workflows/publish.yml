@@ -16,6 +16,7 @@ on:
           - planck-adapter
           - rapier2d-adapter
           - rapier3d-adapter
+          - gltf-compression-plugin
           - capacitor-plugin
           - gamepad-plugin
           - pathfinding-plugin
@@ -89,6 +90,9 @@ jobs:
             echo "build_cmd=pnpm clean && pnpm build" >> "$GITHUB_OUTPUT"
           elif [ "${{ inputs.package }}" = "rapier3d-adapter" ]; then
             echo "dir=packages/rapier3d-adapter" >> "$GITHUB_OUTPUT"
+            echo "build_cmd=pnpm clean && pnpm build" >> "$GITHUB_OUTPUT"
+          elif [ "${{ inputs.package }}" = "gltf-compression-plugin" ]; then
+            echo "dir=packages/gltf-compression-plugin" >> "$GITHUB_OUTPUT"
             echo "build_cmd=pnpm clean && pnpm build" >> "$GITHUB_OUTPUT"
           elif [ "${{ inputs.package }}" = "capacitor-plugin" ]; then
             echo "dir=packages/capacitor-plugin" >> "$GITHUB_OUTPUT"
