@@ -27,6 +27,7 @@
 - Color: `new Color(null)` throws "Color: invalid parameter" instead of a `TypeError`
 - UI: the default value text of a `UISlider` shows the decimals of `min`: with `min: 0.5` and `step: 1`, 1.5 showed as "2" (thanks @SwastikTripathi)
 - UI: a `UISlider` with a computed `step` or `min`, such as `0.1 * 3`, keeps float noise out of its values and value text
+- Tiled: a text object is aligned and wrapped in its box as Tiled draws it: centered, right or bottom aligned text landed outside the box (thanks @vtxe02023274)
 
 ### Performance
 - Mesh: 1,000 copies of one model take about 40% less time per frame on WebGL 2 (1.0 to 0.6 ms) and 65% less on WebGPU (2.1 to 0.7 ms)

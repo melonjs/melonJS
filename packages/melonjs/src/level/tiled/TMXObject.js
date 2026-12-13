@@ -246,8 +246,21 @@ export default class TMXObject {
 			this.text.font = settings.text.fontfamily || "sans-serif";
 			this.text.size = settings.text.pixelsize || 16;
 			this.text.fillStyle = settings.text.color || "#000000";
-			this.text.textAlign = settings.text.halign || "left";
-			this.text.textBaseline = settings.text.valign || "top";
+			// Tiled aligns the text in the object's box, see `createTextObject`:
+			// "justify" lines start on the left, and the vertical "center" is
+			// the canvas "middle" ("center" is no canvas baseline)
+			const halign = settings.text.halign;
+			this.text.textAlign =
+				halign === "center" || halign === "right" ? halign : "left";
+			const valign = settings.text.valign;
+			this.text.textBaseline =
+				valign === "center" ? "middle" : valign === "bottom" ? "bottom" : "top";
+			// Tiled wraps the lines at the box's width: `wrap: true` in a JSON
+			// map, wrap="1" in a TMX file, whose attributes are strings ("0" is
+			// off, and a string is never false)
+			if (Number(settings.text.wrap) > 0) {
+				this.text.wordWrapWidth = this.width;
+			}
 			this.text.width = this.width;
 			this.text.height = this.height;
 			applyTMXProperties(this.#properties, settings);
