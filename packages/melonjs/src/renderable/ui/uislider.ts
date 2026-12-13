@@ -136,7 +136,8 @@ export interface UISliderSettings extends UIJuiceSettings {
 	/**
 	 * How the value text is written, given the value and the ratio (where
 	 * the value is between `min` and `max`, 0 to 1). By default, the value
-	 * with as many decimals as `step` has, or 2 decimals with no step.
+	 * with as many decimals as `step` and `min` have, or 2 decimals with no
+	 * step.
 	 * @example
 	 * valueFormat: (value, ratio) => `${Math.round(ratio * 100)}%`
 	 */
@@ -235,10 +236,12 @@ interface Box {
  * `label` is a caption drawn above the track. `showValue` adds the value as
  * text, written by `valueFormat(value, ratio)`. The default format shows
  * as many decimals as `step` has: `step: 1` shows "7", `step: 0.1` shows
- * "0.7", and no step shows "0.70". On a horizontal slider the caption and
- * the value share the row above the track, and the value moves below the
- * track when the two would run into each other. `labelText` changes the
- * caption later; the slider resizes to fit its texts.
+ * "0.7", and no step shows "0.70". The values are counted from `min`, so
+ * its decimals are shown too: `min: 0.5, step: 1` shows "1.5". On a
+ * horizontal slider the caption and the value share the row above the
+ * track, and the value moves below the track when the two would run into
+ * each other. `labelText` changes the caption later; the slider resizes to
+ * fit its texts.
  *
  * ## Look
  * Drawn with shapes by default: a rounded track, a filled part up to the
@@ -463,7 +466,8 @@ export default class UISlider extends UIBaseElement {
 		this.orientation = settings.orientation ?? "horizontal";
 		this.onChange = settings.onChange;
 		this.onChangeEnd = settings.onChangeEnd;
-		this._valueFormat = settings.valueFormat ?? defaultFormat(this._step);
+		this._valueFormat =
+			settings.valueFormat ?? defaultFormat(this._step, this._min);
 		this._defaultFormat = settings.valueFormat === undefined;
 
 		this.trackColor = settings.trackColor ?? "#00000033";
@@ -534,7 +538,8 @@ export default class UISlider extends UIBaseElement {
 	/**
 	 * The lowest value. Setting it clamps and snaps the value into the new
 	 * range without calling `onChange`; a `min` above `max` raises `max` to
-	 * it.
+	 * it. The values are counted from `min`, so with the default
+	 * `valueFormat` the decimals shown follow its decimals too.
 	 */
 	get min(): number {
 		return this._min;
@@ -543,13 +548,14 @@ export default class UISlider extends UIBaseElement {
 	set min(v: number) {
 		this._min = v;
 		this._max = Math.max(this._max, v);
+		this.refreshDefaultFormat();
 		this.resnap();
 	}
 
 	/**
 	 * The highest value. Setting it clamps and snaps the value into the new
 	 * range without calling `onChange`; a `max` below `min` lowers `min` to
-	 * it.
+	 * it, and with the default `valueFormat` the decimals shown follow.
 	 * @example
 	 * // unlock more levels: the value keeps its place
 	 * levelSelect.max = unlockedLevels;
@@ -561,6 +567,7 @@ export default class UISlider extends UIBaseElement {
 	set max(v: number) {
 		this._max = v;
 		this._min = Math.min(this._min, v);
+		this.refreshDefaultFormat();
 		this.resnap();
 	}
 
@@ -575,10 +582,7 @@ export default class UISlider extends UIBaseElement {
 
 	set step(v: number) {
 		this._step = Math.max(0, v);
-		if (this._defaultFormat) {
-			// the default shows as many decimals as the step has
-			this._valueFormat = defaultFormat(this._step);
-		}
+		this.refreshDefaultFormat();
 		this.resnap();
 	}
 
@@ -611,6 +615,18 @@ export default class UISlider extends UIBaseElement {
 		this._defaultFormat = false;
 		this.layoutText();
 		this.isDirty = true;
+	}
+
+	/**
+	 * With the default `valueFormat`, show as many decimals as the values can
+	 * have again after the step or the range changed.
+	 * @ignore
+	 * @internal
+	 */
+	private refreshDefaultFormat() {
+		if (this._defaultFormat) {
+			this._valueFormat = defaultFormat(this._step, this._min);
+		}
 	}
 
 	/**
@@ -827,10 +843,8 @@ export default class UISlider extends UIBaseElement {
 			if (out > this._max) {
 				out -= this._step;
 			}
-			// 0.1 + 0.2: keep the digits the step has, and no stray ones
-			out = Number(
-				out.toFixed(Math.max(decimals(this._step), decimals(this._min))),
-			);
+			// 0.1 + 0.2: keep the digits the values have, and no stray ones
+			out = Number(out.toFixed(valueDecimals(this._step, this._min)));
 		}
 		return clamp(out, this._min, this._max);
 	}
@@ -1127,25 +1141,41 @@ function drawText(renderer: Renderer, text: UILabel, x: number, y: number) {
 }
 
 /**
- * How many decimals a step has.
+ * How many decimals a number has, a step or `min`.
  * @ignore
  * @internal
  */
-function decimals(step: number): number {
-	// `String(1e-7)` is "1e-7": count the exponent too
-	const [mantissa, exponent] = String(step).split("e");
+function decimals(n: number): number {
+	// 15 significant digits drop the noise of a computed number (`0.1 * 3`
+	// is 0.30000000000000004, one decimal); `String(1e-7)` is "1e-7": count
+	// the exponent too
+	const [mantissa, exponent] = String(Number(n.toPrecision(15))).split("e");
 	const dot = mantissa.indexOf(".");
 	const digits = dot === -1 ? 0 : mantissa.length - dot - 1;
 	return Math.min(20, Math.max(0, digits - Number(exponent ?? 0)));
 }
 
 /**
- * The default value text: whole numbers for a whole step, two decimals
- * otherwise.
+ * How many decimals the values of a slider can have: those of the step and
+ * of `min`, which the values are counted from. `snap` rounds to them and the
+ * default value text shows them, so the two always agree.
  * @ignore
  * @internal
  */
-function defaultFormat(step: number): (value: number, ratio: number) => string {
-	const digits = step > 0 ? decimals(step) : 2;
+function valueDecimals(step: number, min: number): number {
+	return Math.max(decimals(step), decimals(min));
+}
+
+/**
+ * The default value text: the decimals the values have (see
+ * {@link valueDecimals}), two decimals with no step.
+ * @ignore
+ * @internal
+ */
+function defaultFormat(
+	step: number,
+	min: number,
+): (value: number, ratio: number) => string {
+	const digits = step > 0 ? valueDecimals(step, min) : 2;
 	return (value: number) => value.toFixed(digits);
 }
