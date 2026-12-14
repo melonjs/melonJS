@@ -5,7 +5,7 @@ import {
 	closestPoint,
 	edgePoint,
 } from "../../../geometries/closest3d.ts";
-import { type MeshGrid, trianglesInBox } from "../../../geometries/meshgrid.ts";
+import { type MeshTree, trianglesInBox } from "../../../geometries/meshtree.ts";
 import { rayTriangle } from "../../../geometries/ray3d.ts";
 import { EPSILON, lerp } from "../../../math/math.ts";
 import { FLOOR_NORMAL_UP } from "./shared.ts";
@@ -45,6 +45,8 @@ export const TRIANGLE = 8;
 export const ON_RIM = 9;
 export const contacts = new Float64Array(MAX_CONTACTS * STRIDE);
 let _found = 0;
+// which of the contacts are the rim of a triangle inside a surface
+const _inner = new Uint8Array(MAX_CONTACTS);
 
 // how far the body moved this step, in the mesh's space: its velocity, the
 // built-in moving a body by its velocity once a step
@@ -52,6 +54,10 @@ export const travel = [0, 0, 0];
 
 /**
  * Keep a contact, in place of the shallowest when there is no room left.
+ *
+ * Of two as deep, the one of the triangle first in the mesh is the deeper:
+ * the contacts kept are then the same whatever order the triangles are
+ * tried in, which is the order the mesh's tree hands them in.
  * @ignore
  */
 function keepContact(
@@ -69,11 +75,21 @@ function keepContact(
 	if (slot === MAX_CONTACTS) {
 		slot = 0;
 		for (let i = 1; i < MAX_CONTACTS; i++) {
-			if (contacts[i * STRIDE + DEPTH] < contacts[slot * STRIDE + DEPTH]) {
+			const d = contacts[i * STRIDE + DEPTH];
+			const least = contacts[slot * STRIDE + DEPTH];
+			if (
+				d < least ||
+				(d === least &&
+					contacts[i * STRIDE + TRIANGLE] > contacts[slot * STRIDE + TRIANGLE])
+			) {
 				slot = i;
 			}
 		}
-		if (contacts[slot * STRIDE + DEPTH] >= depth) {
+		const least = contacts[slot * STRIDE + DEPTH];
+		if (
+			least > depth ||
+			(least === depth && contacts[slot * STRIDE + TRIANGLE] < triangle)
+		) {
 			return;
 		}
 	} else {
@@ -104,13 +120,15 @@ function keepContact(
  * every seam. So a contact on the rim of a triangle is dropped when the
  * point it touches is also a point of another triangle the body touches at
  * least as deeply: that one already says what the surface is there.
- * @param grid - the mesh's grid
+ *
+ * Every contact is weighed against all of those found before any is let
+ * go, so that which ones go does not depend on the order they were found in.
+ * @param tree - the mesh's tree
  * @ignore
  */
-function dropInnerRims(grid: MeshGrid) {
-	const v = grid.vertices;
-	const idx = grid.indices;
-	let kept = 0;
+function dropInnerRims(tree: MeshTree) {
+	const v = tree.vertices;
+	const idx = tree.indices;
 	for (let i = 0; i < _found; i++) {
 		const o = i * STRIDE;
 		let inner = false;
@@ -119,8 +137,13 @@ function dropInnerRims(grid: MeshGrid) {
 				const p = j * STRIDE;
 				const deeper = contacts[p + DEPTH] - contacts[o + DEPTH];
 				// as deep, to within a rounding; of two that touch the same
-				// point equally (a seam met head on), the first stays
-				if (j === i || deeper < -1e-9 || (deeper <= 1e-9 && j > i)) {
+				// point equally (a seam met head on), the one of the triangle
+				// first in the mesh stays
+				if (
+					j === i ||
+					deeper < -1e-9 ||
+					(deeper <= 1e-9 && contacts[p + TRIANGLE] > contacts[o + TRIANGLE])
+				) {
 					continue;
 				}
 				const t = contacts[p + TRIANGLE];
@@ -139,9 +162,13 @@ function dropInnerRims(grid: MeshGrid) {
 				inner = dx * dx + dy * dy + dz * dz <= 1e-8;
 			}
 		}
-		if (!inner) {
+		_inner[i] = inner ? 1 : 0;
+	}
+	let kept = 0;
+	for (let i = 0; i < _found; i++) {
+		if (_inner[i] === 0) {
 			if (kept !== i) {
-				contacts.copyWithin(kept * STRIDE, o, o + STRIDE);
+				contacts.copyWithin(kept * STRIDE, i * STRIDE, (i + 1) * STRIDE);
 			}
 			kept++;
 		}
@@ -157,7 +184,7 @@ function dropInnerRims(grid: MeshGrid) {
  * @ignore
  */
 function contactWithTriangle(
-	grid: MeshGrid,
+	tree: MeshTree,
 	t: number,
 	twoSided: boolean,
 	cx: number,
@@ -166,14 +193,14 @@ function contactWithTriangle(
 	radius: number,
 	half: number,
 ) {
-	const v = grid.vertices;
-	const idx = grid.indices;
+	const v = tree.vertices;
+	const idx = tree.indices;
 	const a = idx[t * 3] * 3;
 	const b = idx[t * 3 + 1] * 3;
 	const c = idx[t * 3 + 2] * 3;
-	const tnx = grid.normals[t * 3];
-	const tny = grid.normals[t * 3 + 1];
-	const tnz = grid.normals[t * 3 + 2];
+	const tnx = tree.normals[t * 3];
+	const tny = tree.normals[t * 3 + 1];
+	const tnz = tree.normals[t * 3 + 2];
 
 	// which side of the triangle the body's centre is on: a triangle stops a
 	// body from its front
@@ -354,7 +381,7 @@ function contactWithTriangle(
  * @ignore
  */
 export function collectContacts(
-	grid: MeshGrid,
+	tree: MeshTree,
 	twoSided: boolean,
 	cx: number,
 	cy: number,
@@ -375,7 +402,7 @@ export function collectContacts(
 	const fromY = swept ? cy - travel[1] : cy;
 	const fromZ = swept ? cz - travel[2] : cz;
 	const count = trianglesInBox(
-		grid,
+		tree,
 		Math.min(cx - radius, fromX),
 		Math.min(cy - reach, fromY),
 		Math.min(cz - radius, fromZ),
@@ -383,11 +410,11 @@ export function collectContacts(
 		Math.max(cy + reach, fromY),
 		Math.max(cz + radius, fromZ),
 	);
-	const near = grid.found;
+	const near = tree.found;
 	for (let i = 0; i < count; i++) {
-		contactWithTriangle(grid, near[i], twoSided, cx, cy, cz, radius, half);
+		contactWithTriangle(tree, near[i], twoSided, cx, cy, cz, radius, half);
 	}
-	dropInnerRims(grid);
+	dropInnerRims(tree);
 	return _found;
 }
 
@@ -396,12 +423,12 @@ export function collectContacts(
  * centre set out from this step (see `collectContacts`), against the box
  * around the mesh's triangles. Every contact there is to find is inside
  * both, so a body beside, above or behind a level stops here, before the
- * grid; the detector's own check before the narrowphase is of bounds in X
+ * tree; the detector's own check before the narrowphase is of bounds in X
  * and Y only.
  * @ignore
  */
 export function reaches(
-	grid: MeshGrid,
+	tree: MeshTree,
 	cx: number,
 	cy: number,
 	cz: number,
@@ -413,11 +440,11 @@ export function reaches(
 	const fromY = cy - travel[1];
 	const fromZ = cz - travel[2];
 	return (
-		Math.max(cx + radius, fromX) >= grid.minX &&
-		Math.min(cx - radius, fromX) <= grid.maxX &&
-		Math.max(cy + reach, fromY) >= grid.minY &&
-		Math.min(cy - reach, fromY) <= grid.maxY &&
-		Math.max(cz + radius, fromZ) >= grid.minZ &&
-		Math.min(cz - radius, fromZ) <= grid.maxZ
+		Math.max(cx + radius, fromX) >= tree.minX &&
+		Math.min(cx - radius, fromX) <= tree.maxX &&
+		Math.max(cy + reach, fromY) >= tree.minY &&
+		Math.min(cy - reach, fromY) <= tree.maxY &&
+		Math.max(cz + radius, fromZ) >= tree.minZ &&
+		Math.min(cz - radius, fromZ) <= tree.maxZ
 	);
 }

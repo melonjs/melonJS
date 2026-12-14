@@ -35,7 +35,7 @@ import {
  *
  * Body attached BEFORE `addChild`, which is what registers it with the
  * physics adapter (it reads `child.body` at insertion time). `raycast3d`
- * itself walks the Octree rather than the adapter's body set, so it would
+ * itself walks the broadphase rather than the adapter's body set, so it would
  * work either way here — the order is kept correct so the helper isn't a
  * pattern worth copying into something that does need the registration.
  *
@@ -70,8 +70,8 @@ describe("raycast3d — exact ray vs Box3d", () => {
 		const world = new World(0, 0, 800, 600);
 		world.sortOn = "depth";
 		const target = addBoxBody(world, spec);
-		// force the world's per-frame broadphase rebuild so the target
-		// actually lands in the Octree before the ray is cast
+		// bring the world's broadphase up to date so the target is in it
+		// before the ray is cast
 		world.update(16);
 		return { world, target };
 	}

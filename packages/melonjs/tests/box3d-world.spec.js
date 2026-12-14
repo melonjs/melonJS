@@ -4,7 +4,7 @@
  * `box3d.spec.js` tests the narrowphase and `Body` in isolation. This file
  * drives the whole path a game actually takes — `world.update()` → adapter
  * step → broadphase → detector → push-out — because that is where the pieces
- * can be individually correct and still not compose: the Octree has to hand
+ * can be individually correct and still not compose: the broadphase has to hand
  * the pair over, the 2D bounds pre-gate has to let a depth-only contact
  * through, and the push-out has to land on `pos.z`.
  */
@@ -81,7 +81,7 @@ describe("Box3d — resolution through a full world step", () => {
 
 	beforeEach(() => {
 		world = new World(0, 0, 800, 600);
-		// Octree broadphase — this is also what a 2.5D game sets
+		// objects filed over their depth — this is also what a 2.5D game sets
 		world.sortOn = "depth";
 	});
 

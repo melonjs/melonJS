@@ -171,7 +171,7 @@ export default class TileLayerGPURenderer {
 		// the cleanup to that same batcher rather than whatever happens
 		// to be `currentBatcher` at the time. `currentBatcher` may
 		// legitimately be a `PrimitiveBatcher` (e.g. debug-plugin drew
-		// its quadtree overlay on the previous frame) which has no
+		// its broadphase overlay on the previous frame) which has no
 		// `deleteTexture2D` and would crash a reset. Issue #1471.
 		const batcher = this.renderer.batchers.get("quad");
 		// route through the batcher so its `boundTextures` bookkeeping

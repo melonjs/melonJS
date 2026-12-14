@@ -356,8 +356,8 @@ describe("Physics : BuiltinAdapter angular API", () => {
 			// notification was commented out — so an owner that folds
 			// `body.getBounds()` into its own kept the pre-rotation extent.
 			// The broadphase indexes the RENDERABLE's bounds, so the rotated
-			// body was queried at the wrong size and the per-frame quadtree
-			// rebuild just re-read the same stale value.
+			// body was queried at the wrong size and the broadphase's update
+			// at each step just re-read the same stale value.
 			//
 			// Asserted on the callback rather than through a renderable:
 			// today only the deprecated `Entity` passes one — the adapter

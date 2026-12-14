@@ -13,11 +13,11 @@
  * - the run travels thousands of units down +Z, so the pair is re-formed at a
  *   different place in the broadphase on every lap.
  *
- * That combination is what this file pins, under BOTH broadphases: a game
- * that leaves `sortOn` at its default gets the `QuadTree`, and one that sets
- * `sortOn = "depth"` gets the `Octree`. A Camera3d game very easily ships on
- * the former without realising it, so the 3D narrowphase has to be reachable
- * from both.
+ * That combination is what this file pins, under BOTH ways the broadphase
+ * files objects: a game that leaves `sortOn` at its default has them filed at
+ * their `pos.z`, and one that sets `sortOn = "depth"` over the depth they
+ * reach. A Camera3d game very easily ships on the former without realising
+ * it, so the 3D narrowphase has to be reachable from both.
  */
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -74,8 +74,8 @@ function addSensor(world, opts) {
 
 /** every broadphase a 3D game can end up on, and how it is selected */
 const BROADPHASES = [
-	{ name: "QuadTree (default sortOn)", sortOn: undefined },
-	{ name: "Octree (sortOn = depth)", sortOn: "depth" },
+	{ name: "filed at their z (default sortOn)", sortOn: undefined },
+	{ name: "filed over their depth (sortOn = depth)", sortOn: "depth" },
 ];
 
 describe("Box3d — sensor contacts through a scrolling world", () => {
@@ -212,9 +212,9 @@ describe("Box3d — sensor contacts through a scrolling world", () => {
 			});
 
 			it("still reports once the run leaves the broadphase root bounds", () => {
-				// the Octree root is a fixed origin-centred ±10000 box, so an
-				// endless runner drives straight out of it; out-of-bounds items
-				// lose spatial pruning but must NOT lose their contacts
+				// the octree this broadphase replaced had a fixed origin-centred
+				// ±10000 box, which an endless runner drove straight out of: a
+				// run this far out must NOT lose its contacts
 				const farZ = 40000;
 				const player = addSensor(world, {
 					x: -LANE,
@@ -310,12 +310,11 @@ describe("Box3d — sensor contacts through a scrolling world", () => {
 				expect(player.hits.length).toBe(0);
 			});
 
-			it("still pairs once the tree has SUBDIVIDED", () => {
-				// The cases above hold two bodies, and a node only splits past
-				// `collision.maxChildren` — so they never exercise a
-				// subdivided tree at all. A real course carries dozens of
-				// props, which is what forces the split, and a pair that lands
-				// in different octants is never handed to the narrowphase.
+			it("still pairs once the tree holds many bodies", () => {
+				// The cases above hold two bodies: a tree of two is one node
+				// above two leaves. A real course carries dozens of props,
+				// spread over many nodes, and a pair the tree files apart must
+				// still be handed to the narrowphase.
 				const player = addSensor(world, {
 					x: 0,
 					y: WATER_Y,

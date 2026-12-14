@@ -1829,22 +1829,22 @@ export default class Camera3d extends Camera2d {
 	}
 
 	/**
-	 * Bulk frustum cull via the world's {@link Octree}. Returns every
-	 * renderable whose octant the current frustum overlaps —
-	 * conservative (some renderables may still narrow-cull out
-	 * via {@link Camera3d#isVisible}'s per-sphere test) but
+	 * Bulk frustum cull via the world's broadphase. Returns every
+	 * renderable whose box in the broadphase the current frustum
+	 * overlaps — conservative (some renderables may still narrow-cull
+	 * out via {@link Camera3d#isVisible}'s per-sphere test) but
 	 * O(visible + walk) instead of O(scene).
 	 *
 	 * Only applicable under `cameraClass: Camera3d` (or any setup
-	 * where `world.sortOn === "depth"` and the broadphase is an
-	 * Octree). Returns an empty array under a 2D broadphase — call
-	 * sites can guard on the array length or branch on
+	 * where `world.sortOn === "depth"`, under which the broadphase's
+	 * boxes span the objects' depth). Returns an empty array otherwise —
+	 * call sites can guard on the array length or branch on
 	 * `world.sortOn`.
 	 *
 	 * For a 1000-renderable scene with ~50 visible, expect a 5-20×
 	 * speedup over walking every renderable and per-item
 	 * {@link Camera3d#isVisible}.
-	 * @param world - the world to cull (its broadphase must be an Octree); typed structurally to sidestep the Camera3d → World import cycle
+	 * @param world - the world to cull; typed structurally to sidestep the Camera3d → World import cycle
 	 * @param world.broadphase - the world's spatial broadphase
 	 * @param world.sortOn - guard: returns empty unless this equals `"depth"`
 	 * @param [out] - caller-supplied result array (re-entrancy-safe)
@@ -1865,8 +1865,8 @@ export default class Camera3d extends Camera2d {
 		if (world.sortOn !== "depth") {
 			return result;
 		}
-		// Duck-typed: the Octree exposes `queryFrustum`; the QuadTree
-		// doesn't. We don't import the class here to avoid the cycle.
+		// Duck-typed: we don't import the broadphase class here, to avoid
+		// the cycle.
 		const broadphase = world.broadphase as {
 			queryFrustum?: (
 				planes: Frustum["planes"],

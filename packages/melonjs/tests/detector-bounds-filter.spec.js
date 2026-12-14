@@ -396,9 +396,11 @@ describe("the quick test before the exact one", () => {
 					}
 					contacts += filtered.heard.length;
 				}
-				// the scenes do collide, and the quick test does turn pairs back
+				// the scenes do collide, and the quick test does turn pairs back:
+				// a few in a hundred, now that the broadphase hands a body only
+				// what meets its box, but some (it is not the same as none)
 				expect(contacts).toBeGreaterThan(1000);
-				expect(tested).toBeLessThan(untested / 2);
+				expect(tested).toBeLessThan(untested);
 			},
 		);
 

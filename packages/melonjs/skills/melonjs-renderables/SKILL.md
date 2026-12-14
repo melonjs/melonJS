@@ -75,7 +75,7 @@ only the built-in adapter cleared it: under matter or planck a renderable with
 a `bodyDef` stayed kinematic and missed pointer events.
 
 The same flag has a second, less obvious effect: it is also the opt-in to the
-world **broadphase**. The quadtree/octree insert skips any child with
+world **broadphase**. It skips any child with
 `isKinematic === true`, so body-less objects you want `adapter.queryAABB` /
 `querySphere` to find need `isKinematic = false` as well. That is the built-in
 adapter; the `queryAABB` of matter, planck and Rapier only ever returns

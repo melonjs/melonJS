@@ -146,9 +146,7 @@ describe("Raycast", () => {
 			// which we clamp.
 			makeRectBody(world, 1000, 50, 20, 20);
 			// Broadphase retrieve uses the line's bounds — if the body is
-			// past it, the broadphase rejects it before we get here. To
-			// actually exercise the clamp branch, use a wider quadtree.
-			world.broadphase.max_objects = 1;
+			// past it, the broadphase rejects it before we get here.
 			rebuildBroadphase(world);
 
 			// Even with a wider broadphase, a body that doesn't overlap the
@@ -589,9 +587,9 @@ describe("Raycast", () => {
 		});
 
 		it("returns hits even when the body moved after broadphase insert (broadphase finds stale bounds)", () => {
-			// The QuadTree.remove fallback walk handles the
-			// stale-bounds path; raycast uses retrieve(), which walks
-			// the bucket the item LIVED in at insert. If the body
+			// The broadphase knows an object where it was last filed until
+			// its next update; raycast uses retrieve(), which looks where
+			// the item was at insert. If the body
 			// physically moved without a broadphase rebuild, we still
 			// SAT-test it (the live bounds are read from `body.getBounds`
 			// at SAT time), so a moved body inside the ray's path is

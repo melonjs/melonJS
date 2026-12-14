@@ -564,7 +564,7 @@ export class Raid {
 			};
 			// Into the broadphase, same as the rocks, the bolts and the craft:
 			// `isKinematic` defaults TRUE, which keeps a renderable out of the
-			// Octree, and the 3D narrowphase walks that tree. Without this the
+			// broadphase, and the 3D narrowphase walks it. Without this the
 			// body exists, the masks match, and nothing is ever reported, so
 			// shooting a bomb did exactly nothing.
 			collider.isKinematic = false;

@@ -59,7 +59,7 @@ const TIME_SAMPLES = 30;
  * additionally, using the checkbox in the panel it is also possible to display : <br>
  * &bull; the hitbox or bounding box for all objects <br>
  * &bull; current velocity vector <br>
- * &bull; quadtree spatial visualization <br>
+ * &bull; the boxes of the world's broadphase <br>
  * @augments plugin.BasePlugin
  * @category Plugins
  * @document ../README.md
@@ -174,14 +174,14 @@ export class DebugPanelPlugin extends plugin.BasePlugin {
 				this._timeSampleCount++;
 			}
 			// `_updatePanel()` writes into the HTML overlay — only useful
-			// while the panel is open. `_drawQuadTree()` is a world-space
+			// while the panel is open. `_drawBroadphase()` is a world-space
 			// debug overlay and gates itself on `options.quadtree`, so it
 			// keeps rendering even when the panel itself is hidden. Same
 			// behavior the in-world patches (hitbox / velocity) now use.
 			if (this.visible) {
 				this._updatePanel();
 			}
-			this._drawQuadTree();
+			this._drawBroadphase();
 		};
 		this._onKeyDown = (_action, keyCode) => {
 			if (keyCode === this.debugToggle) {
@@ -259,7 +259,7 @@ export class DebugPanelPlugin extends plugin.BasePlugin {
 		// row 1
 		addStat("objects", "#objects");
 		addSpan2(checkbox("hitbox", "hitbox"));
-		addSpan2(checkbox("quadtree", "quadtree"));
+		addSpan2(checkbox("quadtree", "broadphase"));
 		addStat("update", "Update");
 		addStat("heap", "Heap");
 		const fpsEl = document.createElement("span");
@@ -450,7 +450,7 @@ export class DebugPanelPlugin extends plugin.BasePlugin {
 	}
 
 	/** @private */
-	_drawQuadTree() {
+	_drawBroadphase() {
 		if (!this.options.quadtree) {
 			return;
 		}
@@ -458,11 +458,52 @@ export class DebugPanelPlugin extends plugin.BasePlugin {
 		renderer.save();
 		const { x, y } = this.app.viewport.pos;
 		renderer.translate(-x, -y);
-		this._drawQuadTreeNode(renderer, this.app.world.broadphase);
+		const broadphase = this.app.world.broadphase;
+		if (broadphase?.tree?.boxes) {
+			// melonJS 20.21 and later: a tree of boxes
+			this._drawBroadphaseTree(renderer, broadphase.tree);
+		} else if (broadphase?.nodes) {
+			// before: a quadtree, or an octree under a Camera3d
+			this._drawQuadTreeNode(renderer, broadphase);
+		}
 		renderer.restore();
 		// flush is needed because this runs after GAME_AFTER_DRAW,
 		// which is emitted after the main renderer.flush()
 		renderer.flush();
+	}
+
+	/**
+	 * The boxes of the world's broadphase (melonJS 20.21 and later, a
+	 * bounding volume hierarchy): in green, the box each object is filed
+	 * with, a little larger than it; in yellow, those above, each around the
+	 * two below it.
+	 * @param {object} renderer - the renderer
+	 * @param {object} tree - the broadphase's tree
+	 * @private
+	 */
+	_drawBroadphaseTree(renderer, tree) {
+		if (tree.root === -1) {
+			return;
+		}
+		const boxes = tree.boxes;
+		const child1 = tree.child1;
+		const child2 = tree.child2;
+		const stack = [tree.root];
+		while (stack.length > 0) {
+			const node = stack.pop();
+			const o = node * 6;
+			const leaf = child1[node] === -1;
+			renderer.setColor(leaf ? "green" : "rgba(255, 200, 0, 0.6)");
+			renderer.strokeRect(
+				boxes[o],
+				boxes[o + 1],
+				boxes[o + 3] - boxes[o],
+				boxes[o + 4] - boxes[o + 1],
+			);
+			if (!leaf) {
+				stack.push(child1[node], child2[node]);
+			}
+		}
 	}
 
 	/** @private */

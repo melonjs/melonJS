@@ -45,6 +45,12 @@ of on a deferred tick, which is what you want when changing state right after a
 preload completes. It is ignored when a transition is configured — a transition
 always drives the switch from its own completion callback.
 
+Without a transition, a change asked for before the deferred one is made
+cancels it: the last state asked for wins, forced or not. Before 20.21 the
+earlier change was still made after the later one, which is how a preload of
+assets already loaded, whose callback forced PLAY, ended on the loading screen
+it had deferred.
+
 `onResetEvent` runs when the switch is made. The first frame, `STATE_CHANGE` and
 a transition's reveal follow once the shaders the stage queued are ready, which
 is a few milliseconds once the browser has compiled them before, and at most

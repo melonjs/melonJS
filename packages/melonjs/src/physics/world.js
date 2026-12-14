@@ -15,7 +15,7 @@ import {
 	on,
 	WORLD_STEP,
 } from "../system/event.ts";
-import { createBroadphase } from "./broadphase/factory.ts";
+import Broadphase from "./broadphase/broadphase.ts";
 import Body from "./builtin/body.js";
 import BuiltinAdapter from "./builtin/builtin-adapter.ts";
 
@@ -271,41 +271,31 @@ export default class World extends Container {
 		this.setAdapter(adapter ?? new BuiltinAdapter());
 
 		/**
-		 * Spatial broadphase used by built-in physics and pointer
-		 * event picking. The concrete class depends on
-		 * {@link Container#sortOn}: under `"depth"` (the value
-		 * `Camera3d.defaultSortOn` sets on stage reset) it's an
-		 * `Octree`; under any 2D sortOn it's a `QuadTree`. The choice
-		 * is reactive — the `sortOn` setter swaps the broadphase if a
-		 * 2D↔3D boundary crossing occurs, so stage transitions between
-		 * Camera2d and Camera3d stages are handled transparently.
+		 * Spatial broadphase used by the built-in physics, pointer event
+		 * picking and the `Camera3d`'s culling: a tree of the objects'
+		 * boxes (a bounding volume hierarchy), kept from frame to frame.
+		 * Under `sortOn` `"depth"` an object's box spans its depth, under
+		 * any other it is at its `pos.z`; a change from one to the other
+		 * files everything again.
 		 *
 		 * Implementation detail — game code shouldn't reach in here.
 		 * Use `world.adapter.queryAABB(rect)` /
 		 * `world.adapter.querySphere(sphere)` /
 		 * `world.adapter.raycast(...)` instead.
-		 * @type {import("./broadphase/broadphase.ts").Broadphase}
+		 * @type {Broadphase}
 		 */
-		this.broadphase = createBroadphase(this);
+		this.broadphase = new Broadphase(this);
 
 		// reset the world container on the game reset signal
 		on(GAME_RESET, this.reset, this);
 
-		// reset the broadphase on level load. 2D path resizes the
-		// QuadTree root to match the new world bounds; 3D path just
-		// clears contents because the Octree root is a fixed
-		// origin-centred box that doesn't depend on the level's 2D
-		// extent.
+		// empty the broadphase on level load: what was in it has gone
 		// Held as a field, not an inline arrow, so `destroy()` can pass it to
 		// `off()` — an anonymous handler is unremovable, and its closure keeps
 		// this world (and its whole child tree and broadphase) reachable from
 		// the event bus for the life of the page.
 		this.onLevelLoaded = () => {
-			if (this._sortOn === "depth") {
-				this.broadphase.clear();
-			} else {
-				this.broadphase.clear(this.getBounds().clone());
-			}
+			this.broadphase.clear();
 		};
 		on(LEVEL_LOADED, this.onLevelLoaded);
 	}
@@ -335,10 +325,10 @@ export default class World extends Container {
 
 	/**
 	 * Override the inherited `Container.sortOn` setter so the
-	 * broadphase swaps to match when crossing a 2D↔3D boundary. See
-	 * the `broadphase` JSDoc for why the swap is reactive rather than
-	 * Stage-driven. The 2D/3D classification key is `"depth"` — every
-	 * other sortOn value lives in the 2D regime.
+	 * broadphase files everything again when crossing a 2D↔3D boundary,
+	 * the objects' boxes then spanning their depth, or not (see the
+	 * `broadphase` JSDoc). The 2D/3D classification key is `"depth"` —
+	 * every other sortOn value lives in the 2D regime.
 	 * @returns {"x"|"y"|"z"|"depth"}
 	 */
 	get sortOn() {
@@ -352,8 +342,9 @@ export default class World extends Container {
 		// delegate to Container's setter for validation + comparator
 		super.sortOn = value;
 		const now3D = this._sortOn === "depth";
+		// (`Container`'s constructor sets it before the broadphase is made)
 		if (was3D !== now3D) {
-			this.broadphase = createBroadphase(this);
+			this.broadphase?.clear();
 		}
 	}
 
@@ -681,7 +672,7 @@ export default class World extends Container {
 	 * and so are their physics bodies.
 	 */
 	reset() {
-		// clear the quadtree
+		// empty the broadphase
 		this.broadphase.clear();
 
 		// reset the anchorPoint
@@ -774,12 +765,10 @@ export default class World extends Container {
 	 * @returns {boolean} true if the world is dirty
 	 */
 	update(dt) {
-		// only update the quadtree if necessary
+		// bring the broadphase up to date, if anything reads it: what came
+		// in is filed, what moved is moved, and what went is taken out
 		if (this.physic === "builtin" || hasRegisteredEvents() === true) {
-			// clear the quadtree
-			this.broadphase.clear();
-			// insert the world container (children) into the quadtree
-			this.broadphase.insertContainer(this);
+			this.broadphase.update(this);
 		}
 
 		// advance the active adapter's simulation

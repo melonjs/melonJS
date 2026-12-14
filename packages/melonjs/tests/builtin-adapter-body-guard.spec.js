@@ -5,8 +5,8 @@
  * adapter puts a body of its own kind there. The built-in adapter needs its
  * own `Body`, and checks for it where it used to take it on trust: a method
  * that cannot do without one says so in a `TypeError` of its own, the 3D
- * queries answer nothing where there is no octree to walk, and a raycast
- * passes over what is not one of its bodies.
+ * queries answer nothing where the broadphase cannot search in 3D, and a
+ * raycast passes over what is not one of its bodies.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -314,11 +314,11 @@ describe("BuiltinAdapter: the body it is handed", () => {
 			expect(adapter.querySphere(new Vector3d(0, 0, 0), 100)).toEqual([]);
 		});
 
-		it("answer nothing, and do not fail, where there is no octree to walk", () => {
-			// a world sorted by depth whose broadphase is something else: no
-			// octant to walk, so nothing found, as in a 2D world
+		it("answer nothing, and do not fail, where the broadphase cannot search in 3D", () => {
+			// a world sorted by depth whose broadphase is something else, with
+			// no ray or sphere search: nothing found, as in a 2D world
 			world.sortOn = "depth";
-			const octree = world.broadphase;
+			const broadphase = world.broadphase;
 			world.broadphase = {
 				retrieve: () => {
 					return [];
@@ -331,7 +331,7 @@ describe("BuiltinAdapter: the body it is handed", () => {
 				).toBeNull();
 				expect(adapter.querySphere(new Vector3d(0, 0, 0), 100)).toEqual([]);
 			} finally {
-				world.broadphase = octree;
+				world.broadphase = broadphase;
 			}
 		});
 	});
