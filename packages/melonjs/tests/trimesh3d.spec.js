@@ -15,6 +15,7 @@
  * land, walk up a ramp, stop against a wall, cross a seam without a bump.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { treeOf } from "../src/geometries/meshtree.ts";
 import {
 	Application,
 	Body,
@@ -33,6 +34,12 @@ import {
 	World,
 } from "../src/index.js";
 import { resetWarnOnce } from "../src/lang/console.js";
+import {
+	collectContacts,
+	contacts,
+	STRIDE,
+	TRIANGLE,
+} from "../src/physics/builtin/3d/contacts.ts";
 import {
 	testBox3dTriangleMesh3d,
 	testCapsule3dTriangleMesh3d,
@@ -1019,6 +1026,141 @@ describe("a mesh of many triangles", () => {
 				}
 			},
 		);
+		it.each([
+			{
+				name: "a sphere",
+				shape: ball,
+				half: 0,
+				test: testSphereTriangleMesh3d,
+			},
+			{
+				name: "a capsule",
+				shape: hero,
+				half: 20,
+				test: testCapsule3dTriangleMesh3d,
+			},
+		])(
+			"$name is moved the same whatever order the mesh lists its triangles in",
+			({ shape, half, test }) => {
+				// More contacts than are kept, many as deep as each other: which
+				// are kept, and which rims are let go, must not depend on the
+				// order the triangles are tried in, which is the tree's.
+				const fine = cutCorner(2);
+				const idx = Array.from(fine.indices);
+				const order = Array.from({ length: idx.length / 3 }, (_, i) => {
+					return i;
+				});
+				let seed = 3;
+				for (let i = order.length - 1; i > 0; i--) {
+					seed = (seed * 1664525 + 1013904223) >>> 0;
+					const j = seed % (i + 1);
+					[order[i], order[j]] = [order[j], order[i]];
+				}
+				const shuffled = new TriangleMesh3d(
+					Array.from(fine.vertices),
+					order.flatMap((t) => {
+						return [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]];
+					}),
+				);
+				const reversed = new TriangleMesh3d(
+					Array.from(fine.vertices),
+					order
+						.map((_, i) => {
+							return order.length - 1 - i;
+						})
+						.flatMap((t) => {
+							return [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]];
+						}),
+				);
+				const level = at(0, 0, 0);
+				for (const [x, up, z] of [
+					[60, 8, 0],
+					[61, 5, 0],
+					[60.7, 4, 1.3],
+					[95, 30, 0],
+					[95, 8, 0],
+					[94.3, 6, -10.6],
+					[92, 9.5, 21],
+				]) {
+					const body = at(x, -up - half, z);
+					const results = [fine, shuffled, reversed].map((mesh) => {
+						const res = new ResponseObject();
+						expect(test(body, shape(), level, mesh, res)).toBe(true);
+						return {
+							push: pushOut(res),
+							grounded: res.grounded,
+							normals: res.contactNormals.map((n) => {
+								return [n.x, n.y, n.z];
+							}),
+						};
+					});
+					expect(results[1]).toEqual(results[0]);
+					expect(results[2]).toEqual(results[0]);
+				}
+			},
+		);
+	});
+
+	describe("the contacts kept, whatever order the triangles come in", () => {
+		// the mesh's tree, made one leaf that hands its triangles in the order
+		// given: only the order differs from one to the other
+		const handing = (mesh, order) => {
+			const tree = treeOf(mesh);
+			return {
+				...tree,
+				triangles: Uint32Array.from(order),
+				boxes: tree.boxes.slice(0, 6),
+				first: Uint32Array.of(0),
+				count: Uint32Array.of(order.length),
+				found: new Uint32Array(order.length),
+			};
+		};
+		const kept = (tree) => {
+			const count = collectContacts(tree, true, 0, -8, 0, 10, 0, false);
+			const out = [];
+			for (let i = 0; i < count; i++) {
+				out.push(contacts[i * STRIDE + TRIANGLE]);
+			}
+			return out.sort((a, b) => {
+				return a - b;
+			});
+		};
+
+		it("of more as deep as each other than are kept, those of the triangles first in the mesh", () => {
+			// 40 copies of a floor and 40 of a wall, each 8 from the ball's
+			// centre: 80 contacts exactly as deep, for 32 places
+			const vertices = [
+				-100, 0, -100, 100, 0, -100, 0, 0, 100, 8, 100, -100, 8, -100, -100, 8,
+				0, 100,
+			];
+			const indices = [];
+			for (let i = 0; i < 40; i++) {
+				indices.push(0, 1, 2);
+			}
+			for (let i = 0; i < 40; i++) {
+				indices.push(3, 4, 5);
+			}
+			const mesh = new TriangleMesh3d(vertices, indices);
+			const order = Array.from({ length: 80 }, (_, i) => {
+				return i;
+			});
+			const forward = kept(handing(mesh, order));
+			const backward = kept(handing(mesh, [...order].reverse()));
+			expect(forward).toEqual(
+				Array.from({ length: 32 }, (_, i) => {
+					return i;
+				}),
+			);
+			expect(backward).toEqual(forward);
+		});
+
+		it("of two rims met at one place as deeply, the one of the triangle first in the mesh", () => {
+			// three copies of a floor whose edge is right under the ball
+			const vertices = [-100, 0, 0, 100, 0, 0, 0, 0, 100];
+			const mesh = new TriangleMesh3d(vertices, [0, 1, 2, 0, 1, 2, 0, 1, 2]);
+			expect(kept(handing(mesh, [0, 1, 2]))).toEqual([0]);
+			expect(kept(handing(mesh, [2, 1, 0]))).toEqual([0]);
+		});
 	});
 
 	it("is searched again when the mesh is given other triangles", () => {

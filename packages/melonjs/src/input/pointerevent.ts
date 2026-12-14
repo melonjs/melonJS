@@ -45,6 +45,27 @@ const T_POINTERS: Pointer[] = [];
 // list of registered Event handlers
 const eventHandlers: Map<any, PointerHandler> = new Map();
 
+/** the regions under the pointer in the world's own coordinates (see `dispatchEvent`) */
+const _absoluteCandidates: any[] = [];
+
+/**
+ * the regions a pointer is over, or pressed on: those to tell when it leaves
+ * them, wherever it goes (see `dispatchEvent`)
+ */
+const _holding: Set<any> = new Set();
+
+/**
+ * Keep {@link _holding} in step with a region's pointers, after either changed.
+ * @param handlers - the region's handlers
+ */
+function hold(handlers: PointerHandler) {
+	if (handlers.pointerId !== null || handlers.pressed.size > 0) {
+		_holding.add(handlers.region);
+	} else {
+		_holding.delete(handlers.region);
+	}
+}
+
 // a cache rect represeting the current pointer area
 let currentPointer: Rect;
 
@@ -439,6 +460,7 @@ function triggerEvent(
 	let callback;
 	if (type && handlers.callbacks[type]) {
 		handlers.pointerId = pointerId;
+		hold(handlers);
 		for (
 			let i = handlers.callbacks[type].length - 1;
 			i >= 0 && (callback = handlers.callbacks[type][i]);
@@ -491,6 +513,62 @@ function isClippedOut(region: any, x: number, y: number): boolean {
 }
 
 /**
+ * Put a pointer where a region sees it: its game coordinates on the screen
+ * for a floating region, in the world otherwise, and relative to the
+ * region's container; and where the pointer's ray meets it, for a region
+ * tested by that ray.
+ * @param region - the region
+ * @param pointer - the pointer
+ * @param absoluteWorldX - the pointer's x in the world, with the world's offset
+ * @param absoluteWorldY - the pointer's y in the world, with the world's offset
+ * @returns whether the pointer is over the region
+ * @ignore
+ * @internal
+ */
+function placePointer(
+	region: any,
+	pointer: Pointer,
+	absoluteWorldX: number,
+	absoluteWorldY: number,
+): boolean {
+	const ancestor = region.ancestor;
+	if (region.isFloating === true) {
+		pointer.gameX = pointer.gameLocalX = pointer.gameScreenX;
+		pointer.gameY = pointer.gameLocalY = pointer.gameScreenY;
+	} else {
+		pointer.gameX = pointer.gameLocalX = pointer.gameWorldX;
+		pointer.gameY = pointer.gameLocalY = pointer.gameWorldY;
+	}
+
+	// adjust gameLocalX to specify coordinates
+	// within the region ancestor container
+	if (typeof ancestor !== "undefined") {
+		const parentBounds = ancestor.getBounds();
+		if (region.isFloating === true) {
+			pointer.gameLocalX = pointer.gameX - parentBounds.x;
+			pointer.gameLocalY = pointer.gameY - parentBounds.y;
+		} else {
+			pointer.gameLocalX = absoluteWorldX - parentBounds.x;
+			pointer.gameLocalY = absoluteWorldY - parentBounds.y;
+		}
+	}
+
+	const hitX = region.isFloating === true ? pointer.gameX : absoluteWorldX;
+	const hitY = region.isFloating === true ? pointer.gameY : absoluteWorldY;
+	// a region tested by the pointer's ray is under the pointer
+	// exactly when the ray hits it, and carries where to its handlers
+	const rayHit = _rayHits.get(region);
+	pointer.hit3d = rayHit ?? null;
+	// inside its bounds AND inside every clipping container above
+	// it: a child scrolled or cropped out of view is not drawn
+	// there, so it must not answer there either
+	return rayHit !== undefined
+		? rayHit !== null
+		: region.getBounds().contains(hitX, hitY) &&
+				!isClippedOut(region, hitX, hitY);
+}
+
+/**
  * propagate events to registered objects
  * @ignore
  * @internal
@@ -534,6 +612,7 @@ function dispatchEvent(normalizedEvents: Pointer[]): boolean {
 		if (POINTER_LEAVE.includes(pointer.type)) {
 			for (const handlers of eventHandlers.values()) {
 				handlers.pressed.delete(pointer.pointerId);
+				hold(handlers);
 				if (handlers.pointerId === pointer.pointerId) {
 					triggerEvent(handlers, pointer.type, pointer, null);
 				}
@@ -562,10 +641,17 @@ function dispatchEvent(normalizedEvents: Pointer[]): boolean {
 		// second query is required to find their absolute broadphase entries.
 		if (worldOffset.x !== 0 || worldOffset.y !== 0) {
 			currentPointer.pos.set(absoluteWorldX, absoluteWorldY);
+			// (its bounds are not moved with its `pos`: made again here, as the
+			// first query's were by `setSize`)
+			currentPointer.updateBounds();
+			// into an array of its own: the first answer is in the
+			// broadphase's, which a second call without one would write over,
+			// floating regions and all
+			_absoluteCandidates.length = 0;
 			const absoluteCandidates = _app.world.broadphase.retrieve(
 				currentPointer,
-				(a: any, b: any) => _app.world._sortReverseZ(a, b),
 				undefined,
+				_absoluteCandidates,
 			);
 			for (const candidate of candidates) {
 				if (
@@ -578,6 +664,33 @@ function dispatchEvent(normalizedEvents: Pointer[]): boolean {
 			candidates = absoluteCandidates.sort((a, b) =>
 				_app.world._sortReverseZ(a, b),
 			);
+		}
+
+		// A region this pointer is over, or pressed, and has since left may not
+		// be found where the pointer is now (the broadphase names what is under
+		// it, nothing near). It is put back among the others, in the order they
+		// are drawn, as if it had been found: out of bounds, it lets the
+		// pointer go (`POINTER_LEAVE`, and its press); still under the pointer
+		// (moved since the broadphase last saw it), it covers what it is drawn
+		// over. The viewport, added below, is left out here: it would be told
+		// twice.
+		let held: any[] | undefined;
+		for (const region of _holding) {
+			const handlers = eventHandlers.get(region);
+			if (
+				region !== _app.viewport &&
+				handlers !== undefined &&
+				(handlers.pointerId === pointer.pointerId ||
+					handlers.pressed.has(pointer.pointerId)) &&
+				!candidates.includes(region)
+			) {
+				(held ??= []).push(region);
+			}
+		}
+		if (held !== undefined) {
+			candidates = candidates
+				.concat(held)
+				.sort((a: any, b: any) => _app.world._sortReverseZ(a, b));
 		}
 
 		// Under a Camera3d, a region that answers rays is hit-tested by the ray
@@ -597,6 +710,39 @@ function dispatchEvent(normalizedEvents: Pointer[]): boolean {
 		// add the main game viewport to the list of candidates
 		candidates = candidates.concat([_app.viewport]);
 
+		// A move first tells the regions it took the pointer out of, as a
+		// browser does: told after another region was entered, a region left
+		// could undo what that one did (a tooltip a slot sets when entered and
+		// clears when left, the pointer going from one slot to the slot drawn
+		// over it). What they return neither stops the walk below nor covers
+		// what the pointer is over now, which they are not.
+		if (isPointerMove) {
+			for (let c = candidates.length - 1; c >= 0; c--) {
+				const candidate = candidates[c];
+				const handlers = eventHandlers.get(candidate);
+				if (
+					handlers !== undefined &&
+					candidate.isKinematic !== true &&
+					handlers.pointerId === pointer.pointerId &&
+					!placePointer(
+						handlers.region,
+						pointer,
+						absoluteWorldX,
+						absoluteWorldY,
+					)
+				) {
+					handlers.pressed.delete(pointer.pointerId);
+					hold(handlers);
+					triggerEvent(
+						handlers,
+						findActiveEvent(activeEventList, POINTER_LEAVE),
+						pointer,
+						null,
+					);
+				}
+			}
+		}
+
 		// set once something above has consumed a move: everything left in the
 		// walk is drawn under it, so the pointer is no longer theirs
 		let occluded = false;
@@ -607,46 +753,12 @@ function dispatchEvent(normalizedEvents: Pointer[]): boolean {
 		) {
 			if (eventHandlers.has(candidate) && candidate.isKinematic !== true) {
 				const handlers = eventHandlers.get(candidate)!;
-				const region = handlers.region;
-				const ancestor = region.ancestor;
-				const bounds = region.getBounds();
-
-				if (region.isFloating === true) {
-					pointer.gameX = pointer.gameLocalX = pointer.gameScreenX;
-					pointer.gameY = pointer.gameLocalY = pointer.gameScreenY;
-				} else {
-					pointer.gameX = pointer.gameLocalX = pointer.gameWorldX;
-					pointer.gameY = pointer.gameLocalY = pointer.gameWorldY;
-				}
-
-				// adjust gameLocalX to specify coordinates
-				// within the region ancestor container
-				if (typeof ancestor !== "undefined") {
-					const parentBounds = ancestor.getBounds();
-					if (region.isFloating === true) {
-						pointer.gameLocalX = pointer.gameX - parentBounds.x;
-						pointer.gameLocalY = pointer.gameY - parentBounds.y;
-					} else {
-						pointer.gameLocalX = absoluteWorldX - parentBounds.x;
-						pointer.gameLocalY = absoluteWorldY - parentBounds.y;
-					}
-				}
-
-				const hitX =
-					region.isFloating === true ? pointer.gameX : absoluteWorldX;
-				const hitY =
-					region.isFloating === true ? pointer.gameY : absoluteWorldY;
-				// a region tested by the pointer's ray is under the pointer
-				// exactly when the ray hits it, and carries where to its handlers
-				const rayHit = _rayHits.get(region);
-				pointer.hit3d = rayHit ?? null;
-				// inside its bounds AND inside every clipping container above
-				// it: a child scrolled or cropped out of view is not drawn
-				// there, so it must not answer there either
-				const eventInBounds =
-					rayHit !== undefined
-						? rayHit !== null
-						: bounds.contains(hitX, hitY) && !isClippedOut(region, hitX, hitY);
+				const eventInBounds = placePointer(
+					handlers.region,
+					pointer,
+					absoluteWorldX,
+					absoluteWorldY,
+				);
 
 				// Covered by whatever consumed the move above. Being inside its
 				// own bounds is no longer what decides it, so release the
@@ -657,6 +769,7 @@ function dispatchEvent(normalizedEvents: Pointer[]): boolean {
 				// sat on the panel.
 				if (occluded) {
 					handlers.pressed.delete(pointer.pointerId);
+					hold(handlers);
 					if (handlers.pointerId === pointer.pointerId) {
 						// the pointer is over something else: nothing on this one
 						pointer.hit3d = null;
@@ -678,6 +791,7 @@ function dispatchEvent(normalizedEvents: Pointer[]): boolean {
 						// moved out of bounds: its press no longer counts here
 						if (!eventInBounds) {
 							handlers.pressed.delete(pointer.pointerId);
+							hold(handlers);
 						}
 						// moved out of bounds: trigger the POINTER_LEAVE callbacks
 						if (handlers.pointerId === pointer.pointerId && !eventInBounds) {
@@ -732,6 +846,7 @@ function dispatchEvent(normalizedEvents: Pointer[]): boolean {
 						// another one took `pointerId`, which then keeps it.
 						const ours = handlers.pointerId === pointer.pointerId;
 						const pressed = handlers.pressed.delete(pointer.pointerId);
+						hold(handlers);
 						if ((ours || pressed) && eventInBounds) {
 							const lifted = pointer.type === POINTER_UP[2];
 							let keep = handlers.pointerId;
@@ -767,6 +882,7 @@ function dispatchEvent(normalizedEvents: Pointer[]): boolean {
 						// another one took `pointerId`, which then keeps it.
 						const ours = handlers.pointerId === pointer.pointerId;
 						const pressed = handlers.pressed.delete(pointer.pointerId);
+						hold(handlers);
 						if (ours || pressed) {
 							const stop = triggerEvent(
 								handlers,
@@ -795,12 +911,14 @@ function dispatchEvent(normalizedEvents: Pointer[]): boolean {
 						if (eventInBounds) {
 							if (POINTER_DOWN.includes(pointer.type)) {
 								handlers.pressed.add(pointer.pointerId);
+								hold(handlers);
 								// a press takes the pointer for a region waiting
 								// for its release, even with no callback for the
 								// press itself (taken for any other region, the
 								// pointer would leave one it never entered)
 								if (listensForRelease(handlers)) {
 									handlers.pointerId = pointer.pointerId ?? null;
+									hold(handlers);
 								}
 							}
 							// trigger the corresponding callback
@@ -1259,6 +1377,7 @@ export function releasePointerEvent(
 		}
 		if (Object.keys(handlers.callbacks).length === 0) {
 			eventHandlers.delete(region);
+			_holding.delete(region);
 		}
 	}
 }

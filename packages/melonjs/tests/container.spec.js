@@ -1571,7 +1571,7 @@ describe("Container", () => {
 
 	// Integration: when a Renderable is removed from a container attached
 	// to a World, `removeChildNow` must also evict it from the world's
-	// broadphase quadtree. The broadphase is what powers pointer
+	// broadphase. The broadphase is what powers pointer
 	// hit-testing AND the narrow-phase collision query, so a stale
 	// reference there would either crash (if the child was destroyed) or
 	// silently surface a removed renderable to game code.

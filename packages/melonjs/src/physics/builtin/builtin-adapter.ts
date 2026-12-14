@@ -1,6 +1,6 @@
 import type { Box3d } from "../../geometries/box3d.ts";
 import type { Capsule3d } from "../../geometries/capsule3d.ts";
-import { rayThroughMesh } from "../../geometries/meshgrid.ts";
+import { rayThroughMesh } from "../../geometries/meshtree.ts";
 import { rayBox, rayTrianglesHit } from "../../geometries/ray3d.ts";
 import type { Rect } from "../../geometries/rectangle.ts";
 import { Sphere } from "../../geometries/sphere.ts";
@@ -25,7 +25,6 @@ import type {
 } from "../adapter.ts";
 import type { Bounds } from "../bounds.ts";
 import { AABB3d } from "../broadphase/aabb3d.ts";
-import Octree from "../broadphase/octree.ts";
 import type World from "../world.js";
 import { raycastQuery } from "./2d/raycast.ts";
 import { anchorOffsetX, anchorOffsetY } from "./2d/sat.ts";
@@ -228,7 +227,7 @@ function rayMeshes(
 		const front = mesh._frontSign === -1 ? -1 : 1;
 		const v = mesh.vertices;
 		const idx = mesh.indices;
-		// through the mesh's grid: the triangles along the segment only
+		// through the mesh's tree: the triangles along the segment only
 		const triangle = rayThroughMesh(
 			mesh,
 			ox,
@@ -973,14 +972,16 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 		to: Vector3d,
 		options?: RaycastOptions,
 	): RaycastHit3d | null {
-		// Available only when the broadphase is an Octree (i.e. the
-		// active camera's sortOn is "depth"). Under a 2D sortOn the
-		// world's broadphase is a QuadTree and there's no z partition
-		// to walk, so we return null. User code can guard via
-		// `world.adapter.capabilities.raycasts3d` AND
-		// `world.sortOn === "depth"` to skip a no-op call.
-		const octree = this.world.broadphase;
-		if (this.world.sortOn !== "depth" || !(octree instanceof Octree)) {
+		// Available only when the world is drawn in depth (the active
+		// camera's sortOn is "depth"): only then do the broadphase's boxes
+		// span the objects' depth, so we return null under a 2D sortOn.
+		// User code can guard via `world.adapter.capabilities.raycasts3d`
+		// AND `world.sortOn === "depth"` to skip a no-op call.
+		// (and a broadphase that cannot walk a ray, as a test may put in)
+		if (
+			this.world.sortOn !== "depth" ||
+			typeof this.world.broadphase.queryRay !== "function"
+		) {
 			return null;
 		}
 
@@ -988,14 +989,22 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 		const dy = to.y - from.y;
 		const dz = to.z - from.z;
 
-		// Broadphase walk: only visit octants the ray segment
-		// (`from` → `to`, `t ∈ [0, 1]`) actually crosses, via slab
-		// AABB tests at each node. Strictly tighter candidate set
-		// than enclosing the segment in a single AABB — saves the
-		// per-candidate narrow-phase cost on long rays whose
-		// segment-AABB would cover most of the scene.
+		// Broadphase walk: only the boxes the ray segment (`from` → `to`,
+		// `t ∈ [0, 1]`) actually crosses, by slab tests at each node.
+		// Strictly tighter candidate set than enclosing the segment in a
+		// single AABB — saves the per-candidate narrow-phase cost on long
+		// rays whose segment-AABB would cover most of the scene.
 		const candidates: Renderable[] = [];
-		octree.queryRay(from.x, from.y, from.z, dx, dy, dz, 1, candidates);
+		this.world.broadphase.queryRay(
+			from.x,
+			from.y,
+			from.z,
+			dx,
+			dy,
+			dz,
+			1,
+			candidates,
+		);
 
 		let bestFraction = Number.POSITIVE_INFINITY;
 		let bestRenderable: Renderable | null = null;
@@ -1205,8 +1214,10 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 		// so user code can call this unconditionally without a
 		// `sortOn === "depth"` guard sprinkled at every call site.
 		const result: Renderable[] = [];
-		const octree = this.world.broadphase;
-		if (this.world.sortOn !== "depth" || !(octree instanceof Octree)) {
+		if (
+			this.world.sortOn !== "depth" ||
+			typeof this.world.broadphase.querySphere !== "function"
+		) {
 			return result;
 		}
 		// Unpack the two call shapes. We resolve to the loose (cx,
@@ -1218,11 +1229,11 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 		const cy = isSphere ? centerOrSphere.pos.y : centerOrSphere.y;
 		const cz = isSphere ? centerOrSphere.pos.z : centerOrSphere.z;
 		const r = isSphere ? centerOrSphere.radius : radius!;
-		// Broadphase walk: octree returns candidates whose octant the
-		// sphere overlaps. Then narrow-phase by actual centre distance
-		// so callers don't have to repeat the test (matches how
-		// `queryAABB` does the bounds-overlap filter at this level).
-		octree.querySphere(cx, cy, cz, r, result);
+		// Broadphase walk: the candidates whose box the sphere reaches.
+		// Then narrow-phase by actual centre distance so callers don't
+		// have to repeat the test (matches how `queryAABB` does the
+		// bounds-overlap filter at this level).
+		this.world.broadphase.querySphere(cx, cy, cz, r, result);
 		const r2 = r * r;
 		let writeIdx = 0;
 		for (let i = 0, len = result.length; i < len; i++) {
@@ -1244,7 +1255,7 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 	}
 
 	queryAABB(rect: Rect): Renderable[] {
-		// Walks the SAT broadphase quadtree to get a candidate set then
+		// Walks the broadphase to get a candidate set then
 		// filters by actual AABB overlap, so output is the precise
 		// intersection — not just same-partition neighbours. Useful for
 		// AoE damage queries, mouse picking, trigger-zone sweeps.

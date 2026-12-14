@@ -81,13 +81,13 @@ Sound
 
 Physics
 - Polygon (SAT) based collision algorithm for accurate detection and response
-- Fast broad-phase collision detection using spatial partitioning (QuadTree in 2D, Octree in 3D, swapped automatically)
+- Fast broad-phase collision detection using a dynamic BVH (bounding volume hierarchy), the same in 2D and 3D
 - Raycast, AABB and sphere region queries with precise entry geometry, including 3D raycasts (`raycast3d`)
 - Collision lifecycle hooks on every `Renderable`
 - Collision filtering for optimized automatic collision detection
 - Multiple shapes per body, each with its own collision type, mask and trigger flag, and per-shape contact events (`onShapeCollisionStart`, …): a hitbox and a hurtbox on one body
 - Sensor bodies, which report contacts without pushing anything (`isSensor`)
-- 3D collision shapes (`Box3d`, `Sphere`) that push back along Z, for 2.5D
+- 3D collision shapes (`Box3d`, `Sphere`, `Capsule3d`) for 2.5D and 3D games, including levels made from a 3D model that a character can walk on and bump into
 - Collision shapes exported from PhysicsEditor, named in a `bodyDef` and loaded on every adapter
 - Pluggable `PhysicsAdapter` interface, with official rigid-body adapters: [matter](https://github.com/melonjs/melonJS/tree/master/packages/matter-adapter), [planck (Box2D)](https://github.com/melonjs/melonJS/tree/master/packages/planck-adapter) and [Rapier](https://github.com/melonjs/melonJS/tree/master/packages/rapier2d-adapter) in 2D, and [Rapier 3D](https://github.com/melonjs/melonJS/tree/master/packages/rapier3d-adapter) for `Camera3d` games, switchable while the game runs with `world.setAdapter()` (see [Physics Adapters](#physics-adapters))
 - Hinge, rope, weld and slider joints with `world.addJoint()`, the same on the planck and Rapier adapters and kept across `world.setAdapter()`

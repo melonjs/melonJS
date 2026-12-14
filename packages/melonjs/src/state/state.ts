@@ -130,6 +130,47 @@ type PendingChange = {
 let _pendingChange: PendingChange | null = null;
 
 /**
+ * The switch a `change()` deferred to the next turn of the event loop, until
+ * it is made, or `null`.
+ *
+ * A later change cancels it, so the last change asked for wins: a change
+ * made at once (`forceChange`) used to be undone by the one asked for before
+ * it, made after it. The loader's switch to the loading screen, deferred
+ * while assets already loaded completed at once, landed after the game had
+ * started, and reset its world.
+ * @ignore
+ * @internal
+ */
+let _deferredSwitch: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Make a switch on the next turn of the event loop, in place of any other
+ * still waiting there.
+ * @param stateId - the state to switch to
+ * @ignore
+ * @internal
+ */
+function _deferSwitch(stateId: number): void {
+	_cancelDeferredSwitch();
+	_deferredSwitch = setTimeout(() => {
+		_deferredSwitch = null;
+		_switchState(stateId);
+	}, 0);
+}
+
+/**
+ * Cancel the switch a `change()` deferred, if one is still waiting.
+ * @ignore
+ * @internal
+ */
+function _cancelDeferredSwitch(): void {
+	if (_deferredSwitch !== null) {
+		clearTimeout(_deferredSwitch);
+		_deferredSwitch = null;
+	}
+}
+
+/**
  * The longest a state's first frame waits for its stage's warm-ups, in ms.
  *
  * The wait is normally the time the pipelines take to compile, and that
@@ -840,6 +881,11 @@ const state = {
 	 * last state asked for, with the last arguments given. A change to a state
 	 * whose transition is off (see {@link state.setTransition}) does not wait
 	 * for it, and the cover comes down as the state changes.
+	 *
+	 * Without a transition, the state changes on the next turn of the event
+	 * loop, or at once with `forceChange`. A change asked for in between
+	 * cancels the one still waiting, so there too the last state asked for
+	 * wins: a change made at once is not undone by one asked for before it.
 	 * @param stateId - State ID (see constants)
 	 * @param [forceChange=false] - if true the state will be changed immediately (without waiting for the next frame); ignored when a transition makes the change
 	 * @param extraArgs - extra arguments to be passed to the reset functions
@@ -865,6 +911,8 @@ const state = {
 
 		// do nothing if already the current state
 		if (!this.isCurrent(stateId)) {
+			// a switch an earlier change deferred is not made: this one wins
+			_cancelDeferredSwitch();
 			// store extra arguments if any
 			_extraArgs = extraArgs.length > 0 ? extraArgs : null;
 			const transitions =
@@ -901,7 +949,7 @@ const state = {
 				const onComplete = () => {
 					// no cover was put up (see below): a switch of its own
 					if (pending === null) {
-						defer(_switchState, state, stateId);
+						_deferSwitch(stateId);
 					} else {
 						defer(pending.finish, null);
 					}
@@ -1071,7 +1119,7 @@ const state = {
 				if (forceChange) {
 					_switchState(stateId);
 				} else {
-					defer(_switchState, this, stateId);
+					_deferSwitch(stateId);
 				}
 			}
 		}

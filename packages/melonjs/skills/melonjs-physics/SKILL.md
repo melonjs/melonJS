@@ -1044,7 +1044,7 @@ const inArea = app.world.adapter.queryAABB(new Rect(x, y, w, h));
 
 `querySphere(centre, radius)` (or `querySphere(sphere)`) and `raycast3d` are
 on the built-in and the Rapier 3D adapter, which tests the exact shapes where
-the built-in tests bounding volumes. On the built-in they are only active under a 3D broadphase — i.e. `world.sortOn === "depth"`, which
+the built-in tests bounding volumes. On the built-in they are only active when the world is drawn in depth — i.e. `world.sortOn === "depth"`, which
 `Camera3d` sets. So is `raycast3d`. `world.adapter.capabilities.raycasts3d`
 says whether the adapter has them at all, and it stays `true` on the built-in
 under a 2D camera, where `raycast3d` returns `null` and `querySphere` returns
@@ -1079,8 +1079,10 @@ than errors:
 
 - **`isKinematic` must be `false`** for a renderable to be in the broadphase at
   all (a `Body` sets this for you).
-- On the **built-in** adapter, the broadphase is cleared and rebuilt inside
-  `world.update()`, so querying before the first update returns nothing.
+- On the **built-in** adapter, the broadphase is brought up to date inside
+  `world.update()` (what came into the world is filed, what moved is moved,
+  what left is taken out), so a body added this frame is not found before
+  the next update.
   Rapier behaves the same: it indexes bodies for queries when its world
   steps, so a body added this frame is found from the next one on.
 
@@ -1265,31 +1267,12 @@ real rigid-body engine:
   integrate.
 - **`addBody` throws on double-registration** for a renderable that is already
   adapter-managed.
-- **Many bodies crowded into a small part of a large world: raise
-  `collision.maxDepth`.** The world sorts its bodies into a tree that divides
-  itself up to `collision.maxDepth` times (4 by default), and a body is tested
-  against every other one in its cell. In a world about the size of what
-  happens in it, that is plenty. In a large world with one busy area (a bullet
-  storm, a crowd round the player), the smallest cells still hold dozens of
-  bodies. It is read when the world is created, so set it first:
-
-  ```js
-  import { Application, collision } from "melonjs";
-
-  collision.maxDepth = 6; // before the Application is created
-  const app = new Application(800, 600, { parent: "screen" });
-  ```
-
-  Measured with 600 bullets in one screen of an 8000 x 6000 world: 123
-  candidates per body at 4, 28 at 6, and about 40% less time in the physics
-  step. Past 6 nothing more is gained. It changes nothing when the world just
-  fits the level, and a tile platformer with a few moving bodies is no faster
-  for it (the deeper tree costs a little more to rebuild at each step), which
-  is why 4 stays the default.
-  **In 3D there is nothing to set.** Under a `Camera3d` the tree always covers
-  20,000 units a side, whatever the size of the level, so it divides at least
-  8 times on its own (cells of 78 units); a higher `collision.maxDepth` still
-  raises it.
+- **A crowd needs no setting.** The world's broadphase is a tree of the
+  bodies' boxes that follows where they are: a bullet storm in one corner of
+  a large world costs no more than one spread over it, in 2D and in 3D alike.
+  Measured with 600 bullets in one screen of an 8000 x 6000 world: about one
+  candidate per body. `collision.maxDepth` and `collision.maxChildren`, which
+  sized the tree it replaced, do nothing since 20.21 but warn: remove them.
 
 ### Rotation collides on planck, matter and Rapier, but not on the built-in solver
 
@@ -1438,7 +1421,7 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | symptom | cause |
 |---|---|
 | entity jitters or does not move | assigning `pos` instead of applying force |
-| the physics step slows down with hundreds of bullets or a crowd in one area of a large world (built-in) | the world's tree stops dividing at `collision.maxDepth` (4) and every body is tested against dozens of neighbours; set `collision.maxDepth = 6` before the `Application` is created |
+| the console says `collision.maxDepth` or `collision.maxChildren` is deprecated | they sized the broadphase tree before 20.21 and do nothing since: the broadphase follows where the bodies are on its own; remove them |
 | `world.adapter = …` throws a `TypeError` | `world.adapter` is read-only; call `world.setAdapter(adapter)` |
 | a body stops simulating after `world.setAdapter()` | it was added with a direct `adapter.addBody()`; give it a `bodyDef` |
 | a dragged body tears its joints apart, and other bodies pass through the gap | `setVelocity()` every frame overrides what the joints ask of the body; cap the speed (the Ropes & Joints example caps its ball at 700 px/s, about its swinging speed) |
@@ -1458,7 +1441,7 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | a fast body passes through a thin one (Rapier) | continuous collision is per body and off by default: `(body as RapierAdapter.Body).enableCcd(true)` |
 | `normal` is `(0, 0)` and `depth` is `0` (Rapier) | a sensor contact or an `onCollisionEnd`: Rapier computes no contact there |
 | `querySphere` / `raycast3d` is not a function | matter, planck or Rapier: all are 2D-only and omit them |
-| `querySphere` returns `[]` and `raycast3d` returns `null` (built-in) | no 3D broadphase: `world.sortOn !== "depth"`; they need a `Camera3d` stage |
+| `querySphere` returns `[]` and `raycast3d` returns `null` (built-in) | the world is not drawn in depth: `world.sortOn !== "depth"`; they need a `Camera3d` stage |
 | `raycast3d` cast from a character reports the character, at `fraction` 0 | the ray starts inside the caster's own body; pass `{ exclude: character }`, or `{ collisionMask: ... }` for the types it is looking for |
 | `raycast3d` stops on a coin, a trigger or a piece of scenery | it meets sensors and renderables with no body like anything else; keep it to what it is for with `collisionMask` |
 | `raycast3d` goes through a `TriangleMesh3d` from one side (built-in) | a mesh is met on its front, as a body is; set `backFaceCollision` for both sides |

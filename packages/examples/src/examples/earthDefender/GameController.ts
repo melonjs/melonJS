@@ -1720,8 +1720,7 @@ export class GameController extends Renderable {
 			model.tint.setHSL(math.randomFloat(0.02, 0.09), 0.3, 0.62);
 		}
 		// Into the broadphase: `isKinematic` defaults true, which keeps a
-		// renderable out of the Octree, and the 3D narrowphase walks that
-		// tree.
+		// renderable out of it, and the 3D narrowphase walks it.
 		model.isKinematic = false;
 		// how much rock there is decides both how high it rides and how many
 		// bolts it takes: one number, two consequences the player can see

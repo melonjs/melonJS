@@ -1242,8 +1242,9 @@ export default class Body {
 	 */
 	/**
 	 * How far this body's shapes reach along depth, either way, from where
-	 * its renderable is: what the world's tree widens a ray's path by, since
-	 * it files an object by that one point (see `Octree#queryRay`).
+	 * its renderable is: how far the world's broadphase makes an object's box
+	 * reach either way along depth from that point, so a ray that crosses
+	 * one of its shapes meets the box.
 	 * `Infinity` for a body with a flat shape, or with no shape with depth
 	 * at all, which has no end there.
 	 * @returns {number} the reach
@@ -1733,7 +1734,8 @@ export default class Body {
 			// cached bounds keep the pre-rotation extent, and since the
 			// broadphase indexes the RENDERABLE's bounds rather than the
 			// body's, a rotated body was queried at the wrong size — the
-			// per-frame quadtree rebuild just re-read the same stale value.
+			// broadphase's update at each step just re-read the same stale
+			// value.
 			if (typeof this.onBodyUpdate === "function") {
 				this.onBodyUpdate(this);
 			}
