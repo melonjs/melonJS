@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.20.1] (melonJS 2) - _unreleased_
+
+### Fixed
+- Tiled: a text object of a TMX map is drawn bold or italic as set: `bold="1"` and `italic="1"` were ignored, only a JSON map's `true` was read (thanks @vtxe02023274)
+
 ## [20.20.0] (melonJS 2) - _2026-12-14_
 
 **Highlights:** a mesh's texture now moves at draw time: tile, scroll, turn or flip it, or project it along the world's axes so a blockout needs no texture coordinates. glTF models load smaller: quantized, or compressed with Draco, meshopt and KTX2 through the new [`@melonjs/gltf-compression-plugin`](https://www.npmjs.com/package/@melonjs/gltf-compression-plugin). Many copies of one model now draw as one, with nothing to change in the game.
