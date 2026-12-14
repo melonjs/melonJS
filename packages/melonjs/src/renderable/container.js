@@ -1464,10 +1464,10 @@ export default class Container extends Renderable {
 			const root = this.getRootAncestor();
 
 			// Evict the child (and any descendants if it's a container)
-			// from the broadphase quadtree. The broadphase is rebuilt
+			// from the broadphase. The broadphase drops what has gone at
 			// each `world.update()`, but pointer events and narrow-phase
 			// queries can fire between the deferred `removeChildNow` and
-			// the next rebuild — a stale reference there would return a
+			// the next update — a stale reference there would return a
 			// destroyed renderable and crash any caller that read its
 			// `pos` (e.g. `_sortReverseZ`).
 			if (root?.broadphase) {

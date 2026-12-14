@@ -60,7 +60,8 @@ renderer and frame state that does not exist before init.
 ### `@melonjs/debug-plugin`
 
 An in-game panel — frame time, draw and object counts — plus toggles for
-hitbox/bounding-box overlays, velocity vectors and quadtree visualisation. The
+hitbox/bounding-box overlays, velocity vectors and the boxes of the world's
+broadphase. The
 first thing to reach for when something is slow or a collision is not landing
 where you expect.
 

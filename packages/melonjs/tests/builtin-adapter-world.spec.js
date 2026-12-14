@@ -306,7 +306,7 @@ describe("Physics : World (parity with world.spec.js via adapter)", () => {
 	});
 
 	describe("broadphase", () => {
-		it("world keeps the broadphase quadtree", () => {
+		it("world keeps its broadphase", () => {
 			expect(world.broadphase).toBeDefined();
 		});
 

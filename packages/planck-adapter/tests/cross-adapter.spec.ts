@@ -31,6 +31,8 @@
  *   body removed mid-contact (matter never told its partner; every adapter
  *   told a body removed by its partner's handler about that contact)
  * - `world.setAdapter()` moves every body from any adapter to any other
+ * - the world's broadphase, which pointer events search on every adapter,
+ *   follows the bodies each adapter moves, and after a swap to another
  */
 
 import { MatterAdapter } from "@melonjs/matter-adapter";
@@ -42,6 +44,7 @@ import {
 	Container,
 	collision,
 	Ellipse,
+	input,
 	type PhysicsAdapter,
 	type PhysicsAdapterClass,
 	Rect,
@@ -50,7 +53,7 @@ import {
 	video,
 	World,
 } from "melonjs";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PlanckAdapter } from "../src/index";
 
 type AnyAdapter =
@@ -211,11 +214,42 @@ const expectLanded = (box: Renderable) => {
 	expect(box.pos.y + BOX).toBeLessThan(FLOOR_Y + 3);
 };
 
+// whether the world's broadphase names a renderable at a point
+const names = (world: World, r: Renderable, x: number, y: number) => {
+	return world.broadphase.retrieve(new Rect(x - 1, y - 1, 2, 2)).includes(r);
+};
+
+// the middle of a renderable, in the world
+const middle = (r: Renderable) => {
+	const b = r.getBounds();
+	return { x: b.centerX, y: b.centerY };
+};
+
+// a press and a release at a point of the canvas (the world, unscrolled)
+const press = (x: number, y: number) => {
+	const canvas = app.renderer.getCanvas();
+	const rect = canvas.getBoundingClientRect();
+	for (const type of ["pointerdown", "pointerup"]) {
+		canvas.dispatchEvent(
+			new PointerEvent(type, {
+				clientX: rect.left + (x * rect.width) / canvas.width,
+				clientY: rect.top + (y * rect.height) / canvas.height,
+				pointerId: 1,
+				isPrimary: true,
+				bubbles: true,
+			}),
+		);
+	}
+};
+
+// the application the file runs in: its world takes the pointer events
+let app: Application;
+
 beforeAll(async () => {
 	// Rapier's WebAssembly, compiled once for the whole file
 	await RapierAdapter.load();
 	boot();
-	const app = new Application(800, 600, {
+	app = new Application(800, 600, {
 		parent: "screen",
 		scale: "auto",
 		renderer: video.CANVAS,
@@ -695,6 +729,77 @@ describe.each(
 	});
 });
 
+// The world's broadphase is the engine's own (the built-in physics collides
+// through it), and pointer events search it on every adapter: while one is
+// registered, the world keeps it up to date whichever adapter moves the
+// bodies, each filed by its renderable's bounds.
+describe.each(BACKENDS)("$name adapter: the world's broadphase", (backend) => {
+	let world: World;
+	let box: Handlers;
+	const listener = () => {};
+	beforeEach(() => {
+		world = new World(0, 0, 800, 600, backend.make());
+		world.addChild(staticRect(0, FLOOR_Y, 800, 64));
+		box = dynamicBox(384, 100);
+		world.addChild(box);
+		input.registerPointerEvent("pointerdown", box, listener);
+	});
+	afterEach(() => {
+		input.releasePointerEvent("pointerdown", box, listener);
+	});
+
+	it("names a falling body where it lands, and no longer where it was", () => {
+		run(world, 1);
+		const start = middle(box);
+		expect(names(world, box, start.x, start.y)).toBe(true);
+		run(world, 240);
+		expectLanded(box);
+		const end = middle(box);
+		expect(names(world, box, end.x, end.y)).toBe(true);
+		expect(names(world, box, start.x, start.y)).toBe(false);
+	});
+
+	it("no longer names a body taken out of the world", () => {
+		run(world, 1);
+		const { x, y } = middle(box);
+		world.removeChildNow(box);
+		expect(names(world, box, x, y)).toBe(false);
+		run(world, 1);
+		expect(names(world, box, x, y)).toBe(false);
+	});
+
+	it("brings a press to a body where it landed, and not where it was", () => {
+		// in the application's own world, which pointer events go to
+		const game = app.world;
+		game.setAdapter(backend.make());
+		const floor = staticRect(0, FLOOR_Y, 800, 64);
+		const falling = dynamicBox(384, 100);
+		game.addChild(floor);
+		game.addChild(falling);
+		let presses = 0;
+		const onPress = () => {
+			presses++;
+		};
+		input.registerPointerEvent("pointerdown", falling, onPress);
+		try {
+			run(game, 1);
+			const start = middle(falling);
+			run(game, 240);
+			expectLanded(falling);
+			const end = middle(falling);
+			press(end.x, end.y);
+			expect(presses).toBe(1);
+			press(start.x, start.y);
+			expect(presses).toBe(1);
+		} finally {
+			input.releasePointerEvent("pointerdown", falling, onPress);
+			game.removeChildNow(falling);
+			game.removeChildNow(floor);
+			game.setAdapter(new BuiltinAdapter());
+		}
+	});
+});
+
 /** every ordered pair of backends */
 const PAIRS = BACKENDS.flatMap((from) => {
 	// every pair, a swap to another instance of the same adapter included
@@ -743,6 +848,26 @@ describe.each(PAIRS)("world.setAdapter(): $name", ({ from, to }) => {
 		expectLanded(box);
 		// the landing is reported by the new adapter, to the same renderable
 		expect(starts).toBe(1);
+	});
+
+	it("the world's broadphase follows the box across the swap", () => {
+		const { world, box, target } = scene();
+		// (a pointer event keeps it up to date on every adapter)
+		const listener = () => {};
+		input.registerPointerEvent("pointerdown", box, listener);
+		try {
+			run(world, 1);
+			const start = middle(box);
+			run(world, 4);
+			world.setAdapter(target);
+			run(world, 240);
+			expectLanded(box);
+			const end = middle(box);
+			expect(names(world, box, end.x, end.y)).toBe(true);
+			expect(names(world, box, start.x, start.y)).toBe(false);
+		} finally {
+			input.releasePointerEvent("pointerdown", box, listener);
+		}
 	});
 
 	it("an adapter swapped out works again when swapped back in", () => {

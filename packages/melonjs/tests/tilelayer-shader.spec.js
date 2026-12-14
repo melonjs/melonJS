@@ -180,7 +180,7 @@ describe("TMXLayer shader path", () => {
 	 * `renderer.currentBatcher`, but uploads always go through the quad
 	 * batcher (see `_drawLayer`). When the previous-frame draw left
 	 * `currentBatcher` as a `PrimitiveBatcher` (e.g. the debug plugin's
-	 * quadtree overlay), the reset path tried to call
+	 * broadphase overlay), the reset path tried to call
 	 * `deleteTexture2D` on a batcher that doesn't expose it — crash on
 	 * any stage change. `reset()` now pins to `batchers.get("quad")`.
 	 */
@@ -198,7 +198,7 @@ describe("TMXLayer shader path", () => {
 		quad.uploadTexture(gpu._getResource(layer), layer.cols, layer.rows);
 		expect(gpu.resources.size).toBe(1);
 
-		// Now mimic the debug-plugin quadtree overlay leaving the
+		// Now mimic the debug-plugin broadphase overlay leaving the
 		// primitive batcher as `currentBatcher` before the level reset.
 		renderer.setBatcher("primitive");
 		expect(renderer.currentBatcher).not.toBe(quad);

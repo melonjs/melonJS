@@ -33,7 +33,9 @@ function hue2rgb(p: number, q: number, t: number) {
 	return p;
 }
 
-const rgbaRx = /^rgba?\((\d+), ?(\d+), ?(\d+)(, ?([\d.]+))?\)$/;
+// CSS allows whitespace around each value and the function name in any case
+const rgbaRx =
+	/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(,\s*([\d.]+)\s*)?\)$/i;
 const hex3Rx = /^#([\da-fA-F])([\da-fA-F])([\da-fA-F])$/;
 const hex4Rx = /^#([\da-fA-F])([\da-fA-F])([\da-fA-F])([\da-fA-F])$/;
 const hex6Rx = /^#([\da-fA-F]{2})([\da-fA-F]{2})([\da-fA-F]{2})$/;
@@ -671,9 +673,14 @@ export class Color {
 	 * @returns Reference to this object for method chaining
 	 */
 	parseCSS(cssColor: string) {
-		const rgb = cssToRGB.get(cssColor as ColorName);
+		// color names are case-insensitive in CSS ("Red" is "red")
+		const name = cssColor.trim().toLowerCase();
+		if (name === "transparent") {
+			return this.setColor(0, 0, 0, 0);
+		}
+		const rgb = cssToRGB.get(name as ColorName);
 		if (!rgb) {
-			return this.parseRGB(cssColor);
+			return this.parseRGB(cssColor.trim());
 		}
 		return this.setColor(...rgb);
 	}

@@ -1,7 +1,7 @@
 /**
  * `Sphere` as a BODY shape, through the builtin 3D narrowphase.
  *
- * Sphere already existed as a query volume — `Octree` / `adapter.querySphere`
+ * Sphere already existed as a query volume — the broadphase / `adapter.querySphere`
  * take one — but it was not in the `BodyShape` union and had no entry in the
  * narrowphase pair table, so it could not be collided with. That left
  * `Box3d` as the only 3D body shape, and a `Box3d` is world-axis-aligned: it
@@ -263,7 +263,7 @@ describe("Sphere — resolution through a full world step", () => {
 
 	beforeEach(() => {
 		world = new World(0, 0, 800, 600);
-		// Octree broadphase, which is also what a 2.5D game sets
+		// objects filed over their depth, which is also what a 2.5D game sets
 		world.sortOn = "depth";
 	});
 

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-	gridOf,
-	rayThroughGrid,
 	rayThroughMesh,
+	rayThroughTree,
+	treeOf,
 	trianglesInBox,
-} from "../src/geometries/meshgrid.ts";
+} from "../src/geometries/meshtree.ts";
 import {
 	rayTriangleList,
 	rayTriangles,
@@ -13,10 +13,10 @@ import {
 import { TriangleMesh3d } from "../src/index.js";
 
 /**
- * The grid of a mesh's triangles answers two questions: which triangles a
- * box can touch (a body, in the narrowphase) and which triangle a ray meets
- * first (`raycast3d`). Both are checked here against the plain way of
- * finding out, every triangle in turn.
+ * The tree of a mesh's triangles (a bounding volume hierarchy) answers two
+ * questions: which triangles a box can touch (a body, in the narrowphase) and
+ * which triangle a ray meets first (`raycast3d`). Both are checked here
+ * against the plain way of finding out, every triangle in turn.
  */
 
 // a seeded generator, so that a failure can be run again
@@ -97,10 +97,10 @@ const plain = (mesh, o, d, maxT, side) => {
 	return [tri, rayTrianglesHit[0]];
 };
 
-/** the answer of the walk through the grid */
+/** the answer of the way down the tree */
 const walked = (mesh, o, d, maxT, side) => {
-	const tri = rayThroughGrid(
-		gridOf(mesh),
+	const tri = rayThroughTree(
+		treeOf(mesh),
 		o[0],
 		o[1],
 		o[2],
@@ -113,18 +113,12 @@ const walked = (mesh, o, d, maxT, side) => {
 	return [tri, rayTrianglesHit[0]];
 };
 
-/** how many triangles the last query of a grid looked at */
-const lookedAt = (grid) => {
-	let count = 0;
-	for (let t = 0; t < grid.seen.length; t++) {
-		if (grid.seen[t] === grid.stamp) {
-			count++;
-		}
-	}
-	return count;
+/** how many triangles the last query of a tree tried */
+const lookedAt = (tree) => {
+	return tree.tried;
 };
 
-describe("a ray through the grid of a mesh", () => {
+describe("a ray through the tree of a mesh", () => {
 	it("meets the triangle that every triangle in turn gives, at the same place", () => {
 		reseed(2024);
 		let rays = 0;
@@ -173,7 +167,7 @@ describe("a ray through the grid of a mesh", () => {
 				const b = walked(mesh, o, d, maxT, side);
 				if (a[0] !== b[0] || !Object.is(a[1], b[1])) {
 					throw new Error(
-						`mesh ${m} (n ${n}) ray ${r}: every triangle gives ${a}, the grid ${b}; from ${o} along ${d}, to ${maxT}, side ${side}`,
+						`mesh ${m} (n ${n}) ray ${r}: every triangle gives ${a}, the tree ${b}; from ${o} along ${d}, to ${maxT}, side ${side}`,
 					);
 				}
 				rays++;
@@ -186,18 +180,17 @@ describe("a ray through the grid of a mesh", () => {
 		expect(hits).toBeLessThan(17000);
 	});
 
-	it("does on the lines of the grid: along its edges, through its corners, onto its vertices", () => {
-		// a flat lattice: every vertex of the terrain is on a line of the grid
-		// or between two, and so are these rays
+	it("does on the lines of a lattice: along the sides of the tree's boxes, through their corners, onto vertices", () => {
+		// a flat lattice: every side of a box of the tree is on one of its
+		// lines (or a hair beyond it), and so are these rays
 		let rays = 0;
 		for (const n of [8, 16, 31, 40]) {
 			reseed(n);
 			const mesh = terrain(n, 0, 4, 0);
 			const half = n * 20;
-			const grid = gridOf(mesh);
 			const lines = [];
-			for (let i = 0; i <= grid.nx; i++) {
-				lines.push(grid.minX + i * grid.cell);
+			for (let i = 0; i <= n; i++) {
+				lines.push(-half + i * 40);
 			}
 			const spots = [...lines, -half, half, 0, 20, 40];
 			for (const x of spots) {
@@ -221,7 +214,7 @@ describe("a ray through the grid of a mesh", () => {
 							[x, 0, z],
 							[0, 50, 0],
 						],
-						// along the surface, along a line of the grid
+						// along the surface, along a line of the tree
 						[
 							[x, 0, -half - 40],
 							[0, 0, 2 * half + 80],
@@ -250,7 +243,7 @@ describe("a ray through the grid of a mesh", () => {
 							const b = walked(mesh, o, d, 1 + 1e-12, side);
 							if (a[0] !== b[0] || !Object.is(a[1], b[1])) {
 								throw new Error(
-									`n ${n}: every triangle gives ${a}, the grid ${b}; from ${o} along ${d}, side ${side}`,
+									`n ${n}: every triangle gives ${a}, the tree ${b}; from ${o} along ${d}, side ${side}`,
 								);
 							}
 							rays++;
@@ -262,15 +255,12 @@ describe("a ray through the grid of a mesh", () => {
 		expect(rays).toBeGreaterThan(20000);
 	});
 
-	it("does when the hit is on the side of a cell, and the answer listed in the next one", () => {
+	it("does when the hit is on an edge two triangles share, whichever leaf each is in", () => {
 		// A flat floor of squares, with one square left out and a wall of two
-		// triangles in its place: as many triangles as a plain floor, so the
-		// cells are the squares, and the wall gives the box around the mesh
-		// its height, so a ray walks some cells before it reaches the floor.
-		// An edge between two squares is then the side of a cell: a ray
-		// that comes down on it meets two triangles at one place, and the
-		// one in the cell further along is the answer when it is the first
-		// of the two in the mesh.
+		// triangles in its place. A ray that comes down on an edge between
+		// two squares meets two triangles at one place, often held in two
+		// leaves: the answer is the first of the two in the mesh, whichever
+		// leaf the ray looks in first.
 		reseed(4242);
 		let rays = 0;
 		let shared = 0;
@@ -305,10 +295,6 @@ describe("a ray through the grid of a mesh", () => {
 					idx = turned;
 				}
 				const mesh = new TriangleMesh3d(v, idx);
-				const grid = gridOf(mesh);
-				// the cells are the squares, and there are several above the floor
-				expect(grid.cell).toBe(40);
-				expect(grid.ny).toBe(5);
 				for (let r = 0; r < 3000; r++) {
 					// a point of the floor on a line between two rows of squares,
 					// along x, along z, or where two lines cross
@@ -332,7 +318,7 @@ describe("a ray through the grid of a mesh", () => {
 					const b = walked(mesh, o, d, 1 + 1e-12, 0);
 					if (a[0] !== b[0] || !Object.is(a[1], b[1])) {
 						throw new Error(
-							`n ${n}${backwards ? " backwards" : ""} ray ${r}: every triangle gives ${a}, the grid ${b}; from ${o} along ${d}`,
+							`n ${n}${backwards ? " backwards" : ""} ray ${r}: every triangle gives ${a}, the tree ${b}; from ${o} along ${d}`,
 						);
 					}
 					rays++;
@@ -369,15 +355,15 @@ describe("a ray through the grid of a mesh", () => {
 		reseed(7);
 		// 100 × 100 squares: 20,000 triangles
 		const mesh = terrain(100, 12);
-		const grid = gridOf(mesh);
-		expect(grid.triangles.length).toBe(20000);
+		const tree = treeOf(mesh);
+		expect(tree.triangles.length).toBe(20000);
 		// straight down, in the middle
 		const down = walked(mesh, [13, -200, -27], [0, 400, 0], 1 + 1e-12, 0);
 		expect(down[0]).toBeGreaterThanOrEqual(0);
-		expect(lookedAt(grid)).toBeGreaterThan(0);
-		expect(lookedAt(grid)).toBeLessThan(60);
-		// from far outside, coming down in the middle: the walk starts where
-		// the ray comes into the box around the mesh, not at the mesh's edge
+		expect(lookedAt(tree)).toBeGreaterThan(0);
+		expect(lookedAt(tree)).toBeLessThan(60);
+		// from far outside, coming down in the middle: only the boxes on the
+		// way are looked in, not those of the mesh's edge
 		const fromFar = walked(
 			mesh,
 			[-9000, -4000, 13],
@@ -386,8 +372,8 @@ describe("a ray through the grid of a mesh", () => {
 			0,
 		);
 		expect(fromFar[0]).toBeGreaterThanOrEqual(0);
-		expect(lookedAt(grid)).toBeLessThan(60);
-		// across the whole terrain, a little above it: every cell on the way
+		expect(lookedAt(tree)).toBeLessThan(60);
+		// across the whole terrain, a little above it: no leaf on the way
 		const across = walked(
 			mesh,
 			[-2100, -40, -1900],
@@ -396,7 +382,7 @@ describe("a ray through the grid of a mesh", () => {
 			0,
 		);
 		expect(across[0]).toBe(-1);
-		expect(lookedAt(grid)).toBeLessThan(2000);
+		expect(lookedAt(tree)).toBeLessThan(2000);
 	});
 
 	it("misses a mesh it does not come to, and a segment that stops short", () => {
@@ -430,7 +416,7 @@ describe("a ray through the grid of a mesh", () => {
 describe("a ray at a mesh, small or large", () => {
 	it("is answered as every triangle in turn answers, whichever way it is found", () => {
 		reseed(77);
-		// from 2 triangles, tried one by one, to 800, walked through the grid
+		// from 2 triangles, tried one by one, to 800, found down the tree
 		for (const n of [1, 2, 3, 4, 5, 20]) {
 			const mesh = terrain(n, 6);
 			const half = n * 20;
@@ -463,16 +449,15 @@ describe("a ray at a mesh, small or large", () => {
 		}
 	});
 
-	it("a mesh of a few triangles is given no grid for it", () => {
+	it("a mesh of a few triangles is given no tree for it", () => {
 		const few = terrain(2, 0);
 		const many = terrain(20, 0);
-		// (a grid that is made is kept: asking again gives the same one)
+		// (a tree that is made is kept: asking again gives the same one)
 		rayThroughMesh(few, 0, -50, 0, 0, 100, 0, 2, 0);
 		rayThroughMesh(many, 0, -50, 0, 0, 100, 0, 2, 0);
-		const manyGrid = gridOf(many);
-		expect(manyGrid.stamp).toBeGreaterThan(0);
+		expect(treeOf(many).tried).toBeGreaterThan(0);
 		// the small one's is made here, for the first time: no query yet
-		expect(gridOf(few).stamp).toBe(0);
+		expect(treeOf(few).tried).toBe(0);
 	});
 });
 
@@ -483,7 +468,7 @@ describe("the triangles of a mesh a box can touch", () => {
 		for (let m = 0; m < 12; m++) {
 			const n = 3 + Math.floor(rnd() * 28);
 			const mesh = terrain(n, m % 3 === 0 ? 0 : range(1, 40), 6, 10);
-			const grid = gridOf(mesh);
+			const tree = treeOf(mesh);
 			const v = mesh.vertices;
 			const idx = mesh.indices;
 			const half = n * 20;
@@ -493,11 +478,11 @@ describe("the triangles of a mesh a box can touch", () => {
 				const y = range(-200, 60);
 				const z = range(-half, half) * 1.2;
 				const box = [x, y, z, x + size, y + range(1, 120), z + size];
-				const count = trianglesInBox(grid, ...box);
-				const found = new Set(grid.found.subarray(0, count));
+				const count = trianglesInBox(tree, ...box);
+				const found = new Set(tree.found.subarray(0, count));
 				expect(found.size).toBe(count);
-				for (let i = 0; i < grid.triangles.length; i++) {
-					const t = grid.triangles[i];
+				for (let i = 0; i < tree.triangles.length; i++) {
+					const t = tree.triangles[i];
 					let reaches = true;
 					for (let axis = 0; axis < 3; axis++) {
 						const a = v[idx[t * 3] * 3 + axis];
@@ -523,7 +508,151 @@ describe("the triangles of a mesh a box can touch", () => {
 	it("are few for a small box in a large mesh", () => {
 		reseed(5);
 		const mesh = terrain(100, 12);
-		const grid = gridOf(mesh);
-		expect(trianglesInBox(grid, 0, -40, 0, 20, 40, 20)).toBeLessThan(60);
+		const tree = treeOf(mesh);
+		expect(trianglesInBox(tree, 0, -40, 0, 20, 40, 20)).toBeLessThan(60);
 	});
+});
+
+describe("the tree of a mesh", () => {
+	it("holds every triangle with an area once, in a leaf of one to four, inside every box above it", () => {
+		reseed(21);
+		for (const [n, walls, loose] of [
+			[1, 0, 0],
+			[3, 2, 3],
+			[17, 6, 10],
+			[40, 10, 40],
+		]) {
+			const mesh = terrain(n, range(1, 40), walls, loose);
+			const tree = treeOf(mesh);
+			const v = mesh.vertices;
+			const idx = mesh.indices;
+			const held = new Map();
+			// down from the root: a node's first child is the one after it
+			const visit = (node, above) => {
+				const o = node * 6;
+				const box = Array.from(tree.boxes.subarray(o, o + 6));
+				const boxes = [...above, box];
+				const count = tree.count[node];
+				if (count === 0) {
+					expect(tree.first[node]).toBeGreaterThan(node + 1);
+					visit(node + 1, boxes);
+					visit(tree.first[node], boxes);
+					return;
+				}
+				expect(count).toBeGreaterThanOrEqual(1);
+				expect(count).toBeLessThanOrEqual(4);
+				for (let i = 0; i < count; i++) {
+					const t = tree.triangles[tree.first[node] + i];
+					expect(held.has(t)).toBe(false);
+					held.set(t, node);
+					for (let k = 0; k < 3; k++) {
+						const p = idx[t * 3 + k] * 3;
+						for (const b of boxes) {
+							for (let axis = 0; axis < 3; axis++) {
+								expect(v[p + axis]).toBeGreaterThanOrEqual(b[axis]);
+								expect(v[p + axis]).toBeLessThanOrEqual(b[axis + 3]);
+							}
+						}
+					}
+				}
+			};
+			visit(0, []);
+			expect(held.size).toBe(tree.triangles.length);
+			// the triangles with an area are all those of the mesh here
+			expect(held.size).toBe(idx.length / 3);
+		}
+	});
+
+	// a floor of 2 triangles, 4,000 across, and on it a prop of 20,000
+	// triangles, 100 across: the grid's cells were sized by the floor, and
+	// the whole prop fell into a handful of them
+	const floorAndProp = () => {
+		const v = [-2000, 0, -2000, 2000, 0, -2000, 2000, 0, 2000, -2000, 0, 2000];
+		const idx = [0, 1, 2, 0, 2, 3];
+		const n = 100;
+		const base = 4;
+		for (let j = 0; j <= n; j++) {
+			for (let i = 0; i <= n; i++) {
+				v.push(i - 50, -range(1, 50), j - 50);
+			}
+		}
+		for (let j = 0; j < n; j++) {
+			for (let i = 0; i < n; i++) {
+				const a = base + j * (n + 1) + i;
+				idx.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1);
+			}
+		}
+		return new TriangleMesh3d(v, idx);
+	};
+
+	// a road 40,000 long and 200 wide, of 10,000 triangles: the grid's cells
+	// were a whole road's width, and long
+	const road = () => {
+		const v = [];
+		const idx = [];
+		const along = 2500;
+		for (let j = 0; j <= 2; j++) {
+			for (let i = 0; i <= along; i++) {
+				v.push(i * 16 - 20000, -range(0, 3), j * 100 - 100);
+			}
+		}
+		for (let j = 0; j < 2; j++) {
+			for (let i = 0; i < along; i++) {
+				const a = j * (along + 1) + i;
+				idx.push(a, a + 1, a + along + 2, a, a + along + 2, a + along + 1);
+			}
+		}
+		return new TriangleMesh3d(v, idx);
+	};
+
+	for (const [name, make, at] of [
+		["a detailed prop on a large floor", floorAndProp, [13, -27]],
+		["a long, narrow road", road, [5013, 27]],
+	]) {
+		it(`tries tens of triangles, not hundreds or thousands, on ${name}`, () => {
+			reseed(31);
+			const mesh = make();
+			const tree = treeOf(mesh);
+			const [x, z] = at;
+			// a ray straight down
+			const down = walked(mesh, [x, -200, z], [0, 400, 0], 1 + 1e-12, 0);
+			expect(down).toEqual(
+				plain(mesh, [x, -200, z], [0, 400, 0], 1 + 1e-12, 0),
+			);
+			expect(down[0]).toBeGreaterThanOrEqual(0);
+			expect(lookedAt(tree)).toBeLessThan(50);
+			// a slanting one, coming down on it
+			const o = [x - 150, -150, z + 90];
+			const d = [300, 300, -180];
+			expect(walked(mesh, o, d, 1 + 1e-12, 0)).toEqual(
+				plain(mesh, o, d, 1 + 1e-12, 0),
+			);
+			expect(lookedAt(tree)).toBeLessThan(100);
+			// a body 20 wide on it: handed the triangles whose own box it
+			// reaches, which on the prop's small ones are hundreds, and few more
+			const box = [x - 10, -60, z - 10, x + 10, 5, z + 10];
+			const count = trianglesInBox(tree, ...box);
+			const v = mesh.vertices;
+			const idx = mesh.indices;
+			let reaches = 0;
+			for (let t = 0; t < idx.length / 3; t++) {
+				let inside = true;
+				for (let axis = 0; axis < 3; axis++) {
+					const a = v[idx[t * 3] * 3 + axis];
+					const b = v[idx[t * 3 + 1] * 3 + axis];
+					const c = v[idx[t * 3 + 2] * 3 + axis];
+					if (
+						Math.max(a, b, c) < box[axis] ||
+						Math.min(a, b, c) > box[axis + 3]
+					) {
+						inside = false;
+					}
+				}
+				reaches += inside ? 1 : 0;
+			}
+			expect(reaches).toBeGreaterThan(0);
+			expect(count).toBeGreaterThanOrEqual(reaches);
+			expect(count).toBeLessThan(reaches * 1.25 + 8);
+		});
+	}
 });

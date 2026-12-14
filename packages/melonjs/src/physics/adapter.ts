@@ -990,7 +990,7 @@ export interface PhysicsAdapter {
 	 * **Prefer the declarative path.** Set `renderable.bodyDef` and call
 	 * `Container.addChild(renderable)` — the container auto-invokes
 	 * `addBody` AND inserts the renderable into the world's broadphase
-	 * (QuadTree) in one atomic step. Direct calls to `addBody` only
+	 * in one atomic step. Direct calls to `addBody` only
 	 * register the body with this adapter; they do NOT add the renderable
 	 * to the world's container hierarchy, so the broadphase won't return
 	 * it as a collision candidate. A body registered via direct `addBody`
@@ -1232,8 +1232,8 @@ export interface PhysicsAdapter {
 	 *   idiomatic surface once a query shape needs to be passed
 	 *   around or cached
 	 *
-	 * Active only under a 3D broadphase ({@link Octree}, set when
-	 * `world.sortOn === "depth"`). Adapters that don't expose a 3D
+	 * Active only when the world is drawn in depth
+	 * (`world.sortOn === "depth"`). Adapters that don't expose a 3D
 	 * spatial index omit the method.
 	 * @example
 	 * // Loose form — quick one-off query:

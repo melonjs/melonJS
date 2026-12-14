@@ -2,7 +2,8 @@
  * The Rapier 3D adapter: loading, units on all three axes, the colliders the
  * 3D shapes become, a body's turn written onto a mesh exactly where the mesh
  * draws, the 3D form of the portable API with the 2D calls still working in
- * the plane of the body, events, queries, joints and lifecycle.
+ * the plane of the body, events, queries, joints and lifecycle, and the
+ * world's broadphase following its bodies in depth.
  */
 
 import {
@@ -14,6 +15,7 @@ import {
 	Capsule3d,
 	ConvexHull3d,
 	Ellipse,
+	input,
 	Mesh,
 	Quaternion,
 	Rect,
@@ -124,6 +126,33 @@ describe("Rapier3dAdapter", () => {
 	const colliderOf = (r: Renderable, i = 0) => {
 		return (r.body as Rapier3dAdapter.Body).collider(i);
 	};
+
+	describe("the world's broadphase", () => {
+		// Pointer events and the Camera3d's culling search it on every
+		// adapter: while one is registered the world keeps it up to date,
+		// and drawn in depth each object is filed over the depth it reaches
+		it("follows a body along depth, in a world drawn in depth", () => {
+			world.sortOn = "depth";
+			adapter.gravity.set(0, 0, 320);
+			const b = cube(100, 100, 0);
+			const listener = () => {};
+			input.registerPointerEvent("pointerdown", b, listener);
+			try {
+				run(1);
+				const { centerX: x, centerY: y } = b.getBounds();
+				const near = (z: number) => {
+					return world.broadphase.querySphere(x, y, z, 4).includes(b);
+				};
+				expect(near(0)).toBe(true);
+				run(60);
+				expect(b.depth).toBeGreaterThan(150);
+				expect(near(b.depth)).toBe(true);
+				expect(near(0)).toBe(false);
+			} finally {
+				input.releasePointerEvent("pointerdown", b, listener);
+			}
+		});
+	});
 
 	describe("units", () => {
 		it("gravity is in pixels per second², pulling down Y", () => {
