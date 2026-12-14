@@ -261,6 +261,9 @@ export default class TMXObject {
 			if (Number(settings.text.wrap) > 0) {
 				this.text.wordWrapWidth = this.width;
 			}
+			// the same for bold="1" and italic="1": `Text` only takes `true`
+			this.text.bold = Number(settings.text.bold) > 0;
+			this.text.italic = Number(settings.text.italic) > 0;
 			this.text.width = this.width;
 			this.text.height = this.height;
 			applyTMXProperties(this.#properties, settings);

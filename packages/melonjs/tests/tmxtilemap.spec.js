@@ -940,6 +940,32 @@ describe("TileMap", () => {
 			expect(obj.wordWrapWidth).toEqual(-1);
 		});
 
+		it("draws a text object bold or italic when the map sets it", () => {
+			expect(textObject({ bold: true }).font).toMatch(/^bold /);
+			expect(textObject({ italic: true }).font).toMatch(/^italic /);
+			// a TMX file gives its attributes as strings: "1", and "0" for off
+			expect(textObject({ bold: "1", italic: "1" }).font).toMatch(
+				/^italic bold /,
+			);
+			expect(textObject({ bold: "0", italic: "0" }).font).not.toMatch(
+				/bold|italic/,
+			);
+			expect(textObject({ bold: false }).font).not.toMatch(/bold|italic/);
+			expect(textObject({}).font).not.toMatch(/bold|italic/);
+		});
+
+		it("reads the bold and italic attributes of a TMX text object", () => {
+			const xml =
+				'<map version="1.10" orientation="orthogonal" renderorder="right-down" width="4" height="4" tilewidth="32" tileheight="32" infinite="0">' +
+				'<objectgroup id="1" name="TextGroup"><object id="1" x="10" y="20" width="100" height="40">' +
+				'<text pixelsize="10" bold="1" italic="1">Hi</text>' +
+				"</object></objectgroup></map>";
+			const data = parse(new DOMParser().parseFromString(xml, "text/xml")).map;
+			const obj = new TileMap("test", data).getObjects(true)[0];
+			expect(obj).toBeInstanceOf(Text);
+			expect(obj.font).toMatch(/^italic bold /);
+		});
+
 		it("centers a block of several lines in the box, not its first line", () => {
 			// three 10 px lines in the 40 px box at y 20: from 25 to 55
 			const bounds = textObject({
