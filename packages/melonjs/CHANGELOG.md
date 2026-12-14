@@ -15,6 +15,7 @@
 - Pointer events: with `world.pos` moved, the second search for regions under the pointer used its old position, missing some in a large world
 - Pointer events: a region the pointer moves off is told so before the next is entered, so a tooltip shared by several items no longer resets
 - State: the last `state.change()` asked for wins; a preload of loaded assets no longer left the game on the loading screen
+- Color: color names in any case, `transparent`, and `rgb()` with spaces no longer throw (thanks @SwastikTripathi)
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used

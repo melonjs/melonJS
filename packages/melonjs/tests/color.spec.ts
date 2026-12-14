@@ -567,6 +567,28 @@ describe("Color", () => {
 			}
 		});
 
+		it("parses CSS color strings with whitespace or in another case", () => {
+			expect(new Color().parseCSS("rgb( 255 , 128 , 0 )").toRGBA()).toEqual(
+				"rgba(255,128,0,1)",
+			);
+			expect(new Color().parseCSS("rgba(255,128,0,0.5 )").toRGBA()).toEqual(
+				"rgba(255,128,0,0.5)",
+			);
+			expect(new Color().parseCSS("RGB(255, 128, 0)").toHex()).toEqual(
+				"#FF8000",
+			);
+			expect(new Color().parseCSS("Red").toHex()).toEqual("#FF0000");
+			expect(new Color().parseCSS(" DarkGray ").toHex()).toEqual("#A9A9A9");
+			expect(new Color("CornflowerBlue").toHex()).toEqual("#6495ED");
+		});
+
+		it("parses the transparent keyword", () => {
+			expect(new Color().parseCSS("transparent").toRGBA()).toEqual(
+				"rgba(0,0,0,0)",
+			);
+			expect(new Color("Transparent").alpha).toEqual(0);
+		});
+
 		it("keeps its output for an rgba() alpha that is not a whole byte", () => {
 			// 0.5 is 127.5 of 255: toHex8 truncates, as it always has
 			expect(new Color().parseRGB("rgba(0, 0, 255, 0.5)").toHex8()).toEqual(
