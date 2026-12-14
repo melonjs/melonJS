@@ -4,7 +4,7 @@ import { createPool } from "../system/pool.ts";
 
 /**
  * A 3D sphere — `{ centre, radius }`. Sibling of {@link Ellipse} in
- * the geometry surface; used by {@link Octree} / `adapter.querySphere`
+ * the geometry surface; used by the world's broadphase / `adapter.querySphere`
  * as the canonical 3D region-query shape, and by user code for any
  * sphere-vs-sphere / sphere-vs-AABB collision check under
  * {@link Camera3d}.

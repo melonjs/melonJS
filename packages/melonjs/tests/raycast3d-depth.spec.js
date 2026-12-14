@@ -23,8 +23,7 @@ import {
 	video,
 	World,
 } from "../src/index.js";
-import { AABB3d } from "../src/physics/broadphase/aabb3d.ts";
-import Octree from "../src/physics/broadphase/octree.ts";
+import Broadphase from "../src/physics/broadphase/broadphase.ts";
 
 let app;
 
@@ -101,17 +100,22 @@ const columns = (...xs) => {
 const DEPTHS = [-190, -150, -100, -50, -1, 0, 1, 50, 100, 150, 190];
 
 describe("raycast3d and bodies that reach along depth", () => {
-	it("the tree does divide in these scenes", () => {
+	it("these scenes are crowded, and a ray down a clear column is offered next to none of it", () => {
 		const world = makeWorld();
 		crowd(world, columns(300));
 		world.update(16);
-		let levels = 0;
-		const walk = (node) => {
-			levels = Math.max(levels, node.level);
-			node.nodes.forEach(walk);
-		};
-		walk(world.broadphase);
-		expect(levels).toBe(8);
+		const everything = world.broadphase.retrieve(
+			{
+				getBounds() {
+					return { left: -1e4, top: -1e4, width: 2e4, height: 2e4 };
+				},
+			},
+			undefined,
+			[],
+		);
+		expect(everything.length).toBeGreaterThanOrEqual(1500);
+		const offered = world.broadphase.queryRay(300, -10, 0, 0, 620, 0, 1, []);
+		expect(offered.length).toBeLessThan(15);
 	});
 
 	it("a ray straight down finds a deep box floor anywhere over it", () => {
@@ -331,10 +335,9 @@ describe("raycast3d and bodies that reach along depth", () => {
 				isKinematic: false,
 			};
 		};
+		// the broadphase of a world drawn in depth
 		const tree = () => {
-			const bounds = new AABB3d();
-			bounds.setMinMax(0, 0, -400, 800, 600, 400);
-			return new Octree(app.world, bounds, 4, 6, 0);
+			return new Broadphase({ sortOn: "depth", app });
 		};
 		const fill = (t, next) => {
 			const items = [];
@@ -399,27 +402,29 @@ describe("raycast3d and bodies that reach along depth", () => {
 		it("a tree cleared and filled again forgets how far its old items reached", () => {
 			const t = tree();
 			fill(t, random(13));
-			const reaches = [];
-			const walk = (node) => {
-				reaches.push(node._reach);
-				node.nodes.forEach(walk);
-			};
-			walk(t);
-			expect(Math.max(...reaches)).toBeGreaterThan(100);
-
 			t.clear();
 			// the same places, and nothing that reaches further than 4
 			const next = random(13);
+			const items = [];
 			for (let i = 0; i < 200; i++) {
-				t.insert(item(next() * 760, next() * 560, next() * 700 - 350, 8, 8, 4));
+				items.push(
+					item(next() * 760, next() * 560, next() * 700 - 350, 8, 8, 4),
+				);
+				t.insert(items[i]);
 				next();
 				next();
 			}
-			reaches.length = 0;
-			walk(t);
-			expect(reaches.length).toBeGreaterThan(8);
-			// (the ball round an 8 x 8 item, which is further than its 4)
-			expect(Math.max(...reaches)).toBeCloseTo(Math.hypot(8, 8) / 2, 9);
+			// (the ball round an 8 x 8 item, which is further than its 4, and
+			// the margin of its box)
+			const reach = Math.hypot(8, 8) / 2 + 1;
+			const rays = random(15);
+			for (let q = 0; q < 300; q++) {
+				const x = rays() * 760;
+				const z = rays() * 700 - 350;
+				for (const it of t.queryRay(x, -10, z, 0, 620, 0, 1, [])) {
+					expect(Math.abs(it.getAbsolutePosition().z - z)).toBeLessThan(reach);
+				}
+			}
 		});
 
 		it("an item that says nothing of its reach is taken as the ball round its bounds", () => {

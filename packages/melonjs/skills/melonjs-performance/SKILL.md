@@ -19,7 +19,7 @@ plugin.register(DebugPanelPlugin, "debugPanel");
 ```
 
 It reports update and draw time, FPS, heap and object counts, and can overlay
-collision shapes, bounds, velocities and the quadtree. Its `#draws` is the
+collision shapes, bounds, velocities and the broadphase's boxes. Its `#draws` is the
 number of the world's direct children drawn this frame, **not** GPU draw
 calls. Draw calls are usually the number that matters, and nothing in the
 engine counts them: on WebGL, count them the way the `linkProgram` counter
@@ -390,7 +390,6 @@ In rough order for a typical 2D game:
 | one draw call per mesh for many copies of a model | they differ in material or texture image object, or are transparent, `depthTest: false` or hosting an effect (see `melonjs-3d`) |
 | draw calls jump when one effect is enabled | a custom shader on the quad batcher disables multi-texture batching |
 | frame time spikes and GC pauses | allocating per frame instead of pooling |
-| the built-in physics step grows with hundreds of bodies in one area of a large world | each body is tested against dozens of neighbours: set `collision.maxDepth = 6` before the `Application` is created (see `melonjs-physics`, "Built-in world quirks") |
 | a recycled object looks wrong | `onResetEvent` does not restore every mutated property |
 | sprite grows every frame | `scale()` is multiplicative — reset the transform |
 | off-screen enemies stop moving | `update()` and built-in physics both gate on `inViewport`; set `alwaysUpdate` |

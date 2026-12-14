@@ -1,5 +1,6 @@
 import { warnOnce } from "../../lang/console.js";
 import { EPSILON } from "../../math/math.ts";
+import { Vector2d } from "../../math/vector2d.ts";
 import ResponseObject, { pushContactNormal } from "../response.js";
 import { raycastQuery } from "./2d/raycast.ts";
 import {
@@ -178,6 +179,9 @@ const KEPT_PARENT_Z = 16;
 const KEPT_VEL = 17;
 const KEPT_LENGTH = 20;
 
+// a floating body's corner, in the world (see `Detector#collisions`)
+const _corner = new Vector2d();
+
 /**
  * Write the box an object and its body can be touched in, in the world.
  *
@@ -205,7 +209,7 @@ const KEPT_LENGTH = 20;
  * @param {number} stride - how far under it a floor is looked for, or 0
  * @ignore
  */
-function worldBounds(out, at, obj, stride) {
+export function worldBounds(out, at, obj, stride) {
 	const body = obj.body;
 	const local = body.getBounds();
 	const ancestor = obj.ancestor;
@@ -1851,28 +1855,39 @@ class Detector {
 	 */
 	collisions(objA) {
 		let collisionCounter = 0;
-		// retreive a list of potential colliding objects from the game world.
-		// The engine's own trees fill their array and say how many entries
-		// of it are candidates: it stays at the length it has grown to, as
-		// cutting it to size for every body allocates it again for the next
-		// one. Any other broadphase answers with an array of its own.
-		const broadphase = this.world.broadphase;
-		let candidates;
-		let len;
-		if (typeof broadphase._candidates === "function") {
-			len = broadphase._candidates(objA);
-			candidates = broadphase._retrieveScratch;
-		} else {
-			candidates = broadphase.retrieve(objA);
-			len = candidates.length;
-		}
-
 		// how far the body walked this step, when it is one that may be set
 		// back down on the floor it walked off (see `keepOnFloor`); 0 for
 		// every other body, a 2D one included, and nothing below is done
 		const stride = strideOf(objA.body);
 
 		worldBounds(boxA, 0, objA, stride);
+
+		// retreive a list of potential colliding objects from the game world:
+		// those whose box meets this body's, the box the quick test below
+		// reads, at any depth. The broadphase fills its array and says how
+		// many entries of it are candidates: it stays at the length it has
+		// grown to, as cutting it to size for every body allocates it again
+		// for the next one.
+		const broadphase = this.world.broadphase;
+		let len;
+		if (objA.isFloating === true && this.world.app !== undefined) {
+			// on the screen: asked where that is in the world, as it is
+			// filed (the quick test below reads both boxes as they are)
+			const viewport = this.world.app.viewport;
+			let corner = viewport.localToWorld(boxA[0], boxA[1], _corner);
+			const x0 = corner.x;
+			const y0 = corner.y;
+			corner = viewport.localToWorld(boxA[2], boxA[3], _corner);
+			len = broadphase._candidatesIn(
+				Math.min(x0, corner.x),
+				Math.min(y0, corner.y),
+				Math.max(x0, corner.x),
+				Math.max(y0, corner.y),
+			);
+		} else {
+			len = broadphase._candidatesIn(boxA[0], boxA[1], boxA[2], boxA[3]);
+		}
+		const candidates = broadphase._retrieveScratch;
 		if (stride > 0) {
 			// (emptied by `keepOnFloor`; again here, in case a handler threw
 			// before it was reached)

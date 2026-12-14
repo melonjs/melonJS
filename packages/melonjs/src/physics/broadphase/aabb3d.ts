@@ -15,17 +15,15 @@ const _fvMax = [-Infinity, -Infinity, -Infinity];
 /**
  * A 3D axis-aligned bounding box — the 3D sibling of {@link Bounds}.
  *
- * Used by {@link Octree} as the bounding primitive of every node
- * (root, subnodes, queries). Intentionally minimal: only the
- * operations the {@link Octree} hot path needs are implemented, with
- * a small handful of helpers ({@link AABB3d#contains},
+ * Used by the world's broadphase for its 3D box queries. Intentionally
+ * minimal: a small handful of helpers ({@link AABB3d#contains},
  * {@link AABB3d#overlaps}, {@link AABB3d#overlapsSphere}) for
  * test-driven `querySphere` / `queryAABB` callers.
  *
  * Coordinate convention matches the rest of melonJS 3D code (see
  * {@link Camera3d}): **Y-down, +Z forward / away from the camera.**
  *
- * Lives next to {@link Octree} under `physics/broadphase/` rather
+ * Lives next to the broadphase under `physics/broadphase/` rather
  * than `math/` to mirror {@link Bounds} (which lives in `physics/`,
  * not `math/`). It originated as a broadphase-internal primitive; it is
  * now also the public 3D-bounds type returned by {@link Mesh#getBounds3d}
@@ -140,11 +138,9 @@ export class AABB3d {
 	}
 
 	/**
-	 * True if every coordinate is a finite number. Used by the
-	 * {@link Octree} to reject inserts whose bounding box is the
-	 * empty AABB (a sprite with no shape and never updated) — without
-	 * this guard a `±Infinity` corner would silently classify into
-	 * an arbitrary octant and never come back out via `remove`.
+	 * True if every coordinate is a finite number: false for the empty
+	 * AABB (a sprite with no shape and never updated), whose corners are
+	 * `±Infinity`.
 	 */
 	isFinite() {
 		return (
@@ -177,9 +173,7 @@ export class AABB3d {
 	/**
 	 * True if this AABB overlaps the given AABB on every axis. The
 	 * intersection includes the boundary (shared face/edge/corner
-	 * counts as overlap), same convention as {@link Bounds.overlaps}
-	 * so {@link Octree} candidate sets don't drop items that sit
-	 * exactly on an octant boundary.
+	 * counts as overlap), same convention as {@link Bounds.overlaps}.
 	 * @param aabb - the other AABB to test against
 	 */
 	overlaps(aabb: AABB3d) {
@@ -197,7 +191,7 @@ export class AABB3d {
 	 * True if this AABB overlaps a sphere. Computes the squared
 	 * distance from the sphere center to the nearest point on the
 	 * AABB and compares against `r²` — avoids the `sqrt` on the hot
-	 * path. Used by `Octree.querySphere`.
+	 * path.
 	 * @param cx - sphere center x
 	 * @param cy - sphere center y
 	 * @param cz - sphere center z

@@ -1,5 +1,6 @@
 import { game } from "../application/application.ts";
 import Body from "../physics/builtin/body.js";
+import { collision } from "../physics/collision.js";
 import { hasFullscreenSupport, isFullscreen } from "../system/fullscreen.ts";
 import CanvasRenderer from "../video/canvas/canvas_renderer.js";
 import CanvasRenderTarget from "../video/rendertarget/canvasrendertarget.js";
@@ -228,3 +229,34 @@ Body.prototype.fromJSON = function (json, id) {
 	);
 	return this._fromJSON(json, id);
 };
+
+/**
+ * `collision.maxChildren` and `collision.maxDepth` sized the quadtree the world
+ * used before 20.21.0; its broadphase, a tree that follows where the objects
+ * are, needs no setting. Reading or setting either still works, does nothing
+ * else, and says so in the console.
+ * @deprecated since 20.21.0 — remove them
+ * @ignore
+ */
+for (const name of ["maxChildren", "maxDepth"]) {
+	let value = collision[name];
+	const deprecated = () => {
+		warning(
+			`collision.${name}`,
+			"nothing (the world's broadphase sizes itself: remove it)",
+			"20.21.0",
+		);
+	};
+	Object.defineProperty(collision, name, {
+		get() {
+			deprecated();
+			return value;
+		},
+		set(next) {
+			deprecated();
+			value = next;
+		},
+		enumerable: true,
+		configurable: true,
+	});
+}

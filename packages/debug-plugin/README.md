@@ -31,7 +31,7 @@ The panel displays the following information across three rows:
 
 * **#objects** — number of objects currently active in the scene
 * **#draws** — number of the world's direct children drawn this frame (renderables, not GPU draw calls)
-* **hitbox / velocity / quadtree** — toggle checkboxes for debug overlays
+* **hitbox / velocity / broadphase** — toggle checkboxes for debug overlays
 * **Update / Draw** — frame update and draw time in milliseconds, averaged over the last 30 frames (`performance.now()` is clamped to 100µs in a page that is not cross-origin isolated, so a single frame's reading cannot resolve the printed decimals)
 * **Heap** — JS heap memory usage (used/total in MB, Chrome only)
 * **Pool** — number of objects currently in the object pool
@@ -47,7 +47,7 @@ Below the stats, two sparkline graphs show:
 Additionally, using the checkboxes in the panel it is also possible to draw:
 * Shape and bounding box for all objects
 * Current velocity vector
-* Quadtree spatial visualization
+* The boxes of the world's broadphase: one around each object, and those above them (with a melonJS older than 20.21, the cells of its quadtree or octree)
 
 Questions, need help ?
 -------------------------------------------------------------------------------

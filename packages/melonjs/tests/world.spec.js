@@ -50,7 +50,7 @@ describe("Physics : World", () => {
 			expect(world.bodies.size).toEqual(0);
 		});
 
-		it("should have a broadphase quadtree", () => {
+		it("should have a broadphase", () => {
 			expect(world.broadphase).toBeDefined();
 		});
 

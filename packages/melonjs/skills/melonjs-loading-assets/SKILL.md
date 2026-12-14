@@ -672,6 +672,7 @@ throws, the same trap as the removed `loader.onload` / `onProgress`.
 | text renders in a fallback font | web font not preloaded as `"fontface"` |
 | `BitmapText` renders nothing | the `.fnt` (as `"binary"`) or its image is missing |
 | `TypeError` assigning `loader.onProgress` / `onload` | removed in 20.3; they were never writable — use the `LOADER_*` events |
+| the game stays on the loading screen, its world emptied, after a preload whose callback calls `state.change(state.PLAY, true)` (before 20.21) | the assets were loaded already, so the preload completed before its own switch to the loading screen, which then came after PLAY; update, the last change asked for wins. On an older engine, pass `false` as the third argument of a preload of assets already loaded |
 | `await loader.preload(level)` sends the game back to its title screen, or runs the boot setup twice (before 20.13) | a preload with no callback re-ran the previous preload's callback; update, each preload now calls only its own |
 | the loading bar starts part-full on a second preload, or never reaches the end after one asset failed (before 20.13) | the progress counters ran for the whole session; update, progress is per preload |
 | `loader.reload(src)` of a custom asset type throws `unload : unknown or invalid resource type` (before 20.13) | update: a type registered with `setParser` can now be retried |

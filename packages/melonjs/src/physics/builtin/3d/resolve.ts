@@ -1,5 +1,5 @@
 import type { Capsule3d } from "../../../geometries/capsule3d.ts";
-import { gridOf } from "../../../geometries/meshgrid.ts";
+import { treeOf } from "../../../geometries/meshtree.ts";
 import type { Sphere } from "../../../geometries/sphere.ts";
 import type { TriangleMesh3d } from "../../../geometries/trianglemesh3d.ts";
 import { EPSILON } from "../../../math/math.ts";
@@ -33,8 +33,8 @@ import { absCenter, releaseCenters, writeContact } from "./shared.ts";
  * corner touches the floor and two walls at once. So this narrowphase does
  * what the rest of the built-in leaves to the pipeline:
  *
- * - a uniform grid of the triangles, built once per mesh, gives the few a body
- *   is near;
+ * - a tree of boxes over the triangles (a bounding volume hierarchy), built
+ *   once per mesh, gives the few a body is near;
  * - each of those gives its own contact, and the body is moved out of them
  *   over a few passes, deepest first, each depth measured again after the
  *   contacts before it, which is what lets a floor and two walls settle
@@ -43,8 +43,8 @@ import { absCenter, releaseCenters, writeContact } from "./shared.ts";
  *   beside it whether one of the contacts was a floor and the directions the
  *   body was stopped along (see {@link ResponseObject#grounded}).
  *
- * The grid is the mesh's own (`geometries/meshgrid.ts`, which a ray walks
- * too), the contacts are in `contacts.ts`, measured from the closest points
+ * The tree is the mesh's own (`geometries/meshtree.ts`, which a ray goes
+ * down too), the contacts are in `contacts.ts`, measured from the closest points
  * of `geometries/closest3d.ts`, and the tests of each pair of shapes, which
  * call {@link resolveRoundMesh}, in `sat3d-mesh.ts`.
  *
@@ -142,7 +142,7 @@ export function floorWithin(
 	mesh: TriangleMesh3d,
 	reach: number,
 ): number {
-	const grid = gridOf(mesh);
+	const tree = treeOf(mesh);
 	// the body's centre in the mesh's own space, moved down by `reach`
 	const ca = absCenter(a, shape);
 	const cb = absCenter(b, mesh);
@@ -158,11 +158,11 @@ export function floorWithin(
 	travel[1] = reach;
 	travel[2] = 0;
 	const radius = Math.abs(shape.radius);
-	if (!reaches(grid, x, y, z, radius, half)) {
+	if (!reaches(tree, x, y, z, radius, half)) {
 		return -1;
 	}
 	const found = collectContacts(
-		grid,
+		tree,
 		mesh.backFaceCollision,
 		x,
 		y,
@@ -219,7 +219,7 @@ export function resolveRoundMesh(
 	mesh: TriangleMesh3d,
 	response?: ResponseObject,
 ): boolean {
-	const grid = gridOf(mesh);
+	const tree = treeOf(mesh);
 	// the body's centre in the mesh's own space
 	const ca = absCenter(a, shape);
 	const cb = absCenter(b, mesh);
@@ -240,7 +240,7 @@ export function resolveRoundMesh(
 
 	// (a body the detector has just set down on this mesh is on it: see below)
 	const standing = _standing.a === a && _standing.b === b;
-	if (!standing && !reaches(grid, x, y, z, radius, half)) {
+	if (!standing && !reaches(tree, x, y, z, radius, half)) {
 		return false;
 	}
 	// how far the body has been moved out so far
@@ -258,7 +258,7 @@ export function resolveRoundMesh(
 
 	for (let pass = 0; pass < PASSES; pass++) {
 		const found = collectContacts(
-			grid,
+			tree,
 			twoSided,
 			x + mx,
 			y + my,
@@ -275,16 +275,21 @@ export function resolveRoundMesh(
 		if (!response) {
 			return true;
 		}
-		// deepest first
+		// deepest first; of two as deep, the one of the triangle first in the
+		// mesh, so that the order does not depend on the order they were found
 		for (let i = 0; i < found; i++) {
 			_order[i] = i;
 		}
 		for (let i = 1; i < found; i++) {
 			const k = _order[i];
+			const depth = contacts[k * STRIDE + DEPTH];
+			const triangle = contacts[k * STRIDE + TRIANGLE];
 			let j = i - 1;
 			while (
 				j >= 0 &&
-				contacts[_order[j] * STRIDE + DEPTH] < contacts[k * STRIDE + DEPTH]
+				(contacts[_order[j] * STRIDE + DEPTH] < depth ||
+					(contacts[_order[j] * STRIDE + DEPTH] === depth &&
+						contacts[_order[j] * STRIDE + TRIANGLE] > triangle))
 			) {
 				_order[j + 1] = _order[j];
 				j--;
@@ -338,9 +343,9 @@ export function resolveRoundMesh(
 				const t = contacts[o + TRIANGLE];
 				const onFace =
 					Math.abs(
-						nx * grid.normals[t * 3] +
-							ny * grid.normals[t * 3 + 1] +
-							nz * grid.normals[t * 3 + 2],
+						nx * tree.normals[t * 3] +
+							ny * tree.normals[t * 3 + 1] +
+							nz * tree.normals[t * 3 + 2],
 					) > 0.999;
 				const level = Math.hypot(nx, nz);
 				const hx = nx / level;

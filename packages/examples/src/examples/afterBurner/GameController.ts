@@ -963,8 +963,8 @@ export class GameController extends Renderable {
 		e.pos.set(ex, ey);
 		this.app.world.addChild(e, SPAWN_Z);
 		// Into the broadphase: `Mesh` defaults `isKinematic = true`, which
-		// makes `World.broadphase.insertContainer` skip it, and `raycast3d`
-		// walks that same Octree. An enemy outside it is an enemy no bullet
+		// makes the world's broadphase skip it, and `raycast3d` walks that
+		// same broadphase. An enemy outside it is an enemy no bullet
 		// can hit.
 		e.isKinematic = false;
 		// partial homing — enemies drift toward where the player IS at

@@ -1,9 +1,24 @@
 # Changelog
 
-## [20.20.1] (melonJS 2) - _unreleased_
+## [20.21.0] (melonJS 2) - _unreleased_
+
+**Highlights:** a simplified broadphase: one dynamic BVH, in 2D and 3D alike, replaces the quadtree and the octree for the built-in physics and for pointer events, with nothing left to tune. `TriangleMesh3d` levels are searched with a BVH too.
+
+### Performance
+- Built-in physics: a dynamic BVH kept between frames replaces the quadtree and the octree: about one candidate per body instead of dozens, and an update 100 to 400% faster with hundreds of bodies or more
+- Built-in physics (3D): a `TriangleMesh3d` is searched through a tree instead of a grid: a ray onto a detailed prop tries 12 triangles instead of 5,097 ([#1924](https://github.com/melonjs/melonJS/issues/1924))
 
 ### Fixed
-- Color: `parseCSS` (and `new Color(string)`) reads color names in any case (`"Red"`), the `transparent` keyword, and `rgb()`/`rgba()` with spaces around the values (`"rgb( 255 , 0 , 0 )"`), which all threw "invalid parameter" before (thanks @SwastikTripathi)
+- Built-in physics: a body whose shapes reach far beyond its renderable (a level on a renderable of no size) was missed once the world's tree divided, and bodies fell through it
+- Built-in physics (3D): a body touching over 32 triangles of a `TriangleMesh3d` was pushed out by whichever contacts came first; ties now go to the mesh's first triangle
+- Pointer events: a region the pointer left in one long move was not always told so (`pointerleave`)
+- Pointer events: with `world.pos` moved, the second search for regions under the pointer used its old position, missing some in a large world
+- Pointer events: a region the pointer moves off is told so before the next is entered, so a tooltip shared by several items no longer resets
+- State: the last `state.change()` asked for wins; a preload of loaded assets no longer left the game on the loading screen
+- Color: color names in any case, `transparent`, and `rgb()` with spaces no longer throw (thanks @SwastikTripathi)
+
+### Deprecated
+- Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used
 
 ## [20.20.0] (melonJS 2) - _2026-12-14_
 

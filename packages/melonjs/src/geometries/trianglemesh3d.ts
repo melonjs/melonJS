@@ -158,7 +158,7 @@ export class TriangleMesh3d {
 	 * the vertices, `[x, y, z, ...]`, relative to `pos`.
 	 *
 	 * To change the shape, give it another array: the built-in physics sorts
-	 * the triangles into a grid, and keeps the box around them, the first
+	 * the triangles into a tree, and keeps the box around them, the first
 	 * time a body or a ray comes near, and makes them again only when
 	 * `vertices` or `indices` is a different array. Numbers written into the
 	 * same array are not seen, and a body or a ray then meets the shape as
