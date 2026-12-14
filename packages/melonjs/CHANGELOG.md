@@ -5,7 +5,7 @@
 **Highlights:** a simplified broadphase: one dynamic BVH, in 2D and 3D alike, replaces the quadtree and the octree for the built-in physics and for pointer events, with nothing left to tune. `TriangleMesh3d` levels are searched with a BVH too.
 
 ### Performance
-- Built-in physics: a dynamic BVH kept between frames replaces the quadtree and the octree: about one candidate per body instead of dozens, and half the update time in a level of 1,000 objects (2.4 to 1.2 ms on an M4 Max)
+- Built-in physics: a dynamic BVH kept between frames replaces the quadtree and the octree: about one candidate per body instead of dozens, and an update 100 to 400% faster with hundreds of bodies or more
 - Built-in physics (3D): a `TriangleMesh3d` is searched through a tree instead of a grid: a ray onto a detailed prop tries 12 triangles instead of 5,097 ([#1924](https://github.com/melonjs/melonJS/issues/1924))
 
 ### Fixed
