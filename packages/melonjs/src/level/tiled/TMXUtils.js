@@ -179,6 +179,19 @@ const SHORT_ARGB = /^#([\da-fA-F])([\da-fA-F]{3})$/;
 const LONG_ARGB = /^#([\da-fA-F]{2})([\da-fA-F]{6})$/;
 
 /**
+ * A color as Tiled writes it, `#AARRGGBB` when it is not opaque, as the CSS
+ * color melonJS reads, `#RRGGBBAA`; any other color is returned as it is
+ * @ignore
+ * @internal
+ * @param {string} [color] - a Tiled color, such as `"#80ff0000"`
+ * @returns {string|undefined} the CSS color, such as `"#ff000080"`
+ */
+export function tiledColor(color) {
+	const match = typeof color === "string" ? LONG_ARGB.exec(color) : null;
+	return match ? `#${match[2]}${match[1]}` : color;
+}
+
+/**
  * Coerce a raw TMX property string into its typed JS value.
  * Handles int, float, bool, json:, eval:, #ARGB colors,
  * and auto-detection for untyped properties.

@@ -38,6 +38,7 @@ import {
 	applyTMXProperties,
 	parseTintColor,
 	propagateBlendMode,
+	tiledColor,
 } from "./TMXUtils.js";
 
 /**
@@ -497,8 +498,8 @@ export default class TileMap {
 		// calculate the map bounding rect
 		this.bounds = this.getRenderer().getBounds().clone();
 
-		// background color
-		this.backgroundcolor = data.backgroundcolor;
+		// background color, #AARRGGBB in Tiled when it is not opaque
+		this.backgroundcolor = tiledColor(data.backgroundcolor);
 
 		// if version is undefined or empty it usually means the map was not created with Tiled
 		if (this.version !== "undefined" && this.version !== "") {
