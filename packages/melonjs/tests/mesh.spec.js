@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+	AABB3d,
 	Application,
 	boot,
 	Camera3d,
@@ -1563,6 +1564,155 @@ describe("Mesh × Camera3d world-space path", () => {
 			expect(bounds.max.x).toBeCloseTo(-6, 5);
 			expect(bounds.min.y).toBeCloseTo(-4, 5);
 			expect(bounds.max.y).toBeCloseTo(4, 5);
+		});
+
+		describe("getBounds3d() keeps its box until the mesh changes", () => {
+			// a mesh with depth, whose extremes are each held by one vertex:
+			// x from -3 (the last) to 1, y from -1 to 1, z from 0 to 2
+			const makeSolid = () => {
+				return new Mesh(0, 0, {
+					vertices: new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 2, -3, 1, 1]),
+					uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+					indices: [0, 1, 2, 0, 2, 3],
+					width: 2,
+					height: 2,
+					normalize: false,
+				});
+			};
+			// the box as getBounds3d() reports it
+			const box = (m) => {
+				const b = m.getBounds3d();
+				return [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z];
+			};
+			// the box measured from scratch: every vertex through the placement
+			const measured = (m) => {
+				const min = [Infinity, Infinity, Infinity];
+				const max = [-Infinity, -Infinity, -Infinity];
+				transformedBounds(
+					m.originalVertices,
+					m.vertexCount,
+					m._composeModelMatrix().val,
+					min,
+					max,
+				);
+				return [...min, ...max];
+			};
+			const expectMeasured = (m) => {
+				const got = box(m);
+				const want = measured(m);
+				for (let i = 0; i < 6; i++) {
+					expect(got[i]).toBeCloseTo(want[i], 5);
+				}
+			};
+			const walks = () => {
+				return vi.spyOn(AABB3d.prototype, "fromVertices");
+			};
+
+			it("walks the vertices once while the mesh stands still", () => {
+				const m = makeSolid();
+				m.pos.set(10, 20, 5);
+				const walk = walks();
+				try {
+					m.getBounds3d();
+					m.getBounds3d();
+					m.getBounds3d();
+					expect(walk).toHaveBeenCalledTimes(1);
+				} finally {
+					walk.mockRestore();
+				}
+				expectMeasured(m);
+			});
+
+			it("hands back the same box, whatever its holder did to it", () => {
+				const m = makeSolid();
+				m.pos.set(10, 20, 5);
+				const want = box(m);
+				const held = m.getBounds3d();
+				held.translate(100, 100, 100);
+				held.min.x = 555;
+				expect(m.getBounds3d()).toBe(held);
+				expect(box(m)).toEqual(want);
+			});
+
+			it.each([
+				[
+					"it moves",
+					(m) => {
+						m.pos.set(-30, 4, 0);
+					},
+				],
+				[
+					"it moves in depth",
+					(m) => {
+						m.depth = 40;
+					},
+				],
+				[
+					"it turns",
+					(m) => {
+						m.currentTransform.rotate(0.7, new Vector3d(0, 1, 0));
+					},
+				],
+				[
+					"it is scaled",
+					(m) => {
+						m.currentTransform.scale(3, 0.5, 2);
+					},
+				],
+				[
+					"its mesh scale changes",
+					(m) => {
+						m.meshScale = 7;
+					},
+				],
+				[
+					"it turns right handed",
+					(m) => {
+						m.rightHanded = true;
+					},
+				],
+				[
+					"a vertex is edited, and the mesh told",
+					(m) => {
+						m.originalVertices[0] = -9;
+						m.needsUpdate = true;
+					},
+				],
+				[
+					"it is given other vertices",
+					(m) => {
+						m.originalVertices = new Float32Array([
+							-1, -1, 0, 6, -1, 0, 1, 1, 2, -3, 1, 1,
+						]);
+					},
+				],
+				[
+					"it draws fewer vertices",
+					(m) => {
+						m.vertexCount = 3;
+					},
+				],
+			])("measures it again once %s", (_, change) => {
+				const m = makeSolid();
+				m.pos.set(10, 20, 5);
+				const before = box(m);
+				change(m);
+				expectMeasured(m);
+				expect(box(m)).not.toEqual(before);
+			});
+
+			it("sees an edited vertex once told, as the GPU copy does", () => {
+				// the contract of `needsUpdate`: geometry edited in place is a
+				// change only once the mesh is told, for the box as for the
+				// retained geometry the renderer keeps
+				const m = makeSolid();
+				const before = box(m);
+				m.originalVertices[0] = -9;
+				expect(box(m)).toEqual(before);
+				m.needsUpdate = true;
+				expectMeasured(m);
+				expect(box(m)).not.toEqual(before);
+			});
 		});
 
 		it("toPolygon() projects on demand once the mesh is world-space", () => {

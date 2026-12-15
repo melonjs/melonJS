@@ -1,4 +1,14 @@
-import { event, input, plugin, pool, timer, utils } from "melonjs";
+import {
+	Color,
+	event,
+	input,
+	Matrix3d,
+	plugin,
+	pool,
+	timer,
+	utils,
+	Vector2d,
+} from "melonjs";
 import { homepage, name, peerDependencies, version } from "../package.json";
 import Counters from "./counters.js";
 import { drawFrameGraph, drawMemGraph } from "./graphs.js";
@@ -37,6 +47,37 @@ function minimumEngineVersion() {
  * @ignore
  */
 const TIME_SAMPLES = 30;
+
+/**
+ * The canvas's own projection, that the broadphase overlay draws with, and
+ * the one it puts back once done.
+ * @ignore
+ */
+const _screenProjection = new Matrix3d();
+const _savedProjection = new Matrix3d();
+
+/**
+ * Two corners of a box, where the camera draws them.
+ * @ignore
+ */
+const _min = new Vector2d();
+const _max = new Vector2d();
+
+/**
+ * The overlay's colours, made once rather than parsed for every box: green
+ * for a box that holds objects, yellow for one above it, and the quadtree's
+ * green to red by how full a cell is.
+ * @ignore
+ */
+const _leafColor = new Color(0, 128, 0);
+const _nodeColor = new Color(255, 200, 0, 0.6);
+const _densityColor = new Color();
+
+/**
+ * The tree's nodes still to draw, kept from one frame to the next.
+ * @ignore
+ */
+const _stack = [];
 
 /**
  * a simple debug panel plugin <br>
@@ -455,17 +496,29 @@ export class DebugPanelPlugin extends plugin.BasePlugin {
 			return;
 		}
 		const renderer = this.app.renderer;
+		const camera = this.app.viewport;
+		// Drawn after the frame, outside any camera, so nothing the frame left
+		// can be relied on: once the canvas is resized, the projection an
+		// effect chain puts back is the one of its old size, which stretched
+		// the boxes. Drawn in the canvas's own pixels instead, each box where
+		// the camera draws what it holds (its place, offset, zoom and spot on
+		// the screen).
+		_screenProjection.ortho(0, renderer.width, renderer.height, 0, -1, 1);
+		_savedProjection.copy(renderer.projectionMatrix);
 		renderer.save();
-		const { x, y } = this.app.viewport.pos;
-		renderer.translate(-x, -y);
+		renderer.setProjection(_screenProjection);
+		renderer.resetTransform();
 		const broadphase = this.app.world.broadphase;
 		if (broadphase?.tree?.boxes) {
 			// melonJS 20.21 and later: a tree of boxes
-			this._drawBroadphaseTree(renderer, broadphase.tree);
+			this._drawBroadphaseTree(renderer, broadphase.tree, camera);
 		} else if (broadphase?.nodes) {
 			// before: a quadtree, or an octree under a Camera3d
-			this._drawQuadTreeNode(renderer, broadphase);
+			this._drawQuadTreeNode(renderer, broadphase, camera);
 		}
+		// (the projection first: the Canvas renderer sets its transform from
+		// it, and `restore()` then puts the transform back)
+		renderer.setProjection(_savedProjection);
 		renderer.restore();
 		// flush is needed because this runs after GAME_AFTER_DRAW,
 		// which is emitted after the main renderer.flush()
@@ -479,26 +532,31 @@ export class DebugPanelPlugin extends plugin.BasePlugin {
 	 * two below it.
 	 * @param {object} renderer - the renderer
 	 * @param {object} tree - the broadphase's tree
+	 * @param {object} camera - the camera the boxes are drawn as seen by
 	 * @private
 	 */
-	_drawBroadphaseTree(renderer, tree) {
+	_drawBroadphaseTree(renderer, tree, camera) {
 		if (tree.root === -1) {
 			return;
 		}
 		const boxes = tree.boxes;
 		const child1 = tree.child1;
 		const child2 = tree.child2;
-		const stack = [tree.root];
+		const stack = _stack;
+		stack.length = 0;
+		stack.push(tree.root);
 		while (stack.length > 0) {
 			const node = stack.pop();
 			const o = node * 6;
 			const leaf = child1[node] === -1;
-			renderer.setColor(leaf ? "green" : "rgba(255, 200, 0, 0.6)");
-			renderer.strokeRect(
+			renderer.setColor(leaf ? _leafColor : _nodeColor);
+			this._strokeWorldBox(
+				renderer,
+				camera,
 				boxes[o],
 				boxes[o + 1],
-				boxes[o + 3] - boxes[o],
-				boxes[o + 4] - boxes[o + 1],
+				boxes[o + 3],
+				boxes[o + 4],
 			);
 			if (!leaf) {
 				stack.push(child1[node], child2[node]);
@@ -506,8 +564,29 @@ export class DebugPanelPlugin extends plugin.BasePlugin {
 		}
 	}
 
-	/** @private */
-	_drawQuadTreeNode(renderer, node) {
+	/**
+	 * Outline a box of the world where the camera draws it.
+	 * @param {object} renderer - the renderer, in the canvas's pixels
+	 * @param {object} camera - the camera
+	 * @param {number} left - the box's least x, in the world
+	 * @param {number} top - its least y
+	 * @param {number} right - its greatest x
+	 * @param {number} bottom - its greatest y
+	 * @private
+	 */
+	_strokeWorldBox(renderer, camera, left, top, right, bottom) {
+		camera.worldToLocal(left, top, _min);
+		camera.worldToLocal(right, bottom, _max);
+		renderer.strokeRect(_min.x, _min.y, _max.x - _min.x, _max.y - _min.y);
+	}
+
+	/**
+	 * @param {object} renderer - the renderer, in the canvas's pixels
+	 * @param {object} node - a node of the quadtree
+	 * @param {object} camera - the camera the cells are drawn as seen by
+	 * @private
+	 */
+	_drawQuadTreeNode(renderer, node, camera) {
 		const bounds = node.bounds;
 
 		// wireframe outline — color based on density
@@ -516,15 +595,22 @@ export class DebugPanelPlugin extends plugin.BasePlugin {
 			// green (few) → yellow → red (full)
 			const r = Math.round(ratio < 0.5 ? ratio * 2 * 255 : 255);
 			const g = Math.round(ratio < 0.5 ? 255 : 255 * (1 - (ratio - 0.5) * 2));
-			renderer.setColor(`rgb(${r},${g},0)`);
+			renderer.setColor(_densityColor.setColor(r, g, 0));
 		} else {
-			renderer.setColor("green");
+			renderer.setColor(_leafColor);
 		}
-		renderer.strokeRect(bounds.left, bounds.top, bounds.width, bounds.height);
+		this._strokeWorldBox(
+			renderer,
+			camera,
+			bounds.left,
+			bounds.top,
+			bounds.left + bounds.width,
+			bounds.top + bounds.height,
+		);
 
 		// recurse into subnodes
 		for (let i = 0; i < node.nodes.length; i++) {
-			this._drawQuadTreeNode(renderer, node.nodes[i]);
+			this._drawQuadTreeNode(renderer, node.nodes[i], camera);
 		}
 	}
 

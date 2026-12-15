@@ -7,6 +7,8 @@
 ### Performance
 - Built-in physics: a dynamic BVH kept between frames replaces the quadtree and the octree: about one candidate per body instead of dozens, and an update 100 to 400% faster with hundreds of bodies or more
 - Built-in physics (3D): a `TriangleMesh3d` is searched through a tree instead of a grid: a ray onto a detailed prop tries 12 triangles instead of 5,097 ([#1924](https://github.com/melonjs/melonJS/issues/1924))
+- Mesh: `getBounds3d()` keeps its box until the mesh moves or changes, so a blob shadow without `shadowGroundY` no longer measures every vertex each frame
+- WebGL: a run of grouped meshes (automatic instancing) no longer asks the context for its face culling, a query that stalled every frame
 
 ### Fixed
 - Built-in physics: a body whose shapes reach far beyond its renderable (a level on a renderable of no size) was missed once the world's tree divided, and bodies fell through it
