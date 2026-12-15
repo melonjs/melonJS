@@ -6,6 +6,7 @@ import {
 	type SpriteAnimation,
 } from "../animations.ts";
 import { formatNumber } from "../format.ts";
+import type { DockWidget } from "./dockWidget.ts";
 import { el } from "./dom.ts";
 
 /** the room the frame is drawn in, in CSS pixels */
@@ -23,7 +24,9 @@ const HELD_FRAME = 1000;
  * on the preview's own clock, also while the game is paused. It draws from
  * the sprite's pictures and never changes the sprite.
  */
-export class AnimationPreview {
+export class AnimationPreview implements DockWidget {
+	readonly title = "Animation";
+	readonly after = "Display";
 	readonly element: HTMLElement;
 	private readonly canvas: HTMLCanvasElement;
 	private readonly chips: HTMLElement;

@@ -427,6 +427,44 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-event-name { flex: none; min-width: 150px; color: var(--mji-accent); }
 .mji-event-detail { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .mji-event-count { flex: none; color: var(--mji-dim); }
+.mji-shader { margin: 2px 4px; }
+.mji-shader-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	height: 22px;
+	padding: 0 4px;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.mji-shader-head:hover { background: rgba(255, 255, 255, 0.05); }
+.mji-shader-language {
+	padding: 0 5px;
+	border: 1px solid var(--mji-line);
+	border-radius: 3px;
+	font-size: 10px;
+	color: var(--mji-dim);
+}
+.mji-shader-lines { margin-left: auto; color: var(--mji-dim); white-space: nowrap; }
+.mji-shader-code {
+	margin: 2px 0 6px;
+	padding: 6px 8px;
+	max-height: 320px;
+	overflow: auto;
+	background: var(--mji-raised);
+	border-radius: 4px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 11px;
+	line-height: 15px;
+	white-space: pre;
+	user-select: text;
+	tab-size: 2;
+}
 .mji-anim { margin: 4px 4px 2px; }
 .mji-anim-stage {
 	display: flex;

@@ -150,6 +150,10 @@ is the same list from code. A selected sprite with animations gets a
 preview that plays, steps and scrubs each of them without changing the
 sprite.
 
+A selection with post effects shows each one with whether it is on (and
+why not: turned off, a Canvas renderer, no source in the renderer's
+language), its uniforms as they change, and its GLSL and WGSL source.
+
 An Assets tab beside the Scene one lists what the game has loaded, by kind,
 with thumbnails, each asset's size and where it came from, and what they
 take in memory (an estimate from the assets themselves, so it works where

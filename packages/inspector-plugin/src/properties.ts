@@ -11,6 +11,7 @@ import {
 	type PickContext,
 } from "./levels/tileLayers.ts";
 import { asObject, field, read } from "./reading.ts";
+import { effectsOf } from "./shaders.ts";
 import type { InspectorGroup, InspectorProperty } from "./types.ts";
 
 // a property that reads one field of the renderable's physics body
@@ -332,6 +333,35 @@ function ownFields(target: Renderable): InspectorProperty[] {
 	return properties;
 }
 
+// The shader effects on the selection, in the order they are applied: each
+// with whether it is on, then the values and the pictures it was given.
+function effectRows(target: Renderable): InspectorProperty[] {
+	const effects = effectsOf(target);
+	const rows: InspectorProperty[] = [];
+	const several = effects.length > 1;
+	effects.forEach((effect, index) => {
+		const mark = several ? `${String(index + 1)} ` : "";
+		rows.push({
+			label: `${mark}${effect.name}`,
+			get: (current) => effectsOf(current)[index]?.status,
+		});
+		for (const [name] of effect.uniforms) {
+			rows.push({
+				label: `↳ ${mark}${name}`,
+				// read again each time: a game animates its uniforms
+				get: (current) =>
+					effectsOf(current)[index]?.uniforms.find(
+						(uniform) => uniform[0] === name,
+					)?.[1],
+			});
+		}
+		for (const [name, description] of effect.textures) {
+			rows.push({ label: `↳ ${mark}${name}`, get: () => description });
+		}
+	});
+	return rows;
+}
+
 /**
  * The sections the Inspector dock shows, in order. A copy is made for each
  * plugin, so a game adding its own does not change another's.
@@ -343,6 +373,7 @@ export function defaultGroups(context: PickContext): InspectorGroup[] {
 		{ title: "Node", properties: () => NODE },
 		{ title: "Transform", properties: () => TRANSFORM },
 		{ title: "Display", properties: () => DISPLAY },
+		{ title: "Effects", properties: effectRows },
 		{
 			title: "Camera",
 			properties: (target) => (target instanceof Camera2d ? CAMERA : []),

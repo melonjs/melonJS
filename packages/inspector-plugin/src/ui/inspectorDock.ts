@@ -4,7 +4,9 @@ import type { Selection } from "../selection.ts";
 import type { InspectorGroup, InspectorProperty } from "../types.ts";
 import type { WatchList } from "../watchList.ts";
 import { AnimationPreview } from "./animationPreview.ts";
+import type { DockWidget } from "./dockWidget.ts";
 import { el } from "./dom.ts";
+import { ShaderSource } from "./shaderSource.ts";
 import { PIN, renderValue } from "./valueCell.ts";
 import { WatchPanel } from "./watchPanel.ts";
 
@@ -35,9 +37,6 @@ interface Section {
 	entries: Entry[];
 }
 
-/** the title of the section that previews a sprite's animations */
-const ANIMATION = "Animation";
-
 /** shown in place of a value whose getter threw */
 const FAILED = "(could not be read)";
 
@@ -52,7 +51,11 @@ export class InspectorDock {
 	private readonly options: InspectorDockOptions;
 	private readonly scroll: HTMLElement;
 	private readonly watchPanel: WatchPanel;
-	private readonly animation = new AnimationPreview();
+	/** the sections that are more than rows: a preview, a source */
+	private readonly widgets: DockWidget[] = [
+		new AnimationPreview(),
+		new ShaderSource(),
+	];
 	/** the properties of the rows shown, by section and label, for their pins */
 	private readonly shownProperties = new Map<string, InspectorProperty>();
 	private readonly stopWatching: () => void;
@@ -114,7 +117,7 @@ export class InspectorDock {
 			return;
 		}
 		const sections = this.read(target);
-		const animated = this.animation.show(target);
+		const widgets = this.widgets.filter((widget) => widget.show(target));
 		const signature = sections
 			.map((section) => {
 				const labels = this.collapsed.has(section.title)
@@ -125,16 +128,21 @@ export class InspectorDock {
 			.concat(
 				labelOf(target),
 				classOf(target),
-				animated ? `animation:${String(this.collapsed.has(ANIMATION))}` : "",
+				...widgets.map(
+					(widget) =>
+						`${widget.title}:${String(this.collapsed.has(widget.title))}`,
+				),
 			)
 			.join("\n");
 		if (target !== this.shown || signature !== this.signature) {
 			this.shown = target;
 			this.signature = signature;
-			this.build(target, sections, animated);
+			this.build(target, sections, widgets);
 		}
-		if (animated && !this.collapsed.has(ANIMATION)) {
-			this.animation.refresh();
+		for (const widget of widgets) {
+			if (!this.collapsed.has(widget.title)) {
+				widget.refresh();
+			}
 		}
 		// the values, into the cells the build laid out in the same order
 		let index = 0;
@@ -153,7 +161,9 @@ export class InspectorDock {
 		this.stopListening();
 		this.stopWatching();
 		this.watchPanel.destroy();
-		this.animation.destroy();
+		for (const widget of this.widgets) {
+			widget.destroy();
+		}
 		this.cells = [];
 		this.shown = null;
 		this.element.remove();
@@ -184,7 +194,7 @@ export class InspectorDock {
 	private build(
 		target: Renderable,
 		sections: Section[],
-		animated: boolean,
+		widgets: DockWidget[],
 	): void {
 		const kind = kindOf(target);
 		const head = el("div", "mji-head");
@@ -207,12 +217,22 @@ export class InspectorDock {
 		this.cells = [];
 		this.shownProperties.clear();
 		const nodes: HTMLElement[] = [head];
-		// the animations come after the sections that say what the node is
-		const after = sections.findIndex((section) => section.title === "Display");
-		for (const [index, section] of sections.entries()) {
-			if (animated && index === after + 1) {
-				this.addAnimation(nodes);
+		// a widget comes after the section it names, or first when that one
+		// is not shown
+		const pending = new Set(widgets);
+		const place = (after: string | null): void => {
+			for (const widget of pending) {
+				const known = sections.some(
+					(section) => section.title === widget.after,
+				);
+				if (after === null ? !known : widget.after === after) {
+					pending.delete(widget);
+					this.addWidget(nodes, widget);
+				}
 			}
+		};
+		place(null);
+		for (const section of sections) {
 			const collapsed = this.collapsed.has(section.title);
 			const title = el("div", "mji-group-title");
 			title.dataset.group = section.title;
@@ -222,6 +242,7 @@ export class InspectorDock {
 			);
 			nodes.push(title);
 			if (collapsed) {
+				place(section.title);
 				continue;
 			}
 			const rows = el("div", "mji-group");
@@ -248,25 +269,23 @@ export class InspectorDock {
 				rows.append(row);
 			}
 			nodes.push(rows);
-		}
-		if (animated && after + 1 >= sections.length) {
-			this.addAnimation(nodes);
+			place(section.title);
 		}
 		this.scroll.replaceChildren(...nodes);
 	}
 
-	// the Animation section: its title, and the preview unless it is closed
-	private addAnimation(nodes: HTMLElement[]): void {
-		const collapsed = this.collapsed.has(ANIMATION);
+	// a widget's section: its title, and the widget unless it is closed
+	private addWidget(nodes: HTMLElement[], widget: DockWidget): void {
+		const collapsed = this.collapsed.has(widget.title);
 		const title = el("div", "mji-group-title");
-		title.dataset.group = ANIMATION;
+		title.dataset.group = widget.title;
 		title.append(
 			el("span", "mji-twisty", collapsed ? "▸" : "▾"),
-			el("span", "", ANIMATION),
+			el("span", "", widget.title),
 		);
 		nodes.push(title);
 		if (!collapsed) {
-			nodes.push(this.animation.element);
+			nodes.push(widget.element);
 		}
 	}
 

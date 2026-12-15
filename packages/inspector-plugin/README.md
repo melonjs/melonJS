@@ -182,6 +182,23 @@ By default the preview follows the sprite as the game runs. Clicking an animatio
 
 It only reads: the sprite keeps the animation and the frame it had. A sprite of one picture has no such section, and a `GLTFModel` lists its clips in its Model section, without a preview.
 
+## Shaders
+
+A selection with post effects (`addPostEffect`), a camera included, gets two sections.
+
+**Effects** lists them in the order they are applied, each with whether it is on, and when it is not, why:
+
+- `off`: the game turned it off (`effect.enabled = false`)
+- `off: this renderer runs no shader (Canvas)`: effects need WebGL or WebGPU, and do nothing without saying so on the Canvas renderer
+- `off: it has no WGSL source` (or GLSL): the effect is not written in the language this renderer runs
+- `shared` marks an effect several renderables use, which is one draw for all of them
+
+Under each, the values it was given with `setUniform`, read again as the game changes them (so a uniform can be pinned to the Watch panel like any other value), and the extra textures it samples, with their size.
+
+**Shader source** has a line for each effect in each language it is written in, with how long it is and whether it is the one this renderer runs. Click one to read the code, as its author wrote it.
+
+It reads the effects and changes none: turning one on or off stays the game's.
+
 ## Levels and models
 
 A renderable built from a level keeps little of what its author gave it: a name, an id. The inspector reads the rest back from the level the engine holds, so a selection shows what the editor shows.
