@@ -2,6 +2,7 @@ import type { Renderable } from "melonjs";
 import { type EffectInfo, effectsOf, type ShaderLanguage } from "../shaders.ts";
 import type { DockWidget } from "./dockWidget.ts";
 import { el } from "./dom.ts";
+import { highlightShader } from "./shaderHighlight.ts";
 
 const LANGUAGES: [ShaderLanguage, string][] = [
 	["glsl", "GLSL"],
@@ -117,7 +118,9 @@ export class ShaderSource implements DockWidget {
 					: `The ${label} source of ${effect.name}: this renderer runs ${effect.running === null ? "no shader" : effect.running.toUpperCase()}`;
 				nodes.push(head);
 				if (opened) {
-					nodes.push(el("pre", "mji-shader-code", text));
+					const code = el("pre", "mji-shader-code");
+					code.append(...highlightShader(text, language));
+					nodes.push(code);
 				}
 			}
 		});

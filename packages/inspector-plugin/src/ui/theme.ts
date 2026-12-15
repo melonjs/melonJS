@@ -465,6 +465,13 @@ button.mji-tab:hover { color: var(--mji-text); }
 	user-select: text;
 	tab-size: 2;
 }
+.mji-code-comment { color: #6b7385; font-style: italic; }
+.mji-code-keyword { color: #c792ea; }
+.mji-code-type { color: #6cc7e6; }
+.mji-code-number { color: #f0a868; }
+.mji-code-function { color: #e5c76b; }
+.mji-code-engine { color: #8eef97; }
+.mji-code-directive { color: #e58aa0; }
 .mji-anim { margin: 4px 4px 2px; }
 .mji-anim-stage {
 	display: flex;

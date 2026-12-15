@@ -195,7 +195,7 @@ A selection with post effects (`addPostEffect`), a camera included, gets two sec
 
 Under each, the values it was given with `setUniform`, read again as the game changes them (so a uniform can be pinned to the Watch panel like any other value), and the extra textures it samples, with their size.
 
-**Shader source** has a line for each effect in each language it is written in, with how long it is and whether it is the one this renderer runs. Click one to read the code, as its author wrote it.
+**Shader source** has a line for each effect in each language it is written in, with how long it is and whether it is the one this renderer runs. Click one to read the code, as its author wrote it, colored by what each word is: keywords, types, numbers, functions, comments, and the names the engine gives every effect (`apply`, `screen_texture`, `ME_...`).
 
 It reads the effects and changes none: turning one on or off stays the game's.
 

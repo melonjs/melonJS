@@ -167,10 +167,57 @@ describe.each([
 		heads[2].click();
 		const code = document.querySelector(".mji-shader-code")?.textContent ?? "";
 		expect(code).toContain("vec4 apply(vec4 color, vec2 uv) {");
+		// colored by what each word is, and still the same text
+		const colored = (kind: string): string[] =>
+			Array.from(
+				document.querySelectorAll(`.mji-shader-code .mji-code-${kind}`),
+			).map((node) => node.textContent);
+		expect(colored("keyword")).toEqual(["uniform", "uniform", "return"]);
+		expect(colored("type")).toEqual(
+			expect.arrayContaining(["float", "vec3", "vec4", "vec2"]),
+		);
+		// `apply` is the engine's, `vec4(...)` a type: no other call here
+		expect(colored("engine")).toEqual(["apply"]);
+		expect(colored("function")).toEqual([]);
+		expect(code).toBe(
+			[
+				"uniform float uStrength;",
+				"uniform vec3 uColor;",
+				"vec4 apply(vec4 color, vec2 uv) {",
+				"  return vec4(color.rgb * uColor * uStrength, color.a);",
+				"}",
+			].join("\n"),
+		);
 		// without the indentation of the game's code around it
 		expect(code.startsWith("uniform float uStrength;")).toBe(true);
 		document.querySelectorAll<HTMLElement>(".mji-shader-head")[2].click();
 		expect(document.querySelector(".mji-shader-code")).toBeNull();
+	});
+
+	it("colors comments, numbers and calls, in WGSL too", () => {
+		inspector.open();
+		inspector.select(box);
+		// the built-in vignette, in both languages
+		const heads = document.querySelectorAll<HTMLElement>(".mji-shader-head");
+		heads[0].click();
+		document.querySelectorAll<HTMLElement>(".mji-shader-head")[1].click();
+		const [glsl, wgsl] = Array.from(
+			document.querySelectorAll<HTMLElement>(".mji-shader-code"),
+		);
+		expect(glsl.querySelectorAll(".mji-code-number").length).toBeGreaterThan(0);
+		expect(glsl.querySelectorAll(".mji-code-function").length).toBeGreaterThan(
+			0,
+		);
+		const keywords = Array.from(wgsl.querySelectorAll(".mji-code-keyword")).map(
+			(node) => node.textContent,
+		);
+		expect(keywords).toEqual(expect.arrayContaining(["fn", "return"]));
+		expect(wgsl.querySelectorAll(".mji-code-directive").length).toBeGreaterThan(
+			0,
+		);
+		// nothing is lost or added by the coloring
+		expect(wgsl.textContent).toContain("fn apply(");
+		expect(wgsl.querySelector("script, [onclick]")).toBeNull();
 	});
 
 	it("shows a camera's effects, and nothing for what has none", () => {
