@@ -576,6 +576,28 @@ describe.each([
 			).toBe(false);
 		});
 
+		it("lists an asset of a type a plugin adds, seen as it loads", () => {
+			// a parser of a plugin's own (Spine's): the loader keeps no list of
+			// these, so they are known from being seen loading
+			event.emit(event.LOADER_PROGRESS, 1, {
+				name: "hero-skeleton",
+				type: "spine",
+				src: "data/hero.json",
+			});
+			inspector.open();
+			tab("Assets")?.click();
+			expect(assetRows()).toContain("hero-skeleton");
+			const headings = Array.from(
+				document.querySelectorAll(".mji-assets .mji-group-title"),
+			).map((node) => node.textContent);
+			// under its own type, for want of a name
+			expect(headings.some((text) => text.includes("spine"))).toBe(true);
+			rowOf("hero-skeleton")?.click();
+			expect(document.querySelector(".mji-assets")?.textContent).toContain(
+				"data/hero.json",
+			);
+		});
+
 		it("shows an asset larger, with its size, on a click", () => {
 			inspector.open();
 			tab("Assets")?.click();

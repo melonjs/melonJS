@@ -70,6 +70,7 @@
 		"test": "vitest run",
 		"test:types": "tsc",
 		"lint": "eslint .",
-		"visual": "vite --config visual/vite.config.ts"
+		"visual": "vite --config visual/vite.config.ts",
+		"sweep": "node visual/sweep.mjs"
 	}
 }

@@ -351,6 +351,7 @@ The examples are not copied: each page imports the example's `createGame` from `
 ```sh
 pnpm -F @melonjs/inspector-plugin test      # browser tests, 2D and 3D
 pnpm -F @melonjs/inspector-plugin visual    # the example pages: see "Try it on the examples"
+pnpm -F @melonjs/inspector-plugin sweep     # every example of packages/examples with the inspector added (needs `pnpm -F examples dev` running)
 ```
 
 The source is one folder a concern. `plugin.ts` only puts the parts together: each does one thing, is given what it needs when it is made, and knows nothing of the others.
