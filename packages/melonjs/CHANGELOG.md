@@ -6,6 +6,7 @@
 
 ### Added
 - Camera3d: `pickAll(x, y, container, options)` returns every mesh under a screen point, nearest first; `includeUnpickable` tests the opted-out ones too, glTF parts included
+- GLTFModel: `intersectRay(ray, out, { includeUnpickable })` also tests the parts set not to be picked
 
 ### Performance
 - Built-in physics: a dynamic BVH replaces the quadtree and the octree; with hundreds of bodies, an update is 2 to 5 times faster
