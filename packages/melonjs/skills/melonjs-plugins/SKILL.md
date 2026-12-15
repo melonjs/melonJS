@@ -101,6 +101,9 @@ needs `isKinematic` or a registered pointer event to be clicked. Closing it
 puts the camera back as it was (position, angles, zoom, what it followed) and
 resumes the game unless it was already paused.
 
+On a narrow screen (a phone) the two docks share a sheet under the game,
+behind tabs, and a pinch zooms the view.
+
 The view is the inspector's only while the game is paused. Run the game from
 the toolbar (or with `pause: false`) and the camera and the keyboard are the
 game's again, the docks still showing live values and a click still

@@ -66,6 +66,8 @@ const REFRESH_INTERVAL = 250;
 const SAME_SPOT = 3;
 /** how far an arrow key moves the view, in screen pixels */
 const KEY_STEP = 40;
+/** under this width, in CSS pixels, the docks go under the game */
+const COMPACT_WIDTH = 760;
 /** how many refreshes a selection is looked for after a reload: 10 seconds */
 const RESTORE_TRIES = 40;
 /** how much further a drag on the orientation gizmo turns the view */
@@ -592,6 +594,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			this.picked.pick = target === null ? null : { target, x: at.x, y: at.y };
 			this.selection.set(target);
 			this.inspectorDock.refresh();
+			// on a narrow screen, what was tapped is what one wants to read
+			if (target !== null) {
+				this.layout.showTab("inspector");
+			}
 		};
 		const sameSpot =
 			Math.hypot(x - this.lastClick.x, y - this.lastClick.y) <= SAME_SPOT;
@@ -682,14 +688,28 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		}
 	}
 
+	// the profiler's panel is taller on a narrow screen, its graphs stacked
+	private profilerHeight(): number {
+		return this.layout.isCompact ? PROFILER_HEIGHT * 2 - 40 : PROFILER_HEIGHT;
+	}
+
 	// show the game between the docks, under the toolbar
 	private fitViewport(): void {
+		// too narrow for a dock on each side: they go under the game
+		// (the screen's own width too: a phone lays a page that overflows out
+		// wider than it is, and shows it smaller)
+		this.layout.setCompact(
+			Math.min(globalThis.innerWidth, globalThis.screen.width) < COMPACT_WIDTH,
+		);
 		const widths = this.layout.widths();
 		this.fit.apply({
 			top: TOOLBAR_HEIGHT,
 			left: widths.scene,
 			right: widths.inspector,
-			bottom: STATUS_HEIGHT + (this.profiler.showing ? PROFILER_HEIGHT : 0),
+			bottom:
+				this.layout.bottom() +
+				STATUS_HEIGHT +
+				(this.profiler.showing ? this.profilerHeight() : 0),
 		});
 	}
 

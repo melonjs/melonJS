@@ -13,6 +13,8 @@
 - A node without a name shows what tells it from others of its class: its Tiled class, what its body collides as, and its Tiled id. The filter searches these too
 - The collision shapes of the selection are drawn over it, in 2D and in 3D, as the physics adapter gives them
 - A click on a tile layer shows the tile under it: its cell, id, tileset and flips
+- A layout for narrow screens (under 760 CSS pixels: a phone, a narrow frame): the docks share a sheet under the game, behind Scene and Inspector tabs, the top bar keeps to the play control, and rows and buttons are sized for a finger. A tap on the game brings the Inspector forward
+- Touch: a pinch zooms the view (or goes closer in 3D) around the middle of the two fingers, and two fingers moved together slide it
 - The docks are resized from their edge and hidden from the toolbar, and the layout is remembered
 - An eye on each row of the Scene dock hides that node and everything in it, and shows it again as it was; `H` does it for the selection, Shift and `H` shows everything. Also `hide`, `show`, `showAll` and `isHidden`. A hidden node is put on no visibility layer, so no camera draws it and its opacity is left alone; what was hidden shows again when the inspector closes
 - An Overlays menu in the viewport's header draws over the whole scene, in 2D and in 3D: every bounding box (`B`), every body's collision shapes (`C`, a 3D box by its edges and a sphere by its rings), and an arrow on every moving body (`V`). Also the `overlays` option and `toggleOverlay`

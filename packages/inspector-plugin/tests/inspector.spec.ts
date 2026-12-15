@@ -22,6 +22,7 @@ import {
 	expect,
 	it,
 } from "vitest";
+import { page } from "vitest/browser";
 import { InspectorPlugin, pickAll } from "../src/index.ts";
 
 // a renderable of a given box, from its top left corner
@@ -109,6 +110,8 @@ describe.each([
 	}
 
 	beforeAll(async () => {
+		// a desktop's width: a dock on each side of the game
+		await page.viewport(1280, 800);
 		app = new Application(320, 200, {
 			parent: document.body,
 			renderer,
@@ -293,6 +296,152 @@ describe.each([
 			expect(document.querySelector(".mji-status-watch")?.textContent).toBe(
 				"reloads with the dev server",
 			);
+		});
+	});
+
+	describe("on a narrow screen", () => {
+		beforeEach(async () => {
+			await page.viewport(390, 800);
+			inspector.destroy();
+			inspector = new InspectorPlugin({}, app);
+		});
+		afterEach(async () => {
+			await page.viewport(1280, 800);
+		});
+
+		const dock = (name: string): HTMLElement | null =>
+			document.querySelector<HTMLElement>(`.mji-${name}`);
+		const tab = (label: string): HTMLElement | undefined =>
+			Array.from(document.querySelectorAll<HTMLElement>(".mji-sheet-tab")).find(
+				(node) => node.textContent === label,
+			);
+
+		it("puts the docks in a sheet under the game, one at a time behind tabs", () => {
+			inspector.open();
+			expect(
+				document.querySelector(".mji")?.classList.contains("mji-compact"),
+			).toBe(true);
+			// the Scene dock first, across the whole width; the other behind it
+			expect(dock("scene")?.hidden).toBe(false);
+			expect(dock("inspector")?.hidden).toBe(true);
+			const sheet = dock("scene")?.getBoundingClientRect();
+			expect(sheet?.width).toBeCloseTo(390, 0);
+			expect(sheet?.bottom).toBeCloseTo(800, 0);
+			// and the game is above it, whole
+			const canvas = app.renderer.getCanvas().getBoundingClientRect();
+			expect(canvas.left).toBeGreaterThanOrEqual(0);
+			expect(canvas.right).toBeLessThanOrEqual(390);
+			expect(canvas.bottom).toBeLessThanOrEqual(sheet?.top ?? 0);
+			expect(canvas.width).toBeGreaterThan(200);
+			tab("Inspector")?.click();
+			expect(dock("scene")?.hidden).toBe(true);
+			expect(dock("inspector")?.hidden).toBe(false);
+			expect(tab("Inspector")?.getAttribute("aria-pressed")).toBe("true");
+		});
+
+		it("lowers the sheet on a tap of the tab in front, and gives the game the room", () => {
+			inspector.open();
+			// the status bar sits on whatever is under the game
+			const statusTop = (): number =>
+				document.querySelector(".mji-status")?.getBoundingClientRect().top ?? 0;
+			const before = statusTop();
+			tab("Scene")?.click();
+			expect(dock("scene")?.hidden).toBe(true);
+			expect(dock("inspector")?.hidden).toBe(true);
+			// down to the row of tabs, at the foot of the screen
+			expect(statusTop()).toBeGreaterThan(before + 100);
+			expect(statusTop()).toBeCloseTo(800 - 36 - 24, 0);
+			tab("Scene")?.click();
+			expect(dock("scene")?.hidden).toBe(false);
+		});
+
+		it("brings the Inspector to the front on a tap of the game", () => {
+			inspector.open();
+			click(130, 120);
+			expect(inspector.selection.target).toBe(front);
+			expect(dock("inspector")?.hidden).toBe(false);
+			expect(dock("scene")?.hidden).toBe(true);
+		});
+
+		it("keeps the top bar to the play control and the way out", () => {
+			inspector.open();
+			const showing = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-toolbar .mji-button"),
+			)
+				.filter((node) => node.getBoundingClientRect().width > 0)
+				.map((node) => node.textContent.trim());
+			expect(showing).toEqual(["▶  Play", "✕"]);
+		});
+
+		it("goes back to a dock on each side when there is room again", async () => {
+			inspector.open();
+			await page.viewport(1280, 800);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			expect(
+				document.querySelector(".mji")?.classList.contains("mji-compact"),
+			).toBe(false);
+			expect(dock("scene")?.hidden).toBe(false);
+			expect(dock("inspector")?.hidden).toBe(false);
+			expect(dock("scene")?.getBoundingClientRect().width).toBeCloseTo(260, 0);
+		});
+	});
+
+	describe("with two fingers", () => {
+		function finger(type: string, id: number, x: number, y: number): void {
+			const canvas = app.renderer.getCanvas();
+			const rect = canvas.getBoundingClientRect();
+			canvas.dispatchEvent(
+				new PointerEvent(type, {
+					pointerId: id,
+					pointerType: "touch",
+					bubbles: true,
+					cancelable: true,
+					clientX: rect.left + (x * rect.width) / app.renderer.width,
+					clientY: rect.top + (y * rect.height) / app.renderer.height,
+				}),
+			);
+		}
+
+		it("zooms on a pinch, around the middle of the fingers, and selects nothing", () => {
+			inspector.open();
+			inspector.select(back);
+			const before = app.viewport.localToWorld(160, 100).clone();
+			finger("pointerdown", 1, 120, 100);
+			finger("pointerdown", 2, 200, 100);
+			// spread to twice as far apart, about the same middle
+			finger("pointermove", 1, 80, 100);
+			finger("pointermove", 2, 240, 100);
+			expect(app.viewport.zoom).toBeCloseTo(2, 1);
+			const after = app.viewport.localToWorld(160, 100);
+			// about: the fingers are heard of one after the other
+			expect(Math.abs(after.x - before.x)).toBeLessThan(5);
+			finger("pointerup", 1, 80, 100);
+			finger("pointerup", 2, 240, 100);
+			expect(inspector.selection.target).toBe(back);
+		});
+
+		it("slides the view when both fingers move together", () => {
+			inspector.open();
+			finger("pointerdown", 1, 120, 100);
+			finger("pointerdown", 2, 200, 100);
+			finger("pointermove", 1, 150, 110);
+			finger("pointermove", 2, 230, 110);
+			finger("pointerup", 1, 150, 110);
+			finger("pointerup", 2, 230, 110);
+			expect(app.viewport.zoom).toBeCloseTo(1, 2);
+			expect(app.viewport.pos.x).toBeCloseTo(-30, 0);
+			expect(app.viewport.pos.y).toBeCloseTo(-10, 0);
+		});
+
+		it("still takes one finger's tap as a click, and its drag as a drag", () => {
+			inspector.open();
+			finger("pointerdown", 1, 130, 120);
+			finger("pointerup", 1, 130, 120);
+			expect(inspector.selection.target).toBe(front);
+			finger("pointerdown", 1, 200, 100);
+			finger("pointermove", 1, 230, 100);
+			finger("pointerup", 1, 230, 100);
+			expect(app.viewport.pos.x).toBeCloseTo(-30, 0);
 		});
 	});
 

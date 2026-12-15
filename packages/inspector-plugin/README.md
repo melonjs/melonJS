@@ -69,6 +69,8 @@ if (import.meta.env.DEV) {
 
 Laid out as scene editors are: the play control in the middle of the top bar; the Scene dock on the left and the Inspector dock on the right, each resizable; the game between them, with a header for the view and the Overlays menu, an orientation gizmo in its top right corner in 3D, and under it a status bar, with the profiler's panel opening above that.
 
+On a narrow screen (a phone, or a narrow frame, under 760 CSS pixels) there is no room for a dock on each side of the game: the docks share a sheet under it, one at a time behind Scene and Inspector tabs. A tap on the tab in front lowers the sheet, and a tap on the game brings the Inspector forward. Rows and buttons are larger, for a finger.
+
 ## Controls
 
 | | 2D | 3D (`Camera3d`) |
@@ -76,7 +78,8 @@ Laid out as scene editors are: the play control in the middle of the top bar; th
 | click | select what is under the pointer; again on the same spot, what is under that | the same, among meshes |
 | drag | slide the view | orbit around what the camera looks at |
 | right-drag, or Shift and drag | slide the view | slide the view |
-| wheel | zoom, around the pointer | go closer or further |
+| wheel, or a pinch | zoom, around the pointer | go closer or further |
+| two fingers moved together | slide the view | slide the view |
 | `+` / `−`, or the camera bar | zoom in and out, about the middle of the view | go closer or further |
 | arrow keys | slide the view | orbit; with Shift, slide |
 | the orientation gizmo | | click the end of an axis to look from that side; drag it to orbit |

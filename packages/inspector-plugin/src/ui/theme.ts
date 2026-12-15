@@ -17,6 +17,8 @@ const CSS = `
 .mji {
 	--mji-scene-width: ${String(SCENE_WIDTH)}px;
 	--mji-inspector-width: ${String(INSPECTOR_WIDTH)}px;
+	--mji-bottom: 0px;
+	--mji-sheet-height: 0px;
 	--mji-base: #2b303b;
 	--mji-dark: #1f232b;
 	--mji-raised: #394050;
@@ -279,7 +281,7 @@ const CSS = `
 	position: absolute;
 	left: var(--mji-scene-width);
 	right: var(--mji-inspector-width);
-	bottom: 0;
+	bottom: var(--mji-bottom);
 	height: ${String(STATUS_HEIGHT)}px;
 	display: flex;
 	align-items: center;
@@ -300,7 +302,7 @@ const CSS = `
 	position: absolute;
 	left: var(--mji-scene-width);
 	right: var(--mji-inspector-width);
-	bottom: ${String(STATUS_HEIGHT)}px;
+	bottom: calc(var(--mji-bottom) + ${String(STATUS_HEIGHT)}px);
 	height: ${String(PROFILER_HEIGHT)}px;
 	display: flex;
 	gap: 8px;
@@ -402,6 +404,51 @@ const CSS = `
 	border-radius: 2px;
 	white-space: nowrap;
 }
+
+/* A narrow screen, a phone: no room for a dock on each side of the game.
+   The docks share a sheet under it, behind a row of tabs, and everything
+   that is pressed is made large enough for a finger. */
+.mji-sheet-tabs {
+	position: absolute;
+	left: 0; right: 0;
+	bottom: var(--mji-sheet-height);
+	height: 36px;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0 6px;
+	pointer-events: auto;
+	background: var(--mji-base);
+	border-top: 1px solid var(--mji-line);
+}
+.mji-sheet-tab { height: 28px; padding: 0 14px; font-weight: 600; color: var(--mji-dim); }
+.mji-sheet-tab[aria-pressed="true"] { color: var(--mji-text); background: var(--mji-dark); }
+.mji-sheet-toggle { height: 28px; min-width: 36px; }
+.mji-compact .mji-dock {
+	top: auto;
+	left: 0; right: 0;
+	bottom: 0;
+	width: auto;
+	height: var(--mji-sheet-height);
+	border: 0;
+}
+.mji-compact .mji-tab { display: none; }
+.mji-compact .mji-body { margin: 0 6px 6px; border-radius: 4px; }
+.mji-compact .mji-wide-only { display: none; }
+.mji-compact .mji-toolbar { gap: 2px; padding: 0 6px; }
+.mji-compact .mji-title { margin-right: 0; }
+.mji-compact .mji-row { height: 32px; }
+.mji-compact .mji-prop { min-height: 32px; }
+.mji-compact .mji-group-title { height: 32px; }
+.mji-compact .mji-filter { padding: 7px 10px; }
+.mji-compact .mji-eye { visibility: visible; padding: 6px 4px 6px 10px; }
+.mji-compact .mji-twisty { width: 24px; }
+.mji-compact .mji-viewbar .mji-button { height: 30px; min-width: 32px; }
+.mji-compact .mji-menu-item { height: 34px; }
+.mji-compact .mji-status { gap: 10px; }
+.mji-compact .mji-status-watch { display: none; }
+.mji-compact .mji-profiler { flex-direction: column; height: ${String(PROFILER_HEIGHT * 2 - 40)}px; }
+.mji-compact .mji-gizmo { transform: scale(0.82); transform-origin: top right; }
 `;
 
 /** add the inspector's style sheet to the page, once */

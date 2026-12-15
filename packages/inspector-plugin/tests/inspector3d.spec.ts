@@ -23,6 +23,7 @@ import {
 	expect,
 	it,
 } from "vitest";
+import { page } from "vitest/browser";
 import { InspectorPlugin } from "../src/index.ts";
 
 // a cube around its origin
@@ -129,6 +130,7 @@ describe("inspector under a Camera3d", () => {
 	}
 
 	beforeAll(async () => {
+		await page.viewport(1280, 800);
 		app = new Application(WIDTH, HEIGHT, {
 			parent: document.body,
 			renderer: video.WEBGL,

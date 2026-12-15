@@ -42,8 +42,12 @@ export class StatusBar {
 	/** @param actions - what its button does */
 	constructor(actions: StatusBarActions) {
 		this.element = el("div", "mji-status");
-		const cell = (label: string, title: string): HTMLElement => {
-			const wrap = el("span", "mji-status-item");
+		// `wide` for what a narrow screen has no room for
+		const cell = (label: string, title: string, wide = false): HTMLElement => {
+			const wrap = el(
+				"span",
+				wide ? "mji-status-item mji-wide-only" : "mji-status-item",
+			);
 			wrap.title = title;
 			const value = el("b", "");
 			wrap.append(value, ` ${label}`);
@@ -54,8 +58,8 @@ export class StatusBar {
 			fps: cell("fps", "Frames drawn in the last second"),
 			updateTime: cell("ms update", "How long the last update took"),
 			drawTime: cell("ms draw", "How long the last draw took"),
-			objects: cell("objects", "Renderables in the world"),
-			drawn: cell("drawn", "Renderables a camera shows"),
+			objects: cell("objects", "Renderables in the world", true),
+			drawn: cell("drawn", "Renderables a camera shows", true),
 		};
 		this.profiler = el("button", "mji-button mji-status-button", "Profiler");
 		this.profiler.type = "button";

@@ -72,6 +72,12 @@ export class Toolbar {
 		this.inspector.title = "Show or hide the Inspector dock";
 		this.close = this.button("mji-button", actions.onClose, "✕");
 
+		// A narrow screen keeps the name, the play control and the way out:
+		// the view goes back from the viewport's header, and the docks are
+		// tabs under the game.
+		for (const button of [this.reset, this.frame, this.scene, this.inspector]) {
+			button.classList.add("mji-wide-only");
+		}
 		this.element.append(
 			title,
 			el("span", "mji-spacer"),

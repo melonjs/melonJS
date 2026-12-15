@@ -66,6 +66,10 @@ export class PointerController {
 	private lastY = 0;
 	private dragged = false;
 	private secondary = false;
+	/** the fingers on the canvas, for a pinch: where each was last */
+	private readonly touches = new Map<number, { x: number; y: number }>();
+	/** how far apart two fingers were, and the middle between them */
+	private pinch: { distance: number; x: number; y: number } | null = null;
 
 	/**
 	 * @param space - the canvas, and its conversion to screen pixels
@@ -97,6 +101,8 @@ export class PointerController {
 		}
 		this.enabled = false;
 		this.pointerId = null;
+		this.touches.clear();
+		this.pinch = null;
 		for (const type of BLOCKED) {
 			globalThis.removeEventListener(type, this.onEvent, { capture: true });
 		}
@@ -105,9 +111,9 @@ export class PointerController {
 	private readonly onEvent = (event: Event): void => {
 		const onCanvas = event.target === this.space.canvas;
 		const following =
-			this.pointerId !== null &&
 			event instanceof PointerEvent &&
-			event.pointerId === this.pointerId;
+			((this.pointerId !== null && event.pointerId === this.pointerId) ||
+				this.touches.has(event.pointerId));
 		if (!onCanvas && !following) {
 			return;
 		}
@@ -123,6 +129,9 @@ export class PointerController {
 	};
 
 	private onPointer(event: PointerEvent): void {
+		if (event.pointerType === "touch" && this.onTouch(event)) {
+			return;
+		}
 		switch (event.type) {
 			case "pointerdown":
 				if (this.pointerId === null) {
@@ -159,6 +168,66 @@ export class PointerController {
 			default:
 				break;
 		}
+	}
+
+	// Two fingers: spreading them goes closer, moving them together slides
+	// the view. Returns whether the event was part of that, and so is not
+	// also one finger's drag or tap.
+	private onTouch(event: PointerEvent): boolean {
+		const at = { x: event.clientX, y: event.clientY };
+		if (event.type === "pointerdown") {
+			this.touches.set(event.pointerId, at);
+			if (this.touches.size === 2) {
+				this.pinch = this.measure();
+				// the first finger's press is no longer a tap, nor a drag
+				this.dragged = true;
+				this.pointerId = null;
+				return true;
+			}
+			return this.touches.size > 2;
+		}
+		if (event.type === "pointerup" || event.type === "pointercancel") {
+			const wasPinching = this.pinch !== null;
+			this.touches.delete(event.pointerId);
+			if (this.touches.size < 2) {
+				this.pinch = null;
+			}
+			return wasPinching;
+		}
+		if (event.type !== "pointermove" || !this.touches.has(event.pointerId)) {
+			return false;
+		}
+		this.touches.set(event.pointerId, at);
+		if (this.pinch === null) {
+			return false;
+		}
+		const now = this.measure();
+		const scale = this.space.scale();
+		const middle = this.space.toScreen(now.x, now.y, this.point);
+		if (this.pinch.distance > 0 && now.distance > 0) {
+			this.handlers.onZoom(
+				now.distance / this.pinch.distance,
+				middle.x,
+				middle.y,
+			);
+		}
+		this.handlers.onDrag(
+			(now.x - this.pinch.x) / scale.x,
+			(now.y - this.pinch.y) / scale.y,
+			true,
+		);
+		this.pinch = now;
+		return true;
+	}
+
+	// how far apart the two fingers are, and the middle between them
+	private measure(): { distance: number; x: number; y: number } {
+		const [a, b] = Array.from(this.touches.values());
+		return {
+			distance: Math.hypot(a.x - b.x, a.y - b.y),
+			x: (a.x + b.x) / 2,
+			y: (a.y + b.y) / 2,
+		};
 	}
 
 	private onMove(event: PointerEvent): void {
