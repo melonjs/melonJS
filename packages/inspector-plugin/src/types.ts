@@ -60,6 +60,12 @@ export interface InspectorPluginOptions {
 	 * @default false
 	 */
 	open?: boolean;
+	/**
+	 * Draw the bounding box of everything on screen while the inspector is
+	 * open. The toolbar's Bounds button turns it on and off.
+	 * @default false
+	 */
+	bounds?: boolean;
 	/** called when another renderable, or none, is selected */
 	onSelect?: (target: Renderable | null) => void;
 }

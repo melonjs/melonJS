@@ -443,6 +443,81 @@ describe.each([
 			expect(frame?.hidden).toBe(true);
 		});
 
+		it("gives the camera and the keys back to the game while it runs", () => {
+			app.viewport.follow(back, app.viewport.AXIS.BOTH);
+			app.viewport.pos.set(12, 34);
+			inspector.open();
+			wheel(-400, 130, 120);
+			const run = document.querySelector<HTMLElement>(".mji-run");
+			const bar = document.querySelector<HTMLElement>(".mji-viewbar");
+			expect(bar?.hidden).toBe(false);
+			run?.click();
+			// running: the game's view, following what it followed
+			expect(app.viewport.zoom).toBe(1);
+			expect(app.viewport.pos.x).toBe(12);
+			expect(app.viewport.target).toBe(back.pos);
+			expect(bar?.hidden).toBe(true);
+			// the keys are the game's, and so is the view
+			key(input.KEY.RIGHT);
+			key(input.KEY.PLUS);
+			pointer("pointerdown", 200, 100);
+			pointer("pointermove", 260, 150);
+			pointer("pointerup", 260, 150);
+			expect(app.viewport.zoom).toBe(1);
+			expect(app.viewport.pos.x).toBe(12);
+			// a click still selects: world (130, 120), as the camera stands
+			click(118, 86);
+			expect(inspector.selection.target).toBe(front);
+			// paused again: the free view is back
+			run?.click();
+			expect(bar?.hidden).toBe(false);
+			expect(app.viewport.target).toBeNull();
+			key(input.KEY.PLUS);
+			expect(app.viewport.zoom).toBeCloseTo(1.25);
+		});
+
+		it("draws every bounding box when asked, from the toolbar or the B key", () => {
+			inspector.open();
+			const count = (): number =>
+				Number(
+					document.querySelector<HTMLElement>(".mji-bounds")?.dataset.count ??
+						0,
+				);
+			const path = (): string =>
+				document.querySelector(".mji-bounds path")?.getAttribute("d") ?? "";
+			expect(count()).toBe(0);
+			const toggle = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-dock-toggle"),
+			).find((node) => node.textContent.includes("Bounds"));
+			toggle?.click();
+			// back, front, the zone, the box in the group and the HUD
+			expect(count()).toBe(5);
+			expect(path()).toContain("M100 100h40v40h-40z");
+			expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+			// they follow the view
+			wheel(700, 0, 0);
+			expect(path()).not.toContain("M100 100h40v40h-40z");
+			key(input.KEY.B);
+			expect(count()).toBe(0);
+			expect(path()).toBe("");
+		});
+
+		it("starts with the bounding boxes drawn when told to", () => {
+			inspector.destroy();
+			inspector = new InspectorPlugin({ bounds: true }, app);
+			inspector.open();
+			expect(
+				document.querySelector<HTMLElement>(".mji-bounds")?.dataset.count,
+			).toBe("5");
+		});
+
+		it("shows the frame rate", () => {
+			inspector.open();
+			expect(document.querySelector(".mji-fps")?.textContent).toMatch(
+				/^\d+ fps$/,
+			);
+		});
+
 		it("outlines the selection where it is drawn", () => {
 			inspector.open();
 			inspector.select(back);

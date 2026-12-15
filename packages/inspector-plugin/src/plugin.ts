@@ -7,10 +7,12 @@ import {
 	plugin,
 	type Renderable,
 	state,
+	timer,
 	utils,
 	version,
 } from "melonjs";
 import packageJson from "../package.json" with { type: "json" };
+import { allBounds } from "./allBounds.ts";
 import { bodyOutlines } from "./bodyOutlines.ts";
 import { CanvasSpace } from "./canvasSpace.ts";
 import { registerClassNames } from "./classNames.ts";
@@ -66,6 +68,10 @@ function keyName(keyCode: number): string {
  * world, the properties of what is selected, and a view that can be moved
  * around the scene while the game is paused.
  *
+ * The view is the inspector's to move while the game is paused. Run the game
+ * from the toolbar and the camera and the keyboard are the game's again, the
+ * docks still showing live values; pause it and the free view is back.
+ *
  * Open it with its key (`I` by default) or {@link InspectorPlugin#open}.
  * A click on the game selects what is under the pointer, and a second click
  * on the same spot what is under that. In a 2D game a drag slides the view
@@ -113,6 +119,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly inspectorDock: InspectorDock;
 	private readonly overlay: SelectionOverlay;
 	private readonly fit: ViewportFit;
+	/** whether the bounding box of everything on screen is drawn */
+	private showsBounds: boolean;
 	private opened = false;
 	/** whether Shift is down, for the arrow keys */
 	private shiftHeld = false;
@@ -147,6 +155,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.groups = defaultGroups(this.picked);
 		this.toggleKey = options.toggleKey ?? input.KEY.I;
 		this.pauseOnOpen = options.pause ?? true;
+		this.showsBounds = options.bounds ?? false;
 		this.space = new CanvasSpace(this.app);
 
 		this.pointer = new PointerController(this.space, {
@@ -171,7 +180,6 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				} else {
 					state.pause();
 				}
-				this.refresh();
 			},
 			onResetView: () => {
 				this.resetView();
@@ -181,6 +189,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			},
 			onClose: () => {
 				this.close();
+			},
+			onToggleBounds: () => {
+				this.toggleBounds();
 			},
 			onToggleScene: () => {
 				this.layout.toggle("scene");
@@ -261,6 +272,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		event.on(event.KEYUP, this.onKeyUp);
 		event.on(event.GAME_AFTER_DRAW, this.onAfterDraw);
 		event.on(event.STATE_CHANGE, this.onStateChange);
+		event.on(event.STATE_PAUSE, this.onPauseChange);
+		event.on(event.STATE_RESUME, this.onPauseChange);
 		event.on(event.CANVAS_ONRESIZE, this.onResize);
 		globalThis.addEventListener("resize", this.onResize);
 
@@ -284,7 +297,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		if (this.pauseOnOpen && !this.wasPaused) {
 			state.pause();
 		}
-		this.view = createView(this.app.viewport, this.app.world);
+		this.takeCamera();
 		this.pointer.enable();
 		this.root.hidden = false;
 		this.fitViewport();
@@ -359,6 +372,18 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.refresh();
 	}
 
+	/**
+	 * Draw the bounding box of everything on screen, or stop drawing them:
+	 * the toolbar's Bounds button, and the B key.
+	 * @param [show] - true to draw them, false not to; the other way round
+	 * when left out
+	 */
+	toggleBounds(show = !this.showsBounds): void {
+		this.showsBounds = show;
+		this.updateOverlay();
+		this.updateToolbar();
+	}
+
 	/** Centre the view on the selection. Does nothing when it has no size. */
 	frameSelection(): void {
 		const target = this.selection.target;
@@ -386,6 +411,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		event.off(event.KEYUP, this.onKeyUp);
 		event.off(event.GAME_AFTER_DRAW, this.onAfterDraw);
 		event.off(event.STATE_CHANGE, this.onStateChange);
+		event.off(event.STATE_PAUSE, this.onPauseChange);
+		event.off(event.STATE_RESUME, this.onPauseChange);
 		event.off(event.CANVAS_ONRESIZE, this.onResize);
 		globalThis.removeEventListener("resize", this.onResize);
 		this.sceneDock.destroy();
@@ -471,12 +498,15 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.toolbar.update({
 			paused: state.isPaused(),
 			hasSelection: this.selection.target !== null,
+			canMoveView: this.view !== null,
+			fps: timer.fps,
+			boundsShowing: this.showsBounds,
 			sceneShowing: this.layout.isShowing("scene"),
 			inspectorShowing: this.layout.isShowing("inspector"),
 			toggleKey: keyName(this.toggleKey),
 		});
 		this.viewBar.update({
-			readout: this.view?.readout ?? "",
+			readout: this.view?.readout ?? null,
 		});
 		this.gizmo.update(this.view?.orientation() ?? null);
 	}
@@ -492,6 +522,12 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	}
 
 	private updateOverlay(): void {
+		const { width, height } = this.app.renderer;
+		this.overlay.showBounds(
+			this.opened && this.showsBounds
+				? allBounds(this.app.world, this.app.viewport, width, height)
+				: [],
+		);
 		this.overlay.showGameFrame(this.gameFrame());
 		this.overlay.showGameCamera(
 			this.opened ? (this.view?.gameCamera() ?? null) : null,
@@ -538,7 +574,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			this.toggle();
 			return;
 		}
-		if (!this.opened) {
+		// while the game runs, the keyboard is the game's
+		if (!this.opened || this.view === null) {
 			return;
 		}
 		const { KEY } = input;
@@ -556,16 +593,21 @@ export class InspectorPlugin extends plugin.BasePlugin {
 					this.frameSelection();
 				}
 				break;
+			case KEY.B:
+				if (edge) {
+					this.toggleBounds();
+				}
+				break;
 			case KEY.HOME:
 				this.resetView();
 				break;
 			// the view, a step at a time while the key is held
 			case KEY.PLUS:
-				this.view?.step(true);
+				this.view.step(true);
 				this.viewChanged();
 				break;
 			case KEY.MINUS:
-				this.view?.step(false);
+				this.view.step(false);
 				this.viewChanged();
 				break;
 			case KEY.LEFT:
@@ -616,11 +658,36 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		}
 	};
 
+	// The camera is the inspector's while the game is paused, and the game's
+	// while it runs: a game that places its camera every frame would
+	// otherwise fight the inspector over it, one frame each.
+	private takeCamera(): void {
+		if (this.view === null && this.opened && state.isPaused()) {
+			this.view = createView(this.app.viewport, this.app.world);
+		}
+	}
+
+	/** paused or running again: the camera changes hands */
+	private readonly onPauseChange = (): void => {
+		if (!this.opened) {
+			return;
+		}
+		if (state.isPaused()) {
+			this.takeCamera();
+		} else {
+			this.view?.release();
+			this.view = null;
+		}
+		this.app.repaint();
+		this.refresh();
+	};
+
 	/** another stage: its camera is the one to move now */
 	private readonly onStateChange = (): void => {
 		if (this.opened) {
 			this.view?.abandon(this.app.viewport);
-			this.view = createView(this.app.viewport, this.app.world);
+			this.view = null;
+			this.takeCamera();
 			this.refresh();
 		}
 	};

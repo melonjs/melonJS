@@ -101,6 +101,13 @@ needs `isKinematic` or a registered pointer event to be clicked. Closing it
 puts the camera back as it was (position, angles, zoom, what it followed) and
 resumes the game unless it was already paused.
 
+The view is the inspector's only while the game is paused. Run the game from
+the toolbar (or with `pause: false`) and the camera and the keyboard are the
+game's again, the docks still showing live values and a click still
+selecting; pause, and the free view is back. The toolbar also shows the frame
+rate, and its Bounds button (or `B`, or `bounds: true`) draws the bounding box
+of everything on screen.
+
 The Scene dock lists the stage's cameras after the world, and tells unnamed
 nodes apart by their Tiled class, what their body collides as and their Tiled
 id (a level's collision shapes are otherwise twenty rows reading
@@ -449,6 +456,7 @@ or a `Stage` is simpler and easier to test.
 | `plugin.cache.pathfinding.grid` is null, with a warning | a staggered or hexagonal level, `layer` names no layer of it, or `subdivide` is not a whole number of 1 or more |
 | a path is offset from the map | the grid's `x` / `y` are not the layer's: built before the layer was in its container, or the container moved since |
 | the inspector's tree shows classes as `e`, `IF`, `pz` | a minified build: the engine's classes are recovered, a game's need `plugin.cache.inspector.registerClassNames({ PlayerEntity, … })` |
+| with the inspector open, dragging and the arrow keys do not move the view | the game is running: the camera is the game's until it is paused (the toolbar's pause button) |
 | the inspector's key does nothing | the game uses `I` for something else and you would rather not press it: pass `toggleKey`, or call `plugin.cache.inspector.open()` |
 | with the inspector open, zooming out shows nothing beyond the game's view | melonJS before 20.21: a paused world kept the culling of the frame it paused on; upgrade |
 | a click in the inspector selects a large invisible zone or a background first | it is on top there: click the same spot again to go one deeper, or pick the row in the Scene dock |

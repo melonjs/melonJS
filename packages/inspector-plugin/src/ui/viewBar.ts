@@ -10,8 +10,11 @@ export interface ViewBarActions {
 
 /** what the camera bar shows */
 export interface ViewBarState {
-	/** how far in the view is, as its control words it */
-	readout: string;
+	/**
+	 * how far in the view is, as its control words it; `null` while the
+	 * game runs and the camera is its own, which hides the bar
+	 */
+	readout: string | null;
 }
 
 /**
@@ -47,7 +50,8 @@ export class ViewBar {
 	 * @param state - what to show
 	 */
 	update(state: ViewBarState): void {
-		this.readout.textContent = state.readout;
+		this.element.hidden = state.readout === null;
+		this.readout.textContent = state.readout ?? "";
 	}
 
 	private button(

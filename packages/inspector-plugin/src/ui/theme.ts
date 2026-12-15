@@ -51,6 +51,12 @@ const CSS = `
 .mji-title { font-weight: 600; margin-right: 8px; white-space: nowrap; }
 .mji-title b { color: var(--mji-accent); font-weight: 600; }
 .mji-spacer { flex: 1; }
+.mji-fps {
+	color: var(--mji-dim);
+	font-variant-numeric: tabular-nums;
+	min-width: 52px;
+	margin-left: 6px;
+}
 .mji-button {
 	font: inherit;
 	color: var(--mji-text);
@@ -150,7 +156,7 @@ const CSS = `
 .mji-tone-3d { color: #fc7f7f; }
 .mji-tone-ui { color: #8eef97; }
 .mji-tone-light { color: #f6d267; }
-.mji-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.mji-name { flex: 0 0 auto; max-width: 72%; overflow: hidden; text-overflow: ellipsis; }
 /* the details give way before the name does */
 .mji-class { flex: 0 100 auto; min-width: 0; color: var(--mji-dim); margin-left: 6px; overflow: hidden; text-overflow: ellipsis; }
 .mji-count { color: var(--mji-dim); margin-left: auto; padding-left: 8px; font-variant-numeric: tabular-nums; }
@@ -251,6 +257,7 @@ const CSS = `
 .mji-viewport { position: absolute; overflow: hidden; pointer-events: none; }
 .mji-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .mji-lines * { vector-effect: non-scaling-stroke; }
+.mji-bounds path { fill: none; stroke: #49d17d; stroke-width: 1; opacity: 0.85; }
 .mji-shapes polygon { fill: rgba(255, 80, 80, 0.14); stroke: #ff5b5b; stroke-width: 1.5; }
 .mji-gamecamera line, .mji-gamecamera polygon {
 	fill: none;

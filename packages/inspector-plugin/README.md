@@ -22,7 +22,9 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **cameras** are in the tree too: zoom, bounds, what a 2D one sees, a 3D one's lens and angles
 - **docks you can resize** from their edge and hide from the toolbar; the layout is remembered
 - **an outline** around the selection, in 2D and in 3D
-- **play and pause** from the toolbar, to watch values change while the game runs
+- **play and pause** from the toolbar, to watch values change while the game runs. While it runs, the camera and the keyboard are the game's; pause, and the free view is back
+- **a frame-rate readout** in the toolbar
+- **bounding boxes** of everything on screen, from the toolbar's Bounds button or `B`, in 2D and in 3D
 - works on the WebGPU, WebGL and Canvas renderers, and draws nothing into the game's frame
 - it reads, and changes nothing: the camera, the pause and the pointer are given back as they were
 
@@ -73,6 +75,7 @@ if (import.meta.env.DEV) {
 | the orientation gizmo | | click the end of an axis to look from that side; drag it to orbit |
 | `Home`, or the camera bar's readout | back to the game's view | the same |
 | `F` | centre the view on the selection | the same |
+| `B` | draw the bounding box of everything on screen | the same |
 | `Esc` | clear the selection | the same |
 | double click on a row of the Scene dock | select it and centre the view on it | the same |
 
@@ -85,6 +88,7 @@ plugin.register(InspectorPlugin, "inspector", {
     toggleKey: input.KEY.F2,   // the key that opens and closes it (default: I)
     pause: false,              // keep the game running when it opens (default: true)
     open: true,                // open as soon as it is registered (default: false)
+    bounds: true,              // draw every bounding box (default: false)
     onSelect: (target) => {},  // called when the selection changes
 });
 ```
@@ -107,6 +111,7 @@ inspector.selection.onChange((target) => {});
 
 inspector.pick(x, y);                // what is under a point of the screen, front to back
 inspector.registerClassNames({ PlayerEntity });   // for a minified build
+inspector.toggleBounds();            // or toggleBounds(true) / toggleBounds(false)
 inspector.frameSelection();
 inspector.resetView();
 inspector.destroy();
@@ -145,8 +150,9 @@ A development build needs none of this.
 ## What it does to the game
 
 - **The game is paused** with `state.pause()` when the inspector opens, and resumed when it closes, unless it was already paused.
-- **The game's own camera is moved**, not replaced: its position, angles, zoom and what it followed are put back when the inspector closes. Its bounds are never changed.
-- **The pointer does not reach the game** while the inspector is open. The keyboard still does: a paused game reads no key, but a running one (`pause: false`, or the play button) does.
+- **The game's own camera is moved**, not replaced, and only while the game is paused: its position, angles, zoom and what it followed are put back when the game runs again or the inspector closes. Its bounds are never changed.
+- **While the game runs** with the inspector open (the play button, or `pause: false`), the camera is the game's and so is the keyboard: the view keys do nothing, so that a game whose arrows walk the hero is not also sliding the view. Only the key that closes the inspector is read.
+- **The pointer does not reach the game** while the inspector is open, running or not: a click selects.
 - **The canvas is shown between the docks** by a CSS transform, taken off on closing. Its size does not change, so the engine sees no resize.
 
 ## Development

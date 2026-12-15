@@ -14,6 +14,8 @@
 - 2D: the collision shapes of the selection are drawn over it, as the physics adapter gives them
 - A click on a tile layer shows the tile under it: its cell, id, tileset and flips
 - The docks are resized from their edge and hidden from the toolbar, and the layout is remembered
+- The toolbar shows the frame rate, and a Bounds button (or `B`, or the `bounds` option) draws the bounding box of everything on screen, in 2D and in 3D
+- While the game runs with the inspector open, the camera and the keyboard are the game's: the view is the inspector's to move only while the game is paused, so a game that places its camera every frame, or whose arrow keys move the hero, does not fight the inspector over them
 - `registerClassNames` names a game's classes for a minified build, which shortens them; the engine's own are recovered from its exports
 - The selection is outlined on the game, in 2D and in 3D, on every renderer
 - A renderable's own simple fields (`health`, `speed`, `state`) are listed with no setup; `groups` takes sections of a game's own (`InspectorGroup`, `InspectorProperty`)

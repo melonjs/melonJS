@@ -6,6 +6,8 @@ export interface ToolbarActions {
 	onResetView: () => void;
 	onFrameSelection: () => void;
 	onClose: () => void;
+	/** draw, or stop drawing, the bounding box of everything on screen */
+	onToggleBounds: () => void;
 	/** show or hide the Scene dock */
 	onToggleScene: () => void;
 	/** show or hide the Inspector dock */
@@ -18,6 +20,12 @@ export interface ToolbarState {
 	paused: boolean;
 	/** whether something is selected */
 	hasSelection: boolean;
+	/** whether the view is the inspector's to move: not while the game runs */
+	canMoveView: boolean;
+	/** the frames drawn in the last second */
+	fps: number;
+	/** whether every bounding box is drawn */
+	boundsShowing: boolean;
 	/** whether each dock is showing */
 	sceneShowing: boolean;
 	inspectorShowing: boolean;
@@ -36,6 +44,8 @@ export class Toolbar {
 	private readonly reset: HTMLButtonElement;
 	private readonly frame: HTMLButtonElement;
 	private readonly close: HTMLButtonElement;
+	private readonly fps: HTMLElement;
+	private readonly bounds: HTMLButtonElement;
 	private readonly scene: HTMLButtonElement;
 	private readonly inspector: HTMLButtonElement;
 
@@ -55,6 +65,14 @@ export class Toolbar {
 			"Frame selection",
 		);
 		this.frame.title = "Centre the view on the selection (F)";
+		this.fps = el("span", "mji-fps");
+		this.fps.title = "Frames drawn in the last second";
+		this.bounds = this.button(
+			"mji-button mji-dock-toggle",
+			actions.onToggleBounds,
+			"▢ Bounds",
+		);
+		this.bounds.title = "Draw the bounding box of everything on screen (B)";
 		this.scene = this.button(
 			"mji-button mji-dock-toggle",
 			actions.onToggleScene,
@@ -72,7 +90,9 @@ export class Toolbar {
 		this.element.append(
 			title,
 			this.run,
+			this.fps,
 			el("span", "mji-spacer"),
+			this.bounds,
 			this.reset,
 			this.frame,
 			this.scene,
@@ -89,7 +109,10 @@ export class Toolbar {
 		this.run.textContent = state.paused ? "▶  Play" : "❚❚  Pause";
 		this.run.title = state.paused ? "Run the game" : "Pause the game";
 		this.run.setAttribute("aria-pressed", String(!state.paused));
-		this.frame.disabled = !state.hasSelection;
+		this.reset.disabled = !state.canMoveView;
+		this.frame.disabled = !state.canMoveView || !state.hasSelection;
+		this.fps.textContent = `${String(Math.round(state.fps))} fps`;
+		this.bounds.setAttribute("aria-pressed", String(state.boundsShowing));
 		this.scene.setAttribute("aria-pressed", String(state.sceneShowing));
 		this.inspector.setAttribute("aria-pressed", String(state.inspectorShowing));
 		this.close.title = `Close the inspector (${state.toggleKey})`;

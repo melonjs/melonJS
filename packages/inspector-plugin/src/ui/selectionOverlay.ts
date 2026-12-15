@@ -24,6 +24,8 @@ export class SelectionOverlay {
 	private readonly frame: HTMLElement;
 	/** lines in the game's own pixels: collision shapes, the game's camera */
 	private readonly lines: SVGSVGElement;
+	private readonly bounds: SVGGElement;
+	private readonly boundsPath: SVGPathElement;
 	private readonly shapes: SVGGElement;
 	private readonly gameCamera: SVGGElement;
 
@@ -41,12 +43,33 @@ export class SelectionOverlay {
 		this.lines = document.createElementNS(SVG, "svg");
 		this.lines.classList.add("mji-lines");
 		this.lines.setAttribute("preserveAspectRatio", "none");
+		this.bounds = document.createElementNS(SVG, "g");
+		this.bounds.classList.add("mji-bounds");
+		this.boundsPath = document.createElementNS(SVG, "path");
+		this.bounds.append(this.boundsPath);
 		this.shapes = document.createElementNS(SVG, "g");
 		this.shapes.classList.add("mji-shapes");
 		this.gameCamera = document.createElementNS(SVG, "g");
 		this.gameCamera.classList.add("mji-gamecamera");
-		this.lines.append(this.gameCamera, this.shapes);
+		this.lines.append(this.bounds, this.gameCamera, this.shapes);
 		this.element.append(this.frame, this.lines, this.outline);
+	}
+
+	/**
+	 * Draw the bounding box of everything on screen, or none.
+	 * @param boxes - the boxes, in renderer pixels
+	 */
+	showBounds(boxes: ScreenRect[]): void {
+		if (boxes.length > 0) {
+			this.place();
+		}
+		// one path for all of them: a frame of a running game redraws it
+		let path = "";
+		for (const box of boxes) {
+			path += `M${String(box.x)} ${String(box.y)}h${String(box.width)}v${String(box.height)}h${String(-box.width)}z`;
+		}
+		this.boundsPath.setAttribute("d", path);
+		this.bounds.dataset.count = String(boxes.length);
 	}
 
 	/**
