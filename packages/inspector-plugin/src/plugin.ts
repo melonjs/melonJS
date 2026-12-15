@@ -5,6 +5,7 @@ import {
 	event,
 	input,
 	plugin,
+	pool,
 	type Renderable,
 	state,
 	timer,
@@ -33,12 +34,14 @@ import { AxisGizmo } from "./ui/axisGizmo.ts";
 import { DockLayout } from "./ui/dockLayout.ts";
 import { el } from "./ui/dom.ts";
 import { InspectorDock } from "./ui/inspectorDock.ts";
+import { ProfilerPanel } from "./ui/profilerPanel.ts";
 import { SceneDock } from "./ui/sceneDock.ts";
 import { SelectionOverlay } from "./ui/selectionOverlay.ts";
 import { StatusBar } from "./ui/statusBar.ts";
 import {
 	INSPECTOR_WIDTH,
 	installTheme,
+	PROFILER_HEIGHT,
 	SCENE_WIDTH,
 	STATUS_HEIGHT,
 	TOOLBAR_HEIGHT,
@@ -61,6 +64,17 @@ const GIZMO_DRAG = 2;
 function minimumEngineVersion(): string {
 	const range = packageJson.peerDependencies.melonjs;
 	return range.match(/\d+\.\d+\.\d+/)?.[0] ?? range;
+}
+
+// How much memory the page uses, where the browser tells: Chromium ones do,
+// through a `performance.memory` that is in no standard.
+function heapBytes(): number | undefined {
+	const memory = (
+		globalThis.performance as { memory?: { usedJSHeapSize?: unknown } }
+	).memory;
+	return typeof memory?.usedJSHeapSize === "number"
+		? memory.usedJSHeapSize
+		: undefined;
 }
 
 // the name of a key, as `input.KEY` spells it
@@ -129,7 +143,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly fit: ViewportFit;
 	/** what is drawn over the whole scene */
 	private readonly overlays: Record<OverlayName, boolean>;
-	private readonly status = new StatusBar();
+	private readonly status: StatusBar;
+	private readonly profiler = new ProfilerPanel();
 	/** when the frame being drawn started, and how long the last one took */
 	private drawStart = 0;
 	private drawTime = 0;
@@ -213,6 +228,12 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				this.layout.toggle("inspector");
 			},
 		});
+		this.status = new StatusBar({
+			onToggleProfiler: () => {
+				this.toggleProfiler();
+			},
+		});
+		this.profiler.setShowing(options.profiler ?? false);
 		this.viewBar = new ViewBar({
 			onStep: (closer) => {
 				this.view?.step(closer);
@@ -258,6 +279,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			this.sceneDock.element,
 			this.inspectorDock.element,
 			this.toolbar.element,
+			this.profiler.element,
 			this.status.element,
 			this.viewBar.element,
 			this.gizmo.element,
@@ -391,6 +413,22 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	}
 
 	/**
+	 * Show the profiler, the frame-time and memory graphs under the
+	 * viewport, or hide it: the status bar's Profiler button, and the P key.
+	 * @param [show] - true to show it, false to hide it; the other way round
+	 * when left out
+	 */
+	toggleProfiler(show = !this.profiler.showing): void {
+		this.profiler.setShowing(show);
+		if (this.opened) {
+			this.fitViewport();
+			this.profiler.render();
+			this.updateOverlay();
+			this.updateToolbar();
+		}
+	}
+
+	/**
 	 * Draw one of the overlays over the whole scene, or stop drawing it: the
 	 * viewport's Overlays menu, and the B, C and V keys.
 	 * @param name - `"bounds"`, every bounding box; `"shapes"`, every body's
@@ -480,6 +518,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			return;
 		}
 		this.dropStaleSelection();
+		this.profiler.addMemory(heapBytes(), pool.getInstanceCount());
 		this.sceneDock.refresh();
 		this.inspectorDock.refresh();
 		this.updateToolbar();
@@ -512,7 +551,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			top: TOOLBAR_HEIGHT,
 			left: widths.scene,
 			right: widths.inspector,
-			bottom: STATUS_HEIGHT,
+			bottom: STATUS_HEIGHT + (this.profiler.showing ? PROFILER_HEIGHT : 0),
 		});
 	}
 
@@ -534,6 +573,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			updateTime: this.app.lastUpdateDelta,
 			drawTime: this.drawTime,
 			...countScene(this.app.world),
+			profilerShowing: this.profiler.showing,
 		});
 		this.gizmo.update(this.view?.orientation() ?? null);
 	}
@@ -634,6 +674,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 					this.toggleOverlay("shapes");
 				}
 				break;
+			case KEY.P:
+				if (edge) {
+					this.toggleProfiler();
+				}
+				break;
 			case KEY.V:
 				if (edge) {
 					this.toggleOverlay("velocity");
@@ -692,6 +737,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly onAfterDraw = (time?: number): void => {
 		if (typeof time === "number") {
 			this.drawTime = time - this.drawStart;
+			// collected whether or not it shows: it opens on what just happened
+			this.profiler.addFrame(this.app.lastUpdateDelta, this.drawTime);
 		}
 		if (this.opened) {
 			this.updateOverlay();
@@ -702,6 +749,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly onResize = (): void => {
 		if (this.opened) {
 			this.fitViewport();
+			this.profiler.render();
 			this.updateOverlay();
 		}
 	};

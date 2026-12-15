@@ -15,6 +15,7 @@
 - A click on a tile layer shows the tile under it: its cell, id, tileset and flips
 - The docks are resized from their edge and hidden from the toolbar, and the layout is remembered
 - An Overlays menu in the viewport's header draws over the whole scene, in 2D and in 3D: every bounding box (`B`), every body's collision shapes (`C`, a 3D box by its edges and a sphere by its rings), and an arrow on every moving body (`V`). Also the `overlays` option and `toggleOverlay`
+- A profiler, in a panel under the viewport (the status bar's Profiler button, `P`, the `profiler` option, `toggleProfiler`): a graph of the time each frame's update and draw took, with the 60 frames a second line, and a graph of the memory the page holds where the browser tells it, with the number of pooled objects
 - A status bar under the viewport: the frame rate, how long the last update and the last draw took, how many renderables are in the world and how many are drawn
 - The play control is in the middle of the top bar, as editors have it
 - While the game runs with the inspector open, the camera and the keyboard are the game's: the view is the inspector's to move only while the game is paused, so a game that places its camera every frame, or whose arrow keys move the hero, does not fight the inspector over them

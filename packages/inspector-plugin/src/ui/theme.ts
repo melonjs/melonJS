@@ -4,6 +4,7 @@ const STYLE_ID = "mji-style";
 /** the height of the toolbar, and the widths of the docks, in CSS pixels */
 export const TOOLBAR_HEIGHT = 34;
 export const STATUS_HEIGHT = 24;
+export const PROFILER_HEIGHT = 118;
 export const SCENE_WIDTH = 260;
 export const INSPECTOR_WIDTH = 300;
 
@@ -276,6 +277,43 @@ const CSS = `
 	white-space: nowrap;
 	overflow: hidden;
 }
+.mji-status-button { height: 20px; font-size: 11px; }
+.mji-status-button[aria-pressed="true"] { color: var(--mji-accent); }
+.mji-profiler {
+	position: absolute;
+	left: var(--mji-scene-width);
+	right: var(--mji-inspector-width);
+	bottom: ${String(STATUS_HEIGHT)}px;
+	height: ${String(PROFILER_HEIGHT)}px;
+	display: flex;
+	gap: 8px;
+	padding: 6px 8px;
+	pointer-events: auto;
+	background: var(--mji-base);
+	border-top: 1px solid var(--mji-line);
+}
+.mji-graph {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	background: var(--mji-dark);
+	border-radius: 4px;
+	padding: 4px 6px 6px;
+}
+.mji-graph-legend {
+	display: flex;
+	gap: 12px;
+	height: 18px;
+	align-items: center;
+	font-size: 11px;
+	white-space: nowrap;
+	overflow: hidden;
+	font-variant-numeric: tabular-nums;
+}
+.mji-graph-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+.mji-graph-note { color: var(--mji-dim); }
+.mji-graph-canvas { flex: 1; min-height: 0; width: 100%; display: block; }
 .mji-status-item b { color: var(--mji-text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .mji-viewbar-readout { min-width: 62px !important; font-variant-numeric: tabular-nums; }
 

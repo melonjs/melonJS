@@ -109,7 +109,9 @@ viewport's header draws over the whole scene: every bounding box (`B`), every
 body's collision shapes (`C`) and an arrow on every moving body (`V`), in 2D
 and 3D; `overlays: { shapes: true }` starts with one on. A status bar under
 the viewport gives the frame rate, the update and draw times, and how many
-renderables there are and are drawn.
+renderables there are and are drawn; its Profiler button (or `P`) opens a
+panel of two graphs, the update and draw time of each frame and the memory
+the page holds (Chromium browsers only tell the latter).
 
 The Scene dock lists the stage's cameras after the world, and tells unnamed
 nodes apart by their Tiled class, what their body collides as and their Tiled

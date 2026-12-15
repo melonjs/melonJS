@@ -13,17 +13,31 @@ export interface StatusBarState {
 	objects: number;
 	/** how many of them a camera shows */
 	drawn: number;
+	/** whether the profiler is showing */
+	profilerShowing: boolean;
 }
 
+/** what the status bar's controls ask for */
+export interface StatusBarActions {
+	/** show or hide the profiler */
+	onToggleProfiler: () => void;
+}
+
+/** the numbers the status bar prints */
+type StatusNumbers = Omit<StatusBarState, "profilerShowing">;
+
 /**
- * The strip under the viewport: how fast the game runs, and how much it
- * holds. It measures nothing itself: it prints the numbers it is given.
+ * The strip under the viewport: how fast the game runs, how much it holds,
+ * and the way into the profiler. It measures nothing itself: it prints the
+ * numbers it is given.
  */
 export class StatusBar {
 	readonly element: HTMLElement;
-	private readonly cells: Record<keyof StatusBarState, HTMLElement>;
+	private readonly cells: Record<keyof StatusNumbers, HTMLElement>;
+	private readonly profiler: HTMLButtonElement;
 
-	constructor() {
+	/** @param actions - what its button does */
+	constructor(actions: StatusBarActions) {
 		this.element = el("div", "mji-status");
 		const cell = (label: string, title: string): HTMLElement => {
 			const wrap = el("span", "mji-status-item");
@@ -40,6 +54,14 @@ export class StatusBar {
 			objects: cell("objects", "Renderables in the world"),
 			drawn: cell("drawn", "Renderables a camera shows"),
 		};
+		this.profiler = el("button", "mji-button mji-status-button", "Profiler");
+		this.profiler.type = "button";
+		this.profiler.title = "Frame times and memory, over time (P)";
+		this.profiler.addEventListener("click", () => {
+			actions.onToggleProfiler();
+			this.profiler.blur();
+		});
+		this.element.append(el("span", "mji-spacer"), this.profiler);
 	}
 
 	/**
@@ -56,5 +78,9 @@ export class StatusBar {
 		);
 		this.cells.objects.textContent = String(state.objects);
 		this.cells.drawn.textContent = String(state.drawn);
+		this.profiler.textContent = state.profilerShowing
+			? "Profiler ▾"
+			: "Profiler ▴";
+		this.profiler.setAttribute("aria-pressed", String(state.profilerShowing));
 	}
 }

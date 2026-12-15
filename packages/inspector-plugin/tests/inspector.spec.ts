@@ -589,6 +589,49 @@ describe.each([
 			);
 		});
 
+		it("opens a profiler under the viewport, with what each frame took and the memory held", () => {
+			inspector.open();
+			const panel = document.querySelector<HTMLElement>(".mji-profiler");
+			const button = document.querySelector<HTMLElement>(".mji-status-button");
+			expect(panel?.hidden).toBe(true);
+			// frames are collected before it shows: it opens on what just happened
+			for (let i = 0; i < 5; i++) {
+				app.repaint();
+				app.draw();
+			}
+			button?.click();
+			expect(panel?.hidden).toBe(false);
+			expect(button?.getAttribute("aria-pressed")).toBe("true");
+			const [frames, memory] = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-graph-legend"),
+			).map((node) => node.textContent);
+			expect(frames).toMatch(/update [\d.]+ ms/);
+			expect(frames).toMatch(/draw [\d.]+ ms/);
+			expect(frames).toMatch(/peak [\d.]+ ms/);
+			// Chromium tells the heap; the pools are the engine's to count
+			expect(memory).toMatch(/heap [\d.]+ MB|not told by this browser/);
+			expect(memory).toMatch(/\d+ pooled/);
+			// the graph is drawn into the room it has
+			const canvas =
+				document.querySelector<HTMLCanvasElement>(".mji-graph-canvas");
+			expect(canvas?.width).toBeGreaterThan(0);
+			key(input.KEY.P);
+			expect(panel?.hidden).toBe(true);
+		});
+
+		it("starts with the profiler open when told to", () => {
+			inspector.destroy();
+			inspector = new InspectorPlugin({ profiler: true }, app);
+			inspector.open();
+			expect(document.querySelector<HTMLElement>(".mji-profiler")?.hidden).toBe(
+				false,
+			);
+			inspector.toggleProfiler(false);
+			expect(document.querySelector<HTMLElement>(".mji-profiler")?.hidden).toBe(
+				true,
+			);
+		});
+
 		it("outlines the selection where it is drawn", () => {
 			inspector.open();
 			inspector.select(back);

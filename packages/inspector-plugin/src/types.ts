@@ -69,6 +69,13 @@ export interface InspectorPluginOptions {
 	 * @default none
 	 */
 	overlays?: Partial<Record<OverlayName, boolean>>;
+	/**
+	 * Show the profiler, the panel of frame-time and memory graphs under the
+	 * viewport, as soon as the inspector opens. The status bar's Profiler
+	 * button shows and hides it.
+	 * @default false
+	 */
+	profiler?: boolean;
 	/** called when another renderable, or none, is selected */
 	onSelect?: (target: Renderable | null) => void;
 }
