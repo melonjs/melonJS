@@ -294,6 +294,7 @@ const CSS = `
 	overflow: hidden;
 }
 .mji-status-button { height: 20px; font-size: 11px; }
+.mji-status-watch { overflow: hidden; text-overflow: ellipsis; }
 .mji-status-button[aria-pressed="true"] { color: var(--mji-accent); }
 .mji-profiler {
 	position: absolute;

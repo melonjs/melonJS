@@ -16,6 +16,8 @@
 - The docks are resized from their edge and hidden from the toolbar, and the layout is remembered
 - An eye on each row of the Scene dock hides that node and everything in it, and shows it again as it was; `H` does it for the selection, Shift and `H` shows everything. Also `hide`, `show`, `showAll` and `isHidden`. What was hidden shows again when the inspector closes
 - An Overlays menu in the viewport's header draws over the whole scene, in 2D and in 3D: every bounding box (`B`), every body's collision shapes (`C`, a 3D box by its edges and a sphere by its rings), and an arrow on every moving body (`V`). Also the `overlays` option and `toggleOverlay`
+- The page is loaded again when one of the files it loaded changes on the server: the plugin asks about each in turn (`HEAD`, a few a second) and compares its `ETag`, or its `Last-Modified` and size. Left to the development server where one already reloads (Vite). The `watch` option turns it off or sets the interval; `FileWatcher` is exported
+- The inspector comes back as it was when the page is loaded again in the same tab: open or closed, paused or running, with its selection, overlays and profiler. `restore: false` turns that off
 - A profiler, in a panel under the viewport (the status bar's Profiler button, `P`, the `profiler` option, `toggleProfiler`): a graph of the time each frame's update and draw took, with the 60 frames a second line, and a graph of the memory the page holds where the browser tells it, with the number of pooled objects
 - A status bar under the viewport: the frame rate, how long the last update and the last draw took, how many renderables are in the world and how many are drawn
 - The play control is in the middle of the top bar, as editors have it

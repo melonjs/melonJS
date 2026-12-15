@@ -177,6 +177,7 @@ describe("inspector under a Camera3d", () => {
 	});
 	afterEach(() => {
 		inspector.destroy();
+		sessionStorage.removeItem("melonjs-inspector-session");
 		if (state.isPaused()) {
 			state.resume();
 		}

@@ -40,6 +40,8 @@ export {
 	type VirtualStick,
 } from "../../../gamepad-plugin/src/index.ts";
 export {
+	FileWatcher,
+	type FileWatcherOptions,
 	type InspectorGroup,
 	InspectorPlugin,
 	type InspectorPluginOptions,

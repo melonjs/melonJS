@@ -19,6 +19,14 @@ import { labelOf, parentOf } from "./nodeKind.ts";
 import { pickAll } from "./picking.ts";
 import { PointerController } from "./pointerController.ts";
 import { defaultGroups, type PickContext } from "./properties.ts";
+import { FileWatcher, hasDevServerReload } from "./reload/fileWatcher.ts";
+import {
+	follow,
+	loadSession,
+	type PathStep,
+	pathTo,
+	saveSession,
+} from "./reload/sessionState.ts";
 import {
 	allBounds,
 	allShapes,
@@ -58,6 +66,8 @@ const REFRESH_INTERVAL = 250;
 const SAME_SPOT = 3;
 /** how far an arrow key moves the view, in screen pixels */
 const KEY_STEP = 40;
+/** how many refreshes a selection is looked for after a reload: 10 seconds */
+const RESTORE_TRIES = 40;
 /** how much further a drag on the orientation gizmo turns the view */
 const GIZMO_DRAG = 2;
 
@@ -154,6 +164,15 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	/** when the frame being drawn started, and how long the last one took */
 	private drawStart = 0;
 	private drawTime = 0;
+	/** watches the page's files, where no development server already does */
+	private watcher: FileWatcher | null = null;
+	/** what the status bar says of that */
+	private watchNote = "";
+	/** whether what the inspector looks like is kept for the next load */
+	private readonly restores: boolean;
+	/** a selection to find again once the world of a new load is built */
+	private pendingSelection: PathStep[] | null = null;
+	private pendingTries = 0;
 	private opened = false;
 	/** whether Shift is down, for the arrow keys */
 	private shiftHeld = false;
@@ -188,7 +207,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.groups = defaultGroups(this.picked);
 		this.toggleKey = options.toggleKey ?? input.KEY.I;
 		this.pauseOnOpen = options.pause ?? true;
-		this.overlays = {
+		// as it was before the page was loaded again, where there is a before
+		this.restores = options.restore ?? true;
+		const session = this.restores ? loadSession() : null;
+		this.overlays = session?.overlays ?? {
 			bounds: options.overlays?.bounds ?? false,
 			shapes: options.overlays?.shapes ?? false,
 			velocity: options.overlays?.velocity ?? false,
@@ -239,7 +261,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				this.toggleProfiler();
 			},
 		});
-		this.profiler.setShowing(options.profiler ?? false);
+		this.profiler.setShowing(session?.profiler ?? options.profiler ?? false);
 		this.viewBar = new ViewBar({
 			onStep: (closer) => {
 				this.view?.step(closer);
@@ -311,8 +333,34 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.selection.onChange((target) => {
 			this.updateOverlay();
 			this.updateToolbar();
+			this.persist();
 			onSelect?.(target);
 		});
+
+		const watch = options.watch ?? true;
+		if (watch !== false) {
+			const settings = watch === true ? {} : watch;
+			if (hasDevServerReload()) {
+				this.watchNote = "reloads with the dev server";
+			} else {
+				this.watcher = new FileWatcher({
+					...(settings.interval === undefined
+						? {}
+						: { interval: settings.interval }),
+					onChange: (url) => {
+						this.persist();
+						this.watchNote = `${url.split("/").pop() ?? "a file"} changed, reloading`;
+						this.updateToolbar();
+						if (settings.reload === undefined) {
+							globalThis.location.reload();
+						} else {
+							settings.reload(url);
+						}
+					},
+				});
+				this.watcher.start();
+			}
+		}
 
 		event.on(event.KEYDOWN, this.onKeyDown);
 		event.on(event.KEYUP, this.onKeyUp);
@@ -324,8 +372,13 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		event.on(event.CANVAS_ONRESIZE, this.onResize);
 		globalThis.addEventListener("resize", this.onResize);
 
-		if (options.open === true) {
+		if (session?.open ?? options.open === true) {
 			this.open();
+			// it was left running: run again
+			if (session?.paused === false && state.isPaused()) {
+				state.resume();
+			}
+			this.pendingSelection = session?.selection ?? null;
 		}
 	}
 
@@ -352,6 +405,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			this.refresh();
 		}, REFRESH_INTERVAL);
 		this.refresh();
+		this.persist();
 	}
 
 	/**
@@ -377,6 +431,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			state.resume();
 		}
 		this.app.repaint();
+		this.persist();
 	}
 
 	/** open the inspector if it is closed, close it if it is open */
@@ -460,6 +515,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 */
 	toggleProfiler(show = !this.profiler.showing): void {
 		this.profiler.setShowing(show);
+		this.persist();
 		if (this.opened) {
 			this.fitViewport();
 			this.profiler.render();
@@ -478,6 +534,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 */
 	toggleOverlay(name: OverlayName, show = !this.overlays[name]): void {
 		this.overlays[name] = show;
+		this.persist();
 		this.updateOverlay();
 		this.updateToolbar();
 	}
@@ -513,6 +570,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		event.off(event.GAME_AFTER_DRAW, this.onAfterDraw);
 		this.viewBar.destroy();
 		event.off(event.STATE_CHANGE, this.onStateChange);
+		this.watcher?.stop();
 		event.off(event.STATE_PAUSE, this.onPauseChange);
 		event.off(event.STATE_RESUME, this.onPauseChange);
 		event.off(event.CANVAS_ONRESIZE, this.onResize);
@@ -559,12 +617,48 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		if (!this.opened) {
 			return;
 		}
+		this.restoreSelection();
 		this.dropStaleSelection();
 		this.profiler.addMemory(heapBytes(), pool.getInstanceCount());
 		this.sceneDock.refresh();
 		this.inspectorDock.refresh();
 		this.updateToolbar();
 		this.updateOverlay();
+	}
+
+	// What the inspector looks like, kept for the next load of the page in
+	// this tab: a reload on a changed file opens it where it was.
+	private persist(): void {
+		// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+		if (!this.restores || this.destroyed || this.profiler === undefined) {
+			return;
+		}
+		const target = this.selection.target;
+		saveSession({
+			open: this.opened,
+			paused: state.isPaused(),
+			profiler: this.profiler.showing,
+			overlays: this.overlays,
+			selection:
+				target === null
+					? this.pendingSelection
+					: pathTo(target, this.app.world),
+		});
+	}
+
+	// The selection of before the reload, looked for until the world it was
+	// in has been built again: a level loads after the plugin is registered.
+	private restoreSelection(): void {
+		if (this.pendingSelection === null) {
+			return;
+		}
+		const found = follow(this.pendingSelection, this.app.world);
+		if (found !== null && found !== this.app.world) {
+			this.pendingSelection = null;
+			this.selection.set(found);
+		} else if (++this.pendingTries > RESTORE_TRIES) {
+			this.pendingSelection = null;
+		}
 	}
 
 	/** a selection that left the world is no longer one */
@@ -616,6 +710,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			drawTime: this.drawTime,
 			...countScene(this.app.world),
 			profilerShowing: this.profiler.showing,
+			watching:
+				this.watcher === null || this.watchNote !== ""
+					? this.watchNote
+					: `watching ${String(this.watcher.watched)} files`,
 		});
 		this.gizmo.update(this.view?.orientation() ?? null);
 	}
@@ -829,6 +927,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		}
 		this.app.repaint();
 		this.refresh();
+		this.persist();
 	};
 
 	/** another stage: its camera is the one to move now */

@@ -15,6 +15,8 @@ export interface StatusBarState {
 	drawn: number;
 	/** whether the profiler is showing */
 	profilerShowing: boolean;
+	/** what is said of the watching of files, or an empty string for nothing */
+	watching: string;
 }
 
 /** what the status bar's controls ask for */
@@ -24,7 +26,7 @@ export interface StatusBarActions {
 }
 
 /** the numbers the status bar prints */
-type StatusNumbers = Omit<StatusBarState, "profilerShowing">;
+type StatusNumbers = Omit<StatusBarState, "profilerShowing" | "watching">;
 
 /**
  * The strip under the viewport: how fast the game runs, how much it holds,
@@ -35,6 +37,7 @@ export class StatusBar {
 	readonly element: HTMLElement;
 	private readonly cells: Record<keyof StatusNumbers, HTMLElement>;
 	private readonly profiler: HTMLButtonElement;
+	private readonly watching: HTMLElement;
 
 	/** @param actions - what its button does */
 	constructor(actions: StatusBarActions) {
@@ -61,7 +64,10 @@ export class StatusBar {
 			actions.onToggleProfiler();
 			this.profiler.blur();
 		});
-		this.element.append(el("span", "mji-spacer"), this.profiler);
+		this.watching = el("span", "mji-status-item mji-status-watch");
+		this.watching.title =
+			"The page is loaded again when one of its files changes";
+		this.element.append(el("span", "mji-spacer"), this.watching, this.profiler);
 	}
 
 	/**
@@ -78,6 +84,7 @@ export class StatusBar {
 		);
 		this.cells.objects.textContent = String(state.objects);
 		this.cells.drawn.textContent = String(state.drawn);
+		this.watching.textContent = state.watching;
 		this.profiler.textContent = state.profilerShowing
 			? "Profiler ▾"
 			: "Profiler ▴";

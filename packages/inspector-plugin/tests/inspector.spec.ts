@@ -150,6 +150,7 @@ describe.each([
 	afterEach(() => {
 		inspector.destroy();
 		localStorage.removeItem("melonjs-inspector-layout");
+		sessionStorage.removeItem("melonjs-inspector-session");
 		if (state.isPaused()) {
 			state.resume();
 		}
@@ -213,6 +214,85 @@ describe.each([
 			expect(document.querySelector(".mji")).toBeNull();
 			expect(state.isPaused()).toBe(false);
 			expect(app.renderer.getCanvas().style.transform).toBe("");
+		});
+	});
+
+	describe("after the page is loaded again", () => {
+		// a new plugin on the page, as a reload makes one: nothing was closed
+		function reload(options = {}): void {
+			const saved = sessionStorage.getItem("melonjs-inspector-session");
+			inspector.destroy();
+			if (state.isPaused()) {
+				state.resume();
+			}
+			// what the page had kept when it went away, not what closing kept
+			if (saved !== null) {
+				sessionStorage.setItem("melonjs-inspector-session", saved);
+			}
+			inspector = new InspectorPlugin(options, app);
+		}
+
+		it("comes back open, with its overlays, its profiler and its selection", async () => {
+			inspector.open();
+			inspector.toggleOverlay("bounds", true);
+			inspector.toggleProfiler(true);
+			inspector.select(inner);
+			reload();
+			expect(inspector.isOpen).toBe(true);
+			expect(state.isPaused()).toBe(true);
+			expect(
+				document.querySelector<HTMLElement>(".mji-bounds")?.dataset.count,
+			).toBe("5");
+			expect(document.querySelector<HTMLElement>(".mji-profiler")?.hidden).toBe(
+				false,
+			);
+			// the selection is found again by its place in the tree
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			expect(inspector.selection.target).toBe(inner);
+		});
+
+		it("comes back running if it was left running", () => {
+			inspector.open();
+			document.querySelector<HTMLElement>(".mji-run")?.click();
+			expect(state.isPaused()).toBe(false);
+			reload();
+			expect(inspector.isOpen).toBe(true);
+			expect(state.isPaused()).toBe(false);
+		});
+
+		it("stays closed if it was closed", () => {
+			inspector.open();
+			inspector.close();
+			reload();
+			expect(inspector.isOpen).toBe(false);
+		});
+
+		it("forgets a selection that is not there any more", async () => {
+			const gone = box("gone", 250, 150, 10, 10);
+			app.world.addChild(gone, 5);
+			inspector.open();
+			inspector.select(gone);
+			const saved = sessionStorage.getItem("melonjs-inspector-session");
+			app.world.removeChildNow(gone);
+			sessionStorage.setItem("melonjs-inspector-session", saved ?? "");
+			reload();
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			expect(inspector.selection.target).toBeNull();
+		});
+
+		it("starts as its options say when told not to come back", () => {
+			inspector.open();
+			inspector.toggleOverlay("bounds", true);
+			reload({ restore: false });
+			expect(inspector.isOpen).toBe(false);
+		});
+
+		it("says that the dev server does the reloading, where one does", () => {
+			// the tests are served by one
+			inspector.open();
+			expect(document.querySelector(".mji-status-watch")?.textContent).toBe(
+				"reloads with the dev server",
+			);
 		});
 	});
 

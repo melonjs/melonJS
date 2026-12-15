@@ -113,6 +113,13 @@ renderables there are and are drawn; its Profiler button (or `P`) opens a
 panel of two graphs, the update and draw time of each frame and the memory
 the page holds (Chromium browsers only tell the latter).
 
+While registered, the plugin also reloads the page when a file it loaded
+changes on the server (it sends `HEAD` requests for them, a few a second, and
+compares `ETag` or `Last-Modified`), and comes back as it was after any
+reload: open, with its selection, overlays and profiler. Under Vite, which
+reloads by itself, only the coming back applies. `watch: false` and
+`restore: false` turn each off.
+
 The Scene dock lists the stage's cameras after the world, and tells unnamed
 nodes apart by their Tiled class, what their body collides as and their Tiled
 id (a level's collision shapes are otherwise twenty rows reading
@@ -464,6 +471,9 @@ or a `Stage` is simpler and easier to test.
 | `plugin.cache.pathfinding.grid` is null, with a warning | a staggered or hexagonal level, `layer` names no layer of it, or `subdivide` is not a whole number of 1 or more |
 | a path is offset from the map | the grid's `x` / `y` are not the layer's: built before the layer was in its container, or the container moved since |
 | the inspector's tree shows classes as `e`, `IF`, `pz` | a minified build: the engine's classes are recovered, a game's need `plugin.cache.inspector.registerClassNames({ PlayerEntity, … })` |
+| the page reloads by itself during development | the inspector saw a loaded file change on the server: that is `watch`, on by default; `watch: false` turns it off |
+| the inspector opens by itself on page load | it was open when the page was last loaded in this tab: `restore`, on by default; close it, or pass `restore: false` |
+| a changed file does not reload the page | the server sends neither `ETag` nor `Last-Modified` for it (the status bar says how many files are watched), or it was never loaded by the page |
 | with the inspector open, dragging and the arrow keys do not move the view | the game is running: the camera is the game's until it is paused (the toolbar's pause button) |
 | the inspector's key does nothing | the game uses `I` for something else and you would rather not press it: pass `toggleKey`, or call `plugin.cache.inspector.open()` |
 | with the inspector open, zooming out shows nothing beyond the game's view | melonJS before 20.21: a paused world kept the culling of the frame it paused on; upgrade |

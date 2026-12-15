@@ -76,6 +76,25 @@ export interface InspectorPluginOptions {
 	 * @default false
 	 */
 	profiler?: boolean;
+	/**
+	 * Reload the page when one of the files it loaded changes on the server:
+	 * a script, a map, an image, a sound, a model. The plugin asks the
+	 * server about each in turn (a `HEAD` request, a few a second) and
+	 * compares what it says of the file with what it said before, so it
+	 * needs a server that sends an `ETag` or a `Last-Modified`, as most do.
+	 * Left to the development server where one already reloads the page
+	 * (Vite). `interval` is the time between rounds of checks, in
+	 * milliseconds; `reload` replaces the reload itself.
+	 * @default true
+	 */
+	watch?: boolean | { interval?: number; reload?: (url: string) => void };
+	/**
+	 * Come back as it was when the page is loaded again in the same tab:
+	 * open, with the same selection, overlays and profiler. What makes a
+	 * reload on a changed file worth having.
+	 * @default true
+	 */
+	restore?: boolean;
 	/** called when another renderable, or none, is selected */
 	onSelect?: (target: Renderable | null) => void;
 }

@@ -25,6 +25,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **an outline** around the selection, in 2D and in 3D
 - **play and pause** from the toolbar, to watch values change while the game runs. While it runs, the camera and the keyboard are the game's; pause, and the free view is back
 - **overlays** over the whole scene, from the Overlays menu in the viewport's header: every bounding box (`B`), every body's collision shapes (`C`), and an arrow on every moving body (`V`), in 2D and in 3D
+- **reload on change**: the page is loaded again when one of the files it loaded changes on the server (a script, a map, an image, a model), and the inspector comes back as it was: open, with the same selection, overlays and profiler
 - **a profiler** in a panel under the viewport, from the status bar or `P`: a graph of what each frame's update and draw took, against the 60 frames a second line, and a graph of the memory the page holds (where the browser tells: Chromium ones), with the number of pooled objects
 - **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn
 - works on the WebGPU, WebGL and Canvas renderers, and draws nothing into the game's frame
@@ -97,6 +98,8 @@ plugin.register(InspectorPlugin, "inspector", {
     pause: false,              // keep the game running when it opens (default: true)
     open: true,                // open as soon as it is registered (default: false)
     profiler: true,               // open with the profiler showing (default: false)
+    watch: true,                  // reload the page when a file it loaded changes (default: true)
+    restore: true,                // come back as it was after a reload (default: true)
     overlays: { shapes: true },   // drawn over the scene: bounds, shapes, velocity (default: none)
     onSelect: (target) => {},  // called when the selection changes
 });
@@ -126,6 +129,22 @@ inspector.toggleOverlay("shapes");   // "bounds", "shapes" or "velocity"; a seco
 inspector.frameSelection();
 inspector.resetView();
 inspector.destroy();
+```
+
+## Reload on change
+
+A page cannot watch the disk, so the plugin asks the server instead: every second it sends a `HEAD` request for a few of the files the page has loaded, and compares what the server says of each (its `ETag`, or its `Last-Modified` and size) with what it said before. When one differs, the page is loaded again. The status bar says how many files are watched.
+
+- It works with any server that sends one of those headers, as static servers do. A file the server says nothing of is left unwatched.
+- Where a development server already reloads the page (Vite), the plugin leaves the watching to it.
+- Either way, the inspector comes back as it was after the reload, in the same tab: open or closed, paused or running, with its selection (found again by its place in the tree), its overlays and its profiler.
+
+```js
+plugin.register(InspectorPlugin, "inspector", {
+    watch: { interval: 2000 },   // a round of checks every two seconds
+    // watch: false,             // no watching
+    // restore: false,           // start as the options say on every load
+});
 ```
 
 ## Your own sections
