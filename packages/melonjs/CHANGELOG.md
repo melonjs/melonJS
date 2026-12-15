@@ -7,6 +7,7 @@
 ### Added
 - Camera3d: `pickAll(x, y, container, options)` returns every mesh under a screen point, nearest first; `includeUnpickable` tests the opted-out ones too, glTF parts included
 - GLTFModel: `intersectRay(ray, out, { includeUnpickable })` also tests the parts set not to be picked
+- Loader: `getAssetList()` lists every loaded asset, of every type, as the `{ type, name }` that `loader.unload()` takes
 
 ### Performance
 - Built-in physics: a dynamic BVH replaces the quadtree and the octree; with hundreds of bodies, an update is 2 to 5 times faster
@@ -25,6 +26,7 @@
 - Tiled: a TMX text object is drawn bold or italic as set (thanks @vtxe02023274)
 - Container: while the game is paused, a camera that moves or zooms draws what comes into view, and stops drawing what it leaves
 - WebGPU: an `InstancedMesh` drawn with `depthTest: false` no longer builds its ground shadow's pipeline on its first frame, a stutter the warm-up missed
+- Loader: with a base URL set, an asset whose `src` is an absolute URL (`https://`, `blob:`, `//host/`) loads from it, instead of the base URL followed by it
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used

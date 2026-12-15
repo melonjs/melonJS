@@ -1,6 +1,6 @@
 ---
 name: melonjs-loading-assets
-description: "Use this skill for loading and managing game assets in melonJS — the resource descriptor format, the full asset type list, organising a multi-level game's assets as bundles (an assets file exporting common plus one bundle per level, passed to loader.preload), loading and freeing a level's bundle, preload versus load, retrieving loaded assets, base URLs and cross-origin settings, and the loading screen. Triggers on: loader, loader.preload, loader.load, resources, resources.js, assets file, getImage, getJSON, getTileMap, getTMX, getLDtk, getGLTF, getVideo, getFont, setBaseURL, setOptions, crossOrigin, withCredentials, credentials, cookies, authenticated assets, CORS, asset, preload, LOADER_COMPLETE, loading screen, unload, unloadAll, bundle, asset bundle, setBundle, getBundle, isLoaded, several levels, per-level assets, free memory between levels, asset type, tmx, tilemap, spritefusion, ldtk, setParser, custom asset type, generated texture, procedural texture."
+description: "Use this skill for loading and managing game assets in melonJS — the resource descriptor format, the full asset type list, organising a multi-level game's assets as bundles (an assets file exporting common plus one bundle per level, passed to loader.preload), loading and freeing a level's bundle, preload versus load, retrieving loaded assets, base URLs and cross-origin settings, and the loading screen. Triggers on: loader, loader.preload, loader.load, resources, resources.js, assets file, getImage, getJSON, getTileMap, getTMX, getLDtk, getGLTF, getVideo, getFont, setBaseURL, setOptions, crossOrigin, withCredentials, credentials, cookies, authenticated assets, CORS, asset, preload, LOADER_COMPLETE, loading screen, unload, unloadAll, bundle, asset bundle, setBundle, getBundle, isLoaded, getAssetList, several levels, per-level assets, free memory between levels, asset type, tmx, tilemap, spritefusion, ldtk, setParser, custom asset type, generated texture, procedural texture."
 license: MIT
 ---
 
@@ -392,6 +392,45 @@ loader.getBinary("font-fnt");
 Most engine classes take the asset **name** directly, so you often do not need
 these — `new Sprite(x, y, { image: "tiles" })` resolves it for you.
 
+### Listing what is loaded
+
+`loader.getAssetList()` returns every asset that is loaded, of every type, as
+`{ type, name }`, the descriptor `load` and `unload` take, so an entry can be
+handed straight to `loader.unload(entry)`. It is for a tool that shows what is
+loaded (an asset browser, a debug panel), or for checking what a level left
+behind:
+
+```js
+for (const { type, name } of loader.getAssetList()) {
+    console.log(type, name);
+}
+
+// free every image the next level does not use
+for (const asset of loader.getAssetList()) {
+    if (asset.type === "image" && !nextLevel.has(asset.name)) {
+        loader.unload(asset);
+    }
+}
+```
+
+- **One name per type.** A map is listed as `"tmx"` whether it was loaded as
+  `"tmx"`, `"tsx"`, `"tilemap"` or `"spritefusion"`, and a model as `"gltf"`
+  whether it was a `"gltf"` or a `"glb"`. An `"aseprite"` asset is listed as
+  itself, not as the image and the JSON it is kept as.
+- **Every type:** the caches (images, JSON, maps, models, fonts, shaders...),
+  then aseprite assets, LDtk projects and sounds (one loaded with `audio.load`
+  directly too), then scripts (`"js"`) and the game's own types, which are
+  listed while the loader holds them. Each kind in the order its assets were
+  loaded.
+- **What is in memory, not the bundles.** An asset is listed however it was
+  loaded, through a bundle or on its own, and leaves the list when it is
+  freed either way.
+- **A new array of new objects** each call: keep it or change it, nothing
+  loaded is touched.
+- A game's own type is freed by its parser's `unload` hook
+  ([Custom asset types](#custom-asset-types)): without one, `loader.unload`
+  throws for its entry.
+
 ## Custom asset types
 
 `loader.setParser(type, parserFn)` teaches the loader a type of its own. An entry
@@ -494,6 +533,10 @@ types individually.
 It does cover `"tmx"`, `"tsx"`, `"tilemap"`, `"spritefusion"` and `"ldtk"`. What
 a map brings with it (a Sprite Fusion spritesheet, an LDtk project's level
 files and images) is found next to the map's file, wherever the prefix put it.
+
+A `src` that is a URL of its own is loaded from it, whatever the base URL: an
+absolute URL (`https://…`, `blob:…`), one relative to the protocol
+(`//host/…`), or a data URI. Only a path gets the prefix, `/…` included.
 
 ## Progress and completion
 
@@ -688,6 +731,8 @@ throws, the same trap as the removed `loader.onload` / `onProgress`.
 | `level.reload()` throws `level undefined not found` | the current level's own bundle was unloaded; unload the previous level's bundle after the next level is in |
 | a pause and new network requests every time the player goes back to an earlier level | that level's bundle is unloaded on leaving it although the game loops back to it; keep it loaded (see [When not to unload](#level-by-level-load-before-unload-after)) |
 | memory grows level after level although assets are unloaded (before 20.14) | unloading an image left its GPU texture in the renderer; update |
+| an asset given an absolute URL (`https://…`, `blob:…`) 404s once `setBaseURL` is set, at `./https://…` (before 20.21) | the base URL was put in front of it; update. On an older engine, set that type's base URL to `""` |
+| `loader.unload(entry)` throws `unknown or invalid resource type` for an entry of `getAssetList()` | the entry is of the game's own type, whose parser has no `unload` hook: give `setParser` one |
 | an asset given as a `data:` URI fails, or the default loading screen shows no logo, in a sandboxed embed or under a strict Content-Security-Policy (before 20.11) | the `data:` URI was fetched, which a `connect-src` without `data:` refuses; update, it is decoded in place |
 
 ## Related skills

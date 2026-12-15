@@ -144,6 +144,8 @@ import {
 import {
 	assetNames,
 	CACHED_TYPES,
+	cachedAssets,
+	canonicalType,
 	deleteAsset,
 	getFont,
 	getShader,
@@ -153,6 +155,7 @@ import {
 } from "./cache.js";
 import { preloadAseprite } from "./parsers/aseprite.js";
 import {
+	audioAssetNames,
 	hasAudioAsset,
 	preloadAudio,
 	unloadAllAudio,
@@ -322,7 +325,9 @@ export function setOptions(options) {
 /**
  * Set the base URL prepended to the `src` of every asset of a type, so the
  * descriptors need not repeat it. Applies to assets loaded from then on; a
- * data URI `src` is never prefixed.
+ * `src` that is a URL of its own is never prefixed: an absolute URL
+ * (`https://…`, `blob:…`), one relative to the protocol (`//host/…`), or a
+ * data URI.
  *
  * `"*"` sets it for every built-in type except `obj`, `mtl`, `gltf` and
  * `glb`, which resolve their own references (a `map_Kd` texture, a glTF
@@ -428,7 +433,9 @@ const bundles = new Map();
  * An asset can also be held by another ASSET that refers to it (`holders`):
  * the tileset image an LDtk project names is the project's, loaded with it
  * and freed with it, unless a bundle or the game holds it too.
- * @type {Map<string, {pinned: boolean, bundles: Set<string>, holders: Set<string>}>}
+ * Each record also says which asset it is (`type` and `name`, the type as
+ * {@link assetKey} folds it), so {@link getAssetList} can list from it.
+ * @type {Map<string, {type: string, name: string, pinned: boolean, bundles: Set<string>, holders: Set<string>}>}
  * @ignore
  * @internal
  */
@@ -446,31 +453,16 @@ const owners = new Map();
 const inflight = new Map();
 
 /**
- * types that share a cache with another under the same name
- * @ignore
- * @internal
- */
-const KEY_ALIASES = {
-	tsx: "tmx",
-	glb: "gltf",
-	// a tile map under any of its type names
-	...Object.fromEntries(
-		MAP_TYPES.map((type) => {
-			return [type, MAP_TYPES[0]];
-		}),
-	),
-};
-
-/**
- * The identity of an asset for ownership: its type (aliases folded onto the
- * cache they share) and its name — what the caches themselves key on.
+ * The identity of an asset for ownership: its type (types that share a cache
+ * folded onto one, see `canonicalType`) and its name — what the caches
+ * themselves key on, and what {@link getAssetList} lists.
  * @param {Asset} asset - the asset descriptor
  * @returns {string} the key
  * @ignore
  * @internal
  */
 function assetKey(asset) {
-	return (KEY_ALIASES[asset.type] ?? asset.type) + ":" + asset.name;
+	return canonicalType(asset.type) + ":" + asset.name;
 }
 
 /**
@@ -496,6 +488,93 @@ function isResident(asset) {
 }
 
 /**
+ * The types listed from a store of their own rather than from the caches or
+ * from the loader's record: see {@link getAssetList}.
+ * @ignore
+ * @internal
+ */
+const OWN_STORE_TYPES = new Set(["aseprite", "ldtk", "audio"]);
+
+/**
+ * Every asset that is loaded, of every type, as `{ type, name }`: the
+ * descriptor {@link loader.load}, {@link loader.unload} and
+ * {@link loader.setBundle} take, so an entry can be handed straight to
+ * `loader.unload(entry)`. For a tool that shows what is loaded, such as an
+ * asset browser or a debug panel.
+ *
+ * Types that share a cache are listed once, under one name: a map is `"tmx"`
+ * whether it was loaded as `"tmx"`, `"tsx"`, `"tilemap"` or `"spritefusion"`,
+ * and a model `"gltf"` whether it was a `"gltf"` or a `"glb"`. An `"aseprite"`
+ * asset is listed as itself, not as the image and the JSON it is kept as.
+ *
+ * The list reflects what is in memory, not the bundles: an asset is listed
+ * however it was loaded (a bundle, or a descriptor of its own), and leaves
+ * the list when it is freed either way. It comes in this order, each kind in
+ * the order its assets were loaded:
+ * - the assets in the loader's caches (images, JSON, maps, models...), cache
+ *   by cache;
+ * - `"aseprite"` assets, LDtk projects (`"ldtk"`), and the sounds the audio
+ *   module holds (`"audio"`), including one loaded with `audio.load` directly;
+ * - scripts (`"js"`) and a game's own types (see {@link loader.setParser}),
+ *   which the loader keeps no copy of: listed while the loader holds them,
+ *   until they are unloaded or `unloadAll` is called. A game's own type is
+ *   freed by its parser's `unload` hook: without one, `loader.unload` throws
+ *   for it, as it always has.
+ *
+ * (Names made only of digits come first within a cache or among the
+ * sounds, as a JavaScript object keeps them.)
+ * @returns {{type: string, name: string}[]} a new array of new objects, which
+ * the caller may keep or change without touching what is loaded
+ * @example
+ * for (const { type, name } of loader.getAssetList()) {
+ *     console.log(type, name);
+ * }
+ *
+ * // free every image the next level does not need
+ * for (const asset of loader.getAssetList()) {
+ *     if (asset.type === "image" && !nextLevel.has(asset.name)) {
+ *         loader.unload(asset);
+ *     }
+ * }
+ * @category Assets
+ */
+export function getAssetList() {
+	// a loaded aseprite asset is kept as an image and a JSON of its name:
+	// listed as itself, and those two not on their own
+	const aseprite = new Set();
+	for (const record of owners.values()) {
+		if (record.type === "aseprite" && isResident(record)) {
+			aseprite.add(record.name);
+		}
+	}
+	const list = cachedAssets().filter((asset) => {
+		return (
+			!aseprite.has(asset.name) ||
+			(asset.type !== "image" && asset.type !== "json")
+		);
+	});
+	for (const name of aseprite) {
+		list.push({ type: "aseprite", name });
+	}
+	for (const name of ldtkProjects.keys()) {
+		list.push({ type: "ldtk", name });
+	}
+	for (const name of audioAssetNames()) {
+		list.push({ type: "audio", name });
+	}
+	// what only the loader's record says is loaded: nothing else keeps it
+	for (const record of owners.values()) {
+		if (
+			!OWN_STORE_TYPES.has(record.type) &&
+			!CACHED_TYPES.includes(record.type)
+		) {
+			list.push({ type: record.type, name: record.name });
+		}
+	}
+	return list;
+}
+
+/**
  * the ownership record of an asset, created when missing
  * @param {Asset} asset - the asset descriptor
  * @returns {{pinned: boolean, bundles: Set<string>}} the record
@@ -506,7 +585,13 @@ function ownerRecord(asset) {
 	const key = assetKey(asset);
 	let record = owners.get(key);
 	if (record === undefined) {
-		record = { pinned: false, bundles: new Set(), holders: new Set() };
+		record = {
+			type: canonicalType(asset.type),
+			name: asset.name,
+			pinned: false,
+			bundles: new Set(),
+			holders: new Set(),
+		};
 		owners.set(key, record);
 	}
 	return record;
@@ -991,17 +1076,21 @@ const keepSrc = (src) => {
 };
 
 /**
- * The one rule that holds for every asset type: a data URI carries its own
- * payload, so nothing can be relative to it. Checked by `load()` for all types
- * rather than left to `needsBaseURL`, so that a type overriding that hook
- * declares only its OWN exceptions and cannot forget this one.
+ * The one rule that holds for every asset type: a src that says where it is on
+ * its own is not relative to a base URL. That is a URL with a scheme
+ * (`https://…`, `blob:…`, a data URI, which carries its own payload) or one
+ * relative to the protocol alone (`//host/…`). Prefixed, `"./"` and
+ * `"https://cdn/…"` made `"./https://cdn/…"`, and the asset failed to load.
+ * Checked by `load()` for all types rather than left to `needsBaseURL`, so
+ * that a type overriding that hook declares only its OWN exceptions and
+ * cannot forget this one.
  * @param {string} src - the normalized src
- * @returns {boolean} true for a data URI
+ * @returns {boolean} true for a src that is not relative to a base URL
  * @ignore
  * @internal
  */
-const isDataURI = (src) => {
-	return src.startsWith("data:");
+const isAbsoluteURL = (src) => {
+	return /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(src);
 };
 
 /** default: a src is a path relative to its type's base URL @ignore @internal */
@@ -1794,7 +1883,7 @@ function loadAsset(asset, onload, onerror, onLoaded) {
 		src = parser.normalizeSrc(src);
 		if (
 			typeof baseURL[asset.type] !== "undefined" &&
-			!isDataURI(src) &&
+			!isAbsoluteURL(src) &&
 			parser.needsBaseURL(src)
 		) {
 			src = baseURL[asset.type] + src;

@@ -47,6 +47,18 @@ export function hasAudioAsset(name) {
 }
 
 /**
+ * the names of the sounds the audio module holds, in the order they were loaded
+ * @returns {string[]} the names
+ * @ignore
+ * @internal
+ */
+export function audioAssetNames() {
+	return Object.keys(state.tracks).filter((name) => {
+		return state.tracks[name] !== undefined;
+	});
+}
+
+/**
  * unload all audio assets
  * @ignore
  * @internal
