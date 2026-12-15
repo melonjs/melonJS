@@ -581,6 +581,23 @@ describe("warm-up keys match the draw path (WebGPU)", () => {
 			expect(renderer.pipelinesBuilt()).toBe(warmed);
 		});
 
+		it("its ground shadow, for one drawn without the depth test", async () => {
+			// the shadow is drawn depth tested whatever the set's own
+			// `depthTest`: the warm-up used to key it on the set's, and built a
+			// pipeline nothing used while the first shadow built its own
+			const host = makeInstancedMesh({ depthTest: false });
+			renderer._warmDraw(host);
+			await settle();
+			bindTarget(renderer, "bgra8unorm", 1);
+			renderer.customShader = undefined;
+			renderer.drawMesh(host, MODEL);
+			const beforeShadow = renderer.pipelinesBuilt();
+			renderer.batchers
+				.get("mesh")
+				.drawInstancedShadow(host, MODEL, 0xffffffff, makeMesh());
+			expect(renderer.pipelinesBuilt()).toBe(beforeShadow);
+		});
+
 		it("no shadow family for one that casts none", async () => {
 			renderer._warmDraw(
 				makeInstancedMesh({

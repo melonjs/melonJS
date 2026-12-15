@@ -23,6 +23,7 @@
 - Color: color names in any case, `transparent`, and `rgb()` with spaces no longer throw (thanks @SwastikTripathi)
 - Tiled: a TMX text object is drawn bold or italic as set (thanks @vtxe02023274)
 - Container: while the game is paused, a camera that moves or zooms draws what comes into view, and stops drawing what it leaves
+- WebGPU: an `InstancedMesh` drawn with `depthTest: false` no longer builds its ground shadow's pipeline on its first frame, a stutter the warm-up missed
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used
