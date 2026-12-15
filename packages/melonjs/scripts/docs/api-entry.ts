@@ -44,6 +44,7 @@ export {
 	InspectorPlugin,
 	type InspectorPluginOptions,
 	type InspectorProperty,
+	type OverlayName,
 	registerClassNames,
 	Selection,
 	type SelectionListener,

@@ -104,15 +104,18 @@ resumes the game unless it was already paused.
 The view is the inspector's only while the game is paused. Run the game from
 the toolbar (or with `pause: false`) and the camera and the keyboard are the
 game's again, the docks still showing live values and a click still
-selecting; pause, and the free view is back. The toolbar also shows the frame
-rate, and its Bounds button (or `B`, or `bounds: true`) draws the bounding box
-of everything on screen.
+selecting; pause, and the free view is back. The Overlays menu in the
+viewport's header draws over the whole scene: every bounding box (`B`), every
+body's collision shapes (`C`) and an arrow on every moving body (`V`), in 2D
+and 3D; `overlays: { shapes: true }` starts with one on. A status bar under
+the viewport gives the frame rate, the update and draw times, and how many
+renderables there are and are drawn.
 
 The Scene dock lists the stage's cameras after the world, and tells unnamed
 nodes apart by their Tiled class, what their body collides as and their Tiled
 id (a level's collision shapes are otherwise twenty rows reading
-`Renderable`). In 2D the selection's collision shapes are drawn over it, and
-a click on a tile layer shows the tile under it.
+`Renderable`). The selection's collision shapes are drawn over it, and a
+click on a tile layer shows the tile under it.
 
 The Inspector dock lists a renderable's own simple fields too (`health`,
 `speed`, `state`), so a game's values show with no setup. For computed values,

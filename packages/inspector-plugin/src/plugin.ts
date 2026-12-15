@@ -12,14 +12,20 @@ import {
 	version,
 } from "melonjs";
 import packageJson from "../package.json" with { type: "json" };
-import { allBounds } from "./allBounds.ts";
-import { bodyOutlines } from "./bodyOutlines.ts";
 import { CanvasSpace } from "./canvasSpace.ts";
 import { registerClassNames } from "./classNames.ts";
 import { labelOf, parentOf } from "./nodeKind.ts";
 import { pickAll } from "./picking.ts";
 import { PointerController } from "./pointerController.ts";
 import { defaultGroups, type PickContext } from "./properties.ts";
+import {
+	allBounds,
+	allShapes,
+	allVelocities,
+	countScene,
+	type OverlayName,
+	shapeLines,
+} from "./sceneOverlays.ts";
 import { type ScreenRect, screenBoundsOf } from "./screenBounds.ts";
 import { Selection } from "./selection.ts";
 import type { InspectorGroup, InspectorPluginOptions } from "./types.ts";
@@ -29,10 +35,12 @@ import { el } from "./ui/dom.ts";
 import { InspectorDock } from "./ui/inspectorDock.ts";
 import { SceneDock } from "./ui/sceneDock.ts";
 import { SelectionOverlay } from "./ui/selectionOverlay.ts";
+import { StatusBar } from "./ui/statusBar.ts";
 import {
 	INSPECTOR_WIDTH,
 	installTheme,
 	SCENE_WIDTH,
+	STATUS_HEIGHT,
 	TOOLBAR_HEIGHT,
 } from "./ui/theme.ts";
 import { Toolbar } from "./ui/toolbar.ts";
@@ -119,8 +127,12 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly inspectorDock: InspectorDock;
 	private readonly overlay: SelectionOverlay;
 	private readonly fit: ViewportFit;
-	/** whether the bounding box of everything on screen is drawn */
-	private showsBounds: boolean;
+	/** what is drawn over the whole scene */
+	private readonly overlays: Record<OverlayName, boolean>;
+	private readonly status = new StatusBar();
+	/** when the frame being drawn started, and how long the last one took */
+	private drawStart = 0;
+	private drawTime = 0;
 	private opened = false;
 	/** whether Shift is down, for the arrow keys */
 	private shiftHeld = false;
@@ -155,7 +167,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.groups = defaultGroups(this.picked);
 		this.toggleKey = options.toggleKey ?? input.KEY.I;
 		this.pauseOnOpen = options.pause ?? true;
-		this.showsBounds = options.bounds ?? false;
+		this.overlays = {
+			bounds: options.overlays?.bounds ?? false,
+			shapes: options.overlays?.shapes ?? false,
+			velocity: options.overlays?.velocity ?? false,
+		};
 		this.space = new CanvasSpace(this.app);
 
 		this.pointer = new PointerController(this.space, {
@@ -190,9 +206,6 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			onClose: () => {
 				this.close();
 			},
-			onToggleBounds: () => {
-				this.toggleBounds();
-			},
 			onToggleScene: () => {
 				this.layout.toggle("scene");
 			},
@@ -207,6 +220,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			},
 			onReset: () => {
 				this.resetView();
+			},
+			onOverlay: (name, show) => {
+				this.toggleOverlay(name, show);
 			},
 		});
 		this.gizmo = new AxisGizmo({
@@ -242,6 +258,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			this.sceneDock.element,
 			this.inspectorDock.element,
 			this.toolbar.element,
+			this.status.element,
 			this.viewBar.element,
 			this.gizmo.element,
 		);
@@ -270,6 +287,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 
 		event.on(event.KEYDOWN, this.onKeyDown);
 		event.on(event.KEYUP, this.onKeyUp);
+		event.on(event.GAME_BEFORE_DRAW, this.onBeforeDraw);
 		event.on(event.GAME_AFTER_DRAW, this.onAfterDraw);
 		event.on(event.STATE_CHANGE, this.onStateChange);
 		event.on(event.STATE_PAUSE, this.onPauseChange);
@@ -373,13 +391,15 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	}
 
 	/**
-	 * Draw the bounding box of everything on screen, or stop drawing them:
-	 * the toolbar's Bounds button, and the B key.
-	 * @param [show] - true to draw them, false not to; the other way round
+	 * Draw one of the overlays over the whole scene, or stop drawing it: the
+	 * viewport's Overlays menu, and the B, C and V keys.
+	 * @param name - `"bounds"`, every bounding box; `"shapes"`, every body's
+	 * collision shapes; `"velocity"`, an arrow on every moving body
+	 * @param [show] - true to draw it, false not to; the other way round
 	 * when left out
 	 */
-	toggleBounds(show = !this.showsBounds): void {
-		this.showsBounds = show;
+	toggleOverlay(name: OverlayName, show = !this.overlays[name]): void {
+		this.overlays[name] = show;
 		this.updateOverlay();
 		this.updateToolbar();
 	}
@@ -409,7 +429,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.destroyed = true;
 		event.off(event.KEYDOWN, this.onKeyDown);
 		event.off(event.KEYUP, this.onKeyUp);
+		event.off(event.GAME_BEFORE_DRAW, this.onBeforeDraw);
 		event.off(event.GAME_AFTER_DRAW, this.onAfterDraw);
+		this.viewBar.destroy();
 		event.off(event.STATE_CHANGE, this.onStateChange);
 		event.off(event.STATE_PAUSE, this.onPauseChange);
 		event.off(event.STATE_RESUME, this.onPauseChange);
@@ -490,7 +512,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			top: TOOLBAR_HEIGHT,
 			left: widths.scene,
 			right: widths.inspector,
-			bottom: 0,
+			bottom: STATUS_HEIGHT,
 		});
 	}
 
@@ -499,14 +521,19 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			paused: state.isPaused(),
 			hasSelection: this.selection.target !== null,
 			canMoveView: this.view !== null,
-			fps: timer.fps,
-			boundsShowing: this.showsBounds,
 			sceneShowing: this.layout.isShowing("scene"),
 			inspectorShowing: this.layout.isShowing("inspector"),
 			toggleKey: keyName(this.toggleKey),
 		});
 		this.viewBar.update({
 			readout: this.view?.readout ?? null,
+			overlays: this.overlays,
+		});
+		this.status.update({
+			fps: timer.fps,
+			updateTime: this.app.lastUpdateDelta,
+			drawTime: this.drawTime,
+			...countScene(this.app.world),
 		});
 		this.gizmo.update(this.view?.orientation() ?? null);
 	}
@@ -523,10 +550,16 @@ export class InspectorPlugin extends plugin.BasePlugin {
 
 	private updateOverlay(): void {
 		const { width, height } = this.app.renderer;
+		const world = this.app.world;
+		const camera = this.app.viewport;
+		const shown = (name: OverlayName): boolean =>
+			this.opened && this.overlays[name];
 		this.overlay.showBounds(
-			this.opened && this.showsBounds
-				? allBounds(this.app.world, this.app.viewport, width, height)
-				: [],
+			shown("bounds") ? allBounds(world, camera, width, height) : [],
+		);
+		this.overlay.showAllShapes(shown("shapes") ? allShapes(world, camera) : []);
+		this.overlay.showVelocities(
+			shown("velocity") ? allVelocities(world, camera) : [],
 		);
 		this.overlay.showGameFrame(this.gameFrame());
 		this.overlay.showGameCamera(
@@ -539,9 +572,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			this.overlay.showShapes([]);
 			return;
 		}
-		this.overlay.showShapes(
-			bodyOutlines(target, this.app.viewport, this.app.world),
-		);
+		this.overlay.showShapes(shapeLines(target, camera, world));
 		this.overlay.show(
 			screenBoundsOf(target, this.app.viewport, this.app.world),
 			labelOf(target),
@@ -595,7 +626,17 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				break;
 			case KEY.B:
 				if (edge) {
-					this.toggleBounds();
+					this.toggleOverlay("bounds");
+				}
+				break;
+			case KEY.C:
+				if (edge) {
+					this.toggleOverlay("shapes");
+				}
+				break;
+			case KEY.V:
+				if (edge) {
+					this.toggleOverlay("velocity");
 				}
 				break;
 			case KEY.HOME:
@@ -643,8 +684,15 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.viewChanged();
 	}
 
-	/** a frame was drawn: the selection may have moved on the screen */
-	private readonly onAfterDraw = (): void => {
+	private readonly onBeforeDraw = (time: number): void => {
+		this.drawStart = time;
+	};
+
+	// a frame was drawn: the selection may have moved on the screen
+	private readonly onAfterDraw = (time?: number): void => {
+		if (typeof time === "number") {
+			this.drawTime = time - this.drawStart;
+		}
 		if (this.opened) {
 			this.updateOverlay();
 		}

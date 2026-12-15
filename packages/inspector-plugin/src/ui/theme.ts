@@ -3,6 +3,7 @@ const STYLE_ID = "mji-style";
 
 /** the height of the toolbar, and the widths of the docks, in CSS pixels */
 export const TOOLBAR_HEIGHT = 34;
+export const STATUS_HEIGHT = 24;
 export const SCENE_WIDTH = 260;
 export const INSPECTOR_WIDTH = 300;
 
@@ -51,12 +52,7 @@ const CSS = `
 .mji-title { font-weight: 600; margin-right: 8px; white-space: nowrap; }
 .mji-title b { color: var(--mji-accent); font-weight: 600; }
 .mji-spacer { flex: 1; }
-.mji-fps {
-	color: var(--mji-dim);
-	font-variant-numeric: tabular-nums;
-	min-width: 52px;
-	margin-left: 6px;
-}
+
 .mji-button {
 	font: inherit;
 	color: var(--mji-text);
@@ -86,6 +82,7 @@ const CSS = `
 	position: absolute;
 	top: ${String(TOOLBAR_HEIGHT)}px;
 	bottom: 0;
+	z-index: 1;
 	width: 7px;
 	cursor: col-resize;
 	pointer-events: auto;
@@ -234,6 +231,52 @@ const CSS = `
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 .mji-viewbar .mji-button { padding: 0 7px; min-width: 24px; }
+.mji-menu-anchor { position: relative; }
+.mji-menu {
+	position: absolute;
+	top: calc(100% + 4px);
+	left: 0;
+	min-width: 190px;
+	padding: 4px;
+	background: var(--mji-base);
+	border: 1px solid var(--mji-line);
+	border-radius: 5px;
+	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+.mji-menu-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 24px;
+	padding: 0 6px;
+	border-radius: 3px;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.mji-menu-item:hover { background: var(--mji-raised); }
+.mji-menu-item input { margin: 0; accent-color: var(--mji-accent); }
+.mji-menu-label { flex: 1; }
+.mji-menu-hint { color: var(--mji-dim); font-size: 11px; }
+
+.mji-status {
+	position: absolute;
+	left: var(--mji-scene-width);
+	right: var(--mji-inspector-width);
+	bottom: 0;
+	height: ${String(STATUS_HEIGHT)}px;
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 0 10px;
+	pointer-events: auto;
+	background: var(--mji-base);
+	border-top: 1px solid var(--mji-line);
+	color: var(--mji-dim);
+	font-size: 11px;
+	white-space: nowrap;
+	overflow: hidden;
+}
+.mji-status-item b { color: var(--mji-text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .mji-viewbar-readout { min-width: 62px !important; font-variant-numeric: tabular-nums; }
 
 .mji-gizmo {
@@ -258,7 +301,9 @@ const CSS = `
 .mji-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .mji-lines * { vector-effect: non-scaling-stroke; }
 .mji-bounds path { fill: none; stroke: #49d17d; stroke-width: 1; opacity: 0.85; }
-.mji-shapes polygon { fill: rgba(255, 80, 80, 0.14); stroke: #ff5b5b; stroke-width: 1.5; }
+.mji-allshapes path { fill: none; stroke: #ff5b5b; stroke-width: 1; opacity: 0.9; }
+.mji-velocity path { fill: none; stroke: #5bb8ff; stroke-width: 1.5; stroke-linejoin: round; }
+.mji-shapes path { fill: rgba(255, 80, 80, 0.14); stroke: #ff5b5b; stroke-width: 1.5; }
 .mji-gamecamera line, .mji-gamecamera polygon {
 	fill: none;
 	stroke: rgba(255, 255, 255, 0.8);

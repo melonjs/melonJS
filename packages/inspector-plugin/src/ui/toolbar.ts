@@ -6,8 +6,6 @@ export interface ToolbarActions {
 	onResetView: () => void;
 	onFrameSelection: () => void;
 	onClose: () => void;
-	/** draw, or stop drawing, the bounding box of everything on screen */
-	onToggleBounds: () => void;
 	/** show or hide the Scene dock */
 	onToggleScene: () => void;
 	/** show or hide the Inspector dock */
@@ -22,10 +20,6 @@ export interface ToolbarState {
 	hasSelection: boolean;
 	/** whether the view is the inspector's to move: not while the game runs */
 	canMoveView: boolean;
-	/** the frames drawn in the last second */
-	fps: number;
-	/** whether every bounding box is drawn */
-	boundsShowing: boolean;
 	/** whether each dock is showing */
 	sceneShowing: boolean;
 	inspectorShowing: boolean;
@@ -34,8 +28,9 @@ export interface ToolbarState {
 }
 
 /**
- * The bar over the game: run or pause it, move the view back, close the
- * inspector. It holds no state of its own: it draws the one it is given and
+ * The bar over everything, laid out as editors lay theirs: the name on the
+ * left, the play control in the middle, and on the right the view, the docks
+ * and the way out. It holds no state of its own: it draws the one it is given and
  * reports the buttons pressed.
  */
 export class Toolbar {
@@ -44,8 +39,6 @@ export class Toolbar {
 	private readonly reset: HTMLButtonElement;
 	private readonly frame: HTMLButtonElement;
 	private readonly close: HTMLButtonElement;
-	private readonly fps: HTMLElement;
-	private readonly bounds: HTMLButtonElement;
 	private readonly scene: HTMLButtonElement;
 	private readonly inspector: HTMLButtonElement;
 
@@ -65,14 +58,6 @@ export class Toolbar {
 			"Frame selection",
 		);
 		this.frame.title = "Centre the view on the selection (F)";
-		this.fps = el("span", "mji-fps");
-		this.fps.title = "Frames drawn in the last second";
-		this.bounds = this.button(
-			"mji-button mji-dock-toggle",
-			actions.onToggleBounds,
-			"▢ Bounds",
-		);
-		this.bounds.title = "Draw the bounding box of everything on screen (B)";
 		this.scene = this.button(
 			"mji-button mji-dock-toggle",
 			actions.onToggleScene,
@@ -89,10 +74,9 @@ export class Toolbar {
 
 		this.element.append(
 			title,
-			this.run,
-			this.fps,
 			el("span", "mji-spacer"),
-			this.bounds,
+			this.run,
+			el("span", "mji-spacer"),
 			this.reset,
 			this.frame,
 			this.scene,
@@ -111,8 +95,6 @@ export class Toolbar {
 		this.run.setAttribute("aria-pressed", String(!state.paused));
 		this.reset.disabled = !state.canMoveView;
 		this.frame.disabled = !state.canMoveView || !state.hasSelection;
-		this.fps.textContent = `${String(Math.round(state.fps))} fps`;
-		this.bounds.setAttribute("aria-pressed", String(state.boundsShowing));
 		this.scene.setAttribute("aria-pressed", String(state.sceneShowing));
 		this.inspector.setAttribute("aria-pressed", String(state.inspectorShowing));
 		this.close.title = `Close the inspector (${state.toggleKey})`;

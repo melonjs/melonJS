@@ -371,7 +371,9 @@ describe.each([
 		it("zooms and resets from the camera bar", () => {
 			inspector.open();
 			const buttons = Array.from(
-				document.querySelectorAll<HTMLElement>(".mji-viewbar .mji-button"),
+				document.querySelectorAll<HTMLElement>(
+					".mji-viewbar-group:first-child .mji-button",
+				),
 			);
 			const [further, readout, closer] = buttons;
 			expect(buttons).toHaveLength(3);
@@ -449,7 +451,10 @@ describe.each([
 			inspector.open();
 			wheel(-400, 130, 120);
 			const run = document.querySelector<HTMLElement>(".mji-run");
-			const bar = document.querySelector<HTMLElement>(".mji-viewbar");
+			// the view's own controls, in the viewport's header
+			const bar = document.querySelector<HTMLElement>(
+				".mji-viewbar-group:first-child",
+			);
 			expect(bar?.hidden).toBe(false);
 			run?.click();
 			// running: the game's view, following what it followed
@@ -476,45 +481,111 @@ describe.each([
 			expect(app.viewport.zoom).toBeCloseTo(1.25);
 		});
 
-		it("draws every bounding box when asked, from the toolbar or the B key", () => {
+		// the number of lines one of the scene's overlays draws
+		function drawn(layer: string): number {
+			return Number(
+				document.querySelector<HTMLElement>(`.mji-${layer}`)?.dataset.count ??
+					0,
+			);
+		}
+
+		// the checkbox of an overlay, in the viewport's Overlays menu
+		function overlayBox(label: string): HTMLInputElement {
+			const row = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-menu-item"),
+			).find((node) => node.textContent.includes(label));
+			const box = row?.querySelector("input");
+			if (box === null || box === undefined) {
+				throw new Error(`no ${label} overlay`);
+			}
+			return box;
+		}
+
+		it("draws every bounding box when asked, from the Overlays menu or the B key", () => {
 			inspector.open();
-			const count = (): number =>
-				Number(
-					document.querySelector<HTMLElement>(".mji-bounds")?.dataset.count ??
-						0,
-				);
 			const path = (): string =>
 				document.querySelector(".mji-bounds path")?.getAttribute("d") ?? "";
-			expect(count()).toBe(0);
-			const toggle = Array.from(
-				document.querySelectorAll<HTMLElement>(".mji-dock-toggle"),
-			).find((node) => node.textContent.includes("Bounds"));
-			toggle?.click();
+			expect(drawn("bounds")).toBe(0);
+			// the menu opens from its button, and closes on a click elsewhere
+			const menu = document.querySelector<HTMLElement>(".mji-menu");
+			const button = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-viewbar .mji-button"),
+			).find((node) => node.textContent.includes("Overlays"));
+			expect(menu?.hidden).toBe(true);
+			button?.click();
+			expect(menu?.hidden).toBe(false);
+			overlayBox("Bounding boxes").click();
 			// back, front, the zone, the box in the group and the HUD
-			expect(count()).toBe(5);
+			expect(drawn("bounds")).toBe(5);
 			expect(path()).toContain("M100 100h40v40h-40z");
-			expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+			expect(button?.textContent).toBe("Overlays (1) ▾");
+			document.body.dispatchEvent(
+				new PointerEvent("pointerdown", { bubbles: true }),
+			);
+			expect(menu?.hidden).toBe(true);
 			// they follow the view
 			wheel(700, 0, 0);
 			expect(path()).not.toContain("M100 100h40v40h-40z");
 			key(input.KEY.B);
-			expect(count()).toBe(0);
+			expect(drawn("bounds")).toBe(0);
 			expect(path()).toBe("");
+			expect(overlayBox("Bounding boxes").checked).toBe(false);
 		});
 
-		it("starts with the bounding boxes drawn when told to", () => {
+		it("starts with the overlays it is told to draw", () => {
 			inspector.destroy();
-			inspector = new InspectorPlugin({ bounds: true }, app);
+			inspector = new InspectorPlugin({ overlays: { bounds: true } }, app);
 			inspector.open();
-			expect(
-				document.querySelector<HTMLElement>(".mji-bounds")?.dataset.count,
-			).toBe("5");
+			expect(drawn("bounds")).toBe(5);
+			expect(overlayBox("Bounding boxes").checked).toBe(true);
+			expect(overlayBox("Velocity").checked).toBe(false);
 		});
 
-		it("shows the frame rate", () => {
+		it("draws the collision shapes of every body, and an arrow on those that move", () => {
+			const still = box("still", 200, 20, 40, 40);
+			still.body = new Body(still, new Rect(0, 0, 40, 40));
+			const moving = box("moving", 260, 20, 20, 20);
+			const body = new Body(moving, new Ellipse(10, 10, 20, 20));
+			body.vel.set(2, 0);
+			moving.body = body;
+			app.world.addChild(still, 6);
+			app.world.addChild(moving, 7);
 			inspector.open();
-			expect(document.querySelector(".mji-fps")?.textContent).toMatch(
-				/^\d+ fps$/,
+			expect(drawn("allshapes")).toBe(0);
+			key(input.KEY.C);
+			// one outline a shape
+			expect(drawn("allshapes")).toBe(2);
+			expect(
+				document.querySelector(".mji-allshapes path")?.getAttribute("d"),
+			).toContain("M200 20L240 20L240 60L200 60z");
+			expect(overlayBox("Collision shapes").checked).toBe(true);
+			key(input.KEY.V);
+			// a shaft and a head, on the one that moves
+			expect(drawn("velocity")).toBe(2);
+			// from its middle, twice half its width to the right
+			expect(
+				document.querySelector(".mji-velocity path")?.getAttribute("d"),
+			).toContain("M270 30L290 30");
+			inspector.toggleOverlay("shapes", false);
+			inspector.toggleOverlay("velocity");
+			expect(drawn("allshapes")).toBe(0);
+			expect(drawn("velocity")).toBe(0);
+			app.world.removeChildNow(still);
+			app.world.removeChildNow(moving);
+		});
+
+		it("shows how fast the game runs and how much it holds, under the viewport", () => {
+			inspector.open();
+			const status = document.querySelector(".mji-status")?.textContent ?? "";
+			expect(status).toMatch(/\d+ fps/);
+			expect(status).toMatch(/[\d.]+ ms update/);
+			expect(status).toMatch(/[\d.]+ ms draw/);
+			// the five boxes of the scene, the group and what is in it
+			expect(status).toContain("6 objects");
+			expect(status).toMatch(/\d+ drawn/);
+			// and the toolbar keeps to what it is for
+			expect(document.querySelector(".mji-toolbar")?.textContent).not.toContain(
+				"fps",
 			);
 		});
 
@@ -707,17 +778,20 @@ describe.each([
 			]);
 			app.world.addChild(solid, 9);
 			inspector.open();
-			const shapes = (): SVGPolygonElement[] =>
-				Array.from(document.querySelectorAll(".mji-shapes polygon"));
-			expect(shapes()).toHaveLength(0);
+			const shapes = (): number =>
+				Number(
+					document.querySelector<HTMLElement>(".mji-shapes")?.dataset.count ??
+						0,
+				);
+			expect(shapes()).toBe(0);
 			inspector.select(solid);
-			expect(shapes()).toHaveLength(2);
+			expect(shapes()).toBe(2);
 			// the rectangle, where the camera draws it
-			expect(shapes()[0].getAttribute("points")).toBe(
-				"200,100 240,100 240,120 200,120",
-			);
+			expect(
+				document.querySelector(".mji-shapes path")?.getAttribute("d"),
+			).toContain("M200 100L240 100L240 120L200 120z");
 			inspector.select(back);
-			expect(shapes()).toHaveLength(0);
+			expect(shapes()).toBe(0);
 			app.world.removeChildNow(solid);
 		});
 

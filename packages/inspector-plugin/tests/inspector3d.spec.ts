@@ -1,11 +1,14 @@
 import {
 	Application,
+	Body,
+	Box3d,
 	Camera3d,
 	Container,
 	event,
 	input,
 	Mesh,
 	Renderable,
+	Sphere,
 	Stage,
 	state,
 	Vector3d,
@@ -352,6 +355,32 @@ describe("inspector under a Camera3d", () => {
 		expect(value("Near")).toBe("1");
 		expect(value("Far")).toBe("5000");
 		expect(value("Yaw")).toBe("0°");
+	});
+
+	it("draws 3D collision shapes: a box by its edges, a sphere by its rings", () => {
+		const crate = cube("crate", -200, 0, 0);
+		crate.body = new Body(crate, new Box3d(0, 0, 0, 50, 50, 50));
+		const ball = cube("ball", 200, 0, 0);
+		ball.body = new Body(ball, new Sphere(0, 0, 0, 50));
+		app.world.addChild(crate);
+		app.world.addChild(ball);
+		inspector.open();
+		const drawn = (layer: string): number =>
+			Number(
+				document.querySelector<HTMLElement>(`.mji-${layer}`)?.dataset.count ??
+					0,
+			);
+		inspector.toggleOverlay("shapes", true);
+		// a box is two ends and the four lines between them; a sphere, three rings
+		expect(drawn("allshapes")).toBe(6 + 3);
+		inspector.toggleOverlay("shapes", false);
+		// the selection's own are drawn without the overlay
+		inspector.select(crate);
+		expect(drawn("shapes")).toBe(6);
+		inspector.toggleOverlay("bounds", true);
+		expect(drawn("bounds")).toBeGreaterThanOrEqual(4);
+		app.world.removeChildNow(crate);
+		app.world.removeChildNow(ball);
 	});
 
 	it("turns the view on a drag of the gizmo", () => {

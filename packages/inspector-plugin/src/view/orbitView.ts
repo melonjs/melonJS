@@ -49,6 +49,8 @@ export class OrbitView implements ViewControl {
 	private readonly gameUp = new Vector3d();
 	private readonly gameForward = new Vector3d();
 	private readonly gameDistance: number;
+	/** whether the view has been moved away from the game's */
+	private moved = false;
 	private readonly saved: {
 		x: number;
 		y: number;
@@ -131,6 +133,10 @@ export class OrbitView implements ViewControl {
 	}
 
 	gameCamera(): ScreenFrustum | null {
+		// seen from where it stands, there is nothing to draw
+		if (!this.moved) {
+			return null;
+		}
 		const camera = this.camera;
 		const saved = this.saved;
 		const apex = this.project(saved.x, saved.y, saved.z);
@@ -240,6 +246,7 @@ export class OrbitView implements ViewControl {
 		camera.roll = saved.roll;
 		camera.setPosition(saved.x, saved.y, saved.z);
 		camera.isDirty = true;
+		this.moved = false;
 		this.placePivot();
 	}
 
@@ -307,6 +314,7 @@ export class OrbitView implements ViewControl {
 	}
 
 	private apply(): void {
+		this.moved = true;
 		this.camera.orbit(this.pivot, this.yaw, this.pitch, this.distance);
 		this.camera.isDirty = true;
 	}

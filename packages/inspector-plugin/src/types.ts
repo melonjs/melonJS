@@ -1,4 +1,5 @@
 import type { Renderable } from "melonjs";
+import type { OverlayName } from "./sceneOverlays.ts";
 
 /**
  * One value the inspector shows for a renderable.
@@ -61,11 +62,13 @@ export interface InspectorPluginOptions {
 	 */
 	open?: boolean;
 	/**
-	 * Draw the bounding box of everything on screen while the inspector is
-	 * open. The toolbar's Bounds button turns it on and off.
-	 * @default false
+	 * What is drawn over the whole scene while the inspector is open: every
+	 * bounding box (`bounds`), every body's collision shapes (`shapes`), an
+	 * arrow on every moving body (`velocity`). The viewport's Overlays menu
+	 * turns each on and off.
+	 * @default none
 	 */
-	bounds?: boolean;
+	overlays?: Partial<Record<OverlayName, boolean>>;
 	/** called when another renderable, or none, is selected */
 	onSelect?: (target: Renderable | null) => void;
 }

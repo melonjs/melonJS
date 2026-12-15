@@ -1,35 +1,54 @@
+import type { OverlayName } from "../sceneOverlays.ts";
 import { el } from "./dom.ts";
 
-/** what the camera bar's buttons ask for */
+/** what the viewport header's controls ask for */
 export interface ViewBarActions {
 	/** one notch closer, or further */
 	onStep: (closer: boolean) => void;
 	/** back to the view the game had */
 	onReset: () => void;
+	/** draw an overlay over the scene, or stop drawing it */
+	onOverlay: (name: OverlayName, show: boolean) => void;
 }
 
-/** what the camera bar shows */
+/** what the viewport header shows */
 export interface ViewBarState {
 	/**
 	 * how far in the view is, as its control words it; `null` while the
-	 * game runs and the camera is its own, which hides the bar
+	 * game runs and the camera is its own, which hides the zoom controls
 	 */
 	readout: string | null;
+	/** which overlays are drawn */
+	overlays: Record<OverlayName, boolean>;
 }
 
+/** the overlays, as the menu lists them */
+const OVERLAYS: { name: OverlayName; label: string; hint: string }[] = [
+	{ name: "bounds", label: "Bounding boxes", hint: "B" },
+	{ name: "shapes", label: "Collision shapes", hint: "C" },
+	{ name: "velocity", label: "Velocity", hint: "V" },
+];
+
 /**
- * The camera bar, in the corner of the viewport: closer, further, and back
- * to the game's view. It holds no camera: it draws the state it is given and reports its buttons.
+ * The header of the viewport, as editors have over theirs: on the left the
+ * view (closer, further, back to the game's), then an Overlays menu of what
+ * is drawn over the scene. It holds no camera and no overlay: it draws the
+ * state it is given and reports its controls.
  */
 export class ViewBar {
 	readonly element: HTMLElement;
+	private readonly zoom: HTMLElement;
 	private readonly readout: HTMLButtonElement;
+	private readonly menuButton: HTMLButtonElement;
+	private readonly menu: HTMLElement;
+	private readonly boxes = new Map<OverlayName, HTMLInputElement>();
+	private menuOpen = false;
 
-	/** @param actions - what each button does */
+	/** @param actions - what each control does */
 	constructor(actions: ViewBarActions) {
 		this.element = el("div", "mji-viewbar");
 
-		const zoom = el("div", "mji-viewbar-group");
+		this.zoom = el("div", "mji-viewbar-group");
 		const further = this.button("−", "Further (−)", () => {
 			actions.onStep(false);
 		});
@@ -40,9 +59,49 @@ export class ViewBar {
 		const closer = this.button("+", "Closer (+)", () => {
 			actions.onStep(true);
 		});
-		zoom.append(further, this.readout, closer);
+		this.zoom.append(further, this.readout, closer);
 
-		this.element.append(zoom);
+		const overlays = el("div", "mji-viewbar-group mji-menu-anchor");
+		this.menuButton = this.button(
+			"Overlays ▾",
+			"What is drawn over the scene",
+			() => {
+				this.setMenuOpen(!this.menuOpen);
+			},
+		);
+		this.menuButton.setAttribute("aria-haspopup", "true");
+		this.menu = el("div", "mji-menu");
+		this.menu.hidden = true;
+		for (const overlay of OVERLAYS) {
+			const row = el("label", "mji-menu-item");
+			const box = el("input", "");
+			box.type = "checkbox";
+			box.addEventListener("change", () => {
+				actions.onOverlay(overlay.name, box.checked);
+				box.blur();
+			});
+			this.boxes.set(overlay.name, box);
+			row.append(
+				box,
+				el("span", "mji-menu-label", overlay.label),
+				el("span", "mji-menu-hint", overlay.hint),
+			);
+			this.menu.append(row);
+		}
+		overlays.append(this.menuButton, this.menu);
+		this.element.append(this.zoom, overlays);
+
+		// a click anywhere else closes the menu
+		this.onOutside = (event) => {
+			if (
+				this.menuOpen &&
+				event.target instanceof Node &&
+				!overlays.contains(event.target)
+			) {
+				this.setMenuOpen(false);
+			}
+		};
+		document.addEventListener("pointerdown", this.onOutside, true);
 	}
 
 	/**
@@ -50,8 +109,29 @@ export class ViewBar {
 	 * @param state - what to show
 	 */
 	update(state: ViewBarState): void {
-		this.element.hidden = state.readout === null;
+		this.zoom.hidden = state.readout === null;
 		this.readout.textContent = state.readout ?? "";
+		let on = 0;
+		for (const [name, box] of this.boxes) {
+			box.checked = state.overlays[name];
+			on += box.checked ? 1 : 0;
+		}
+		// the button says how many are on, so a closed menu still tells
+		this.menuButton.textContent =
+			on === 0 ? "Overlays ▾" : `Overlays (${String(on)}) ▾`;
+	}
+
+	/** stop listening to the page */
+	destroy(): void {
+		document.removeEventListener("pointerdown", this.onOutside, true);
+	}
+
+	private readonly onOutside: (event: PointerEvent) => void;
+
+	private setMenuOpen(open: boolean): void {
+		this.menuOpen = open;
+		this.menu.hidden = !open;
+		this.menuButton.setAttribute("aria-expanded", String(open));
 	}
 
 	private button(

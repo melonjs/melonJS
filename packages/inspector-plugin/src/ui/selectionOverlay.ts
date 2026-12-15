@@ -1,4 +1,5 @@
 import type { CanvasSpace } from "../canvasSpace.ts";
+import type { ScreenLine } from "../sceneOverlays.ts";
 import type {
 	ScreenFrustum,
 	ScreenPoint,
@@ -26,7 +27,9 @@ export class SelectionOverlay {
 	private readonly lines: SVGSVGElement;
 	private readonly bounds: SVGGElement;
 	private readonly boundsPath: SVGPathElement;
-	private readonly shapes: SVGGElement;
+	private readonly allShapesPath: SVGPathElement;
+	private readonly velocityPath: SVGPathElement;
+	private readonly shapesPath: SVGPathElement;
 	private readonly gameCamera: SVGGElement;
 
 	/** @param space - the canvas the outline is drawn over */
@@ -47,11 +50,18 @@ export class SelectionOverlay {
 		this.bounds.classList.add("mji-bounds");
 		this.boundsPath = document.createElementNS(SVG, "path");
 		this.bounds.append(this.boundsPath);
-		this.shapes = document.createElementNS(SVG, "g");
-		this.shapes.classList.add("mji-shapes");
+		this.allShapesPath = this.layer("mji-allshapes");
+		this.velocityPath = this.layer("mji-velocity");
+		this.shapesPath = this.layer("mji-shapes");
 		this.gameCamera = document.createElementNS(SVG, "g");
 		this.gameCamera.classList.add("mji-gamecamera");
-		this.lines.append(this.bounds, this.gameCamera, this.shapes);
+		this.lines.append(
+			this.bounds,
+			this.parentOf(this.allShapesPath),
+			this.parentOf(this.velocityPath),
+			this.gameCamera,
+			this.parentOf(this.shapesPath),
+		);
 		this.element.append(this.frame, this.lines, this.outline);
 	}
 
@@ -74,13 +84,57 @@ export class SelectionOverlay {
 
 	/**
 	 * Draw the collision shapes of the selection, or none.
-	 * @param outlines - one closed outline a shape, in renderer pixels
+	 * @param lines - the lines of its shapes, in renderer pixels
 	 */
-	showShapes(outlines: ScreenPoint[][]): void {
-		this.place();
-		this.shapes.replaceChildren(
-			...outlines.map((outline) => this.polygon(outline)),
-		);
+	showShapes(lines: ScreenLine[]): void {
+		this.draw(this.shapesPath, lines);
+	}
+
+	/**
+	 * Draw the collision shapes of every body, or none.
+	 * @param lines - their lines, in renderer pixels
+	 */
+	showAllShapes(lines: ScreenLine[]): void {
+		this.draw(this.allShapesPath, lines);
+	}
+
+	/**
+	 * Draw the velocity of every moving body, or none.
+	 * @param lines - the arrows, in renderer pixels
+	 */
+	showVelocities(lines: ScreenLine[]): void {
+		this.draw(this.velocityPath, lines);
+	}
+
+	// a group holding one path, for a set of lines drawn in one go
+	private layer(className: string): SVGPathElement {
+		const group = document.createElementNS(SVG, "g");
+		group.classList.add(className);
+		const path = document.createElementNS(SVG, "path");
+		group.append(path);
+		return path;
+	}
+
+	private parentOf(path: SVGPathElement): SVGGElement {
+		return path.parentNode as SVGGElement;
+	}
+
+	// One path for all the lines: a frame of a running game redraws it.
+	private draw(path: SVGPathElement, lines: ScreenLine[]): void {
+		if (lines.length > 0) {
+			this.place();
+		}
+		let d = "";
+		for (const line of lines) {
+			line.points.forEach((point, index) => {
+				d += `${index === 0 ? "M" : "L"}${String(Math.round(point.x * 10) / 10)} ${String(Math.round(point.y * 10) / 10)}`;
+			});
+			if (line.closed) {
+				d += "z";
+			}
+		}
+		path.setAttribute("d", d);
+		(path.parentNode as SVGGElement).dataset.count = String(lines.length);
 	}
 
 	/**

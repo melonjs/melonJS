@@ -23,8 +23,8 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **docks you can resize** from their edge and hide from the toolbar; the layout is remembered
 - **an outline** around the selection, in 2D and in 3D
 - **play and pause** from the toolbar, to watch values change while the game runs. While it runs, the camera and the keyboard are the game's; pause, and the free view is back
-- **a frame-rate readout** in the toolbar
-- **bounding boxes** of everything on screen, from the toolbar's Bounds button or `B`, in 2D and in 3D
+- **overlays** over the whole scene, from the Overlays menu in the viewport's header: every bounding box (`B`), every body's collision shapes (`C`), and an arrow on every moving body (`V`), in 2D and in 3D
+- **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn
 - works on the WebGPU, WebGL and Canvas renderers, and draws nothing into the game's frame
 - it reads, and changes nothing: the camera, the pause and the pointer are given back as they were
 
@@ -62,6 +62,10 @@ if (import.meta.env.DEV) {
 }
 ```
 
+## Layout
+
+Laid out as scene editors are: the play control in the middle of the top bar; the Scene dock on the left and the Inspector dock on the right, each resizable; the game between them, with a header for the view and the Overlays menu, an orientation gizmo in its top right corner in 3D, and a status bar under it.
+
 ## Controls
 
 | | 2D | 3D (`Camera3d`) |
@@ -75,7 +79,7 @@ if (import.meta.env.DEV) {
 | the orientation gizmo | | click the end of an axis to look from that side; drag it to orbit |
 | `Home`, or the camera bar's readout | back to the game's view | the same |
 | `F` | centre the view on the selection | the same |
-| `B` | draw the bounding box of everything on screen | the same |
+| `B`, `C`, `V` | draw every bounding box, every collision shape, every velocity | the same |
 | `Esc` | clear the selection | the same |
 | double click on a row of the Scene dock | select it and centre the view on it | the same |
 
@@ -88,7 +92,7 @@ plugin.register(InspectorPlugin, "inspector", {
     toggleKey: input.KEY.F2,   // the key that opens and closes it (default: I)
     pause: false,              // keep the game running when it opens (default: true)
     open: true,                // open as soon as it is registered (default: false)
-    bounds: true,              // draw every bounding box (default: false)
+    overlays: { shapes: true },   // drawn over the scene: bounds, shapes, velocity (default: none)
     onSelect: (target) => {},  // called when the selection changes
 });
 ```
@@ -111,7 +115,7 @@ inspector.selection.onChange((target) => {});
 
 inspector.pick(x, y);                // what is under a point of the screen, front to back
 inspector.registerClassNames({ PlayerEntity });   // for a minified build
-inspector.toggleBounds();            // or toggleBounds(true) / toggleBounds(false)
+inspector.toggleOverlay("shapes");   // "bounds", "shapes" or "velocity"; a second argument sets it on or off
 inspector.frameSelection();
 inspector.resetView();
 inspector.destroy();
