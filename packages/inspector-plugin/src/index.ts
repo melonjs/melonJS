@@ -1,4 +1,5 @@
 export { registerClassNames } from "./classNames.ts";
+export { EventLog, type LoggedEvent } from "./eventLog.ts";
 export { pickAll } from "./picking.ts";
 export { InspectorPlugin } from "./plugin.ts";
 export { FileWatcher, type FileWatcherOptions } from "./reload/fileWatcher.ts";

@@ -143,6 +143,13 @@ render mode, and the map or level itself on the world. For 3D, a
 playing, a `Mesh` its vertices, triangles, texture and flags, a `Light3d`
 what its type has.
 
+An Events panel (the status bar's button, `E`, `toggleEvents()`) lists the
+engine's events as they are published since the plugin was registered, with
+their values; per-frame ones only when asked. `inspector.events.entries`
+is the same list from code. A selected sprite with animations gets a
+preview that plays, steps and scrubs each of them without changing the
+sprite.
+
 An Assets tab beside the Scene one lists what the game has loaded, by kind,
 with thumbnails, each asset's size and where it came from, and what they
 take in memory (an estimate from the assets themselves, so it works where

@@ -16,6 +16,7 @@ import packageJson from "../package.json" with { type: "json" };
 import { AssetCatalog } from "./assets.ts";
 import { CanvasSpace } from "./canvasSpace.ts";
 import { registerClassNames } from "./classNames.ts";
+import { EventLog } from "./eventLog.ts";
 import type { PickContext } from "./levels/tileLayers.ts";
 import { labelOf, parentOf } from "./nodeKind.ts";
 import { CostRecorder } from "./perf/costRecorder.ts";
@@ -51,6 +52,7 @@ import { AssetsDock } from "./ui/assetsDock.ts";
 import { AxisGizmo } from "./ui/axisGizmo.ts";
 import { DockLayout } from "./ui/dockLayout.ts";
 import { el } from "./ui/dom.ts";
+import { EventsPanel } from "./ui/eventsPanel.ts";
 import { InspectorDock } from "./ui/inspectorDock.ts";
 import { ProfilerPanel } from "./ui/profilerPanel.ts";
 import { SceneDock } from "./ui/sceneDock.ts";
@@ -156,6 +158,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * {@link InspectorPlugin#watch}.
 	 */
 	readonly watches = new WatchList();
+	/**
+	 * The engine's events, as they were published since the plugin was
+	 * registered: what the Events panel lists.
+	 */
+	readonly events = new EventLog();
 
 	/** what the inspector has hidden, to show again when it closes */
 	private readonly visibility = new Visibility(() => {
@@ -188,6 +195,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly overlays: Record<OverlayName, boolean>;
 	private readonly status: StatusBar;
 	private readonly profiler: ProfilerPanel;
+	private readonly eventsPanel: EventsPanel;
 	/** what each frame asks of the graphics card, and what each class costs */
 	private readonly drawCounter = new DrawCounter();
 	private readonly costs = new CostRecorder();
@@ -295,7 +303,12 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			onToggleProfiler: () => {
 				this.toggleProfiler();
 			},
+			onToggleEvents: () => {
+				this.toggleEvents();
+			},
 		});
+		this.eventsPanel = new EventsPanel(this.events);
+		this.events.start();
 		this.profiler = new ProfilerPanel({
 			onRecord: (record) => {
 				this.recordCosts(record);
@@ -308,6 +321,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			},
 		});
 		this.profiler.setShowing(session?.profiler ?? options.profiler ?? false);
+		// one panel under the viewport at a time
+		this.eventsPanel.setShowing(
+			!this.profiler.showing && (session?.events ?? options.events ?? false),
+		);
 		this.viewBar = new ViewBar({
 			onStep: (closer) => {
 				this.view?.step(closer);
@@ -373,6 +390,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			this.inspectorDock.element,
 			this.toolbar.element,
 			this.profiler.element,
+			this.eventsPanel.element,
 			this.status.element,
 			this.viewBar.element,
 			this.gizmo.element,
@@ -631,11 +649,30 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * when left out
 	 */
 	toggleProfiler(show = !this.profiler.showing): void {
-		this.profiler.setShowing(show);
+		this.showBelow(show ? "profiler" : null);
+	}
+
+	/**
+	 * Show the Events panel, the list of the engine's events as they are
+	 * published, under the viewport, or hide it: the status bar's Events
+	 * button, and the E key. It takes the profiler's place, and the profiler
+	 * takes its own back.
+	 * @param [show] - true to show it, false to hide it; the other way round
+	 * when left out
+	 */
+	toggleEvents(show = !this.eventsPanel.showing): void {
+		this.showBelow(show ? "events" : null);
+	}
+
+	// the panel under the viewport: one at a time, or none
+	private showBelow(panel: "profiler" | "events" | null): void {
+		this.profiler.setShowing(panel === "profiler");
+		this.eventsPanel.setShowing(panel === "events");
 		this.persist();
 		if (this.opened) {
 			this.fitViewport();
 			this.profiler.render();
+			this.eventsPanel.render();
 			this.updateOverlay();
 			this.updateToolbar();
 		}
@@ -717,6 +754,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			Reflect.deleteProperty(globalThis, this.handle);
 		}
 		this.assets.destroy();
+		this.events.stop();
 		this.sceneDock.destroy();
 		this.inspectorDock.destroy();
 		this.selection.destroy();
@@ -775,6 +813,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.sceneDock.refresh();
 		this.assetsDock.refresh();
 		this.inspectorDock.refresh();
+		this.eventsPanel.render();
 		this.updateToolbar();
 		this.updateOverlay();
 	}
@@ -791,6 +830,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			open: this.opened,
 			paused: state.isPaused(),
 			profiler: this.profiler.showing,
+			events: this.eventsPanel.showing,
 			overlays: this.overlays,
 			selection:
 				target === null
@@ -893,7 +933,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			bottom:
 				this.layout.bottom() +
 				STATUS_HEIGHT +
-				(this.profiler.showing ? this.profilerHeight() : 0),
+				(this.profiler.showing || this.eventsPanel.showing
+					? this.profilerHeight()
+					: 0),
 		});
 	}
 
@@ -917,6 +959,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			...countScene(this.app.world),
 			drawCalls: this.drawn === null ? null : this.drawn.calls,
 			profilerShowing: this.profiler.showing,
+			eventsShowing: this.eventsPanel.showing,
 			watching:
 				this.watcher === null || this.watchNote !== ""
 					? this.watchNote
@@ -1035,6 +1078,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			case KEY.P:
 				if (edge) {
 					this.toggleProfiler();
+				}
+				break;
+			case KEY.E:
+				if (edge) {
+					this.toggleEvents();
 				}
 				break;
 			case KEY.V:

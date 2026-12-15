@@ -95,6 +95,7 @@ On a narrow screen (a phone, or a narrow frame, under 760 CSS pixels) there is n
 | `F` | centre the view on the selection | the same |
 | `H` | hide the selection, or show it again; with Shift, show everything hidden | the same |
 | `P` | show or hide the profiler | the same |
+| `E` | show or hide the Events panel | the same |
 | `B`, `C`, `V` | draw every bounding box, every collision shape, every velocity | the same |
 | `Esc` | clear the selection | the same |
 | double click on a row of the Scene dock | select it and centre the view on it | the same |
@@ -109,6 +110,7 @@ plugin.register(InspectorPlugin, "inspector", {
     pause: false,              // keep the game running when it opens (default: true)
     open: true,                // open as soon as it is registered (default: false)
     profiler: true,               // open with the profiler showing (default: false)
+    events: true,                 // open with the Events panel showing (default: false)
     consoleHandle: "$me",         // the selection's name in the console, or false (default: "$me")
     watch: true,                  // reload the page when a file it loaded changes (default: true)
     restore: true,                // come back as it was after a reload (default: true)
@@ -139,6 +141,8 @@ inspector.watch(player, "health");   // keep a value in view: see "Watching valu
 inspector.hide(hud);                 // and show(hud), showAll(), isHidden(hud)
 inspector.recordCosts(true);         // time every object's update and draw, by class
 inspector.toggleProfiler();          // or toggleProfiler(true) / toggleProfiler(false)
+inspector.toggleEvents();            // the Events panel, the same way
+inspector.events.entries;            // the engine's events so far: name, time, detail, count
 inspector.toggleOverlay("shapes");   // "bounds", "shapes" or "velocity"; a second argument sets it on or off
 inspector.frameSelection();
 inspector.resetView();
@@ -156,6 +160,27 @@ The profiler answers the three questions a slow game raises.
 **Which objects is it?** Press Record in the profiler. Every object's `update` and `draw` are timed and summed by class, each class with its own time (what a container spends in its children is theirs). Recording slows the game a little, so it is something to turn on to look and off again, and the page's clock is coarse (a tenth of a millisecond in most browsers), so a figure is an average over many calls: good for telling what is expensive from what is not. `inspector.recordCosts(true)` does the same from code.
 
 Memory is the last panel: what the page holds over time (a sawtooth is the garbage collector, a line that only climbs is a leak), and what the loaded assets take, which the Assets panel breaks down kind by kind and asset by asset.
+
+## Events
+
+The Events button of the status bar (or the E key) opens a list of the engine's events as they are published, the latest at the bottom: a state change, a stage reset, a level loaded, a key going down, a resize, a lost context. Each with when it happened, since the page loaded, and what it was published with. It answers "did that fire, and in what order?" without a `console.log` in each listener.
+
+- The log starts with the plugin, not with the panel: opening it shows what happened at boot too. It keeps the last 500.
+- An event published again with the same values is counted (`×3`) rather than repeated.
+- What the engine publishes every frame (`GAME_UPDATE`, `GAME_BEFORE_DRAW`, `POINTERMOVE`, `WORLD_STEP`...) is left out, or the list would hold nothing else. The "every frame" box keeps them too.
+- The filter keeps the events whose name or values hold what is typed; Pause stops the list to read it, Clear empties it.
+
+These are the events of the engine's `event` module. A game's own events, published under names of its own, are not listed. The panel takes the profiler's place under the viewport, and the profiler takes its own back.
+
+From code the log is `inspector.events`: its `entries` (`name`, `time`, `detail`, `count`), `pause()`, `clear()`, `includeEveryFrame()`.
+
+## Animations
+
+A selected sprite with animations gets an Animation section: the frame it is on, drawn from its own picture, with each animation by name and its number of frames. The one the sprite plays is marked.
+
+By default the preview follows the sprite as the game runs. Clicking an animation plays that one instead, each frame for its own delay, on the preview's own clock, so it plays while the game is paused. The arrows step a frame at a time, the slider scrubs, and Live goes back to what the sprite shows. Under it: the animation, the frame of how many, its delay and its size.
+
+It only reads: the sprite keeps the animation and the frame it had. A sprite of one picture has no such section, and a `GLTFModel` lists its clips in its Model section, without a preview.
 
 ## Levels and models
 
@@ -276,6 +301,7 @@ A development build needs none of this.
 - **While the game runs** with the inspector open (the play button, or `pause: false`), the camera is the game's and so is the keyboard: the view keys do nothing, so that a game whose arrows walk the hero is not also sliding the view. Only the key that closes the inspector is read.
 - **The pointer does not reach the game** while the inspector is open, running or not: a click selects.
 - **Hiding a node** uses the engine's own way of keeping something off a camera: it is put on no visibility layer (`visibilityLayer = 0`), which no camera draws, with everything in it. Its opacity is not touched, it is not drawn at all, and it still updates, collides and receives pointer events. Its own layers are put back when it is shown again or the inspector closes. It is the one thing the inspector changes in the scene.
+- **It listens to the engine's events** from the moment it is registered, to list them in the Events panel: a listener on each, which keeps a line of text. Those published every frame are not listened to unless asked for.
 - **The canvas is shown between the docks** by a CSS transform, taken off on closing. Its size does not change, so the engine sees no resize.
 
 ## Development

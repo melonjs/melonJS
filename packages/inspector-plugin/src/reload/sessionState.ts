@@ -17,6 +17,7 @@ export interface SessionState {
 	open: boolean;
 	paused: boolean;
 	profiler: boolean;
+	events: boolean;
 	overlays: Record<OverlayName, boolean>;
 	/** the way to the selection from the world, or `null` for none */
 	selection: PathStep[] | null;
@@ -121,6 +122,7 @@ export function loadSession(): SessionState | null {
 			open: state.open === true,
 			paused: state.paused !== false,
 			profiler: state.profiler === true,
+			events: state.events === true,
 			overlays: {
 				bounds: state.overlays?.bounds === true,
 				shapes: state.overlays?.shapes === true,

@@ -77,6 +77,14 @@ export interface InspectorPluginOptions {
 	 */
 	profiler?: boolean;
 	/**
+	 * Show the Events panel, the list of the engine's events as they are
+	 * published, under the viewport as soon as the inspector opens. The
+	 * status bar's Events button shows and hides it. The profiler, when it
+	 * is asked for too, is the one shown.
+	 * @default false
+	 */
+	events?: boolean;
+	/**
 	 * Reload the page when one of the files it loaded changes on the server:
 	 * a script, a map, an image, a sound, a model. The plugin asks the
 	 * server about each in turn (a `HEAD` request, a few a second) and

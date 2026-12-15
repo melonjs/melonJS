@@ -3,6 +3,7 @@ import { classOf, kindOf, labelOf, nameOf } from "../nodeKind.ts";
 import type { Selection } from "../selection.ts";
 import type { InspectorGroup, InspectorProperty } from "../types.ts";
 import type { WatchList } from "../watchList.ts";
+import { AnimationPreview } from "./animationPreview.ts";
 import { el } from "./dom.ts";
 import { PIN, renderValue } from "./valueCell.ts";
 import { WatchPanel } from "./watchPanel.ts";
@@ -34,6 +35,9 @@ interface Section {
 	entries: Entry[];
 }
 
+/** the title of the section that previews a sprite's animations */
+const ANIMATION = "Animation";
+
 /** shown in place of a value whose getter threw */
 const FAILED = "(could not be read)";
 
@@ -48,6 +52,7 @@ export class InspectorDock {
 	private readonly options: InspectorDockOptions;
 	private readonly scroll: HTMLElement;
 	private readonly watchPanel: WatchPanel;
+	private readonly animation = new AnimationPreview();
 	/** the properties of the rows shown, by section and label, for their pins */
 	private readonly shownProperties = new Map<string, InspectorProperty>();
 	private readonly stopWatching: () => void;
@@ -109,6 +114,7 @@ export class InspectorDock {
 			return;
 		}
 		const sections = this.read(target);
+		const animated = this.animation.show(target);
 		const signature = sections
 			.map((section) => {
 				const labels = this.collapsed.has(section.title)
@@ -116,12 +122,19 @@ export class InspectorDock {
 					: section.entries.map((entry) => entry.label).join(",");
 				return `${section.title}:${labels}`;
 			})
-			.concat(labelOf(target), classOf(target))
+			.concat(
+				labelOf(target),
+				classOf(target),
+				animated ? `animation:${String(this.collapsed.has(ANIMATION))}` : "",
+			)
 			.join("\n");
 		if (target !== this.shown || signature !== this.signature) {
 			this.shown = target;
 			this.signature = signature;
-			this.build(target, sections);
+			this.build(target, sections, animated);
+		}
+		if (animated && !this.collapsed.has(ANIMATION)) {
+			this.animation.refresh();
 		}
 		// the values, into the cells the build laid out in the same order
 		let index = 0;
@@ -140,6 +153,7 @@ export class InspectorDock {
 		this.stopListening();
 		this.stopWatching();
 		this.watchPanel.destroy();
+		this.animation.destroy();
 		this.cells = [];
 		this.shown = null;
 		this.element.remove();
@@ -167,7 +181,11 @@ export class InspectorDock {
 		return sections;
 	}
 
-	private build(target: Renderable, sections: Section[]): void {
+	private build(
+		target: Renderable,
+		sections: Section[],
+		animated: boolean,
+	): void {
 		const kind = kindOf(target);
 		const head = el("div", "mji-head");
 		head.append(
@@ -189,7 +207,12 @@ export class InspectorDock {
 		this.cells = [];
 		this.shownProperties.clear();
 		const nodes: HTMLElement[] = [head];
-		for (const section of sections) {
+		// the animations come after the sections that say what the node is
+		const after = sections.findIndex((section) => section.title === "Display");
+		for (const [index, section] of sections.entries()) {
+			if (animated && index === after + 1) {
+				this.addAnimation(nodes);
+			}
 			const collapsed = this.collapsed.has(section.title);
 			const title = el("div", "mji-group-title");
 			title.dataset.group = section.title;
@@ -226,7 +249,25 @@ export class InspectorDock {
 			}
 			nodes.push(rows);
 		}
+		if (animated && after + 1 >= sections.length) {
+			this.addAnimation(nodes);
+		}
 		this.scroll.replaceChildren(...nodes);
+	}
+
+	// the Animation section: its title, and the preview unless it is closed
+	private addAnimation(nodes: HTMLElement[]): void {
+		const collapsed = this.collapsed.has(ANIMATION);
+		const title = el("div", "mji-group-title");
+		title.dataset.group = ANIMATION;
+		title.append(
+			el("span", "mji-twisty", collapsed ? "▸" : "▾"),
+			el("span", "", ANIMATION),
+		);
+		nodes.push(title);
+		if (!collapsed) {
+			nodes.push(this.animation.element);
+		}
 	}
 
 	private readonly onClick = (event: MouseEvent): void => {

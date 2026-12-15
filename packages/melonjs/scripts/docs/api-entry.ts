@@ -52,6 +52,8 @@ export {
 	type SelectionListener,
 	type Watch,
 	WatchList,
+	EventLog,
+	type LoggedEvent,
 } from "../../../inspector-plugin/src/index.ts";
 export {
 	MatterAdapter,

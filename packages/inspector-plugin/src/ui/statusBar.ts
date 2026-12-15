@@ -20,6 +20,8 @@ export interface StatusBarState {
 	drawCalls: number | null;
 	/** whether the profiler is showing */
 	profilerShowing: boolean;
+	/** whether the Events panel is showing */
+	eventsShowing: boolean;
 	/** what is said of the watching of files, or an empty string for nothing */
 	watching: string;
 }
@@ -28,12 +30,14 @@ export interface StatusBarState {
 export interface StatusBarActions {
 	/** show or hide the profiler */
 	onToggleProfiler: () => void;
+	/** show or hide the Events panel */
+	onToggleEvents: () => void;
 }
 
 /** the numbers the status bar prints */
 type StatusNumbers = Omit<
 	StatusBarState,
-	"profilerShowing" | "watching" | "drawCalls"
+	"profilerShowing" | "eventsShowing" | "watching" | "drawCalls"
 >;
 
 /**
@@ -45,6 +49,7 @@ export class StatusBar {
 	readonly element: HTMLElement;
 	private readonly cells: Record<keyof StatusNumbers, HTMLElement>;
 	private readonly profiler: HTMLButtonElement;
+	private readonly events: HTMLButtonElement;
 	private readonly watching: HTMLElement;
 	private readonly drawCalls: HTMLElement;
 
@@ -82,10 +87,22 @@ export class StatusBar {
 			actions.onToggleProfiler();
 			this.profiler.blur();
 		});
+		this.events = el("button", "mji-button mji-status-button", "Events");
+		this.events.type = "button";
+		this.events.title = "The engine's events, as they are published (E)";
+		this.events.addEventListener("click", () => {
+			actions.onToggleEvents();
+			this.events.blur();
+		});
 		this.watching = el("span", "mji-status-item mji-status-watch");
 		this.watching.title =
 			"The page is loaded again when one of its files changes";
-		this.element.append(el("span", "mji-spacer"), this.watching, this.profiler);
+		this.element.append(
+			el("span", "mji-spacer"),
+			this.watching,
+			this.events,
+			this.profiler,
+		);
 	}
 
 	/**
@@ -113,5 +130,7 @@ export class StatusBar {
 			? "Profiler ▾"
 			: "Profiler ▴";
 		this.profiler.setAttribute("aria-pressed", String(state.profilerShowing));
+		this.events.textContent = state.eventsShowing ? "Events ▾" : "Events ▴";
+		this.events.setAttribute("aria-pressed", String(state.eventsShowing));
 	}
 }

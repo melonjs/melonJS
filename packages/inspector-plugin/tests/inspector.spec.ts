@@ -1261,7 +1261,9 @@ describe.each([
 		it("opens a profiler under the viewport, with what each frame took and the memory held", () => {
 			inspector.open();
 			const panel = document.querySelector<HTMLElement>(".mji-profiler");
-			const button = document.querySelector<HTMLElement>(".mji-status-button");
+			const button = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-status-button"),
+			).find((node) => node.textContent.startsWith("Profiler"));
 			expect(panel?.hidden).toBe(true);
 			// frames are collected before it shows: it opens on what just happened
 			for (let i = 0; i < 5; i++) {
