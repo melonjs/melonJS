@@ -228,6 +228,30 @@ const CSS = `
 	user-select: text;
 	-webkit-user-select: text;
 }
+.mji-pin {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	align-self: stretch;
+	color: var(--mji-dim);
+	cursor: pointer;
+	visibility: hidden;
+	font-size: 11px;
+}
+.mji-prop:hover .mji-pin, .mji-pin.mji-pinned { visibility: visible; }
+.mji-pin:hover { color: var(--mji-text); }
+.mji-pin.mji-pinned { color: var(--mji-accent); }
+.mji-watch { flex: none; max-height: 45%; overflow: auto; padding-bottom: 4px; border-bottom: 1px solid var(--mji-line); }
+.mji-watch-title { margin-top: 4px; }
+.mji-watch-clear { font-weight: 400; font-size: 11px; color: var(--mji-dim); padding: 0 4px; }
+.mji-watch-clear:hover { color: var(--mji-text); }
+.mji-watch-row { cursor: pointer; }
+.mji-watch-row .mji-prop-label { flex-basis: 52%; }
+.mji-watch-row .mji-prop-label b { color: var(--mji-text); font-weight: 600; }
+.mji-watch-row .mji-pin { color: var(--mji-dim); }
+.mji-watch-gone .mji-prop-value { opacity: 0.5; font-style: italic; }
 .mji-prop-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mji-swatch { flex: none; width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--mji-line); }
 .mji-true { color: #8eef97; }
@@ -443,6 +467,7 @@ const CSS = `
 .mji-compact .mji-group-title { height: 32px; }
 .mji-compact .mji-filter { padding: 7px 10px; }
 .mji-compact .mji-eye { visibility: visible; padding: 6px 4px 6px 10px; }
+.mji-compact .mji-pin { visibility: visible; width: 34px; }
 .mji-compact .mji-twisty { width: 24px; }
 .mji-compact .mji-viewbar .mji-button { height: 30px; min-width: 32px; }
 .mji-compact .mji-menu-item { height: 34px; }

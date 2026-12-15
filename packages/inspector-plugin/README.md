@@ -25,6 +25,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **an outline** around the selection, in 2D and in 3D
 - **play and pause** from the toolbar, to watch values change while the game runs. While it runs, the camera and the keyboard are the game's; pause, and the free view is back
 - **overlays** over the whole scene, from the Overlays menu in the viewport's header: every bounding box (`B`), every body's collision shapes (`C`), and an arrow on every moving body (`V`), in 2D and in 3D
+- **a watch list**: pin any value from the Inspector dock and it stays in a Watch panel at the top of the dock, whatever is selected, read again as the game runs. A few values of a few objects, side by side
 - **reload on change**: the page is loaded again when one of the files it loaded changes on the server (a script, a map, an image, a model), and the inspector comes back as it was: open, with the same selection, overlays and profiler
 - **a profiler** in a panel under the viewport, from the status bar or `P`: a graph of what each frame's update and draw took, against the 60 frames a second line, and a graph of the memory the page holds (where the browser tells: Chromium ones), with the number of pooled objects
 - **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn
@@ -126,6 +127,7 @@ inspector.selection.onChange((target) => {});
 
 inspector.pick(x, y);                // what is under a point of the screen, front to back
 inspector.registerClassNames({ PlayerEntity });   // for a minified build
+inspector.watch(player, "health");   // keep a value in view: see "Watching values"
 inspector.hide(hud);                 // and show(hud), showAll(), isHidden(hud)
 inspector.toggleProfiler();          // or toggleProfiler(true) / toggleProfiler(false)
 inspector.toggleOverlay("shapes");   // "bounds", "shapes" or "velocity"; a second argument sets it on or off
@@ -134,13 +136,32 @@ inspector.resetView();
 inspector.destroy();
 ```
 
+## Watching values
+
+Every row of the Inspector dock has a pin at its end. Pinned, the value is kept in the **Watch** panel at the top of the dock, labelled with the name of what it belongs to, whatever is selected afterwards: the player's velocity next to an enemy's state next to the camera's zoom, all read a few times a second while the game runs. A click on a watched value selects its owner; its cross lets it go, and Clear lets them all go. A value whose owner has left the game reads `(gone)`.
+
+From code, for a field or a value that is worked out:
+
+```js
+const inspector = plugin.cache.inspector;
+inspector.watch(player, "health");
+inspector.watch(player, {
+    label: "speed",
+    get: (target) => Math.hypot(target.body.vel.x, target.body.vel.y),
+});
+inspector.unwatch(player, "health");
+inspector.watches.clear();
+```
+
+What was pinned from the dock comes back after a reload, with the rest of the inspector.
+
 ## Reload on change
 
 A page cannot watch the disk, so the plugin asks the server instead: every second it sends a `HEAD` request for a few of the files the page has loaded, and compares what the server says of each (its `ETag`, or its `Last-Modified` and size) with what it said before. When one differs, the page is loaded again. The status bar says how many files are watched.
 
 - It works with any server that sends one of those headers, as static servers do. A file the server says nothing of is left unwatched.
 - Where a development server already reloads the page (Vite), the plugin leaves the watching to it.
-- Either way, the inspector comes back as it was after the reload, in the same tab: open or closed, paused or running, with its selection (found again by its place in the tree), its overlays and its profiler.
+- Either way, the inspector comes back as it was after the reload, in the same tab: open or closed, paused or running, with its selection (found again by its place in the tree), what was watched, its overlays and its profiler.
 
 ```js
 plugin.register(InspectorPlugin, "inspector", {

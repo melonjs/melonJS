@@ -1,9 +1,11 @@
 import type { Renderable } from "melonjs";
-import { formatValue, isColor } from "../format.ts";
 import { classOf, kindOf, labelOf, nameOf } from "../nodeKind.ts";
 import type { Selection } from "../selection.ts";
-import type { InspectorGroup } from "../types.ts";
+import type { InspectorGroup, InspectorProperty } from "../types.ts";
+import type { WatchList } from "../watchList.ts";
 import { el } from "./dom.ts";
+import { PIN, renderValue } from "./valueCell.ts";
+import { WatchPanel } from "./watchPanel.ts";
 
 /** what the Inspector dock needs from outside */
 export interface InspectorDockOptions {
@@ -11,12 +13,17 @@ export interface InspectorDockOptions {
 	selection: Selection;
 	/** the sections to show, read at each refresh */
 	groups: InspectorGroup[];
+	/** the values kept in view, which the pin on a row adds to and takes from */
+	watches: WatchList;
+	/** whether a renderable is still in the game, for the watches on it */
+	isAlive: (target: Renderable) => boolean;
 }
 
 /** one value read from the selection */
 interface Entry {
 	label: string;
 	value: unknown;
+	property: InspectorProperty;
 }
 
 /** one section, with what it shows now */
@@ -38,6 +45,10 @@ export class InspectorDock {
 	readonly element: HTMLElement;
 	private readonly options: InspectorDockOptions;
 	private readonly scroll: HTMLElement;
+	private readonly watchPanel: WatchPanel;
+	/** the properties of the rows shown, by section and label, for their pins */
+	private readonly shownProperties = new Map<string, InspectorProperty>();
+	private readonly stopWatching: () => void;
 	/** the sections shown closed, by title: kept from one selection to the next */
 	private readonly collapsed = new Set<string>();
 	/** the cell of each value, in the order the sections give them */
@@ -53,8 +64,18 @@ export class InspectorDock {
 		const body = el("div", "mji-body");
 		this.scroll = el("div", "mji-scroll");
 		this.scroll.addEventListener("click", this.onClick);
-		body.append(this.scroll);
+		this.watchPanel = new WatchPanel({
+			watches: options.watches,
+			selection: options.selection,
+			isAlive: options.isAlive,
+		});
+		body.append(this.watchPanel.element, this.scroll);
 		this.element.append(el("div", "mji-tab", "Inspector"), body);
+		// a pin changed hands: the rows show which are pinned
+		this.stopWatching = options.watches.onChange(() => {
+			this.signature = "";
+			this.refresh();
+		});
 
 		this.stopListening = options.selection.onChange(() => {
 			this.refresh();
@@ -64,6 +85,7 @@ export class InspectorDock {
 
 	/** read the selection's values again, and draw what changed */
 	refresh(): void {
+		this.watchPanel.refresh();
 		const target = this.options.selection.target;
 		if (target === null) {
 			if (this.shown !== null || this.signature !== "none") {
@@ -102,7 +124,7 @@ export class InspectorDock {
 				continue;
 			}
 			for (const entry of section.entries) {
-				this.renderValue(this.cells[index++], entry.value);
+				renderValue(this.cells[index++], entry.value);
 			}
 		}
 	}
@@ -110,6 +132,8 @@ export class InspectorDock {
 	/** stop listening */
 	destroy(): void {
 		this.stopListening();
+		this.stopWatching();
+		this.watchPanel.destroy();
 		this.cells = [];
 		this.shown = null;
 		this.element.remove();
@@ -127,7 +151,7 @@ export class InspectorDock {
 					value = FAILED;
 				}
 				if (value !== undefined) {
-					entries.push({ label: property.label, value });
+					entries.push({ label: property.label, value, property });
 				}
 			}
 			if (entries.length > 0) {
@@ -149,6 +173,7 @@ export class InspectorDock {
 		}
 
 		this.cells = [];
+		this.shownProperties.clear();
 		const nodes: HTMLElement[] = [head];
 		for (const section of sections) {
 			const collapsed = this.collapsed.has(section.title);
@@ -169,7 +194,20 @@ export class InspectorDock {
 				label.title = entry.label;
 				const cell = el("span", "mji-prop-value");
 				this.cells.push(cell);
-				row.append(label, cell);
+				// the pin: keep this value in view, in the Watch panel
+				const key = `${section.title}\n${entry.label}`;
+				this.shownProperties.set(key, entry.property);
+				const pin = el("span", "mji-pin");
+				pin.innerHTML = PIN;
+				pin.dataset.pin = key;
+				const pinned = this.options.watches.has(
+					target,
+					section.title,
+					entry.label,
+				);
+				pin.classList.toggle("mji-pinned", pinned);
+				pin.title = pinned ? "Stop watching" : "Watch";
+				row.append(label, cell, pin);
 				rows.append(row);
 			}
 			nodes.push(rows);
@@ -177,28 +215,20 @@ export class InspectorDock {
 		this.scroll.replaceChildren(...nodes);
 	}
 
-	// write a value into its cell, only if what it reads as has changed
-	private renderValue(cell: HTMLElement, value: unknown): void {
-		const text = formatValue(value);
-		if (cell.dataset.text === text) {
+	private readonly onClick = (event: MouseEvent): void => {
+		const pin =
+			event.target instanceof Element
+				? event.target.closest<HTMLElement>(".mji-pin")
+				: null;
+		const key = pin?.dataset.pin;
+		const target = this.options.selection.target;
+		if (key !== undefined && target !== null) {
+			const property = this.shownProperties.get(key);
+			if (property !== undefined) {
+				this.options.watches.toggle(target, key.split("\n")[0], property);
+			}
 			return;
 		}
-		cell.dataset.text = text;
-		cell.title = text;
-		const label = el("span", "mji-prop-text", text);
-		if (typeof value === "boolean") {
-			label.classList.add(value ? "mji-true" : "mji-false");
-		}
-		if (isColor(value)) {
-			const swatch = el("span", "mji-swatch");
-			swatch.style.background = value.toHex8();
-			cell.replaceChildren(swatch, label);
-		} else {
-			cell.replaceChildren(label);
-		}
-	}
-
-	private readonly onClick = (event: MouseEvent): void => {
 		const title =
 			event.target instanceof Element
 				? event.target.closest<HTMLElement>(".mji-group-title")

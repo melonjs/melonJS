@@ -129,6 +129,12 @@ id (a level's collision shapes are otherwise twenty rows reading
 `Renderable`). The selection's collision shapes are drawn over it, and a
 click on a tile layer shows the tile under it.
 
+To follow a few values of different objects at once while the game runs,
+pin them: each row of the Inspector dock has a pin, and what is pinned stays
+in a Watch panel at the top of the dock whatever is selected. From code,
+`plugin.cache.inspector.watch(player, "health")` does the same for a field,
+and takes `{ label, get }` for a value that is worked out.
+
 The Inspector dock lists a renderable's own simple fields too (`health`,
 `speed`, `state`), so a game's values show with no setup. For computed values,
 add a section:

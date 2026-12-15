@@ -50,6 +50,8 @@ export {
 	registerClassNames,
 	Selection,
 	type SelectionListener,
+	type Watch,
+	WatchList,
 } from "../../../inspector-plugin/src/index.ts";
 export {
 	MatterAdapter,

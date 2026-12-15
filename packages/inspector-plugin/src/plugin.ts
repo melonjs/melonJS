@@ -25,6 +25,7 @@ import {
 	loadSession,
 	type PathStep,
 	pathTo,
+	type SavedWatch,
 	saveSession,
 } from "./reload/sessionState.ts";
 import {
@@ -37,7 +38,11 @@ import {
 } from "./sceneOverlays.ts";
 import { type ScreenRect, screenBoundsOf } from "./screenBounds.ts";
 import { Selection } from "./selection.ts";
-import type { InspectorGroup, InspectorPluginOptions } from "./types.ts";
+import type {
+	InspectorGroup,
+	InspectorPluginOptions,
+	InspectorProperty,
+} from "./types.ts";
 import { AxisGizmo } from "./ui/axisGizmo.ts";
 import { DockLayout } from "./ui/dockLayout.ts";
 import { el } from "./ui/dom.ts";
@@ -59,6 +64,7 @@ import { ViewBar } from "./ui/viewBar.ts";
 import { ViewportFit } from "./ui/viewportFit.ts";
 import { createView, type ViewControl } from "./view/viewControl.ts";
 import { Visibility } from "./visibility.ts";
+import { WatchList } from "./watchList.ts";
 
 /** how often the docks read the scene again, in milliseconds */
 const REFRESH_INTERVAL = 250;
@@ -66,6 +72,8 @@ const REFRESH_INTERVAL = 250;
 const SAME_SPOT = 3;
 /** how far an arrow key moves the view, in screen pixels */
 const KEY_STEP = 40;
+/** the section a value watched from code is filed under */
+const WATCHED = "Watched";
 /** under this width, in CSS pixels, the docks go under the game */
 const COMPACT_WIDTH = 760;
 /** how many refreshes a selection is looked for after a reload: 10 seconds */
@@ -137,6 +145,12 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	/** what is selected: read it, set it, or listen to it */
 	readonly selection = new Selection();
 
+	/**
+	 * The values kept in view in the Watch panel, whatever is selected: see
+	 * {@link InspectorPlugin#watch}.
+	 */
+	readonly watches = new WatchList();
+
 	/** what the inspector has hidden, to show again when it closes */
 	private readonly visibility = new Visibility(() => {
 		this.app.repaint();
@@ -174,6 +188,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly restores: boolean;
 	/** a selection to find again once the world of a new load is built */
 	private pendingSelection: PathStep[] | null = null;
+	/** the watches of before a reload, each to find again the same way */
+	private pendingWatches: SavedWatch[] = [];
 	private pendingTries = 0;
 	private opened = false;
 	/** whether Shift is down, for the arrow keys */
@@ -299,6 +315,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.inspectorDock = new InspectorDock({
 			selection: this.selection,
 			groups: this.groups,
+			watches: this.watches,
+			isAlive: (target) => this.isInScene(target),
+		});
+		this.watches.onChange(() => {
+			this.persist();
 		});
 		this.overlay = new SelectionOverlay(this.space);
 		this.fit = new ViewportFit(this.space.canvas);
@@ -382,6 +403,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			}
 			this.pendingSelection = session?.selection ?? null;
 		}
+		this.pendingWatches = session?.watches ?? [];
 	}
 
 	/** whether the inspector is showing */
@@ -476,6 +498,44 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	registerClassNames(classes: Parameters<typeof registerClassNames>[0]): void {
 		registerClassNames(classes);
 		this.refresh();
+	}
+
+	/**
+	 * Keep a value of a renderable in view, in the Watch panel at the top of
+	 * the Inspector dock, whatever is selected: what the pin on a row of the
+	 * dock does. Read again a few times a second, so it follows a running
+	 * game.
+	 * @param target - the renderable
+	 * @param property - the name of one of its fields, or a property with a
+	 * label and a `get`, for a value that is worked out
+	 * @example
+	 * inspector.watch(player, "health");
+	 * inspector.watch(player, {
+	 *     label: "speed",
+	 *     get: (target) => Math.hypot(target.body.vel.x, target.body.vel.y),
+	 * });
+	 */
+	watch(target: Renderable, property: string | InspectorProperty): void {
+		this.watches.add(
+			target,
+			WATCHED,
+			typeof property === "string"
+				? {
+						label: property,
+						get: (owner) =>
+							(owner as unknown as Record<string, unknown>)[property],
+					}
+				: property,
+		);
+	}
+
+	/**
+	 * Stop watching a value {@link InspectorPlugin#watch} added.
+	 * @param target - the renderable
+	 * @param label - the field's name, or the property's label
+	 */
+	unwatch(target: Renderable, label: string): void {
+		this.watches.remove(target, WATCHED, label);
 	}
 
 	/**
@@ -651,41 +711,74 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				target === null
 					? this.pendingSelection
 					: pathTo(target, this.app.world),
+			watches: this.pendingWatches.concat(
+				this.watches.entries.flatMap((watch) => {
+					const path = pathTo(watch.target, this.app.world);
+					return path === null
+						? []
+						: [{ path, group: watch.group, label: watch.property.label }];
+				}),
+			),
 		});
 	}
 
 	// The selection of before the reload, looked for until the world it was
 	// in has been built again: a level loads after the plugin is registered.
 	private restoreSelection(): void {
-		if (this.pendingSelection === null) {
+		if (this.pendingSelection === null && this.pendingWatches.length === 0) {
 			return;
 		}
-		const found = follow(this.pendingSelection, this.app.world);
-		if (found !== null && found !== this.app.world) {
-			this.pendingSelection = null;
-			this.selection.set(found);
-		} else if (++this.pendingTries > RESTORE_TRIES) {
-			this.pendingSelection = null;
+		const world = this.app.world;
+		const lastTry = ++this.pendingTries > RESTORE_TRIES;
+		if (this.pendingSelection !== null) {
+			const found = follow(this.pendingSelection, world);
+			if (found !== null && found !== world) {
+				this.pendingSelection = null;
+				this.selection.set(found);
+			} else if (lastTry) {
+				this.pendingSelection = null;
+			}
 		}
+		// each watch, once its owner is there and has the property again
+		const waiting = this.pendingWatches;
+		this.pendingWatches = [];
+		const still = waiting.filter((saved) => {
+			const owner = follow(saved.path, world);
+			const property =
+				owner === null
+					? undefined
+					: this.groups
+							.find((group) => group.title === saved.group)
+							?.properties(owner)
+							.find((candidate) => candidate.label === saved.label);
+			if (owner === null || property === undefined) {
+				return true;
+			}
+			this.watches.add(owner, saved.group, property);
+			return false;
+		});
+		this.pendingWatches = lastTry ? [] : still.concat(this.pendingWatches);
 	}
 
 	/** a selection that left the world is no longer one */
 	private dropStaleSelection(): void {
 		const target = this.selection.target;
-		if (target === null) {
-			return;
+		if (target !== null && !this.isInScene(target)) {
+			this.selection.set(null);
 		}
+	}
+
+	// whether a renderable is in the world, or is one of the stage's cameras
+	private isInScene(target: Renderable): boolean {
 		if (target instanceof Camera2d && this.cameras().includes(target)) {
-			return;
+			return true;
 		}
 		const world: Container = this.app.world;
 		let node: Renderable | undefined = target;
 		while (node !== undefined && node !== world) {
 			node = parentOf(node);
 		}
-		if (node === undefined) {
-			this.selection.set(null);
-		}
+		return node !== undefined;
 	}
 
 	// the profiler's panel is taller on a narrow screen, its graphs stacked

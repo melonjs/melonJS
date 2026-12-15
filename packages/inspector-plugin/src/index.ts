@@ -9,3 +9,4 @@ export type {
 	InspectorPluginOptions,
 	InspectorProperty,
 } from "./types.ts";
+export { type Watch, WatchList } from "./watchList.ts";

@@ -254,6 +254,30 @@ describe.each([
 			expect(inspector.selection.target).toBe(inner);
 		});
 
+		it("comes back with what was watched", async () => {
+			inspector.open();
+			inspector.select(inner);
+			Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-scroll .mji-prop"),
+			)
+				.find(
+					(node) =>
+						node.querySelector(".mji-prop-label")?.textContent === "Position",
+				)
+				?.querySelector<HTMLElement>(".mji-pin")
+				?.click();
+			expect(inspector.watches.entries).toHaveLength(1);
+			reload();
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			expect(
+				inspector.watches.entries.map((watch) => [
+					watch.target,
+					watch.group,
+					watch.property.label,
+				]),
+			).toEqual([[inner, "Transform", "Position"]]);
+		});
+
 		it("comes back running if it was left running", () => {
 			inspector.open();
 			document.querySelector<HTMLElement>(".mji-run")?.click();
@@ -1243,6 +1267,120 @@ describe.each([
 			inspector.hide(front);
 			inspector.showAll();
 			expect(front.visibilityLayer).toBe(1);
+		});
+
+		// the pin at the end of a property's row in the Inspector dock
+		function pinOf(label: string): HTMLElement {
+			const row = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-scroll .mji-prop"),
+			).find(
+				(node) => node.querySelector(".mji-prop-label")?.textContent === label,
+			);
+			const pin = row?.querySelector<HTMLElement>(".mji-pin");
+			if (pin === null || pin === undefined) {
+				throw new Error(`no pin on ${label}`);
+			}
+			return pin;
+		}
+
+		// what the Watch panel shows: "owner property" and its value
+		function watched(): [string, string][] {
+			return Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-watch-row"),
+			).map((row) => [
+				row.querySelector(".mji-prop-label")?.textContent ?? "",
+				row.querySelector(".mji-prop-value")?.textContent ?? "",
+			]);
+		}
+
+		it("keeps a pinned value in view whatever is selected, and reads it again", async () => {
+			inspector.open();
+			const panel = document.querySelector<HTMLElement>(".mji-watch");
+			expect(panel?.hidden).toBe(true);
+			inspector.select(front);
+			pinOf("Position").click();
+			expect(panel?.hidden).toBe(false);
+			expect(watched()).toEqual([["front Position", "120, 110, 2"]]);
+			expect(pinOf("Position").classList.contains("mji-pinned")).toBe(true);
+			// another selection, and a value of its own beside the first
+			inspector.select(back);
+			pinOf("Opacity").click();
+			inspector.select(null);
+			expect(watched()).toEqual([
+				["front Position", "120, 110, 2"],
+				["back Opacity", "1"],
+			]);
+			// they follow the game
+			front.pos.x = 150;
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			expect(watched()[0]).toEqual(["front Position", "150, 110, 2"]);
+			front.pos.x = 120;
+		});
+
+		it("lets a value go from its pin, from its cross, or all at once", () => {
+			inspector.open();
+			inspector.select(front);
+			pinOf("Position").click();
+			pinOf("Size").click();
+			pinOf("Opacity").click();
+			expect(watched()).toHaveLength(3);
+			// the pin again
+			pinOf("Position").click();
+			expect(watched().map(([label]) => label)).toEqual([
+				"front Size",
+				"front Opacity",
+			]);
+			expect(pinOf("Position").classList.contains("mji-pinned")).toBe(false);
+			// the cross of its row in the panel
+			document.querySelector<HTMLElement>(".mji-watch-row .mji-pin")?.click();
+			expect(watched().map(([label]) => label)).toEqual(["front Opacity"]);
+			// and Clear
+			document.querySelector<HTMLElement>(".mji-watch-clear")?.click();
+			expect(watched()).toEqual([]);
+			expect(document.querySelector<HTMLElement>(".mji-watch")?.hidden).toBe(
+				true,
+			);
+		});
+
+		it("selects the owner of a watched value on a click", () => {
+			inspector.open();
+			inspector.select(front);
+			pinOf("Position").click();
+			inspector.select(back);
+			document
+				.querySelector<HTMLElement>(".mji-watch-row .mji-prop-label")
+				?.click();
+			expect(inspector.selection.target).toBe(front);
+		});
+
+		it("watches a field, or a worked-out value, from code", () => {
+			Object.assign(back, { health: 3 });
+			inspector.open();
+			inspector.watch(back, "health");
+			inspector.watch(back, {
+				label: "twice",
+				get: (target) => (target as unknown as { health: number }).health * 2,
+			});
+			// the same one twice is one
+			inspector.watch(back, "health");
+			expect(watched()).toEqual([
+				["back health", "3"],
+				["back twice", "6"],
+			]);
+			inspector.unwatch(back, "health");
+			expect(watched()).toEqual([["back twice", "6"]]);
+			expect(inspector.watches.entries).toHaveLength(1);
+		});
+
+		it("says so when the owner of a watched value has left the game", async () => {
+			const gone = box("gone", 250, 150, 10, 10);
+			app.world.addChild(gone, 5);
+			inspector.open();
+			inspector.watch(gone, "alpha");
+			expect(watched()).toEqual([["gone alpha", "1"]]);
+			app.world.removeChildNow(gone);
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			expect(watched()).toEqual([["gone alpha", "(gone)"]]);
 		});
 
 		it("closes a section on a click on its title", () => {

@@ -20,6 +20,15 @@ export interface SessionState {
 	overlays: Record<OverlayName, boolean>;
 	/** the way to the selection from the world, or `null` for none */
 	selection: PathStep[] | null;
+	/** what was watched: the way to each renderable, and which property */
+	watches: SavedWatch[];
+}
+
+/** a watched value, as it is kept: where its owner is, and what to read */
+export interface SavedWatch {
+	path: PathStep[];
+	group: string;
+	label: string;
 }
 
 function nameOf(target: Renderable): string {
@@ -118,6 +127,7 @@ export function loadSession(): SessionState | null {
 				velocity: state.overlays?.velocity === true,
 			},
 			selection: Array.isArray(state.selection) ? state.selection : null,
+			watches: Array.isArray(state.watches) ? state.watches : [],
 		};
 	} catch {
 		return null;
