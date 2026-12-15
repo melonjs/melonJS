@@ -38,7 +38,8 @@
 	"sideEffects": false,
 	"files": [
 		"build/",
-		"inspector.png",
+		"inspector-2d.png",
+		"inspector-3d.png",
 		"package.json",
 		"README.md",
 		"LICENSE",

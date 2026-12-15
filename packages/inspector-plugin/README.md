@@ -6,7 +6,11 @@
 
 A read-only editor view of a running [melonJS](https://melonjs.org/) game.
 
-![the inspector open on a game: the scene tree on the left, the game in the middle with the hero outlined, its properties on the right](inspector.png)
+![the inspector open on the 2D platformer example: the scene tree on the left, the game paused in the middle with the player's collision shapes drawn, and on the right its walk animation playing in the preview, with the profiler under the game](inspector-2d.png)
+
+![the inspector open on the 3D platformer example: the view turned away from the game's camera, which is drawn in the scene, and the hero's glTF model selected with its parts, triangles and animations](inspector-3d.png)
+
+Both are examples of this repository as they are, the [platformer](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/platformer) and the [3D platformer](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/platformer3d), with the inspector added by one line. See [Try it on the examples](#try-it-on-the-examples).
 
 Press a key and the game pauses between two docks, as in a scene editor: the tree of everything in the world on one side, the properties of whatever you click on the other. Move the view around the level, or orbit a 3D scene, without the game knowing. Close it and the game carries on where it was.
 
@@ -323,11 +327,30 @@ A development build needs none of this.
 - **It listens to the engine's events** from the moment it is registered, to list them in the Events panel: a listener on each, which keeps a line of text. Those published every frame are not listened to unless asked for.
 - **The canvas is shown between the docks** by a CSS transform, taken off on closing. Its size does not change, so the engine sees no resize.
 
+## Try it on the examples
+
+The plugin has two pages of its own, each running an example of `packages/examples` with the inspector added to it:
+
+```sh
+pnpm install
+pnpm build                                   # the engine and the plugins the examples use
+pnpm -F @melonjs/inspector-plugin visual
+```
+
+| page | example | what to look at |
+|---|---|---|
+| `/` | the platformer | a Tiled map with its layers and objects, sprites with animations, post effects and their shaders, the level trigger's custom properties |
+| `/3d.html` | the 3D platformer | a `Camera3d` to orbit, glTF models with their animations, instanced meshes, lights, the game's camera drawn in the scene |
+
+Press `I`, or the Inspector button, to open it.
+
+The examples are not copied: each page imports the example's `createGame` from `packages/examples` and its assets are served from there. The inspector is added from this package alone, in [`visual/attach.ts`](visual/attach.ts), which is all a game needs: `plugin.register(InspectorPlugin, "inspector")`. Nothing in the examples knows of it.
+
 ## Development
 
 ```sh
 pnpm -F @melonjs/inspector-plugin test      # browser tests, 2D and 3D
-pnpm -F @melonjs/inspector-plugin visual    # a test page: / is a 2D scene, /3d.html a 3D one
+pnpm -F @melonjs/inspector-plugin visual    # the example pages: see "Try it on the examples"
 ```
 
 The source is one folder a concern. `plugin.ts` only puts the parts together: each does one thing, is given what it needs when it is made, and knows nothing of the others.
