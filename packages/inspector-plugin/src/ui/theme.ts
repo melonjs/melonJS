@@ -402,6 +402,10 @@ button.mji-tab:hover { color: var(--mji-text); }
 	border-radius: 4px;
 	padding: 4px 6px 6px;
 }
+.mji-graph-warning {
+	color: #e5b567;
+	cursor: help;
+}
 .mji-graph-legend {
 	display: flex;
 	/* onto a second line where the panel is narrow, rather than cut */

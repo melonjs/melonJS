@@ -154,6 +154,18 @@ export class ProfilerPanel {
 		this.drawn = stats;
 	}
 
+	// the warning shown while the graph is the assets' estimate, not the heap
+	private estimateWarning(): HTMLElement {
+		const warning = el(
+			"span",
+			"mji-graph-warning",
+			"\u26A0 estimate: this browser does not report memory",
+		);
+		warning.title =
+			"Only Chromium browsers (Chrome, Edge) report what a page holds in memory. This graph shows an estimate of what the loaded assets take instead: it leaves out the game's own objects, and cannot show a leak.";
+		return warning;
+	}
+
 	/**
 	 * About how much memory the loaded assets take: a figure every browser
 	 * can be given, graphed where the browser does not tell the heap.
@@ -363,7 +375,7 @@ export class ProfilerPanel {
 		if (!this.heapKnown) {
 			this.heapLegend.replaceChildren(
 				this.key(ASSETS, `assets about ${formatBytes(this.assetBytes)}`),
-				el("span", "mji-graph-note", "the heap is not told by this browser"),
+				this.estimateWarning(),
 				el("span", "mji-graph-note", `${String(this.pooled)} pooled`),
 			);
 			// what can be measured everywhere: what the assets take

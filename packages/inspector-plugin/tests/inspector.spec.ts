@@ -27,6 +27,7 @@ import {
 } from "vitest";
 import { page } from "vitest/browser";
 import { InspectorPlugin, pickAll } from "../src/index.ts";
+import { ProfilerPanel } from "../src/ui/profilerPanel.ts";
 
 // a renderable of a given box, from its top left corner
 function box(
@@ -1233,6 +1234,30 @@ describe.each([
 			);
 		});
 
+		it("warns that the memory is an estimate where the browser does not report it", () => {
+			// as in Safari or Firefox: no heap is ever given
+			const panel = new ProfilerPanel({
+				onRecord: () => {},
+				onClass: () => {},
+			});
+			document.body.append(panel.element);
+			panel.setAssetBytes(2 * 1048576);
+			panel.addMemory(undefined, 3);
+			panel.render();
+			const warning =
+				panel.element.querySelector<HTMLElement>(".mji-graph-warning");
+			expect(warning?.textContent).toContain("estimate");
+			expect(warning?.textContent).toContain("does not report memory");
+			expect(warning?.title).toContain("Chromium");
+			expect(panel.element.textContent).toContain("assets about 2 MB");
+			// once the heap is told, the graph is the heap's and the warning goes
+			panel.addMemory(8 * 1048576, 3);
+			panel.render();
+			expect(panel.element.querySelector(".mji-graph-warning")).toBeNull();
+			expect(panel.element.textContent).toContain("heap 8 MB");
+			panel.element.remove();
+		});
+
 		it("opens a profiler under the viewport, with what each frame took and the memory held", () => {
 			inspector.open();
 			const panel = document.querySelector<HTMLElement>(".mji-profiler");
@@ -1253,7 +1278,7 @@ describe.each([
 			expect(frames).toMatch(/draw [\d.]+ ms/);
 			expect(frames).toMatch(/peak [\d.]+ ms/);
 			// Chromium tells the heap; the pools are the engine's to count
-			expect(memory).toMatch(/heap [\d.]+ MB|not told by this browser/);
+			expect(memory).toMatch(/heap [\d.]+ MB|does not report memory/);
 			expect(memory).toMatch(/\d+ pooled/);
 			// the graph is drawn into the room it has
 			const canvas =
