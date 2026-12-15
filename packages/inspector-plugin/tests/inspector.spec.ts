@@ -983,11 +983,13 @@ describe.each([
 			return eye;
 		}
 
-		it("hides a node from its row's eye, and shows it again as it was", () => {
-			back.alpha = 0.5;
+		it("hides a node from its row's eye, and shows it again on the layers it was on", () => {
+			back.visibilityLayer = 4;
 			inspector.open();
 			eyeOf("back").click();
-			expect(back.alpha).toBe(0);
+			// on no layer: drawn by no camera, and its opacity left alone
+			expect(back.visibilityLayer).toBe(0);
+			expect(back.alpha).toBe(1);
 			expect(inspector.isHidden(back)).toBe(true);
 			expect(
 				eyeOf("back")
@@ -997,37 +999,71 @@ describe.each([
 			// hiding is not selecting
 			expect(inspector.selection.target).toBeNull();
 			eyeOf("back").click();
-			expect(back.alpha).toBe(0.5);
+			expect(back.visibilityLayer).toBe(4);
 			expect(inspector.isHidden(back)).toBe(false);
-			back.alpha = 1;
+			back.visibilityLayer = 1;
 		});
 
-		it("hides everything in a container with it", () => {
+		it("is not drawn while hidden, and is drawn again when shown", () => {
+			let draws = 0;
+			const probe = box("probe", 200, 20, 20, 20);
+			probe.draw = () => {
+				draws++;
+			};
+			app.world.addChild(probe, 6);
+			app.world.update(16);
+			inspector.open();
+			const frame = (): number => {
+				draws = 0;
+				app.repaint();
+				app.draw();
+				return draws;
+			};
+			expect(frame()).toBeGreaterThan(0);
+			inspector.hide(probe);
+			expect(frame()).toBe(0);
+			inspector.show(probe);
+			expect(frame()).toBeGreaterThan(0);
+			app.world.removeChildNow(probe);
+		});
+
+		it("hides everything in a container with it, leaving each as it is", () => {
 			inspector.open();
 			eyeOf("group").click();
-			expect(group.alpha).toBe(0);
-			// what is in it is not drawn, and keeps its own opacity for later
+			expect(group.visibilityLayer).toBe(0);
+			expect(inner.visibilityLayer).toBe(1);
 			expect(inner.alpha).toBe(1);
-			expect(inner.getOpacity()).toBe(1);
 			inspector.show(group);
-			expect(group.alpha).toBe(1);
+			expect(group.visibilityLayer).toBe(1);
 		});
 
-		it("offers no eye on what the game itself hid, nor on a camera", () => {
+		it("offers no eye on what the game itself keeps off every camera, nor on a camera", () => {
+			front.visibilityLayer = 0;
 			inspector.open();
-			// the zone has an opacity of 0 of its own
-			expect(() => eyeOf("zone")).toThrow();
+			expect(() => eyeOf("front")).toThrow();
 			expect(() => eyeOf("default")).toThrow();
+			// what is only transparent can still be hidden
+			expect(eyeOf("zone")).toBeDefined();
+			front.visibilityLayer = 1;
+		});
+
+		it("picks what is hidden after what shows", () => {
+			inspector.open();
+			inspector.hide(front);
+			// what shows first, then what does not, each from the top down
+			expect(inspector.pick(130, 120)).toEqual([back, zone, front]);
+			inspector.show(front);
+			expect(inspector.pick(130, 120)).toEqual([front, back, zone]);
 		});
 
 		it("shows everything again when the inspector closes", () => {
 			inspector.open();
 			inspector.hide(back);
 			inspector.hide(front);
-			expect(front.alpha).toBe(0);
+			expect(front.visibilityLayer).toBe(0);
 			inspector.close();
-			expect(back.alpha).toBe(1);
-			expect(front.alpha).toBe(1);
+			expect(back.visibilityLayer).toBe(1);
+			expect(front.visibilityLayer).toBe(1);
 			expect(inspector.isHidden(back)).toBe(false);
 		});
 
@@ -1035,19 +1071,19 @@ describe.each([
 			inspector.open();
 			inspector.select(back);
 			key(input.KEY.H);
-			expect(back.alpha).toBe(0);
+			expect(back.visibilityLayer).toBe(0);
 			key(input.KEY.H);
-			expect(back.alpha).toBe(1);
+			expect(back.visibilityLayer).toBe(1);
 			inspector.hide(back);
 			inspector.hide(front);
 			key(input.KEY.SHIFT);
 			key(input.KEY.H);
 			event.emit(event.KEYUP, undefined, input.KEY.SHIFT);
-			expect(back.alpha).toBe(1);
-			expect(front.alpha).toBe(1);
+			expect(back.visibilityLayer).toBe(1);
+			expect(front.visibilityLayer).toBe(1);
 			inspector.hide(front);
 			inspector.showAll();
-			expect(front.alpha).toBe(1);
+			expect(front.visibilityLayer).toBe(1);
 		});
 
 		it("closes a section on a click on its title", () => {

@@ -14,7 +14,7 @@
 - The collision shapes of the selection are drawn over it, in 2D and in 3D, as the physics adapter gives them
 - A click on a tile layer shows the tile under it: its cell, id, tileset and flips
 - The docks are resized from their edge and hidden from the toolbar, and the layout is remembered
-- An eye on each row of the Scene dock hides that node and everything in it, and shows it again as it was; `H` does it for the selection, Shift and `H` shows everything. Also `hide`, `show`, `showAll` and `isHidden`. What was hidden shows again when the inspector closes
+- An eye on each row of the Scene dock hides that node and everything in it, and shows it again as it was; `H` does it for the selection, Shift and `H` shows everything. Also `hide`, `show`, `showAll` and `isHidden`. A hidden node is put on no visibility layer, so no camera draws it and its opacity is left alone; what was hidden shows again when the inspector closes
 - An Overlays menu in the viewport's header draws over the whole scene, in 2D and in 3D: every bounding box (`B`), every body's collision shapes (`C`, a 3D box by its edges and a sphere by its rings), and an arrow on every moving body (`V`). Also the `overlays` option and `toggleOverlay`
 - The page is loaded again when one of the files it loaded changes on the server: the plugin asks about each in turn (`HEAD`, a few a second) and compares its `ETag`, or its `Last-Modified` and size. Left to the development server where one already reloads (Vite). The `watch` option turns it off or sets the interval; `FileWatcher` is exported
 - The inspector comes back as it was when the page is loaded again in the same tab: open or closed, paused or running, with its selection, overlays and profiler. `restore: false` turns that off

@@ -144,8 +144,9 @@ plugin.cache.inspector.selection.onChange((target) => { /* … */ });
 
 It reads the game and gives it back as it was. The one thing it changes is
 what you hide: the eye on a row of the Scene dock (or `H` for the selection)
-sets that node's `alpha` to 0, hiding what is in it too, and its own value
-comes back when it is shown again or the inspector closes. Under a `Camera3d` a click finds
+puts that node on no visibility layer (`visibilityLayer = 0`), which no
+camera draws, with what is in it; its opacity is not touched, and its own
+layers come back when it is shown again or the inspector closes. Under a `Camera3d` a click finds
 meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), the nearest first and
 the one behind it on the next click, a floor with `pickable` false included:
 that flag keeps a mesh from the game's own `camera.pick`, not from the

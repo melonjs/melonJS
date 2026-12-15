@@ -3,11 +3,16 @@ import type { Renderable } from "melonjs";
 /**
  * What the inspector has hidden, and what each was before: the one way it
  * changes the game rather than reading it, and only for as long as it is
- * open. A hidden renderable is made fully transparent, which hides what is
- * in it too, and gets its own opacity back when shown.
+ * open.
+ *
+ * A renderable is hidden the engine's own way: put on no visibility layer
+ * (`visibilityLayer` 0), which no camera draws, with everything in it. Its
+ * opacity is not touched, it is not drawn at all rather than drawn
+ * transparent, and it still updates, collides and receives pointer events.
+ * It gets its own layers back when shown.
  */
 export class Visibility {
-	/** the opacity each hidden renderable had */
+	/** the visibility layers each hidden renderable was on */
 	private readonly hidden = new Map<Renderable, number>();
 	private readonly onChange: () => void;
 
@@ -17,9 +22,9 @@ export class Visibility {
 	}
 
 	/**
-	 * Whether the inspector hid a renderable. One the game itself made
-	 * transparent is not hidden in this sense, and is not the inspector's
-	 * to show.
+	 * Whether the inspector hid a renderable. One the game itself keeps
+	 * off every camera is not hidden in this sense, and is not the
+	 * inspector's to show.
 	 * @param target - the renderable
 	 */
 	isHidden(target: Renderable): boolean {
@@ -34,8 +39,8 @@ export class Visibility {
 		if (this.hidden.has(target)) {
 			return;
 		}
-		this.hidden.set(target, target.alpha);
-		target.alpha = 0;
+		this.hidden.set(target, target.visibilityLayer);
+		target.visibilityLayer = 0;
 		this.onChange();
 	}
 
@@ -44,12 +49,12 @@ export class Visibility {
 	 * @param target - the renderable
 	 */
 	show(target: Renderable): void {
-		const alpha = this.hidden.get(target);
-		if (alpha === undefined) {
+		const layers = this.hidden.get(target);
+		if (layers === undefined) {
 			return;
 		}
 		this.hidden.delete(target);
-		target.alpha = alpha;
+		target.visibilityLayer = layers;
 		this.onChange();
 	}
 
@@ -70,8 +75,8 @@ export class Visibility {
 		if (this.hidden.size === 0) {
 			return;
 		}
-		for (const [target, alpha] of this.hidden) {
-			target.alpha = alpha;
+		for (const [target, layers] of this.hidden) {
+			target.visibilityLayer = layers;
 		}
 		this.hidden.clear();
 		this.onChange();

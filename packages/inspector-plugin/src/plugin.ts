@@ -479,7 +479,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	/**
 	 * Hide a renderable, and everything in it, while the inspector is open:
 	 * the eye on its row of the Scene dock, and the H key for the selection.
-	 * It is shown again, as it was, when the inspector closes.
+	 * It is put on no visibility layer (`visibilityLayer` 0), which no camera
+	 * draws; its opacity is not touched. It is shown again, as it was, when
+	 * the inspector closes.
 	 * @param target - the renderable to hide
 	 */
 	hide(target: Renderable): void {

@@ -35,7 +35,7 @@ function isTileSource(target: object): target is TileSource {
 // Whether a renderable is painted at all: one that is not (a trigger zone, a
 // hidden layer) can still be picked, after everything that is.
 function isDrawn(target: Renderable): boolean {
-	return target.getOpacity() > 0;
+	return target.getOpacity() > 0 && target.visibilityLayer !== 0;
 }
 
 interface PickQuery {

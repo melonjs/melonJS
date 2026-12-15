@@ -143,6 +143,7 @@ export class SceneDock {
 							childrenOf(target).length,
 							row.expanded ? 1 : 0,
 							target.getOpacity() > 0 ? 1 : 0,
+							target.visibilityLayer,
 							this.options.visibility.isHidden(target) ? 1 : 0,
 						].join("|");
 			})
@@ -248,7 +249,7 @@ export class SceneDock {
 			);
 			return element;
 		}
-		if (target.getOpacity() <= 0) {
+		if (target.getOpacity() <= 0 || target.visibilityLayer === 0) {
 			element.classList.add("mji-faded");
 		}
 		const kind = kindOf(target);
@@ -278,9 +279,12 @@ export class SceneDock {
 			element.append(el("span", "mji-count", String(count)));
 		}
 		// The eye: hide this node, or show it again. Not on a camera, which
-		// draws nothing, nor on what the game itself made transparent.
+		// draws nothing, nor on what the game itself keeps off every camera.
 		const hidden = this.options.visibility.isHidden(target);
-		if (!(target instanceof Camera2d) && (hidden || target.alpha > 0)) {
+		if (
+			!(target instanceof Camera2d) &&
+			(hidden || target.visibilityLayer !== 0)
+		) {
 			const eye = el("span", "mji-eye");
 			eye.innerHTML = hidden ? EYE_CLOSED : EYE_OPEN;
 			eye.title = hidden ? "Show" : "Hide (H)";
