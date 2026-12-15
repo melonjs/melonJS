@@ -14,6 +14,10 @@ import { countScene } from "../geometry/sceneOverlays.ts";
 import { currentLevel, formatOf } from "../levels/currentLevel.ts";
 import type { CostRow } from "../perf/costRecorder.ts";
 import { type FrameSample, heapBytes } from "../perf/frameMeter.ts";
+import {
+	type MonitorReport,
+	PerformanceMonitor,
+} from "../perf/performanceMonitor.ts";
 import { animationsOf, playingOf } from "../properties/animations.ts";
 import { readValue } from "../properties/rows.ts";
 import { effectsOf } from "../properties/shaders.ts";
@@ -139,6 +143,8 @@ export interface QuerySources {
 	assets: AssetCatalog;
 	/** what each class costs, while that is recorded */
 	costs: () => { recording: boolean; rows: CostRow[] };
+	/** start recording what each class costs, or stop */
+	recordCosts: (record: boolean) => void;
 	/** the last frame measured */
 	frame: () => FrameSample;
 	/** the renderables under a point of the game's screen, front to back */
@@ -175,10 +181,41 @@ export class InspectorQuery {
 	/** the id given to each node named so far, kept as long as the node is */
 	private readonly given = new WeakMap<object, string>();
 	private nextId = 1;
+	private readonly monitoring: PerformanceMonitor;
+	/** whether the monitoring under way turned the recording of costs on */
+	private monitoringCosts = false;
 
 	/** @param sources - what to read from */
 	constructor(sources: QuerySources) {
 		this.sources = sources;
+		this.monitoring = new PerformanceMonitor(() => ({
+			heapBytes: heapBytes() ?? null,
+			assetBytes: sources.assets.memory().total,
+			objects: countScene(sources.app.world).objects,
+			pooled: pool.getInstanceCount(),
+		}));
+	}
+
+	/**
+	 * A frame the game drew: what a monitoring is made of. Called by the
+	 * plugin, which measures each frame.
+	 * @param frame - the frame, as measured
+	 * @ignore
+	 */
+	frame(frame: FrameSample): void {
+		this.monitoring.frame(frame);
+	}
+
+	/**
+	 * Stop a monitoring under way, without a report: when the plugin goes.
+	 * @ignore
+	 */
+	destroy(): void {
+		if (this.monitoringCosts) {
+			this.sources.recordCosts(false);
+			this.monitoringCosts = false;
+		}
+		this.monitoring.cancel();
 	}
 
 	/**
@@ -492,6 +529,72 @@ export class InspectorQuery {
 			recordingCosts: costs.recording,
 			costs: costs.rows.map((row) => ({ ...row })),
 		};
+	}
+
+	/**
+	 * Follow how the game runs for a while, and say what was measured: every
+	 * frame's update and draw time, with the slow ones counted, and memory
+	 * as it moved. Where `performance()` is one reading, this is a stretch of
+	 * time, for a figure that can be compared with the next run's.
+	 *
+	 * The game has to be running: a paused game draws no frame of its own,
+	 * and the report then counts none.
+	 * @param [options] - how to monitor
+	 * @param [options.seconds] - for how long (5)
+	 * @param [options.interval] - the time between two readings of memory, in milliseconds (250)
+	 * @param [options.costs] - also record what each class costs over that time, which slows the game a little (false)
+	 * @returns the report, once the time is up
+	 * @example
+	 * const run = await inspector.query.monitor({ seconds: 10 });
+	 * run.fps;                    // frames a second over the ten
+	 * run.frameMs.p95;            // 95 frames in 100 took less than this
+	 * run.slowFrames;             // how many missed a sixtieth of a second
+	 * run.heap?.growthPerSecond;  // bytes: climbing all along is a leak
+	 */
+	async monitor(
+		options: { seconds?: number; interval?: number; costs?: boolean } = {},
+	): Promise<MonitorReport & { costs: CostRow[] }> {
+		this.startMonitoring(options);
+		await new Promise<void>((resolve) => {
+			setTimeout(resolve, Math.max(options.seconds ?? 5, 0) * 1000);
+		});
+		return this.stopMonitoring();
+	}
+
+	/**
+	 * Start following how the game runs, until `stopMonitoring()`: for a
+	 * stretch that ends on something happening rather than on a clock, as a
+	 * script playing a level through. One under way is started again.
+	 * @param [options] - how to monitor
+	 * @param [options.interval] - the time between two readings of memory, in milliseconds (250)
+	 * @param [options.costs] - also record what each class costs, which slows the game a little (false)
+	 */
+	startMonitoring(options: { interval?: number; costs?: boolean } = {}): void {
+		if (options.costs === true && !this.sources.costs().recording) {
+			this.sources.recordCosts(true);
+			this.monitoringCosts = true;
+		}
+		this.monitoring.start(options.interval);
+	}
+
+	/**
+	 * Stop following how the game runs.
+	 * @returns what was measured since `startMonitoring()`; a report of no
+	 * frame when none was under way
+	 */
+	stopMonitoring(): MonitorReport & { costs: CostRow[] } {
+		const costs = this.sources.costs();
+		const rows = costs.recording ? costs.rows.map((row) => ({ ...row })) : [];
+		if (this.monitoringCosts) {
+			this.sources.recordCosts(false);
+			this.monitoringCosts = false;
+		}
+		return { ...this.monitoring.stop(), costs: rows };
+	}
+
+	/** whether a monitoring is under way */
+	get isMonitoring(): boolean {
+		return this.monitoring.isRunning;
 	}
 
 	// a node as a query names it

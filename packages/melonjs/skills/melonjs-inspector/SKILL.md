@@ -63,7 +63,8 @@ const report = await page.evaluate((id) => $inspector.inspect(id), enemies[0].id
 | `select(id)` | selects it in the inspector, outlined over the game, for the person looking; `null` for nothing |
 | `events({ filter, limit })` | the engine's events since the plugin was registered, the latest last |
 | `assets()` | what is loaded, by kind, with about what each takes in memory |
-| `performance()` | fps, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and the cost of each class while `inspector.recordCosts(true)` is on |
+| `performance()` | one reading: fps, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and the cost of each class while `inspector.recordCosts(true)` is on |
+| `monitor({ seconds, costs })` | a promise of a report over that time: fps, the time of a frame (least, most, average, `p95`), `slowFrames`, draw calls, the heap's growth, asset memory and pools at both ends, and `samples` along the way. `startMonitoring()` / `stopMonitoring()` for a stretch a script ends itself |
 
 A node is `{ id, name, class, detail, kind, children, drawn }`. `id` is given
 by the query and stays the same for as long as the node lives, on this
@@ -95,7 +96,9 @@ Each row names where a person looks, and what to ask for the same.
 | an animation does not play | the **Animation** preview: the one marked is the one playing; **Sprite** has `Animation paused` | `inspect(id).animations` |
 | a shader effect does nothing | **Effects**: `off: this renderer runs no shader (Canvas)`, `off: it has no WGSL source`, or just `off`; then its uniforms | `inspect(id).effects[n].status` |
 | an event never fires, or fires twice | the Events panel (`E`): the engine's events in order, with their values | `events({ filter })` |
-| the game is slow | the Profiler (`P`): update against draw time. Then Record: what each class costs | `performance()`, with `recordCosts(true)` first |
+| the game is slow | the Profiler (`P`): update against draw time. Then Record: what each class costs | `await monitor({ seconds: 5, costs: true })`: `frameMs.p95`, `slowFrames`, then `costs` |
+| a change made it slower, or not | the same run before and after | `monitor()` twice: compare `fps`, `frameMs.average` and `p95` |
+| memory keeps growing | the profiler's memory graph: a line that only climbs | `monitor({ seconds: 30 })`: `heap.growthPerSecond`, and `assets` at both ends |
 | too many draw calls | the status bar's draw calls, climbing with the number of sprites: they are not batching (several images, not one atlas) | `performance().drawCalls` (WebGL, inspector open) |
 | too much memory, or a level not freed | the Assets tab: the total, by kind, and the graph stepping at each load and unload | `assets()` before and after |
 | a value that changes too fast to read | pin its row: it stays in the Watch panel whatever is selected | read it twice with `inspect` |
@@ -188,6 +191,7 @@ glTF.
 | `inspect(id)` returns `null` for an id that worked a moment ago | the node left the scene (removed, or its level unloaded): `find` it again |
 | `performance().drawCalls` is `null` | they are counted on WebGL while the inspector is open: not on Canvas or WebGPU, and not while it is closed |
 | `performance().costs` is empty | costs are recorded on demand: `inspector.recordCosts(true)`, let some frames run, read, then turn it off |
+| `monitor()` reports 0 frames | the game is paused (the inspector pauses it on opening) or its tab is hidden: resume it, or pass `pause: false` |
 | `performance().heapBytes` is `null` | only Chromium browsers tell the heap; `assetBytes` is an estimate that works everywhere |
 | the tree shows classes as `e`, `IF`, `pz` | a minified build: `inspector.registerClassNames({ PlayerEntity, … })` |
 | the Assets tab lists no sounds, or no source for an asset | they loaded before the plugin was registered: register it before `loader.preload` |

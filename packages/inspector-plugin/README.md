@@ -187,9 +187,32 @@ $inspector.inspect(id);                         // every section of one node, as
 | `select(id)` | selects the node in the inspector, for the person looking; `null` for nothing |
 | `events({ filter, limit })` | the engine's events, the latest last |
 | `assets()` | what is loaded, by kind, with about what each takes in memory |
-| `performance()` | frame rate, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and what each class costs while `recordCosts(true)` is on |
+| `performance()` | one reading: frame rate, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and what each class costs while `recordCosts(true)` is on |
+| `monitor({ seconds, interval, costs })` | a stretch of time, as a promise: see below |
+| `startMonitoring()` / `stopMonitoring()` | the same, for a stretch that ends on something happening rather than on a clock |
 
 A node is `{ id, name, class, detail, kind, children, drawn }`. Its `id` is given by the query and stays the same for as long as the node lives, on this page: it is what `inspect`, `tree` and `select` take. It means nothing after a reload. A row is `{ label, value, raw }`: the value as the dock writes it, and the value itself when it is a number, a string or a boolean. A game's own sections (see [Your own sections](#your-own-sections)) are in `inspect()` too.
+
+**Monitoring.** `performance()` is one reading; `monitor()` follows the game for a while and says what it measured, as a figure to compare with the next run's:
+
+```js
+const run = await $inspector.monitor({ seconds: 10 });
+run.fps;                     // frames a second over the ten
+run.frameMs.p95;             // 95 frames in 100 took less than this, update and draw together
+run.slowFrames;              // how many missed a sixtieth of a second
+run.heap?.growthPerSecond;   // bytes a second: climbing all along a long run is a leak
+run.assets;                  // what the loaded assets took, at the start and at the end
+```
+
+The report has every frame's update and draw time summed up (least, most, average), the slow frames counted, draw calls and triangles where they are counted, the heap where the browser tells it (start, end, least, most, growth), the assets' memory and the pools at both ends, and `samples`: what was read at each interval, in order, for a graph or to see when a figure moved. With `costs: true` it also records what each class costs over that time, and turns the recording off again after.
+
+The game has to be running: a paused game draws no frame of its own, and the report then counts none. For a stretch a script drives itself:
+
+```js
+$inspector.startMonitoring();
+// ... play the level through ...
+const run = $inspector.stopMonitoring();
+```
 
 From Playwright, or any tool that runs a line in the page:
 

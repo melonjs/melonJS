@@ -22,7 +22,7 @@ import {
 } from "vitest";
 import { page } from "vitest/browser";
 import { InspectorPlugin, type InspectorQuery } from "../src/index.ts";
-import { colorStrip } from "./helpers/dom.ts";
+import { colorStrip, wait } from "./helpers/dom.ts";
 import { cleanUp } from "./helpers/lifecycle.ts";
 
 /**
@@ -294,6 +294,64 @@ describe("the query API", () => {
 		expect(sent(measured)).toEqual(measured);
 		inspector.recordCosts(false);
 		expect(query.performance().costs).toEqual([]);
+	});
+
+	it("monitors a stretch of the game: frames, slow ones, memory", async () => {
+		expect(query.isMonitoring).toBe(false);
+		query.startMonitoring({ interval: 20 });
+		expect(query.isMonitoring).toBe(true);
+		for (let frame = 0; frame < 6; frame++) {
+			event.emit(event.GAME_BEFORE_DRAW, performance.now());
+			event.emit(event.GAME_AFTER_DRAW, performance.now() + 2);
+		}
+		await wait(80);
+		const report = query.stopMonitoring();
+		expect(query.isMonitoring).toBe(false);
+		expect(report.frames).toBe(6);
+		expect(report.duration).toBeGreaterThanOrEqual(80);
+		expect(report.fps).toBeGreaterThan(0);
+		expect(report.drawMs.average).toBeGreaterThan(0);
+		expect(report.objects.max).toBe(4);
+		expect(report.assets.end).toBeGreaterThan(0);
+		// memory was read more than once along the way
+		expect(report.samples.length).toBeGreaterThan(2);
+		expect(report.costs).toEqual([]);
+		expect(sent(report)).toEqual(report);
+	});
+
+	it("monitors for a given time, with what each class costs when asked", async () => {
+		const running = query.monitor({ seconds: 0.2, costs: true });
+		// recording is turned on for the time of the monitoring
+		expect(query.performance().recordingCosts).toBe(true);
+		for (let frame = 0; frame < 4; frame++) {
+			app.world.update(16);
+			app.repaint();
+			app.draw();
+		}
+		const report = await running;
+		expect(report.duration).toBeGreaterThanOrEqual(190);
+		expect(report.costs.map((row) => row.name)).toEqual(
+			expect.arrayContaining(["Sprite"]),
+		);
+		// and off again after it, with nothing left wrapped
+		expect(query.performance().recordingCosts).toBe(false);
+		expect(Object.hasOwn(hero, "update")).toBe(false);
+	});
+
+	it("leaves a recording of costs the game started as it was", () => {
+		inspector.recordCosts(true);
+		query.startMonitoring({ costs: true });
+		query.stopMonitoring();
+		expect(query.performance().recordingCosts).toBe(true);
+		inspector.recordCosts(false);
+	});
+
+	it("stops a monitoring when the plugin goes", () => {
+		query.startMonitoring({ costs: true });
+		inspector.destroy();
+		expect(query.isMonitoring).toBe(false);
+		expect(Object.hasOwn(hero, "update")).toBe(false);
+		inspector = new InspectorPlugin({}, app);
 	});
 
 	it("is at hand in the console as $inspector, unless the globals are refused", () => {

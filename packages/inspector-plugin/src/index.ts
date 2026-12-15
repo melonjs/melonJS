@@ -1,5 +1,10 @@
 export { EventLog, type LoggedEvent } from "./events/eventLog.ts";
 export type { OverlayName } from "./geometry/sceneOverlays.ts";
+export type {
+	MonitorReport,
+	MonitorSample,
+	Spread,
+} from "./perf/performanceMonitor.ts";
 export { InspectorPlugin } from "./plugin.ts";
 export { type Watch, WatchList } from "./properties/watchList.ts";
 export {

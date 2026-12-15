@@ -409,6 +409,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				recording: this.costs.isRecording,
 				rows: this.readCosts(),
 			}),
+			recordCosts: (record) => {
+				this.recordCosts(record);
+			},
 			frame: () => this.meter.last,
 			pick: (x, y) => this.pick(x, y),
 			isOpen: () => this.opened,
@@ -479,6 +482,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			if (measured) {
 				const frame = this.meter.last;
 				this.costs.frame();
+				this.query.frame(frame);
 				// collected whether or not it shows: it opens on what just happened
 				this.profiler.setDrawn(frame.drawn);
 				this.profiler.addFrame(frame.updateTime, frame.drawTime);
@@ -768,6 +772,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.viewBar.destroy();
 		this.handle.release();
 		this.queryHandle.release();
+		this.query.destroy();
 		this.assets.destroy();
 		this.events.stop();
 		this.sceneDock.destroy();
