@@ -20,6 +20,7 @@ on:
           - capacitor-plugin
           - gamepad-plugin
           - inspector-plugin
+          - inspector-mcp
           - pathfinding-plugin
           - create-melonjs
       dry-run:
@@ -103,6 +104,9 @@ jobs:
             echo "build_cmd=pnpm clean && pnpm build" >> "$GITHUB_OUTPUT"
           elif [ "${{ inputs.package }}" = "inspector-plugin" ]; then
             echo "dir=packages/inspector-plugin" >> "$GITHUB_OUTPUT"
+            echo "build_cmd=pnpm clean && pnpm build" >> "$GITHUB_OUTPUT"
+          elif [ "${{ inputs.package }}" = "inspector-mcp" ]; then
+            echo "dir=packages/inspector-mcp" >> "$GITHUB_OUTPUT"
             echo "build_cmd=pnpm clean && pnpm build" >> "$GITHUB_OUTPUT"
           elif [ "${{ inputs.package }}" = "pathfinding-plugin" ]; then
             echo "dir=packages/pathfinding-plugin" >> "$GITHUB_OUTPUT"

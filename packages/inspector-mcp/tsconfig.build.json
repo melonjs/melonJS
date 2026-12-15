@@ -1,0 +1,15 @@
+{
+	"extends": "tsconfig/base.json",
+	"compilerOptions": {
+		"declarationDir": "build",
+		"removeComments": false,
+		"declarationMap": true,
+		"declaration": true,
+		"emitDeclarationOnly": true,
+		"skipLibCheck": true,
+		"types": ["node"],
+		"rootDir": "src"
+	},
+	"include": ["src"],
+	"exclude": ["src/cli.ts"]
+}

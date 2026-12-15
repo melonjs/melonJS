@@ -156,6 +156,13 @@ export interface QuerySources {
 /** how many nodes a tree or a search gives at most, unless asked otherwise */
 const MOST = 500;
 
+// a row of costs as it is sent: a thousandth of a millisecond is plenty
+const shortRow = (row: CostRow): CostRow => ({
+	...row,
+	update: Math.round(row.update * 1000) / 1000,
+	draw: Math.round(row.draw * 1000) / 1000,
+});
+
 const isContainer = (target: Renderable): target is Container =>
 	target instanceof Container;
 
@@ -527,7 +534,7 @@ export class InspectorQuery {
 			assetBytes: assets.memory().total,
 			pooled: pool.getInstanceCount(),
 			recordingCosts: costs.recording,
-			costs: costs.rows.map((row) => ({ ...row })),
+			costs: costs.rows.map(shortRow),
 		};
 	}
 
@@ -584,7 +591,7 @@ export class InspectorQuery {
 	 */
 	stopMonitoring(): MonitorReport & { costs: CostRow[] } {
 		const costs = this.sources.costs();
-		const rows = costs.recording ? costs.rows.map((row) => ({ ...row })) : [];
+		const rows = costs.recording ? costs.rows.map(shortRow) : [];
 		if (this.monitoringCosts) {
 			this.sources.recordCosts(false);
 			this.monitoringCosts = false;

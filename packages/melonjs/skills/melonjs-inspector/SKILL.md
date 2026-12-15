@@ -80,6 +80,25 @@ sorted on depth, the one drawn on top first.
 
 `consoleHandle: false` leaves out both globals, `$inspector` and `$me`.
 
+### As MCP tools
+
+`@melonjs/inspector-mcp` is an MCP server over this API, for an assistant
+that has no browser tool of its own, or would rather be given the calls as
+tools. It opens the game in a browser it drives and offers `open_game`,
+`game_overview`, `scene_tree`, `find_nodes`, `inspect_node`, `nodes_at`,
+`game_events`, `game_assets`, `game_performance`, `monitor_game`, and to
+play the game `press_keys`, `click_game`, `wait`, `screenshot` and
+`console_messages`.
+
+```sh
+claude mcp add melonjs-inspector -- npx -y @melonjs/inspector-mcp
+```
+
+It runs the game in its own browser, not the tab a person has open, and a
+headless browser without a GPU renders in software: frame rates there
+compare one run with another, not with what a player gets. `--headed` shows
+its window.
+
 ## What to look at, by problem
 
 Each row names where a person looks, and what to ask for the same.

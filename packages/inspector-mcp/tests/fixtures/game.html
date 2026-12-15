@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>a game, as far as the server can tell</title>
+	</head>
+	<body>
+		<canvas id="game" width="320" height="200" tabindex="0" style="width: 640px; height: 400px"></canvas>
+		<script>
+			// what a game with the inspector plugin has: `$inspector`, here a
+			// stand-in that records what it is asked
+			const canvas = document.getElementById("game");
+			const context = canvas.getContext("2d");
+			context.fillStyle = "#246";
+			context.fillRect(0, 0, 320, 200);
+			const state = { keys: [], clicks: [], asked: [] };
+			addEventListener("keydown", (event) => state.keys.push(event.key));
+			canvas.addEventListener("click", (event) => {
+				const rect = canvas.getBoundingClientRect();
+				state.clicks.push({
+					x: Math.round(((event.clientX - rect.left) * canvas.width) / rect.width),
+					y: Math.round(((event.clientY - rect.top) * canvas.height) / rect.height),
+				});
+			});
+			const hero = { id: "n2", name: "hero", class: "Sprite", detail: "", kind: "2d", children: 0, drawn: true };
+			window.$inspector = {
+				overview: () => ({ engine: "20.21.0", renderer: "WebGLRenderer", camera: "2d", screen: { width: 320, height: 200 }, keys: state.keys, clicks: state.clicks }),
+				tree: (options) => ({ id: "n1", name: "rootContainer", class: "World", children: 1, nodes: [hero], asked: options ?? null }),
+				find: (match) => (match?.name === "nobody" ? [] : [hero]),
+				inspect: (id) => (id === "n2" ? { node: hero, parent: null, sections: [{ title: "Node", rows: [{ label: "Name", value: "hero", raw: "hero" }] }] } : null),
+				at: (x, y) => (x < 100 ? [hero] : []),
+				events: (options) => [{ name: "LEVEL_LOADED", time: 12, detail: '"cave"', count: 1, filter: options?.filter ?? null }],
+				assets: () => ({ bytes: 4096, kinds: [], list: [] }),
+				performance: () => ({ fps: 60, objects: 1 }),
+				monitor: async (options) => {
+					await new Promise((resolve) => setTimeout(resolve, (options?.seconds ?? 0.1) * 1000));
+					return { frames: 6, fps: 60, costs: [], asked: options ?? null };
+				},
+				select: () => undefined,
+			};
+			console.warn("a warning from the game");
+			console.error("a failed asset");
+			setTimeout(() => { throw new Error("an exception in an update"); }, 0);
+		</script>
+	</body>
+</html>

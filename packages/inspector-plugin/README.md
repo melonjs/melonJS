@@ -223,6 +223,8 @@ const report = await page.evaluate((id) => $inspector.inspect(id), stuck.id);
 
 `consoleHandle: false` leaves the global out; `plugin.cache.inspector.query` is the same object.
 
+For a coding assistant, [`@melonjs/inspector-mcp`](https://github.com/melonjs/melonJS/tree/master/packages/inspector-mcp) puts this API behind an MCP server: it opens the game in a browser and offers each call as a tool, with keys and clicks to play the game.
+
 ## Events
 
 The Events button of the status bar (or the E key) opens a list of the engine's events as they are published, the latest at the bottom: a state change, a stage reset, a level loaded, a key going down, a resize, a lost context. Each with when it happened, since the page loaded, and what it was published with. It answers "did that fire, and in what order?" without a `console.log` in each listener.

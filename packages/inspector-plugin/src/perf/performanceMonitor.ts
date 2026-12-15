@@ -82,6 +82,9 @@ const FRAME_BUDGET = 1000 / 60;
 /** how many readings a monitoring keeps: the first ones are kept, the rest thinned */
 const MOST_SAMPLES = 240;
 
+// a figure short enough to read and to send: a thousandth is plenty
+const tidy = (value: number): number => Math.round(value * 1000) / 1000;
+
 function spread(values: number[]): Spread {
 	if (values.length === 0) {
 		return { min: 0, max: 0, average: 0 };
@@ -94,7 +97,7 @@ function spread(values: number[]): Spread {
 		max = Math.max(max, value);
 		sum += value;
 	}
-	return { min, max, average: sum / values.length };
+	return { min: tidy(min), max: tidy(max), average: tidy(sum / values.length) };
 }
 
 /**
@@ -180,7 +183,7 @@ export class PerformanceMonitor {
 		clearInterval(this.timer);
 		this.timer = undefined;
 		this.running = false;
-		const duration = Math.max(this.now() - this.started, 0);
+		const duration = Math.round(Math.max(this.now() - this.started, 0));
 		const totals = this.updates.map((update, i) => update + this.draws[i]);
 		const sorted = [...totals].sort((a, b) => a - b);
 		const first = this.samples[0] as MonitorSample | undefined;
@@ -195,7 +198,7 @@ export class PerformanceMonitor {
 		const report: MonitorReport = {
 			duration,
 			frames: totals.length,
-			fps: duration > 0 ? (totals.length * 1000) / duration : 0,
+			fps: duration > 0 ? tidy((totals.length * 1000) / duration) : 0,
 			updateMs: spread(this.updates),
 			drawMs: spread(this.draws),
 			frameMs: {
@@ -203,9 +206,11 @@ export class PerformanceMonitor {
 				p95:
 					sorted.length === 0
 						? 0
-						: sorted[
-								Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))
-							],
+						: tidy(
+								sorted[
+									Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))
+								],
+							),
 			},
 			slowFrames: totals.filter((total) => total > FRAME_BUDGET).length,
 			drawCalls: this.calls.length === 0 ? null : spread(this.calls),
@@ -221,7 +226,9 @@ export class PerformanceMonitor {
 							max: Math.max(...heaps),
 							growth: heapEnd - heapStart,
 							growthPerSecond:
-								duration > 0 ? ((heapEnd - heapStart) * 1000) / duration : 0,
+								duration > 0
+									? Math.round(((heapEnd - heapStart) * 1000) / duration)
+									: 0,
 						},
 			assets: { start: first?.assetBytes ?? 0, end: last?.assetBytes ?? 0 },
 			pooled: { start: first?.pooled ?? 0, end: last?.pooled ?? 0 },
@@ -255,7 +262,8 @@ export class PerformanceMonitor {
 		this.samples.push({
 			at: Math.round(this.now() - this.started),
 			frames: this.sinceFrames,
-			frameMs: this.sinceFrames === 0 ? 0 : this.sinceTime / this.sinceFrames,
+			frameMs:
+				this.sinceFrames === 0 ? 0 : tidy(this.sinceTime / this.sinceFrames),
 			...readings,
 		});
 		this.sinceFrames = 0;

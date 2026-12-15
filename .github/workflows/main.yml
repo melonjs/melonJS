@@ -100,6 +100,7 @@ jobs:
       - run: pnpm -F @melonjs/debug-plugin test
       - run: pnpm -F @melonjs/gamepad-plugin test
       - run: pnpm -F @melonjs/inspector-plugin test
+      - run: pnpm -F @melonjs/inspector-mcp test
       - run: pnpm -F @melonjs/pathfinding-plugin test
       - run: pnpm -F @melonjs/tiled-inflate-plugin test
 
