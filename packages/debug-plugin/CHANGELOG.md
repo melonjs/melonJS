@@ -5,6 +5,9 @@
 ### Changed
 - The `quadtree` overlay, now labelled broadphase, draws the boxes of melonJS 20.21's broadphase, and still the quadtree of an older engine
 
+### Performance
+- The 3D hitbox overlay draws all its outlines in one draw once the camera is done, instead of one per shape, and over every mesh
+
 ### Fixed
 - The broadphase overlay stays on the objects after the canvas is resized (fullscreen, a window resize), and follows the camera's offset and zoom
 

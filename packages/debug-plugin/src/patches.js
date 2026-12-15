@@ -3,6 +3,7 @@ import {
 	Bounds,
 	Camera2d,
 	Camera3d,
+	Color,
 	Container,
 	Entity,
 	game,
@@ -28,10 +29,10 @@ import {
 const sharedBodyAABB = new Bounds();
 const sharedBodyVel = new Vector2d();
 
-// Scratch for the Mesh 3D bounding-box wireframe overlay. The 8 box corners
-// (world space) and their projected screen positions are reused every frame;
-// the two matrices save/restore the perspective projection around the
-// screen-space line pass. Single-instance is safe — drawing is synchronous.
+// Scratch for the 3D overlay. The 8 box corners (world space) and their
+// projected screen positions are reused every frame; the two matrices
+// save/restore the perspective projection around the screen-space pass that
+// strokes the outlines. Single-instance is safe — drawing is synchronous.
 const _meshCorners = Array.from({ length: 8 }, () => {
 	return new Vector3d();
 });
@@ -43,8 +44,7 @@ const _bodyMax = new Vector3d();
 const _meshSavedProj = new Matrix3d();
 const _meshScreenProj = new Matrix3d();
 // Scratch for the Sphere wireframe: three great circles, one per world
-// plane, projected before any renderer state is touched (as the box is) and
-// then stroked in screen space.
+// plane, projected one point at a time
 const SPHERE_SEGMENTS = 24;
 const _ringWorld = new Vector3d();
 const _ringScreen = Array.from({ length: 3 * (SPHERE_SEGMENTS + 1) }, () => {
@@ -73,7 +73,7 @@ let _wireSeen = new Uint8Array(0);
 const WIRE_EDGE_LIMIT = 6000;
 
 // the 12 edges of a box, indexing the 8 corners laid out by
-// `strokeMeshWireframe`: near face (z=min) 0-3, far face (z=max) 4-7.
+// `outlineBox`: near face (z=min) 0-3, far face (z=max) 4-7.
 const BOX_EDGES = [
 	[0, 1],
 	[1, 2],
@@ -90,80 +90,143 @@ const BOX_EDGES = [
 ];
 
 /**
- * Draw a {@link Mesh}'s world-space 3D bounding box as a green wireframe
- * under a `Camera3d`. The 8 corners of `mesh.getBounds3d()` are projected to
- * screen via `camera.worldToScreen`, then the 12 edges are stroked in a
- * screen-space pass (identity transform + a screen-ortho projection) so the
- * lines land exactly where the perspective-projected mesh is drawn.
+ * The lines of one colour of the 3D overlay, in the camera's pixels.
  *
- * This replaces the flat 2D `getBounds()` rectangle the generic overlay would
- * draw, which cannot describe a 3D mesh's extent.
- * @param {*} renderer
- * @param {import("./index").DebugPanelPlugin} panel
- * @param {import("melonjs").Mesh} mesh
- * @param {import("melonjs").Camera3d} camera
+ * Under a `Camera3d` every outline is projected point by point and stroked
+ * against a screen ortho. Stroked one shape at a time, each shape switched
+ * the renderer to that ortho and back, and flushed: a draw call per shape, in
+ * the middle of the world. The lines are collected here instead, while the
+ * world draws, and stroked all at once when its camera is done with it
+ * ({@link strokeOutlines}).
  */
-function strokeMeshWireframe(renderer, panel, mesh, camera) {
-	const box = mesh.getBounds3d();
-	if (!box.isFinite()) {
-		return;
+class Outlines {
+	/**
+	 * @param {Color} color - the colour the lines are stroked in
+	 */
+	constructor(color) {
+		this.color = color;
+		// x0, y0, x1, y1 for each line, grown to fit
+		this.points = new Float32Array(1024);
+		this.count = 0;
 	}
-	strokeBoxWireframe(renderer, panel, camera, box.min, box.max, "green");
+
+	/**
+	 * Add one line.
+	 * @param {number} x0
+	 * @param {number} y0
+	 * @param {number} x1
+	 * @param {number} y1
+	 */
+	add(x0, y0, x1, y1) {
+		const o = this.count * 4;
+		if (o + 4 > this.points.length) {
+			const grown = new Float32Array(this.points.length * 2);
+			grown.set(this.points);
+			this.points = grown;
+		}
+		const p = this.points;
+		p[o] = x0;
+		p[o + 1] = y0;
+		p[o + 2] = x1;
+		p[o + 3] = y1;
+		this.count++;
+	}
+
+	/**
+	 * Stroke every line, under the projection already set.
+	 * @param {*} renderer
+	 */
+	stroke(renderer) {
+		if (this.count === 0) {
+			return;
+		}
+		renderer.setColor(this.color);
+		const p = this.points;
+		const end = this.count * 4;
+		for (let o = 0; o < end; o += 4) {
+			renderer.strokeLine(p[o], p[o + 1], p[o + 2], p[o + 3]);
+		}
+	}
 }
 
+// green: a mesh's own geometry box; red: what a body collides as
+const _geometryLines = new Outlines(new Color(0, 128, 0));
+const _shapeLines = new Outlines(new Color(255, 0, 0));
+// the camera the lines were projected through: the one to stroke them
+let _outlineCamera;
+
 /**
- * Start stroking lines given in screen pixels, over a scene drawn in
- * perspective: every wireframe of the 3D overlay is projected point by point
- * and stroked this way.
+ * Stroke the 3D overlay's lines, once the camera they were projected through
+ * has drawn the world: one switch to the screen ortho, and one flush, for
+ * the whole overlay. Called as each camera finishes; another camera (a
+ * minimap) drops the lines its own draw collected, which were projected
+ * through the game's camera and do not belong in its view.
  *
  * Swaps to a screen-space ortho projection so the projected pixel
  * coordinates draw 1:1. The projection isn't part of the save/restore stack,
  * so it's saved/restored explicitly (same pattern as the renderer's own blit
- * path). Ended by {@link endScreenLines}.
+ * path), and the lines are flushed under the ortho before it is put back, or
+ * they'd be re-projected on the next flush.
  * @param {*} renderer
- * @param {Camera3d} camera
- * @param {string} color
+ * @param {import("melonjs").Camera2d} camera - the camera done drawing
  */
-function beginScreenLines(renderer, camera, color) {
-	renderer.save();
-	_meshSavedProj.copy(renderer.projectionMatrix);
-	renderer.currentTransform.identity();
-	_meshScreenProj.ortho(0, camera.width, camera.height, 0, -1, 1);
-	renderer.setProjection(_meshScreenProj);
-	renderer.setColor(color);
-	renderer.lineWidth = 1;
+function strokeOutlines(renderer, camera) {
+	if (
+		camera === _outlineCamera &&
+		(_geometryLines.count > 0 || _shapeLines.count > 0)
+	) {
+		renderer.save();
+		_meshSavedProj.copy(renderer.projectionMatrix);
+		renderer.currentTransform.identity();
+		_meshScreenProj.ortho(0, camera.width, camera.height, 0, -1, 1);
+		renderer.setProjection(_meshScreenProj);
+		renderer.lineWidth = 1;
+		_geometryLines.stroke(renderer);
+		_shapeLines.stroke(renderer);
+		renderer.flush();
+		renderer.setProjection(_meshSavedProj);
+		renderer.restore();
+	}
+	_geometryLines.count = 0;
+	_shapeLines.count = 0;
+	_outlineCamera = undefined;
 }
 
 /**
- * End what {@link beginScreenLines} started, and count the shape drawn.
+ * Outline a {@link Mesh}'s world-space 3D bounding box in green, under a
+ * `Camera3d`: the 8 corners of `mesh.getBounds3d()` are projected to the
+ * screen via `camera.worldToScreen`, and its 12 edges added to the lines
+ * stroked once the world is drawn, so they land exactly where the
+ * perspective-projected mesh is drawn.
  *
- * Flushes the lines under the screen projection before restoring the
- * perspective projection, or they'd be re-projected on the next flush.
- * @param {*} renderer
+ * This replaces the flat 2D `getBounds()` rectangle the generic overlay would
+ * draw, which cannot describe a 3D mesh's extent.
  * @param {import("./index").DebugPanelPlugin} panel
+ * @param {import("melonjs").Mesh} mesh
+ * @param {import("melonjs").Camera3d} camera
  */
-function endScreenLines(renderer, panel) {
-	renderer.flush();
-	renderer.setProjection(_meshSavedProj);
-	renderer.restore();
-	panel.counters.inc("shapes");
+function outlineMesh(panel, mesh, camera) {
+	const box = mesh.getBounds3d();
+	if (!box.isFinite()) {
+		return;
+	}
+	outlineBox(panel, camera, box.min, box.max, _geometryLines);
 }
 
 /**
- * Stroke an axis-aligned world-space box as a wireframe, in SCREEN space.
+ * Outline an axis-aligned world-space box, in SCREEN space.
  *
  * Under a `Camera3d` the renderer is mid-perspective-projection, so the flat
  * `renderer.stroke(shape)` the 2D overlay uses draws nothing meaningful — the
  * box has to be projected corner by corner and stroked against a screen ortho.
  * That is why a 3D scene's debug overlay cannot simply reuse the 2D path.
- * @param {*} renderer
  * @param {import("./index").DebugPanelPlugin} panel
  * @param {Camera3d} camera
  * @param {Vector3d} min - world-space minimum corner
  * @param {Vector3d} max - world-space maximum corner
- * @param {string} color
+ * @param {Outlines} lines - the lines to add it to
  */
-function strokeBoxWireframe(renderer, panel, camera, min, max, color) {
+function outlineBox(panel, camera, min, max, lines) {
 	// near face (z = min): 0..3, far face (z = max): 4..7
 	_meshCorners[0].set(min.x, min.y, min.z);
 	_meshCorners[1].set(max.x, min.y, min.z);
@@ -182,39 +245,32 @@ function strokeBoxWireframe(renderer, panel, camera, min, max, color) {
 		}
 	}
 
-	beginScreenLines(renderer, camera, color);
 	for (const [a, b] of BOX_EDGES) {
-		renderer.strokeLine(
+		lines.add(
 			_meshScreen[a].x,
 			_meshScreen[a].y,
 			_meshScreen[b].x,
 			_meshScreen[b].y,
 		);
 	}
-	endScreenLines(renderer, panel);
+	panel.counters.inc("shapes");
 }
 
 /**
- * Stroke a sphere as three great circles, one in each world plane.
+ * Outline a sphere as three great circles, one in each world plane.
  *
  * A cube around it would be easier and says the wrong thing: the corners of
  * that cube stick out by 73% of the radius, so a shape that reads as touching
  * its neighbour in the overlay is still clear of it in the simulation, and the
  * reader cannot tell the box IS a sphere. Three rings are unambiguous at a
  * glance and show the real radius in every direction.
- *
- * Projected first, drawn second, for the same reason {@link
- * strokeBoxWireframe} does it: `worldToScreen` reads the camera's own
- * matrices, so it has to run before the renderer is switched to the screen
- * projection.
- * @param {*} renderer
  * @param {import("./index").DebugPanelPlugin} panel
  * @param {Camera3d} camera
  * @param {Vector3d} centre - the sphere's world centre
  * @param {number} radius - its radius in world units
- * @param {string} color - the stroke colour
+ * @param {Outlines} lines - the lines to add it to
  */
-function strokeSphereWireframe(renderer, panel, camera, centre, radius, color) {
+function outlineSphere(panel, camera, centre, radius, lines) {
 	for (let ring = 0; ring < 3; ring++) {
 		_ringDrawable[ring] = true;
 		for (let i = 0; i <= SPHERE_SEGMENTS; i++) {
@@ -242,7 +298,6 @@ function strokeSphereWireframe(renderer, panel, camera, centre, radius, color) {
 		return;
 	}
 
-	beginScreenLines(renderer, camera, color);
 	for (let ring = 0; ring < 3; ring++) {
 		if (!_ringDrawable[ring]) {
 			continue;
@@ -251,36 +306,27 @@ function strokeSphereWireframe(renderer, panel, camera, centre, radius, color) {
 		for (let i = 0; i < SPHERE_SEGMENTS; i++) {
 			const a = _ringScreen[base + i];
 			const b = _ringScreen[base + i + 1];
-			renderer.strokeLine(a.x, a.y, b.x, b.y);
+			lines.add(a.x, a.y, b.x, b.y);
 		}
 	}
-	endScreenLines(renderer, panel);
+	panel.counters.inc("shapes");
 }
 
 /**
- * Stroke an upright capsule: the ring at each end of its straight part, and
+ * Outline an upright capsule: the ring at each end of its straight part, and
  * its outline in the two upright world planes.
  *
  * As for a sphere, the box around it would say the wrong thing: a capsule is
  * what a character uses BECAUSE it has no corners, and the overlay is where
  * one checks that it clears the corner of a wall.
- * @param {*} renderer
  * @param {import("./index").DebugPanelPlugin} panel
  * @param {Camera3d} camera
  * @param {Vector3d} centre - the capsule's world centre
  * @param {number} radius - its radius in world units
  * @param {number} halfSegment - half the length of its straight part
- * @param {string} color - the stroke colour
+ * @param {Outlines} lines - the lines to add it to
  */
-function strokeCapsuleWireframe(
-	renderer,
-	panel,
-	camera,
-	centre,
-	radius,
-	halfSegment,
-	color,
-) {
+function outlineCapsule(panel, camera, centre, radius, halfSegment, lines) {
 	for (let loop = 0; loop < CAPSULE_LOOPS; loop++) {
 		_loopDrawable[loop] = true;
 		for (let i = 0; i <= SPHERE_SEGMENTS; i++) {
@@ -318,7 +364,6 @@ function strokeCapsuleWireframe(
 		return;
 	}
 
-	beginScreenLines(renderer, camera, color);
 	for (let loop = 0; loop < CAPSULE_LOOPS; loop++) {
 		if (!_loopDrawable[loop]) {
 			continue;
@@ -327,7 +372,7 @@ function strokeCapsuleWireframe(
 		for (let i = 0; i < SPHERE_SEGMENTS; i++) {
 			const a = _loopScreen[base + i];
 			const b = _loopScreen[base + i + 1];
-			renderer.strokeLine(a.x, a.y, b.x, b.y);
+			lines.add(a.x, a.y, b.x, b.y);
 		}
 		if (loop >= 2) {
 			// the two half circles are 2 × halfSegment apart: stepping from
@@ -335,10 +380,10 @@ function strokeCapsuleWireframe(
 			// the last point back to the first is the other
 			const a = _loopScreen[base + SPHERE_SEGMENTS];
 			const b = _loopScreen[base];
-			renderer.strokeLine(a.x, a.y, b.x, b.y);
+			lines.add(a.x, a.y, b.x, b.y);
 		}
 	}
-	endScreenLines(renderer, panel);
+	panel.counters.inc("shapes");
 }
 
 /**
@@ -372,29 +417,19 @@ function edgesOf(mesh) {
 }
 
 /**
- * Stroke a triangle mesh's own triangles: the surface a body lands on and
+ * Outline a triangle mesh's own triangles: the surface a body lands on and
  * walks, which the box around it says nothing about (a ramp and the air
  * above it are the same box).
- * @param {*} renderer
  * @param {import("./index").DebugPanelPlugin} panel
  * @param {Camera3d} camera
  * @param {import("melonjs").TriangleMesh3d} mesh
  * @param {number} ox - world position of the mesh's own origin
  * @param {number} oy
  * @param {number} oz
- * @param {string} color - the stroke colour
+ * @param {Outlines} lines - the lines to add it to
  * @returns {boolean} false when the mesh has too many edges to draw
  */
-function strokeMeshShapeWireframe(
-	renderer,
-	panel,
-	camera,
-	mesh,
-	ox,
-	oy,
-	oz,
-	color,
-) {
+function outlineTriangles(panel, camera, mesh, ox, oy, oz, lines) {
 	const edges = edgesOf(mesh);
 	if (edges.length / 2 > WIRE_EDGE_LIMIT) {
 		return false;
@@ -405,8 +440,8 @@ function strokeMeshShapeWireframe(
 		_wireScreen = new Float32Array(count * 2);
 		_wireSeen = new Uint8Array(count);
 	}
-	// each vertex projected once, before any renderer state is touched; one
-	// at or behind the camera is marked, and its edges are left out
+	// each vertex projected once; one at or behind the camera is marked, and
+	// its edges are left out
 	for (let i = 0; i < count; i++) {
 		_ringWorld.set(ox + v[i * 3], oy + v[i * 3 + 1], oz + v[i * 3 + 2]);
 		if (camera.worldToScreen(_ringWorld, _wireScreenPoint) === null) {
@@ -418,12 +453,11 @@ function strokeMeshShapeWireframe(
 		}
 	}
 
-	beginScreenLines(renderer, camera, color);
 	for (let e = 0; e < edges.length; e += 2) {
 		const a = edges[e];
 		const b = edges[e + 1];
 		if (_wireSeen[a] === 1 && _wireSeen[b] === 1) {
-			renderer.strokeLine(
+			lines.add(
 				_wireScreen[a * 2],
 				_wireScreen[a * 2 + 1],
 				_wireScreen[b * 2],
@@ -431,13 +465,13 @@ function strokeMeshShapeWireframe(
 			);
 		}
 	}
-	endScreenLines(renderer, panel);
+	panel.counters.inc("shapes");
 	return true;
 }
 
 /**
- * Stroke a renderable's collision shapes as 3D wireframes, for a scene under a
- * `Camera3d`.
+ * Outline a renderable's collision shapes as 3D wireframes, for a scene under
+ * a `Camera3d`.
  *
  * The 2D overlay strokes `shape` directly, which a perspective projection
  * turns into nothing viewable — and a `Box3d` has a DEPTH the flat path could
@@ -447,13 +481,12 @@ function strokeMeshShapeWireframe(
  *
  * A 2D shape in a 3D scene is drawn as a flat box at the renderable's depth,
  * which is what it collides as.
- * @param {*} renderer
  * @param {import("./index").DebugPanelPlugin} panel
  * @param {import("melonjs").PhysicsAdapter} adapter
  * @param {import("melonjs").default.Renderable} renderable
  * @param {Camera3d} camera
  */
-function strokeBodyShapes3d(renderer, panel, adapter, renderable, camera) {
+function outlineBodyShapes(panel, adapter, renderable, camera) {
 	const origin = renderable.getAbsolutePosition();
 	// `getAbsolutePosition()` only carries z from melonJS 20.2; before that it
 	// was 2D, and reading `.z` off it would project the whole box to NaN. The
@@ -480,13 +513,12 @@ function strokeBodyShapes3d(renderer, panel, adapter, renderable, camera) {
 				origin.y + shape.pos.y,
 				originZ + shape.pos.z,
 			);
-			strokeSphereWireframe(
-				renderer,
+			outlineSphere(
 				panel,
 				camera,
 				_bodyMin,
 				Math.abs(shape.radius),
-				"red",
+				_shapeLines,
 			);
 			continue;
 		} else if (shape.type === "Capsule3d") {
@@ -496,27 +528,25 @@ function strokeBodyShapes3d(renderer, panel, adapter, renderable, camera) {
 				origin.y + shape.pos.y,
 				originZ + shape.pos.z,
 			);
-			strokeCapsuleWireframe(
-				renderer,
+			outlineCapsule(
 				panel,
 				camera,
 				_bodyMin,
 				Math.abs(shape.radius),
 				shape.halfSegment,
-				"red",
+				_shapeLines,
 			);
 			continue;
 		} else if (
 			shape.type === "TriangleMesh3d" &&
-			strokeMeshShapeWireframe(
-				renderer,
+			outlineTriangles(
 				panel,
 				camera,
 				shape,
 				origin.x + shape.pos.x,
 				origin.y + shape.pos.y,
 				originZ + shape.pos.z,
-				"red",
+				_shapeLines,
 			)
 		) {
 			// drawn as its own triangles
@@ -546,7 +576,7 @@ function strokeBodyShapes3d(renderer, panel, adapter, renderable, camera) {
 				originZ,
 			);
 		}
-		strokeBoxWireframe(renderer, panel, camera, _bodyMin, _bodyMax, "red");
+		outlineBox(panel, camera, _bodyMin, _bodyMax, _shapeLines);
 	}
 }
 
@@ -656,6 +686,11 @@ export function applyPatches(panel) {
 		// biome-ignore lint/complexity/noArguments: needed to forward all arguments to patched method
 		this._patched.apply(this, arguments);
 
+		// a camera done drawing the world: the 3D overlay's lines, all at once
+		if (this instanceof Camera2d) {
+			strokeOutlines(renderer, this);
+		}
+
 		if (this.image !== undefined) {
 			panel.counters.inc("sprites");
 		}
@@ -672,7 +707,8 @@ export function applyPatches(panel) {
 
 		// Under a Camera3d the renderer is mid-perspective-projection, so the
 		// flat 2D overlay below draws nothing viewable — every box has to be
-		// projected corner by corner and stroked against a screen ortho. That
+		// projected corner by corner, and stroked against a screen ortho once
+		// the camera has drawn the world (see `strokeOutlines`). That
 		// applies to the BODY as much as to the geometry: a `GLTFModel` is a
 		// Container, not a Mesh, so it used to fall through to the 2D path and
 		// render nothing at all, and a mesh returned after its green geometry
@@ -683,14 +719,15 @@ export function applyPatches(panel) {
 		if (panel.options.hitbox) {
 			const cam = this.parentApp?.viewport ?? game.viewport;
 			if (cam instanceof Camera3d) {
+				_outlineCamera = cam;
 				// green: the mesh's own geometry box
 				if (this instanceof Mesh) {
-					strokeMeshWireframe(renderer, panel, this, cam);
+					outlineMesh(panel, this, cam);
 				}
 				// red: what it actually collides as
 				const adapter3d = this.parentApp?.world.adapter;
 				if (this.body !== undefined && adapter3d !== undefined) {
-					strokeBodyShapes3d(renderer, panel, adapter3d, this, cam);
+					outlineBodyShapes(panel, adapter3d, this, cam);
 				}
 				if (this instanceof Mesh || this.body !== undefined) {
 					return;
