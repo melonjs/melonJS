@@ -437,6 +437,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		event.on(event.GAME_BEFORE_DRAW, this.onBeforeDraw);
 		event.on(event.GAME_AFTER_DRAW, this.onAfterDraw);
 		event.on(event.STATE_CHANGE, this.onStateChange);
+		event.on(event.LEVEL_LOADED, this.onLevelLoaded);
+		event.on(event.LOADER_COMPLETE, this.onLevelLoaded);
 		event.on(event.STATE_PAUSE, this.onPauseChange);
 		event.on(event.STATE_RESUME, this.onPauseChange);
 		event.on(event.CANVAS_ONRESIZE, this.onResize);
@@ -703,6 +705,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		event.off(event.GAME_AFTER_DRAW, this.onAfterDraw);
 		this.viewBar.destroy();
 		event.off(event.STATE_CHANGE, this.onStateChange);
+		event.off(event.LEVEL_LOADED, this.onLevelLoaded);
+		event.off(event.LOADER_COMPLETE, this.onLevelLoaded);
 		this.watcher?.stop();
 		event.off(event.STATE_PAUSE, this.onPauseChange);
 		event.off(event.STATE_RESUME, this.onPauseChange);
@@ -761,7 +765,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.restoreSelection();
 		this.dropStaleSelection();
 		this.profiler.addMemory(heapBytes(), pool.getInstanceCount());
-		this.profiler.setTextureBytes(this.assets.textureBytes());
+		this.profiler.setAssetBytes(this.assets.memory().total);
 		if (this.costs.isRecording) {
 			// what was made since is measured too
 			this.costs.include(this.app.world);
@@ -1133,6 +1137,14 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.app.repaint();
 		this.refresh();
 		this.persist();
+	};
+
+	// Another level, or another batch of assets: the docks say so at once,
+	// rather than at their next reading.
+	private readonly onLevelLoaded = (): void => {
+		if (this.opened) {
+			this.refresh();
+		}
 	};
 
 	/** another stage: its camera is the one to move now */

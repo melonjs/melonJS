@@ -13,8 +13,18 @@ export interface AssetEntry {
 /** what can be drawn as a picture of an asset */
 export type AssetPicture = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
 
+/** what the assets take in memory, in all and by kind */
+export interface AssetMemory {
+	/** the total, in bytes */
+	total: number;
+	/** the same, for each kind that takes any, the largest first */
+	kinds: { type: string; bytes: number }[];
+}
+
 /** what is known of an asset, for its row and for the preview */
 export interface AssetInfo {
+	/** about how much memory it takes, in bytes; `undefined` when not known */
+	bytes: number | undefined;
 	/** a few words for its row: a size, a count */
 	detail: string;
 	/** a picture of it, for an image */
@@ -46,6 +56,20 @@ const SAME_AS: Record<string, string> = {
 	glb: "gltf",
 };
 
+/** the kinds the loader keeps by name, and so lists: the others are only seen loading */
+const LISTED_KINDS = new Set([
+	"binary",
+	"image",
+	"json",
+	"tmx",
+	"video",
+	"obj",
+	"gltf",
+	"mtl",
+	"shader",
+	"fontface",
+]);
+
 /** `loader.getAssetList`, which a later engine has and an earlier one does not */
 interface Lister {
 	getAssetList?: () => { type: string; name: string }[];
@@ -61,6 +85,78 @@ function isPicture(value: unknown): value is AssetPicture {
 		value instanceof HTMLCanvasElement ||
 		(typeof ImageBitmap !== "undefined" && value instanceof ImageBitmap)
 	);
+}
+
+/** past this many values, what an asset holds is no longer counted */
+const MAX_VALUES = 400000;
+
+/**
+ * About how much memory a value takes, by what it holds: a picture as the
+ * texture it becomes (four bytes a pixel), a buffer by its length, text at
+ * two bytes a character, a number at eight, and an object or a list as the
+ * sum of what is in it. An estimate, for telling a megabyte from a kilobyte:
+ * a page is not told what its objects really take.
+ * @param value - what an asset holds
+ * @returns the estimate, in bytes
+ */
+export function estimateBytes(value: unknown): number {
+	const seen = new Set<object>();
+	let budget = MAX_VALUES;
+	const measure = (item: unknown): number => {
+		if (budget-- <= 0) {
+			return 0;
+		}
+		switch (typeof item) {
+			case "string":
+				return item.length * 2;
+			case "number":
+				return 8;
+			case "boolean":
+				return 4;
+			case "object":
+				break;
+			default:
+				return 0;
+		}
+		if (item === null || seen.has(item)) {
+			return 0;
+		}
+		seen.add(item);
+		if (isPicture(item)) {
+			const width =
+				item instanceof HTMLImageElement ? item.naturalWidth : item.width;
+			const height =
+				item instanceof HTMLImageElement ? item.naturalHeight : item.height;
+			return width * height * 4;
+		}
+		if (item instanceof ArrayBuffer) {
+			return item.byteLength;
+		}
+		if (ArrayBuffer.isView(item)) {
+			// counted once, however many views share it
+			if (seen.has(item.buffer)) {
+				return 0;
+			}
+			seen.add(item.buffer);
+			return item.buffer.byteLength;
+		}
+		// what is in the page is not the asset's: an element, a window
+		if (typeof Node !== "undefined" && item instanceof Node) {
+			return 0;
+		}
+		let bytes = 0;
+		if (Array.isArray(item)) {
+			for (const element of item) {
+				bytes += measure(element);
+			}
+			return bytes;
+		}
+		for (const key of Object.keys(item)) {
+			bytes += key.length * 2 + measure((item as Record<string, unknown>)[key]);
+		}
+		return bytes;
+	};
+	return measure(value);
 }
 
 /**
@@ -86,15 +182,55 @@ export function formatBytes(bytes: number): string {
 export class AssetCatalog {
 	/** the assets seen loading since the inspector was registered */
 	private readonly seen = new Map<string, AssetEntry>();
+	/** what each asset takes in memory, worked out once for each */
+	private readonly sizes = new Map<string, number | undefined>();
+	private changes = 0;
 
 	constructor() {
 		event.on(event.LOADER_PROGRESS, this.onLoaded);
+		event.on(event.LOADER_COMPLETE, this.onChanged);
+		event.on(event.LEVEL_LOADED, this.onChanged);
 	}
 
 	/** stop watching assets load */
 	destroy(): void {
 		event.off(event.LOADER_PROGRESS, this.onLoaded);
+		event.off(event.LOADER_COMPLETE, this.onChanged);
+		event.off(event.LEVEL_LOADED, this.onChanged);
 		this.seen.clear();
+		this.sizes.clear();
+	}
+
+	/**
+	 * A number that changes each time the loader says something was loaded,
+	 * or a level was: what is drawn from the catalog is drawn again then,
+	 * even if the names are the same (a level's tileset under the name of
+	 * the last one's).
+	 */
+	get version(): number {
+		return this.changes;
+	}
+
+	/**
+	 * What the assets take in memory: see {@link estimateBytes}.
+	 * @returns the total and what each kind takes
+	 */
+	memory(): AssetMemory {
+		const byKind = new Map<string, number>();
+		let total = 0;
+		for (const entry of this.list()) {
+			const bytes = this.sizeOf(entry);
+			if (bytes !== undefined && bytes > 0) {
+				total += bytes;
+				byKind.set(entry.type, (byKind.get(entry.type) ?? 0) + bytes);
+			}
+		}
+		return {
+			total,
+			kinds: Array.from(byKind, ([type, bytes]) => ({ type, bytes })).sort(
+				(a, b) => b.bytes - a.bytes,
+			),
+		};
 	}
 
 	/**
@@ -103,12 +239,26 @@ export class AssetCatalog {
 	 */
 	list(): AssetEntry[] {
 		const entries = new Map<string, AssetEntry>(this.seen);
-		const listed = (loader as unknown as Lister).getAssetList?.() ?? [];
-		for (const { type, name } of listed) {
-			const kind = SAME_AS[type] ?? type;
-			const key = `${kind}\n${name}`;
-			if (!entries.has(key)) {
-				entries.set(key, { type: kind, name, src: undefined });
+		const lister = (loader as unknown as Lister).getAssetList;
+		if (lister !== undefined) {
+			const loaded = new Set<string>();
+			for (const { type, name } of lister()) {
+				const kind = SAME_AS[type] ?? type;
+				const key = `${kind}\n${name}`;
+				loaded.add(key);
+				if (!entries.has(key)) {
+					entries.set(key, { type: kind, name, src: undefined });
+				}
+			}
+			// What was seen loading and is no longer in the loader has been
+			// unloaded, with its level or on its own: it leaves the list.
+			// Only for what the loader lists: it keeps no list of sounds.
+			for (const [key, entry] of entries) {
+				if (LISTED_KINDS.has(entry.type) && !loaded.has(key)) {
+					entries.delete(key);
+					this.seen.delete(key);
+					this.sizes.delete(key);
+				}
 			}
 		}
 		const order = new Map(ASSET_KINDS.map(([type], index) => [type, index]));
@@ -121,38 +271,12 @@ export class AssetCatalog {
 	}
 
 	/**
-	 * How much memory the loaded images take once they are textures: four
-	 * bytes a pixel, which is what the graphics card keeps of each.
-	 * @returns the total, in bytes
-	 */
-	textureBytes(): number {
-		let bytes = 0;
-		for (const entry of this.list()) {
-			if (entry.type !== "image") {
-				continue;
-			}
-			try {
-				const image: unknown = loader.getImage(entry.name);
-				if (isObject(image)) {
-					const width = Number(image.naturalWidth ?? image.width);
-					const height = Number(image.naturalHeight ?? image.height);
-					if (Number.isFinite(width) && Number.isFinite(height)) {
-						bytes += width * height * 4;
-					}
-				}
-			} catch {
-				// no longer loaded
-			}
-		}
-		return bytes;
-	}
-
-	/**
 	 * What is known of one asset: read from the loader, by its name.
 	 * @param entry - the asset
 	 */
 	info(entry: AssetEntry): AssetInfo {
 		const info: AssetInfo = {
+			bytes: this.sizeOf(entry),
 			detail: "",
 			picture: undefined,
 			lines: [
@@ -165,10 +289,53 @@ export class AssetCatalog {
 		} catch {
 			// an asset the loader no longer has: its name is all there is
 		}
+		if (info.bytes !== undefined && info.bytes > 0) {
+			info.lines.push(["In memory", `about ${formatBytes(info.bytes)}`]);
+		}
 		if (entry.src !== undefined) {
 			info.lines.push(["Source", entry.src]);
 		}
 		return info;
+	}
+
+	// what the loader holds under an asset's name, whatever its kind
+	private dataOf(entry: AssetEntry): unknown {
+		switch (entry.type) {
+			case "image":
+				return loader.getImage(entry.name);
+			case "tmx":
+				return loader.getTileMap(entry.name);
+			case "json":
+				return loader.getJSON(entry.name);
+			case "binary":
+				return loader.getBinary(entry.name);
+			case "gltf":
+				return loader.getGLTF(entry.name);
+			case "obj":
+				return loader.getOBJ(entry.name);
+			case "mtl":
+				return loader.getMTL(entry.name);
+			default:
+				return undefined;
+		}
+	}
+
+	// about what an asset takes in memory: worked out once, and again after
+	// the loader has said something changed
+	private sizeOf(entry: AssetEntry): number | undefined {
+		const key = `${entry.type}\n${entry.name}`;
+		if (!this.sizes.has(key)) {
+			let bytes: number | undefined;
+			try {
+				const data = this.dataOf(entry);
+				bytes =
+					data === undefined || data === null ? undefined : estimateBytes(data);
+			} catch {
+				bytes = undefined;
+			}
+			this.sizes.set(key, bytes);
+		}
+		return this.sizes.get(key);
 	}
 
 	private describe(entry: AssetEntry, info: AssetInfo): void {
@@ -182,11 +349,10 @@ export class AssetCatalog {
 				const height = Number(image.naturalHeight ?? image.height);
 				if (Number.isFinite(width) && Number.isFinite(height)) {
 					info.detail = `${String(width)} × ${String(height)}`;
-					info.lines.push(
-						["Size", `${String(width)} × ${String(height)} pixels`],
-						// four bytes a pixel, once it is a texture
-						["As a texture", `about ${formatBytes(width * height * 4)}`],
-					);
+					info.lines.push([
+						"Size",
+						`${String(width)} × ${String(height)} pixels`,
+					]);
 				}
 				if (isPicture(image)) {
 					info.picture = image;
@@ -263,10 +429,19 @@ export class AssetCatalog {
 			return;
 		}
 		const kind = SAME_AS[type] ?? type;
-		this.seen.set(`${kind}\n${name}`, {
+		const key = `${kind}\n${name}`;
+		this.seen.set(key, {
 			type: kind,
 			name,
 			src: typeof src === "string" ? src : undefined,
 		});
+		// loaded again, it may be another file under the same name
+		this.sizes.delete(key);
+		this.changes++;
+	};
+
+	// a preload finished, or a level was loaded: what is shown is read again
+	private readonly onChanged = (): void => {
+		this.changes++;
 	};
 }

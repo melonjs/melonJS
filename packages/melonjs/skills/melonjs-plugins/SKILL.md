@@ -134,7 +134,9 @@ id (a level's collision shapes are otherwise twenty rows reading
 click on a tile layer shows the tile under it.
 
 An Assets tab beside the Scene one lists what the game has loaded, by kind,
-with thumbnails, each asset's size and where it came from. Sounds, and the
+with thumbnails, each asset's size and where it came from, and what they
+take in memory (an estimate from the assets themselves, so it works where
+the browser does not tell the heap). It follows loads and unloads. Sounds, and the
 source of each asset, are known only for what loaded after the plugin was
 registered: register it before `loader.preload` to have them all.
 

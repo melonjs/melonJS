@@ -185,6 +185,12 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-hidden-node .mji-eye { color: var(--mji-accent); }
 .mji-hidden-node .mji-name, .mji-hidden-node .mji-icon { opacity: 0.45; }
 .mji-more { color: var(--mji-dim); font-style: italic; }
+.mji-asset-memory { flex: none; padding: 8px 8px 2px; }
+.mji-asset-memory-head { display: flex; gap: 4px; color: var(--mji-dim); font-size: 11px; }
+.mji-asset-memory-head b { color: var(--mji-text); font-variant-numeric: tabular-nums; }
+.mji-asset-memory-bar { display: flex; gap: 1px; height: 6px; margin: 5px 0; border-radius: 3px; overflow: hidden; background: var(--mji-base); }
+.mji-asset-memory-bar i { display: block; min-width: 2px; }
+.mji-asset-memory-graph { display: block; width: 100%; height: 34px; background: var(--mji-base); border-radius: 3px; }
 .mji-assets .mji-group-title .mji-count { margin-left: auto; font-weight: 400; }
 .mji-asset {
 	display: flex;

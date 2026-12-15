@@ -14,6 +14,7 @@ const BUDGET = 1000 / 60;
 const UPDATE = "#5b9dee";
 const DRAW = "#f0a03c";
 const HEAP = "#8eef97";
+const ASSETS = "#5b9dee";
 const GUIDE = "rgba(255, 255, 255, 0.25)";
 
 /** what the profiler's controls ask for */
@@ -88,7 +89,8 @@ export class ProfilerPanel {
 	private readonly draws = new Ring(FRAMES);
 	private readonly heap = new Ring(READINGS);
 	private pooled = 0;
-	private textureBytes = 0;
+	private assetBytes = 0;
+	private readonly assets = new Ring(READINGS);
 	private drawn: DrawStats | null = null;
 	private readonly costRows: HTMLElement;
 	private readonly record: HTMLButtonElement;
@@ -153,11 +155,13 @@ export class ProfilerPanel {
 	}
 
 	/**
-	 * How much memory the loaded images take as textures.
-	 * @param bytes - the total, in bytes
+	 * About how much memory the loaded assets take: a figure every browser
+	 * can be given, graphed where the browser does not tell the heap.
+	 * @param bytes - the estimate, in bytes
 	 */
-	setTextureBytes(bytes: number): void {
-		this.textureBytes = bytes;
+	setAssetBytes(bytes: number): void {
+		this.assetBytes = bytes;
+		this.assets.push(bytes / 1048576);
 	}
 
 	/**
@@ -358,15 +362,17 @@ export class ProfilerPanel {
 	private renderMemory(): void {
 		if (!this.heapKnown) {
 			this.heapLegend.replaceChildren(
-				el("span", "mji-graph-note", "memory: not told by this browser"),
+				this.key(ASSETS, `assets about ${formatBytes(this.assetBytes)}`),
+				el("span", "mji-graph-note", "the heap is not told by this browser"),
 				el("span", "mji-graph-note", `${String(this.pooled)} pooled`),
-				el(
-					"span",
-					"mji-graph-note",
-					`textures about ${formatBytes(this.textureBytes)}`,
-				),
 			);
-			this.prepare(this.heapCanvas);
+			// what can be measured everywhere: what the assets take
+			this.plot(
+				this.heapCanvas,
+				this.assets,
+				ASSETS,
+				"rgba(91, 157, 238, 0.14)",
+			);
 			return;
 		}
 		const now = this.heap.at(this.heap.length - 1);
@@ -382,42 +388,53 @@ export class ProfilerPanel {
 			el(
 				"span",
 				"mji-graph-note",
-				`textures about ${formatBytes(this.textureBytes)}`,
+				`assets about ${formatBytes(this.assetBytes)}`,
 			),
 		);
-		const surface = this.prepare(this.heapCanvas);
-		if (surface === null || this.heap.length < 2) {
+		this.plot(this.heapCanvas, this.heap, HEAP, "rgba(142, 239, 151, 0.12)");
+	}
+
+	// a line of readings over time, filled under
+	private plot(
+		canvas: HTMLCanvasElement,
+		readings: Ring,
+		stroke: string,
+		fill: string,
+	): void {
+		const surface = this.prepare(canvas);
+		if (surface === null || readings.length < 2) {
 			return;
 		}
 		const { context, width, height } = surface;
 		// from a little under the least to a little over the most: the saw
 		// teeth of a collector show, where a scale from zero would flatten them
+		const peak = readings.max();
 		let low = peak;
-		for (let i = 0; i < this.heap.length; i++) {
-			low = Math.min(low, this.heap.at(i));
+		for (let i = 0; i < readings.length; i++) {
+			low = Math.min(low, readings.at(i));
 		}
 		const span = Math.max(peak - low, 1);
 		const bottom = low - span * 0.1;
 		const scale = height / (span * 1.2);
 		const step = width / (READINGS - 1);
-		const first = READINGS - this.heap.length;
+		const first = READINGS - readings.length;
 		context.beginPath();
-		for (let i = 0; i < this.heap.length; i++) {
+		for (let i = 0; i < readings.length; i++) {
 			const x = (first + i) * step;
-			const y = height - (this.heap.at(i) - bottom) * scale;
+			const y = height - (readings.at(i) - bottom) * scale;
 			if (i === 0) {
 				context.moveTo(x, y);
 			} else {
 				context.lineTo(x, y);
 			}
 		}
-		context.strokeStyle = HEAP;
+		context.strokeStyle = stroke;
 		context.lineWidth = 1.5;
 		context.stroke();
 		context.lineTo(width, height);
 		context.lineTo(first * step, height);
 		context.closePath();
-		context.fillStyle = "rgba(142, 239, 151, 0.12)";
+		context.fillStyle = fill;
 		context.fill();
 	}
 

@@ -11,7 +11,7 @@ A read-only editor view of a running [melonJS](https://melonjs.org/) game.
 Press a key and the game pauses between two docks, as in a scene editor: the tree of everything in the world on one side, the properties of whatever you click on the other. Move the view around the level, or orbit a 3D scene, without the game knowing. Close it and the game carries on where it was.
 
 - **Scene dock**: the world as a tree, as containers hold it, then the stage's cameras, with a filter by name, class or detail. A node without a name shows what tells it from the others: its Tiled class, what its body collides as, its Tiled id
-- **Assets panel**, behind a tab of the same dock: everything the game has loaded, by kind (images, maps, models, sounds, JSON...), with thumbnails and a filter. A click shows an asset larger with what is known of it: an image's size and what it costs as a texture, a map's size in tiles and its layers, a model's meshes, where it was loaded from
+- **Assets panel**, behind a tab of the same dock: everything the game has loaded, by kind (images, maps, models, sounds, JSON...), with thumbnails and a filter. A click shows an asset larger with what is known of it: an image's size, a map's size in tiles and its layers, a model's meshes, what it takes in memory, where it was loaded from. At the top, what all of it takes in memory: the total, a bar by kind, and a graph over time, which steps up and down as levels are loaded and unloaded
 - **hide and show** any node from the eye on its row, or `H` for the selection: a layer, a HUD, a whole container, to see what is behind. What was hidden shows again when the inspector closes
 - **Inspector dock**: position, size, bounds, opacity, tint, the sprite's frame, the physics body, and the renderable's own fields (`health`, `speed`, `state`), read again a few times a second
 - **click to select**: what is under the pointer, then on the next click what is under that; nothing needs registering for pointer events
@@ -32,7 +32,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **a profiler** in a panel under the viewport, from the status bar or `P`, to understand how a game runs:
   - **frame times**: a graph of what each frame's update and draw took, against the 60 frames a second line, with how many frames were slow
   - **draw calls and triangles**: what each frame asks of the graphics card (WebGL), the number that tells whether batching is working
-  - **memory**: a graph of what the page holds (where the browser tells: Chromium ones), the pooled objects, and what the loaded images take as textures
+  - **memory**: a graph of what the page holds where the browser tells (Chromium ones), and of what the loaded assets take where it does not (Safari, Firefox), with the pooled objects
   - **cost by class**: press Record, and the `update` and the `draw` of every object are timed and summed by class, the dearest first, each with its own time and not its children's. A click on a class lists its instances in the Scene panel
 - **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn, and the draw calls of the last frame
 - works on the WebGPU, WebGL and Canvas renderers, and draws nothing into the game's frame
@@ -154,9 +154,13 @@ The profiler answers the three questions a slow game raises.
 
 **Which objects is it?** Press Record in the profiler. Every object's `update` and `draw` are timed and summed by class, each class with its own time (what a container spends in its children is theirs). Recording slows the game a little, so it is something to turn on to look and off again, and the page's clock is coarse (a tenth of a millisecond in most browsers), so a figure is an average over many calls: good for telling what is expensive from what is not. `inspector.recordCosts(true)` does the same from code.
 
-Memory is the last panel: what the page holds over time (a sawtooth is the garbage collector, a line that only climbs is a leak), and what the loaded images take once they are textures, which the Assets panel breaks down image by image.
+Memory is the last panel: what the page holds over time (a sawtooth is the garbage collector, a line that only climbs is a leak), and what the loaded assets take, which the Assets panel breaks down kind by kind and asset by asset.
 
 ## Assets
+
+The list follows the game: an asset that is unloaded leaves it, with its level or on its own, and the panel reads the loader again as soon as a preload finishes or a level is loaded.
+
+**Memory.** A page is not told what its objects take, and only Chromium browsers tell the size of the heap at all. So the inspector works out an estimate from the assets themselves, which any browser can do: a picture as the texture it becomes (four bytes a pixel), a buffer by its length, a map, a model or a JSON file by what it holds. It is an estimate, for telling a megabyte from a kilobyte and one level from another. The Assets panel shows the total, by kind and over time; the profiler's memory graph shows the heap where the browser tells it, and this where it does not.
 
 The Assets tab lists what the loader holds, read from the loader itself (`loader.getAssetList`, melonJS 20.21), and what the inspector saw load since it was registered, which adds where each asset came from and the sounds, which the loader keeps no list of. Register the plugin before `loader.preload` to have both for everything.
 

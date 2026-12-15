@@ -383,7 +383,7 @@ describe.each([
 				document.querySelectorAll<HTMLElement>(".mji-graph-legend"),
 			).map((node) => node.textContent);
 			expect(frames).toMatch(/\d+ slow/);
-			expect(memory).toMatch(/textures about [\d.]+ (B|kB|MB)/);
+			expect(memory).toMatch(/assets about [\d.]+ (B|kB|MB)/);
 		});
 
 		it("measures what each class costs once asked to, the dearest first", async () => {
@@ -579,8 +579,8 @@ describe.each([
 			expect(lines).toContain("Typeimage");
 			expect(lines).toContain("Nametiles");
 			expect(lines).toContain("Size128 × 128 pixels");
-			// 128 × 128 × 4 bytes
-			expect(lines).toContain("As a textureabout 64 kB");
+			// 128 × 128 × 4 bytes, as the texture it becomes
+			expect(lines).toContain("In memoryabout 64 kB");
 			// a click again lets it go
 			rowOf("tiles")?.click();
 			expect(preview?.hidden).toBe(true);
@@ -610,6 +610,76 @@ describe.each([
 				?.click();
 			expect(assetRows()).not.toContain("tiles");
 			expect(assetRows()).toContain("level-data");
+		});
+
+		it("says what it all takes in memory, by kind, in any browser", () => {
+			inspector.open();
+			tab("Assets")?.click();
+			const total = document.querySelector(".mji-asset-memory-head b");
+			// at least the two images: 64 × 32 and 128 × 128 pixels, 4 bytes each
+			const text = total?.textContent ?? "";
+			expect(text).toMatch(/^about [\d.]+ (kB|MB)$/);
+			const kiloBytes =
+				Number.parseFloat(text.replace("about ", "")) *
+				(text.endsWith("MB") ? 1024 : 1);
+			expect(kiloBytes).toBeGreaterThanOrEqual(72);
+			// a part of the bar for each kind that takes room
+			const parts = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-asset-memory-bar i"),
+			).map((node) => node.title);
+			expect(parts.some((title) => title.startsWith("Images: about"))).toBe(
+				true,
+			);
+			expect(parts.some((title) => title.startsWith("JSON: about"))).toBe(true);
+			// and each kind's heading says what the kind takes
+			const images = Array.from(
+				document.querySelectorAll(".mji-assets .mji-group-title"),
+			).find((node) => node.textContent.includes("Images"));
+			expect(images?.querySelector(".mji-count")?.textContent).toMatch(
+				/^\d+ · [\d.]+ (kB|MB)$/,
+			);
+		});
+
+		it("follows what is loaded and unloaded: another level, another list", async () => {
+			inspector.open();
+			tab("Assets")?.click();
+			const total = (): string =>
+				document.querySelector(".mji-asset-memory-head b")?.textContent ?? "";
+			await loadImage("level2-tiles", 256, 256);
+			// the loader says a level's assets are in: read at once, not later
+			event.emit(event.LOADER_COMPLETE);
+			expect(assetRows()).toContain("level2-tiles");
+			const withLevel = total();
+			rowOf("level2-tiles")?.click();
+			expect(
+				document.querySelector<HTMLElement>(".mji-asset-preview")?.hidden,
+			).toBe(false);
+			// the level is left: its assets go, with the memory they took
+			loader.unload({ name: "level2-tiles", type: "image" });
+			event.emit(event.LEVEL_LOADED, "level3");
+			expect(assetRows()).not.toContain("level2-tiles");
+			expect(total()).not.toBe(withLevel);
+			// and what was shown of it is no longer shown
+			expect(
+				document.querySelector<HTMLElement>(".mji-asset-preview")?.hidden,
+			).toBe(true);
+		});
+
+		it("shows a file again when another is loaded under its name", async () => {
+			inspector.open();
+			tab("Assets")?.click();
+			await loadImage("swap", 16, 16);
+			event.emit(event.LOADER_COMPLETE);
+			expect(rowOf("swap")?.querySelector(".mji-class")?.textContent).toBe(
+				"16 × 16",
+			);
+			loader.unload({ name: "swap", type: "image" });
+			await loadImage("swap", 64, 64);
+			event.emit(event.LOADER_COMPLETE);
+			expect(rowOf("swap")?.querySelector(".mji-class")?.textContent).toBe(
+				"64 × 64",
+			);
+			loader.unload({ name: "swap", type: "image" });
 		});
 
 		it("takes in what loads later, with where it came from", async () => {
