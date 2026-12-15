@@ -24,10 +24,10 @@
 - State: the last `state.change()` asked for wins; a preload of loaded assets no longer left the game on the loading screen
 - Color: color names in any case, `transparent`, and `rgb()` with spaces no longer throw (thanks @SwastikTripathi)
 - Tiled: a TMX text object is drawn bold or italic as set (thanks @vtxe02023274)
-- Tiled: a text color or map background color that is not opaque, which Tiled writes as `#AARRGGBB`, was read as `#RRGGBBAA`: a half-transparent red text (`#80ff0000`) was drawn fully transparent
 - Container: while the game is paused, a camera that moves or zooms draws what comes into view, and stops drawing what it leaves
 - WebGPU: an `InstancedMesh` drawn with `depthTest: false` no longer builds its ground shadow's pipeline on its first frame, a stutter the warm-up missed
 - Loader: with a base URL set, an asset whose `src` is an absolute URL (`https://`, `blob:`, `//host/`) loads from it, instead of the base URL followed by it
+- Tiled: a text or map background color with alpha, which Tiled writes as `#AARRGGBB`, keeps its color and alpha (thanks @vtxe02023274)
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used

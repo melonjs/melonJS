@@ -179,15 +179,19 @@ const SHORT_ARGB = /^#([\da-fA-F])([\da-fA-F]{3})$/;
 const LONG_ARGB = /^#([\da-fA-F]{2})([\da-fA-F]{6})$/;
 
 /**
- * A color as Tiled writes it, `#AARRGGBB` when it is not opaque, as the CSS
- * color melonJS reads, `#RRGGBBAA`; any other color is returned as it is
+ * A color as Tiled writes it, alpha first (`#ARGB` or `#AARRGGBB`), as the CSS
+ * color melonJS reads, alpha last (`#RGBA` or `#RRGGBBAA`); anything else,
+ * such as an opaque `#RRGGBB`, is returned as it is
  * @ignore
  * @internal
  * @param {string} [color] - a Tiled color, such as `"#80ff0000"`
  * @returns {string|undefined} the CSS color, such as `"#ff000080"`
  */
 export function tiledColor(color) {
-	const match = typeof color === "string" ? LONG_ARGB.exec(color) : null;
+	if (typeof color !== "string" || color[0] !== "#") {
+		return color;
+	}
+	const match = SHORT_ARGB.exec(color) || LONG_ARGB.exec(color);
 	return match ? `#${match[2]}${match[1]}` : color;
 }
 
@@ -286,17 +290,8 @@ function coerceTMXValue(name, type, raw) {
 		}
 	}
 
-	// #ARGB → #RGBA color conversion (Tiled stores alpha first)
-	let colorMatch;
-	if (
-		raw[0] === "#" &&
-		((colorMatch = SHORT_ARGB.exec(raw)) || (colorMatch = LONG_ARGB.exec(raw)))
-	) {
-		return `#${colorMatch[2]}${colorMatch[1]}`;
-	}
-
-	// plain string — return as-is
-	return raw;
+	// a Tiled color as CSS (#ARGB → #RGBA), any other string as it is
+	return tiledColor(raw);
 }
 
 /**
