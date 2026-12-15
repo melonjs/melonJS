@@ -553,15 +553,6 @@ export default class InstancedMesh extends Mesh {
 	}
 
 	/**
-	 * The world-space bounding box of every instance, so the whole group
-	 * frustum-culls as one object.
-	 *
-	 * Bounds the prototype geometry through each instance transform and then
-	 * through the group placement — correct before the first draw, like the
-	 * base implementation, and independent of what any draw left behind.
-	 * @returns {AABB3d} the union of all instance bounds (reused instance)
-	 */
-	/**
 	 * Resize the renderable's own 2D bounds box so it encloses every
 	 * instance.
 	 *
@@ -622,6 +613,21 @@ export default class InstancedMesh extends Mesh {
 		return this._refreshCullVolume() ?? super.getBounds();
 	}
 
+	/**
+	 * The world-space bounding box of every instance, so the whole group
+	 * frustum-culls as one object.
+	 *
+	 * Bounds the prototype geometry through each instance transform and then
+	 * through the group placement — correct before the first draw, like the
+	 * base implementation, and independent of what any draw left behind.
+	 *
+	 * Kept between calls like {@link Mesh#getBounds3d}, and measured again only
+	 * once the group moves, an instance is placed, added or removed (or
+	 * {@link InstancedMesh#needsInstanceUpdate} is set), or the geometry
+	 * changes: walking every vertex of every instance is the price of a
+	 * change, not of a frame.
+	 * @returns {AABB3d} the union of all instance bounds (reused instance)
+	 */
 	getBounds3d() {
 		if (this._bounds3d === undefined) {
 			/**
@@ -635,6 +641,10 @@ export default class InstancedMesh extends Mesh {
 			return super.getBounds3d();
 		}
 		const group = this._composeModelMatrix();
+		const revision = this._instanceRevision;
+		if (this._bounds3dHolds(group.val, revision, count)) {
+			return this._bounds3dKept();
+		}
 		const floats = this.instanceLayout.floats;
 		for (let i = 0; i < count; i++) {
 			readInstanceTransform(this.instanceBuffer, i * floats, _instanceMatrix);
@@ -648,7 +658,7 @@ export default class InstancedMesh extends Mesh {
 			// rather than from whatever the previous frame left behind
 			this._bounds3d.addAABB(placed, i === 0);
 		}
-		return this._bounds3d;
+		return this._keepBounds3d(group.val, revision, count);
 	}
 
 	/**

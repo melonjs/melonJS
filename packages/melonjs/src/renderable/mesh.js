@@ -2510,13 +2510,18 @@ export default class Mesh extends Renderable {
 	 * of {@link Renderable#getBounds} (which returns a flat 2D box from
 	 * `width`/`height` and so cannot describe a mesh's real extent).
 	 *
-	 * Computed on demand by bounding the model-space geometry through the
-	 * mesh's current placement, so it reflects the live transform and is valid
-	 * before the mesh has ever been drawn. Meaningful for the `Camera3d` path;
-	 * for the 2D path use {@link Renderable#getBounds}.
+	 * Bounds the model-space geometry through the mesh's current placement,
+	 * so it reflects the live transform and is valid before the mesh has ever
+	 * been drawn. Meaningful for the `Camera3d` path; for the 2D path use
+	 * {@link Renderable#getBounds}.
 	 *
-	 * The same {@link AABB3d} instance is returned each call (recomputed in
-	 * place), so copy it (`.clone()`) if you need to keep it.
+	 * The box is kept between calls, and measured again only once the mesh is
+	 * moved, turned or scaled, or its geometry changes (see
+	 * {@link Mesh#needsUpdate}): asking every frame costs nothing for a mesh
+	 * that stands still.
+	 *
+	 * The same {@link AABB3d} instance is returned each call, so copy it
+	 * (`.clone()`) if you need to keep it.
 	 * @returns {AABB3d} the world-space bounding box (reused instance)
 	 */
 	getBounds3d() {
@@ -2527,15 +2532,106 @@ export default class Mesh extends Renderable {
 			 */
 			this._bounds3d = new AABB3d();
 		}
+		const model = this._composeModelMatrix().val;
+		if (this._bounds3dHolds(model, -1, 0)) {
+			return this._bounds3dKept();
+		}
 		// Bound the model-space geometry through this mesh's placement, rather
 		// than reading whatever the last draw happened to leave in `vertices`.
 		// The result is therefore correct before the first draw, and stays
 		// correct when the mesh is drawn from retained GPU geometry.
-		return this._bounds3d.fromVertices(
-			this.originalVertices,
-			this.vertexCount,
-			this._composeModelMatrix().val,
-		);
+		this._bounds3d.fromVertices(this.originalVertices, this.vertexCount, model);
+		return this._keepBounds3d(model, -1, 0);
+	}
+
+	/**
+	 * Whether the box {@link Mesh#getBounds3d} measured last still holds: the
+	 * same geometry, placed by the same matrix, with the same instances.
+	 * @param {Float32Array} model - the placement now
+	 * @param {number} revision - the instances' revision now, `-1` for a mesh
+	 * that has none
+	 * @param {number} count - how many instances there are now
+	 * @returns {boolean} true when the kept box can be handed back
+	 * @ignore
+	 * @internal
+	 */
+	_bounds3dHolds(model, revision, count) {
+		const kept = this._bounds3dKey;
+		if (
+			kept === undefined ||
+			kept.vertices !== this.originalVertices ||
+			kept.vertexCount !== this.vertexCount ||
+			kept.geometry !== this._geometryVersion ||
+			kept.revision !== revision ||
+			kept.count !== count
+		) {
+			return false;
+		}
+		const m = kept.model;
+		for (let i = 0; i < 16; i++) {
+			if (m[i] !== model[i]) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Keep the box just measured into `_bounds3d`, with what it was measured
+	 * from (the arguments of {@link Mesh#_bounds3dHolds}).
+	 * @param {Float32Array} model - the placement
+	 * @param {number} revision - the instances' revision, `-1` for none
+	 * @param {number} count - how many instances there are
+	 * @returns {AABB3d} the box
+	 * @ignore
+	 * @internal
+	 */
+	_keepBounds3d(model, revision, count) {
+		if (this._bounds3dKey === undefined) {
+			/**
+			 * @ignore
+			 * @internal
+			 */
+			this._bounds3dKey = {
+				model: new Float32Array(16),
+				box: new Float64Array(6),
+				vertices: null,
+				vertexCount: 0,
+				geometry: 0,
+				revision: 0,
+				count: 0,
+			};
+		}
+		const kept = this._bounds3dKey;
+		for (let i = 0; i < 16; i++) {
+			kept.model[i] = model[i];
+		}
+		kept.vertices = this.originalVertices;
+		kept.vertexCount = this.vertexCount;
+		kept.geometry = this._geometryVersion;
+		kept.revision = revision;
+		kept.count = count;
+		const box = this._bounds3d;
+		kept.box[0] = box.min.x;
+		kept.box[1] = box.min.y;
+		kept.box[2] = box.min.z;
+		kept.box[3] = box.max.x;
+		kept.box[4] = box.max.y;
+		kept.box[5] = box.max.z;
+		return box;
+	}
+
+	/**
+	 * The box kept by {@link Mesh#_keepBounds3d}, written back into the
+	 * instance handed out, in case whoever held it last changed it.
+	 * @returns {AABB3d} the box
+	 * @ignore
+	 * @internal
+	 */
+	_bounds3dKept() {
+		const b = this._bounds3dKey.box;
+		this._bounds3d.setMinMax(b[0], b[1], b[2], b[3], b[4], b[5]);
+		return this._bounds3d;
 	}
 
 	/**
