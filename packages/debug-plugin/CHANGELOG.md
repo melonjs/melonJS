@@ -5,6 +5,9 @@
 ### Changed
 - The `quadtree` overlay, now labelled broadphase, draws the boxes of melonJS 20.21's broadphase, and still the quadtree of an older engine
 
+### Fixed
+- The broadphase overlay stays on the objects after the canvas is resized (fullscreen, a window resize), and follows the camera's offset and zoom
+
 ## 16.3.0 - _2026-12-07_
 
 ### Added
