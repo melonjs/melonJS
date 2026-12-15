@@ -129,6 +129,11 @@ id (a level's collision shapes are otherwise twenty rows reading
 `Renderable`). The selection's collision shapes are drawn over it, and a
 click on a tile layer shows the tile under it.
 
+An Assets tab beside the Scene one lists what the game has loaded, by kind,
+with thumbnails, each asset's size and where it came from. Sounds, and the
+source of each asset, are known only for what loaded after the plugin was
+registered: register it before `loader.preload` to have them all.
+
 The selection is also `$me` in the browser's console (`$me.pos`,
 `$me.body.vel`), `null` when there is none: `consoleHandle` renames it or
 turns it off.
@@ -489,6 +494,7 @@ or a `Stage` is simpler and easier to test.
 | the inspector opens by itself on page load | it was open when the page was last loaded in this tab: `restore`, on by default; close it, or pass `restore: false` |
 | a changed file does not reload the page | the server sends neither `ETag` nor `Last-Modified` for it (the status bar says how many files are watched), or it was never loaded by the page |
 | with the inspector open, dragging and the arrow keys do not move the view | the game is running: the camera is the game's until it is paused (the toolbar's pause button) |
+| the inspector's Assets tab lists no sounds, or no source for an asset | they loaded before the plugin was registered: register it before `loader.preload` |
 | the inspector's key does nothing | the game uses `I` for something else and you would rather not press it: pass `toggleKey`, or call `plugin.cache.inspector.open()` |
 | with the inspector open, zooming out shows nothing beyond the game's view | melonJS before 20.21: a paused world kept the culling of the frame it paused on; upgrade |
 | a click in the inspector selects a large invisible zone or a background first | it is on top there: click the same spot again to go one deeper, or pick the row in the Scene dock |

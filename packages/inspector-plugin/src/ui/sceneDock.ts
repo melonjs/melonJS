@@ -56,12 +56,13 @@ function childrenOf(target: Renderable): Renderable[] {
 }
 
 /**
- * The Scene dock: the tree of everything in the world, as containers hold
+ * The Scene panel: the tree of everything in the world, as containers hold
  * it, and the cameras looking at it, with a filter. A click selects, a double click asks for the view to
  * go there. It reads the tree it is given and writes the selection; it
  * knows nothing of cameras, of the game's canvas or of the other dock.
  */
 export class SceneDock {
+	/** the panel, to put in a dock */
 	readonly element: HTMLElement;
 	private readonly options: SceneDockOptions;
 	private readonly list: HTMLElement;
@@ -77,8 +78,8 @@ export class SceneDock {
 	/** @param options - the tree to show and the selection to write */
 	constructor(options: SceneDockOptions) {
 		this.options = options;
-		this.element = el("div", "mji-dock mji-scene");
-		const body = el("div", "mji-body");
+		this.element = el("div", "mji-body");
+		const body = this.element;
 
 		this.filter = el("input", "mji-filter");
 		this.filter.type = "search";
@@ -99,7 +100,6 @@ export class SceneDock {
 		this.list.addEventListener("dblclick", this.onDoubleClick);
 
 		body.append(this.filter, this.list);
-		this.element.append(el("div", "mji-tab", "Scene"), body);
 
 		this.stopListening = options.selection.onChange((target) => {
 			if (target !== null) {

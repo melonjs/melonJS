@@ -72,7 +72,11 @@ export class InspectorDock {
 			isAlive: options.isAlive,
 		});
 		body.append(this.watchPanel.element, this.scroll);
-		this.element.append(el("div", "mji-tab", "Inspector"), body);
+		const strip = el("div", "mji-tabs");
+		const tab = el("div", "mji-tab", "Inspector");
+		tab.setAttribute("aria-pressed", "true");
+		strip.append(tab);
+		this.element.append(strip, body);
 		// a pin changed hands: the rows show which are pinned
 		this.stopWatching = options.watches.onChange(() => {
 			this.signature = "";

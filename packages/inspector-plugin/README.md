@@ -11,6 +11,7 @@ A read-only editor view of a running [melonJS](https://melonjs.org/) game.
 Press a key and the game pauses between two docks, as in a scene editor: the tree of everything in the world on one side, the properties of whatever you click on the other. Move the view around the level, or orbit a 3D scene, without the game knowing. Close it and the game carries on where it was.
 
 - **Scene dock**: the world as a tree, as containers hold it, then the stage's cameras, with a filter by name, class or detail. A node without a name shows what tells it from the others: its Tiled class, what its body collides as, its Tiled id
+- **Assets panel**, behind a tab of the same dock: everything the game has loaded, by kind (images, maps, models, sounds, JSON...), with thumbnails and a filter. A click shows an asset larger with what is known of it: an image's size and what it costs as a texture, a map's size in tiles and its layers, a model's meshes, where it was loaded from
 - **hide and show** any node from the eye on its row, or `H` for the selection: a layer, a HUD, a whole container, to see what is behind. What was hidden shows again when the inspector closes
 - **Inspector dock**: position, size, bounds, opacity, tint, the sprite's frame, the physics body, and the renderable's own fields (`health`, `speed`, `state`), read again a few times a second
 - **click to select**: what is under the pointer, then on the next click what is under that; nothing needs registering for pointer events
@@ -69,7 +70,7 @@ if (import.meta.env.DEV) {
 
 ## Layout
 
-Laid out as scene editors are: the play control in the middle of the top bar; the Scene dock on the left and the Inspector dock on the right, each resizable; the game between them, with a header for the view and the Overlays menu, an orientation gizmo in its top right corner in 3D, and under it a status bar, with the profiler's panel opening above that.
+Laid out as scene editors are: the play control in the middle of the top bar; on the left a dock with the Scene and the Assets behind tabs, on the right the Inspector dock, each resizable; the game between them, with a header for the view and the Overlays menu, an orientation gizmo in its top right corner in 3D, and under it a status bar, with the profiler's panel opening above that.
 
 On a narrow screen (a phone, or a narrow frame, under 760 CSS pixels) there is no room for a dock on each side of the game: the docks share a sheet under it, one at a time behind Scene and Inspector tabs. A tap on the tab in front lowers the sheet, and a tap on the game brings the Inspector forward. Rows and buttons are larger, for a finger.
 
@@ -137,6 +138,10 @@ inspector.frameSelection();
 inspector.resetView();
 inspector.destroy();
 ```
+
+## Assets
+
+The Assets tab lists what the loader holds, read from the loader itself (`loader.getAssetList`, melonJS 20.21), and what the inspector saw load since it was registered, which adds where each asset came from and the sounds, which the loader keeps no list of. Register the plugin before `loader.preload` to have both for everything.
 
 ## The selection in the console
 

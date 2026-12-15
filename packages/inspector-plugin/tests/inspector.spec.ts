@@ -7,6 +7,7 @@ import {
 	Ellipse,
 	event,
 	input,
+	loader,
 	Rect,
 	Renderable,
 	Stage,
@@ -320,6 +321,163 @@ describe.each([
 			expect(document.querySelector(".mji-status-watch")?.textContent).toBe(
 				"reloads with the dev server",
 			);
+		});
+	});
+
+	describe("the assets", () => {
+		// a picture made here, loaded through the loader as a game's is
+		async function loadImage(name: string, width: number, height: number) {
+			const canvas = document.createElement("canvas");
+			canvas.width = width;
+			canvas.height = height;
+			const context = canvas.getContext("2d");
+			if (context !== null) {
+				context.fillStyle = "#e4572e";
+				context.fillRect(0, 0, width, height);
+			}
+			await loader.load({ name, type: "image", src: canvas.toDataURL() });
+		}
+
+		const tab = (label: string): HTMLElement | undefined =>
+			Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-scene .mji-tab"),
+			).find((node) => node.textContent === label);
+		const assetRows = (): string[] =>
+			Array.from(document.querySelectorAll(".mji-asset .mji-asset-name")).map(
+				(node) => node.textContent,
+			);
+		const rowOf = (name: string): HTMLElement | undefined =>
+			Array.from(document.querySelectorAll<HTMLElement>(".mji-asset")).find(
+				(node) => node.querySelector(".mji-asset-name")?.textContent === name,
+			);
+
+		beforeAll(async () => {
+			await loadImage("hero-sheet", 64, 32);
+			await loadImage("tiles", 128, 128);
+			await loader.load({
+				name: "level-data",
+				type: "json",
+				src: `data:application/json,${encodeURIComponent(
+					JSON.stringify({ rooms: 3, name: "cave" }),
+				)}`,
+			});
+		});
+		afterAll(() => {
+			loader.unload({ name: "hero-sheet", type: "image" });
+			loader.unload({ name: "tiles", type: "image" });
+			loader.unload({ name: "level-data", type: "json" });
+		});
+
+		it("is a second panel of the left dock, behind the scene", () => {
+			inspector.open();
+			const panel = document.querySelector<HTMLElement>(".mji-assets");
+			expect(panel?.hidden).toBe(true);
+			expect(tab("Scene")?.getAttribute("aria-pressed")).toBe("true");
+			tab("Assets")?.click();
+			expect(panel?.hidden).toBe(false);
+			expect(tab("Assets")?.getAttribute("aria-pressed")).toBe("true");
+			// the tree is behind it, and comes back
+			expect(
+				document.querySelector(".mji-row")?.closest("[hidden]"),
+			).not.toBeNull();
+			tab("Scene")?.click();
+			expect(panel?.hidden).toBe(true);
+			expect(
+				document.querySelector(".mji-row")?.closest("[hidden]"),
+			).toBeNull();
+		});
+
+		it("lists what the loader holds, by kind, with what each is", () => {
+			inspector.open();
+			tab("Assets")?.click();
+			expect(assetRows()).toEqual(
+				expect.arrayContaining(["hero-sheet", "tiles", "level-data"]),
+			);
+			const headings = Array.from(
+				document.querySelectorAll(".mji-assets .mji-group-title"),
+			).map((node) => node.textContent);
+			expect(headings.some((text) => text.includes("Images"))).toBe(true);
+			expect(headings.some((text) => text.includes("JSON"))).toBe(true);
+			expect(
+				rowOf("hero-sheet")?.querySelector(".mji-class")?.textContent,
+			).toBe("64 × 32");
+			expect(
+				rowOf("level-data")?.querySelector(".mji-class")?.textContent,
+			).toBe("2 keys");
+			// an image has a thumbnail, drawn
+			expect(
+				rowOf("tiles")
+					?.querySelector("canvas")
+					?.classList.contains("mji-asset-nothumb"),
+			).toBe(false);
+		});
+
+		it("shows an asset larger, with its size, on a click", () => {
+			inspector.open();
+			tab("Assets")?.click();
+			const preview = document.querySelector<HTMLElement>(".mji-asset-preview");
+			expect(preview?.hidden).toBe(true);
+			rowOf("tiles")?.click();
+			expect(preview?.hidden).toBe(false);
+			expect(preview?.querySelector(".mji-asset-picture")).not.toBeNull();
+			const lines = Array.from(
+				preview?.querySelectorAll(".mji-prop") ?? [],
+			).map((node) => node.textContent);
+			expect(lines).toContain("Typeimage");
+			expect(lines).toContain("Nametiles");
+			expect(lines).toContain("Size128 × 128 pixels");
+			// 128 × 128 × 4 bytes
+			expect(lines).toContain("As a textureabout 64 kB");
+			// a click again lets it go
+			rowOf("tiles")?.click();
+			expect(preview?.hidden).toBe(true);
+		});
+
+		it("filters by name or kind, and closes a kind from its heading", () => {
+			inspector.open();
+			tab("Assets")?.click();
+			const filter = document.querySelector<HTMLInputElement>(
+				".mji-assets .mji-filter",
+			);
+			if (filter === null) {
+				throw new Error("no filter");
+			}
+			filter.value = "hero";
+			filter.dispatchEvent(new Event("input"));
+			expect(assetRows()).toEqual(["hero-sheet"]);
+			filter.value = "json";
+			filter.dispatchEvent(new Event("input"));
+			expect(assetRows()).toEqual(["level-data"]);
+			filter.value = "";
+			filter.dispatchEvent(new Event("input"));
+			Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-assets .mji-group-title"),
+			)
+				.find((node) => node.textContent.includes("Images"))
+				?.click();
+			expect(assetRows()).not.toContain("tiles");
+			expect(assetRows()).toContain("level-data");
+		});
+
+		it("takes in what loads later, with where it came from", async () => {
+			inspector.open();
+			tab("Assets")?.click();
+			expect(assetRows()).not.toContain("late");
+			// as the loader reports each asset of a preload
+			event.emit(event.LOADER_PROGRESS, 1, {
+				name: "jump",
+				type: "audio",
+				src: "sfx/",
+			});
+			await loadImage("late", 8, 8);
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			expect(assetRows()).toEqual(expect.arrayContaining(["late", "jump"]));
+			// a sound is known by its name alone, and by where it is
+			rowOf("jump")?.click();
+			expect(
+				document.querySelector(".mji-asset-preview")?.textContent,
+			).toContain("Sourcesfx/");
+			loader.unload({ name: "late", type: "image" });
 		});
 	});
 

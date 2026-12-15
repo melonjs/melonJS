@@ -13,6 +13,7 @@ import {
 	version,
 } from "melonjs";
 import packageJson from "../package.json" with { type: "json" };
+import { AssetCatalog } from "./assets.ts";
 import { CanvasSpace } from "./canvasSpace.ts";
 import { registerClassNames } from "./classNames.ts";
 import { labelOf, parentOf } from "./nodeKind.ts";
@@ -43,6 +44,7 @@ import type {
 	InspectorPluginOptions,
 	InspectorProperty,
 } from "./types.ts";
+import { AssetsDock } from "./ui/assetsDock.ts";
 import { AxisGizmo } from "./ui/axisGizmo.ts";
 import { DockLayout } from "./ui/dockLayout.ts";
 import { el } from "./ui/dom.ts";
@@ -51,6 +53,7 @@ import { ProfilerPanel } from "./ui/profilerPanel.ts";
 import { SceneDock } from "./ui/sceneDock.ts";
 import { SelectionOverlay } from "./ui/selectionOverlay.ts";
 import { StatusBar } from "./ui/statusBar.ts";
+import { TabbedDock } from "./ui/tabbedDock.ts";
 import {
 	INSPECTOR_WIDTH,
 	installTheme,
@@ -170,6 +173,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly gizmo: AxisGizmo;
 	private readonly layout: DockLayout;
 	private readonly sceneDock: SceneDock;
+	/** what the game has loaded, and the panel that lists it */
+	private readonly assets = new AssetCatalog();
+	private readonly assetsDock: AssetsDock;
+	/** the dock on the left: the scene and the assets, behind tabs */
+	private readonly leftDock: TabbedDock;
 	private readonly inspectorDock: InspectorDock;
 	private readonly overlay: SelectionOverlay;
 	private readonly fit: ViewportFit;
@@ -314,6 +322,18 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			},
 			visibility: this.visibility,
 		});
+		this.assetsDock = new AssetsDock({ catalog: this.assets });
+		this.leftDock = new TabbedDock(
+			"mji-scene",
+			[
+				{ label: "Scene", body: this.sceneDock.element },
+				{ label: "Assets", body: this.assetsDock.element },
+			],
+			() => {
+				// a panel is read when it is brought forward
+				this.refresh();
+			},
+		);
 		this.inspectorDock = new InspectorDock({
 			selection: this.selection,
 			groups: this.groups,
@@ -331,7 +351,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.root.hidden = true;
 		this.root.append(
 			this.overlay.element,
-			this.sceneDock.element,
+			this.leftDock.element,
 			this.inspectorDock.element,
 			this.toolbar.element,
 			this.profiler.element,
@@ -341,7 +361,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		);
 		this.layout = new DockLayout(
 			this.root,
-			{ scene: this.sceneDock.element, inspector: this.inspectorDock.element },
+			{ scene: this.leftDock.element, inspector: this.inspectorDock.element },
 			{ scene: SCENE_WIDTH, inspector: INSPECTOR_WIDTH },
 			() => {
 				if (this.opened) {
@@ -652,6 +672,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		if (this.handle !== null) {
 			Reflect.deleteProperty(globalThis, this.handle);
 		}
+		this.assets.destroy();
 		this.sceneDock.destroy();
 		this.inspectorDock.destroy();
 		this.selection.destroy();
@@ -702,6 +723,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.dropStaleSelection();
 		this.profiler.addMemory(heapBytes(), pool.getInstanceCount());
 		this.sceneDock.refresh();
+		this.assetsDock.refresh();
 		this.inspectorDock.refresh();
 		this.updateToolbar();
 		this.updateOverlay();

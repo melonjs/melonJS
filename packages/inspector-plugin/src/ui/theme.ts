@@ -97,14 +97,21 @@ const CSS = `
 .mji-resize-inspector { right: calc(var(--mji-inspector-width) - 3px); }
 .mji-button[aria-pressed="false"].mji-dock-toggle { color: var(--mji-dim); }
 
+.mji-tabs { display: flex; gap: 2px; margin: 6px 6px 0; }
 .mji-tab {
-	align-self: flex-start;
-	margin: 6px 0 0 6px;
+	font: inherit;
+	font-weight: 600;
+	color: var(--mji-dim);
+	background: transparent;
+	border: 0;
 	padding: 3px 12px;
 	border-radius: 4px 4px 0 0;
-	background: var(--mji-dark);
-	font-weight: 600;
 }
+button.mji-tab { cursor: pointer; }
+button.mji-tab:hover { color: var(--mji-text); }
+.mji-tab[aria-pressed="true"] { color: var(--mji-text); background: var(--mji-dark); }
+/* a dock's own tabs: the first has no rounded corner under it */
+.mji-tabs + .mji-body, .mji-tabs ~ .mji-body { border-radius: 0 4px 4px 4px; }
 .mji-body {
 	flex: 1;
 	min-height: 0;
@@ -178,6 +185,40 @@ const CSS = `
 .mji-hidden-node .mji-eye { color: var(--mji-accent); }
 .mji-hidden-node .mji-name, .mji-hidden-node .mji-icon { opacity: 0.45; }
 .mji-more { color: var(--mji-dim); font-style: italic; }
+.mji-assets .mji-group-title .mji-count { margin-left: auto; font-weight: 400; }
+.mji-asset {
+	display: flex;
+	align-items: center;
+	height: 24px;
+	padding: 0 6px 0 22px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.mji-asset:hover { background: var(--mji-hover); }
+.mji-asset.mji-selected { background: var(--mji-select); }
+.mji-asset-thumb {
+	flex: none;
+	margin-right: 7px;
+	border-radius: 2px;
+	background: repeating-conic-gradient(#3a4150 0% 25%, #2b303b 0% 50%) 50% / 8px 8px;
+}
+.mji-asset-nothumb { background: var(--mji-raised); opacity: 0.5; }
+.mji-asset-name { flex: 0 0 auto; max-width: 70%; overflow: hidden; text-overflow: ellipsis; }
+.mji-asset-preview {
+	flex: none;
+	max-height: 55%;
+	overflow: auto;
+	padding: 8px 8px 6px;
+	border-top: 1px solid var(--mji-line);
+}
+.mji-asset-picture {
+	display: block;
+	margin-bottom: 6px;
+	border-radius: 3px;
+	background: repeating-conic-gradient(#3a4150 0% 25%, #2b303b 0% 50%) 50% / 14px 14px;
+}
+.mji-asset-preview .mji-prop { padding-left: 0; }
+.mji-asset-preview .mji-prop-label { flex-basis: 34%; }
 .mji-empty { color: var(--mji-dim); padding: 16px 12px; text-align: center; white-space: normal; }
 
 .mji-head {
@@ -467,7 +508,11 @@ const CSS = `
 	height: var(--mji-sheet-height);
 	border: 0;
 }
-.mji-compact .mji-tab { display: none; }
+/* the sheet's tabs name a dock that has one panel; one with two keeps its own */
+.mji-compact .mji-inspector .mji-tabs { display: none; }
+.mji-compact .mji-tabs { margin: 0 6px; }
+.mji-compact .mji-tab { padding: 6px 14px; }
+.mji-compact .mji-asset { height: 34px; }
 .mji-compact .mji-body { margin: 0 6px 6px; border-radius: 4px; }
 .mji-compact .mji-wide-only { display: none; }
 .mji-compact .mji-toolbar { gap: 2px; padding: 0 6px; }
