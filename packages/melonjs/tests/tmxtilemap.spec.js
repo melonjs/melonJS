@@ -966,6 +966,42 @@ describe("TileMap", () => {
 			expect(obj.font).toMatch(/^italic bold /);
 		});
 
+		it("reads a text color that is not opaque as Tiled writes it, #AARRGGBB", () => {
+			const red = textObject({ color: "#80ff0000" }).fillStyle;
+			expect([red.r, red.g, red.b]).toEqual([255, 0, 0]);
+			expect(red.alpha).toBeCloseTo(0x80 / 255, 3);
+			const opaque = textObject({ color: "#00ff00" }).fillStyle;
+			expect([opaque.r, opaque.g, opaque.b, opaque.alpha]).toEqual([
+				0, 255, 0, 1,
+			]);
+			const xml =
+				'<map version="1.10" orientation="orthogonal" renderorder="right-down" width="4" height="4" tilewidth="32" tileheight="32" infinite="0">' +
+				'<objectgroup id="1" name="TextGroup"><object id="1" x="10" y="20" width="100" height="40">' +
+				'<text pixelsize="10" color="#400000ff">Hi</text>' +
+				"</object></objectgroup></map>";
+			const data = parse(new DOMParser().parseFromString(xml, "text/xml")).map;
+			const blue = new TileMap("test", data).getObjects(true)[0].fillStyle;
+			expect([blue.r, blue.g, blue.b]).toEqual([0, 0, 255]);
+			expect(blue.alpha).toBeCloseTo(0x40 / 255, 3);
+		});
+
+		it("reads a background color that is not opaque as Tiled writes it, #AARRGGBB", () => {
+			const map = new TileMap("test", {
+				...textMap,
+				backgroundcolor: "#80203040",
+			});
+			expect(map.backgroundcolor).toBe("#20304080");
+			const container = new Container(0, 0, 128, 128);
+			map.addTo(container);
+			const color = container.backgroundColor;
+			expect([color.r, color.g, color.b]).toEqual([0x20, 0x30, 0x40]);
+			expect(color.alpha).toBeCloseTo(0x80 / 255, 3);
+			expect(
+				new TileMap("test", { ...textMap, backgroundcolor: "#203040" })
+					.backgroundcolor,
+			).toBe("#203040");
+		});
+
 		it("centers a block of several lines in the box, not its first line", () => {
 			// three 10 px lines in the 40 px box at y 20: from 25 to 55
 			const bounds = textObject({

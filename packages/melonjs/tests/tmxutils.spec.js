@@ -7,6 +7,7 @@ import {
 	resolveEmbeddedImage,
 	setInflateFunction,
 	tiledBlendMode,
+	tiledColor,
 } from "../src/level/tiled/TMXUtils.js";
 import { imgList } from "../src/loader/cache.js";
 import { decodeBase64Image } from "../src/utils/decode.ts";
@@ -988,6 +989,52 @@ describe("TMXUtils", () => {
 
 		it("should pass through unknown modes to the renderer", () => {
 			expect(tiledBlendMode("some-future-mode")).toEqual("some-future-mode");
+		});
+	});
+
+	// ---------------------------------------------------------------
+	// tiledColor: Tiled writes alpha first, CSS reads it last
+	// ---------------------------------------------------------------
+	describe("tiledColor", () => {
+		it("moves the alpha of #AARRGGBB to the end", () => {
+			expect(tiledColor("#80ff0000")).toBe("#ff000080");
+			expect(tiledColor("#FF112233")).toBe("#112233FF");
+		});
+
+		it("moves the alpha of the short #ARGB to the end", () => {
+			expect(tiledColor("#8f00")).toBe("#f008");
+		});
+
+		it("leaves an opaque or 3-digit color as it is", () => {
+			expect(tiledColor("#ff0000")).toBe("#ff0000");
+			expect(tiledColor("#f00")).toBe("#f00");
+		});
+
+		it("leaves anything that is not a hex color as it is", () => {
+			for (const value of [
+				"red",
+				"rgba(255, 0, 0, 0.5)",
+				"80ff0000",
+				"#80ff000",
+				"#80ff00000",
+				"#80gg0000",
+				"",
+			]) {
+				expect(tiledColor(value)).toBe(value);
+			}
+			expect(tiledColor(undefined)).toBeUndefined();
+			expect(tiledColor(null)).toBeNull();
+			expect(tiledColor(0x80ff0000)).toBe(0x80ff0000);
+		});
+
+		it("is what a Tiled color property goes through", () => {
+			const obj = {};
+			applyTMXProperties(obj, {
+				properties: { long: "#80ff0000", short: "#8f00", plain: "#ff0000" },
+			});
+			expect(obj.long).toBe(tiledColor("#80ff0000"));
+			expect(obj.short).toBe(tiledColor("#8f00"));
+			expect(obj.plain).toBe("#ff0000");
 		});
 	});
 

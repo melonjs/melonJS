@@ -108,7 +108,8 @@ A Tiled text object becomes a `Text` (a `BitmapText` when the object has a
 `bitmap` property set to true, with `fontfamily` naming a preloaded bitmap
 font). It sits in the object's box as Tiled draws it: `halign` and `valign`
 align it inside the box (`justify` as `left`), and `wrap` breaks its lines at
-the box's width. `bold` and `italic` style its font.
+the box's width. `bold` and `italic` style its font, and `color` fills it, its
+alpha included.
 
 ```js
 import { registerObjectClass, registerObjectFactory } from "melonjs";

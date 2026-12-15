@@ -6,7 +6,7 @@ import { roundedRectanglePool } from "../../geometries/roundrect.ts";
 import { degToRad } from "../../math/math.ts";
 import { vector2dPool } from "../../math/vector2d.ts";
 import Tile from "./TMXTile.js";
-import { applyTMXProperties } from "./TMXUtils.js";
+import { applyTMXProperties, tiledColor } from "./TMXUtils.js";
 
 /**
  * @import TileMap from "./TileMap.js";
@@ -245,7 +245,8 @@ export default class TMXObject {
 			this.text = settings.text;
 			this.text.font = settings.text.fontfamily || "sans-serif";
 			this.text.size = settings.text.pixelsize || 16;
-			this.text.fillStyle = settings.text.color || "#000000";
+			// Tiled writes a color that is not opaque as #AARRGGBB
+			this.text.fillStyle = tiledColor(settings.text.color) || "#000000";
 			// Tiled aligns the text in the object's box, see `createTextObject`:
 			// "justify" lines start on the left, and the vertical "center" is
 			// the canvas "middle" ("center" is no canvas baseline)
