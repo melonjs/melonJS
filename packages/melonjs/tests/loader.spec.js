@@ -13,6 +13,8 @@ import {
 	videoList,
 } from "../src/loader/cache.js";
 import { preloadFontFace } from "../src/loader/parsers/fontface.js";
+import { minimalAseprite } from "./helpers/aseprite-file.js";
+import { sampleURL } from "./helpers/ldtk-harness.ts";
 
 describe("loader", () => {
 	// `silence` is the only audio fixture in the repo, so several tests across
@@ -293,6 +295,70 @@ describe("loader", () => {
 		loader.setBaseURL("*", "./");
 	});
 
+	it("does not put the base URL in front of a src that is a URL of its own", () => {
+		const seen = [];
+		loader.setParser(
+			"base_probe",
+			(asset, onload) => {
+				seen.push(asset.src);
+				onload();
+				return 1;
+			},
+			{ unload() {} },
+		);
+		loader.setBaseURL("base_probe", "https://cdn.example.com/");
+		const srcs = [
+			// a URL of its own: as it is
+			"https://other.example.com/a.png",
+			"blob:http://localhost/1234",
+			"//other.example.com/a.png",
+			"data:text/plain,a",
+			// a path: after the base, as before
+			"a.png",
+			"./a.png",
+			"/a.png",
+		];
+		srcs.forEach((src, i) => {
+			loader.load(
+				{ name: `base_probe_${i}`, type: "base_probe", src },
+				() => {},
+			);
+		});
+		expect(seen).toEqual([
+			"https://other.example.com/a.png",
+			"blob:http://localhost/1234",
+			"//other.example.com/a.png",
+			"data:text/plain,a",
+			"https://cdn.example.com/a.png",
+			"https://cdn.example.com/./a.png",
+			"https://cdn.example.com//a.png",
+		]);
+		srcs.forEach((src, i) => {
+			loader.unload({ name: `base_probe_${i}`, type: "base_probe" });
+		});
+	});
+
+	it("loads an image from an absolute URL while a base URL is set", async () => {
+		loader.setBaseURL("image", "nowhere/");
+		try {
+			await new Promise((resolve, reject) => {
+				loader.load(
+					{
+						name: "absolute_img",
+						type: "image",
+						src: new URL("/data/img/rect.png", location.href).href,
+					},
+					resolve,
+					reject,
+				);
+			});
+			expect(loader.getImage("absolute_img")).not.toBeNull();
+		} finally {
+			loader.setBaseURL("image", "./");
+			loader.unload({ name: "absolute_img", type: "image" });
+		}
+	});
+
 	it("should strip url() wrapper from fontface src before applying baseURL", () => {
 		loader.setBaseURL("fontface", "assets/");
 		const receivedSrc = [];
@@ -543,6 +609,268 @@ describe("loader", () => {
 			() => {},
 		);
 		expect(result).toBe(1);
+	});
+
+	/**
+	 * `loader.getAssetList()`: every asset that is loaded, of every type, as
+	 * the `{ type, name }` descriptors `load` and `unload` take, for a tool
+	 * that shows what is loaded. Each test names its assets `list_*`, and
+	 * looks at those alone: other tests in this file leave things loaded.
+	 */
+	describe("getAssetList()", () => {
+		const PREFIX = "list_";
+		const mine = () => {
+			return loader.getAssetList().filter((asset) => {
+				return asset.name.startsWith(PREFIX);
+			});
+		};
+		const loaded = (asset) => {
+			return new Promise((resolve, reject) => {
+				loader.load(
+					asset,
+					() => {
+						resolve(asset);
+					},
+					() => {
+						reject(new Error(`could not load ${asset.name}`));
+					},
+				);
+			});
+		};
+		const image = (name) => {
+			return { name: PREFIX + name, type: "image", src: imgURI };
+		};
+		const json = (name) => {
+			return {
+				name: PREFIX + name,
+				type: "json",
+				src: `data:application/json,${encodeURIComponent('{"ok":1}')}`,
+			};
+		};
+		const map = (name, type) => {
+			return {
+				name: PREFIX + name,
+				type,
+				data: {
+					width: 1,
+					height: 1,
+					tilewidth: 32,
+					tileheight: 32,
+					orientation: "orthogonal",
+					renderorder: "right-down",
+					version: "1.10",
+					layers: [],
+					tilesets: [],
+				},
+			};
+		};
+
+		afterEach(() => {
+			for (const asset of mine()) {
+				loader.unload(asset);
+			}
+		});
+
+		it("lists an asset once it is loaded, and not once it is unloaded", async () => {
+			expect(mine()).toEqual([]);
+			await loaded(image("a"));
+			expect(mine()).toEqual([{ type: "image", name: "list_a" }]);
+			loader.unload({ name: "list_a", type: "image" });
+			expect(mine()).toEqual([]);
+		});
+
+		it("hands back entries that loader.unload takes as they are", async () => {
+			await loaded(image("a"));
+			await loaded(json("b"));
+			await loaded(map("c", "tmx"));
+			const entries = mine();
+			expect(entries).toHaveLength(3);
+			for (const entry of entries) {
+				expect(loader.unload(entry)).toBe(true);
+			}
+			expect(mine()).toEqual([]);
+			expect("list_a" in imgList).toBe(false);
+			expect("list_b" in jsonList).toBe(false);
+			expect("list_c" in tmxList).toBe(false);
+		});
+
+		it('lists a map once, as "tmx", whatever type it was loaded as', async () => {
+			await loaded(map("tilemap", "tilemap"));
+			expect(mine()).toEqual([{ type: "tmx", name: "list_tilemap" }]);
+			// and that entry frees it
+			expect(loader.unload(mine()[0])).toBe(true);
+			expect("list_tilemap" in tmxList).toBe(false);
+		});
+
+		it('lists a model once, as "gltf", whether it was a "gltf" or a "glb"', async () => {
+			await loaded({
+				name: "list_rock",
+				type: "glb",
+				src: "/data/models/rock.glb",
+			});
+			expect(mine()).toEqual([{ type: "gltf", name: "list_rock" }]);
+			expect(loader.unload(mine()[0])).toBe(true);
+			expect("list_rock" in gltfList).toBe(false);
+		});
+
+		it("groups by cache, each in the order its assets were loaded", async () => {
+			await loaded(json("j"));
+			await loaded(image("second"));
+			await loaded(image("first"));
+			expect(mine()).toEqual([
+				{ type: "image", name: "list_second" },
+				{ type: "image", name: "list_first" },
+				{ type: "json", name: "list_j" },
+			]);
+		});
+
+		it("lists what a bundle loaded, until nothing holds it any more", async () => {
+			loader.setBundle("list-bundle", [image("b1"), json("b2")]);
+			loader.setBundle("list-other", [image("b1")]);
+			await loader.load("list-bundle");
+			await loader.load("list-other");
+			expect(mine()).toEqual([
+				{ type: "image", name: "list_b1" },
+				{ type: "json", name: "list_b2" },
+			]);
+			loader.unload("list-bundle");
+			// the image is still held by the other bundle
+			expect(mine()).toEqual([{ type: "image", name: "list_b1" }]);
+			loader.unload("list-other");
+			expect(mine()).toEqual([]);
+		});
+
+		it("hands out a copy: changing it changes neither the caches nor the next list", async () => {
+			await loaded(image("a"));
+			const first = loader.getAssetList();
+			const entry = first.find((asset) => {
+				return asset.name === "list_a";
+			});
+			entry.name = "list_renamed";
+			entry.type = "json";
+			first.push({ type: "image", name: "list_added" });
+			const second = loader.getAssetList();
+			expect(second).not.toBe(first);
+			expect(mine()).toEqual([{ type: "image", name: "list_a" }]);
+			expect("list_a" in imgList).toBe(true);
+			expect("list_renamed" in imgList).toBe(false);
+		});
+
+		const listed = (type, name) => {
+			return loader.getAssetList().some((asset) => {
+				return asset.type === type && asset.name === name;
+			});
+		};
+
+		it("lists the sounds the audio module holds, however they were loaded", async () => {
+			await loaded({ name: "silence", type: "audio", src: "/data/sfx/" });
+			expect(listed("audio", "silence")).toBe(true);
+			expect(loader.unload({ type: "audio", name: "silence" })).toBe(true);
+			expect(listed("audio", "silence")).toBe(false);
+			// loaded through the audio module itself, not the loader
+			await new Promise((resolve, reject) => {
+				audio.load({ name: "silence", src: "/data/sfx/" }, resolve, reject);
+			});
+			expect(listed("audio", "silence")).toBe(true);
+		});
+
+		it("lists an aseprite asset as itself, not as the image and JSON it is kept as", async () => {
+			const src = URL.createObjectURL(new Blob([await minimalAseprite()]));
+			try {
+				await loaded({ name: "list_ase", type: "aseprite", src });
+			} finally {
+				URL.revokeObjectURL(src);
+			}
+			expect(mine()).toEqual([{ type: "aseprite", name: "list_ase" }]);
+			// and that entry frees both halves
+			expect(loader.unload(mine()[0])).toBe(true);
+			expect(mine()).toEqual([]);
+			expect("list_ase" in imgList).toBe(false);
+			expect("list_ase" in jsonList).toBe(false);
+		});
+
+		it("lists what is left of an aseprite asset whose image was freed on its own", async () => {
+			const src = URL.createObjectURL(new Blob([await minimalAseprite()]));
+			try {
+				await loaded({ name: "list_ase", type: "aseprite", src });
+			} finally {
+				URL.revokeObjectURL(src);
+			}
+			loader.unload({ type: "image", name: "list_ase" });
+			// no longer a whole aseprite asset: the JSON it left is listed as is
+			expect(mine()).toEqual([{ type: "json", name: "list_ase" }]);
+		});
+
+		it("lists an image and a JSON of one name, not loaded as an aseprite asset, as themselves", () => {
+			imgList.list_pair = {};
+			jsonList.list_pair = {};
+			expect(mine()).toEqual([
+				{ type: "image", name: "list_pair" },
+				{ type: "json", name: "list_pair" },
+			]);
+		});
+
+		it("lists an LDtk project, and its entry frees it", async () => {
+			await loaded({
+				name: "list_ldtk",
+				type: "ldtk",
+				src: sampleURL("AutoLayers_1_basic.ldtk"),
+			});
+			expect(mine()).toEqual([{ type: "ldtk", name: "list_ldtk" }]);
+			expect(loader.unload(mine()[0])).toBe(true);
+			expect(loader.getLDtk("list_ldtk")).toBeNull();
+			expect(mine()).toEqual([]);
+		});
+
+		it("lists a script, which keeps nothing, until it is unloaded", async () => {
+			await loaded({
+				name: "list_js",
+				type: "js",
+				src: "data:text/javascript,globalThis.__listJs%20%3D%201%3B",
+			});
+			expect(mine()).toEqual([{ type: "js", name: "list_js" }]);
+			expect(loader.unload(mine()[0])).toBe(true);
+			expect(mine()).toEqual([]);
+		});
+
+		it("lists a game's own type while the loader holds it", async () => {
+			const kept = new Set();
+			loader.setParser(
+				"list_custom",
+				(asset, onload) => {
+					kept.add(asset.name);
+					onload();
+					return 1;
+				},
+				{
+					unload(asset) {
+						kept.delete(asset.name);
+					},
+				},
+			);
+			await loaded({ name: "list_mine", type: "list_custom", src: "x" });
+			expect(mine()).toEqual([{ type: "list_custom", name: "list_mine" }]);
+			expect(loader.unload(mine()[0])).toBe(true);
+			expect(kept.has("list_mine")).toBe(false);
+			expect(mine()).toEqual([]);
+		});
+
+		it("is empty after loader.unloadAll(), every type included", async () => {
+			const src = URL.createObjectURL(new Blob([await minimalAseprite()]));
+			await loaded(image("a"));
+			await loaded({ name: "list_ase", type: "aseprite", src });
+			URL.revokeObjectURL(src);
+			await loaded({ name: "silence", type: "audio", src: "/data/sfx/" });
+			await loaded({
+				name: "list_js",
+				type: "js",
+				src: "data:text/javascript,void%200",
+			});
+			expect(mine().length).toBe(3);
+			expect(listed("audio", "silence")).toBe(true);
+			loader.unloadAll();
+			expect(loader.getAssetList()).toEqual([]);
+		});
 	});
 
 	describe("MTL texture auto-loading (map_Kd)", () => {

@@ -101,6 +101,40 @@ const cacheByType = {
 export const CACHED_TYPES = Object.freeze(Object.keys(cacheByType));
 
 /**
+ * The name each cached type is known by: types that share a cache fold onto
+ * the first one registered for it above. A tile map is `"tmx"` under any of
+ * its type names, and a model `"gltf"` whether it was a `.gltf` or a `.glb`.
+ * Derived from the registry, like {@link CACHED_TYPES}.
+ * @type {Readonly<Record<string, string>>}
+ * @internal
+ * @ignore
+ */
+const canonicalTypes = (() => {
+	const first = new Map();
+	const types = {};
+	for (const [type, cache] of Object.entries(cacheByType)) {
+		if (!first.has(cache)) {
+			first.set(cache, type);
+		}
+		types[type] = first.get(cache);
+	}
+	return Object.freeze(types);
+})();
+
+/**
+ * The name an asset type is known by (see `canonicalTypes`): what the loader
+ * keys an asset's ownership on, and what {@link loader.getAssetList} lists it
+ * under. A type with no cache of its own is its own name.
+ * @param {string} type - the asset type, as used in the resource descriptor
+ * @returns {string} the type its cache is known by
+ * @internal
+ * @ignore
+ */
+export function canonicalType(type) {
+	return canonicalTypes[type] ?? type;
+}
+
+/**
  * Whether an asset of this type is cached under this name.
  *
  * The `in` test the delete below uses, exposed on its own so a caller that
@@ -155,6 +189,33 @@ export function deleteAsset(type, name) {
 export function assetNames(type) {
 	const cache = cacheByType[type];
 	return cache === undefined ? [] : Object.keys(cache);
+}
+
+/**
+ * Every asset in the caches above, as `{ type, name }`: grouped by cache, in
+ * registry order, each in the order its assets were loaded. A cache several
+ * types share is listed once, under the name it is known by (see
+ * `canonicalTypes`). Derived from the registry, so a cache added later is
+ * listed without another edit. {@link loader.getAssetList} adds what is kept
+ * outside these caches.
+ * @returns {{type: string, name: string}[]} a new array of new objects
+ * @internal
+ * @ignore
+ */
+export function cachedAssets() {
+	const list = [];
+	// a cache several types share is listed once, under its first type
+	const listed = new Set();
+	for (const [type, cache] of Object.entries(cacheByType)) {
+		if (listed.has(cache)) {
+			continue;
+		}
+		listed.add(cache);
+		for (const name of Object.keys(cache)) {
+			list.push({ type, name });
+		}
+	}
+	return list;
 }
 
 /*
