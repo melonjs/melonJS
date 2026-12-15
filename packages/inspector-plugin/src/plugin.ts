@@ -50,6 +50,7 @@ import { Toolbar } from "./ui/toolbar.ts";
 import { ViewBar } from "./ui/viewBar.ts";
 import { ViewportFit } from "./ui/viewportFit.ts";
 import { createView, type ViewControl } from "./view/viewControl.ts";
+import { Visibility } from "./visibility.ts";
 
 /** how often the docks read the scene again, in milliseconds */
 const REFRESH_INTERVAL = 250;
@@ -124,6 +125,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	/** what is selected: read it, set it, or listen to it */
 	readonly selection = new Selection();
 
+	/** what the inspector has hidden, to show again when it closes */
+	private readonly visibility = new Visibility(() => {
+		this.app.repaint();
+		this.refresh();
+	});
 	/** where the click that made the selection landed */
 	private readonly picked: PickContext = { pick: null };
 	private readonly toggleKey: number;
@@ -264,6 +270,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				this.selection.set(target);
 				this.frameSelection();
 			},
+			visibility: this.visibility,
 		});
 		this.inspectorDock = new InspectorDock({
 			selection: this.selection,
@@ -361,6 +368,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.timer = undefined;
 		this.root.hidden = true;
 		this.fit.restore();
+		// the game gets back everything it had: what was hidden shows again
+		this.visibility.showAll();
 		this.pointer.disable();
 		this.view?.release();
 		this.view = null;
@@ -410,6 +419,37 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	registerClassNames(classes: Parameters<typeof registerClassNames>[0]): void {
 		registerClassNames(classes);
 		this.refresh();
+	}
+
+	/**
+	 * Hide a renderable, and everything in it, while the inspector is open:
+	 * the eye on its row of the Scene dock, and the H key for the selection.
+	 * It is shown again, as it was, when the inspector closes.
+	 * @param target - the renderable to hide
+	 */
+	hide(target: Renderable): void {
+		this.visibility.hide(target);
+	}
+
+	/**
+	 * Show a renderable that {@link InspectorPlugin#hide} hid.
+	 * @param target - the renderable to show
+	 */
+	show(target: Renderable): void {
+		this.visibility.show(target);
+	}
+
+	/** Show everything that was hidden from the inspector. */
+	showAll(): void {
+		this.visibility.showAll();
+	}
+
+	/**
+	 * Whether a renderable was hidden from the inspector.
+	 * @param target - the renderable
+	 */
+	isHidden(target: Renderable): boolean {
+		return this.visibility.isHidden(target);
 	}
 
 	/**
@@ -464,6 +504,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			return;
 		}
 		this.close();
+		// also what was hidden from code while it was closed
+		this.visibility.showAll();
 		this.destroyed = true;
 		event.off(event.KEYDOWN, this.onKeyDown);
 		event.off(event.KEYUP, this.onKeyUp);
@@ -672,6 +714,17 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			case KEY.C:
 				if (edge) {
 					this.toggleOverlay("shapes");
+				}
+				break;
+			case KEY.H:
+				// hide the selection, or show it again; with Shift, show all
+				if (edge) {
+					const target = this.selection.target;
+					if (this.shiftHeld) {
+						this.visibility.showAll();
+					} else if (target !== null) {
+						this.visibility.toggle(target);
+					}
 				}
 				break;
 			case KEY.P:

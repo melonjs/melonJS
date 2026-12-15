@@ -891,6 +891,85 @@ describe.each([
 			).toBeCloseTo(180, 0);
 		});
 
+		// the eye at the end of a row of the Scene dock
+		function eyeOf(name: string): HTMLElement {
+			const row = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-row"),
+			).find((node) => node.querySelector(".mji-name")?.textContent === name);
+			const eye = row?.querySelector<HTMLElement>(".mji-eye");
+			if (eye === null || eye === undefined) {
+				throw new Error(`no eye on ${name}`);
+			}
+			return eye;
+		}
+
+		it("hides a node from its row's eye, and shows it again as it was", () => {
+			back.alpha = 0.5;
+			inspector.open();
+			eyeOf("back").click();
+			expect(back.alpha).toBe(0);
+			expect(inspector.isHidden(back)).toBe(true);
+			expect(
+				eyeOf("back")
+					.closest(".mji-row")
+					?.classList.contains("mji-hidden-node"),
+			).toBe(true);
+			// hiding is not selecting
+			expect(inspector.selection.target).toBeNull();
+			eyeOf("back").click();
+			expect(back.alpha).toBe(0.5);
+			expect(inspector.isHidden(back)).toBe(false);
+			back.alpha = 1;
+		});
+
+		it("hides everything in a container with it", () => {
+			inspector.open();
+			eyeOf("group").click();
+			expect(group.alpha).toBe(0);
+			// what is in it is not drawn, and keeps its own opacity for later
+			expect(inner.alpha).toBe(1);
+			expect(inner.getOpacity()).toBe(1);
+			inspector.show(group);
+			expect(group.alpha).toBe(1);
+		});
+
+		it("offers no eye on what the game itself hid, nor on a camera", () => {
+			inspector.open();
+			// the zone has an opacity of 0 of its own
+			expect(() => eyeOf("zone")).toThrow();
+			expect(() => eyeOf("default")).toThrow();
+		});
+
+		it("shows everything again when the inspector closes", () => {
+			inspector.open();
+			inspector.hide(back);
+			inspector.hide(front);
+			expect(front.alpha).toBe(0);
+			inspector.close();
+			expect(back.alpha).toBe(1);
+			expect(front.alpha).toBe(1);
+			expect(inspector.isHidden(back)).toBe(false);
+		});
+
+		it("hides the selection on H, shows it on H again, and all on Shift and H", () => {
+			inspector.open();
+			inspector.select(back);
+			key(input.KEY.H);
+			expect(back.alpha).toBe(0);
+			key(input.KEY.H);
+			expect(back.alpha).toBe(1);
+			inspector.hide(back);
+			inspector.hide(front);
+			key(input.KEY.SHIFT);
+			key(input.KEY.H);
+			event.emit(event.KEYUP, undefined, input.KEY.SHIFT);
+			expect(back.alpha).toBe(1);
+			expect(front.alpha).toBe(1);
+			inspector.hide(front);
+			inspector.showAll();
+			expect(front.alpha).toBe(1);
+		});
+
 		it("closes a section on a click on its title", () => {
 			inspector.open();
 			inspector.select(back);

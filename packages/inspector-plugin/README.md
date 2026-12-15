@@ -11,6 +11,7 @@ A read-only editor view of a running [melonJS](https://melonjs.org/) game.
 Press a key and the game pauses between two docks, as in a scene editor: the tree of everything in the world on one side, the properties of whatever you click on the other. Move the view around the level, or orbit a 3D scene, without the game knowing. Close it and the game carries on where it was.
 
 - **Scene dock**: the world as a tree, as containers hold it, then the stage's cameras, with a filter by name, class or detail. A node without a name shows what tells it from the others: its Tiled class, what its body collides as, its Tiled id
+- **hide and show** any node from the eye on its row, or `H` for the selection: a layer, a HUD, a whole container, to see what is behind. What was hidden shows again when the inspector closes
 - **Inspector dock**: position, size, bounds, opacity, tint, the sprite's frame, the physics body, and the renderable's own fields (`health`, `speed`, `state`), read again a few times a second
 - **click to select**: what is under the pointer, then on the next click what is under that; nothing needs registering for pointer events
 - **a view of your own**: in 2D, drag to slide and wheel to zoom, past the camera's bounds; in 3D, drag to orbit, right-drag (or Shift) to slide, wheel to go closer
@@ -27,7 +28,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **a profiler** in a panel under the viewport, from the status bar or `P`: a graph of what each frame's update and draw took, against the 60 frames a second line, and a graph of the memory the page holds (where the browser tells: Chromium ones), with the number of pooled objects
 - **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn
 - works on the WebGPU, WebGL and Canvas renderers, and draws nothing into the game's frame
-- it reads, and changes nothing: the camera, the pause and the pointer are given back as they were
+- it reads the game and leaves it as it was: the camera, the pause, the pointer and whatever was hidden are given back when it closes
 
 It complements the [debug plugin](https://www.npmjs.com/package/@melonjs/debug-plugin), which shows frame times and hitboxes.
 
@@ -80,6 +81,7 @@ Laid out as scene editors are: the play control in the middle of the top bar; th
 | the orientation gizmo | | click the end of an axis to look from that side; drag it to orbit |
 | `Home`, or the camera bar's readout | back to the game's view | the same |
 | `F` | centre the view on the selection | the same |
+| `H` | hide the selection, or show it again; with Shift, show everything hidden | the same |
 | `P` | show or hide the profiler | the same |
 | `B`, `C`, `V` | draw every bounding box, every collision shape, every velocity | the same |
 | `Esc` | clear the selection | the same |
@@ -118,6 +120,7 @@ inspector.selection.onChange((target) => {});
 
 inspector.pick(x, y);                // what is under a point of the screen, front to back
 inspector.registerClassNames({ PlayerEntity });   // for a minified build
+inspector.hide(hud);                 // and show(hud), showAll(), isHidden(hud)
 inspector.toggleProfiler();          // or toggleProfiler(true) / toggleProfiler(false)
 inspector.toggleOverlay("shapes");   // "bounds", "shapes" or "velocity"; a second argument sets it on or off
 inspector.frameSelection();
@@ -161,6 +164,7 @@ A development build needs none of this.
 - **The game's own camera is moved**, not replaced, and only while the game is paused: its position, angles, zoom and what it followed are put back when the game runs again or the inspector closes. Its bounds are never changed.
 - **While the game runs** with the inspector open (the play button, or `pause: false`), the camera is the game's and so is the keyboard: the view keys do nothing, so that a game whose arrows walk the hero is not also sliding the view. Only the key that closes the inspector is read.
 - **The pointer does not reach the game** while the inspector is open, running or not: a click selects.
+- **Hiding a node** sets its `alpha` to 0, which hides what is in it too, and puts its own value back when it is shown again or the inspector closes. It is the one thing the inspector changes in the scene.
 - **The canvas is shown between the docks** by a CSS transform, taken off on closing. Its size does not change, so the engine sees no resize.
 
 ## Development

@@ -135,7 +135,10 @@ plugin.cache.inspector.select(player);            // from code or the console
 plugin.cache.inspector.selection.onChange((target) => { /* … */ });
 ```
 
-It changes nothing in the game: it reads. Under a `Camera3d` a click finds
+It reads the game and gives it back as it was. The one thing it changes is
+what you hide: the eye on a row of the Scene dock (or `H` for the selection)
+sets that node's `alpha` to 0, hiding what is in it too, and its own value
+comes back when it is shown again or the inspector closes. Under a `Camera3d` a click finds
 meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), the nearest first and
 the one behind it on the next click, a floor with `pickable` false included:
 that flag keeps a mesh from the game's own `camera.pick`, not from the

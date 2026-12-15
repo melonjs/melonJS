@@ -14,6 +14,7 @@
 - The collision shapes of the selection are drawn over it, in 2D and in 3D, as the physics adapter gives them
 - A click on a tile layer shows the tile under it: its cell, id, tileset and flips
 - The docks are resized from their edge and hidden from the toolbar, and the layout is remembered
+- An eye on each row of the Scene dock hides that node and everything in it, and shows it again as it was; `H` does it for the selection, Shift and `H` shows everything. Also `hide`, `show`, `showAll` and `isHidden`. What was hidden shows again when the inspector closes
 - An Overlays menu in the viewport's header draws over the whole scene, in 2D and in 3D: every bounding box (`B`), every body's collision shapes (`C`, a 3D box by its edges and a sphere by its rings), and an arrow on every moving body (`V`). Also the `overlays` option and `toggleOverlay`
 - A profiler, in a panel under the viewport (the status bar's Profiler button, `P`, the `profiler` option, `toggleProfiler`): a graph of the time each frame's update and draw took, with the 60 frames a second line, and a graph of the memory the page holds where the browser tells it, with the number of pooled objects
 - A status bar under the viewport: the frame rate, how long the last update and the last draw took, how many renderables are in the world and how many are drawn

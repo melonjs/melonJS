@@ -158,6 +158,22 @@ const CSS = `
 /* the details give way before the name does */
 .mji-class { flex: 0 100 auto; min-width: 0; color: var(--mji-dim); margin-left: 6px; overflow: hidden; text-overflow: ellipsis; }
 .mji-count { color: var(--mji-dim); margin-left: auto; padding-left: 8px; font-variant-numeric: tabular-nums; }
+.mji-eye {
+	flex: none;
+	display: flex;
+	align-items: center;
+	/* at the end of the row: after the count, when there is one */
+	margin-left: auto;
+	padding-left: 6px;
+	color: var(--mji-dim);
+	cursor: pointer;
+	visibility: hidden;
+}
+.mji-count + .mji-eye { margin-left: 0; }
+.mji-row:hover .mji-eye, .mji-hidden-node .mji-eye { visibility: visible; }
+.mji-eye:hover { color: var(--mji-text); }
+.mji-hidden-node .mji-eye { color: var(--mji-accent); }
+.mji-hidden-node .mji-name, .mji-hidden-node .mji-icon { opacity: 0.45; }
 .mji-more { color: var(--mji-dim); font-style: italic; }
 .mji-empty { color: var(--mji-dim); padding: 16px 12px; text-align: center; white-space: normal; }
 

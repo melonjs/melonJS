@@ -1,4 +1,4 @@
-import { Container, type Renderable } from "melonjs";
+import { Camera2d, Container, type Renderable } from "melonjs";
 import {
 	classOf,
 	detailOf,
@@ -8,6 +8,7 @@ import {
 	parentOf,
 } from "../nodeKind.ts";
 import type { Selection } from "../selection.ts";
+import type { Visibility } from "../visibility.ts";
 import { el } from "./dom.ts";
 
 /** how many children of one container are listed before "and n more" */
@@ -16,6 +17,12 @@ const MAX_CHILDREN = 200;
 const MAX_MATCHES = 500;
 /** the indent of one level, in CSS pixels */
 const INDENT = 14;
+
+/** the eye of a row, open and closed: drawn here, so nothing is downloaded */
+const EYE_OPEN =
+	'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.9" fill="currentColor" stroke="none"/></svg>';
+const EYE_CLOSED =
+	'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z" opacity="0.45"/><path d="M3 13L13 3" stroke-linecap="round"/></svg>';
 
 /** what the Scene dock needs from outside */
 export interface SceneDockOptions {
@@ -29,6 +36,8 @@ export interface SceneDockOptions {
 	selection: Selection;
 	/** a double click on a row */
 	onActivate: (target: Renderable) => void;
+	/** what the inspector has hidden, which the eye on a row shows and sets */
+	visibility: Visibility;
 }
 
 /** one line of the tree */
@@ -134,6 +143,7 @@ export class SceneDock {
 							childrenOf(target).length,
 							row.expanded ? 1 : 0,
 							target.getOpacity() > 0 ? 1 : 0,
+							this.options.visibility.isHidden(target) ? 1 : 0,
 						].join("|");
 			})
 			.join("\n");
@@ -267,6 +277,18 @@ export class SceneDock {
 		if (count > 0) {
 			element.append(el("span", "mji-count", String(count)));
 		}
+		// The eye: hide this node, or show it again. Not on a camera, which
+		// draws nothing, nor on what the game itself made transparent.
+		const hidden = this.options.visibility.isHidden(target);
+		if (!(target instanceof Camera2d) && (hidden || target.alpha > 0)) {
+			const eye = el("span", "mji-eye");
+			eye.innerHTML = hidden ? EYE_CLOSED : EYE_OPEN;
+			eye.title = hidden ? "Show" : "Hide (H)";
+			element.append(eye);
+			if (hidden) {
+				element.classList.add("mji-hidden-node");
+			}
+		}
 		return element;
 	}
 
@@ -282,6 +304,14 @@ export class SceneDock {
 	private readonly onClick = (event: MouseEvent): void => {
 		const row = this.rowOf(event);
 		if (row === undefined || row.target === null) {
+			return;
+		}
+		if (
+			event.target instanceof Element &&
+			event.target.closest(".mji-eye") !== null
+		) {
+			this.options.visibility.toggle(row.target);
+			this.refresh();
 			return;
 		}
 		const onTwisty =
