@@ -1,0 +1,318 @@
+import {
+	Application,
+	Camera3d,
+	Container,
+	Mesh,
+	Renderable,
+	Stage,
+	state,
+	Vector3d,
+	video,
+} from "melonjs";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+} from "vitest";
+import { InspectorPlugin } from "../src/index.ts";
+
+// a cube around its origin
+function cube(name: string, x: number, y: number, z: number, half = 50): Mesh {
+	const h = half;
+	const mesh = new Mesh(x, y, {
+		vertices: new Float32Array([
+			-h,
+			-h,
+			-h,
+			h,
+			-h,
+			-h,
+			h,
+			h,
+			-h,
+			-h,
+			h,
+			-h,
+			-h,
+			-h,
+			h,
+			h,
+			-h,
+			h,
+			h,
+			h,
+			h,
+			-h,
+			h,
+			h,
+		]),
+		uvs: new Float32Array(16),
+		indices: new Uint16Array([
+			0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1, 3, 2, 6, 3, 6, 7, 0,
+			3, 7, 0, 7, 4, 1, 5, 6, 1, 6, 2,
+		]),
+		width: h * 2,
+		height: h * 2,
+		scale: 1,
+		normalize: false,
+		cullBackFaces: false,
+		castGroundShadow: false,
+	});
+	mesh.depth = z;
+	mesh.name = name;
+	return mesh;
+}
+
+describe("inspector under a Camera3d", () => {
+	const WIDTH = 320;
+	const HEIGHT = 200;
+	let app: Application;
+	let camera: Camera3d;
+	let inspector: InspectorPlugin;
+	let middle: Mesh;
+	let side: Mesh;
+	let floor: Mesh;
+	let hud: Renderable;
+	const point = new Vector3d();
+
+	function pointer(
+		type: string,
+		x: number,
+		y: number,
+		init: PointerEventInit = {},
+	): void {
+		const canvas = app.renderer.getCanvas();
+		const rect = canvas.getBoundingClientRect();
+		canvas.dispatchEvent(
+			new PointerEvent(type, {
+				pointerId: 1,
+				pointerType: "mouse",
+				bubbles: true,
+				cancelable: true,
+				clientX: rect.left + (x * rect.width) / app.renderer.width,
+				clientY: rect.top + (y * rect.height) / app.renderer.height,
+				...init,
+			}),
+		);
+	}
+
+	function drag(dx: number, dy: number, init: PointerEventInit = {}): void {
+		pointer("pointerdown", 160, 100, init);
+		pointer("pointermove", 160 + dx, 100 + dy, init);
+		pointer("pointerup", 160 + dx, 100 + dy, init);
+	}
+
+	function wheel(deltaY: number): void {
+		app.renderer
+			.getCanvas()
+			.dispatchEvent(
+				new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true }),
+			);
+	}
+
+	// how far the camera is from a point of the world
+	function distanceTo(x: number, y: number, z: number): number {
+		return Math.hypot(camera.pos.x - x, camera.pos.y - y, camera.depth - z);
+	}
+
+	function pose(): number[] {
+		return [camera.pos.x, camera.pos.y, camera.depth, camera.yaw, camera.pitch];
+	}
+
+	beforeAll(async () => {
+		app = new Application(WIDTH, HEIGHT, {
+			parent: document.body,
+			renderer: video.WEBGL,
+			antiAlias: false,
+			failIfMajorPerformanceCaveat: false,
+		});
+		await app.init();
+		camera = new Camera3d(0, 0, WIDTH, HEIGHT);
+		const scene = state.USER + 21;
+		state.set(scene, new Stage({ cameras: [camera] }));
+		state.change(scene, true);
+		state.stop();
+
+		middle = cube("middle", 0, 0, 0);
+		side = cube("side", 300, 0, 0);
+		floor = cube("floor", 0, 300, 0, 200);
+		floor.pickable = false;
+		hud = new Renderable(0, 0, 60, 20);
+		hud.anchorPoint.set(0, 0);
+		hud.name = "hud";
+		hud.floating = true;
+		const group = new Container(0, 0, Infinity, Infinity);
+		group.name = "group";
+		group.autoDepth = false;
+		group.addChild(side);
+		app.world.autoDepth = false;
+		app.world.addChild(middle);
+		app.world.addChild(group);
+		app.world.addChild(floor);
+		app.world.addChild(hud);
+		app.world.sortNow(true);
+	});
+	afterAll(() => {
+		app.destroy();
+	});
+	beforeEach(() => {
+		camera.setClipPlanes(1, 5000);
+		camera.setPosition(0, 0, -600);
+		camera.yaw = 0;
+		camera.pitch = 0;
+		camera.roll = 0;
+		camera.unfollow();
+		camera.update(0);
+		app.world.update(16);
+		inspector = new InspectorPlugin({}, app);
+	});
+	afterEach(() => {
+		inspector.destroy();
+		if (state.isPaused()) {
+			state.resume();
+		}
+	});
+
+	it("selects the mesh under a click, and a HUD before a mesh", () => {
+		inspector.open();
+		pointer("pointerdown", 160, 100);
+		pointer("pointerup", 160, 100);
+		expect(inspector.selection.target).toBe(middle);
+		expect(inspector.pick(10, 10)).toEqual([hud]);
+		// nothing there but the sky
+		expect(inspector.pick(160, 5)).toEqual([]);
+	});
+
+	it("leaves a mesh that opted out of picking to the Scene dock", () => {
+		// the floor fills the bottom of the screen, and is not picked
+		expect(camera.worldToScreen(point.set(0, 100, 0))?.y).toBeLessThan(HEIGHT);
+		expect(inspector.pick(160, 190)).toEqual([]);
+		inspector.open();
+		Array.from(document.querySelectorAll<HTMLElement>(".mji-row"))
+			.find((row) => row.textContent.includes("floor"))
+			?.click();
+		expect(inspector.selection.target).toBe(floor);
+	});
+
+	it("turns around what the camera looks at on a drag", () => {
+		inspector.open();
+		drag(60, 0);
+		expect(camera.yaw).not.toBe(0);
+		expect(camera.pos.x).not.toBeCloseTo(0, 0);
+		// still looking at the cube, from as far: its face is 550 away
+		expect(distanceTo(0, 0, -50)).toBeCloseTo(550, 0);
+		const centre = camera.worldToScreen(point.set(0, 0, -50));
+		expect(centre?.x).toBeCloseTo(WIDTH / 2, 0);
+		expect(centre?.y).toBeCloseTo(HEIGHT / 2, 0);
+	});
+
+	it("tilts on a vertical drag, and stops short of straight up or down", () => {
+		inspector.open();
+		drag(0, 40);
+		expect(camera.pitch).toBeLessThan(0);
+		drag(0, 5000);
+		expect(camera.pitch).toBeGreaterThan(-Math.PI / 2);
+		expect(camera.pitch).toBeCloseTo(-1.5, 5);
+	});
+
+	it("slides on a drag with the right button, or with Shift", () => {
+		inspector.open();
+		const before = camera.worldToScreen(point.set(0, 0, -50))?.x ?? 0;
+		drag(40, 0, { button: 2 });
+		expect(camera.yaw).toBe(0);
+		// the point under the pointer follows it
+		expect(camera.worldToScreen(point.set(0, 0, -50))?.x).toBeCloseTo(
+			before + 40,
+			0,
+		);
+		drag(-40, 0, { shiftKey: true });
+		expect(camera.worldToScreen(point.set(0, 0, -50))?.x).toBeCloseTo(
+			before,
+			0,
+		);
+	});
+
+	it("goes closer and further on the wheel", () => {
+		inspector.open();
+		wheel(-400);
+		expect(distanceTo(0, 0, -50)).toBeLessThan(550);
+		wheel(2000);
+		expect(distanceTo(0, 0, -50)).toBeGreaterThan(550);
+	});
+
+	it("puts the camera back on closing, and on reset", () => {
+		camera.setPosition(20, -40, -500);
+		camera.yaw = 0.2;
+		camera.pitch = -0.1;
+		camera.update(0);
+		const before = pose();
+		inspector.open();
+		drag(80, 30);
+		drag(20, 10, { button: 2 });
+		wheel(-300);
+		expect(pose()).not.toEqual(before);
+		inspector.resetView();
+		expect(pose()).toEqual(before);
+		drag(80, 30);
+		inspector.close();
+		expect(pose()).toEqual(before);
+	});
+
+	it("stops following while open, and follows again once closed", () => {
+		camera.follow(middle);
+		inspector.open();
+		expect(camera.target).toBeNull();
+		inspector.close();
+		expect(camera.target).toBe(middle.pos);
+		camera.unfollow();
+	});
+
+	it("brings the selection to the middle of the view when asked", () => {
+		inspector.open();
+		inspector.select(side);
+		inspector.frameSelection();
+		const centre = camera.worldToScreen(point.set(300, 0, 0));
+		expect(centre?.x).toBeCloseTo(WIDTH / 2, 0);
+		expect(centre?.y).toBeCloseTo(HEIGHT / 2, 0);
+		// whole on the screen, and not a speck
+		const corner = camera.worldToScreen(point.set(350, 50, -50));
+		expect(corner?.x).toBeLessThan(WIDTH);
+		expect(corner?.y).toBeLessThan(HEIGHT);
+		expect((corner?.y ?? 0) - HEIGHT / 2).toBeGreaterThan(HEIGHT / 10);
+	});
+
+	it("outlines a mesh, and a container around what is in it", () => {
+		inspector.open();
+		const outline = document.querySelector<HTMLElement>(".mji-outline");
+		const canvas = app.renderer.getCanvas().getBoundingClientRect();
+		const scale = canvas.width / app.renderer.width;
+		const centreOf = (): number => {
+			const rect = outline?.getBoundingClientRect();
+			return ((rect?.left ?? 0) + (rect?.width ?? 0) / 2 - canvas.left) / scale;
+		};
+		inspector.select(middle);
+		expect(outline?.hidden).toBe(false);
+		expect(centreOf()).toBeCloseTo(WIDTH / 2, 0);
+		// `side` is to the right, and its container is around it alone
+		inspector.select(side);
+		const sideCentre = centreOf();
+		expect(sideCentre).toBeGreaterThan(WIDTH / 2 + 20);
+		inspector.select(side.ancestor);
+		expect(centreOf()).toBeCloseTo(sideCentre, 0);
+	});
+
+	it("shows a mesh's box in the world", () => {
+		inspector.open();
+		inspector.select(side);
+		const row = Array.from(document.querySelectorAll(".mji-prop")).find(
+			(node) => node.querySelector(".mji-prop-label")?.textContent === "3D box",
+		);
+		expect(row?.querySelector(".mji-prop-value")?.textContent).toBe(
+			"250, -50, -50  →  350, 50, 50",
+		);
+	});
+});

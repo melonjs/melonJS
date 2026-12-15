@@ -1,0 +1,488 @@
+import {
+	Application,
+	Camera2d,
+	Container,
+	event,
+	input,
+	Renderable,
+	Stage,
+	state,
+	video,
+} from "melonjs";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+} from "vitest";
+import { InspectorPlugin, pickAll } from "../src/index.ts";
+
+// a renderable of a given box, from its top left corner
+function box(
+	name: string,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+): Renderable {
+	const renderable = new Renderable(x, y, width, height);
+	renderable.anchorPoint.set(0, 0);
+	renderable.name = name;
+	return renderable;
+}
+
+// the names of the rows the Scene dock shows
+function rows(): string[] {
+	return Array.from(document.querySelectorAll(".mji-row .mji-name")).map(
+		(node) => node.textContent,
+	);
+}
+
+// the value the Inspector dock shows beside a label
+function shown(label: string): string | undefined {
+	for (const row of document.querySelectorAll(".mji-prop")) {
+		if (row.querySelector(".mji-prop-label")?.textContent === label) {
+			return row.querySelector(".mji-prop-value")?.textContent ?? "";
+		}
+	}
+	return undefined;
+}
+
+describe.each([
+	["Canvas", video.CANVAS],
+	["WebGL", video.WEBGL],
+] as const)("inspector (%s)", (_name, renderer) => {
+	let app: Application;
+	let inspector: InspectorPlugin;
+	let back: Renderable;
+	let front: Renderable;
+	let zone: Renderable;
+	let hud: Renderable;
+	let group: Container;
+	let inner: Renderable;
+
+	// a pointer event on the canvas, at a point of the game's screen
+	function pointer(type: string, x: number, y: number, button = 0): void {
+		const canvas = app.renderer.getCanvas();
+		const rect = canvas.getBoundingClientRect();
+		canvas.dispatchEvent(
+			new PointerEvent(type, {
+				pointerId: 1,
+				pointerType: "mouse",
+				button,
+				bubbles: true,
+				cancelable: true,
+				clientX: rect.left + (x * rect.width) / app.renderer.width,
+				clientY: rect.top + (y * rect.height) / app.renderer.height,
+			}),
+		);
+	}
+
+	function click(x: number, y: number): void {
+		pointer("pointerdown", x, y);
+		pointer("pointerup", x, y);
+	}
+
+	function wheel(deltaY: number, x: number, y: number): void {
+		const canvas = app.renderer.getCanvas();
+		const rect = canvas.getBoundingClientRect();
+		canvas.dispatchEvent(
+			new WheelEvent("wheel", {
+				deltaY,
+				bubbles: true,
+				cancelable: true,
+				clientX: rect.left + (x * rect.width) / app.renderer.width,
+				clientY: rect.top + (y * rect.height) / app.renderer.height,
+			}),
+		);
+	}
+
+	function key(keyCode: number): void {
+		event.emit(event.KEYDOWN, undefined, keyCode, true);
+	}
+
+	beforeAll(async () => {
+		app = new Application(320, 200, {
+			parent: document.body,
+			renderer,
+			antiAlias: false,
+		});
+		await app.init();
+		const scene = state.USER + (renderer === video.CANVAS ? 11 : 12);
+		state.set(scene, new Stage({ cameraClass: Camera2d }));
+		state.change(scene, true);
+		state.stop();
+
+		// two boxes that overlap, `front` over `back`; a zone that paints
+		// nothing over both; a box in a container; a HUD in screen space
+		back = box("back", 100, 100, 40, 40);
+		front = box("front", 120, 110, 40, 40);
+		zone = box("zone", 90, 90, 100, 100);
+		zone.alpha = 0;
+		group = new Container(0, 0, 320, 200);
+		group.name = "group";
+		inner = box("inner", 20, 150, 30, 30);
+		group.addChild(inner);
+		hud = box("hud", 0, 0, 60, 20);
+		hud.floating = true;
+		app.world.addChild(back, 1);
+		app.world.addChild(front, 2);
+		app.world.addChild(group, 3);
+		app.world.addChild(zone, 4);
+		app.world.addChild(hud, 10);
+		// a container sorts its children on the next frame: the stage is stopped
+		app.world.sortNow(true);
+		app.world.update(16);
+	});
+	afterAll(() => {
+		app.destroy();
+	});
+	beforeEach(() => {
+		inspector = new InspectorPlugin({}, app);
+	});
+	afterEach(() => {
+		inspector.destroy();
+		if (state.isPaused()) {
+			state.resume();
+		}
+		app.viewport.zoom = 1;
+		app.viewport.pos.set(0, 0);
+		app.viewport.unfollow();
+	});
+
+	describe("opening and closing", () => {
+		it("is closed until asked, and adds nothing visible", () => {
+			expect(inspector.isOpen).toBe(false);
+			expect(document.querySelector<HTMLElement>(".mji")?.hidden).toBe(true);
+		});
+
+		it("opens on its key, pauses the game, and closes on the same key", () => {
+			key(input.KEY.I);
+			expect(inspector.isOpen).toBe(true);
+			expect(state.isPaused()).toBe(true);
+			expect(document.querySelector<HTMLElement>(".mji")?.hidden).toBe(false);
+			key(input.KEY.I);
+			expect(inspector.isOpen).toBe(false);
+			expect(state.isPaused()).toBe(false);
+		});
+
+		it("answers to another key when given one", () => {
+			inspector.destroy();
+			inspector = new InspectorPlugin({ toggleKey: input.KEY.F2 }, app);
+			key(input.KEY.I);
+			expect(inspector.isOpen).toBe(false);
+			key(input.KEY.F2);
+			expect(inspector.isOpen).toBe(true);
+		});
+
+		it("leaves paused a game that was paused before it opened", () => {
+			state.pause();
+			inspector.open();
+			inspector.close();
+			expect(state.isPaused()).toBe(true);
+		});
+
+		it("does not pause when told not to", () => {
+			inspector.destroy();
+			inspector = new InspectorPlugin({ pause: false }, app);
+			inspector.open();
+			expect(state.isPaused()).toBe(false);
+		});
+
+		it("runs and pauses the game from the toolbar without closing", () => {
+			inspector.open();
+			const run = document.querySelector<HTMLElement>(".mji-run");
+			run?.click();
+			expect(state.isPaused()).toBe(false);
+			expect(inspector.isOpen).toBe(true);
+			run?.click();
+			expect(state.isPaused()).toBe(true);
+		});
+
+		it("removes everything it added when destroyed", () => {
+			inspector.open();
+			inspector.destroy();
+			expect(document.querySelector(".mji")).toBeNull();
+			expect(state.isPaused()).toBe(false);
+			expect(app.renderer.getCanvas().style.transform).toBe("");
+		});
+	});
+
+	describe("picking", () => {
+		it("lists what is under a point, the one on top first and the unpainted last", () => {
+			expect(inspector.pick(130, 120)).toEqual([front, back, zone]);
+			expect(inspector.pick(105, 105)).toEqual([back, zone]);
+			expect(inspector.pick(300, 20)).toEqual([]);
+		});
+
+		it("finds a renderable inside a container, and a floating one in screen space", () => {
+			expect(inspector.pick(30, 160)).toEqual([inner]);
+			expect(inspector.pick(10, 10)).toEqual([hud]);
+			// the view moved: the HUD stays where it is on the screen
+			app.viewport.pos.set(500, 500);
+			expect(pickAll(app.world, app.viewport, 10, 10)).toEqual([hud]);
+		});
+
+		it("follows the camera's position and zoom", () => {
+			app.viewport.pos.set(100, 100);
+			// below the HUD, which stays in the corner of the screen
+			expect(inspector.pick(5, 25)).toEqual([back, zone]);
+			app.viewport.zoom = 2;
+			// world (125, 115) is at screen (50, 30)
+			expect(inspector.pick(50, 30)).toEqual([front, back, zone]);
+		});
+
+		it("selects on a click, goes one deeper on the next, and clears on nothing", () => {
+			inspector.open();
+			click(130, 120);
+			expect(inspector.selection.target).toBe(front);
+			click(130, 120);
+			expect(inspector.selection.target).toBe(back);
+			click(130, 120);
+			expect(inspector.selection.target).toBe(zone);
+			click(130, 120);
+			expect(inspector.selection.target).toBe(front);
+			click(300, 20);
+			expect(inspector.selection.target).toBeNull();
+		});
+
+		it("starts from the top again on another spot", () => {
+			inspector.open();
+			click(130, 120);
+			click(135, 130);
+			expect(inspector.selection.target).toBe(front);
+		});
+
+		it("keeps the pointer from the game while open, and gives it back", () => {
+			let seen = 0;
+			const count = (): void => {
+				seen++;
+			};
+			const canvas = app.renderer.getCanvas();
+			canvas.addEventListener("pointerdown", count);
+			inspector.open();
+			click(130, 120);
+			expect(seen).toBe(0);
+			inspector.close();
+			click(130, 120);
+			expect(seen).toBe(1);
+			expect(inspector.selection.target).toBe(front);
+			canvas.removeEventListener("pointerdown", count);
+		});
+
+		it("tells of each change of selection", () => {
+			const seen: (Renderable | null)[] = [];
+			inspector.destroy();
+			inspector = new InspectorPlugin(
+				{ onSelect: (target) => seen.push(target) },
+				app,
+			);
+			inspector.select(back);
+			inspector.select(back);
+			inspector.select(null);
+			expect(seen).toEqual([back, null]);
+		});
+
+		it("clears the selection on Escape", () => {
+			inspector.open();
+			inspector.select(back);
+			key(input.KEY.ESC);
+			expect(inspector.selection.target).toBeNull();
+		});
+	});
+
+	describe("the view", () => {
+		it("moves with a drag, which is not a click", () => {
+			inspector.open();
+			inspector.select(back);
+			pointer("pointerdown", 200, 100);
+			pointer("pointermove", 230, 110);
+			pointer("pointerup", 230, 110);
+			expect(app.viewport.pos.x).toBeCloseTo(-30, 0);
+			expect(app.viewport.pos.y).toBeCloseTo(-10, 0);
+			expect(inspector.selection.target).toBe(back);
+		});
+
+		it("zooms on the wheel, around the pointer", () => {
+			inspector.open();
+			const before = app.viewport.localToWorld(130, 120).clone();
+			wheel(-400, 130, 120);
+			expect(app.viewport.zoom).toBeGreaterThan(1);
+			const after = app.viewport.localToWorld(130, 120);
+			expect(after.x).toBeCloseTo(before.x, 0);
+			expect(after.y).toBeCloseTo(before.y, 0);
+			wheel(2000, 130, 120);
+			expect(app.viewport.zoom).toBeLessThan(1);
+		});
+
+		it("goes past the camera's bounds, and leaves them as they were", () => {
+			app.viewport.setBounds(0, 0, 320, 200);
+			inspector.open();
+			inspector.select(back);
+			pointer("pointerdown", 200, 100);
+			pointer("pointermove", 260, 100);
+			pointer("pointerup", 260, 100);
+			expect(app.viewport.pos.x).toBeLessThan(0);
+			expect(app.viewport.bounds.width).toBe(320);
+		});
+
+		it("puts the camera back on closing: position, zoom and target", () => {
+			app.viewport.follow(back, app.viewport.AXIS.BOTH);
+			app.viewport.pos.set(12, 34);
+			inspector.open();
+			expect(app.viewport.target).toBeNull();
+			wheel(-400, 130, 120);
+			pointer("pointerdown", 200, 100);
+			pointer("pointermove", 260, 150);
+			pointer("pointerup", 260, 150);
+			inspector.close();
+			expect(app.viewport.pos.x).toBe(12);
+			expect(app.viewport.pos.y).toBe(34);
+			expect(app.viewport.zoom).toBe(1);
+			expect(app.viewport.target).toBe(back.pos);
+		});
+
+		it("goes back to the game's view on reset, still open", () => {
+			inspector.open();
+			wheel(600, 130, 120);
+			inspector.resetView();
+			expect(app.viewport.zoom).toBe(1);
+			expect(app.viewport.pos.x).toBe(0);
+			expect(inspector.isOpen).toBe(true);
+		});
+
+		it("centres on the selection when asked, by the key too", () => {
+			inspector.open();
+			inspector.select(inner);
+			key(input.KEY.F);
+			const centre = app.viewport.localToWorld(160, 100);
+			expect(centre.x).toBeCloseTo(35, 0);
+			expect(centre.y).toBeCloseTo(165, 0);
+		});
+
+		it("outlines the selection where it is drawn", () => {
+			inspector.open();
+			inspector.select(back);
+			const outline = document.querySelector<HTMLElement>(".mji-outline");
+			const canvas = app.renderer.getCanvas().getBoundingClientRect();
+			const scale = canvas.width / app.renderer.width;
+			const rect = outline?.getBoundingClientRect();
+			expect(outline?.hidden).toBe(false);
+			expect((rect?.left ?? 0) - canvas.left).toBeCloseTo(100 * scale, 0);
+			expect((rect?.top ?? 0) - canvas.top).toBeCloseTo(100 * scale, 0);
+			expect(rect?.width).toBeCloseTo(40 * scale, 0);
+			inspector.select(null);
+			expect(outline?.hidden).toBe(true);
+		});
+	});
+
+	describe("the docks", () => {
+		it("lists the world as a tree, containers closed until opened", () => {
+			inspector.open();
+			expect(rows()).toEqual([
+				"rootContainer",
+				"hud",
+				"zone",
+				"group",
+				"front",
+				"back",
+			]);
+			const twisty = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-row"),
+			)
+				.find((row) => row.textContent.includes("group"))
+				?.querySelector<HTMLElement>(".mji-twisty");
+			twisty?.click();
+			expect(rows()).toContain("inner");
+		});
+
+		it("opens the tree down to what a click on the game selects", () => {
+			inspector.open();
+			click(30, 160);
+			expect(rows()).toContain("inner");
+			expect(
+				document.querySelector(".mji-row.mji-selected .mji-name")?.textContent,
+			).toBe("inner");
+		});
+
+		it("selects from a row, and filters by name or class", () => {
+			inspector.open();
+			const filter = document.querySelector<HTMLInputElement>(".mji-filter");
+			if (filter === null) {
+				throw new Error("no filter");
+			}
+			filter.value = "inn";
+			filter.dispatchEvent(new Event("input"));
+			expect(rows()).toEqual(["inner"]);
+			document.querySelector<HTMLElement>(".mji-row")?.click();
+			expect(inspector.selection.target).toBe(inner);
+			filter.value = "container";
+			filter.dispatchEvent(new Event("input"));
+			expect(rows()).toEqual(["rootContainer", "group"]);
+		});
+
+		it("shows the selection's properties, and a game's own fields", () => {
+			Object.assign(back, { health: 3 });
+			inspector.open();
+			expect(shown("Position")).toBeUndefined();
+			inspector.select(back);
+			expect(shown("Class")).toBe("Renderable");
+			expect(shown("Name")).toBe("back");
+			expect(shown("Position")).toBe("100, 100, 1");
+			expect(shown("Size")).toBe("40, 40");
+			expect(shown("Bounds")).toBe("100, 100  40 × 40");
+			expect(shown("Parent")).toBe("rootContainer");
+			expect(shown("health")).toBe("3");
+			// a renderable has no body, and is not a container
+			expect(shown("Velocity")).toBeUndefined();
+			expect(shown("Children")).toBeUndefined();
+			inspector.select(group);
+			expect(shown("Children")).toBe("1");
+		});
+
+		it("reads the values again while open", async () => {
+			inspector.open();
+			inspector.select(front);
+			front.pos.x = 150;
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			expect(shown("Position")).toBe("150, 110, 2");
+			front.pos.x = 120;
+		});
+
+		it("shows a section a game adds", () => {
+			inspector.groups.push({
+				title: "Game",
+				properties: (target) =>
+					target === back ? [{ label: "Lives", get: () => 7 }] : [],
+			});
+			inspector.open();
+			inspector.select(back);
+			expect(shown("Lives")).toBe("7");
+			inspector.select(front);
+			expect(shown("Lives")).toBeUndefined();
+		});
+
+		it("closes a section on a click on its title", () => {
+			inspector.open();
+			inspector.select(back);
+			Array.from(document.querySelectorAll<HTMLElement>(".mji-group-title"))
+				.find((title) => title.textContent.includes("Transform"))
+				?.click();
+			expect(shown("Position")).toBeUndefined();
+			expect(shown("Name")).toBe("back");
+		});
+
+		it("drops a selection that left the world", async () => {
+			const gone = box("gone", 250, 150, 10, 10);
+			app.world.addChild(gone, 5);
+			inspector.open();
+			inspector.select(gone);
+			app.world.removeChildNow(gone);
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			expect(inspector.selection.target).toBeNull();
+		});
+	});
+});

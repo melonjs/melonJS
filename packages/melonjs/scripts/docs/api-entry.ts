@@ -40,6 +40,14 @@ export {
 	type VirtualStick,
 } from "../../../gamepad-plugin/src/index.ts";
 export {
+	type InspectorGroup,
+	InspectorPlugin,
+	type InspectorPluginOptions,
+	type InspectorProperty,
+	Selection,
+	type SelectionListener,
+} from "../../../inspector-plugin/src/index.ts";
+export {
 	MatterAdapter,
 	type MatterAdapterOptions,
 } from "../../../matter-adapter/src/index.ts";

@@ -1,0 +1,65 @@
+import type { Renderable } from "melonjs";
+
+/**
+ * One value the inspector shows for a renderable.
+ *
+ * Read-only for now: a property is described rather than drawn, so that a
+ * later version can add a way to write it without changing what describes it.
+ */
+export interface InspectorProperty {
+	/** the name shown beside the value */
+	label: string;
+	/**
+	 * Read the value. `undefined` leaves the row out; anything else is
+	 * formatted for display (numbers, strings, booleans, vectors, colors and
+	 * bounds are shown as such, other objects by their class name).
+	 */
+	get: (target: Renderable) => unknown;
+}
+
+/**
+ * A titled section of the Inspector dock.
+ * @example
+ * // show a game's own values for its enemies
+ * plugin.cache.inspector.groups.push({
+ *     title: "Enemy",
+ *     properties: (target) =>
+ *         target instanceof Enemy
+ *             ? [
+ *                     { label: "Health", get: (enemy) => (enemy as Enemy).health },
+ *                     { label: "State", get: (enemy) => (enemy as Enemy).state },
+ *                 ]
+ *             : [],
+ * });
+ */
+export interface InspectorGroup {
+	/** the section's heading */
+	title: string;
+	/**
+	 * The properties this section shows for a renderable: none when the
+	 * section does not apply to it, and the section is then left out.
+	 */
+	properties: (target: Renderable) => InspectorProperty[];
+}
+
+/** The options of the {@link InspectorPlugin}. */
+export interface InspectorPluginOptions {
+	/**
+	 * The key that opens and closes the inspector, an `input.KEY` code.
+	 * @default input.KEY.I
+	 */
+	toggleKey?: number;
+	/**
+	 * Pause the game while the inspector is open. The toolbar's play button
+	 * runs it again without closing the inspector.
+	 * @default true
+	 */
+	pause?: boolean;
+	/**
+	 * Open the inspector as soon as it is registered.
+	 * @default false
+	 */
+	open?: boolean;
+	/** called when another renderable, or none, is selected */
+	onSelect?: (target: Renderable | null) => void;
+}

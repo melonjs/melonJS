@@ -1,0 +1,128 @@
+import {
+	type Camera2d,
+	type Container,
+	math,
+	type Renderable,
+	Vector2d,
+	type Vector3d,
+} from "melonjs";
+import type { ViewControl } from "./viewControl.ts";
+
+/** the furthest out and the closest in the view goes */
+const MIN_ZOOM = 0.05;
+const MAX_ZOOM = 32;
+/** how much of the view a framed renderable fills */
+const FRAME_FILL = 0.6;
+
+const before = new Vector2d();
+const after = new Vector2d();
+
+/**
+ * The view of a 2D game: a drag slides it, the wheel zooms it around the
+ * pointer.
+ *
+ * The position is written directly rather than through `moveTo`, which keeps
+ * a camera inside its bounds: the inspector's view goes past the level's
+ * edges, and the bounds themselves are left alone, since other things read
+ * them (a parallax layer, for one).
+ */
+export class PanZoomView implements ViewControl {
+	private readonly camera: Camera2d;
+	private readonly world: Container;
+	private readonly savedX: number;
+	private readonly savedY: number;
+	private readonly savedZoom: number;
+	private readonly savedTarget: Vector2d | Vector3d | null;
+	private readonly savedAxis: number;
+
+	/**
+	 * @param camera - the camera to move: it stops following its target
+	 * @param world - the root container, whose own position bounds include
+	 */
+	constructor(camera: Camera2d, world: Container) {
+		this.camera = camera;
+		this.world = world;
+		this.savedX = camera.pos.x;
+		this.savedY = camera.pos.y;
+		this.savedZoom = camera.zoom;
+		this.savedTarget = camera.target;
+		this.savedAxis = camera.follow_axis;
+		camera.unfollow();
+	}
+
+	get readout(): string {
+		return `${String(Math.round(this.camera.zoom * 100))}%`;
+	}
+
+	drag(dx: number, dy: number): void {
+		const camera = this.camera;
+		this.moveTo(
+			camera.pos.x - dx / camera.zoom,
+			camera.pos.y - dy / camera.zoom,
+		);
+	}
+
+	zoomAt(factor: number, screenX: number, screenY: number): void {
+		const camera = this.camera;
+		// the world point under the pointer stays under it
+		camera.localToWorld(screenX, screenY, before);
+		camera.zoom = math.clamp(camera.zoom * factor, MIN_ZOOM, MAX_ZOOM);
+		camera.localToWorld(screenX, screenY, after);
+		this.moveTo(
+			camera.pos.x + before.x - after.x,
+			camera.pos.y + before.y - after.y,
+		);
+	}
+
+	frame(target: Renderable): void {
+		const bounds = target.getBounds();
+		if (!bounds.isFinite() || target.isFloating) {
+			return;
+		}
+		const camera = this.camera;
+		const fit = Math.min(
+			(camera.width * FRAME_FILL) / Math.max(bounds.width, 1),
+			(camera.height * FRAME_FILL) / Math.max(bounds.height, 1),
+		);
+		// never closer than the game shows it: a small sprite is not blown up
+		camera.zoom = math.clamp(
+			Math.min(fit, Math.max(this.savedZoom, 1)),
+			MIN_ZOOM,
+			MAX_ZOOM,
+		);
+		this.moveTo(
+			bounds.centerX -
+				this.world.pos.x -
+				camera.width / camera.zoom / 2 -
+				camera.offset.x,
+			bounds.centerY -
+				this.world.pos.y -
+				camera.height / camera.zoom / 2 -
+				camera.offset.y,
+		);
+	}
+
+	reset(): void {
+		this.camera.zoom = this.savedZoom;
+		this.moveTo(this.savedX, this.savedY);
+	}
+
+	release(): void {
+		this.reset();
+		this.camera.target = this.savedTarget;
+		this.camera.follow_axis = this.savedAxis;
+	}
+
+	abandon(next: Camera2d): void {
+		// a reset puts the position and the target back, and keeps the zoom
+		if (next === this.camera) {
+			this.camera.zoom = this.savedZoom;
+		}
+	}
+
+	private moveTo(x: number, y: number): void {
+		this.camera.pos.x = x;
+		this.camera.pos.y = y;
+		this.camera.isDirty = true;
+	}
+}

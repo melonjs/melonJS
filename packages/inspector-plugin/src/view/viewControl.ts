@@ -1,0 +1,60 @@
+import {
+	type Camera2d,
+	Camera3d,
+	type Container,
+	type Renderable,
+} from "melonjs";
+import { OrbitView } from "./orbitView.ts";
+import { PanZoomView } from "./panZoomView.ts";
+
+/**
+ * Moves the game's own camera while the inspector is open, and puts it back
+ * as it was. One kind for each kind of camera: a 2D view slides and zooms,
+ * a 3D one orbits. Whoever holds one does not need to know which.
+ */
+export interface ViewControl {
+	/** how far in the view is, as the toolbar prints it */
+	readonly readout: string;
+	/**
+	 * A drag on the game.
+	 * @param dx - how far the pointer moved, in screen pixels
+	 * @param dy - how far the pointer moved, in screen pixels
+	 * @param secondary - with the right or middle button, or Shift held
+	 */
+	drag: (dx: number, dy: number, secondary: boolean) => void;
+	/**
+	 * The wheel: closer or further.
+	 * @param factor - above 1 to go closer, below to go further
+	 * @param screenX - the pointer, in screen pixels
+	 * @param screenY - the pointer, in screen pixels
+	 */
+	zoomAt: (factor: number, screenX: number, screenY: number) => void;
+	/**
+	 * Bring a renderable to the middle of the view, at a distance that
+	 * shows it whole. Does nothing for one without a size.
+	 * @param target - the renderable
+	 */
+	frame: (target: Renderable) => void;
+	/** back to the view the game had, the camera still held */
+	reset: () => void;
+	/** give the camera back, as it was when it was taken */
+	release: () => void;
+	/**
+	 * The stage changed, and reset the camera: give back only what a reset
+	 * leaves alone.
+	 * @param next - the camera of the new stage, which may be the same one
+	 */
+	abandon: (next: Camera2d) => void;
+}
+
+/**
+ * Take over a camera.
+ * @param camera - the game's camera, of either kind
+ * @param world - the root container the camera looks at
+ * @returns the control that suits the camera
+ */
+export function createView(camera: Camera2d, world: Container): ViewControl {
+	return camera instanceof Camera3d
+		? new OrbitView(camera, world)
+		: new PanZoomView(camera, world);
+}

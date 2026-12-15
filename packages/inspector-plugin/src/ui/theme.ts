@@ -1,0 +1,235 @@
+/** the id of the style element, shared by every inspector on the page */
+const STYLE_ID = "mji-style";
+
+/** the height of the toolbar, and the widths of the docks, in CSS pixels */
+export const TOOLBAR_HEIGHT = 34;
+export const SCENE_WIDTH = 260;
+export const INSPECTOR_WIDTH = 300;
+
+/**
+ * The look of the inspector: a dark editor, a dock on each side of the game
+ * and a toolbar over it. Every rule is under `.mji`, so nothing reaches the
+ * page the game is on.
+ */
+const CSS = `
+.mji {
+	--mji-base: #2b303b;
+	--mji-dark: #1f232b;
+	--mji-raised: #394050;
+	--mji-line: #171a20;
+	--mji-text: #d0d4dc;
+	--mji-dim: #8b92a0;
+	--mji-accent: #5b9dee;
+	--mji-select: rgba(91, 157, 238, 0.28);
+	--mji-hover: rgba(255, 255, 255, 0.06);
+	position: fixed;
+	inset: 0;
+	z-index: 2147483000;
+	pointer-events: none;
+	color: var(--mji-text);
+	font: 12px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	user-select: none;
+	-webkit-user-select: none;
+}
+.mji * { box-sizing: border-box; }
+.mji[hidden], .mji [hidden] { display: none !important; }
+
+.mji-toolbar, .mji-dock { pointer-events: auto; background: var(--mji-base); }
+
+.mji-toolbar {
+	position: absolute;
+	top: 0; left: 0; right: 0;
+	height: ${String(TOOLBAR_HEIGHT)}px;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0 8px;
+	border-bottom: 1px solid var(--mji-line);
+}
+.mji-title { font-weight: 600; margin-right: 8px; white-space: nowrap; }
+.mji-title b { color: var(--mji-accent); font-weight: 600; }
+.mji-spacer { flex: 1; }
+.mji-readout {
+	color: var(--mji-dim);
+	font-variant-numeric: tabular-nums;
+	min-width: 48px;
+	text-align: right;
+	margin-right: 4px;
+}
+.mji-button {
+	font: inherit;
+	color: var(--mji-text);
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	height: 24px;
+	padding: 0 8px;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.mji-button:hover:not(:disabled) { background: var(--mji-raised); }
+.mji-button:disabled { color: var(--mji-dim); opacity: 0.5; cursor: default; }
+.mji-button.mji-run { min-width: 74px; background: var(--mji-dark); border-color: var(--mji-line); }
+.mji-button.mji-run[aria-pressed="true"] { color: var(--mji-accent); }
+
+.mji-dock {
+	position: absolute;
+	top: ${String(TOOLBAR_HEIGHT)}px;
+	bottom: 0;
+	display: flex;
+	flex-direction: column;
+}
+.mji-scene { left: 0; width: ${String(SCENE_WIDTH)}px; border-right: 1px solid var(--mji-line); }
+.mji-inspector { right: 0; width: ${String(INSPECTOR_WIDTH)}px; border-left: 1px solid var(--mji-line); }
+
+.mji-tab {
+	align-self: flex-start;
+	margin: 6px 0 0 6px;
+	padding: 3px 12px;
+	border-radius: 4px 4px 0 0;
+	background: var(--mji-dark);
+	font-weight: 600;
+}
+.mji-body {
+	flex: 1;
+	min-height: 0;
+	margin: 0 6px 6px;
+	background: var(--mji-dark);
+	border-radius: 0 4px 4px 4px;
+	display: flex;
+	flex-direction: column;
+}
+.mji-scroll { flex: 1; min-height: 0; overflow: auto; }
+.mji-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.mji-scroll::-webkit-scrollbar-thumb { background: var(--mji-raised); border-radius: 4px; }
+
+.mji-filter {
+	font: inherit;
+	color: var(--mji-text);
+	background: var(--mji-base);
+	border: 1px solid var(--mji-line);
+	border-radius: 4px;
+	margin: 6px;
+	padding: 3px 8px;
+	outline: none;
+	user-select: text;
+	-webkit-user-select: text;
+}
+.mji-filter:focus { border-color: var(--mji-accent); }
+.mji-filter::placeholder { color: var(--mji-dim); }
+
+.mji-row {
+	display: flex;
+	align-items: center;
+	height: 22px;
+	padding-right: 6px;
+	white-space: nowrap;
+	cursor: default;
+}
+.mji-row:hover { background: var(--mji-hover); }
+.mji-row.mji-selected { background: var(--mji-select); }
+.mji-row.mji-faded .mji-name { color: var(--mji-dim); }
+.mji-twisty {
+	flex: none;
+	width: 16px;
+	text-align: center;
+	color: var(--mji-dim);
+	cursor: pointer;
+}
+.mji-icon { flex: none; width: 16px; text-align: center; margin-right: 4px; }
+.mji-tone-node { color: #c8ccd4; }
+.mji-tone-2d { color: #8da5f3; }
+.mji-tone-3d { color: #fc7f7f; }
+.mji-tone-ui { color: #8eef97; }
+.mji-tone-light { color: #f6d267; }
+.mji-name { overflow: hidden; text-overflow: ellipsis; }
+.mji-class { color: var(--mji-dim); margin-left: 6px; overflow: hidden; text-overflow: ellipsis; }
+.mji-count { color: var(--mji-dim); margin-left: auto; padding-left: 8px; font-variant-numeric: tabular-nums; }
+.mji-more { color: var(--mji-dim); font-style: italic; }
+.mji-empty { color: var(--mji-dim); padding: 16px 12px; text-align: center; white-space: normal; }
+
+.mji-head {
+	display: flex;
+	align-items: center;
+	padding: 8px 8px 6px;
+	font-weight: 600;
+}
+.mji-group-title {
+	display: flex;
+	align-items: center;
+	height: 24px;
+	margin: 2px 4px 0;
+	padding: 0 4px;
+	background: var(--mji-raised);
+	border-radius: 3px;
+	font-weight: 600;
+	cursor: pointer;
+}
+.mji-group-title .mji-twisty { cursor: inherit; }
+.mji-prop {
+	display: flex;
+	align-items: center;
+	min-height: 24px;
+	padding: 1px 4px 1px 12px;
+}
+.mji-prop:nth-child(even) { background: rgba(255, 255, 255, 0.025); }
+.mji-prop-label {
+	flex: 0 0 42%;
+	color: var(--mji-dim);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding-right: 6px;
+}
+.mji-prop-value {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	background: var(--mji-base);
+	border-radius: 3px;
+	padding: 1px 6px;
+	min-height: 20px;
+	overflow: hidden;
+	font-variant-numeric: tabular-nums;
+	user-select: text;
+	-webkit-user-select: text;
+}
+.mji-prop-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mji-swatch { flex: none; width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--mji-line); }
+.mji-true { color: #8eef97; }
+.mji-false { color: var(--mji-dim); }
+
+.mji-viewport { position: absolute; overflow: hidden; pointer-events: none; }
+.mji-outline {
+	position: absolute;
+	border: 1.5px solid #ff8a3d;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+	border-radius: 1px;
+}
+.mji-outline-label {
+	position: absolute;
+	left: -1.5px;
+	bottom: 100%;
+	margin-bottom: 2px;
+	padding: 0 5px;
+	background: #ff8a3d;
+	color: #1b1208;
+	font-size: 11px;
+	font-weight: 600;
+	border-radius: 2px;
+	white-space: nowrap;
+}
+`;
+
+/** add the inspector's style sheet to the page, once */
+export function installTheme(): void {
+	if (document.getElementById(STYLE_ID) !== null) {
+		return;
+	}
+	const style = document.createElement("style");
+	style.id = STYLE_ID;
+	style.textContent = CSS;
+	document.head.appendChild(style);
+}
