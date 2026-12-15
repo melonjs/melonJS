@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { defaultApplicationSettings } from "../src/application/defaultApplicationSettings.ts";
 import {
+	AABB3d,
 	Camera3d,
 	InstancedMesh,
 	Matrix3d,
@@ -1197,6 +1198,79 @@ describe("Ground shadows (#1515)", () => {
 		});
 	});
 	// ── the instanced tier: one draw for the whole set ──────────────────
+
+	// With no `shadowGroundY`, a blob lies at the caster's own base, read from
+	// `getBounds3d()` on every draw. That box is kept until the caster changes,
+	// so a caster at rest walks its vertices once, not once a frame: for a set,
+	// that walk is every vertex of every instance.
+	describe("a caster at rest measures its base once", () => {
+		const framesWalk = (mesh) => {
+			drawOnce(mesh);
+			const walk = vi.spyOn(AABB3d.prototype, "fromVertices");
+			try {
+				for (let i = 0; i < 3; i++) {
+					drawOnce(mesh);
+				}
+				return walk.mock.calls.length;
+			} finally {
+				walk.mockRestore();
+			}
+		};
+
+		it("a mesh", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const mesh = makeMesh({ castGroundShadow: true });
+			mesh.pos.set(0, -40, 0);
+			expect(framesWalk(mesh)).toBe(0);
+			// and the blob follows its base once it moves
+			const before = shadowGroundY();
+			mesh.pos.set(0, -90, 0);
+			drawOnce(mesh);
+			expect(shadowGroundY() - before).toBeCloseTo(-50, 3);
+			mesh.destroy();
+		});
+
+		it("an instanced set", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const mesh = new InstancedMesh(0, 0, {
+				...GEOMETRY,
+				width: 32,
+				normalize: false,
+				instanceCount: 50,
+				castGroundShadow: true,
+			});
+			const placement = new Matrix3d();
+			for (let i = 0; i < 50; i++) {
+				placement.identity().translate(i * 8, 0, i * 3);
+				mesh.setInstance(i, placement);
+			}
+			const shadow = vi.spyOn(renderer, "drawInstancedShadow");
+			try {
+				drawOnce(mesh);
+				const perFrame = shadow.mock.calls.length;
+				expect(perFrame).toBeGreaterThan(0);
+				expect(framesWalk(mesh)).toBe(0);
+				// still drawn every frame, from the same box
+				expect(shadow.mock.calls.length).toBe(perFrame * 5);
+			} finally {
+				shadow.mockRestore();
+			}
+			// and the set's base follows it once it moves
+			const ground = () => {
+				const spy = vi.spyOn(renderer, "drawInstancedShadow");
+				try {
+					drawOnce(mesh);
+					return spy.mock.calls[0][1].val[13];
+				} finally {
+					spy.mockRestore();
+				}
+			};
+			const before = ground();
+			mesh.pos.set(0, -60, 0);
+			expect(ground() - before).toBeCloseTo(-60, 3);
+			mesh.destroy();
+		});
+	});
 
 	describe("InstancedMesh", () => {
 		const makeInstanced = (count, settings = {}) => {

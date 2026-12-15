@@ -4,6 +4,7 @@ import {
 	boot,
 	Camera3d,
 	Capsule3d,
+	Color,
 	Container,
 	ConvexHull3d,
 	collision,
@@ -35,6 +36,13 @@ import { DebugPanelPlugin } from "../src/index.js";
 /** the 12 edges of a box — what one wireframe costs in `strokeLine` calls */
 const BOX_EDGE_COUNT = 12;
 
+/** the overlay's colours by name, as a stroke is drawn in them */
+const COLOR_NAMES = new Map(
+	["green", "red", "orange", "blue"].map((name) => {
+		return [new Color().copy(name).toHex(), name];
+	}),
+);
+
 /**
  * A renderer double that records the overlay's drawing calls. The overlay is
  * pure geometry, so the test asserts WHAT was asked for rather than pixels.
@@ -45,13 +53,34 @@ function recorder() {
 	const strokes = [];
 	const rects = [];
 	const roundRects = [];
+	const projections = [];
+	// the order of the saves, projection switches and flushes
+	const state = { flushes: 0, order: [] };
 	let color = null;
 	const base = {
 		projectionMatrix: new Matrix3d(),
 		currentTransform: new Matrix3d(),
 		lineWidth: 1,
 		setColor(value) {
-			color = value;
+			// a copy, by name, as the renderer takes one: the overlay reuses
+			// its colours
+			const hex = new Color().copy(value).toHex();
+			color = COLOR_NAMES.get(hex) ?? hex;
+		},
+		setProjection(matrix) {
+			this.projectionMatrix.copy(matrix);
+			projections.push(matrix.clone());
+			state.order.push("projection");
+		},
+		save() {
+			state.order.push("save");
+		},
+		restore() {
+			state.order.push("restore");
+		},
+		flush() {
+			state.flushes++;
+			state.order.push("flush");
 		},
 		stroke(shape) {
 			strokes.push({ color, type: shape.type });
@@ -78,7 +107,7 @@ function recorder() {
 		},
 	});
 
-	return { renderer, lines, strokes, rects, roundRects };
+	return { renderer, lines, strokes, rects, roundRects, projections, state };
 }
 
 /** a sensor body definition carrying a single Box3d */
@@ -135,13 +164,24 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		});
 	};
 
+	/**
+	 * Draw a renderable's overlay as a frame does: its lines are collected as
+	 * it draws, and stroked once the camera is done with the world.
+	 * @param child - the renderable drawn
+	 * @param renderer - the renderer double
+	 */
+	const outline = (child, renderer) => {
+		child.postDraw(renderer);
+		app.viewport.postDraw(renderer);
+	};
+
 	it("draws a mesh's collision shape, not just its geometry box", () => {
 		const subject = mesh();
 		subject.bodyDef = box3dBody();
 		place(subject);
 		const { renderer, lines } = recorder();
 
-		subject.postDraw(renderer);
+		outline(subject, renderer);
 
 		// green is the geometry box, red is what it collides as — the red one
 		// was never drawn, because the mesh path returned first
@@ -163,7 +203,7 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		place(model);
 		const { renderer, lines, strokes } = recorder();
 
-		model.postDraw(renderer);
+		outline(model, renderer);
 
 		expect(
 			lines.filter((line) => {
@@ -180,7 +220,7 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		place(subject);
 		const { renderer, lines } = recorder();
 
-		subject.postDraw(renderer);
+		outline(subject, renderer);
 
 		// A flat box projects its two faces to identical screen points, so
 		// every connecting edge would have zero length. A box with depth
@@ -204,7 +244,7 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		place(subject);
 		const { renderer, lines, strokes } = recorder();
 
-		subject.postDraw(renderer);
+		outline(subject, renderer);
 
 		const red = lines.filter((line) => {
 			return line.color === "red";
@@ -250,7 +290,7 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		place(subject);
 		const { renderer, lines, strokes } = recorder();
 
-		subject.postDraw(renderer);
+		outline(subject, renderer);
 
 		const red = lines.filter((line) => {
 			return line.color === "red";
@@ -301,7 +341,7 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		place(subject);
 		const { renderer, lines, strokes } = recorder();
 
-		subject.postDraw(renderer);
+		outline(subject, renderer);
 
 		const red = lines.filter((line) => {
 			return line.color === "red";
@@ -344,7 +384,7 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 			subject.bodyDef = { type: "static", shapes: [at(x, y, z)] };
 			place(subject);
 			const { renderer, lines } = recorder();
-			subject.postDraw(renderer);
+			outline(subject, renderer);
 			return lines.filter((line) => {
 				return line.color === "red";
 			});
@@ -419,7 +459,7 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 			place(subject);
 			const { renderer, lines, strokes, rects } = recorder();
 			expect(() => {
-				subject.postDraw(renderer);
+				outline(subject, renderer);
 			}).not.toThrow();
 			const red = lines.filter((line) => {
 				return line.color === "red";
@@ -504,7 +544,7 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		place(subject);
 		const { renderer, lines } = recorder();
 
-		subject.postDraw(renderer);
+		outline(subject, renderer);
 
 		expect(
 			lines.filter((line) => {
@@ -529,7 +569,7 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		};
 		const { renderer, lines, strokes } = recorder();
 		try {
-			subject.postDraw(renderer);
+			outline(subject, renderer);
 		} finally {
 			adapter.getBodyShapes = getBodyShapes;
 		}
@@ -554,7 +594,7 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		panel.options.hitbox = false;
 		const { renderer, lines, strokes } = recorder();
 
-		subject.postDraw(renderer);
+		outline(subject, renderer);
 
 		expect(lines).toHaveLength(0);
 		expect(strokes).toHaveLength(0);
@@ -564,7 +604,7 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 		const subject = place(mesh());
 		const { renderer, lines } = recorder();
 
-		subject.postDraw(renderer);
+		outline(subject, renderer);
 
 		expect(
 			lines.filter((line) => {
@@ -576,6 +616,292 @@ describe("DebugPanelPlugin hitbox overlay in 3D", () => {
 				return line.color === "red";
 			}),
 		).toHaveLength(0);
+	});
+
+	describe("one pass a frame, whatever the shapes", () => {
+		/** n meshes in a row, each with a Box3d body */
+		const row = (n) => {
+			const subjects = [];
+			for (let i = 0; i < n; i++) {
+				const subject = mesh();
+				subject.bodyDef = box3dBody();
+				place(subject);
+				subject.pos.set(i * 30 - 150, 0, 400);
+				subjects.push(subject);
+			}
+			return subjects;
+		};
+
+		it("strokes every line once the camera is done, not before", () => {
+			const [subject] = row(1);
+			const { renderer, lines } = recorder();
+			subject.postDraw(renderer);
+			expect(lines).toHaveLength(0);
+			app.viewport.postDraw(renderer);
+			expect(lines).toHaveLength(BOX_EDGE_COUNT * 2);
+		});
+
+		it("switches to the screen projection once, and flushes once", () => {
+			const subjects = row(10);
+			const { renderer, lines, projections, state } = recorder();
+			const before = renderer.projectionMatrix.clone();
+			// (a frame resets them, and this one is drawn by hand)
+			panel.counters.reset();
+			for (const subject of subjects) {
+				subject.postDraw(renderer);
+			}
+			app.viewport.postDraw(renderer);
+			// a green box and a red one each
+			expect(lines).toHaveLength(10 * BOX_EDGE_COUNT * 2);
+			expect(panel.counters.get("shapes")).toBe(20);
+			// the screen ortho, then the projection it found
+			expect(projections).toHaveLength(2);
+			expect(projections[0].val[0]).toBeCloseTo(2 / app.viewport.width, 9);
+			expect(projections[1].equals(before)).toBe(true);
+			expect(renderer.projectionMatrix.equals(before)).toBe(true);
+			expect(state.flushes).toBe(1);
+			// flushed under the screen ortho, before the projection goes back:
+			// a renderer that does not flush on its own as the projection
+			// changes would draw the lines through the perspective instead
+			// all of it within a save, so nothing it set outlives it
+			expect(state.order.slice(-5)).toEqual([
+				"save",
+				"projection",
+				"flush",
+				"projection",
+				"restore",
+			]);
+		});
+
+		it("strokes each colour in one run: green boxes, then red shapes", () => {
+			const subjects = row(3);
+			const { renderer, lines } = recorder();
+			for (const subject of subjects) {
+				subject.postDraw(renderer);
+			}
+			app.viewport.postDraw(renderer);
+			const colors = lines.map((line) => {
+				return line.color;
+			});
+			const green = BOX_EDGE_COUNT * 3;
+			expect(colors.slice(0, green)).toEqual(Array(green).fill("green"));
+			expect(colors.slice(green)).toEqual(Array(green).fill("red"));
+		});
+
+		it("draws the same lines as one shape at a time did", () => {
+			// one subject alone, then the same among others: its lines are
+			// where they were, whatever else the frame holds
+			const [alone] = row(1);
+			const first = recorder();
+			outline(alone, first.renderer);
+			app.world.reset();
+			const subjects = row(4);
+			const second = recorder();
+			for (const subject of subjects) {
+				subject.postDraw(second.renderer);
+			}
+			app.viewport.postDraw(second.renderer);
+			const pick = (lines, color, count) => {
+				return lines
+					.filter((line) => {
+						return line.color === color;
+					})
+					.slice(0, count);
+			};
+			expect(pick(second.lines, "green", BOX_EDGE_COUNT)).toEqual(
+				pick(first.lines, "green", BOX_EDGE_COUNT),
+			);
+			expect(pick(second.lines, "red", BOX_EDGE_COUNT)).toEqual(
+				pick(first.lines, "red", BOX_EDGE_COUNT),
+			);
+		});
+
+		it("starts every frame afresh", () => {
+			const subjects = row(3);
+			const frame = () => {
+				const { renderer, lines } = recorder();
+				for (const subject of subjects) {
+					subject.postDraw(renderer);
+				}
+				app.viewport.postDraw(renderer);
+				return lines;
+			};
+			const first = frame();
+			const second = frame();
+			expect(second).toHaveLength(first.length);
+			expect(second).toEqual(first);
+		});
+
+		it("grows to fit a frame of many lines", () => {
+			// far past the lines it starts with room for
+			const subjects = row(40);
+			const { renderer, lines } = recorder();
+			for (const subject of subjects) {
+				subject.postDraw(renderer);
+			}
+			app.viewport.postDraw(renderer);
+			expect(lines).toHaveLength(40 * BOX_EDGE_COUNT * 2);
+			for (const line of lines) {
+				for (const value of [line.x0, line.y0, line.x1, line.y1]) {
+					expect(Number.isFinite(value)).toBe(true);
+				}
+			}
+			// and the first and last boxes are where they are when drawn
+			// alone: growing kept what was there, and added after it
+			const alone = (index) => {
+				app.world.reset();
+				const subject = mesh();
+				subject.bodyDef = box3dBody();
+				place(subject);
+				subject.pos.set(index * 30 - 150, 0, 400);
+				const { renderer: r, lines: drawn } = recorder();
+				outline(subject, r);
+				return drawn;
+			};
+			const green = (all) => {
+				return all.filter((line) => {
+					return line.color === "green";
+				});
+			};
+			const red = (all) => {
+				return all.filter((line) => {
+					return line.color === "red";
+				});
+			};
+			const first = alone(0);
+			const last = alone(39);
+			expect(green(lines).slice(0, BOX_EDGE_COUNT)).toEqual(green(first));
+			expect(red(lines).slice(0, BOX_EDGE_COUNT)).toEqual(red(first));
+			expect(green(lines).slice(-BOX_EDGE_COUNT)).toEqual(green(last));
+			expect(red(lines).slice(-BOX_EDGE_COUNT)).toEqual(red(last));
+		});
+
+		it("leaves to another camera nothing to draw, and nothing for later", () => {
+			// a minimap: its view of the world is not the one the lines were
+			// projected through, so it drops them rather than drawing them
+			const [subject] = row(1);
+			const minimap = new Camera3d(0, 0, 80, 60);
+			const { renderer, lines } = recorder();
+			subject.postDraw(renderer);
+			minimap.postDraw(renderer);
+			expect(lines).toHaveLength(0);
+			app.viewport.postDraw(renderer);
+			expect(lines).toHaveLength(0);
+		});
+
+		it("draws nothing once the overlay is turned off mid-frame", () => {
+			const [subject] = row(1);
+			const { renderer, lines } = recorder();
+			panel.options.hitbox = false;
+			subject.postDraw(renderer);
+			app.viewport.postDraw(renderer);
+			expect(lines).toHaveLength(0);
+		});
+
+		describe("on the real renderer", () => {
+			/** GPU draw calls in one frame of the application */
+			const drawCalls = () => {
+				const gl = app.renderer.gl;
+				const names = ["drawElements", "drawArrays"];
+				const saved = names.map((name) => {
+					return gl[name];
+				});
+				let calls = 0;
+				for (const name of names) {
+					const original = gl[name];
+					gl[name] = function (...args) {
+						calls++;
+						return original.apply(this, args);
+					};
+				}
+				try {
+					// an update first: it is what finds the objects in view
+					app.world.update(16);
+					app.repaint();
+					app.draw();
+				} finally {
+					names.forEach((name, i) => {
+						gl[name] = saved[i];
+					});
+				}
+				return calls;
+			};
+
+			it("draws a frame's outlines in one draw, however many shapes", (ctx) => {
+				if (app.renderer.gl === undefined) {
+					ctx.skip();
+				}
+				/** the draws the overlay adds to a frame of n bodies */
+				const added = (n) => {
+					app.world.reset();
+					row(n);
+					panel.options.hitbox = false;
+					const off = drawCalls();
+					panel.options.hitbox = true;
+					const on = drawCalls();
+					expect(panel.counters.get("shapes")).toBe(n * 2);
+					return on - off;
+				};
+				const one = added(1);
+				// 24 shapes cost what 2 do: all their lines go out in one draw
+				// (and a flat 2D box the world container gets, as before)
+				expect(added(12)).toBe(one);
+				expect(one).toBeLessThanOrEqual(2);
+			});
+
+			it("lands its lines where the box is on screen", (ctx) => {
+				if (app.renderer.gl === undefined) {
+					ctx.skip();
+				}
+				const [subject] = row(1);
+				subject.pos.set(0, 0, 400);
+				// read before the frame is shown, so its pixels are still there
+				const gl = app.renderer.gl;
+				app.world.update(16);
+				app.repaint();
+				app.draw();
+				const { width, height } = app.renderer.getCanvas();
+				const pixels = new Uint8Array(width * height * 4);
+				gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+				// the red outline's extent on screen (rows read bottom up)
+				let minX = Infinity;
+				let maxX = -Infinity;
+				let minY = Infinity;
+				let maxY = -Infinity;
+				for (let y = 0; y < height; y++) {
+					for (let x = 0; x < width; x++) {
+						const o = (y * width + x) * 4;
+						if (pixels[o] > 150 && pixels[o + 1] < 90 && pixels[o + 2] < 90) {
+							minX = Math.min(minX, x);
+							maxX = Math.max(maxX, x);
+							minY = Math.min(minY, height - 1 - y);
+							maxY = Math.max(maxY, height - 1 - y);
+						}
+					}
+				}
+				expect(Number.isFinite(minX)).toBe(true);
+				// where the camera puts the box's corners
+				const { renderer, lines } = recorder();
+				outline(subject, renderer);
+				const red = lines.filter((line) => {
+					return line.color === "red";
+				});
+				const xs = red.flatMap((line) => {
+					return [line.x0, line.x1];
+				});
+				const ys = red.flatMap((line) => {
+					return [line.y0, line.y1];
+				});
+				expect(minX).toBeGreaterThanOrEqual(Math.floor(Math.min(...xs)) - 1);
+				expect(maxX).toBeLessThanOrEqual(Math.ceil(Math.max(...xs)) + 1);
+				expect(minY).toBeGreaterThanOrEqual(Math.floor(Math.min(...ys)) - 1);
+				expect(maxY).toBeLessThanOrEqual(Math.ceil(Math.max(...ys)) + 1);
+				// and spans it, not just a corner of it
+				expect(maxX - minX).toBeGreaterThan(
+					(Math.max(...xs) - Math.min(...xs)) * 0.9,
+				);
+			});
+		});
 	});
 });
 

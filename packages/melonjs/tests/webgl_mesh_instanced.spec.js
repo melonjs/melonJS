@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+	AABB3d,
 	Camera3d,
 	Color,
 	InstancedMesh,
 	Matrix3d,
 	Mesh,
+	Vector3d,
 } from "../src/index.js";
 import { resetWarnOnce } from "../src/lang/console.js";
 import {
@@ -733,6 +735,163 @@ describe("Mesh instancing (#1508)", () => {
 			}).not.toThrow();
 			expect(mesh.getBounds3d().isFinite()).toBe(true);
 			mesh.destroy();
+		});
+
+		describe("kept until the set changes", () => {
+			// three instances in a row along x, the last one furthest out
+			const makeRow = () => {
+				const mesh = makeInstanced(3);
+				const placement = new Matrix3d();
+				for (let i = 0; i < 3; i++) {
+					placement.identity().translate(i * 100, i * 10, i * 5);
+					mesh.setInstance(i, placement);
+				}
+				return mesh;
+			};
+			const box = (mesh) => {
+				const b = mesh.getBounds3d();
+				return [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z];
+			};
+			// measured from scratch, as if never asked before
+			const measured = (mesh) => {
+				const kept = mesh._bounds3dKey;
+				mesh._bounds3dKey = undefined;
+				try {
+					return box(mesh);
+				} finally {
+					mesh._bounds3dKey = kept;
+				}
+			};
+			const expectMeasured = (mesh) => {
+				const got = box(mesh);
+				const want = measured(mesh);
+				for (let i = 0; i < 6; i++) {
+					expect(got[i]).toBeCloseTo(want[i], 5);
+				}
+			};
+
+			it("walks the instances once while the set stands still", (ctx) => {
+				requireWebGL(ctx, renderer);
+				const mesh = makeRow();
+				const walk = vi.spyOn(AABB3d.prototype, "fromVertices");
+				try {
+					mesh.getBounds3d();
+					// one walk per instance, the first time only
+					expect(walk).toHaveBeenCalledTimes(3);
+					mesh.getBounds3d();
+					mesh.getBounds3d();
+					expect(walk).toHaveBeenCalledTimes(3);
+				} finally {
+					walk.mockRestore();
+				}
+				mesh.destroy();
+			});
+
+			it("hands back the same box, whatever its holder did to it", (ctx) => {
+				requireWebGL(ctx, renderer);
+				const mesh = makeRow();
+				const want = box(mesh);
+				mesh.getBounds3d().translate(-500, 0, 0);
+				expect(box(mesh)).toEqual(want);
+				mesh.destroy();
+			});
+
+			const placement = new Matrix3d();
+			it.for([
+				[
+					"an instance is placed",
+					(mesh) => {
+						mesh.setInstance(1, placement.identity().translate(0, 400, 0));
+					},
+				],
+				[
+					"an instance is added",
+					(mesh) => {
+						mesh.addInstance(placement.identity().translate(-250, 0, 0));
+					},
+				],
+				[
+					"the last instance is removed",
+					(mesh) => {
+						mesh.removeInstance(2);
+					},
+				],
+				[
+					"an instance is removed from the middle",
+					(mesh) => {
+						mesh.removeInstance(2);
+						mesh.removeInstance(0);
+					},
+				],
+				[
+					"the count goes down",
+					(mesh) => {
+						mesh.instanceCount = 1;
+					},
+				],
+				[
+					"the buffer is written, and the set told",
+					(mesh) => {
+						// the first record over the last: the set loses its far end
+						const floats = mesh.instanceLayout.floats;
+						mesh.instanceBuffer.copyWithin(2 * floats, 0, floats);
+						mesh.needsInstanceUpdate = true;
+					},
+				],
+				[
+					"the group moves",
+					(mesh) => {
+						mesh.pos.set(40, -20, 7);
+					},
+				],
+				[
+					"the group turns",
+					(mesh) => {
+						mesh.currentTransform.rotate(0.5, new Vector3d(0, 1, 0));
+					},
+				],
+				[
+					"the geometry is edited, and the set told",
+					(mesh) => {
+						mesh.originalVertices[0] = -40;
+						mesh.needsUpdate = true;
+					},
+				],
+				[
+					"every instance goes, and one comes back",
+					(mesh) => {
+						mesh.instanceCount = 0;
+						mesh.getBounds3d();
+						mesh.addInstance(placement.identity().translate(0, 0, 90));
+					},
+				],
+			])("measures it again once %s", ([, change], ctx) => {
+				requireWebGL(ctx, renderer);
+				const mesh = makeRow();
+				const before = box(mesh);
+				change(mesh);
+				expectMeasured(mesh);
+				expect(box(mesh)).not.toEqual(before);
+				mesh.destroy();
+			});
+
+			it("an empty set measures the prototype, and keeps that too", (ctx) => {
+				requireWebGL(ctx, renderer);
+				const mesh = makeRow();
+				const full = box(mesh);
+				mesh.instanceCount = 0;
+				const empty = box(mesh);
+				expect(empty).not.toEqual(full);
+				expectMeasured(mesh);
+				const walk = vi.spyOn(AABB3d.prototype, "fromVertices");
+				try {
+					mesh.getBounds3d();
+					expect(walk).not.toHaveBeenCalled();
+				} finally {
+					walk.mockRestore();
+				}
+				mesh.destroy();
+			});
 		});
 	});
 });
