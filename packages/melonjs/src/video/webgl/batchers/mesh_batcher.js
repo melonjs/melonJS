@@ -707,16 +707,18 @@ export default class MeshBatcher extends MaterialBatcher {
 	 */
 	drawRun() {
 		const gl = this.gl;
+		const renderer = this.renderer;
 		const run = this.meshRun;
 		this._drawingRun = true;
 		// each group draws under the transform it was held with, as the
 		// transparent pass replays its entries: the view uniform and the
 		// space the lights are carried into both read it
-		const transform = this.renderer.currentTransform;
+		const transform = renderer.currentTransform;
 		_SAVED_TRANSFORM.copy(transform);
-		const cullEnabled = gl.isEnabled(gl.CULL_FACE);
-		const cullFace = gl.getParameter(gl.CULL_FACE_MODE);
-		const frontFace = gl.getParameter(gl.FRONT_FACE);
+		// the culling to put back, as the renderer keeps it: asking the
+		// context (`isEnabled`, `getParameter`) stalls on every run
+		const cullEnabled = renderer._culling.enabled;
+		const frontFace = renderer._culling.front;
 		try {
 			const groups = run.groups();
 			for (let i = 0; i < groups.length; i++) {
@@ -726,13 +728,7 @@ export default class MeshBatcher extends MaterialBatcher {
 			run.clear();
 			transform.copy(_SAVED_TRANSFORM);
 			this._drawingRun = false;
-			if (cullEnabled) {
-				gl.enable(gl.CULL_FACE);
-			} else {
-				gl.disable(gl.CULL_FACE);
-			}
-			gl.cullFace(cullFace);
-			gl.frontFace(frontFace);
+			renderer._setCulling(cullEnabled, frontFace);
 			const next = this.meshShader();
 			if (this.currentShader !== next) {
 				this.useShader(next);
@@ -755,11 +751,12 @@ export default class MeshBatcher extends MaterialBatcher {
 		const mesh = leader.mesh;
 		// culled as `WebGLRenderer.drawMesh` culls a mesh draw
 		if (mesh.cullBackFaces) {
-			gl.enable(gl.CULL_FACE);
-			gl.cullFace(gl.BACK);
-			gl.frontFace(mesh.rightHanded !== true ? gl.CW : gl.CCW);
+			this.renderer._setCulling(
+				true,
+				mesh.rightHanded !== true ? gl.CW : gl.CCW,
+			);
 		} else {
-			gl.disable(gl.CULL_FACE);
+			this.renderer._setCulling(false);
 		}
 		// under the transform it was held with, and its texture projection flag
 		this.renderer.currentTransform.copy(leader.view);

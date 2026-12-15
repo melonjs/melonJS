@@ -528,6 +528,14 @@ export default class WebGLRenderer extends Renderer {
 		 * @internal
 		 */
 		this._scissorActive = false;
+		/**
+		 * The face culling set on the context, as `_setCulling` last set it:
+		 * whether back faces are culled, and the winding that faces front.
+		 * @ignore
+		 * @internal
+		 */
+		this._culling = { enabled: false, front: this.gl.CCW };
+		this._setCulling(false, this.gl.CCW);
 		this.gl.enable(this.gl.BLEND);
 
 		// set default mode
@@ -1412,6 +1420,8 @@ export default class WebGLRenderer extends Renderer {
 
 		this.gl.disable(this.gl.SCISSOR_TEST);
 		this._scissorActive = false;
+		// back to the context's own default, which a restored context is at
+		this._setCulling(false, this.gl.CCW);
 
 		// release post-process FBOs (will be recreated on demand)
 		this._renderTargetPool.destroy();
@@ -3267,14 +3277,15 @@ export default class WebGLRenderer extends Renderer {
 		// the same run, so this stays here rather than in the batcher's
 		// bind/unbind lifecycle.
 		if (mesh.cullBackFaces) {
-			gl.enable(gl.CULL_FACE);
-			gl.cullFace(gl.BACK);
 			// Retained geometry keeps its authored winding, so the axis bridge's
 			// reflection (which mirrors handedness) is undone by flipping which
 			// orientation counts as front-facing — equivalent to reversing every
 			// triangle, without a second copy of the index data. Right-handed
 			// meshes are bridged by a rotation, which preserves winding.
-			gl.frontFace(retained && mesh.rightHanded !== true ? gl.CW : gl.CCW);
+			this._setCulling(
+				true,
+				retained && mesh.rightHanded !== true ? gl.CW : gl.CCW,
+			);
 		}
 
 		// finally: a throw mid-draw (e.g. a texture upload failing) must not
@@ -3299,17 +3310,45 @@ export default class WebGLRenderer extends Renderer {
 			}
 		} finally {
 			if (mesh.cullBackFaces) {
-				gl.disable(gl.CULL_FACE);
 				// restore the default orientation alongside the cull toggle:
 				// leaving it at CW would leak to any later consumer of the
 				// context that reads `gl_FrontFacing` or enables culling itself
-				gl.frontFace(gl.CCW);
+				this._setCulling(false, gl.CCW);
 			}
 
 			// revert to default shader if custom was applied
 			if (hostedShader) {
 				this.currentBatcher.useShader(this.currentBatcher.defaultShader);
 			}
+		}
+	}
+
+	/**
+	 * Cull back faces, or stop, and keep what was set in `_culling`, so the
+	 * renderer knows the context's culling without asking it: a
+	 * `gl.getParameter` or `gl.isEnabled` waits for the GPU process to
+	 * answer, where a setter does not.
+	 *
+	 * Every change of culling goes through here, so `_culling` is always what
+	 * the context holds. Back faces are the only ones culled.
+	 * @param {boolean} enabled - whether back faces are culled
+	 * @param {number} [front] - the winding that faces front, `gl.CW` or
+	 * `gl.CCW`; left as it is when omitted
+	 * @ignore
+	 * @internal
+	 */
+	_setCulling(enabled, front) {
+		const gl = this.gl;
+		if (enabled) {
+			gl.enable(gl.CULL_FACE);
+			gl.cullFace(gl.BACK);
+		} else {
+			gl.disable(gl.CULL_FACE);
+		}
+		this._culling.enabled = enabled;
+		if (front !== undefined) {
+			gl.frontFace(front);
+			this._culling.front = front;
 		}
 	}
 
