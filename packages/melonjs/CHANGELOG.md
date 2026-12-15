@@ -4,6 +4,9 @@
 
 **Highlights:** a simplified broadphase: one dynamic BVH, in 2D and 3D alike, replaces the quadtree and the octree for the built-in physics and for pointer events, with nothing left to tune. `TriangleMesh3d` levels are searched with a BVH too.
 
+### Added
+- Camera3d: `pickAll(x, y, container, options)` returns every mesh under a screen point, nearest first; `includeUnpickable` tests the opted-out ones too, glTF parts included
+
 ### Performance
 - Built-in physics: a dynamic BVH kept between frames replaces the quadtree and the octree: about one candidate per body instead of dozens, and an update 100 to 400% faster with hundreds of bodies or more
 - Built-in physics (3D): a `TriangleMesh3d` is searched through a tree instead of a grid: a ray onto a detailed prop tries 12 triangles instead of 5,097 ([#1924](https://github.com/melonjs/melonJS/issues/1924))
@@ -19,6 +22,7 @@
 - State: the last `state.change()` asked for wins; a preload of loaded assets no longer left the game on the loading screen
 - Color: color names in any case, `transparent`, and `rgb()` with spaces no longer throw (thanks @SwastikTripathi)
 - Tiled: a TMX text object is drawn bold or italic as set (thanks @vtxe02023274)
+- Container: while the game is paused, a camera that moves or zooms draws what comes into view, and stops drawing what it leaves
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used

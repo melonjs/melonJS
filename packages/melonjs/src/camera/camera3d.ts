@@ -1,4 +1,9 @@
-import { type MeshHit, pickInContainer, Ray3d } from "../geometries/ray3d.ts";
+import {
+	type MeshHit,
+	pickAllInContainer,
+	pickInContainer,
+	Ray3d,
+} from "../geometries/ray3d.ts";
 import { Color } from "../math/color.ts";
 import { clamp, EPSILON } from "../math/math.ts";
 import { Matrix3d } from "../math/matrix3d.ts";
@@ -2136,6 +2141,53 @@ export default class Camera3d extends Camera2d {
 	): MeshHit | null {
 		const ray = this.screenToRay(x, y, _pickRay);
 		return pickInContainer(ray, container, out);
+	}
+
+	/**
+	 * Every mesh under a screen point, nearest first: what
+	 * {@link Camera3d#pick} returns the first of, for a tool that has to
+	 * reach what is behind it (an editor or an inspector cycling through
+	 * what is under the pointer, a shot that passes through several).
+	 *
+	 * Tests what {@link Camera3d#pick} tests, the same way: one hit for each
+	 * mesh the ray meets, where it first meets it. A renderable that answers
+	 * rays itself is asked once: a {@link GLTFModel} gives its nearest part,
+	 * and an {@link InstancedMesh} its nearest instance. `floating` and
+	 * invisible renderables are skipped, and so are those set not to be
+	 * picked ({@link Mesh#pickable}, {@link GLTFModel#pickable}), unless
+	 * `options.includeUnpickable` is set: then a model's own parts set not to
+	 * be picked are tested too.
+	 * @param x - screen x, in canvas pixels (e.g. `pointer.gameScreenX`)
+	 * @param y - screen y, in canvas pixels (e.g. `pointer.gameScreenY`)
+	 * @param container - where to look, usually `app.world`
+	 * @param [options] - what to test
+	 * @param [options.includeUnpickable=false] - test the meshes, models and
+	 * model parts set not to be picked too: an overlay, a floor
+	 * @returns a new array of new hit records, nearest first; empty when the
+	 * ray hits no mesh
+	 * @see Camera3d#pick
+	 * @see Mesh#pickable
+	 * @example
+	 * // each click selects the next thing under the pointer, front to back
+	 * const hits = camera.pickAll(pointer.gameScreenX, pointer.gameScreenY, app.world, {
+	 *     includeUnpickable: true,
+	 * });
+	 * if (hits.length > 0) {
+	 *     select(hits[clicks++ % hits.length].renderable);
+	 * }
+	 */
+	pickAll(
+		x: number,
+		y: number,
+		container: Container,
+		options: { includeUnpickable?: boolean } = {},
+	): MeshHit[] {
+		const ray = this.screenToRay(x, y, _pickRay);
+		return pickAllInContainer(
+			ray,
+			container,
+			options.includeUnpickable === true,
+		);
 	}
 
 	/**

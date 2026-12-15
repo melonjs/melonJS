@@ -4,9 +4,10 @@ import type Renderable from "../renderable/renderable.js";
 import type { Sphere } from "./sphere.ts";
 
 /**
- * Where a {@link Ray3d} hit a mesh: what {@link Mesh#intersectRay} and
- * {@link Camera3d#pick} return, and what a pointer event on a mesh under a
- * {@link Camera3d} carries as `pointer.hit3d`.
+ * Where a {@link Ray3d} hit a mesh: what {@link Mesh#intersectRay},
+ * {@link Camera3d#pick} and {@link Camera3d#pickAll} return, and what a
+ * pointer event on a mesh under a {@link Camera3d} carries as
+ * `pointer.hit3d`.
  * @category Geometry
  */
 export interface MeshHit {
@@ -41,7 +42,7 @@ export function createMeshHit(): MeshHit {
 	};
 }
 
-// the per-candidate scratch `pickInContainer` tests into
+// the per-candidate scratch `forEachHit` tests into
 const _candidateHit = createMeshHit();
 
 /**
@@ -69,21 +70,92 @@ interface Walkable {
 }
 
 /**
+ * What a walk asks a renderable that answers rays to test: a
+ * {@link GLTFModel} passes over its parts set not to be picked unless told.
+ * @ignore
+ * @internal
+ */
+interface RayOptions {
+	includeUnpickable: boolean;
+}
+
+// the two ways a walk asks, made once rather than for every renderable
+const SKIP_UNPICKABLE: RayOptions = Object.freeze({ includeUnpickable: false });
+const INCLUDE_UNPICKABLE: RayOptions = Object.freeze({
+	includeUnpickable: true,
+});
+
+/**
  * Anything that can be hit by a ray: a {@link Mesh} and its subclasses, or a
  * {@link GLTFModel}. Duck-typed so the walk below needs no class imports.
  * @ignore
  * @internal
  */
 interface RayTarget {
-	intersectRay(ray: Ray3d, out?: MeshHit): MeshHit | null;
+	intersectRay(ray: Ray3d, out?: MeshHit, options?: RayOptions): MeshHit | null;
 }
 
 /**
- * The nearest {@link MeshHit} of `ray` among everything under `container`.
+ * Every {@link MeshHit} of `ray` among everything under `container`, handed
+ * to `found` one at a time: the walk {@link pickInContainer} and
+ * {@link pickAllInContainer} share.
  *
  * A renderable that answers rays (`intersectRay`) is asked, and not walked
- * into: a {@link GLTFModel} answers for its own parts. Any other container is
- * walked. Screen-space (`floating`) and invisible renderables are skipped.
+ * into: a {@link GLTFModel} answers for its own parts, with the nearest. Any
+ * other container is walked. Screen-space (`floating`) and invisible
+ * renderables are skipped, and those set not to be picked unless
+ * `includeUnpickable` is set, which a model is told too, for its parts.
+ *
+ * The hit handed to `found` is a scratch record, overwritten by the next
+ * one: copy it to keep it.
+ * @param ray - the world-space ray
+ * @param container - where to look
+ * @param includeUnpickable - test what is set not to be picked too
+ * @param found - called with each hit
+ * @ignore
+ * @internal
+ */
+function forEachHit(
+	ray: Ray3d,
+	container: Walkable,
+	includeUnpickable: boolean,
+	found: (hit: MeshHit) => void,
+): void {
+	const options = includeUnpickable ? INCLUDE_UNPICKABLE : SKIP_UNPICKABLE;
+	const visit = (node: Walkable) => {
+		for (const child of node.getChildren()) {
+			if (
+				child.isFloating ||
+				!child.isRenderable ||
+				child.alpha <= 0 ||
+				// opted out (`Mesh#pickable`, `GLTFModel#pickable`)
+				(!includeUnpickable &&
+					(child as { pickable?: boolean }).pickable === false)
+			) {
+				continue;
+			}
+			const target = child as unknown as Partial<RayTarget>;
+			if (typeof target.intersectRay === "function") {
+				const hit = target.intersectRay(ray, _candidateHit, options);
+				if (hit !== null) {
+					found(hit);
+				}
+				continue;
+			}
+			const group = child as unknown as {
+				getChildren?: () => Renderable[];
+			};
+			if (typeof group.getChildren === "function") {
+				visit(group as Walkable);
+			}
+		}
+	};
+	visit(container);
+}
+
+/**
+ * The nearest {@link MeshHit} of `ray` among everything under `container`
+ * (see {@link forEachHit} for what is tested).
  * @param ray - the world-space ray
  * @param container - where to look
  * @param [out] - hit record to write into
@@ -97,35 +169,36 @@ export function pickInContainer(
 	out?: MeshHit,
 ): MeshHit | null {
 	let best: MeshHit | null = null;
-	const visit = (node: Walkable) => {
-		for (const child of node.getChildren()) {
-			if (
-				child.isFloating ||
-				!child.isRenderable ||
-				child.alpha <= 0 ||
-				// opted out (`Mesh#pickable`, `GLTFModel#pickable`)
-				(child as { pickable?: boolean }).pickable === false
-			) {
-				continue;
-			}
-			const target = child as unknown as Partial<RayTarget>;
-			if (typeof target.intersectRay === "function") {
-				const hit = target.intersectRay(ray, _candidateHit);
-				if (hit !== null && (best === null || hit.distance < best.distance)) {
-					best = copyMeshHit(best ?? out ?? createMeshHit(), hit);
-				}
-				continue;
-			}
-			const group = child as unknown as {
-				getChildren?: () => Renderable[];
-			};
-			if (typeof group.getChildren === "function") {
-				visit(group as Walkable);
-			}
+	forEachHit(ray, container, false, (hit) => {
+		if (best === null || hit.distance < best.distance) {
+			best = copyMeshHit(best ?? out ?? createMeshHit(), hit);
 		}
-	};
-	visit(container);
+	});
 	return best;
+}
+
+/**
+ * Every {@link MeshHit} of `ray` among everything under `container`, nearest
+ * first (see {@link forEachHit} for what is tested).
+ * @param ray - the world-space ray
+ * @param container - where to look
+ * @param includeUnpickable - test what is set not to be picked too
+ * @returns the hits, nearest first; empty when there are none
+ * @ignore
+ * @internal
+ */
+export function pickAllInContainer(
+	ray: Ray3d,
+	container: Walkable,
+	includeUnpickable: boolean,
+): MeshHit[] {
+	const hits: MeshHit[] = [];
+	forEachHit(ray, container, includeUnpickable, (hit) => {
+		hits.push(copyMeshHit(createMeshHit(), hit));
+	});
+	return hits.sort((a, b) => {
+		return a.distance - b.distance;
+	});
 }
 
 /**

@@ -403,6 +403,28 @@ describe("GLTFModel#intersectRay", () => {
 		expect(hit.distance).toBeCloseTo(100);
 	});
 
+	it("passes over a part set not to be picked, unless asked to include it", () => {
+		const model = makeBar();
+		const part = model.getChildByName("bar")[0];
+		const ray = new Ray3d(50, -150, -100, 0, 0, 1);
+		part.pickable = false;
+		expect(model.intersectRay(ray)).toBeNull();
+		expect(model.intersectRay(ray, undefined, {})).toBeNull();
+		expect(
+			model.intersectRay(ray, undefined, { includeUnpickable: false }),
+		).toBeNull();
+		const hit = model.intersectRay(ray, undefined, { includeUnpickable: true });
+		expect(hit.renderable).toBe(part);
+		expect(hit.distance).toBeCloseTo(100);
+		// into the record it is given, as without the option
+		const record = model.intersectRay(ray, undefined, {
+			includeUnpickable: true,
+		});
+		expect(model.intersectRay(ray, record, { includeUnpickable: true })).toBe(
+			record,
+		);
+	});
+
 	it("is hit where the skin was bent to, and not where it was", () => {
 		const model = makeBar();
 		const upper = new Ray3d(50, -150, -100, 0, 0, 1);
@@ -653,6 +675,236 @@ function buildStaticGLB() {
  * containers above it are folded into the view matrix as the tree is drawn.
  * Picking has to put them back, which it learns from the last draw.
  */
+/**
+ * `Camera3d#pickAll`: every mesh under the pixel, nearest first, for a tool
+ * that reaches what is behind the nearest (an inspector cycling through what
+ * is under the pointer). It shares `pick`'s walk, so it skips what `pick`
+ * skips, and can be asked to test what is set not to be picked too.
+ */
+describe("Camera3d#pickAll", () => {
+	const root = () => {
+		const c = new Container(0, 0, Infinity, Infinity);
+		c.autoDepth = false;
+		return c;
+	};
+	const centre = SIZE / 2;
+	const meshes = (hits) => {
+		return hits.map((hit) => {
+			return hit.renderable;
+		});
+	};
+
+	it("returns every mesh under the pixel, nearest first", () => {
+		const cam = camera();
+		const world = root();
+		const far = cube(0, 0, 800);
+		const near = cube(0, 0, 400);
+		const middle = cube(0, 0, 600);
+		// added out of order: the order is the ray's, not the world's
+		world.addChild(far, 800);
+		world.addChild(near, 400);
+		world.addChild(middle, 600);
+		const hits = cam.pickAll(centre, centre, world);
+		expect(meshes(hits)).toEqual([near, middle, far]);
+		expect(
+			hits.map((hit) => {
+				return Math.round(hit.distance);
+			}),
+		).toEqual([350, 550, 750]);
+		// each where that mesh was met, not one record written over
+		expectVector(hits[0].point, 0, 0, 350);
+		expectVector(hits[2].point, 0, 0, 750);
+		expect(new Set(hits).size).toBe(3);
+	});
+
+	it("lists a mesh hidden behind another", () => {
+		const cam = camera();
+		const world = root();
+		const wall = cube(0, 0, 400, 80);
+		const hidden = cube(0, 0, 700, 20);
+		world.addChild(wall, 400);
+		world.addChild(hidden, 700);
+		expect(cam.pick(centre, centre, world).renderable).toBe(wall);
+		expect(meshes(cam.pickAll(centre, centre, world))).toEqual([wall, hidden]);
+	});
+
+	it("starts with what pick returns", () => {
+		const cam = camera();
+		const world = root();
+		world.addChild(cube(0, 0, 900), 900);
+		world.addChild(cube(30, 20, 500), 500);
+		const x = centre + 20;
+		const y = centre + 10;
+		const first = cam.pickAll(x, y, world)[0];
+		const nearest = cam.pick(x, y, world);
+		expect(first.renderable).toBe(nearest.renderable);
+		expect(first.distance).toBe(nearest.distance);
+		expect(first.triangle).toBe(nearest.triangle);
+		expectVector(
+			first.point,
+			nearest.point.x,
+			nearest.point.y,
+			nearest.point.z,
+		);
+		expectVector(
+			first.normal,
+			nearest.normal.x,
+			nearest.normal.y,
+			nearest.normal.z,
+		);
+	});
+
+	it("returns an empty array where nothing is under the pixel", () => {
+		const cam = camera();
+		const world = root();
+		world.addChild(cube(0, 0, 400), 400);
+		expect(cam.pickAll(2, 2, world)).toEqual([]);
+		expect(cam.pickAll(centre, centre, root())).toEqual([]);
+		expect(cam.pickAll(2, 2, world, { includeUnpickable: true })).toEqual([]);
+	});
+
+	it("walks nested containers", () => {
+		const cam = camera();
+		const world = root();
+		const group = root();
+		const inner = cube(0, 0, 600);
+		const outer = cube(0, 0, 400, 20);
+		group.addChild(inner, 600);
+		world.addChild(group, 0);
+		world.addChild(outer, 400);
+		expect(meshes(cam.pickAll(centre, centre, world))).toEqual([outer, inner]);
+	});
+
+	it("skips a mesh that is not pickable, unless asked to include it", () => {
+		const cam = camera();
+		const world = root();
+		const front = cube(0, 0, 400);
+		const back = cube(0, 0, 900);
+		front.pickable = false;
+		world.addChild(front, 400);
+		world.addChild(back, 900);
+		expect(meshes(cam.pickAll(centre, centre, world))).toEqual([back]);
+		expect(
+			meshes(cam.pickAll(centre, centre, world, { includeUnpickable: false })),
+		).toEqual([back]);
+		expect(
+			meshes(cam.pickAll(centre, centre, world, { includeUnpickable: true })),
+		).toEqual([front, back]);
+	});
+
+	it("includes an overlay, not picked by default, when asked", () => {
+		const cam = camera();
+		const world = root();
+		const block = cube(0, 0, 400);
+		const mark = new Mesh(0, 0, {
+			vertices: new Float32Array([
+				-20, -20, 0, 20, -20, 0, 20, 20, 0, -20, 20, 0,
+			]),
+			uvs: new Float32Array(8),
+			indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
+			width: 40,
+			height: 40,
+			scale: 1,
+			normalize: false,
+			castGroundShadow: false,
+			overlay: true,
+		});
+		mark.depth = 349;
+		world.addChild(block, 400);
+		world.addChild(mark, 349);
+		expect(meshes(cam.pickAll(centre, centre, world))).toEqual([block]);
+		expect(
+			meshes(cam.pickAll(centre, centre, world, { includeUnpickable: true })),
+		).toEqual([mark, block]);
+	});
+
+	it("skips floating, hidden and fully transparent meshes, asked to include the unpickable or not", () => {
+		const cam = camera();
+		const world = root();
+		const floating = cube(0, 0, 300);
+		floating.floating = true;
+		const hidden = cube(0, 0, 400);
+		hidden.isRenderable = false;
+		const clear = cube(0, 0, 500);
+		clear.alpha = 0;
+		const solid = cube(0, 0, 900);
+		for (const m of [floating, hidden, clear, solid]) {
+			world.addChild(m, m.depth);
+		}
+		expect(meshes(cam.pickAll(centre, centre, world))).toEqual([solid]);
+		expect(
+			meshes(cam.pickAll(centre, centre, world, { includeUnpickable: true })),
+		).toEqual([solid]);
+	});
+
+	it("does not walk into a renderable that answers for itself: a set gives its nearest instance", () => {
+		const cam = camera();
+		const world = root();
+		const set = new InstancedMesh(0, 0, {
+			...cubeGeometry(20),
+			instanceCount: 2,
+		});
+		set.depth = 500;
+		const at = new Matrix3d();
+		// both straight ahead, one behind the other
+		set.setInstance(0, at.identity().translate(0, 0, 200));
+		set.setInstance(1, at.identity().translate(0, 0, 0));
+		world.addChild(set, 500);
+		const hits = cam.pickAll(centre, centre, world);
+		expect(meshes(hits)).toEqual([set]);
+		expect(hits[0].instance).toBe(1);
+	});
+
+	it("a model answers once, with its nearest part, and is included, parts and all, when set not to be picked", async () => {
+		const bar = await parseGLTF(buildBarGLB());
+		const cam = camera();
+		const world = root();
+		const model = new GLTFModel(bar, { scale: 100, rightHanded: false });
+		const part = model.getChildByName("bar")[0];
+		part.cullBackFaces = false;
+		world.addChild(model, 300);
+		model.update(0);
+		const at = cam.worldToScreen(new Vector3d(50, -100, 300));
+		expect(meshes(cam.pickAll(at.x, at.y, world))).toEqual([part]);
+		model.pickable = false;
+		expect(cam.pickAll(at.x, at.y, world)).toEqual([]);
+		expect(
+			meshes(cam.pickAll(at.x, at.y, world, { includeUnpickable: true })),
+		).toEqual([part]);
+		// one of its parts set not to be picked: left out, unless asked
+		model.pickable = true;
+		part.pickable = false;
+		expect(cam.pickAll(at.x, at.y, world)).toEqual([]);
+		expect(
+			meshes(cam.pickAll(at.x, at.y, world, { includeUnpickable: true })),
+		).toEqual([part]);
+		// and pick, asking nothing, still passes over it
+		expect(cam.pick(at.x, at.y, world)).toBeNull();
+	});
+
+	it("hands out new records each call, and leaves pick as it was", () => {
+		const cam = camera();
+		const world = root();
+		const front = cube(0, 0, 400);
+		const back = cube(0, 0, 900);
+		front.pickable = false;
+		world.addChild(front, 400);
+		world.addChild(back, 900);
+		const first = cam.pickAll(centre, centre, world, {
+			includeUnpickable: true,
+		});
+		const second = cam.pickAll(centre, centre, world, {
+			includeUnpickable: true,
+		});
+		expect(second).not.toBe(first);
+		expect(second[0]).not.toBe(first[0]);
+		// a record kept from one call is not changed by the next
+		expect(first[0].renderable).toBe(front);
+		// pick still passes over the mesh set not to be picked
+		expect(cam.pick(centre, centre, world).renderable).toBe(back);
+	});
+});
+
 describe("picking a mesh inside a transformed container", () => {
 	it("is hit where the container draws it, not at its own position", () => {
 		const renderer = app.renderer;

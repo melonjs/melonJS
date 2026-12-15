@@ -552,7 +552,9 @@ export default class GLTFModel extends Container {
 		 * {@link GLTFModel#addChildToNode}, is left out by setting its own
 		 * `pickable` to `false`. Not {@link Renderable#isKinematic}, which is
 		 * the opt-in to collisions and pointer events: `pickable` concerns
-		 * `pick()` alone (see {@link Mesh#pickable}).
+		 * `pick()` and {@link Camera3d#pickAll} alone (see
+		 * {@link Mesh#pickable}). `pickAll` can be asked to include what is
+		 * set not to be picked, the model and its parts alike.
 		 * @type {boolean}
 		 * @default true
 		 * @see Mesh#pickable
@@ -1314,22 +1316,28 @@ export default class GLTFModel extends Container {
 	 * character's head rather than its body.
 	 *
 	 * What a pointer event registered on the model hit-tests under a
-	 * {@link Camera3d}, and what {@link Camera3d#pick} asks the model.
+	 * {@link Camera3d}, and what {@link Camera3d#pick} asks the model. A part
+	 * set not to be picked ({@link Mesh#pickable}) is passed over, unless
+	 * `options.includeUnpickable` is set, as {@link Camera3d#pickAll} can ask.
 	 * @param {Ray3d} ray - the ray, in world space (see {@link Camera3d#screenToRay})
 	 * @param {MeshHit} [out] - hit record to write into; a new one is allocated when omitted
+	 * @param {object} [options] - what to test
+	 * @param {boolean} [options.includeUnpickable=false] - test the parts set
+	 * not to be picked too
 	 * @returns {MeshHit|null} the nearest hit, or `null` when the ray misses every part
 	 * @example
 	 * input.registerPointerEvent("pointerdown", hero, (pointer) => {
 	 *     console.log("clicked the", pointer.hit3d.renderable.name);
 	 * });
 	 */
-	intersectRay(ray, out) {
+	intersectRay(ray, out, options) {
+		const includeUnpickable = options?.includeUnpickable === true;
 		let best = null;
 		for (const child of this.getChildren()) {
 			if (
 				typeof child.intersectRay !== "function" ||
 				// a part opted out of picking (`Mesh#pickable`)
-				child.pickable === false
+				(!includeUnpickable && child.pickable === false)
 			) {
 				continue;
 			}

@@ -258,6 +258,10 @@ export default class Renderable extends Rect {
 		 * On a container it covers everything under it: a child steps through
 		 * a pause on its own opt-in or on one from any container above it, so
 		 * a pause menu flags itself once and its nested labels follow.
+		 *
+		 * An object that is not updated while paused is still culled: its
+		 * {@link Renderable#inViewport} follows a camera moved or zoomed during
+		 * the pause.
 		 * @type {boolean}
 		 * @default false
 		 */
@@ -777,7 +781,11 @@ export default class Renderable extends Rect {
 	}
 
 	/**
-	 * Whether the renderable object is visible and within the viewport
+	 * Whether the renderable object is visible and within the viewport.
+	 * Worked out by its container's update every frame, against every camera
+	 * of the stage, while the game is paused too; only an object in view is
+	 * drawn. {@link Renderable#onVisibilityChange}, when set, is called as it
+	 * changes.
 	 * @type {boolean}
 	 * @default false
 	 */

@@ -2214,11 +2214,12 @@ describe("Container", () => {
 		});
 	});
 	describe("updateWhenPaused on a container", () => {
+		let app;
 		// `Container.update()` reads `state.current().cameras` and the pause
 		// flag lives on `state`, so these need a real application behind them
 		beforeAll(async () => {
 			boot();
-			const app = new Application(400, 300, {
+			app = new Application(400, 300, {
 				parent: "screen",
 				scale: "auto",
 				renderer: video.CANVAS,
@@ -2344,6 +2345,215 @@ describe("Container", () => {
 			const plain = counting(world, true);
 			world.update(16);
 			expect(plain.calls).toBe(0);
+		});
+
+		/**
+		 * A camera can move or zoom while the game is paused (a photo mode, a
+		 * map on the pause menu, an inspector). The update loop is where
+		 * `inViewport` is worked out, and a paused child is skipped there, so
+		 * it is still culled on its own (`cullFrozen`), and everything below
+		 * it, without being updated. `Container.draw` only draws a child in
+		 * view: kept as it was when the pause began, one that came into view
+		 * was never drawn.
+		 */
+		describe("culling while paused", () => {
+			let camera;
+
+			beforeAll(() => {
+				camera = state.current().cameras.get("default");
+			});
+
+			afterEach(() => {
+				camera.pos.set(0, 0);
+				camera.zoom = 1;
+			});
+
+			/** a child at (x, y) whose `update` counts its calls */
+			const frozen = (parent, x, y) => {
+				const r = new Renderable(x, y, 8, 8);
+				r.calls = 0;
+				r.update = () => {
+					r.calls++;
+					return false;
+				};
+				parent.addChild(r);
+				return r;
+			};
+			const world = () => {
+				return new Container(0, 0, 4000, 4000);
+			};
+
+			it("a paused child comes into view as the camera moves onto it, and is not updated", () => {
+				const parent = world();
+				const child = frozen(parent, 1000, 1000);
+				parent.update(16);
+				expect(child.inViewport).toBe(false);
+				state.pause();
+				camera.pos.set(900, 900);
+				parent.update(16);
+				expect(child.inViewport).toBe(true);
+				expect(child.calls).toBe(0);
+			});
+
+			it("so does a grandchild inside a plain container", () => {
+				// the container is skipped too, so its own loop never runs:
+				// its children are culled from here
+				const parent = world();
+				const card = new Container(0, 0, 4000, 4000);
+				parent.addChild(card);
+				const label = frozen(card, 1000, 1000);
+				parent.update(16);
+				expect(label.inViewport).toBe(false);
+				state.pause();
+				camera.pos.set(900, 900);
+				parent.update(16);
+				expect(card.inViewport).toBe(true);
+				expect(label.inViewport).toBe(true);
+				expect(label.calls).toBe(0);
+			});
+
+			it("a paused child that leaves the view is out of it", () => {
+				const parent = world();
+				const child = frozen(parent, 10, 10);
+				parent.update(16);
+				expect(child.inViewport).toBe(true);
+				state.pause();
+				camera.pos.set(900, 900);
+				parent.update(16);
+				expect(child.inViewport).toBe(false);
+				expect(child.calls).toBe(1);
+			});
+
+			it("a camera zooming out brings a paused child into view", () => {
+				// 400 by 300 at zoom 1: (500, 400) is off it; at 0.5 it sees 800 by 600
+				const parent = world();
+				const child = frozen(parent, 500, 400);
+				parent.update(16);
+				expect(child.inViewport).toBe(false);
+				state.pause();
+				camera.zoom = 0.5;
+				parent.update(16);
+				expect(child.inViewport).toBe(true);
+				expect(child.calls).toBe(0);
+			});
+
+			it("a floating child is culled in screen space", () => {
+				const parent = world();
+				const hud = frozen(parent, 10, 10);
+				hud.floating = true;
+				const offscreen = frozen(parent, 1000, 1000);
+				offscreen.floating = true;
+				state.pause();
+				// far from the world's origin: a world-space test would lose
+				// the first, and the second is off the screen wherever the
+				// camera is
+				camera.pos.set(900, 900);
+				parent.update(16);
+				expect(hud.inViewport).toBe(true);
+				expect(offscreen.inViewport).toBe(false);
+			});
+
+			it("a floating container carries screen space down to its children", () => {
+				const parent = world();
+				const menu = new Container(0, 0, 400, 300);
+				menu.floating = true;
+				parent.addChild(menu);
+				const label = frozen(menu, 10, 10);
+				state.pause();
+				camera.pos.set(900, 900);
+				parent.update(16);
+				expect(menu.inViewport).toBe(true);
+				// at (10, 10) on the screen, not in the world
+				expect(label.inViewport).toBe(true);
+			});
+
+			it("tells a paused child its visibility changed, once a change", () => {
+				const parent = world();
+				const child = frozen(parent, 1000, 1000);
+				child.onVisibilityChange = vi.fn();
+				parent.update(16);
+				expect(child.onVisibilityChange).not.toHaveBeenCalled();
+				state.pause();
+				camera.pos.set(900, 900);
+				parent.update(16);
+				parent.update(16);
+				expect(child.onVisibilityChange).toHaveBeenCalledTimes(1);
+				expect(child.onVisibilityChange).toHaveBeenLastCalledWith(true);
+				camera.pos.set(0, 0);
+				parent.update(16);
+				expect(child.onVisibilityChange).toHaveBeenCalledTimes(2);
+				expect(child.onVisibilityChange).toHaveBeenLastCalledWith(false);
+			});
+
+			it("a container measured from its children is measured again before it is written off", () => {
+				// its bounds were measured with the child far away; moved by
+				// game code during the pause (an inspector dragging it), the
+				// child is in view, and so is the container once re-measured.
+				// (Of no size of its own: its bounds are its children's alone.)
+				const parent = world();
+				const group = new Container(0, 0, Infinity, Infinity);
+				group.enableChildBoundsUpdate = true;
+				parent.addChild(group);
+				const child = frozen(group, 1000, 1000);
+				group.updateBounds();
+				parent.update(16);
+				expect(group.inViewport).toBe(false);
+				state.pause();
+				child.pos.set(10, 10);
+				parent.update(16);
+				expect(group.inViewport).toBe(true);
+				expect(child.inViewport).toBe(true);
+			});
+
+			it("walks into a container out of view only when it has alwaysUpdate, as its update would", () => {
+				const parent = world();
+				const group = new Container(1000, 1000, 10, 10);
+				parent.addChild(group);
+				// at (10, 10) in the world: a child's place is its container's
+				const child = frozen(group, -990, -990);
+				state.pause();
+				parent.update(16);
+				expect(group.inViewport).toBe(false);
+				// not walked: left as it was
+				expect(child.inViewport).toBe(false);
+				group.alwaysUpdate = true;
+				parent.update(16);
+				expect(child.inViewport).toBe(true);
+				expect(child.calls).toBe(0);
+			});
+
+			it("updates nothing below a paused container, even what opts in itself", () => {
+				// the opt-in cascades down from a flagged container, and a
+				// paused container never runs its loop: a flagged child inside
+				// one is culled here, and stays paused as it always was
+				const parent = world();
+				const card = new Container(0, 0, 4000, 4000);
+				parent.addChild(card);
+				const label = frozen(card, 1000, 1000);
+				label.updateWhenPaused = true;
+				state.pause();
+				camera.pos.set(900, 900);
+				parent.update(16);
+				expect(label.inViewport).toBe(true);
+				expect(label.calls).toBe(0);
+			});
+
+			it("draws what came into view in the world, paused", () => {
+				const child = frozen(app.world, 1000, 1000);
+				child.draw = vi.fn();
+				try {
+					app.world.update(16);
+					state.pause();
+					camera.pos.set(900, 900);
+					app.world.update(16);
+					app.repaint();
+					app.draw();
+					expect(child.draw).toHaveBeenCalled();
+					expect(child.calls).toBe(0);
+				} finally {
+					app.world.removeChildNow(child);
+				}
+			});
 		});
 	});
 

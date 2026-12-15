@@ -93,6 +93,70 @@ function isVisible(cameras, obj, floating) {
 }
 
 /**
+ * Whether a child is in view, which is what `Container.draw` asks before
+ * drawing it.
+ *
+ * A container measured from its children (`enableChildBoundsUpdate`)
+ * re-measures itself at the end of its own update, and only runs that update
+ * while it is in view. Culled, it would keep the bounds of where its children
+ * WERE, and children carried back on screen by physics, a tween or game code
+ * would never be drawn, since the update that notices they moved is the one
+ * being skipped. So it is measured again, once, before it is written off.
+ * @ignore
+ * @internal
+ * @param {Map<string, Camera2d>} cameras - the cameras of the current stage
+ * @param {Renderable} obj - the child
+ * @param {boolean} floating - whether it is drawn in screen space
+ * @returns {boolean} true if any of the cameras sees it
+ */
+function inView(cameras, obj, floating) {
+	if (isVisible(cameras, obj, floating)) {
+		return true;
+	}
+	if (
+		obj.enableChildBoundsUpdate === true &&
+		typeof obj.updateBounds === "function"
+	) {
+		obj.updateBounds();
+		return isVisible(cameras, obj, floating);
+	}
+	return false;
+}
+
+/**
+ * Cull a child the pause skips, and everything below it, without updating
+ * any of it.
+ *
+ * A camera can move or zoom while the game is paused (a photo mode, a map on
+ * the pause menu, an inspector), and `Container.draw` only draws what is in
+ * view: a frozen child that kept the `inViewport` it had when the pause began
+ * stayed undrawn as it came into view, and stayed drawn, off screen, as it
+ * left. A frozen container never runs its own loop, so its children are
+ * culled here, as its update would cull them: those of a container in view
+ * or with `alwaysUpdate`, carrying `floating` down.
+ * @ignore
+ * @internal
+ * @param {Map<string, Camera2d>} cameras - the cameras of the current stage
+ * @param {Renderable} obj - the frozen child
+ * @param {boolean} floating - whether it is drawn in screen space
+ */
+function cullFrozen(cameras, obj, floating) {
+	// assigned once: the setter calls `onVisibilityChange` on a change
+	obj.inViewport = inView(cameras, obj, floating);
+	if ((obj.inViewport || obj.alwaysUpdate) && obj instanceof Container) {
+		// backwards over the live list, as `update` walks it: an
+		// `onVisibilityChange` is game code, and may remove a child
+		const children = obj.getChildren();
+		for (let i = children.length; i--; ) {
+			const child = children[i];
+			if (child !== undefined && child.ancestor === obj) {
+				cullFrozen(cameras, child, floating || child.floating);
+			}
+		}
+	}
+}
+
+/**
  * Send `onActivateEvent` to a child that has not had one yet.
  * @ignore
  * @internal
@@ -1880,6 +1944,13 @@ export default class Container extends Renderable {
 	/**
 	 * container update function. <br>
 	 * automatically called by the application update loop {@link Application}
+	 *
+	 * Works out which children are in view ({@link Renderable#inViewport}),
+	 * and updates those (and any with `alwaysUpdate`). While the game is
+	 * paused, a child that does not run through the pause (see
+	 * {@link Renderable#updateWhenPaused}) is not updated, but it, and
+	 * everything inside it, is still culled: a camera moved or zoomed during
+	 * a pause draws what it brings into view.
 	 * @param {number} dt - time since the last update in milliseconds.
 	 * @returns {boolean} true if the Container is dirty
 	 */
@@ -1938,12 +2009,14 @@ export default class Container extends Renderable {
 			// raised by a PARENT visiting a flagged child, and a container
 			// stepped directly, by a stage or by a test, has no parent loop.
 			const runsPaused = inherited || obj.updateWhenPaused === true;
+			const isFloating = globalFloatingCounter > 0 || obj.floating;
 			if (isPaused && !runsPaused) {
-				// skip this object
+				// not updated, but still culled: a camera can move while the
+				// game is paused, and what comes into view has to be drawn
+				cullFrozen(cameras, obj, isFloating);
 				continue;
 			}
 
-			const isFloating = globalFloatingCounter > 0 || obj.floating;
 			if (isFloating) {
 				globalFloatingCounter++;
 			}
@@ -1963,27 +2036,11 @@ export default class Container extends Renderable {
 				globalPausedCounter++;
 			}
 
-			// check if object is in any active cameras — accumulate into a
-			// local and assign ONCE: assigning `false` then `true` through
-			// the setter would fire `onVisibilityChange` (a change-detecting
-			// setter) twice per frame for every continuously-visible object
-			let inViewport = isVisible(cameras, obj, isFloating);
-			// A container measured from its children re-measures itself at
-			// the end of its own update (below), and only runs that update
-			// while it is in view. Culled, it would keep the bounds of where
-			// its children WERE, and children carried back on screen by
-			// physics, a tween or game code would never be drawn, since the
-			// update that notices they moved is the one being skipped.
-			// Re-measured here, once, before it is written off.
-			if (
-				!inViewport &&
-				obj.enableChildBoundsUpdate === true &&
-				typeof obj.updateBounds === "function"
-			) {
-				obj.updateBounds();
-				inViewport = isVisible(cameras, obj, isFloating);
-			}
-			obj.inViewport = inViewport;
+			// check if object is in any active cameras, and assign ONCE:
+			// assigning `false` then `true` through the setter would fire
+			// `onVisibilityChange` (a change-detecting setter) twice per frame
+			// for every continuously-visible object
+			obj.inViewport = inView(cameras, obj, isFloating);
 
 			// update our object
 			this.isDirty |= (obj.inViewport || obj.alwaysUpdate) && obj.update(dt);

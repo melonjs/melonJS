@@ -2116,7 +2116,9 @@ export default class Mesh extends Renderable {
 	 * Whether {@link Camera3d#pick} can return this mesh. `false` has it
 	 * passed over, as though it were not there, so a floor, a skybox or a
 	 * decoration does not stand in front of what is behind it. A
-	 * {@link GLTFModel} passes over such a part too.
+	 * {@link GLTFModel} passes over such a part too. {@link Camera3d#pickAll}
+	 * passes over it the same way, unless asked to include what is not
+	 * pickable (`includeUnpickable`).
 	 *
 	 * `true` by default, except on an {@link Mesh#overlay}: a click on a
 	 * highlighted floor tile picks the tile under the highlight. Setting it
@@ -2128,8 +2130,8 @@ export default class Mesh extends Renderable {
 	 *   physics collisions and pointer events: set it `false` for a mesh
 	 *   to collide, or to receive the events registered on it.
 	 * - `pickable` (default `true`, so included) is an opt-OUT of
-	 *   `pick()` alone, a query of what is drawn under a pixel, which
-	 *   needs nothing registered and ignores `isKinematic`.
+	 *   `pick()` and `pickAll()` alone, queries of what is drawn under a
+	 *   pixel, which need nothing registered and ignore `isKinematic`.
 	 *
 	 * So a floor that collides (`isKinematic = false`) but should not be
 	 * picked sets `pickable = false`, and a mesh with no body and no
@@ -2141,6 +2143,7 @@ export default class Mesh extends Renderable {
 	 * @default true, or false on an overlay
 	 * @see Renderable#isKinematic
 	 * @see Camera3d#pick
+	 * @see Camera3d#pickAll
 	 * @example
 	 * // the floor collides, so it is not kinematic, but a click should
 	 * // pick what stands on it

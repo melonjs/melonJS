@@ -249,6 +249,26 @@ Worth knowing that `pauseOnBlur` (default `true`) fires on a window `blur`, not
 only on tab `visibilitychange` — so clicking another window on the same screen
 triggers it while the canvas is still fully visible.
 
+### The camera still works through a pause
+
+`state.pause()` freezes the world's updates, not the view. A camera moved or
+zoomed while the game is paused (a photo mode, a map on the pause menu, an
+inspector) draws what comes into view: a paused child is not updated, but
+whether it is in view is still worked out every frame, for it and everything
+inside it, and `onVisibilityChange` is called as it comes and goes.
+
+```js
+state.pause();
+// a photo mode: the world stands still, the camera does not
+app.viewport.move(dx, dy);
+app.viewport.zoom = 0.5;
+```
+
+Move the camera from something that keeps running: the stage's own
+`update()` (above), or a renderable with `updateWhenPaused = true`. Before
+20.21 a paused child kept the `inViewport` it had when the pause began, so
+what the camera brought into view stayed blank until the game resumed.
+
 On focus, `resumeOnFocus` (default `true`) undoes only the pause the
 application applied on blur. A game the player paused from its own menu stays
 paused when the window comes back; before 20.9 it resumed underneath the menu.
@@ -644,6 +664,7 @@ When `setStorage()` switches storage:
 | timers fire behind a pause menu | `window.setTimeout` instead of `timer.setTimeout` |
 | the world freezes on blur but the game keeps advancing | simulation lives in `Stage.update`, which the pause does not gate — only `Container.update` checks `state.isPaused()` |
 | the player character is left behind and scrolls off after a lost window | same cause: the stage advanced the camera while its world children were paused |
+| a camera moved or zoomed during a pause shows nothing new, and what it left stays "visible" (before 20.21) | a paused child kept the `inViewport` it had when the pause began; update |
 | a tween does nothing | `.start()` never called |
 | an array (path) tween wanders further on each replay, or goes `NaN` with `yoyo` | before 20.13 `start()` re-prepended the start value to the path and `yoyo` swapped the array into the start value; upgrade |
 | a repeating or `yoyo` tween runs a single cycle when started again (a pulse pulses once, a yoyo stays at the far end) | before 20.13 `start()` did not restore the `repeat` count the first run had used up; upgrade |

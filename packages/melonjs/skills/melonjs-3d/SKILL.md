@@ -1541,7 +1541,7 @@ through that pixel with a unit direction, so distances are from the camera.
   | --- | --- | --- |
   | default | `true` — left out | `true` — included |
   | direction | opt **in**: set `false` to take part | opt **out**: set `false` to be skipped |
-  | governs | physics collisions **and** pointer events | `camera.pick()` only |
+  | governs | physics collisions **and** pointer events | `camera.pick()` and `pickAll()` only |
 
   `pick()` ignores `isKinematic`: it finds a mesh with no body and no events,
   which is the point of it. Using `isKinematic` instead would mean opting
@@ -1569,6 +1569,30 @@ input.registerPointerEvent("pointerdown", lever, pull);
 floor.pickable = false;
 const hit = camera.pick(x, y, app.world); // the crate on the floor, not the floor
 ```
+
+**Everything under the pointer, not just the nearest:**
+`camera.pickAll(x, y, container, { includeUnpickable })` returns every hit on
+the ray, nearest first, as new records (an empty array for none). It is for a
+tool that reaches what is behind the nearest: an editor or an inspector
+cycling through what is under the pointer, a shot that passes through
+several. It tests what `pick` tests, one hit for each mesh the ray meets; a
+renderable that answers for itself answers once (a `GLTFModel` with its
+nearest part, an `InstancedMesh` with its nearest instance). It skips what
+`pick` skips, and `includeUnpickable: true` also tests what is set
+`pickable = false` (a floor, an overlay, a model or one of its parts: the
+model is passed the option, `model.intersectRay(ray, out, { includeUnpickable })`).
+`pick` and its defaults are unchanged.
+
+```js
+// each click selects the next thing under the pointer, front to back
+const hits = camera.pickAll(pointer.gameScreenX, pointer.gameScreenY, app.world, {
+    includeUnpickable: true,
+});
+if (hits.length > 0) select(hits[clicks++ % hits.length].renderable);
+```
+
+Do not call `pick` again and again while hiding what it returned to reach the
+next one: `pickAll` walks the world once.
 
 The physics adapter's `raycast3d(from, to)` is a different tool: a segment
 against bodies (a `TriangleMesh3d` by its triangles, a box and a sphere
@@ -1865,6 +1889,7 @@ if (!app.renderer.supportsDepthBuffer) {
 | a click on a mesh misses, or hits something beside it | the pointer's `gameWorldX`/`gameWorldY` were used; pass `gameScreenX`/`gameScreenY` to `screenToRay` / `pick` / `screenToWorld` |
 | `screenToWorld` returns `null` | that pixel looks above the horizon, or the floor's Y sign is wrong (Y-down: the floor is a greater y than the camera) |
 | `pick` returns the floor (or a sky dome) instead of what stands on it | it is the nearest mesh along the ray: set `floor.pickable = false` |
+| a tool needs what is behind the nearest mesh, and hides each hit to `pick` again | `camera.pickAll(x, y, container)` returns every hit, nearest first, in one walk; `{ includeUnpickable: true }` for what opted out |
 | a mesh set `pickable = false` still gets its pointer events | as intended: `pickable` is for `pick`; to stop its events, release them |
 | `pick` still returns a mesh whose `isKinematic` is `true` | as intended: `isKinematic` gates collisions and pointer events, not `pick`; set `pickable = false` |
 | a mesh was made `isKinematic = false` only to be picked, and now collides | `pick` needs no `isKinematic`; leave it at `true` |
