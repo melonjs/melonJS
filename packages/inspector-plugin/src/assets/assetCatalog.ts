@@ -41,11 +41,14 @@ export const ASSET_KINDS: [type: string, heading: string][] = [
 	["obj", "Models (OBJ)"],
 	["mtl", "Materials"],
 	["audio", "Sounds"],
+	["aseprite", "Aseprite"],
+	["ldtk", "LDtk projects"],
 	["json", "JSON"],
 	["binary", "Binary"],
 	["video", "Videos"],
 	["fontface", "Fonts"],
 	["shader", "Shaders"],
+	["js", "Scripts"],
 ];
 
 /** the types that are one kind of asset under several names */
@@ -55,25 +58,6 @@ const SAME_AS: Record<string, string> = {
 	spritefusion: "tmx",
 	glb: "gltf",
 };
-
-/** the kinds the loader keeps by name, and so lists: the others are only seen loading */
-const LISTED_KINDS = new Set([
-	"binary",
-	"image",
-	"json",
-	"tmx",
-	"video",
-	"obj",
-	"gltf",
-	"mtl",
-	"shader",
-	"fontface",
-]);
-
-/** `loader.getAssetList`, which a later engine has and an earlier one does not */
-interface Lister {
-	getAssetList?: () => { type: string; name: string }[];
-}
 
 function isObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
@@ -174,10 +158,10 @@ export function assetKey(entry: Pick<AssetEntry, "type" | "name">): string {
 }
 
 /**
- * What a game has loaded. The names come from the loader itself where it
- * lists them (`loader.getAssetList`), and from watching assets load, which
- * also tells where each came from and names what the loader keeps no list
- * of (sounds). It reads; it loads and unloads nothing.
+ * What a game has loaded. The list is the loader's own
+ * (`loader.getAssetList`), of every type; watching assets load adds where
+ * each came from, which the loader does not keep. It reads; it loads and
+ * unloads nothing.
  */
 export class AssetCatalog {
 	/** the assets seen loading since the inspector was registered */
@@ -238,27 +222,24 @@ export class AssetCatalog {
 	 * @returns every asset known of
 	 */
 	list(): AssetEntry[] {
-		const entries = new Map<string, AssetEntry>(this.seen);
-		const lister = (loader as unknown as Lister).getAssetList;
-		if (lister !== undefined) {
-			const loaded = new Set<string>();
-			for (const { type, name } of lister()) {
-				const kind = SAME_AS[type] ?? type;
-				const key = assetKey({ type: kind, name });
-				loaded.add(key);
-				if (!entries.has(key)) {
-					entries.set(key, { type: kind, name, src: undefined });
-				}
-			}
-			// What was seen loading and is no longer in the loader has been
-			// unloaded, with its level or on its own: it leaves the list.
-			// Only for what the loader lists: it keeps no list of sounds.
-			for (const [key, entry] of entries) {
-				if (LISTED_KINDS.has(entry.type) && !loaded.has(key)) {
-					entries.delete(key);
-					this.seen.delete(key);
-					this.sizes.delete(key);
-				}
+		// The loader lists everything it holds, of every type. What the
+		// inspector saw loading adds where each came from, which the loader
+		// does not keep.
+		const entries = new Map<string, AssetEntry>();
+		for (const { type, name } of loader.getAssetList()) {
+			const kind = SAME_AS[type] ?? type;
+			const key = assetKey({ type: kind, name });
+			entries.set(
+				key,
+				this.seen.get(key) ?? { type: kind, name, src: undefined },
+			);
+		}
+		// what was seen loading and is no longer in the loader has been
+		// unloaded, with its level or on its own
+		for (const key of this.seen.keys()) {
+			if (!entries.has(key)) {
+				this.seen.delete(key);
+				this.sizes.delete(key);
 			}
 		}
 		const order = new Map(ASSET_KINDS.map(([type], index) => [type, index]));

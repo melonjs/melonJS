@@ -24,9 +24,8 @@ plugin.register(InspectorPlugin, "inspector");   // before loader.preload
 const inspector = plugin.cache.inspector;
 ```
 
-Register it **before `loader.preload`**: sounds, a plugin's own asset types
-(Spine's) and the source of each asset are known only from being seen
-loading. It needs melonJS 20.21 or later. Keep it out of a production build:
+Register it **before `loader.preload`**: where each asset came from is known
+only from seeing it load. It needs melonJS 20.21 or later. Keep it out of a production build:
 
 ```js
 if (import.meta.env.DEV) {
@@ -213,7 +212,7 @@ glTF.
 | `monitor()` reports 0 frames | the game is paused (the inspector pauses it on opening) or its tab is hidden: resume it, or pass `pause: false` |
 | `performance().heapBytes` is `null` | only Chromium browsers tell the heap; `assetBytes` is an estimate that works everywhere |
 | the tree shows classes as `e`, `IF`, `pz` | a minified build: `inspector.registerClassNames({ PlayerEntity, … })` |
-| the Assets tab lists no sounds, or no source for an asset | they loaded before the plugin was registered: register it before `loader.preload` |
+| the Assets tab shows no source for an asset | it loaded before the plugin was registered: register it before `loader.preload` |
 | the page reloads by itself during development | a loaded file changed on the server: that is `watch`, on by default; `watch: false` turns it off |
 | the inspector opens by itself on page load | it was open when this page was last loaded in this tab: `restore`, on by default |
 | the game stopped and the toolbar shows Play, though nobody paused it | the window, or the frame the game is in, lost focus: the engine pauses on blur. Click back in the game |

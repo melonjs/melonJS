@@ -15,8 +15,8 @@
  *   pnpm -F @melonjs/inspector-plugin sweep platformer spine
  *
  * `PORT` is the dev server's port (4321). The inspector is attached after an
- * example has loaded, so assets the loader keeps no list of (sounds, a
- * plugin's own types) are not seen by it here.
+ * example has loaded, so it has the assets' names and not where they came
+ * from.
  */
 // runs in Node, and hands functions to the page to run there
 /* global process, console, document, setTimeout, getComputedStyle */

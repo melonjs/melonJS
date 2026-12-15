@@ -296,7 +296,7 @@ The list follows the game: an asset that is unloaded leaves it, with its level o
 
 **Memory.** A page is not told what its objects take, and only Chromium browsers tell the size of the heap at all. So the inspector works out an estimate from the assets themselves, which any browser can do: a picture as the texture it becomes (four bytes a pixel), a buffer by its length, a map, a model or a JSON file by what it holds. It is an estimate, for telling a megabyte from a kilobyte and one level from another. The Assets panel shows the total, by kind and over time; the profiler's memory graph shows the heap where the browser tells it, and this where it does not, with a warning that says so: the estimate leaves out the game's own objects, so it cannot show a leak. Look for one in Chrome or Edge.
 
-The Assets tab lists what the loader holds, read from the loader itself (`loader.getAssetList`, melonJS 20.21), and what the inspector saw load since it was registered, which adds where each asset came from and the sounds, which the loader keeps no list of. Register the plugin before `loader.preload` to have both for everything.
+The Assets tab lists what the loader holds, read from the loader itself (`loader.getAssetList`): every type, sounds, Aseprite files, LDtk projects, scripts and a plugin's own types included. What the inspector saw load since it was registered adds where each asset came from, which the loader does not keep: register the plugin before `loader.preload` to have the source of everything.
 
 ## The selection in the console
 

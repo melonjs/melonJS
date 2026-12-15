@@ -576,14 +576,23 @@ describe.each([
 			).toBe(false);
 		});
 
-		it("lists an asset of a type a plugin adds, seen as it loads", () => {
-			// a parser of a plugin's own (Spine's): the loader keeps no list of
-			// these, so they are known from being seen loading
-			event.emit(event.LOADER_PROGRESS, 1, {
-				name: "hero-skeleton",
-				type: "spine",
-				src: "data/hero.json",
-			});
+		it("lists an asset of a type a plugin adds, and where it came from", async () => {
+			// a parser of a plugin's own, as Spine's: the loader keeps no copy
+			// of what it loads, and lists it all the same
+			loader.setParser(
+				"skeleton",
+				(_asset: unknown, onload?: () => void) => {
+					onload?.();
+					return 1;
+				},
+				{ unload: () => true },
+			);
+			// a preload announces each asset as it loads, with where it is
+			await loader.preload(
+				[{ name: "hero-skeleton", type: "skeleton", src: "data/hero.json" }],
+				undefined,
+				false,
+			);
 			inspector.open();
 			tab("Assets")?.click();
 			expect(assetRows()).toContain("hero-skeleton");
@@ -591,11 +600,28 @@ describe.each([
 				document.querySelectorAll(".mji-assets .mji-group-title"),
 			).map((node) => node.textContent);
 			// under its own type, for want of a name
-			expect(headings.some((text) => text.includes("spine"))).toBe(true);
+			expect(headings.some((text) => text.includes("skeleton"))).toBe(true);
 			rowOf("hero-skeleton")?.click();
+			// seen as it loaded, so with its source
 			expect(document.querySelector(".mji-assets")?.textContent).toContain(
 				"data/hero.json",
 			);
+			// unloaded, it leaves the list: the loader no longer holds it
+			loader.unload({ name: "hero-skeleton", type: "skeleton" });
+			tab("Scene")?.click();
+			tab("Assets")?.click();
+			expect(assetRows()).not.toContain("hero-skeleton");
+		});
+
+		it("lists nothing the loader does not hold, whatever was announced", () => {
+			event.emit(event.LOADER_PROGRESS, 1, {
+				name: "never-loaded",
+				type: "audio",
+				src: "sfx/",
+			});
+			inspector.open();
+			tab("Assets")?.click();
+			expect(assetRows()).not.toContain("never-loaded");
 		});
 
 		it("shows an asset larger, with its size, on a click", () => {
@@ -718,22 +744,25 @@ describe.each([
 		it("takes in what loads later, with where it came from", async () => {
 			inspector.open();
 			tab("Assets")?.click();
-			expect(assetRows()).not.toContain("late");
-			// as the loader reports each asset of a preload
-			event.emit(event.LOADER_PROGRESS, 1, {
-				name: "jump",
-				type: "audio",
-				src: "sfx/",
-			});
-			await loadImage("late", 8, 8);
+			expect(assetRows()).not.toContain("late-data");
+			await loader.preload(
+				[
+					{
+						name: "late-data",
+						type: "json",
+						src: "data:application/json,%7B%22level%22%3A2%7D",
+					},
+				],
+				undefined,
+				false,
+			);
 			await new Promise((resolve) => setTimeout(resolve, 400));
-			expect(assetRows()).toEqual(expect.arrayContaining(["late", "jump"]));
-			// a sound is known by its name alone, and by where it is
-			rowOf("jump")?.click();
+			expect(assetRows()).toContain("late-data");
+			rowOf("late-data")?.click();
 			expect(
 				document.querySelector(".mji-asset-preview")?.textContent,
-			).toContain("Sourcesfx/");
-			loader.unload({ name: "late", type: "image" });
+			).toContain("Sourcedata:application/json");
+			loader.unload({ name: "late-data", type: "json" });
 		});
 	});
 

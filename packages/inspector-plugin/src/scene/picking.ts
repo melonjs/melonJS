@@ -11,21 +11,6 @@ import { tileAt } from "../levels/tileLayers.ts";
 
 const worldPoint = new Vector2d();
 
-// a hit of the camera's ray on a mesh, as far as this reads it
-interface Hit {
-	renderable: Renderable;
-}
-
-// `Camera3d#pickAll`, which a later engine has and an earlier one does not
-interface PicksAll {
-	pickAll: (
-		x: number,
-		y: number,
-		container: Container,
-		options?: { includeUnpickable?: boolean },
-	) => Hit[];
-}
-
 // a layer of tiles, which is only hit where it has a tile
 function isTileSource(target: Renderable): boolean {
 	return (
@@ -98,8 +83,7 @@ function collect(container: Container, query: PickQuery): void {
  * Under a `Camera3d` it is whatever is drawn in screen space there (a HUD),
  * then every mesh the camera's ray goes through, the nearest first, those
  * that set `pickable` to false included (`Camera3d#pickAll`): an inspector
- * selects a floor too. On an engine without `pickAll` it is the nearest
- * mesh alone, and none that opted out.
+ * selects a floor too.
  * @param world - the container to search, usually `app.world`
  * @param camera - the camera the point is seen through
  * @param screenX - x on the game's screen, in renderer pixels
@@ -126,19 +110,11 @@ export function pickAll(
 		};
 		collect(world, query);
 		const hits = query.drawn.concat(query.hidden);
-		const lister = camera as unknown as Partial<PicksAll>;
-		if (lister.pickAll !== undefined) {
-			for (const hit of lister.pickAll(screenX, screenY, world, {
-				includeUnpickable: true,
-			})) {
-				// a model answers once for each of its parts the ray meets
-				if (!hits.includes(hit.renderable)) {
-					hits.push(hit.renderable);
-				}
-			}
-		} else {
-			const hit = camera.pick(screenX, screenY, world);
-			if (hit !== null) {
+		for (const hit of camera.pickAll(screenX, screenY, world, {
+			includeUnpickable: true,
+		})) {
+			// a model answers once for each of its parts the ray meets
+			if (!hits.includes(hit.renderable)) {
 				hits.push(hit.renderable);
 			}
 		}
