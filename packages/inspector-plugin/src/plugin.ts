@@ -18,10 +18,11 @@ import { countScene, type OverlayName } from "./geometry/sceneOverlays.ts";
 import { KeyboardController, keyName } from "./input/keyboardController.ts";
 import { PointerController } from "./input/pointerController.ts";
 import type { PickContext } from "./levels/tileLayers.ts";
-import { CostRecorder } from "./perf/costRecorder.ts";
+import { CostRecorder, type CostRow } from "./perf/costRecorder.ts";
 import { FrameMeter, heapBytes } from "./perf/frameMeter.ts";
 import { defaultGroups } from "./properties/sections.ts";
 import { WatchList } from "./properties/watchList.ts";
+import { InspectorQuery } from "./query/inspectorQuery.ts";
 import { ReloadWatch } from "./reload/reloadWatch.ts";
 import { SessionKeeper } from "./reload/sessionKeeper.ts";
 import { ClickCycle } from "./scene/clickCycle.ts";
@@ -118,6 +119,12 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * registered: what the Events panel lists.
 	 */
 	readonly events = new EventLog();
+	/**
+	 * The inspector as plain data, for a program to read: the scene, a
+	 * node's values, what is under a point, events, assets, performance.
+	 * Also `$inspector` in the browser's console.
+	 */
+	readonly query: InspectorQuery;
 
 	/** what the inspector has hidden, to show again when it closes */
 	private readonly visibility = new Visibility(() => {
@@ -164,6 +171,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly session: SessionKeeper;
 	/** the global the selection is kept in for the console */
 	private readonly handle: ConsoleHandle;
+	/** the query, within reach of the console and of a tool driving the page */
+	private readonly queryHandle: ConsoleHandle;
+	/** what each class cost when it was last read, for whoever asks next */
+	private lastCosts: CostRow[] = [];
 	private opened = false;
 	private destroyed = false;
 	/** whether the game was already paused when the inspector opened */
@@ -388,6 +399,24 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			},
 		);
 		this.handle = new ConsoleHandle(options.consoleHandle ?? "$me");
+		this.query = new InspectorQuery({
+			app: this.app,
+			groups: this.groups,
+			selection: this.selection,
+			events: this.events,
+			assets: this.assets,
+			costs: () => ({
+				recording: this.costs.isRecording,
+				rows: this.readCosts(),
+			}),
+			frame: () => this.meter.last,
+			pick: (x, y) => this.pick(x, y),
+			isOpen: () => this.opened,
+		});
+		this.queryHandle = new ConsoleHandle(
+			options.consoleHandle === false ? false : "$inspector",
+		);
+		this.queryHandle.set(this.query);
 		this.inspectorDock = new InspectorDock({
 			selection: this.selection,
 			groups: this.groups,
@@ -738,6 +767,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.reload.stop();
 		this.viewBar.destroy();
 		this.handle.release();
+		this.queryHandle.release();
 		this.assets.destroy();
 		this.events.stop();
 		this.sceneDock.destroy();
@@ -796,9 +826,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.profiler.addMemory(heapBytes(), pool.getInstanceCount());
 		this.profiler.setAssetBytes(this.assets.memory().total);
 		if (this.costs.isRecording) {
-			// what was made since is measured too
-			this.costs.include(world);
-			this.profiler.setCosts(true, this.costs.take());
+			this.profiler.setCosts(true, this.readCosts(true));
 		}
 		this.sceneDock.refresh();
 		this.assetsDock.refresh();
@@ -806,6 +834,23 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.panels.render();
 		this.updateBars();
 		this.paint();
+	}
+
+	// What each class costs, while that is recorded. Reading the recorder
+	// starts its count again, so the last reading is kept for the next one
+	// who asks: the profiler reads at each refresh, a query when it likes.
+	private readCosts(fresh = !this.opened): CostRow[] {
+		if (!this.costs.isRecording) {
+			this.lastCosts = [];
+		} else if (fresh || this.lastCosts.length === 0) {
+			// what was made since is measured too
+			this.costs.include(this.app.world);
+			const rows = this.costs.take();
+			if (rows.length > 0) {
+				this.lastCosts = rows;
+			}
+		}
+		return this.lastCosts;
 	}
 
 	// What the inspector looks like, kept for the next load of the page in

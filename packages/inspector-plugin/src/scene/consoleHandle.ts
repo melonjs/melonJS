@@ -1,9 +1,7 @@
-import type { Renderable } from "melonjs";
-
 /**
- * The selection, within reach of the browser's console: a canvas gives it
- * no handle on what is drawn, so the selected renderable is kept in a
- * global, as devtools keep the selected element in `$0`.
+ * Something of the inspector's within reach of the browser's console, kept
+ * in a global: the selection, as devtools keep the selected element in `$0`
+ * (a canvas gives no handle on what is drawn), or the query.
  */
 export class ConsoleHandle {
 	/** the global's name, or `null` when there is none */
@@ -19,10 +17,10 @@ export class ConsoleHandle {
 	}
 
 	/**
-	 * Keep a renderable in the global.
+	 * Keep something in the global.
 	 * @param target - the selection, or `null` for none
 	 */
-	set(target: Renderable | null): void {
+	set(target: object | null): void {
 		if (this.name !== null) {
 			Reflect.set(globalThis, this.name, target);
 		}

@@ -167,6 +167,39 @@ The profiler answers the three questions a slow game raises.
 
 Memory is the last panel: what the page holds over time (a sawtooth is the garbage collector, a line that only climbs is a leak), and what the loaded assets take, which the Assets panel breaks down kind by kind and asset by asset.
 
+## From a script: the query API
+
+Everything the docks show is also given as plain data, for a test, a script or a coding assistant driving the page: `inspector.query`, which is `$inspector` in the page. It returns only numbers, strings, booleans, lists and records of those, so a result can be logged, compared or sent as it is. It reads the game and changes nothing in it, and it works with the inspector closed.
+
+```js
+$inspector.overview();                          // what is running: renderer, camera, level, performance
+$inspector.find({ class: "Enemy" });            // the nodes that match, anywhere in the scene
+$inspector.inspect(id);                         // every section of one node, as rows of label and value
+```
+
+| call | gives |
+|---|---|
+| `overview()` | the engine's version, the renderer, `"2d"` or `"3d"`, the screen's size, paused or not, the level and its format, the cameras, the selection, and `performance()` |
+| `tree({ depth, from, limit })` | the scene from the world down, `depth` levels of children (3 unless given), or from the node `from` names |
+| `find({ name, class, text, limit })` | the nodes whose name, class, or any of what names them holds the text, in any case |
+| `inspect(id)` | one node: each section of the Inspector dock with its rows, a sprite's `animations`, its shader `effects` with their uniforms and source. Without an id, the selection |
+| `at(x, y)` | what is under a point of the game's screen, in renderer pixels, the one on top first: what a click there selects |
+| `select(id)` | selects the node in the inspector, for the person looking; `null` for nothing |
+| `events({ filter, limit })` | the engine's events, the latest last |
+| `assets()` | what is loaded, by kind, with about what each takes in memory |
+| `performance()` | frame rate, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and what each class costs while `recordCosts(true)` is on |
+
+A node is `{ id, name, class, detail, kind, children, drawn }`. Its `id` is given by the query and stays the same for as long as the node lives, on this page: it is what `inspect`, `tree` and `select` take. It means nothing after a reload. A row is `{ label, value, raw }`: the value as the dock writes it, and the value itself when it is a number, a string or a boolean. A game's own sections (see [Your own sections](#your-own-sections)) are in `inspect()` too.
+
+From Playwright, or any tool that runs a line in the page:
+
+```js
+const stuck = await page.evaluate(() => $inspector.find({ name: "player" })[0]);
+const report = await page.evaluate((id) => $inspector.inspect(id), stuck.id);
+```
+
+`consoleHandle: false` leaves the global out; `plugin.cache.inspector.query` is the same object.
+
 ## Events
 
 The Events button of the status bar (or the E key) opens a list of the engine's events as they are published, the latest at the bottom: a state change, a stage reset, a level loaded, a key going down, a resize, a lost context. Each with when it happened, since the page loaded, and what it was published with. It answers "did that fire, and in what order?" without a `console.log` in each listener.

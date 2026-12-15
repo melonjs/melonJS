@@ -109,6 +109,10 @@ export interface InspectorPluginOptions {
 	 * renderable is kept in a global of that name, `null` when nothing is
 	 * selected, as devtools keep the selected element in `$0`. `false` for
 	 * no global. A name the page already uses is left alone.
+	 *
+	 * With it comes `$inspector`, the inspector's query
+	 * ({@link InspectorPlugin#query}): `$inspector.overview()`. `false`
+	 * leaves that one out too.
 	 * @default "$me"
 	 */
 	consoleHandle?: string | false;

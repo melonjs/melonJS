@@ -157,6 +157,7 @@ what it is called here:
 | [melonjs-display-and-scaling](../melonjs-display-and-scaling/SKILL.md) | Blurry, soft or cropped output; the design resolution, how the canvas fills its page, and pixel-perfect integer scaling. |
 | [melonjs-events](../melonjs-events/SKILL.md) | The event bus, per-frame and lifecycle events, and subscribing without leaking. |
 | [melonjs-performance](../melonjs-performance/SKILL.md) | Dropped frames, draw-call counts, pooling, batching, culling, baking, profiling. |
+| [melonjs-inspector](../melonjs-inspector/SKILL.md) | Finding out why a running game does not do what its code says: something not drawn, misplaced or not colliding, a level property not read, an effect or an animation doing nothing, an event not firing, a slow frame. The inspector plugin, and its query API for asking the running game from a script. |
 | [melonjs-plugins](../melonjs-plugins/SKILL.md) | Registering the debug, inspector (scene tree and properties), Spine, Tiled-inflate, glTF compression, gamepad (touch controls), pathfinding (A*) or Capacitor plugins, installing a physics adapter, or writing your own plugin. |
 | [melonjs-testing](../melonjs-testing/SKILL.md) | Checking that a game works before saying it does: running it in a headless browser, reading the console, driving the keyboard and the pointer, reading the game's state, taking a screenshot. |
 

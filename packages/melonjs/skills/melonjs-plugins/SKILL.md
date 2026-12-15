@@ -72,140 +72,21 @@ plugin.register(DebugPanelPlugin, "debugPanel");   // default toggle key: S
 
 ### `@melonjs/inspector-plugin`
 
-A read-only editor view of the running game, for development: a Scene dock
-with the tree of the world, an Inspector dock with the properties of what is
-selected, and the game between them. Where the debug panel answers "how fast"
-and "where are the hitboxes", this answers "what is in the scene, and what
-are its values".
+A read-only editor view of the running game, for development: the scene as
+a tree, the properties of what is selected, a view to move in 2D and 3D,
+overlays, a profiler, the engine's events, the loaded assets. Where the
+debug panel answers "how fast" and "where are the hitboxes", this answers
+"what is in the scene, and what are its values". The same is given as plain
+data by its query API, for a script or a coding assistant.
 
 ```js
 import { InspectorPlugin } from "@melonjs/inspector-plugin";
-plugin.register(InspectorPlugin, "inspector");   // default toggle key: I
-// or, with another key and without pausing:
-// plugin.register(InspectorPlugin, "inspector", { toggleKey: input.KEY.F2, pause: false });
+plugin.register(InspectorPlugin, "inspector");   // before loader.preload; toggle key: I
 ```
 
-Opening it pauses the game (`pause: false` keeps it running, and the toolbar
-has a play button either way) and takes the pointer: a click on the game
-selects what is under it, and a second click on the same spot what is under
-that. In a 2D game a drag pans the view and the wheel zooms it, past the
-camera's bounds. Under a `Camera3d` a drag orbits around what the camera was
-looking at, a drag with the right button (or Shift) slides the view, and the
-wheel goes closer or further. A camera bar on the viewport does the same
-from buttons, as do the arrow keys, `+` and `-`; in 3D an orientation gizmo
-shows the world's axes, and a click on the end of one looks from that side.
-`Home` returns to the game's view, which stays marked once the view has left
-it: a dashed frame in 2D, the camera and what it sees in 3D. `F` brings the
-selection to the middle. Nothing
-needs `isKinematic` or a registered pointer event to be clicked. Closing it
-puts the camera back as it was (position, angles, zoom, what it followed) and
-resumes the game unless it was already paused.
-
-On a narrow screen (a phone) the two docks share a sheet under the game,
-behind tabs, and a pinch zooms the view.
-
-The view is the inspector's only while the game is paused. Run the game from
-the toolbar (or with `pause: false`) and the camera and the keyboard are the
-game's again, the docks still showing live values and a click still
-selecting; pause, and the free view is back. The Overlays menu in the
-viewport's header draws over the whole scene: every bounding box (`B`), every
-body's collision shapes (`C`) and an arrow on every moving body (`V`), in 2D
-and 3D; `overlays: { shapes: true }` starts with one on. A status bar under
-the viewport gives the frame rate, the update and draw times, and how many
-renderables there are and are drawn, and the frame's draw calls. Its Profiler
-button (or `P`) opens a panel that says how the game runs: each frame's
-update and draw time against the 60 fps line; the draw calls and triangles
-of a frame (WebGL: a count that climbs with the sprites means they are not
-batching, one atlas fixes it); the memory the page and its textures hold;
-and, after Record, what each class of object costs a frame in `update` and
-`draw`, the dearest first.
-
-While registered, the plugin also reloads the page when a file it loaded
-changes on the server (it sends `HEAD` requests for them, a few a second, and
-compares `ETag` or `Last-Modified`), and comes back as it was after any
-reload: open, with its selection, overlays and profiler. Under Vite, which
-reloads by itself, only the coming back applies. `watch: false` and
-`restore: false` turn each off.
-
-The Scene dock lists the stage's cameras after the world, and tells unnamed
-nodes apart by their Tiled class, what their body collides as and their Tiled
-id (a level's collision shapes are otherwise twenty rows reading
-`Renderable`). The selection's collision shapes are drawn over it, and a
-click on a tile layer shows the tile under it, with its class and the
-properties set on it in the editor.
-
-It reads back what a level says of what it placed, which the built
-renderable does not keep: a Tiled object's layer, class and custom
-properties, an LDtk entity's layer, tags and fields (both also for an
-object a game's own class built), a tile layer's grid, painted cells and
-render mode, and the map or level itself on the world. For 3D, a
-`GLTFModel` shows its parts, triangles and animations with the one
-playing, a `Mesh` its vertices, triangles, texture and flags, a `Light3d`
-what its type has.
-
-An Events panel (the status bar's button, `E`, `toggleEvents()`) lists the
-engine's events as they are published since the plugin was registered, with
-their values; per-frame ones only when asked. `inspector.events.entries`
-is the same list from code. A selected sprite with animations gets a
-preview that plays, steps and scrubs each of them without changing the
-sprite.
-
-A selection with post effects shows each one with whether it is on (and
-why not: turned off, a Canvas renderer, no source in the renderer's
-language), its uniforms as they change, and its GLSL and WGSL source.
-
-An Assets tab beside the Scene one lists what the game has loaded, by kind,
-with thumbnails, each asset's size and where it came from, and what they
-take in memory (an estimate from the assets themselves, so it works where
-the browser does not tell the heap). It follows loads and unloads. Sounds, and the
-source of each asset, are known only for what loaded after the plugin was
-registered: register it before `loader.preload` to have them all.
-
-The selection is also `$me` in the browser's console (`$me.pos`,
-`$me.body.vel`), `null` when there is none: `consoleHandle` renames it or
-turns it off.
-
-To follow a few values of different objects at once while the game runs,
-pin them: each row of the Inspector dock has a pin, and what is pinned stays
-in a Watch panel at the top of the dock whatever is selected. From code,
-`plugin.cache.inspector.watch(player, "health")` does the same for a field,
-and takes `{ label, get }` for a value that is worked out.
-
-The Inspector dock lists a renderable's own simple fields too (`health`,
-`speed`, `state`), so a game's values show with no setup. For computed values,
-add a section:
-
-```js
-plugin.cache.inspector.groups.push({
-    title: "Enemy",
-    properties: (target) =>
-        target instanceof Enemy
-            ? [{ label: "Target", get: (enemy) => enemy.target?.name }]
-            : [],            // an empty list leaves the section out
-});
-plugin.cache.inspector.select(player);            // from code or the console
-plugin.cache.inspector.selection.onChange((target) => { /* … */ });
-```
-
-It reads the game and gives it back as it was. The one thing it changes is
-what you hide: the eye on a row of the Scene dock (or `H` for the selection)
-puts that node on no visibility layer (`visibilityLayer = 0`), which no
-camera draws, with what is in it; its opacity is not touched, and its own
-layers come back when it is shown again or the inspector closes. Under a `Camera3d` a click finds
-meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), the nearest first and
-the one behind it on the next click, a floor with `pickable` false included:
-that flag keeps a mesh from the game's own `camera.pick`, not from the
-inspector. It needs melonJS 20.21
-or later: on an older engine, what was outside the camera when the game paused
-stays undrawn when the view moves. Keep it out of a production build, as the
-debug panel:
-
-```js
-if (import.meta.env.DEV) {
-    const { InspectorPlugin } = await import("@melonjs/inspector-plugin");
-    plugin.register(InspectorPlugin, "inspector");
-}
-```
+It needs melonJS 20.21 or later, and stays out of a production build, as
+the debug panel does. **`melonjs-inspector` covers it**: what to look at for
+each kind of problem, the query API, its options and its symptoms.
 
 ### `@melonjs/tiled-inflate-plugin`
 
@@ -516,15 +397,7 @@ or a `Stage` is simpler and easier to test.
 | a path is offset from an isometric map | the grid is square: `new Grid` / `fromBodies` without `cellShape: "isometric"` |
 | `plugin.cache.pathfinding.grid` is null, with a warning | a staggered or hexagonal level, `layer` names no layer of it, or `subdivide` is not a whole number of 1 or more |
 | a path is offset from the map | the grid's `x` / `y` are not the layer's: built before the layer was in its container, or the container moved since |
-| the inspector's tree shows classes as `e`, `IF`, `pz` | a minified build: the engine's classes are recovered, a game's need `plugin.cache.inspector.registerClassNames({ PlayerEntity, … })` |
-| the page reloads by itself during development | the inspector saw a loaded file change on the server: that is `watch`, on by default; `watch: false` turns it off |
-| the inspector opens by itself on page load | it was open when this page was last loaded in this tab: `restore`, on by default; close it, or pass `restore: false` |
 | a changed file does not reload the page | the server sends neither `ETag` nor `Last-Modified` for it (the status bar says how many files are watched), or it was never loaded by the page |
-| with the inspector open, dragging and the arrow keys do not move the view | the game is running: the camera is the game's until it is paused (the toolbar's pause button) |
-| the inspector's Assets tab lists no sounds, or no source for an asset | they loaded before the plugin was registered: register it before `loader.preload` |
-| the inspector's key does nothing | the game uses `I` for something else and you would rather not press it: pass `toggleKey`, or call `plugin.cache.inspector.open()`. Or a text field has the keyboard, one of its filters or one of the page's: a key typed there is not a shortcut (`Enter` or `Esc` leaves a filter) |
-| with the inspector open, zooming out shows nothing beyond the game's view | melonJS before 20.21: a paused world kept the culling of the frame it paused on; upgrade |
-| a click in the inspector selects a large invisible zone or a background first | it is on top there: click the same spot again to go one deeper, or pick the row in the Scene dock |
 | plugin setup never runs | setup written in an `init()` method — there is no such hook |
 | `Plugin should extend the BasePlugin Class !` when registering an adapter | adapters are a construction setting (or `world.setAdapter()`), not a plugin |
 | `PlanckAdapter.create is not a function` (or `MatterAdapter`) | planck-adapter < 1.7 or matter-adapter < 1.6; upgrade, or `new PlanckAdapter(options)` |
@@ -540,6 +413,8 @@ or a `Stage` is simpler and easier to test.
 - `melonjs-physics` — the adapters and their behavioural differences
 - `melonjs-tilemaps` — where the inflate plugin becomes mandatory
 - `melonjs-performance` — using the debug panel to measure
+- `melonjs-inspector` — the inspector: finding out why a running game does not
+  do what its code says
 - `melonjs-platforms` — Capacitor and native packaging, and the other platforms
 - `melonjs-3d-assets` — why skeletal characters go through Spine, and which
   glTF compression to pick

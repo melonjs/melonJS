@@ -2,6 +2,14 @@ export { EventLog, type LoggedEvent } from "./events/eventLog.ts";
 export type { OverlayName } from "./geometry/sceneOverlays.ts";
 export { InspectorPlugin } from "./plugin.ts";
 export { type Watch, WatchList } from "./properties/watchList.ts";
+export {
+	InspectorQuery,
+	type QueryNode,
+	type QueryPerformance,
+	type QueryReport,
+	type QueryRow,
+	type QueryTree,
+} from "./query/inspectorQuery.ts";
 export { FileWatcher, type FileWatcherOptions } from "./reload/fileWatcher.ts";
 export { pickAll } from "./scene/picking.ts";
 export { Selection, type SelectionListener } from "./scene/selection.ts";
