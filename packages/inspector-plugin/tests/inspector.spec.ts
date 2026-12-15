@@ -10,6 +10,7 @@ import {
 	loader,
 	Rect,
 	Renderable,
+	Sprite,
 	Stage,
 	state,
 	video,
@@ -22,6 +23,7 @@ import {
 	describe,
 	expect,
 	it,
+	onTestFinished,
 } from "vitest";
 import { page } from "vitest/browser";
 import { InspectorPlugin, pickAll } from "../src/index.ts";
@@ -321,6 +323,157 @@ describe.each([
 			expect(document.querySelector(".mji-status-watch")?.textContent).toBe(
 				"reloads with the dev server",
 			);
+		});
+	});
+
+	describe("how the game runs", () => {
+		const frame = (): void => {
+			app.repaint();
+			app.draw();
+		};
+		const costRows = (): string[] =>
+			Array.from(document.querySelectorAll<HTMLElement>(".mji-cost-row")).map(
+				(row) => row.dataset.name ?? "",
+			);
+		const recordButton = (): HTMLElement | null =>
+			document.querySelector<HTMLElement>(".mji-record");
+
+		it("counts the draw calls of a frame on WebGL, and has none to count on Canvas", async () => {
+			// something that is drawn: a renderable draws nothing by itself
+			const image = document.createElement("canvas");
+			image.width = image.height = 16;
+			const layer = new Sprite(40, 40, { image });
+			app.world.addChild(layer, 0);
+			app.world.update(16);
+			onTestFinished(() => {
+				app.world.removeChildNow(layer);
+			});
+			inspector.open();
+			frame();
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			const cell = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-status-item"),
+			).find((node) => node.textContent.includes("draw calls"));
+			if (renderer === video.WEBGL) {
+				expect(cell?.hidden).toBe(false);
+				expect(Number(cell?.querySelector("b")?.textContent)).toBeGreaterThan(
+					0,
+				);
+				inspector.toggleProfiler(true);
+				frame();
+				expect(
+					document.querySelector(".mji-graph-legend")?.textContent,
+				).toMatch(/\d+ draw calls\d+ triangles/);
+			} else {
+				expect(cell?.hidden).toBe(true);
+			}
+			// the context has its own functions back once it closes
+			inspector.close();
+			const gl = (app.renderer as unknown as { gl?: object }).gl;
+			if (gl !== undefined) {
+				expect(Object.hasOwn(gl, "drawElements")).toBe(false);
+			}
+		});
+
+		it("says how many frames were slow, and what the textures take", () => {
+			inspector.open();
+			inspector.toggleProfiler(true);
+			frame();
+			const [frames, memory] = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-graph-legend"),
+			).map((node) => node.textContent);
+			expect(frames).toMatch(/\d+ slow/);
+			expect(memory).toMatch(/textures about [\d.]+ (B|kB|MB)/);
+		});
+
+		it("measures what each class costs once asked to, the dearest first", async () => {
+			// a class that takes its time, and one that takes none
+			class Slow extends Renderable {
+				override update(): boolean {
+					const until = performance.now() + 2;
+					while (performance.now() < until) {
+						// busy
+					}
+					return true;
+				}
+			}
+			class Quick extends Renderable {
+				override update(): boolean {
+					return false;
+				}
+			}
+			const slow = new Slow(10, 30, 10, 10);
+			slow.alwaysUpdate = true;
+			const quick = [new Quick(40, 30, 10, 10), new Quick(60, 30, 10, 10)];
+			app.world.addChild(slow, 5);
+			for (const one of quick) {
+				app.world.addChild(one, 5);
+			}
+			inspector.destroy();
+			inspector = new InspectorPlugin({ pause: false }, app);
+			inspector.open();
+			inspector.toggleProfiler(true);
+			expect(costRows()).toEqual([]);
+			expect(document.querySelector(".mji-cost-hint")).not.toBeNull();
+			recordButton()?.click();
+			expect(recordButton()?.getAttribute("aria-pressed")).toBe("true");
+			if (state.isPaused()) {
+				state.resume();
+			}
+			for (let i = 0; i < 6; i++) {
+				app.world.update(16);
+				frame();
+			}
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			const classes = costRows();
+			expect(classes[0]).toBe("Slow");
+			expect(classes).toContain("Quick");
+			const row = (name: string): HTMLElement | undefined =>
+				Array.from(
+					document.querySelectorAll<HTMLElement>(".mji-cost-row"),
+				).find((node) => node.dataset.name === name);
+			expect(row("Quick")?.querySelector(".mji-cost-count")?.textContent).toBe(
+				"×2",
+			);
+			// about two milliseconds a frame, and its own, not the world's
+			const cost = Number.parseFloat(
+				row("Slow")?.querySelector(".mji-cost-ms")?.textContent ?? "0",
+			);
+			expect(cost).toBeGreaterThan(1.5);
+			expect(cost).toBeLessThan(4);
+			const world = Number.parseFloat(
+				row("World")?.querySelector(".mji-cost-ms")?.textContent ?? "0",
+			);
+			expect(world).toBeLessThan(1);
+
+			// a class's row lists its instances in the Scene panel
+			row("Quick")?.click();
+			expect(rows()).toEqual(["Quick", "Quick"]);
+
+			// stopping gives every object its own methods back
+			recordButton()?.click();
+			expect(Object.hasOwn(slow, "update")).toBe(false);
+			expect(Object.hasOwn(app.world, "draw")).toBe(false);
+			expect(slow.update).toBe(Slow.prototype.update);
+			expect(costRows()).toEqual([]);
+			app.world.removeChildNow(slow);
+			for (const one of quick) {
+				app.world.removeChildNow(one);
+			}
+		});
+
+		it("gives back a method an object had of its own, and stops when it closes", () => {
+			const custom = box("custom", 10, 60, 10, 10);
+			const mine = (): boolean => false;
+			custom.update = mine;
+			app.world.addChild(custom, 5);
+			inspector.open();
+			inspector.recordCosts(true);
+			expect(custom.update).not.toBe(mine);
+			inspector.close();
+			expect(custom.update).toBe(mine);
+			expect(Object.hasOwn(custom, "update")).toBe(true);
+			app.world.removeChildNow(custom);
 		});
 	});
 

@@ -24,7 +24,9 @@
 - The page is loaded again when one of the files it loaded changes on the server: the plugin asks about each in turn (`HEAD`, a few a second) and compares its `ETag`, or its `Last-Modified` and size. Left to the development server where one already reloads (Vite). The `watch` option turns it off or sets the interval; `FileWatcher` is exported
 - The inspector comes back as it was when the page is loaded again in the same tab: open or closed, paused or running, with its selection, overlays and profiler. `restore: false` turns that off
 - A profiler, in a panel under the viewport (the status bar's Profiler button, `P`, the `profiler` option, `toggleProfiler`): a graph of the time each frame's update and draw took, with the 60 frames a second line, and a graph of the memory the page holds where the browser tells it, with the number of pooled objects
-- A status bar under the viewport: the frame rate, how long the last update and the last draw took, how many renderables are in the world and how many are drawn
+- The profiler counts what each frame asks of the graphics card on WebGL, draw calls and triangles, and how many of the last frames took longer than a sixtieth of a second; its memory panel adds what the loaded images take as textures
+- The profiler's Record button, or `recordCosts`, times the `update` and the `draw` of every object and lists the classes by what they cost a frame, each with its own time; a click on a class lists its instances in the Scene panel
+- A status bar under the viewport: the frame rate, how long the last update and the last draw took, how many renderables are in the world and how many are drawn, and the draw calls of the last frame
 - The play control is in the middle of the top bar, as editors have it
 - While the game runs with the inspector open, the camera and the keyboard are the game's: the view is the inspector's to move only while the game is paused, so a game that places its camera every frame, or whose arrow keys move the hero, does not fight the inspector over them
 - `registerClassNames` names a game's classes for a minified build, which shortens them; the engine's own are recovered from its exports

@@ -29,8 +29,12 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **`$me` in the console**: the selected object, within reach of the browser's own console, as devtools keep the selected element in `$0`
 - **a watch list**: pin any value from the Inspector dock and it stays in a Watch panel at the top of the dock, whatever is selected, read again as the game runs. A few values of a few objects, side by side
 - **reload on change**: the page is loaded again when one of the files it loaded changes on the server (a script, a map, an image, a model), and the inspector comes back as it was: open, with the same selection, overlays and profiler
-- **a profiler** in a panel under the viewport, from the status bar or `P`: a graph of what each frame's update and draw took, against the 60 frames a second line, and a graph of the memory the page holds (where the browser tells: Chromium ones), with the number of pooled objects
-- **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn
+- **a profiler** in a panel under the viewport, from the status bar or `P`, to understand how a game runs:
+  - **frame times**: a graph of what each frame's update and draw took, against the 60 frames a second line, with how many frames were slow
+  - **draw calls and triangles**: what each frame asks of the graphics card (WebGL), the number that tells whether batching is working
+  - **memory**: a graph of what the page holds (where the browser tells: Chromium ones), the pooled objects, and what the loaded images take as textures
+  - **cost by class**: press Record, and the `update` and the `draw` of every object are timed and summed by class, the dearest first, each with its own time and not its children's. A click on a class lists its instances in the Scene panel
+- **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn, and the draw calls of the last frame
 - works on the WebGPU, WebGL and Canvas renderers, and draws nothing into the game's frame
 - it reads the game and leaves it as it was: the camera, the pause, the pointer and whatever was hidden are given back when it closes
 
@@ -132,12 +136,25 @@ inspector.pick(x, y);                // what is under a point of the screen, fro
 inspector.registerClassNames({ PlayerEntity });   // for a minified build
 inspector.watch(player, "health");   // keep a value in view: see "Watching values"
 inspector.hide(hud);                 // and show(hud), showAll(), isHidden(hud)
+inspector.recordCosts(true);         // time every object's update and draw, by class
 inspector.toggleProfiler();          // or toggleProfiler(true) / toggleProfiler(false)
 inspector.toggleOverlay("shapes");   // "bounds", "shapes" or "velocity"; a second argument sets it on or off
 inspector.frameSelection();
 inspector.resetView();
 inspector.destroy();
 ```
+
+## How a game runs
+
+The profiler answers the three questions a slow game raises.
+
+**Is it the game's logic, or its drawing?** The frame graph stacks each frame's update (blue) on its draw (orange). The dashed line is a sixtieth of a second: a frame over it is counted slow.
+
+**Is it asking too much of the graphics card?** The engine batches what it draws, so what matters is not how many things are drawn but how many times the card is asked: the draw calls. A number that climbs with the number of sprites means they are not batching, usually because they come from different images rather than one atlas. Counted on WebGL, by listening in on the context while the inspector is open; a Canvas renderer has none, and WebGPU is not counted yet.
+
+**Which objects is it?** Press Record in the profiler. Every object's `update` and `draw` are timed and summed by class, each class with its own time (what a container spends in its children is theirs). Recording slows the game a little, so it is something to turn on to look and off again, and the page's clock is coarse (a tenth of a millisecond in most browsers), so a figure is an average over many calls: good for telling what is expensive from what is not. `inspector.recordCosts(true)` does the same from code.
+
+Memory is the last panel: what the page holds over time (a sawtooth is the garbage collector, a line that only climbs is a leak), and what the loaded images take once they are textures, which the Assets panel breaks down image by image.
 
 ## Assets
 

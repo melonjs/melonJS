@@ -121,6 +121,33 @@ export class AssetCatalog {
 	}
 
 	/**
+	 * How much memory the loaded images take once they are textures: four
+	 * bytes a pixel, which is what the graphics card keeps of each.
+	 * @returns the total, in bytes
+	 */
+	textureBytes(): number {
+		let bytes = 0;
+		for (const entry of this.list()) {
+			if (entry.type !== "image") {
+				continue;
+			}
+			try {
+				const image: unknown = loader.getImage(entry.name);
+				if (isObject(image)) {
+					const width = Number(image.naturalWidth ?? image.width);
+					const height = Number(image.naturalHeight ?? image.height);
+					if (Number.isFinite(width) && Number.isFinite(height)) {
+						bytes += width * height * 4;
+					}
+				}
+			} catch {
+				// no longer loaded
+			}
+		}
+		return bytes;
+	}
+
+	/**
 	 * What is known of one asset: read from the loader, by its name.
 	 * @param entry - the asset
 	 */

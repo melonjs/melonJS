@@ -4,7 +4,7 @@ const STYLE_ID = "mji-style";
 /** the height of the toolbar, and the widths of the docks, in CSS pixels */
 export const TOOLBAR_HEIGHT = 34;
 export const STATUS_HEIGHT = 24;
-export const PROFILER_HEIGHT = 118;
+export const PROFILER_HEIGHT = 150;
 export const SCENE_WIDTH = 260;
 export const INSPECTOR_WIDTH = 300;
 
@@ -398,16 +398,37 @@ button.mji-tab:hover { color: var(--mji-text); }
 }
 .mji-graph-legend {
 	display: flex;
-	gap: 12px;
-	height: 18px;
+	/* onto a second line where the panel is narrow, rather than cut */
+	flex-wrap: wrap;
+	gap: 0 12px;
+	min-height: 18px;
 	align-items: center;
 	font-size: 11px;
 	white-space: nowrap;
-	overflow: hidden;
 	font-variant-numeric: tabular-nums;
 }
 .mji-graph-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
 .mji-graph-note { color: var(--mji-dim); }
+.mji-costs { flex: 0 1 30%; min-width: 230px; }
+.mji-record { height: 18px; font-size: 11px; padding: 0 6px; }
+.mji-record[aria-pressed="true"] { color: #ff6b6b; }
+.mji-cost-rows { flex: 1; min-height: 0; overflow: auto; font-size: 11px; }
+.mji-cost-hint { padding: 8px 2px; white-space: normal; }
+.mji-cost-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 17px;
+	white-space: nowrap;
+	cursor: pointer;
+	font-variant-numeric: tabular-nums;
+}
+.mji-cost-row:hover { background: var(--mji-hover); }
+.mji-cost-name { flex: 0 1 38%; overflow: hidden; text-overflow: ellipsis; }
+.mji-cost-count { flex: none; width: 34px; color: var(--mji-dim); }
+.mji-cost-bar { flex: 1; display: flex; height: 7px; background: var(--mji-base); border-radius: 2px; overflow: hidden; }
+.mji-cost-bar i { display: block; height: 100%; }
+.mji-cost-ms { flex: none; width: 62px; text-align: right; color: var(--mji-dim); }
 .mji-graph-canvas { flex: 1; min-height: 0; width: 100%; display: block; }
 .mji-status-item b { color: var(--mji-text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .mji-viewbar-readout { min-width: 62px !important; font-variant-numeric: tabular-nums; }
@@ -529,6 +550,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-compact .mji-status { gap: 10px; }
 .mji-compact .mji-status-watch { display: none; }
 .mji-compact .mji-profiler { flex-direction: column; height: ${String(PROFILER_HEIGHT * 2 - 40)}px; }
+.mji-compact .mji-costs { flex: 1; min-width: 0; }
 .mji-compact .mji-gizmo { transform: scale(0.82); transform-origin: top right; }
 `;
 

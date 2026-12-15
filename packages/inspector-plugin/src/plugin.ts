@@ -17,6 +17,8 @@ import { AssetCatalog } from "./assets.ts";
 import { CanvasSpace } from "./canvasSpace.ts";
 import { registerClassNames } from "./classNames.ts";
 import { labelOf, parentOf } from "./nodeKind.ts";
+import { CostRecorder } from "./perf/costRecorder.ts";
+import { DrawCounter, type DrawStats } from "./perf/drawCounter.ts";
 import { pickAll } from "./picking.ts";
 import { PointerController } from "./pointerController.ts";
 import { defaultGroups, type PickContext } from "./properties.ts";
@@ -184,7 +186,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	/** what is drawn over the whole scene */
 	private readonly overlays: Record<OverlayName, boolean>;
 	private readonly status: StatusBar;
-	private readonly profiler = new ProfilerPanel();
+	private readonly profiler: ProfilerPanel;
+	/** what each frame asks of the graphics card, and what each class costs */
+	private readonly drawCounter = new DrawCounter();
+	private readonly costs = new CostRecorder();
+	private drawn: DrawStats | null = null;
 	/** when the frame being drawn started, and how long the last one took */
 	private drawStart = 0;
 	private drawTime = 0;
@@ -287,6 +293,17 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.status = new StatusBar({
 			onToggleProfiler: () => {
 				this.toggleProfiler();
+			},
+		});
+		this.profiler = new ProfilerPanel({
+			onRecord: (record) => {
+				this.recordCosts(record);
+			},
+			onClass: (name) => {
+				// the instances of that class, in the Scene panel
+				this.leftDock.show("Scene");
+				this.layout.showTab("scene");
+				this.sceneDock.setFilter(name);
 			},
 		});
 		this.profiler.setShowing(session?.profiler ?? options.profiler ?? false);
@@ -452,6 +469,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			state.pause();
 		}
 		this.takeCamera();
+		this.drawCounter.install(this.app.renderer);
 		this.pointer.enable();
 		this.root.hidden = false;
 		this.fitViewport();
@@ -476,6 +494,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.timer = undefined;
 		this.root.hidden = true;
 		this.fit.restore();
+		this.drawCounter.remove();
+		this.recordCosts(false);
 		// the game gets back everything it had: what was hidden shows again
 		this.visibility.showAll();
 		this.pointer.disable();
@@ -619,6 +639,25 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	}
 
 	/**
+	 * Measure what each class of renderable costs a frame, or stop: the
+	 * profiler's Record button. While it records, the `update` and the
+	 * `draw` of every renderable are timed, which slows the game a little;
+	 * the profiler's table lists the classes, the dearest first.
+	 * @param record - true to start, false to stop
+	 */
+	recordCosts(record: boolean): void {
+		if (record === this.costs.isRecording) {
+			return;
+		}
+		if (record) {
+			this.costs.start(this.app.world);
+		} else {
+			this.costs.stop();
+		}
+		this.profiler.setCosts(record, []);
+	}
+
+	/**
 	 * Draw one of the overlays over the whole scene, or stop drawing it: the
 	 * viewport's Overlays menu, and the B, C and V keys.
 	 * @param name - `"bounds"`, every bounding box; `"shapes"`, every body's
@@ -722,6 +761,12 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.restoreSelection();
 		this.dropStaleSelection();
 		this.profiler.addMemory(heapBytes(), pool.getInstanceCount());
+		this.profiler.setTextureBytes(this.assets.textureBytes());
+		if (this.costs.isRecording) {
+			// what was made since is measured too
+			this.costs.include(this.app.world);
+			this.profiler.setCosts(true, this.costs.take());
+		}
 		this.sceneDock.refresh();
 		this.assetsDock.refresh();
 		this.inspectorDock.refresh();
@@ -865,6 +910,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			updateTime: this.app.lastUpdateDelta,
 			drawTime: this.drawTime,
 			...countScene(this.app.world),
+			drawCalls: this.drawn === null ? null : this.drawn.calls,
 			profilerShowing: this.profiler.showing,
 			watching:
 				this.watcher === null || this.watchNote !== ""
@@ -1044,7 +1090,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly onAfterDraw = (time?: number): void => {
 		if (typeof time === "number") {
 			this.drawTime = time - this.drawStart;
+			this.drawn = this.drawCounter.take();
+			this.costs.frame();
 			// collected whether or not it shows: it opens on what just happened
+			this.profiler.setDrawn(this.drawn);
 			this.profiler.addFrame(this.app.lastUpdateDelta, this.drawTime);
 		}
 		if (this.opened) {

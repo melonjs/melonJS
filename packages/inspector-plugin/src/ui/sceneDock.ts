@@ -156,6 +156,15 @@ export class SceneDock {
 		this.render();
 	}
 
+	/**
+	 * List only what a text names: as typing it in the filter does.
+	 * @param text - a name, a class or a detail; an empty string for all
+	 */
+	setFilter(text: string): void {
+		this.filter.value = text;
+		this.refresh(true);
+	}
+
 	/** stop listening, and forget the tree */
 	destroy(): void {
 		this.stopListening();

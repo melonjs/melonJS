@@ -13,6 +13,11 @@ export interface StatusBarState {
 	objects: number;
 	/** how many of them a camera shows */
 	drawn: number;
+	/**
+	 * how many draw calls the last frame made, or `null` where they cannot
+	 * be counted
+	 */
+	drawCalls: number | null;
 	/** whether the profiler is showing */
 	profilerShowing: boolean;
 	/** what is said of the watching of files, or an empty string for nothing */
@@ -26,7 +31,10 @@ export interface StatusBarActions {
 }
 
 /** the numbers the status bar prints */
-type StatusNumbers = Omit<StatusBarState, "profilerShowing" | "watching">;
+type StatusNumbers = Omit<
+	StatusBarState,
+	"profilerShowing" | "watching" | "drawCalls"
+>;
 
 /**
  * The strip under the viewport: how fast the game runs, how much it holds,
@@ -38,6 +46,7 @@ export class StatusBar {
 	private readonly cells: Record<keyof StatusNumbers, HTMLElement>;
 	private readonly profiler: HTMLButtonElement;
 	private readonly watching: HTMLElement;
+	private readonly drawCalls: HTMLElement;
 
 	/** @param actions - what its button does */
 	constructor(actions: StatusBarActions) {
@@ -61,6 +70,11 @@ export class StatusBar {
 			objects: cell("objects", "Renderables in the world", true),
 			drawn: cell("drawn", "Renderables a camera shows", true),
 		};
+		this.drawCalls = cell(
+			"draw calls",
+			"How many times the last frame asked the graphics card to draw: fewer is better, and batching is what keeps it low",
+			true,
+		);
 		this.profiler = el("button", "mji-button mji-status-button", "Profiler");
 		this.profiler.type = "button";
 		this.profiler.title = "Frame times and memory, over time (P)";
@@ -88,6 +102,12 @@ export class StatusBar {
 		);
 		this.cells.objects.textContent = String(state.objects);
 		this.cells.drawn.textContent = String(state.drawn);
+		this.drawCalls.textContent =
+			state.drawCalls === null ? "" : String(state.drawCalls);
+		const calls = this.drawCalls.parentElement;
+		if (calls !== null) {
+			calls.hidden = state.drawCalls === null;
+		}
 		this.watching.textContent = state.watching;
 		this.profiler.textContent = state.profilerShowing
 			? "Profiler ▾"

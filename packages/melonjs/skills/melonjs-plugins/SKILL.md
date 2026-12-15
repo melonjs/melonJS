@@ -112,9 +112,13 @@ viewport's header draws over the whole scene: every bounding box (`B`), every
 body's collision shapes (`C`) and an arrow on every moving body (`V`), in 2D
 and 3D; `overlays: { shapes: true }` starts with one on. A status bar under
 the viewport gives the frame rate, the update and draw times, and how many
-renderables there are and are drawn; its Profiler button (or `P`) opens a
-panel of two graphs, the update and draw time of each frame and the memory
-the page holds (Chromium browsers only tell the latter).
+renderables there are and are drawn, and the frame's draw calls. Its Profiler
+button (or `P`) opens a panel that says how the game runs: each frame's
+update and draw time against the 60 fps line; the draw calls and triangles
+of a frame (WebGL: a count that climbs with the sprites means they are not
+batching, one atlas fixes it); the memory the page and its textures hold;
+and, after Record, what each class of object costs a frame in `update` and
+`draw`, the dearest first.
 
 While registered, the plugin also reloads the page when a file it loaded
 changes on the server (it sends `HEAD` requests for them, a few a second, and

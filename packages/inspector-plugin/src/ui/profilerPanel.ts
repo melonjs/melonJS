@@ -1,4 +1,7 @@
+import { formatBytes } from "../assets.ts";
 import { formatNumber } from "../format.ts";
+import type { CostRow } from "../perf/costRecorder.ts";
+import type { DrawStats } from "../perf/drawCounter.ts";
 import { el } from "./dom.ts";
 
 /** how many frames the frame-time graph keeps */
@@ -12,6 +15,17 @@ const UPDATE = "#5b9dee";
 const DRAW = "#f0a03c";
 const HEAP = "#8eef97";
 const GUIDE = "rgba(255, 255, 255, 0.25)";
+
+/** what the profiler's controls ask for */
+export interface ProfilerActions {
+	/** start measuring what each class costs, or stop */
+	onRecord: (record: boolean) => void;
+	/** a class of the cost table was clicked: show its instances */
+	onClass: (name: string) => void;
+}
+
+/** how many classes the cost table lists */
+const COST_ROWS = 12;
 
 /** a ring of numbers: the last few, oldest first when read */
 class Ring {
@@ -58,9 +72,11 @@ class Ring {
 
 /**
  * The profiler, in a panel along the bottom of the viewport as editors have
- * theirs: how long each frame's update and draw took, and how much memory
- * the page holds over time. It measures nothing: it is handed each frame's
- * times and each memory reading, and draws them.
+ * theirs. Three things, side by side: how long each frame's update and draw
+ * took, with what it asked of the graphics card; how much memory the page
+ * and its textures hold; and, once recording is asked for, what each class
+ * of renderable costs a frame. It measures nothing: it is handed the
+ * figures, and draws them.
  */
 export class ProfilerPanel {
 	readonly element: HTMLElement;
@@ -72,10 +88,16 @@ export class ProfilerPanel {
 	private readonly draws = new Ring(FRAMES);
 	private readonly heap = new Ring(READINGS);
 	private pooled = 0;
+	private textureBytes = 0;
+	private drawn: DrawStats | null = null;
+	private readonly costRows: HTMLElement;
+	private readonly record: HTMLButtonElement;
+	private recording = false;
 	/** whether the browser tells how much memory the page uses */
 	private heapKnown = false;
 
-	constructor() {
+	/** @param actions - what its controls do */
+	constructor(actions: ProfilerActions) {
 		this.element = el("div", "mji-profiler");
 		this.element.hidden = true;
 
@@ -89,7 +111,102 @@ export class ProfilerPanel {
 		this.heapCanvas = el("canvas", "mji-graph-canvas");
 		memory.append(this.heapLegend, this.heapCanvas);
 
-		this.element.append(frames, memory);
+		// what each class costs: measured only while asked for
+		const costs = el("div", "mji-graph mji-costs");
+		const head = el("div", "mji-graph-legend");
+		this.record = el("button", "mji-button mji-record", "● Record");
+		this.record.type = "button";
+		this.record.title =
+			"Measure the update and the draw of every object, by class (it slows the game a little while it does)";
+		this.record.addEventListener("click", () => {
+			actions.onRecord(!this.recording);
+			this.record.blur();
+		});
+		head.append(
+			el("b", "", "Cost by class"),
+			el("span", "mji-spacer"),
+			this.record,
+		);
+		this.costRows = el("div", "mji-cost-rows");
+		this.costRows.addEventListener("click", (event) => {
+			const row =
+				event.target instanceof Element
+					? event.target.closest<HTMLElement>(".mji-cost-row")
+					: null;
+			if (row?.dataset.name !== undefined) {
+				actions.onClass(row.dataset.name);
+			}
+		});
+		costs.append(head, this.costRows);
+		this.setCosts(false, []);
+
+		this.element.append(frames, memory, costs);
+	}
+
+	/**
+	 * What the last frame asked of the graphics card.
+	 * @param stats - the draw calls and triangles, or `null` where they
+	 * cannot be counted (a Canvas or a WebGPU renderer)
+	 */
+	setDrawn(stats: DrawStats | null): void {
+		this.drawn = stats;
+	}
+
+	/**
+	 * How much memory the loaded images take as textures.
+	 * @param bytes - the total, in bytes
+	 */
+	setTextureBytes(bytes: number): void {
+		this.textureBytes = bytes;
+	}
+
+	/**
+	 * What each class costs a frame, and whether that is being measured.
+	 * @param recording - whether recording is on
+	 * @param rows - the classes, the dearest first
+	 */
+	setCosts(recording: boolean, rows: CostRow[]): void {
+		this.recording = recording;
+		this.record.textContent = recording ? "■ Stop" : "● Record";
+		this.record.setAttribute("aria-pressed", String(recording));
+		if (!recording) {
+			this.costRows.replaceChildren(
+				el(
+					"div",
+					"mji-graph-note mji-cost-hint",
+					"Record to see which classes take the time.",
+				),
+			);
+			return;
+		}
+		if (rows.length === 0) {
+			return;
+		}
+		const dearest = Math.max(rows[0].update + rows[0].draw, 0.001);
+		const ms = (value: number): string =>
+			formatNumber(Math.round(value * 1000) / 1000);
+		this.costRows.replaceChildren(
+			...rows.slice(0, COST_ROWS).map((row) => {
+				const line = el("div", "mji-cost-row");
+				line.dataset.name = row.name;
+				line.title = `${row.name}: ${String(row.count)} of them; update ${ms(row.update)} ms, draw ${ms(row.draw)} ms a frame. Click to list them.`;
+				const bar = el("span", "mji-cost-bar");
+				const update = el("i", "");
+				update.style.width = `${String((row.update / dearest) * 100)}%`;
+				update.style.background = UPDATE;
+				const draw = el("i", "");
+				draw.style.width = `${String((row.draw / dearest) * 100)}%`;
+				draw.style.background = DRAW;
+				bar.append(update, draw);
+				line.append(
+					el("span", "mji-cost-name", row.name),
+					el("span", "mji-cost-count", `×${String(row.count)}`),
+					bar,
+					el("span", "mji-cost-ms", `${ms(row.update + row.draw)} ms`),
+				);
+				return line;
+			}),
+		);
 	}
 
 	/** whether the panel is showing */
@@ -176,17 +293,28 @@ export class ProfilerPanel {
 		for (let i = 0; i < this.updates.length; i++) {
 			peak = Math.max(peak, this.updates.at(i) + this.draws.at(i));
 		}
+		// the frames that took longer than a sixtieth of a second
+		let slow = 0;
+		for (let i = 0; i < this.updates.length; i++) {
+			slow += this.updates.at(i) + this.draws.at(i) > BUDGET ? 1 : 0;
+		}
+		const notes = [
+			`peak ${formatNumber(Math.round(peak * 10) / 10)} ms`,
+			`${String(slow)} slow`,
+		];
+		if (this.drawn !== null) {
+			notes.push(
+				`${String(this.drawn.calls)} draw calls`,
+				`${String(this.drawn.triangles)} triangles`,
+			);
+		}
 		this.frameLegend.replaceChildren(
 			this.key(
 				UPDATE,
 				`update ${formatNumber(Math.round(update * 100) / 100)} ms`,
 			),
 			this.key(DRAW, `draw ${formatNumber(Math.round(draw * 100) / 100)} ms`),
-			el(
-				"span",
-				"mji-graph-note",
-				`peak ${formatNumber(Math.round(peak * 10) / 10)} ms`,
-			),
+			...notes.map((note) => el("span", "mji-graph-note", note)),
 		);
 		const surface = this.prepare(this.frameCanvas);
 		if (surface === null) {
@@ -232,6 +360,11 @@ export class ProfilerPanel {
 			this.heapLegend.replaceChildren(
 				el("span", "mji-graph-note", "memory: not told by this browser"),
 				el("span", "mji-graph-note", `${String(this.pooled)} pooled`),
+				el(
+					"span",
+					"mji-graph-note",
+					`textures about ${formatBytes(this.textureBytes)}`,
+				),
 			);
 			this.prepare(this.heapCanvas);
 			return;
@@ -246,6 +379,11 @@ export class ProfilerPanel {
 				`peak ${formatNumber(Math.round(peak * 10) / 10)} MB`,
 			),
 			el("span", "mji-graph-note", `${String(this.pooled)} pooled`),
+			el(
+				"span",
+				"mji-graph-note",
+				`textures about ${formatBytes(this.textureBytes)}`,
+			),
 		);
 		const surface = this.prepare(this.heapCanvas);
 		if (surface === null || this.heap.length < 2) {
