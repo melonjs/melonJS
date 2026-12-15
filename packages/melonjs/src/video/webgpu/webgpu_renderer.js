@@ -1767,13 +1767,12 @@ export default class WebGPURenderer extends Renderer {
 		}
 		const family = batcher.instancedShadowFamily(mesh.instanceLayout);
 		for (const fog of this._warmFog ?? [this._fog3d != null]) {
-			// as `drawInstancedGroundShadow` keys it: never culled, blended,
-			// no depth write, and the depth test the mesh draw just set
+			// as `drawInstancedShadow` keys it: never culled, blended, no depth
+			// write, and depth tested whatever the set's own `depthTest`
 			const state = {
 				cullMode: "none",
 				frontFace: "ccw",
 				depthWrite: false,
-				depthTest: mesh.depthTest === false ? false : undefined,
 				fog: fog ? true : undefined,
 			};
 			for (const [format, sampleCount] of scene) {

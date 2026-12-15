@@ -6,15 +6,16 @@
 
 ### Added
 - Camera3d: `pickAll(x, y, container, options)` returns every mesh under a screen point, nearest first; `includeUnpickable` tests the opted-out ones too, glTF parts included
+- GLTFModel: `intersectRay(ray, out, { includeUnpickable })` also tests the parts set not to be picked
 
 ### Performance
-- Built-in physics: a dynamic BVH kept between frames replaces the quadtree and the octree: about one candidate per body instead of dozens, and an update 100 to 400% faster with hundreds of bodies or more
+- Built-in physics: a dynamic BVH replaces the quadtree and the octree; with hundreds of bodies, an update is 2 to 5 times faster
 - Built-in physics (3D): a `TriangleMesh3d` is searched through a tree instead of a grid: a ray onto a detailed prop tries 12 triangles instead of 5,097 ([#1924](https://github.com/melonjs/melonJS/issues/1924))
 - Mesh: `getBounds3d()` keeps its box until the mesh moves or changes, so a blob shadow without `shadowGroundY` no longer measures every vertex each frame
 - WebGL: a run of grouped meshes (automatic instancing) no longer asks the context for its face culling, a query that stalled every frame
 
 ### Fixed
-- Built-in physics: a body whose shapes reach far beyond its renderable (a level on a renderable of no size) was missed once the world's tree divided, and bodies fell through it
+- Built-in physics: bodies no longer fall through one whose shapes reach far beyond its renderable, such as a level
 - Built-in physics (3D): a body touching over 32 triangles of a `TriangleMesh3d` was pushed out by whichever contacts came first; ties now go to the mesh's first triangle
 - Pointer events: a region the pointer left in one long move was not always told so (`pointerleave`)
 - Pointer events: with `world.pos` moved, the second search for regions under the pointer used its old position, missing some in a large world
@@ -23,6 +24,7 @@
 - Color: color names in any case, `transparent`, and `rgb()` with spaces no longer throw (thanks @SwastikTripathi)
 - Tiled: a TMX text object is drawn bold or italic as set (thanks @vtxe02023274)
 - Container: while the game is paused, a camera that moves or zooms draws what comes into view, and stops drawing what it leaves
+- WebGPU: an `InstancedMesh` drawn with `depthTest: false` no longer builds its ground shadow's pipeline on its first frame, a stutter the warm-up missed
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used
