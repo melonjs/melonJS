@@ -57,6 +57,10 @@ export class PanZoomView implements ViewControl {
 		return `${String(Math.round(this.camera.zoom * 100))}%`;
 	}
 
+	gameCamera(): null {
+		return null;
+	}
+
 	orientation(): null {
 		return null;
 	}

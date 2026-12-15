@@ -5,7 +5,7 @@ import {
 	type Renderable,
 } from "melonjs";
 import type { Axis, Orientation } from "../orientation.ts";
-import type { ScreenRect } from "../screenBounds.ts";
+import type { ScreenFrustum, ScreenRect } from "../screenBounds.ts";
 import { OrbitView } from "./orbitView.ts";
 import { PanZoomView } from "./panZoomView.ts";
 
@@ -43,6 +43,13 @@ export interface ViewControl {
 	 * drawn as one (a 3D view)
 	 */
 	gameFrame: () => ScreenRect | null;
+	/**
+	 * The game's own camera, as this view sees it from elsewhere: where it
+	 * stands and what it looks at.
+	 * @returns the camera, in screen pixels, or `null` when it is not in
+	 * front of this view, or is drawn as a frame instead (a 2D view)
+	 */
+	gameCamera: () => ScreenFrustum | null;
 	/**
 	 * A drag on the game.
 	 * @param dx - how far the pointer moved, in screen pixels

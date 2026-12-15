@@ -1,5 +1,6 @@
 import {
 	type Application,
+	Camera2d,
 	type Container,
 	event,
 	input,
@@ -10,15 +11,18 @@ import {
 	version,
 } from "melonjs";
 import packageJson from "../package.json" with { type: "json" };
+import { bodyOutlines } from "./bodyOutlines.ts";
 import { CanvasSpace } from "./canvasSpace.ts";
+import { registerClassNames } from "./classNames.ts";
 import { labelOf, parentOf } from "./nodeKind.ts";
 import { pickAll } from "./picking.ts";
 import { PointerController } from "./pointerController.ts";
-import { defaultGroups } from "./properties.ts";
+import { defaultGroups, type PickContext } from "./properties.ts";
 import { type ScreenRect, screenBoundsOf } from "./screenBounds.ts";
 import { Selection } from "./selection.ts";
 import type { InspectorGroup, InspectorPluginOptions } from "./types.ts";
 import { AxisGizmo } from "./ui/axisGizmo.ts";
+import { DockLayout } from "./ui/dockLayout.ts";
 import { el } from "./ui/dom.ts";
 import { InspectorDock } from "./ui/inspectorDock.ts";
 import { SceneDock } from "./ui/sceneDock.ts";
@@ -87,11 +91,13 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * The sections of the Inspector dock, in order. Add one to show a
 	 * game's own values (see {@link InspectorGroup}).
 	 */
-	readonly groups: InspectorGroup[] = defaultGroups();
+	readonly groups: InspectorGroup[];
 
 	/** what is selected: read it, set it, or listen to it */
 	readonly selection = new Selection();
 
+	/** where the click that made the selection landed */
+	private readonly picked: PickContext = { pick: null };
 	private readonly toggleKey: number;
 	private readonly pauseOnOpen: boolean;
 	private readonly space: CanvasSpace;
@@ -102,6 +108,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly toolbar: Toolbar;
 	private readonly viewBar: ViewBar;
 	private readonly gizmo: AxisGizmo;
+	private readonly layout: DockLayout;
 	private readonly sceneDock: SceneDock;
 	private readonly inspectorDock: InspectorDock;
 	private readonly overlay: SelectionOverlay;
@@ -137,6 +144,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			throw new Error("InspectorPlugin: register it once app.init() is done");
 		}
 
+		this.groups = defaultGroups(this.picked);
 		this.toggleKey = options.toggleKey ?? input.KEY.I;
 		this.pauseOnOpen = options.pause ?? true;
 		this.space = new CanvasSpace(this.app);
@@ -174,6 +182,12 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			onClose: () => {
 				this.close();
 			},
+			onToggleScene: () => {
+				this.layout.toggle("scene");
+			},
+			onToggleInspector: () => {
+				this.layout.toggle("inspector");
+			},
 		});
 		this.viewBar = new ViewBar({
 			onStep: (closer) => {
@@ -196,7 +210,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			},
 		});
 		this.sceneDock = new SceneDock({
-			root: () => this.app.world,
+			roots: () => [this.app.world, ...this.cameras()],
 			selection: this.selection,
 			onActivate: (target) => {
 				this.selection.set(target);
@@ -219,6 +233,18 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			this.toolbar.element,
 			this.viewBar.element,
 			this.gizmo.element,
+		);
+		this.layout = new DockLayout(
+			this.root,
+			{ scene: this.sceneDock.element, inspector: this.inspectorDock.element },
+			{ scene: SCENE_WIDTH, inspector: INSPECTOR_WIDTH },
+			() => {
+				if (this.opened) {
+					this.fitViewport();
+					this.updateOverlay();
+					this.updateToolbar();
+				}
+			},
 		);
 		// on <html>, not in the body: the engine watches the body for changes
 		// to resize the canvas, and the docks are none of its business
@@ -320,6 +346,19 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		return pickAll(this.app.world, this.app.viewport, screenX, screenY);
 	}
 
+	/**
+	 * Name classes for the docks. A minified build shortens every class
+	 * name: the engine's own are recovered, and a game's are whatever it
+	 * gives here. Not needed in a development build.
+	 * @param classes - the classes, keyed by name
+	 * @example
+	 * plugin.cache.inspector.registerClassNames({ PlayerEntity, CoinEntity });
+	 */
+	registerClassNames(classes: Parameters<typeof registerClassNames>[0]): void {
+		registerClassNames(classes);
+		this.refresh();
+	}
+
 	/** Centre the view on the selection. Does nothing when it has no size. */
 	frameSelection(): void {
 		const target = this.selection.target;
@@ -358,17 +397,24 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	// a click on the game: select what is there, or what is under it
 	private clickAt(x: number, y: number): void {
 		const hits = this.pick(x, y);
+		const select = (target: Renderable | null): void => {
+			// where in the world the click landed, for what reads it (a tile)
+			const at = this.app.viewport.localToWorld(x, y);
+			this.picked.pick = target === null ? null : { target, x: at.x, y: at.y };
+			this.selection.set(target);
+			this.inspectorDock.refresh();
+		};
 		const sameSpot =
 			Math.hypot(x - this.lastClick.x, y - this.lastClick.y) <= SAME_SPOT;
 		this.lastClick = { x, y };
 		const current = this.selection.target;
 		const index = current === null ? -1 : hits.indexOf(current);
 		if (hits.length === 0) {
-			this.selection.set(null);
+			select(null);
 		} else if (sameSpot && index !== -1) {
-			this.selection.set(hits[(index + 1) % hits.length]);
+			select(hits[(index + 1) % hits.length]);
 		} else {
-			this.selection.set(hits[0]);
+			select(hits[0]);
 		}
 	}
 
@@ -397,6 +443,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		if (target === null) {
 			return;
 		}
+		if (target instanceof Camera2d && this.cameras().includes(target)) {
+			return;
+		}
 		const world: Container = this.app.world;
 		let node: Renderable | undefined = target;
 		while (node !== undefined && node !== world) {
@@ -409,10 +458,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 
 	// show the game between the docks, under the toolbar
 	private fitViewport(): void {
+		const widths = this.layout.widths();
 		this.fit.apply({
 			top: TOOLBAR_HEIGHT,
-			left: SCENE_WIDTH,
-			right: INSPECTOR_WIDTH,
+			left: widths.scene,
+			right: widths.inspector,
 			bottom: 0,
 		});
 	}
@@ -421,6 +471,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.toolbar.update({
 			paused: state.isPaused(),
 			hasSelection: this.selection.target !== null,
+			sceneShowing: this.layout.isShowing("scene"),
+			inspectorShowing: this.layout.isShowing("inspector"),
 			toggleKey: keyName(this.toggleKey),
 		});
 		this.viewBar.update({
@@ -429,13 +481,31 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.gizmo.update(this.view?.orientation() ?? null);
 	}
 
+	// the cameras of the stage that is running: they are not in the world
+	private cameras(): Camera2d[] {
+		const stage = state.current() as
+			| { cameras?: Map<string, Camera2d> }
+			| undefined;
+		return stage?.cameras === undefined
+			? []
+			: Array.from(stage.cameras.values());
+	}
+
 	private updateOverlay(): void {
 		this.overlay.showGameFrame(this.gameFrame());
+		this.overlay.showGameCamera(
+			this.opened ? (this.view?.gameCamera() ?? null) : null,
+		);
 		const target = this.selection.target;
-		if (target === null || !this.opened) {
+		// a camera is the view itself: there is nothing to outline
+		if (target === null || !this.opened || target instanceof Camera2d) {
 			this.overlay.show(null);
+			this.overlay.showShapes([]);
 			return;
 		}
+		this.overlay.showShapes(
+			bodyOutlines(target, this.app.viewport, this.app.world),
+		);
 		this.overlay.show(
 			screenBoundsOf(target, this.app.viewport, this.app.world),
 			labelOf(target),

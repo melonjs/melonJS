@@ -13,6 +13,8 @@ export const INSPECTOR_WIDTH = 300;
  */
 const CSS = `
 .mji {
+	--mji-scene-width: ${String(SCENE_WIDTH)}px;
+	--mji-inspector-width: ${String(INSPECTOR_WIDTH)}px;
 	--mji-base: #2b303b;
 	--mji-dark: #1f232b;
 	--mji-raised: #394050;
@@ -72,8 +74,21 @@ const CSS = `
 	display: flex;
 	flex-direction: column;
 }
-.mji-scene { left: 0; width: ${String(SCENE_WIDTH)}px; border-right: 1px solid var(--mji-line); }
-.mji-inspector { right: 0; width: ${String(INSPECTOR_WIDTH)}px; border-left: 1px solid var(--mji-line); }
+.mji-scene { left: 0; width: var(--mji-scene-width); border-right: 1px solid var(--mji-line); }
+.mji-inspector { right: 0; width: var(--mji-inspector-width); border-left: 1px solid var(--mji-line); }
+.mji-resize {
+	position: absolute;
+	top: ${String(TOOLBAR_HEIGHT)}px;
+	bottom: 0;
+	width: 7px;
+	cursor: col-resize;
+	pointer-events: auto;
+	touch-action: none;
+}
+.mji-resize:hover, .mji-resize:active { background: var(--mji-accent); opacity: 0.6; }
+.mji-resize-scene { left: calc(var(--mji-scene-width) - 3px); }
+.mji-resize-inspector { right: calc(var(--mji-inspector-width) - 3px); }
+.mji-button[aria-pressed="false"].mji-dock-toggle { color: var(--mji-dim); }
 
 .mji-tab {
 	align-self: flex-start;
@@ -135,8 +150,9 @@ const CSS = `
 .mji-tone-3d { color: #fc7f7f; }
 .mji-tone-ui { color: #8eef97; }
 .mji-tone-light { color: #f6d267; }
-.mji-name { overflow: hidden; text-overflow: ellipsis; }
-.mji-class { color: var(--mji-dim); margin-left: 6px; overflow: hidden; text-overflow: ellipsis; }
+.mji-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+/* the details give way before the name does */
+.mji-class { flex: 0 100 auto; min-width: 0; color: var(--mji-dim); margin-left: 6px; overflow: hidden; text-overflow: ellipsis; }
 .mji-count { color: var(--mji-dim); margin-left: auto; padding-left: 8px; font-variant-numeric: tabular-nums; }
 .mji-more { color: var(--mji-dim); font-style: italic; }
 .mji-empty { color: var(--mji-dim); padding: 16px 12px; text-align: center; white-space: normal; }
@@ -197,7 +213,7 @@ const CSS = `
 .mji-viewbar {
 	position: absolute;
 	top: ${String(TOOLBAR_HEIGHT + 8)}px;
-	left: ${String(SCENE_WIDTH + 8)}px;
+	left: calc(var(--mji-scene-width) + 8px);
 	display: flex;
 	gap: 6px;
 	pointer-events: none;
@@ -217,7 +233,7 @@ const CSS = `
 .mji-gizmo {
 	position: absolute;
 	top: ${String(TOOLBAR_HEIGHT + 10)}px;
-	right: ${String(INSPECTOR_WIDTH + 10)}px;
+	right: calc(var(--mji-inspector-width) + 10px);
 	width: 92px;
 	height: 92px;
 	border-radius: 50%;
@@ -233,6 +249,16 @@ const CSS = `
 .mji-gizmo-end:hover circle { stroke: #fff; stroke-width: 1.5; }
 
 .mji-viewport { position: absolute; overflow: hidden; pointer-events: none; }
+.mji-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.mji-lines * { vector-effect: non-scaling-stroke; }
+.mji-shapes polygon { fill: rgba(255, 80, 80, 0.14); stroke: #ff5b5b; stroke-width: 1.5; }
+.mji-gamecamera line, .mji-gamecamera polygon {
+	fill: none;
+	stroke: rgba(255, 255, 255, 0.8);
+	stroke-width: 1;
+	stroke-dasharray: 4 3;
+}
+.mji-gamecamera circle { fill: #fff; stroke: rgba(0, 0, 0, 0.6); stroke-width: 1; }
 .mji-gameframe {
 	position: absolute;
 	border: 1px dashed rgba(255, 255, 255, 0.75);

@@ -1,7 +1,9 @@
 import {
 	BitmapText,
+	Camera2d,
 	ColorLayer,
 	Container,
+	collision,
 	ImageLayer,
 	Light2d,
 	Light3d,
@@ -29,6 +31,7 @@ type Rule = [new (...args: never[]) => object, NodeKind];
 
 // the first that matches wins: a class before the one it extends
 const RULES: Rule[] = [
+	[Camera2d, { glyph: "◉", tone: "node" }],
 	[UIBaseElement, { glyph: "▭", tone: "ui" }],
 	[Light3d, { glyph: "✦", tone: "light" }],
 	[Light2d, { glyph: "✦", tone: "light" }],
@@ -93,4 +96,45 @@ export function classOf(target: Renderable): string {
 export function parentOf(target: Renderable): Renderable | undefined {
 	const parent: Renderable | undefined = target.ancestor;
 	return parent;
+}
+
+let collisionNames: Map<number, string> | undefined;
+
+// the name of a collision type, as `collision.types` spells it
+function collisionName(type: number): string | undefined {
+	if (collisionNames === undefined) {
+		collisionNames = new Map();
+		for (const [name, value] of Object.entries(collision.types)) {
+			if (typeof value === "number") {
+				collisionNames.set(value, name);
+			}
+		}
+	}
+	return collisionNames.get(type);
+}
+
+/**
+ * What tells a renderable from others of its class, when its name does not:
+ * the class and the id a Tiled object was given, and what its body collides
+ * as. A level's collision shapes are twenty `Renderable`s without it.
+ * @param target - the renderable
+ * @returns the details in a few words, or an empty string
+ */
+export function detailOf(target: Renderable): string {
+	const fields = target as unknown as Record<string, unknown>;
+	const parts: string[] = [];
+	if (typeof fields.class === "string" && fields.class !== "") {
+		parts.push(fields.class);
+	}
+	const body = fields.body as { collisionType?: unknown } | undefined;
+	if (typeof body?.collisionType === "number") {
+		const name = collisionName(body.collisionType);
+		if (name !== undefined) {
+			parts.push(name);
+		}
+	}
+	if (typeof fields.id === "number") {
+		parts.push(`#${String(fields.id)}`);
+	}
+	return parts.join(" ");
 }

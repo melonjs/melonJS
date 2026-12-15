@@ -1,10 +1,17 @@
 import type { CanvasSpace } from "../canvasSpace.ts";
-import type { ScreenRect } from "../screenBounds.ts";
+import type {
+	ScreenFrustum,
+	ScreenPoint,
+	ScreenRect,
+} from "../screenBounds.ts";
 import { el } from "./dom.ts";
+
+const SVG = "http://www.w3.org/2000/svg";
 
 /**
  * What the inspector draws over the game: the outline around the selected
- * renderable and the frame of the game's own view, drawn by the page over
+ * renderable, its collision shapes, and the game's own view (a frame in 2D,
+ * a camera in 3D), drawn by the page over
  * the canvas rather than by the renderer: nothing is added to the game's frame,
  * and it looks the same on Canvas, WebGL and WebGPU.
  */
@@ -15,6 +22,10 @@ export class SelectionOverlay {
 	private readonly outline: HTMLElement;
 	private readonly label: HTMLElement;
 	private readonly frame: HTMLElement;
+	/** lines in the game's own pixels: collision shapes, the game's camera */
+	private readonly lines: SVGSVGElement;
+	private readonly shapes: SVGGElement;
+	private readonly gameCamera: SVGGElement;
 
 	/** @param space - the canvas the outline is drawn over */
 	constructor(space: CanvasSpace) {
@@ -27,7 +38,67 @@ export class SelectionOverlay {
 		this.frame = el("div", "mji-gameframe");
 		this.frame.append(el("div", "mji-gameframe-label", "Game view"));
 		this.frame.hidden = true;
-		this.element.append(this.frame, this.outline);
+		this.lines = document.createElementNS(SVG, "svg");
+		this.lines.classList.add("mji-lines");
+		this.lines.setAttribute("preserveAspectRatio", "none");
+		this.shapes = document.createElementNS(SVG, "g");
+		this.shapes.classList.add("mji-shapes");
+		this.gameCamera = document.createElementNS(SVG, "g");
+		this.gameCamera.classList.add("mji-gamecamera");
+		this.lines.append(this.gameCamera, this.shapes);
+		this.element.append(this.frame, this.lines, this.outline);
+	}
+
+	/**
+	 * Draw the collision shapes of the selection, or none.
+	 * @param outlines - one closed outline a shape, in renderer pixels
+	 */
+	showShapes(outlines: ScreenPoint[][]): void {
+		this.place();
+		this.shapes.replaceChildren(
+			...outlines.map((outline) => this.polygon(outline)),
+		);
+	}
+
+	/**
+	 * Draw the game's own camera in a 3D view, or nothing.
+	 * @param frustum - where it stands and the corners it sees; `null` hides it
+	 */
+	showGameCamera(frustum: ScreenFrustum | null): void {
+		if (frustum === null) {
+			this.gameCamera.replaceChildren();
+			return;
+		}
+		this.place();
+		const edges = frustum.corners.map((corner) => {
+			const line = document.createElementNS(SVG, "line");
+			line.setAttribute("x1", String(frustum.apex.x));
+			line.setAttribute("y1", String(frustum.apex.y));
+			line.setAttribute("x2", String(corner.x));
+			line.setAttribute("y2", String(corner.y));
+			return line;
+		});
+		const dot = document.createElementNS(SVG, "circle");
+		dot.setAttribute("cx", String(frustum.apex.x));
+		dot.setAttribute("cy", String(frustum.apex.y));
+		dot.setAttribute("r", "4");
+		const title = document.createElementNS(SVG, "title");
+		title.textContent = "The game's camera";
+		dot.append(title);
+		this.gameCamera.replaceChildren(
+			...edges,
+			this.polygon(frustum.corners),
+			dot,
+		);
+	}
+
+	private polygon(points: ScreenPoint[]): SVGPolygonElement {
+		const polygon = document.createElementNS(SVG, "polygon");
+		polygon.setAttribute(
+			"points",
+			points.map((point) => `${String(point.x)},${String(point.y)}`).join(" "),
+		);
+		return polygon;
 	}
 
 	/**
@@ -56,6 +127,12 @@ export class SelectionOverlay {
 		viewport.top = `${String(canvas.top)}px`;
 		viewport.width = `${String(canvas.width)}px`;
 		viewport.height = `${String(canvas.height)}px`;
+		// the lines are drawn in the renderer's pixels, and stretched over it
+		const { width, height } = this.space.size();
+		this.lines.setAttribute(
+			"viewBox",
+			`0 0 ${String(Math.max(width, 1))} ${String(Math.max(height, 1))}`,
+		);
 		return this.space.scale(canvas);
 	}
 

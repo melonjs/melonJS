@@ -1,3 +1,5 @@
+import { registeredName } from "./classNames.ts";
+
 /** what a vector looks like, whichever class it is */
 interface VectorLike {
 	x: number;
@@ -85,10 +87,12 @@ export function formatNumber(value: number): string {
  * @param value - any object
  */
 export function className(value: object): string {
-	// a bundler renames a class it has to move (`_Container`): read it back
-	const name = (
-		value.constructor as { name?: string } | undefined
-	)?.name?.replace(/^_+/, "");
+	const constructor = value.constructor as { name?: string } | undefined;
+	// a registered name first: a minified build leaves the class a letter;
+	// then its own, less what a bundler adds to one it moves (`_Container`)
+	const name =
+		(constructor === undefined ? undefined : registeredName(constructor)) ??
+		constructor?.name?.replace(/^_+/, "");
 	return name === undefined || name === "" ? "Object" : name;
 }
 

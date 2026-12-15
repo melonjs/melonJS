@@ -323,6 +323,37 @@ describe("inspector under a Camera3d", () => {
 		expect(camera.depth).toBeCloseTo(-600, 0);
 	});
 
+	it("draws the game's own camera once the view has left it", () => {
+		inspector.open();
+		const marker = (): number =>
+			document.querySelectorAll(".mji-gamecamera > *").length;
+		// seen from where it stands, it is nowhere on the screen
+		expect(marker()).toBe(0);
+		drag(120, 20);
+		wheel(600);
+		// four edges, the frame of what it sees, and where it stands
+		expect(marker()).toBe(6);
+		inspector.resetView();
+		expect(marker()).toBe(0);
+	});
+
+	it("lists the camera, with its angles and its lens", () => {
+		inspector.open();
+		inspector.select(camera);
+		const value = (label: string): string | undefined =>
+			Array.from(document.querySelectorAll(".mji-prop"))
+				.find(
+					(node) =>
+						node.querySelector(".mji-prop-label")?.textContent === label,
+				)
+				?.querySelector(".mji-prop-value")?.textContent;
+		expect(value("Class")).toBe("Camera3d");
+		expect(value("Projection")).toBe("perspective");
+		expect(value("Near")).toBe("1");
+		expect(value("Far")).toBe("5000");
+		expect(value("Yaw")).toBe("0°");
+	});
+
 	it("turns the view on a drag of the gizmo", () => {
 		inspector.open();
 		const gizmo = document.querySelector<HTMLElement>(".mji-gizmo");

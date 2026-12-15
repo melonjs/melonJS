@@ -1,5 +1,12 @@
 import { Container, type Renderable } from "melonjs";
-import { classOf, kindOf, labelOf, nameOf, parentOf } from "../nodeKind.ts";
+import {
+	classOf,
+	detailOf,
+	kindOf,
+	labelOf,
+	nameOf,
+	parentOf,
+} from "../nodeKind.ts";
 import type { Selection } from "../selection.ts";
 import { el } from "./dom.ts";
 
@@ -12,8 +19,12 @@ const INDENT = 14;
 
 /** what the Scene dock needs from outside */
 export interface SceneDockOptions {
-	/** the root of the tree, read at each refresh: usually `app.world` */
-	root: () => Container;
+	/**
+	 * The roots of the tree, read at each refresh: the world, then what is
+	 * not in it and still worth a row (the stage's cameras). The first is
+	 * shown open.
+	 */
+	roots: () => Renderable[];
 	/** the shared selection, which a click on a row sets */
 	selection: Selection;
 	/** a double click on a row */
@@ -37,7 +48,7 @@ function childrenOf(target: Renderable): Renderable[] {
 
 /**
  * The Scene dock: the tree of everything in the world, as containers hold
- * it, with a filter. A click selects, a double click asks for the view to
+ * it, and the cameras looking at it, with a filter. A click selects, a double click asks for the view to
  * go there. It reads the tree it is given and writes the selection; it
  * knows nothing of cameras, of the game's canvas or of the other dock.
  */
@@ -94,17 +105,20 @@ export class SceneDock {
 	 * @param force - draw it even if it did not
 	 */
 	refresh(force = false): void {
-		const root = this.options.root();
-		if (!this.seenRoots.has(root)) {
-			this.seenRoots.add(root);
-			this.expanded.add(root);
+		const roots = this.options.roots();
+		const main = roots.at(0);
+		if (main !== undefined && !this.seenRoots.has(main)) {
+			this.seenRoots.add(main);
+			this.expanded.add(main);
 		}
 		const query = this.filter.value.trim().toLowerCase();
 		const rows: Row[] = [];
-		if (query === "") {
-			this.collect(root, 0, rows);
-		} else {
-			this.search(root, query, rows);
+		for (const root of roots) {
+			if (query === "") {
+				this.collect(root, 0, rows);
+			} else {
+				this.search(root, query, rows);
+			}
 		}
 		const signature = rows
 			.map((row) => {
@@ -116,6 +130,7 @@ export class SceneDock {
 							row.depth,
 							labelOf(target),
 							classOf(target),
+							detailOf(target),
 							childrenOf(target).length,
 							row.expanded ? 1 : 0,
 							target.getOpacity() > 0 ? 1 : 0,
@@ -139,13 +154,9 @@ export class SceneDock {
 
 	// open every container above a renderable, so that its row exists
 	private reveal(target: Renderable): void {
-		const root = this.options.root();
 		let node = parentOf(target);
 		while (node !== undefined) {
 			this.expanded.add(node);
-			if (node === root) {
-				break;
-			}
 			node = parentOf(node);
 		}
 	}
@@ -180,7 +191,8 @@ export class SceneDock {
 		}
 		if (
 			labelOf(target).toLowerCase().includes(query) ||
-			classOf(target).toLowerCase().includes(query)
+			classOf(target).toLowerCase().includes(query) ||
+			detailOf(target).toLowerCase().includes(query)
 		) {
 			rows.push({
 				target,
@@ -240,8 +252,16 @@ export class SceneDock {
 			el("span", `mji-icon mji-tone-${kind.tone}`, kind.glyph),
 			el("span", "mji-name", labelOf(target)),
 		);
-		if (nameOf(target) !== "") {
-			element.append(el("span", "mji-class", classOf(target)));
+		// beside the name: the class of a named node, and what tells it
+		// from others like it
+		const beside = [
+			nameOf(target) !== "" ? classOf(target) : "",
+			detailOf(target),
+		]
+			.filter((part) => part !== "")
+			.join(" · ");
+		if (beside !== "") {
+			element.append(el("span", "mji-class", beside));
 		}
 		const count = childrenOf(target).length;
 		if (count > 0) {

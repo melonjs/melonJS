@@ -92,13 +92,20 @@ that. In a 2D game a drag pans the view and the wheel zooms it, past the
 camera's bounds. Under a `Camera3d` a drag orbits around what the camera was
 looking at, a drag with the right button (or Shift) slides the view, and the
 wheel goes closer or further. A camera bar on the viewport does the same
-from buttons (and, in 3D, goes to the front, back, left, right, top or bottom
-view in one step), as do the arrow keys, `+` and `-`; `Home` returns to the
-game's view, which a dashed frame marks in 2D once the view has left it. `F`
-brings the selection to the middle. Nothing
+from buttons, as do the arrow keys, `+` and `-`; in 3D an orientation gizmo
+shows the world's axes, and a click on the end of one looks from that side.
+`Home` returns to the game's view, which stays marked once the view has left
+it: a dashed frame in 2D, the camera and what it sees in 3D. `F` brings the
+selection to the middle. Nothing
 needs `isKinematic` or a registered pointer event to be clicked. Closing it
 puts the camera back as it was (position, angles, zoom, what it followed) and
 resumes the game unless it was already paused.
+
+The Scene dock lists the stage's cameras after the world, and tells unnamed
+nodes apart by their Tiled class, what their body collides as and their Tiled
+id (a level's collision shapes are otherwise twenty rows reading
+`Renderable`). In 2D the selection's collision shapes are drawn over it, and
+a click on a tile layer shows the tile under it.
 
 The Inspector dock lists a renderable's own simple fields too (`health`,
 `speed`, `state`), so a game's values show with no setup. For computed values,
@@ -441,6 +448,7 @@ or a `Stage` is simpler and easier to test.
 | a path is offset from an isometric map | the grid is square: `new Grid` / `fromBodies` without `cellShape: "isometric"` |
 | `plugin.cache.pathfinding.grid` is null, with a warning | a staggered or hexagonal level, `layer` names no layer of it, or `subdivide` is not a whole number of 1 or more |
 | a path is offset from the map | the grid's `x` / `y` are not the layer's: built before the layer was in its container, or the container moved since |
+| the inspector's tree shows classes as `e`, `IF`, `pz` | a minified build: the engine's classes are recovered, a game's need `plugin.cache.inspector.registerClassNames({ PlayerEntity, … })` |
 | the inspector's key does nothing | the game uses `I` for something else and you would rather not press it: pass `toggleKey`, or call `plugin.cache.inspector.open()` |
 | with the inspector open, zooming out shows nothing beyond the game's view | melonJS before 20.21: a paused world kept the culling of the frame it paused on; upgrade |
 | a click in the inspector selects a large invisible zone or a background first | it is on top there: click the same spot again to go one deeper, or pick the row in the Scene dock |

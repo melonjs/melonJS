@@ -4,13 +4,17 @@ import {
 	type Container,
 	math,
 	type Renderable,
-	type Vector2d,
+	Vector2d,
 	Vector3d,
 } from "melonjs";
 import { worldBoxOf } from "../bounds3d.ts";
 import { formatNumber } from "../format.ts";
 import type { Axis, Orientation } from "../orientation.ts";
-import type { ScreenRect } from "../screenBounds.ts";
+import type {
+	ScreenFrustum,
+	ScreenPoint,
+	ScreenRect,
+} from "../screenBounds.ts";
 import type { ViewControl } from "./viewControl.ts";
 
 /** radians turned for each screen pixel dragged */
@@ -25,6 +29,7 @@ const STEP = 1.25;
 const right = new Vector3d();
 const up = new Vector3d();
 const forward = new Vector3d();
+const screenPoint = new Vector2d();
 
 /**
  * The view of a 3D game: a drag turns the camera around a point, a drag
@@ -39,6 +44,11 @@ export class OrbitView implements ViewControl {
 	private yaw: number;
 	private pitch: number;
 	private distance: number;
+	/** the game's camera, as it was taken: its axes, and how far it looked */
+	private readonly gameRight = new Vector3d();
+	private readonly gameUp = new Vector3d();
+	private readonly gameForward = new Vector3d();
+	private readonly gameDistance: number;
 	private readonly saved: {
 		x: number;
 		y: number;
@@ -71,6 +81,8 @@ export class OrbitView implements ViewControl {
 		this.yaw = camera.yaw;
 		this.pitch = camera.pitch;
 		this.distance = this.distanceAhead(world);
+		this.gameDistance = this.distance;
+		camera.getBasis(this.gameRight, this.gameUp, this.gameForward);
 		this.placePivot();
 		// a followed target would put the camera back on each update
 		camera.unfollow();
@@ -116,6 +128,47 @@ export class OrbitView implements ViewControl {
 
 	gameFrame(): ScreenRect | null {
 		return null;
+	}
+
+	gameCamera(): ScreenFrustum | null {
+		const camera = this.camera;
+		const saved = this.saved;
+		const apex = this.project(saved.x, saved.y, saved.z);
+		if (apex === null) {
+			return null;
+		}
+		// what the game's camera saw, at the distance it looked: half its
+		// height from the field of view, half its width from the screen's
+		const halfHeight =
+			camera.projection === "orthographic"
+				? camera.orthoHeight / saved.zoom / 2
+				: this.gameDistance * Math.tan(camera.fov / 2);
+		const halfWidth = (halfHeight * camera.width) / Math.max(camera.height, 1);
+		const { gameRight: r, gameUp: u, gameForward: f } = this;
+		const corners: ScreenPoint[] = [];
+		for (const [sx, sy] of [
+			[-1, -1],
+			[1, -1],
+			[1, 1],
+			[-1, 1],
+		]) {
+			const corner = this.project(
+				saved.x +
+					f.x * this.gameDistance +
+					(r.x * sx * halfWidth + u.x * sy * halfHeight),
+				saved.y +
+					f.y * this.gameDistance +
+					(r.y * sx * halfWidth + u.y * sy * halfHeight),
+				saved.z +
+					f.z * this.gameDistance +
+					(r.z * sx * halfWidth + u.z * sy * halfHeight),
+			);
+			if (corner === null) {
+				return null;
+			}
+			corners.push(corner);
+		}
+		return { apex, corners };
 	}
 
 	drag(dx: number, dy: number, secondary: boolean): void {
@@ -201,6 +254,12 @@ export class OrbitView implements ViewControl {
 		if (next === this.camera) {
 			this.camera.zoom = this.saved.zoom;
 		}
+	}
+
+	// a point of the world on the screen, or `null` behind the camera
+	private project(x: number, y: number, z: number): ScreenPoint | null {
+		const at = this.camera.worldToScreen(forward.set(x, y, z), screenPoint);
+		return at === null ? null : { x: at.x, y: at.y };
 	}
 
 	// the point the camera turns around: straight ahead, at the distance kept

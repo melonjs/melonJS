@@ -10,12 +10,17 @@ A read-only editor view of a running [melonJS](https://melonjs.org/) game.
 
 Press a key and the game pauses between two docks, as in a scene editor: the tree of everything in the world on one side, the properties of whatever you click on the other. Move the view around the level, or orbit a 3D scene, without the game knowing. Close it and the game carries on where it was.
 
-- **Scene dock**: the world as a tree, as containers hold it, with a filter by name or class
+- **Scene dock**: the world as a tree, as containers hold it, then the stage's cameras, with a filter by name, class or detail. A node without a name shows what tells it from the others: its Tiled class, what its body collides as, its Tiled id
 - **Inspector dock**: position, size, bounds, opacity, tint, the sprite's frame, the physics body, and the renderable's own fields (`health`, `speed`, `state`), read again a few times a second
 - **click to select**: what is under the pointer, then on the next click what is under that; nothing needs registering for pointer events
 - **a view of your own**: in 2D, drag to slide and wheel to zoom, past the camera's bounds; in 3D, drag to orbit, right-drag (or Shift) to slide, wheel to go closer
-- **a camera bar** on the viewport: closer, further, back to the game's view, and in 3D the six side views; the arrow keys, `+` and `−` move the view too
-- **the game's own view, framed** in 2D once the inspector's view has left it, so you always see what the player sees
+- **a camera bar** on the viewport: closer, further, back to the game's view; the arrow keys, `+` and `−` move the view too
+- **an orientation gizmo** in 3D: the world's three axes in the corner of the viewport, turning with the camera. Click the end of an axis to look from that side, drag it to turn the view
+- **the game's own view, always in sight** once the inspector's view has left it: a dashed frame in 2D, the camera and what it sees in 3D
+- **collision shapes** of the selection drawn over it (2D), as the physics adapter gives them
+- **the tile under the click** on a tile layer: its cell, id and tileset
+- **cameras** are in the tree too: zoom, bounds, what a 2D one sees, a 3D one's lens and angles
+- **docks you can resize** from their edge and hide from the toolbar; the layout is remembered
 - **an outline** around the selection, in 2D and in 3D
 - **play and pause** from the toolbar, to watch values change while the game runs
 - works on the WebGPU, WebGL and Canvas renderers, and draws nothing into the game's frame
@@ -65,7 +70,7 @@ if (import.meta.env.DEV) {
 | wheel | zoom, around the pointer | go closer or further |
 | `+` / `−`, or the camera bar | zoom in and out, about the middle of the view | go closer or further |
 | arrow keys | slide the view | orbit; with Shift, slide |
-| the camera bar's views | | from the front, back, left, right, top or bottom, in one step |
+| the orientation gizmo | | click the end of an axis to look from that side; drag it to orbit |
 | `Home`, or the camera bar's readout | back to the game's view | the same |
 | `F` | centre the view on the selection | the same |
 | `Esc` | clear the selection | the same |
@@ -101,6 +106,7 @@ inspector.selection.target;          // what is selected
 inspector.selection.onChange((target) => {});
 
 inspector.pick(x, y);                // what is under a point of the screen, front to back
+inspector.registerClassNames({ PlayerEntity });   // for a minified build
 inspector.frameSelection();
 inspector.resetView();
 inspector.destroy();
@@ -125,6 +131,16 @@ plugin.cache.inspector.groups.push({
 ```
 
 A `get` that returns `undefined` leaves its row out.
+
+## Minified builds
+
+The docks show a node's class when it has no name, and a minified build shortens every class name to a letter or two. The engine's own classes are recovered from what it exports. Name a game's own:
+
+```js
+plugin.cache.inspector.registerClassNames({ PlayerEntity, CoinEntity, SlimeEnemyEntity });
+```
+
+A development build needs none of this.
 
 ## What it does to the game
 

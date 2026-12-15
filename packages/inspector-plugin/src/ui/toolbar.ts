@@ -6,6 +6,10 @@ export interface ToolbarActions {
 	onResetView: () => void;
 	onFrameSelection: () => void;
 	onClose: () => void;
+	/** show or hide the Scene dock */
+	onToggleScene: () => void;
+	/** show or hide the Inspector dock */
+	onToggleInspector: () => void;
 }
 
 /** what the toolbar shows */
@@ -14,6 +18,9 @@ export interface ToolbarState {
 	paused: boolean;
 	/** whether something is selected */
 	hasSelection: boolean;
+	/** whether each dock is showing */
+	sceneShowing: boolean;
+	inspectorShowing: boolean;
 	/** the key that closes the inspector, as it is printed on a keyboard */
 	toggleKey: string;
 }
@@ -29,6 +36,8 @@ export class Toolbar {
 	private readonly reset: HTMLButtonElement;
 	private readonly frame: HTMLButtonElement;
 	private readonly close: HTMLButtonElement;
+	private readonly scene: HTMLButtonElement;
+	private readonly inspector: HTMLButtonElement;
 
 	/** @param actions - what each button does */
 	constructor(actions: ToolbarActions) {
@@ -46,6 +55,18 @@ export class Toolbar {
 			"Frame selection",
 		);
 		this.frame.title = "Centre the view on the selection (F)";
+		this.scene = this.button(
+			"mji-button mji-dock-toggle",
+			actions.onToggleScene,
+			"◧ Scene",
+		);
+		this.scene.title = "Show or hide the Scene dock";
+		this.inspector = this.button(
+			"mji-button mji-dock-toggle",
+			actions.onToggleInspector,
+			"Inspector ◨",
+		);
+		this.inspector.title = "Show or hide the Inspector dock";
 		this.close = this.button("mji-button", actions.onClose, "✕");
 
 		this.element.append(
@@ -54,6 +75,8 @@ export class Toolbar {
 			el("span", "mji-spacer"),
 			this.reset,
 			this.frame,
+			this.scene,
+			this.inspector,
 			this.close,
 		);
 	}
@@ -67,6 +90,8 @@ export class Toolbar {
 		this.run.title = state.paused ? "Run the game" : "Pause the game";
 		this.run.setAttribute("aria-pressed", String(!state.paused));
 		this.frame.disabled = !state.hasSelection;
+		this.scene.setAttribute("aria-pressed", String(state.sceneShowing));
+		this.inspector.setAttribute("aria-pressed", String(state.inspectorShowing));
 		this.close.title = `Close the inspector (${state.toggleKey})`;
 	}
 

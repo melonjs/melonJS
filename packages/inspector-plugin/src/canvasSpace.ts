@@ -22,6 +22,12 @@ export class CanvasSpace {
 		return this.canvas.getBoundingClientRect();
 	}
 
+	/** the size of the game's screen, in renderer pixels */
+	size(): { width: number; height: number } {
+		const { width, height } = this.app.renderer;
+		return { width, height };
+	}
+
 	// CSS pixels for one screen pixel, on each axis
 	scale(rect: DOMRect = this.rect()): { x: number; y: number } {
 		const { width, height } = this.app.renderer;

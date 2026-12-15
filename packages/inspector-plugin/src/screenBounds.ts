@@ -16,6 +16,18 @@ export interface ScreenRect {
 	height: number;
 }
 
+/** a point on the game's screen, in renderer pixels */
+export interface ScreenPoint {
+	x: number;
+	y: number;
+}
+
+/** a camera drawn in a view: where it stands, and the four corners it sees */
+export interface ScreenFrustum {
+	apex: ScreenPoint;
+	corners: ScreenPoint[];
+}
+
 const corner = new Vector2d();
 const corner3d = new Vector3d();
 

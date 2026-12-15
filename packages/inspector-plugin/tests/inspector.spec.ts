@@ -1,9 +1,13 @@
 import {
 	Application,
+	Body,
 	Camera2d,
 	Container,
+	collision,
+	Ellipse,
 	event,
 	input,
+	Rect,
 	Renderable,
 	Stage,
 	state,
@@ -145,6 +149,7 @@ describe.each([
 	});
 	afterEach(() => {
 		inspector.destroy();
+		localStorage.removeItem("melonjs-inspector-layout");
 		if (state.isPaused()) {
 			state.resume();
 		}
@@ -464,6 +469,8 @@ describe.each([
 				"group",
 				"front",
 				"back",
+				// what looks at the world, after it
+				"default",
 			]);
 			const twisty = Array.from(
 				document.querySelectorAll<HTMLElement>(".mji-row"),
@@ -538,6 +545,158 @@ describe.each([
 			expect(shown("Lives")).toBe("7");
 			inspector.select(front);
 			expect(shown("Lives")).toBeUndefined();
+		});
+
+		it("lists the stage's camera, and shows what it sees", () => {
+			inspector.open();
+			inspector.select(app.viewport);
+			expect(shown("Class")).toBe("Camera2d");
+			expect(shown("Zoom")).toBe("1");
+			expect(shown("Following")).toBe("false");
+			expect(shown("Sees")).toBe("0, 0  320 × 200");
+			// a camera is the view: nothing to outline, and it stays selected
+			expect(document.querySelector<HTMLElement>(".mji-outline")?.hidden).toBe(
+				true,
+			);
+			inspector.select(null);
+			inspector.select(app.viewport);
+			expect(inspector.selection.target).toBe(app.viewport);
+		});
+
+		it("tells unnamed nodes apart by their Tiled class, body and id", () => {
+			const shape = new Renderable(260, 20, 20, 20);
+			Object.assign(shape, { class: "slope", id: 12 });
+			shape.body = new Body(shape, new Rect(0, 0, 20, 20));
+			shape.body.collisionType = collision.types.WORLD_SHAPE;
+			app.world.addChild(shape, 6);
+			inspector.open();
+			const row = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-row"),
+			).find((node) => node.textContent.includes("slope"));
+			expect(row?.querySelector(".mji-name")?.textContent).toBe("Renderable");
+			expect(row?.querySelector(".mji-class")?.textContent).toBe(
+				"slope WORLD_SHAPE #12",
+			);
+			app.world.removeChildNow(shape);
+		});
+
+		it("shows a class under the name it was registered with", () => {
+			class X extends Renderable {}
+			const anonymous = new X(250, 150, 10, 10);
+			app.world.addChild(anonymous, 7);
+			inspector.open();
+			inspector.select(anonymous);
+			expect(shown("Class")).toBe("X");
+			inspector.registerClassNames({ LaserTurret: X });
+			expect(shown("Class")).toBe("LaserTurret");
+			app.world.removeChildNow(anonymous);
+		});
+
+		it("names the tile under the click on a tile layer", () => {
+			// a layer of 20-pixel cells, with a tile in each cell of its top row
+			const layer = box("layer", 200, 0, 100, 40);
+			Object.assign(layer, {
+				getTile: (x: number, y: number) =>
+					y < 20
+						? {
+								col: Math.floor((x - 200) / 20),
+								row: 0,
+								tileId: 42,
+								tileset: { name: "ground" },
+								flippedX: false,
+							}
+						: null,
+			});
+			app.world.addChild(layer, 8);
+			app.world.sortNow(true);
+			inspector.open();
+			click(250, 10);
+			expect(inspector.selection.target).toBe(layer);
+			expect(shown("Cell")).toBe("2, 0");
+			expect(shown("Tile id")).toBe("42");
+			expect(shown("Tileset")).toBe("ground");
+			// no tile there: the click goes through the layer
+			click(250, 30);
+			expect(inspector.selection.target).toBeNull();
+			// selected from the tree, there is no click to read a tile from
+			inspector.select(layer);
+			expect(shown("Tile id")).toBeUndefined();
+			app.world.removeChildNow(layer);
+		});
+
+		it("draws the collision shapes of the selection", () => {
+			const solid = box("solid", 200, 100, 40, 40);
+			solid.body = new Body(solid, [
+				new Rect(0, 0, 40, 20),
+				new Ellipse(20, 30, 20, 20),
+			]);
+			app.world.addChild(solid, 9);
+			inspector.open();
+			const shapes = (): SVGPolygonElement[] =>
+				Array.from(document.querySelectorAll(".mji-shapes polygon"));
+			expect(shapes()).toHaveLength(0);
+			inspector.select(solid);
+			expect(shapes()).toHaveLength(2);
+			// the rectangle, where the camera draws it
+			expect(shapes()[0].getAttribute("points")).toBe(
+				"200,100 240,100 240,120 200,120",
+			);
+			inspector.select(back);
+			expect(shapes()).toHaveLength(0);
+			app.world.removeChildNow(solid);
+		});
+
+		it("hides and shows a dock from the toolbar, and gives the game its room", () => {
+			inspector.open();
+			const scene = document.querySelector<HTMLElement>(".mji-scene");
+			const toggle = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-dock-toggle"),
+			).find((node) => node.textContent.includes("Scene"));
+			// the camera bar sits at the edge of the room left for the game
+			const left = (): number =>
+				document.querySelector(".mji-viewbar")?.getBoundingClientRect().left ??
+				0;
+			expect(scene?.hidden).toBe(false);
+			expect(left()).toBeCloseTo(268, 0);
+			toggle?.click();
+			expect(scene?.hidden).toBe(true);
+			expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+			expect(left()).toBeCloseTo(8, 0);
+			toggle?.click();
+			expect(scene?.hidden).toBe(false);
+		});
+
+		it("resizes a dock from its edge, and remembers the width", () => {
+			inspector.open();
+			const scene = document.querySelector<HTMLElement>(".mji-scene");
+			const handle = document.querySelector<HTMLElement>(".mji-resize-scene");
+			const at = (type: string, x: number): void => {
+				handle?.dispatchEvent(
+					new PointerEvent(type, { pointerId: 3, bubbles: true, clientX: x }),
+				);
+			};
+			at("pointerdown", 260);
+			at("pointermove", 200);
+			at("pointerup", 200);
+			// as dragged, up to under half of a narrow window
+			expect(scene?.getBoundingClientRect().width).toBeCloseTo(
+				Math.min(200, innerWidth * 0.45),
+				0,
+			);
+			// no narrower than it can be read
+			at("pointerdown", 200);
+			at("pointermove", 20);
+			at("pointerup", 20);
+			expect(scene?.getBoundingClientRect().width).toBeCloseTo(180, 0);
+			// the next inspector on the page opens as this one was left
+			inspector.destroy();
+			inspector = new InspectorPlugin({}, app);
+			inspector.open();
+			expect(
+				document
+					.querySelector<HTMLElement>(".mji-scene")
+					?.getBoundingClientRect().width,
+			).toBeCloseTo(180, 0);
 		});
 
 		it("closes a section on a click on its title", () => {

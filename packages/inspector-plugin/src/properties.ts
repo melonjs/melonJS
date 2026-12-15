@@ -1,4 +1,4 @@
-import { Container, Renderable } from "melonjs";
+import { Camera2d, Camera3d, Container, Renderable } from "melonjs";
 import { worldBoxOf } from "./bounds3d.ts";
 import { className, formatNumber, isSimple } from "./format.ts";
 import type { InspectorGroup, InspectorProperty } from "./types.ts";
@@ -199,6 +199,118 @@ const BODY: InspectorProperty[] = [
 	bodyField("Jumping", "jumping"),
 ];
 
+const degrees = (radians: number): string =>
+	`${formatNumber(Math.round(((radians * 180) / Math.PI) * 100) / 100)}°`;
+
+// a property that reads one value of a camera
+function cameraField(
+	label: string,
+	get: (camera: Camera2d) => unknown,
+): InspectorProperty {
+	return {
+		label,
+		get: (target) => (target instanceof Camera2d ? get(target) : undefined),
+	};
+}
+
+// the same, of a 3D camera: left out for a 2D one
+function camera3dField(
+	label: string,
+	get: (camera: Camera3d) => unknown,
+): InspectorProperty {
+	return {
+		label,
+		get: (target) => (target instanceof Camera3d ? get(target) : undefined),
+	};
+}
+
+const CAMERA: InspectorProperty[] = [
+	cameraField("Zoom", (camera) => camera.zoom),
+	cameraField("Following", (camera) => camera.target !== null),
+	cameraField("Bounds", (camera) =>
+		camera.bounds.isFinite() ? camera.bounds : "unbounded",
+	),
+	cameraField("Sees", (camera) =>
+		camera instanceof Camera3d ? undefined : camera.worldView,
+	),
+	cameraField("On screen at", (camera) => ({
+		x: camera.screenX,
+		y: camera.screenY,
+	})),
+	camera3dField("Projection", (camera) => camera.projection),
+	camera3dField("Field of view", (camera) => degrees(camera.fov)),
+	camera3dField("Near", (camera) => camera.frustum.near),
+	camera3dField("Far", (camera) => camera.frustum.far),
+	camera3dField("Yaw", (camera) => degrees(camera.yaw)),
+	camera3dField("Pitch", (camera) => degrees(camera.pitch)),
+	camera3dField("Roll", (camera) => degrees(camera.roll)),
+	camera3dField("Fog", (camera) => camera.fog !== null),
+	cameraField(
+		"Note",
+		() =>
+			"while the inspector is open, the position, angles and zoom are its own view",
+	),
+];
+
+/** a tile layer, as far as the Tile section reads it */
+interface TileSource {
+	getTile: (x: number, y: number) => unknown;
+}
+
+/**
+ * Where on the game the last click landed, and what it selected: what the
+ * Tile section needs to name the tile under the pointer.
+ */
+export interface PickContext {
+	/** the click that made the selection, or `null` when it came otherwise */
+	pick: { target: Renderable; x: number; y: number } | null;
+}
+
+// the tile the click that selected this layer landed on
+function pickedTile(
+	target: Renderable,
+	context: PickContext,
+): object | undefined {
+	const pick = context.pick;
+	const source = target as unknown as Partial<TileSource>;
+	if (pick?.target !== target || typeof source.getTile !== "function") {
+		return undefined;
+	}
+	return asObject(source.getTile(pick.x, pick.y));
+}
+
+function tileGroup(context: PickContext): InspectorGroup {
+	const tileField = (label: string, key: string): InspectorProperty => ({
+		label,
+		get: (target) => read(pickedTile(target, context), key),
+	});
+	const properties: InspectorProperty[] = [
+		{
+			label: "Cell",
+			get: (target) => {
+				const tile = pickedTile(target, context);
+				return tile === undefined
+					? undefined
+					: { x: read(tile, "col"), y: read(tile, "row") };
+			},
+		},
+		tileField("Tile id", "tileId"),
+		{
+			label: "Tileset",
+			get: (target) =>
+				read(asObject(read(pickedTile(target, context), "tileset")), "name"),
+		},
+		tileField("Flipped X", "flippedX"),
+		tileField("Flipped Y", "flippedY"),
+		tileField("Flipped diagonally", "flippedAD"),
+	];
+	return {
+		title: "Tile under the click",
+		properties: (target) =>
+			pickedTile(target, context) === undefined ? [] : properties,
+	};
+}
+
 /** fields the sections above already show, or that say nothing to a reader */
 const HIDDEN_FIELDS = new Set([
 	"name",
@@ -267,13 +379,19 @@ function ownFields(target: Renderable): InspectorProperty[] {
 /**
  * The sections the Inspector dock shows, in order. A copy is made for each
  * plugin, so a game adding its own does not change another's.
+ * @param context - where the last click landed, for the Tile section
  * @returns the built-in groups
  */
-export function defaultGroups(): InspectorGroup[] {
+export function defaultGroups(context: PickContext): InspectorGroup[] {
 	return [
 		{ title: "Node", properties: () => NODE },
 		{ title: "Transform", properties: () => TRANSFORM },
 		{ title: "Display", properties: () => DISPLAY },
+		{
+			title: "Camera",
+			properties: (target) => (target instanceof Camera2d ? CAMERA : []),
+		},
+		tileGroup(context),
 		{
 			title: "Container",
 			properties: (target) => (target instanceof Container ? CONTAINER : []),

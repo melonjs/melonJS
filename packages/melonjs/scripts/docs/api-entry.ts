@@ -44,6 +44,7 @@ export {
 	InspectorPlugin,
 	type InspectorPluginOptions,
 	type InspectorProperty,
+	registerClassNames,
 	Selection,
 	type SelectionListener,
 } from "../../../inspector-plugin/src/index.ts";
