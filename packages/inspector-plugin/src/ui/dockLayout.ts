@@ -240,6 +240,12 @@ export class DockLayout {
 		const style = this.root.style;
 		style.setProperty("--mji-bottom", `${String(this.bottom())}px`);
 		style.setProperty("--mji-sheet-height", `${String(this.sheetHeight())}px`);
+		// where the row of tabs sits: on the sheet, or at the foot of the
+		// screen once the sheet is lowered
+		style.setProperty(
+			"--mji-tabs-bottom",
+			`${String(this.sheetUp ? this.sheetHeight() : 0)}px`,
+		);
 		this.tabs.hidden = !this.compact;
 		for (const side of ["scene", "inspector"] as const) {
 			const front = this.sheetTab === side && this.sheetUp;

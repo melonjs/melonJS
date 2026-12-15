@@ -351,6 +351,16 @@ describe.each([
 			// down to the row of tabs, at the foot of the screen
 			expect(statusTop()).toBeGreaterThan(before + 100);
 			expect(statusTop()).toBeCloseTo(800 - 36 - 24, 0);
+			// and the tabs went down with the sheet: not left across the game
+			const tabs = document
+				.querySelector(".mji-sheet-tabs")
+				?.getBoundingClientRect();
+			expect(tabs?.bottom).toBeCloseTo(800, 0);
+			expect(tabs?.top).toBeCloseTo(statusTop() + 24, 0);
+			// nor is the game under any of it
+			expect(
+				app.renderer.getCanvas().getBoundingClientRect().bottom,
+			).toBeLessThanOrEqual(statusTop());
 			tab("Scene")?.click();
 			expect(dock("scene")?.hidden).toBe(false);
 		});

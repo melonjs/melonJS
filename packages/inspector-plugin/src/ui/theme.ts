@@ -19,6 +19,7 @@ const CSS = `
 	--mji-inspector-width: ${String(INSPECTOR_WIDTH)}px;
 	--mji-bottom: 0px;
 	--mji-sheet-height: 0px;
+	--mji-tabs-bottom: 0px;
 	--mji-base: #2b303b;
 	--mji-dark: #1f232b;
 	--mji-raised: #394050;
@@ -411,7 +412,7 @@ const CSS = `
 .mji-sheet-tabs {
 	position: absolute;
 	left: 0; right: 0;
-	bottom: var(--mji-sheet-height);
+	bottom: var(--mji-tabs-bottom);
 	height: 36px;
 	display: flex;
 	align-items: center;
