@@ -214,6 +214,24 @@ const CSS = `
 .mji-viewbar .mji-button { padding: 0 7px; min-width: 24px; }
 .mji-viewbar-readout { min-width: 62px !important; font-variant-numeric: tabular-nums; }
 
+.mji-gizmo {
+	position: absolute;
+	top: ${String(TOOLBAR_HEIGHT + 10)}px;
+	right: ${String(INSPECTOR_WIDTH + 10)}px;
+	width: 92px;
+	height: 92px;
+	border-radius: 50%;
+	pointer-events: auto;
+	cursor: grab;
+	touch-action: none;
+	background: rgba(43, 48, 59, 0.55);
+}
+.mji-gizmo:hover { background: rgba(57, 64, 80, 0.8); }
+.mji-gizmo:active { cursor: grabbing; }
+.mji-gizmo svg { display: block; }
+.mji-gizmo-end { cursor: pointer; }
+.mji-gizmo-end:hover circle { stroke: #fff; stroke-width: 1.5; }
+
 .mji-viewport { position: absolute; overflow: hidden; pointer-events: none; }
 .mji-gameframe {
 	position: absolute;

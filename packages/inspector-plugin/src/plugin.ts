@@ -18,6 +18,7 @@ import { defaultGroups } from "./properties.ts";
 import { type ScreenRect, screenBoundsOf } from "./screenBounds.ts";
 import { Selection } from "./selection.ts";
 import type { InspectorGroup, InspectorPluginOptions } from "./types.ts";
+import { AxisGizmo } from "./ui/axisGizmo.ts";
 import { el } from "./ui/dom.ts";
 import { InspectorDock } from "./ui/inspectorDock.ts";
 import { SceneDock } from "./ui/sceneDock.ts";
@@ -39,6 +40,8 @@ const REFRESH_INTERVAL = 250;
 const SAME_SPOT = 3;
 /** how far an arrow key moves the view, in screen pixels */
 const KEY_STEP = 40;
+/** how much further a drag on the orientation gizmo turns the view */
+const GIZMO_DRAG = 2;
 
 /** the oldest melonJS the plugin works with: its peer dependency */
 function minimumEngineVersion(): string {
@@ -98,6 +101,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly root: HTMLElement;
 	private readonly toolbar: Toolbar;
 	private readonly viewBar: ViewBar;
+	private readonly gizmo: AxisGizmo;
 	private readonly sceneDock: SceneDock;
 	private readonly inspectorDock: InspectorDock;
 	private readonly overlay: SelectionOverlay;
@@ -179,8 +183,15 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			onReset: () => {
 				this.resetView();
 			},
-			onPreset: (index) => {
-				this.view?.presets[index]?.apply();
+		});
+		this.gizmo = new AxisGizmo({
+			onAxis: (axis, positive) => {
+				this.view?.lookAlong(axis, positive);
+				this.viewChanged();
+			},
+			onDrag: (dx, dy) => {
+				// the gizmo is small: a short drag on it is a wide turn
+				this.view?.drag(dx * GIZMO_DRAG, dy * GIZMO_DRAG, false);
 				this.viewChanged();
 			},
 		});
@@ -207,6 +218,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			this.inspectorDock.element,
 			this.toolbar.element,
 			this.viewBar.element,
+			this.gizmo.element,
 		);
 		// on <html>, not in the body: the engine watches the body for changes
 		// to resize the canvas, and the docks are none of its business
@@ -413,8 +425,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		});
 		this.viewBar.update({
 			readout: this.view?.readout ?? "",
-			presets: this.view?.presets ?? [],
 		});
+		this.gizmo.update(this.view?.orientation() ?? null);
 	}
 
 	private updateOverlay(): void {

@@ -256,40 +256,92 @@ describe("inspector under a Camera3d", () => {
 		expect(distanceTo(0, 0, -50)).toBeGreaterThan(550);
 	});
 
-	it("goes to a side in one step from the camera bar, keeping what it looks at", () => {
+	// a click on one end of an axis of the orientation gizmo
+	function clickAxis(axis: string, positive: boolean): void {
+		const end = document.querySelector(
+			`.mji-gizmo-end[data-axis="${axis}"][data-positive="${String(positive)}"] circle`,
+		);
+		if (end === null) {
+			throw new Error(`no ${axis} end on the gizmo`);
+		}
+		for (const type of ["pointerdown", "pointerup"]) {
+			end.dispatchEvent(
+				new PointerEvent(type, { pointerId: 7, bubbles: true }),
+			);
+		}
+	}
+
+	it("shows where the world's axes point, on a gizmo that turns with the view", () => {
 		inspector.open();
-		const button = (label: string): HTMLElement => {
-			const found = Array.from(
-				document.querySelectorAll<HTMLElement>(".mji-viewbar .mji-button"),
-			).find((node) => node.textContent === label);
-			if (found === undefined) {
-				throw new Error(`no ${label} button`);
-			}
-			return found;
+		const gizmo = document.querySelector<HTMLElement>(".mji-gizmo");
+		expect(gizmo?.hidden).toBe(false);
+		const centre = (axis: string): { x: number; y: number } => {
+			const circle = document.querySelector(
+				`.mji-gizmo-end[data-axis="${axis}"][data-positive="true"] circle`,
+			);
+			return {
+				x: Number(circle?.getAttribute("cx")),
+				y: Number(circle?.getAttribute("cy")),
+			};
 		};
+		// from the front: X to the right, Y down the screen, Z into it
+		expect(centre("x").x).toBeGreaterThan(20);
+		expect(centre("x").y).toBeCloseTo(0, 0);
+		expect(centre("y").y).toBeGreaterThan(20);
+		expect(centre("z").x).toBeCloseTo(0, 0);
+		expect(centre("z").y).toBeCloseTo(0, 0);
+		drag(100, 0);
+		expect(Math.abs(centre("z").x)).toBeGreaterThan(5);
+	});
+
+	it("looks from the end of an axis clicked on the gizmo, keeping what it looks at", () => {
+		inspector.open();
 		const looksAtCube = (): void => {
 			const centre = camera.worldToScreen(point.set(0, 0, -50));
 			expect(centre?.x).toBeCloseTo(WIDTH / 2, 0);
 			expect(centre?.y).toBeCloseTo(HEIGHT / 2, 0);
 			expect(distanceTo(0, 0, -50)).toBeCloseTo(550, 0);
 		};
-		button("Left").click();
-		// on the left of the cube, at its height
+		clickAxis("x", false);
+		// on the -X side of the cube, at its height
 		expect(camera.pos.x).toBeCloseTo(-550, 0);
 		expect(camera.pos.y).toBeCloseTo(0, 0);
 		looksAtCube();
-		button("Right").click();
+		clickAxis("x", true);
 		expect(camera.pos.x).toBeCloseTo(550, 0);
 		looksAtCube();
-		button("Top").click();
-		// y is down: above is a smaller y
+		clickAxis("y", false);
+		// y is down: its negative end is above
 		expect(camera.pos.y).toBeLessThan(-500);
 		looksAtCube();
-		button("Bottom").click();
+		clickAxis("y", true);
 		expect(camera.pos.y).toBeGreaterThan(500);
-		button("Back").click();
-		button("Front").click();
+		clickAxis("z", true);
+		expect(camera.depth).toBeGreaterThan(400);
+		clickAxis("z", false);
 		expect(camera.yaw).toBe(0);
+		expect(camera.depth).toBeCloseTo(-600, 0);
+	});
+
+	it("turns the view on a drag of the gizmo", () => {
+		inspector.open();
+		const gizmo = document.querySelector<HTMLElement>(".mji-gizmo");
+		const at = (type: string, x: number): void => {
+			gizmo?.dispatchEvent(
+				new PointerEvent(type, {
+					pointerId: 7,
+					bubbles: true,
+					clientX: x,
+					clientY: 0,
+				}),
+			);
+		};
+		at("pointerdown", 0);
+		at("pointermove", 30);
+		at("pointerup", 30);
+		expect(camera.yaw).not.toBe(0);
+		const centre = camera.worldToScreen(point.set(0, 0, -50));
+		expect(centre?.x).toBeCloseTo(WIDTH / 2, 0);
 	});
 
 	it("goes closer and further from the camera bar and the keys", () => {

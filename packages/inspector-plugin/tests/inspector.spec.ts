@@ -369,8 +369,11 @@ describe.each([
 				document.querySelectorAll<HTMLElement>(".mji-viewbar .mji-button"),
 			);
 			const [further, readout, closer] = buttons;
-			// a 2D view has no presets
 			expect(buttons).toHaveLength(3);
+			// a 2D view does not turn: no orientation gizmo
+			expect(document.querySelector<HTMLElement>(".mji-gizmo")?.hidden).toBe(
+				true,
+			);
 			expect(readout.textContent).toBe("100%");
 			closer.click();
 			expect(app.viewport.zoom).toBeCloseTo(1.25);

@@ -7,7 +7,7 @@ import {
 	type Vector3d,
 } from "melonjs";
 import type { ScreenRect } from "../screenBounds.ts";
-import type { ViewControl, ViewPreset } from "./viewControl.ts";
+import type { ViewControl } from "./viewControl.ts";
 
 /** the furthest out and the closest in the view goes */
 const MIN_ZOOM = 0.05;
@@ -30,7 +30,6 @@ const after = new Vector2d();
  * them (a parallax layer, for one).
  */
 export class PanZoomView implements ViewControl {
-	readonly presets: readonly ViewPreset[] = [];
 	private readonly camera: Camera2d;
 	private readonly world: Container;
 	private readonly savedX: number;
@@ -56,6 +55,14 @@ export class PanZoomView implements ViewControl {
 
 	get readout(): string {
 		return `${String(Math.round(this.camera.zoom * 100))}%`;
+	}
+
+	orientation(): null {
+		return null;
+	}
+
+	lookAlong(): void {
+		// a 2D view looks one way only
 	}
 
 	step(closer: boolean): void {

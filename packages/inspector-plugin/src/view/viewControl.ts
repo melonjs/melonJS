@@ -4,19 +4,10 @@ import {
 	type Container,
 	type Renderable,
 } from "melonjs";
+import type { Axis, Orientation } from "../orientation.ts";
 import type { ScreenRect } from "../screenBounds.ts";
 import { OrbitView } from "./orbitView.ts";
 import { PanZoomView } from "./panZoomView.ts";
-
-/** a view to go to in one step: from the front, from above */
-export interface ViewPreset {
-	/** what its button says */
-	label: string;
-	/** what its button's tooltip says */
-	title: string;
-	/** go there */
-	apply: () => void;
-}
 
 /**
  * Moves the game's own camera while the inspector is open, and puts it back
@@ -26,8 +17,19 @@ export interface ViewPreset {
 export interface ViewControl {
 	/** how far in the view is, as the toolbar prints it */
 	readonly readout: string;
-	/** the views this camera can go to in one step: none for a 2D view */
-	readonly presets: readonly ViewPreset[];
+	/**
+	 * Where the world's three axes point in the view, for an orientation
+	 * gizmo.
+	 * @returns the orientation, or `null` for a view that cannot turn (2D)
+	 */
+	orientation: () => Orientation | null;
+	/**
+	 * Look at the scene from one end of a world axis, keeping the point
+	 * looked at and the distance. Does nothing in a view that cannot turn.
+	 * @param axis - the axis to stand on
+	 * @param positive - its positive end, or its negative one
+	 */
+	lookAlong: (axis: Axis, positive: boolean) => void;
 	/**
 	 * One notch closer or further, about the middle of the view: a button,
 	 * or a key.

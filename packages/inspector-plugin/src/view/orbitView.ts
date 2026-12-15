@@ -9,8 +9,9 @@ import {
 } from "melonjs";
 import { worldBoxOf } from "../bounds3d.ts";
 import { formatNumber } from "../format.ts";
+import type { Axis, Orientation } from "../orientation.ts";
 import type { ScreenRect } from "../screenBounds.ts";
-import type { ViewControl, ViewPreset } from "./viewControl.ts";
+import type { ViewControl } from "./viewControl.ts";
 
 /** radians turned for each screen pixel dragged */
 const ORBIT_SPEED = 0.005;
@@ -32,16 +33,6 @@ const forward = new Vector3d();
  * that places it: this keeps the point, the two angles and the distance.
  */
 export class OrbitView implements ViewControl {
-	// Looking along +Z is the front; y is down, so a negative pitch is the
-	// camera above the point, looking down.
-	readonly presets: readonly ViewPreset[] = [
-		this.preset("Front", "From the front, looking along +Z", 0, 0),
-		this.preset("Back", "From the back, looking along -Z", Math.PI, 0),
-		this.preset("Left", "From the left, looking along +X", Math.PI / 2, 0),
-		this.preset("Right", "From the right, looking along -X", -Math.PI / 2, 0),
-		this.preset("Top", "From above, looking down", null, -MAX_PITCH),
-		this.preset("Bottom", "From below, looking up", null, MAX_PITCH),
-	];
 	private readonly camera: Camera3d;
 	/** the point the camera turns around */
 	private readonly pivot = new Vector3d();
@@ -89,6 +80,34 @@ export class OrbitView implements ViewControl {
 		return this.camera.projection === "orthographic"
 			? `${String(Math.round(this.camera.zoom * 100))}%`
 			: `${formatNumber(Math.round(this.distance * 10) / 10)} away`;
+	}
+
+	orientation(): Orientation {
+		// each world axis, in the camera's own: `right` across the screen,
+		// `up` (the camera's +Y) down it, `forward` into it
+		this.camera.getBasis(right, up, forward);
+		return {
+			x: { x: right.x, y: up.x, depth: forward.x },
+			y: { x: right.y, y: up.y, depth: forward.y },
+			z: { x: right.z, y: up.z, depth: forward.z },
+		};
+	}
+
+	lookAlong(axis: Axis, positive: boolean): void {
+		// A yaw of 0 looks along +Z, and y is down: a negative pitch puts
+		// the camera above the point. Standing on the end of an axis is
+		// looking back along it.
+		if (axis === "y") {
+			this.pitch = positive ? MAX_PITCH : -MAX_PITCH;
+		} else {
+			this.pitch = 0;
+			if (axis === "x") {
+				this.yaw = positive ? -Math.PI / 2 : Math.PI / 2;
+			} else {
+				this.yaw = positive ? Math.PI : 0;
+			}
+		}
+		this.apply();
 	}
 
 	step(closer: boolean): void {
@@ -182,26 +201,6 @@ export class OrbitView implements ViewControl {
 		if (next === this.camera) {
 			this.camera.zoom = this.saved.zoom;
 		}
-	}
-
-	// a view from one side: `yaw` null keeps the one the view has
-	private preset(
-		label: string,
-		title: string,
-		yaw: number | null,
-		pitch: number,
-	): ViewPreset {
-		return {
-			label,
-			title,
-			apply: () => {
-				if (yaw !== null) {
-					this.yaw = yaw;
-				}
-				this.pitch = pitch;
-				this.apply();
-			},
-		};
 	}
 
 	// the point the camera turns around: straight ahead, at the distance kept
