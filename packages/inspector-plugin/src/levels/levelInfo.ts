@@ -1,0 +1,44 @@
+import type { Renderable } from "melonjs";
+import { parentOf } from "../nodeKind.ts";
+import type { InspectorGroup, InspectorProperty } from "../types.ts";
+import { currentLevel, formatOf } from "./currentLevel.ts";
+import { gltfLevelRows } from "./gltf.ts";
+import { ldtkLevelRows } from "./ldtk.ts";
+import { tiledLevelRows } from "./tiled.ts";
+import { isLevelLayer } from "./tileLayers.ts";
+
+// what the loaded level is, by the editor it was made with
+function levelRows(): InspectorProperty[] {
+	const map = currentLevel();
+	if (map === undefined) {
+		return [];
+	}
+	switch (formatOf(map)) {
+		case "tiled":
+			return tiledLevelRows(map);
+		case "ldtk":
+			return ldtkLevelRows(map);
+		case "gltf":
+			return gltfLevelRows(map);
+		default:
+			return [];
+	}
+}
+
+// the world itself, which nothing holds
+function isRoot(target: Renderable): boolean {
+	return parentOf(target) === undefined;
+}
+
+/**
+ * The section saying what level is loaded: shown on the world, and on the
+ * layers of the level.
+ * @returns the section
+ */
+export function levelGroup(): InspectorGroup {
+	return {
+		title: "Level",
+		properties: (target) =>
+			isRoot(target) || isLevelLayer(target) ? levelRows() : [],
+	};
+}

@@ -20,7 +20,8 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **an orientation gizmo** in 3D: the world's three axes in the corner of the viewport, turning with the camera. Click the end of an axis to look from that side, drag it to turn the view
 - **the game's own view, always in sight** once the inspector's view has left it: a dashed frame in 2D, the camera and what it sees in 3D
 - **collision shapes** of the selection drawn over it (2D), as the physics adapter gives them
-- **the tile under the click** on a tile layer: its cell, id and tileset
+- **the tile under the click** on a tile layer: its cell, id and tileset, its class, its animation and the properties set on it in the editor
+- **what the level says** of what it placed, whether it was made with Tiled, LDtk or as a glTF scene: see [Levels and models](#levels-and-models)
 - **cameras** are in the tree too: zoom, bounds, what a 2D one sees, a 3D one's lens and angles
 - **docks you can resize** from their edge and hide from the toolbar; the layout is remembered
 - **an outline** around the selection, in 2D and in 3D
@@ -155,6 +156,33 @@ The profiler answers the three questions a slow game raises.
 **Which objects is it?** Press Record in the profiler. Every object's `update` and `draw` are timed and summed by class, each class with its own time (what a container spends in its children is theirs). Recording slows the game a little, so it is something to turn on to look and off again, and the page's clock is coarse (a tenth of a millisecond in most browsers), so a figure is an average over many calls: good for telling what is expensive from what is not. `inspector.recordCosts(true)` does the same from code.
 
 Memory is the last panel: what the page holds over time (a sawtooth is the garbage collector, a line that only climbs is a leak), and what the loaded assets take, which the Assets panel breaks down kind by kind and asset by asset.
+
+## Levels and models
+
+A renderable built from a level keeps little of what its author gave it: a name, an id. The inspector reads the rest back from the level the engine holds, so a selection shows what the editor shows.
+
+**Tiled** (and Sprite Fusion, loaded the same way):
+
+- an object: its id, its object layer, its class and shape, where the map placed it, and its custom properties, with those it takes from its tile. This holds for an object built by a game's own class, which kept none of them
+- a tile layer: its grid, its tile size, how many of its cells hold a tile, its tilesets, how it is drawn (`shader`, `prerender` or `perTile`, which is what drawing it costs), and its custom properties
+- an image layer: how it repeats, how it scrolls against the camera
+- the map, on the world and on each layer: the Tiled version, size, orientation, render order, background, how many layers and objects, and its custom properties
+
+**LDtk:**
+
+- an entity: its identifier, iid, layer, level and tags, and its fields, read back from the project for an entity a game's own class built. A list is written out, a reference to another entity names it (`→ Door in Triggerables`), a point of the grid is shown as one
+- a wall built from an IntGrid layer: the layer and the value it stands for, with the value's name
+- a tile layer: the same as for Tiled, with LDtk's layer type; a click also shows the IntGrid value under it
+- the level, or the world: the LDtk version, the project, the world layout, where the level sits and what its neighbours are, its IntGrid layers, its own fields, and for a world which levels are loaded
+
+**glTF and 3D:**
+
+- a model (`GLTFModel`): its parts, its vertices and triangles in all, its nodes and skinned parts, its animations with how long each lasts, and what it is playing now and where in it
+- a mesh: its vertices and triangles, how many instances are drawn, the model it is part of and the joints that bend it, its texture and its size, and how it is drawn (lit, double sided, transparent, emissive, fog, depth test, ground shadow)
+- a light: its type, color and intensity, and what that type has: a direction, a place, a range, a cone
+- the scene, on the world: nodes, meshes, vertices, triangles, textures, animations, skins, lights and cameras
+
+Not everything survives loading, and the inspector shows what does: the engine keeps no id for a Tiled layer, no custom properties (`extras`) and no material names for a glTF.
 
 ## Assets
 

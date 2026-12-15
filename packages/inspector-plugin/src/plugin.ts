@@ -16,12 +16,13 @@ import packageJson from "../package.json" with { type: "json" };
 import { AssetCatalog } from "./assets.ts";
 import { CanvasSpace } from "./canvasSpace.ts";
 import { registerClassNames } from "./classNames.ts";
+import type { PickContext } from "./levels/tileLayers.ts";
 import { labelOf, parentOf } from "./nodeKind.ts";
 import { CostRecorder } from "./perf/costRecorder.ts";
 import { DrawCounter, type DrawStats } from "./perf/drawCounter.ts";
 import { pickAll } from "./picking.ts";
 import { PointerController } from "./pointerController.ts";
-import { defaultGroups, type PickContext } from "./properties.ts";
+import { defaultGroups } from "./properties.ts";
 import { FileWatcher, hasDevServerReload } from "./reload/fileWatcher.ts";
 import {
 	follow,

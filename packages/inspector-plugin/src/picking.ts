@@ -2,16 +2,14 @@ import {
 	type Camera2d,
 	Camera3d,
 	Container,
+	PlacedTileLayer,
 	type Renderable,
 	Vector2d,
 } from "melonjs";
 
-const worldPoint = new Vector2d();
+import { tileAt } from "./levels/tileLayers.ts";
 
-/** a tile layer, which is only hit where it has a tile */
-interface TileSource {
-	getTile: (x: number, y: number) => unknown;
-}
+const worldPoint = new Vector2d();
 
 // a hit of the camera's ray on a mesh, as far as this reads it
 interface Hit {
@@ -28,8 +26,12 @@ interface PicksAll {
 	) => Hit[];
 }
 
-function isTileSource(target: object): target is TileSource {
-	return typeof (target as Partial<TileSource>).getTile === "function";
+// a layer of tiles, which is only hit where it has a tile
+function isTileSource(target: Renderable): boolean {
+	return (
+		target instanceof PlacedTileLayer ||
+		typeof (target as { getTile?: unknown }).getTile === "function"
+	);
 }
 
 // Whether a renderable is painted at all: one that is not (a trigger zone, a
@@ -77,7 +79,7 @@ function collect(container: Container, query: PickQuery): void {
 		if (
 			!floating &&
 			isTileSource(child) &&
-			!child.getTile(query.localX, query.localY)
+			tileAt(child, query.localX, query.localY) === undefined
 		) {
 			continue;
 		}

@@ -131,7 +131,17 @@ The Scene dock lists the stage's cameras after the world, and tells unnamed
 nodes apart by their Tiled class, what their body collides as and their Tiled
 id (a level's collision shapes are otherwise twenty rows reading
 `Renderable`). The selection's collision shapes are drawn over it, and a
-click on a tile layer shows the tile under it.
+click on a tile layer shows the tile under it, with its class and the
+properties set on it in the editor.
+
+It reads back what a level says of what it placed, which the built
+renderable does not keep: a Tiled object's layer, class and custom
+properties, an LDtk entity's layer, tags and fields (both also for an
+object a game's own class built), a tile layer's grid, painted cells and
+render mode, and the map or level itself on the world. For 3D, a
+`GLTFModel` shows its parts, triangles and animations with the one
+playing, a `Mesh` its vertices, triangles, texture and flags, a `Light3d`
+what its type has.
 
 An Assets tab beside the Scene one lists what the game has loaded, by kind,
 with thumbnails, each asset's size and where it came from, and what they

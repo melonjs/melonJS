@@ -12,7 +12,10 @@
 - The stage's cameras are listed in the Scene dock, with a Camera section: zoom, bounds, what a 2D camera sees, a 3D camera's projection, field of view, clip planes, angles and fog
 - A node without a name shows what tells it from others of its class: its Tiled class, what its body collides as, and its Tiled id. The filter searches these too
 - The collision shapes of the selection are drawn over it, in 2D and in 3D, as the physics adapter gives them
-- A click on a tile layer shows the tile under it: its cell, id, tileset and flips
+- A click on a tile layer shows the tile under it: its cell, id, tileset and flips, with its class, its animation and the properties set on it in the editor
+- Tiled: an object shows what the map says of it (layer, class, shape, custom properties), also when a game's own class built it; a tile or image layer shows its grid, how many cells are painted, how it is drawn and its custom properties; the world shows the map
+- LDtk: an entity shows its layer, tags and fields, read back from the project when a game's own class built it, with references to other entities named; a wall shows its IntGrid value; the world shows the level or the world
+- glTF and 3D: a model shows its parts, triangles and animations, and what it is playing; a mesh shows its vertices, triangles, instances, texture and how it is drawn; a light shows what its type has
 - A layout for narrow screens (under 760 CSS pixels: a phone, a narrow frame): the docks share a sheet under the game, behind Scene and Inspector tabs, the top bar keeps to the play control, and rows and buttons are sized for a finger. A tap on the game brings the Inspector forward
 - Touch: a pinch zooms the view (or goes closer in 3D) around the middle of the two fingers, and two fingers moved together slide it
 - The docks are resized from their edge and hidden from the toolbar, and the layout is remembered

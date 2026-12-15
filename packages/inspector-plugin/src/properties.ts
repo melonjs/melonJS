@@ -1,27 +1,17 @@
-import { Camera2d, Camera3d, Container, Renderable } from "melonjs";
+import { Camera2d, Camera3d, Container, GLTFModel, Renderable } from "melonjs";
 import { worldBoxOf } from "./bounds3d.ts";
 import { className, formatNumber, isSimple } from "./format.ts";
+import { gltfGroups } from "./levels/gltf.ts";
+import { ldtkGroups } from "./levels/ldtk.ts";
+import { levelGroup } from "./levels/levelInfo.ts";
+import { tiledObjectGroup } from "./levels/tiled.ts";
+import {
+	isLevelLayer,
+	layerGroups,
+	type PickContext,
+} from "./levels/tileLayers.ts";
+import { asObject, field, read } from "./reading.ts";
 import type { InspectorGroup, InspectorProperty } from "./types.ts";
-
-// Read a field by name, from an object whose class may not declare it: a
-// physics body differs with the adapter, a game's renderable has its own.
-function read(target: object | null | undefined, key: string): unknown {
-	return target === null || target === undefined
-		? undefined
-		: (target as Record<string, unknown>)[key];
-}
-
-function asObject(value: unknown): object | undefined {
-	return typeof value === "object" && value !== null ? value : undefined;
-}
-
-// a property that reads one field of the renderable
-function field(label: string, key: string): InspectorProperty {
-	return {
-		label,
-		get: (target) => read(target, key),
-	};
-}
 
 // a property that reads one field of the renderable's physics body
 function bodyField(label: string, key: string): InspectorProperty {
@@ -253,65 +243,6 @@ const CAMERA: InspectorProperty[] = [
 	),
 ];
 
-/** a tile layer, as far as the Tile section reads it */
-interface TileSource {
-	getTile: (x: number, y: number) => unknown;
-}
-
-/**
- * Where on the game the last click landed, and what it selected: what the
- * Tile section needs to name the tile under the pointer.
- */
-export interface PickContext {
-	/** the click that made the selection, or `null` when it came otherwise */
-	pick: { target: Renderable; x: number; y: number } | null;
-}
-
-// the tile the click that selected this layer landed on
-function pickedTile(
-	target: Renderable,
-	context: PickContext,
-): object | undefined {
-	const pick = context.pick;
-	const source = target as unknown as Partial<TileSource>;
-	if (pick?.target !== target || typeof source.getTile !== "function") {
-		return undefined;
-	}
-	return asObject(source.getTile(pick.x, pick.y));
-}
-
-function tileGroup(context: PickContext): InspectorGroup {
-	const tileField = (label: string, key: string): InspectorProperty => ({
-		label,
-		get: (target) => read(pickedTile(target, context), key),
-	});
-	const properties: InspectorProperty[] = [
-		{
-			label: "Cell",
-			get: (target) => {
-				const tile = pickedTile(target, context);
-				return tile === undefined
-					? undefined
-					: { x: read(tile, "col"), y: read(tile, "row") };
-			},
-		},
-		tileField("Tile id", "tileId"),
-		{
-			label: "Tileset",
-			get: (target) =>
-				read(asObject(read(pickedTile(target, context), "tileset")), "name"),
-		},
-		tileField("Flipped X", "flippedX"),
-		tileField("Flipped Y", "flippedY"),
-		tileField("Flipped diagonally", "flippedAD"),
-	];
-	return {
-		title: "Tile under the click",
-		properties: (target) =>
-			pickedTile(target, context) === undefined ? [] : properties,
-	};
-}
-
 /** fields the sections above already show, or that say nothing to a reader */
 const HIDDEN_FIELDS = new Set([
 	"name",
@@ -341,6 +272,27 @@ const HIDDEN_FIELDS = new Set([
 	"edges",
 	"indices",
 	"points",
+	// a mesh's, a model's and a light's, which their sections show
+	"vertexCount",
+	"lit",
+	"cullBackFaces",
+	"transparent",
+	"alphaCutoff",
+	"shininess",
+	"fog",
+	"depthTest",
+	"overlay",
+	"castGroundShadow",
+	"textureRepeat",
+	"intensity",
+	"range",
+	"innerConeAngle",
+	"outerConeAngle",
+	"crossfade",
+	// an LDtk wall's and entity's
+	"intGridValue",
+	"intGridName",
+	"iid",
 	// a sprite's
 	"offset",
 	"isVideo",
@@ -363,6 +315,10 @@ function engineFields(): Set<string> {
 // A renderable's own fields with a value that reads on one line: mostly what
 // the game itself put on it (`health`, `speed`, `state`).
 function ownFields(target: Renderable): InspectorProperty[] {
+	// a level's layer has its own sections, and no field a game put on it
+	if (isLevelLayer(target)) {
+		return [];
+	}
 	const properties: InspectorProperty[] = [];
 	const engine = engineFields();
 	for (const key of Object.keys(target)) {
@@ -391,7 +347,11 @@ export function defaultGroups(context: PickContext): InspectorGroup[] {
 			title: "Camera",
 			properties: (target) => (target instanceof Camera2d ? CAMERA : []),
 		},
-		tileGroup(context),
+		levelGroup(),
+		...layerGroups(context),
+		tiledObjectGroup(),
+		...ldtkGroups(),
+		...gltfGroups(),
 		{
 			title: "Container",
 			properties: (target) => (target instanceof Container ? CONTAINER : []),
@@ -399,6 +359,8 @@ export function defaultGroups(context: PickContext): InspectorGroup[] {
 		{
 			title: "Sprite",
 			properties: (target) =>
+				// a model has its own section, with its own animations
+				!(target instanceof GLTFModel) &&
 				asObject(read(target, "current")) !== undefined &&
 				read(target, "animationspeed") !== undefined
 					? SPRITE
