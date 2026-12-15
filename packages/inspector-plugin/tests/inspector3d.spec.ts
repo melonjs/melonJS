@@ -187,15 +187,25 @@ describe("inspector under a Camera3d", () => {
 		expect(inspector.pick(160, 5)).toEqual([]);
 	});
 
-	it("leaves a mesh that opted out of picking to the Scene dock", () => {
-		// the floor fills the bottom of the screen, and is not picked
+	it("selects a mesh the game keeps from its own picking, a floor", () => {
+		// the floor fills the bottom of the screen; the game's pick skips it
 		expect(camera.worldToScreen(point.set(0, 100, 0))?.y).toBeLessThan(HEIGHT);
-		expect(inspector.pick(160, 190)).toEqual([]);
+		expect(camera.pick(160, 190, app.world)).toBeNull();
+		expect(inspector.pick(160, 190)).toEqual([floor]);
+		expect(floor.pickable).toBe(false);
+	});
+
+	it("goes to the mesh behind on a second click", () => {
+		const behind = cube("behind", 0, 0, 400);
+		app.world.addChild(behind);
+		expect(inspector.pick(160, 100)).toEqual([middle, behind]);
 		inspector.open();
-		Array.from(document.querySelectorAll<HTMLElement>(".mji-row"))
-			.find((row) => row.textContent.includes("floor"))
-			?.click();
-		expect(inspector.selection.target).toBe(floor);
+		pointer("pointerdown", 160, 100);
+		pointer("pointerup", 160, 100);
+		pointer("pointerdown", 160, 100);
+		pointer("pointerup", 160, 100);
+		expect(inspector.selection.target).toBe(behind);
+		app.world.removeChildNow(behind);
 	});
 
 	it("turns around what the camera looks at on a drag", () => {

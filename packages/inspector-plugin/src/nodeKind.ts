@@ -63,7 +63,18 @@ export function kindOf(target: Renderable): NodeKind {
  * @param target - the renderable
  */
 export function labelOf(target: Renderable): string {
-	return target.name !== "" ? target.name : classOf(target);
+	const name = nameOf(target);
+	return name !== "" ? name : classOf(target);
+}
+
+/**
+ * A renderable's name, or an empty string when it has none: a name is not
+ * always a string (a Tiled object without one leaves it undefined).
+ * @param target - the renderable
+ */
+export function nameOf(target: Renderable): string {
+	const name: unknown = target.name;
+	return typeof name === "string" ? name : "";
 }
 
 /**

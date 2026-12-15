@@ -1,5 +1,5 @@
 import { Container, type Renderable } from "melonjs";
-import { classOf, kindOf, labelOf, parentOf } from "../nodeKind.ts";
+import { classOf, kindOf, labelOf, nameOf, parentOf } from "../nodeKind.ts";
 import type { Selection } from "../selection.ts";
 import { el } from "./dom.ts";
 
@@ -240,7 +240,7 @@ export class SceneDock {
 			el("span", `mji-icon mji-tone-${kind.tone}`, kind.glyph),
 			el("span", "mji-name", labelOf(target)),
 		);
-		if (target.name !== "") {
+		if (nameOf(target) !== "") {
 			element.append(el("span", "mji-class", classOf(target)));
 		}
 		const count = childrenOf(target).length;

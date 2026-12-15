@@ -1,6 +1,6 @@
 import type { Renderable } from "melonjs";
 import { formatValue, isColor } from "../format.ts";
-import { classOf, kindOf, labelOf } from "../nodeKind.ts";
+import { classOf, kindOf, labelOf, nameOf } from "../nodeKind.ts";
 import type { Selection } from "../selection.ts";
 import type { InspectorGroup } from "../types.ts";
 import { el } from "./dom.ts";
@@ -144,7 +144,7 @@ export class InspectorDock {
 			el("span", `mji-icon mji-tone-${kind.tone}`, kind.glyph),
 			el("span", "mji-name", labelOf(target)),
 		);
-		if (target.name !== "") {
+		if (nameOf(target) !== "") {
 			head.append(el("span", "mji-class", classOf(target)));
 		}
 

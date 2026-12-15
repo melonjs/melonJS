@@ -57,7 +57,7 @@ if (import.meta.env.DEV) {
 
 | | 2D | 3D (`Camera3d`) |
 |---|---|---|
-| click | select what is under the pointer; again on the same spot, what is under that | select the mesh under the pointer |
+| click | select what is under the pointer; again on the same spot, what is under that | the same, among meshes |
 | drag | slide the view | orbit around what the camera looks at |
 | right-drag, or Shift and drag | slide the view | slide the view |
 | wheel | zoom, around the pointer | go closer or further |
@@ -65,7 +65,7 @@ if (import.meta.env.DEV) {
 | `Esc` | clear the selection | the same |
 | double click on a row of the Scene dock | select it and centre the view on it | the same |
 
-In a 3D scene a click goes through the camera's own `pick`: it finds meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), the nearest one, and not one that set `pickable` to false, as a floor does. Select those in the Scene dock.
+In a 3D scene a click finds meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), and a floor that set `pickable` to false too: that flag keeps a mesh from the game's own picking, not from the inspector.
 
 ## Options
 

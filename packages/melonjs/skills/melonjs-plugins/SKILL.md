@@ -112,10 +112,11 @@ plugin.cache.inspector.select(player);            // from code or the console
 plugin.cache.inspector.selection.onChange((target) => { /* … */ });
 ```
 
-It changes nothing in the game: it reads. Under a `Camera3d` a click goes
-through `camera.pick`, so it finds meshes (`Mesh`, `Sprite3d`, the parts of a
-`GLTFModel`), the nearest one only, and not one with `pickable` false (a
-floor): select those in the Scene dock. It needs melonJS 20.21
+It changes nothing in the game: it reads. Under a `Camera3d` a click finds
+meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), the nearest first and
+the one behind it on the next click, a floor with `pickable` false included:
+that flag keeps a mesh from the game's own `camera.pick`, not from the
+inspector. It needs melonJS 20.21
 or later: on an older engine, what was outside the camera when the game paused
 stays undrawn when the view moves. Keep it out of a production build, as the
 debug panel:
@@ -438,7 +439,6 @@ or a `Stage` is simpler and easier to test.
 | a path is offset from the map | the grid's `x` / `y` are not the layer's: built before the layer was in its container, or the container moved since |
 | the inspector's key does nothing | the game uses `I` for something else and you would rather not press it: pass `toggleKey`, or call `plugin.cache.inspector.open()` |
 | with the inspector open, zooming out shows nothing beyond the game's view | melonJS before 20.21: a paused world kept the culling of the frame it paused on; upgrade |
-| a click in the inspector does not select the floor of a 3D scene | the floor has `pickable: false`, which the inspector's click respects as the game's does: select it in the Scene dock |
 | a click in the inspector selects a large invisible zone or a background first | it is on top there: click the same spot again to go one deeper, or pick the row in the Scene dock |
 | plugin setup never runs | setup written in an `init()` method — there is no such hook |
 | `Plugin should extend the BasePlugin Class !` when registering an adapter | adapters are a construction setting (or `world.setAdapter()`), not a plugin |

@@ -4,7 +4,7 @@
 
 ### Added
 - First version: a read-only editor view of a running game, opened with a key (`I` by default) or `open()`. A Scene dock lists everything in the world as a tree, with a filter; an Inspector dock shows the properties of what is selected, in sections, read again a few times a second; the game is shown between the two, with a toolbar to run or pause it
-- A click on the game selects what is under the pointer, and a second click on the same spot what is under that. Nothing needs registering for pointer events, and a tile layer is only hit where it has a tile. While the inspector is open, the pointer does not reach the game
+- A click on the game selects what is under the pointer, and a second click on the same spot what is under that. Nothing needs registering for pointer events, a tile layer is only hit where it has a tile, and in 3D a mesh that opted out of the game's picking (a floor) is selected too. While the inspector is open, the pointer does not reach the game
 - 2D: a drag slides the view and the wheel zooms it around the pointer, past the camera's bounds. 3D (`Camera3d`): a drag orbits around what the camera looks at, a drag with the right button or Shift slides the view, and the wheel goes closer or further. `F` centres the view on the selection. Closing the inspector puts the camera back as it was
 - The selection is outlined on the game, in 2D and in 3D, on every renderer
 - A renderable's own simple fields (`health`, `speed`, `state`) are listed with no setup; `groups` takes sections of a game's own (`InspectorGroup`, `InspectorProperty`)
