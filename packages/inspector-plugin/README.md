@@ -223,7 +223,98 @@ const report = await page.evaluate((id) => $inspector.inspect(id), stuck.id);
 
 `consoleHandle: false` leaves the global out; `plugin.cache.inspector.query` is the same object.
 
-For a coding assistant, [`@melonjs/inspector-mcp`](https://github.com/melonjs/melonJS/tree/master/packages/inspector-mcp) puts this API behind an MCP server: it opens the game in a browser and offers each call as a tool, with keys and clicks to play the game.
+For a coding assistant, the same API comes as an MCP server: see [the next section](#for-a-coding-assistant-the-mcp-server).
+
+## For a coding assistant: the MCP server
+
+The package comes with a [Model Context Protocol](https://modelcontextprotocol.io) server, so that a coding assistant can look inside the running game: what is in the scene, the values of any object, what fired, how fast it runs and what it holds in memory. It can also press keys and click, to reproduce a problem and look again. An assistant reading a game's source knows what the game should do; with this it sees what the game is doing.
+
+It is a thin layer over the query API above: the server opens the game in a browser it drives, and asks the inspector in the page. The game needs nothing beyond registering the plugin.
+
+**The assistant is given the server.** For Claude Code:
+
+```sh
+claude mcp add melonjs-inspector -- npx -y @melonjs/inspector-plugin
+```
+
+For any other MCP client, as its configuration writes it:
+
+```json
+{
+	"mcpServers": {
+		"melonjs-inspector": {
+			"command": "npx",
+			"args": ["-y", "@melonjs/inspector-plugin"]
+		}
+	}
+}
+```
+
+In a project that already has the plugin installed, `npx melonjs-inspector-mcp` runs the same program without downloading anything.
+
+**A browser.** The server uses, in this order: the one named with `--browser` or `MELONJS_INSPECTOR_BROWSER`, the Chromium that Playwright installed (`npx playwright install chromium`), or Google Chrome.
+
+Then start the game's dev server and ask: "open the game at http://localhost:5173 and tell me why the player does not collide with the crates".
+
+### Tools
+
+| tool | what it does |
+|---|---|
+| `open_game` | opens the game at an address and connects to its inspector; returns the overview. Call it first |
+| `game_overview` | engine version, renderer, 2D or 3D, the level and its format, the cameras, a performance reading |
+| `scene_tree` | the scene from the world down, as deep as asked, or from one node |
+| `find_nodes` | the nodes matching a part of a name or a class, anywhere in the scene |
+| `inspect_node` | everything about one node: transform, display, physics body, what its Tiled map or LDtk level says of it, animations, shader effects with their uniforms and source |
+| `nodes_at` | what is under a point of the game's screen, the one on top first |
+| `game_events` | the engine's events since the game started, in order, with their values |
+| `game_assets` | what is loaded, by kind, with about what each takes in memory |
+| `game_performance` | one reading: frame rate, update and draw time, objects, heap, asset memory |
+| `monitor_game` | follows the game for some seconds: frame times (average, 95th percentile, slow frames), heap growth, asset memory, and optionally what each class costs |
+| `press_keys` | holds keys down for a time, as a player does |
+| `click_game` | clicks the game at a point of its screen |
+| `wait` | lets the game run before the next call |
+| `screenshot` | a picture of the game as drawn now |
+| `console_messages` | the errors, exceptions and warnings the page reported |
+| `close_game` | closes the game and the browser |
+
+The tools that look are read-only: they change nothing in the game. `press_keys` and `click_game` are what a player could do. There is no tool that runs code in the page.
+
+Node ids come from `find_nodes`, `scene_tree` and `nodes_at`, and are good for as long as the game stays open.
+
+### Options
+
+```
+melonjs-inspector-mcp [--headed] [--browser <path>] [--channel <name>] [--browser-arg <arg>]...
+```
+
+| option | |
+|---|---|
+| `--headed` | show the browser's window, to watch what the assistant does, or to play the game yourself between two of its calls |
+| `--browser <path>` | the browser's program; also `MELONJS_INSPECTOR_BROWSER` |
+| `--channel <name>` | an installed browser by name: `chrome`, `msedge` |
+| `--browser-arg <arg>` | one more argument for the browser's command line; may be repeated |
+
+### What to know
+
+- **The game runs in the server's own browser**, not in the tab you have open: it is a second copy of the game, started from the same address. With `--headed` you can see it.
+- **A headless browser may have no GPU**, and then runs the game on a software renderer: correct, but slow. Frame rates measured there say how one run compares with another, not how the game runs for a player. `--headed`, on a machine with a display, uses the real one.
+- **The heap is only told by Chromium browsers**, which is what the server uses.
+- **It opens whatever address it is given.** It is meant for a game's own dev server.
+
+### From a script
+
+The piece that drives the browser can be used without MCP, for a test or a script of your own:
+
+```js
+import { GameSession } from "@melonjs/inspector-plugin/mcp";
+
+const game = new GameSession();
+await game.open("http://localhost:5173");
+const [player] = await game.ask("find", { name: "player" });
+await game.press(["ArrowRight"], 500);
+const report = await game.ask("inspect", player.id);
+await game.close();
+```
 
 ## Events
 
@@ -408,6 +499,7 @@ The examples are not copied: each page imports the example's `createGame` from `
 
 ```sh
 pnpm -F @melonjs/inspector-plugin test      # browser tests, 2D and 3D
+pnpm -F @melonjs/inspector-plugin test:mcp  # the MCP server's tests alone: they run in Node and start a browser
 pnpm -F @melonjs/inspector-plugin visual    # the example pages: see "Try it on the examples"
 pnpm -F @melonjs/inspector-plugin sweep     # every example of packages/examples with the inspector added (needs `pnpm -F examples dev` running)
 ```
@@ -425,5 +517,6 @@ The source is one folder a concern. `plugin.ts` only puts the parts together: ea
 | `assets/`, `events/`, `perf/`, `reload/` | the asset catalog; the log of the engine's events; the frame meter, the draw counter and the cost recorder; the file watcher and what is kept across a reload |
 | `ui/` | what is drawn in the page: `docks/` (with the Inspector dock's own `sections/`), `panels/` under the viewport, `bars/`, what is laid over the `viewport/`, and the `widgets/` they are all made of |
 | `util/` | reading and formatting values |
+| `mcp/` | the MCP server, which runs in Node and not in the game: `gameSession.ts` drives the browser and asks the inspector, `tools.ts` says what each tool is, `server.ts` puts them on a server, `cli.ts` is the program |
 
 The tests run in a browser. `tests/*.spec.ts` drive the whole plugin on a real game, as a person does; `tests/unit/` test one part at a time; `tests/helpers/` has what both share: reading the docks back, real pointer and key events, cleaning up after a test.

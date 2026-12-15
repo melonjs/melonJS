@@ -7,6 +7,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
 	test: {
 		include: ["**/*.{test,spec}.[jt]s?(x)"],
+		// the MCP server is a Node program: its tests are in vitest.mcp.config.ts
+		exclude: ["tests/mcp/**", "**/node_modules/**"],
 		browser: {
 			enabled: true,
 			provider: playwright(),

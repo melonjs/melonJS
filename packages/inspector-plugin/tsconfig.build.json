@@ -9,5 +9,6 @@
 		"emitDeclarationOnly": true,
 		"skipLibCheck": true
 	},
-	"include": ["src"]
+	"include": ["src"],
+	"exclude": ["src/mcp/cli.ts"]
 }

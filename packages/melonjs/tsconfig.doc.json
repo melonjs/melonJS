@@ -23,5 +23,6 @@
 		"../rapier3d-adapter/src",
 		"../spine-plugin/src",
 		"../tiled-inflate-plugin/src"
-	]
+	],
+	"exclude": ["../inspector-plugin/src/mcp"]
 }

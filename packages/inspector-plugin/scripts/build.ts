@@ -23,9 +23,28 @@ const buildOptions = {
 	},
 } satisfies BuildOptions;
 
+// The MCP server: a Node program, with what it is made of inside it, so that
+// a game installing the plugin installs none of that. The browser it drives
+// stays a package of its own.
+const serverOptions = {
+	entryPoints: ["src/mcp/index.ts", "src/mcp/cli.ts"],
+	platform: "node",
+	target: "node20",
+	format: "esm",
+	outdir: "build/mcp",
+	sourcemap: true,
+	bundle: true,
+	external: ["playwright-core"],
+	banner: {
+		// what a bundled CommonJS dependency expects to find
+		js: `${banner}\nimport { createRequire as __createRequire } from "node:module";\nconst require = __createRequire(import.meta.url);`,
+	},
+} satisfies BuildOptions;
+
 if (process.argv[2] === "watch") {
 	const ctx = await esbuild.context(buildOptions);
 	await ctx.watch({});
 } else {
 	await esbuild.build(buildOptions);
+	await esbuild.build(serverOptions);
 }

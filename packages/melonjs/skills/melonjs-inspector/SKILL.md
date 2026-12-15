@@ -81,16 +81,16 @@ sorted on depth, the one drawn on top first.
 
 ### As MCP tools
 
-`@melonjs/inspector-mcp` is an MCP server over this API, for an assistant
-that has no browser tool of its own, or would rather be given the calls as
-tools. It opens the game in a browser it drives and offers `open_game`,
+The package comes with an MCP server over this API, for an assistant that
+has no browser tool of its own, or would rather be given the calls as tools.
+It opens the game in a browser it drives and offers `open_game`,
 `game_overview`, `scene_tree`, `find_nodes`, `inspect_node`, `nodes_at`,
 `game_events`, `game_assets`, `game_performance`, `monitor_game`, and to
 play the game `press_keys`, `click_game`, `wait`, `screenshot` and
 `console_messages`.
 
 ```sh
-claude mcp add melonjs-inspector -- npx -y @melonjs/inspector-mcp
+claude mcp add melonjs-inspector -- npx -y @melonjs/inspector-plugin
 ```
 
 It runs the game in its own browser, not the tab a person has open, and a

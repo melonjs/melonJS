@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { GameSession } from "../src/index.ts";
+import { GameSession } from "../../src/mcp/index.ts";
 import { browser, servePages } from "./helpers.ts";
 
 describe("a game session", () => {

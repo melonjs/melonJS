@@ -279,8 +279,7 @@ melonJS provides a plugin system allowing to extend the engine capabilities.
 
 Here is the list of official plugins maintained by the melonJS team:
 - [debug-plugin](https://github.com/melonjs/melonJS/tree/master/packages/debug-plugin) - a debug panel for inspecting game objects
-- [inspector-plugin](https://github.com/melonjs/melonJS/tree/master/packages/inspector-plugin) - a read-only editor view of a running game: the scene tree, the properties of whatever is clicked, and a view to pan and zoom while the game is paused
-- [inspector-mcp](https://github.com/melonjs/melonJS/tree/master/packages/inspector-mcp) - not a plugin but its companion: an [MCP](https://modelcontextprotocol.io) server that lets a coding assistant look inside a running game through the inspector (scene, values, events, performance, memory), and press keys to reproduce a problem
+- [inspector-plugin](https://github.com/melonjs/melonJS/tree/master/packages/inspector-plugin) - a read-only editor view of a running game: the scene tree, the properties of whatever is clicked, and a view to pan and zoom while the game is paused It also gives the same as data to a script, and to a coding assistant through an [MCP](https://modelcontextprotocol.io) server that comes with it
 - [tiled-inflate-plugin](https://github.com/melonjs/melonJS/tree/master/packages/tiled-inflate-plugin) - enable loading and parsing of zlib, gzip and zstd compressed [Tiled](https://www.mapeditor.org/) maps
 - [gltf-compression-plugin](https://github.com/melonjs/melonJS/tree/master/packages/gltf-compression-plugin) - load glTF models compressed with Draco or meshopt, and KTX2 textures in Basis Universal, each decoder downloaded only when a model needs it
 - [spine-plugin](https://github.com/melonjs/melonJS/tree/master/packages/spine-plugin) - [Spine](http://esotericsoftware.com) runtime integration to render Spine skeletal animations, with a dedicated batcher on each renderer (WebGPU, WebGL and Canvas)

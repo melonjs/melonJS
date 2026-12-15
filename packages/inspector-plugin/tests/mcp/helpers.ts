@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { BrowserOptions } from "../src/index.ts";
+import type { BrowserOptions } from "../../src/mcp/index.ts";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "fixtures");
 

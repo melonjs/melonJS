@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createServer, GameSession, TOOLS } from "../src/index.ts";
+import { createServer, GameSession, TOOLS } from "../../src/mcp/index.ts";
 import { browser, servePages } from "./helpers.ts";
 
 interface Answer {

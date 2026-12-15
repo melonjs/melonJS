@@ -4,5 +4,12 @@
 		"noEmit": true,
 		"skipLibCheck": true
 	},
-	"include": ["src", "tests", "vitest.config.ts", "scripts", "visual"]
+	"include": [
+		"src",
+		"tests",
+		"vitest.config.ts",
+		"scripts",
+		"visual",
+		"vitest.mcp.config.ts"
+	]
 }
