@@ -71,6 +71,8 @@ export class FileWatcher {
 	private cursor = 0;
 	private checking = false;
 	private reported = false;
+	/** goes up each time it is stopped: a round begun before then tells nothing */
+	private stops = 0;
 
 	/** @param options - how often to check, and what to do on a change */
 	constructor(options: FileWatcherOptions) {
@@ -96,10 +98,11 @@ export class FileWatcher {
 		}, this.interval);
 	}
 
-	/** stop checking */
+	/** stop checking: a round that is under way reports nothing */
 	stop(): void {
 		clearInterval(this.timer);
 		this.timer = undefined;
+		this.stops++;
 	}
 
 	/**
@@ -111,12 +114,20 @@ export class FileWatcher {
 			return;
 		}
 		this.checking = true;
+		const stops = this.stops;
 		try {
 			const urls = this.urls();
 			const round = Math.min(PER_ROUND, urls.length);
 			for (let i = 0; i < round; i++) {
 				const url = urls[(this.cursor + i) % urls.length];
 				const signature = await this.signatureOf(url);
+				if (stops !== this.stops) {
+					return;
+				}
+				// not answered this time: asked again at a later round
+				if (signature === undefined) {
+					continue;
+				}
 				const before = this.seen.get(url);
 				this.seen.set(url, signature);
 				if (
@@ -137,8 +148,9 @@ export class FileWatcher {
 		}
 	}
 
-	// what the server says identifies this version of a file, or `null`
-	private async signatureOf(url: string): Promise<string | null> {
+	// What the server says identifies this version of a file: `null` when it
+	// says nothing of it, `undefined` when it could not be asked.
+	private async signatureOf(url: string): Promise<string | null | undefined> {
 		// asked once and found silent: not asked again
 		if (this.seen.get(url) === null) {
 			return null;
@@ -161,7 +173,7 @@ export class FileWatcher {
 				: `${modified} ${response.headers.get("content-length") ?? ""}`;
 		} catch {
 			// offline, or a server that refuses the question: try again later
-			return this.seen.get(url) ?? null;
+			return undefined;
 		}
 	}
 }

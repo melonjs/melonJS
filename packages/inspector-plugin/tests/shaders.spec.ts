@@ -19,28 +19,13 @@ import {
 } from "vitest";
 import { page } from "vitest/browser";
 import { InspectorPlugin } from "../src/index.ts";
+import { sections, shown } from "./helpers/dom.ts";
+import { cleanUp } from "./helpers/lifecycle.ts";
 
 /**
  * The shader effects of a selection: which are on, what they were given, and
  * their source.
  */
-
-// the value the Inspector dock shows beside a label
-function shown(label: string): string | undefined {
-	for (const row of document.querySelectorAll(".mji-prop")) {
-		if (row.querySelector(".mji-prop-label")?.textContent === label) {
-			return row.querySelector(".mji-prop-value")?.textContent ?? "";
-		}
-	}
-	return undefined;
-}
-
-// the titles of the sections the Inspector dock shows
-function sections(): string[] {
-	return Array.from(
-		document.querySelectorAll(".mji-inspector .mji-group-title"),
-	).map((node) => node.textContent.replace(/[▾▸]/, "").trim());
-}
 
 // the lines of the Shader source section
 function sources(): string[] {
@@ -99,13 +84,8 @@ describe.each([
 		inspector = new InspectorPlugin({}, app);
 	});
 	afterEach(() => {
-		inspector.destroy();
+		cleanUp(inspector);
 		app.world.removeChildNow(box);
-		localStorage.removeItem("melonjs-inspector-layout");
-		sessionStorage.removeItem("melonjs-inspector-session");
-		if (state.isPaused()) {
-			state.resume();
-		}
 	});
 
 	it("lists the effects in the order they are applied, with whether each is on", () => {
@@ -144,6 +124,34 @@ describe.each([
 		inspector.select(box);
 		expect(shown("↳ 2 uStrength")).toBe("0.8");
 	});
+
+	it.runIf(gpu)(
+		"shows the extra textures an effect samples, with their size",
+		() => {
+			const noise = document.createElement("canvas");
+			noise.width = 8;
+			noise.height = 4;
+			const water = new ShaderEffect(
+				app.renderer,
+				`
+			uniform sampler2D uNoise;
+			uniform sampler2D uMask;
+			vec4 apply(vec4 color, vec2 uv) {
+				return color * texture2D(uNoise, uv) * texture2D(uMask, uv);
+			}
+		`,
+			);
+			water.setTexture("uNoise", noise, "repeat");
+			water.setTexture("uMask", noise);
+			box.addPostEffect(water);
+			inspector.open();
+			inspector.select(box);
+			expect(shown("3 ShaderEffect")).toBe("on");
+			// how it wraps is said only when it does
+			expect(shown("↳ 3 uNoise")).toBe("texture 8 × 4, repeat");
+			expect(shown("↳ 3 uMask")).toBe("texture 8 × 4");
+		},
+	);
 
 	it("shows an effect's source, in each language it is written in", () => {
 		inspector.open();

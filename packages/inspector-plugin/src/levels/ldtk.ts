@@ -1,13 +1,8 @@
 import { LDtkObject, type Renderable } from "melonjs";
-import {
-	asNumber,
-	asObject,
-	asText,
-	customRows,
-	fixed,
-	read,
-} from "../reading.ts";
+import { customRows, fixed } from "../properties/rows.ts";
 import type { InspectorGroup, InspectorProperty } from "../types.ts";
+import { formatSize } from "../util/format.ts";
+import { asNumber, asObject, asText, call, read } from "../util/read.ts";
 import { currentLevelOf } from "./currentLevel.ts";
 
 /**
@@ -90,17 +85,7 @@ function keptEntity(target: LDtkObject): EntityFacts {
 // the project's own lookup of an entity, by its iid or a reference to it
 function find(reference: unknown): object | undefined {
 	const project = asObject(read(currentLevelOf("ldtk"), "project"));
-	const lookup = read(project, "findObject");
-	if (typeof lookup !== "function") {
-		return undefined;
-	}
-	try {
-		return asObject(
-			(lookup as (ref: unknown) => unknown).call(project, reference),
-		);
-	} catch {
-		return undefined;
-	}
+	return asObject(call(project, "findObject", reference));
 }
 
 // What a record of a field is, where LDtk has a name for it: a reference to
@@ -219,12 +204,9 @@ export function ldtkLevelRows(map: object): InspectorProperty[] {
 	const project = asObject(read(map, "project"));
 	const json = asObject(read(project, "json"));
 	const version = asText(read(json, "jsonVersion"));
-	const isWorld = Array.isArray(read(info, "levels"));
-	const loaded = read(map, "loadedLevels");
-	const loadedNames: unknown =
-		typeof loaded === "function"
-			? (loaded as () => unknown).call(map)
-			: undefined;
+	const inWorld = read(info, "levels");
+	const isWorld = Array.isArray(inWorld);
+	const loadedNames = call(map, "loadedLevels");
 	const levels = read(project, "levels");
 	return [
 		fixed(isWorld ? "World" : "Level", read(info, "identifier")),
@@ -235,7 +217,7 @@ export function ldtkLevelRows(map: object): InspectorProperty[] {
 		fixed(
 			"Levels loaded",
 			Array.isArray(loadedNames)
-				? `${String(loadedNames.length)} of ${String(Array.isArray(read(info, "levels")) ? (read(info, "levels") as unknown[]).length : "?")}: ${loadedNames.join(", ")}`
+				? `${String(loadedNames.length)} of ${isWorld ? String(inWorld.length) : "?"}: ${loadedNames.join(", ")}`
 				: undefined,
 		),
 		fixed(
@@ -247,13 +229,14 @@ export function ldtkLevelRows(map: object): InspectorProperty[] {
 			isWorld ? undefined : { x: read(info, "x"), y: read(info, "y") },
 		),
 		fixed("Depth", isWorld ? undefined : read(info, "depth")),
-		fixed(
-			"Level size",
-			`${String(read(map, "width"))} × ${String(read(map, "height"))}`,
-		),
+		fixed("Level size", formatSize(read(map, "width"), read(map, "height"))),
 		fixed(
 			"In cells",
-			`${String(read(map, "cols"))} × ${String(read(map, "rows"))} of ${String(read(map, "tilewidth"))}`,
+			formatSize(
+				read(map, "cols"),
+				read(map, "rows"),
+				`of ${String(read(map, "tilewidth"))}`,
+			),
 		),
 		fixed("Background", asText(read(map, "backgroundcolor"))),
 		fixed("Neighbours", isWorld ? undefined : neighbours(info)),

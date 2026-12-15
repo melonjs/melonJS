@@ -6,7 +6,7 @@ import {
 	Vector2d,
 	type Vector3d,
 } from "melonjs";
-import type { ScreenRect } from "../screenBounds.ts";
+import type { ScreenRect } from "../geometry/screenBounds.ts";
 import type { ViewControl } from "./viewControl.ts";
 
 /** the furthest out and the closest in the view goes */

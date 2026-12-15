@@ -4,8 +4,8 @@ import {
 	type Container,
 	type Renderable,
 } from "melonjs";
-import type { Axis, Orientation } from "../orientation.ts";
-import type { ScreenFrustum, ScreenRect } from "../screenBounds.ts";
+import type { Axis, Orientation } from "../geometry/orientation.ts";
+import type { ScreenFrustum, ScreenRect } from "../geometry/screenBounds.ts";
 import { OrbitView } from "./orbitView.ts";
 import { PanZoomView } from "./panZoomView.ts";
 

@@ -1,7 +1,5 @@
 import {
 	type Application,
-	Camera2d,
-	type Container,
 	event,
 	input,
 	plugin,
@@ -13,79 +11,54 @@ import {
 	version,
 } from "melonjs";
 import packageJson from "../package.json" with { type: "json" };
-import { AssetCatalog } from "./assets.ts";
-import { CanvasSpace } from "./canvasSpace.ts";
-import { registerClassNames } from "./classNames.ts";
-import { EventLog } from "./eventLog.ts";
+import { AssetCatalog } from "./assets/assetCatalog.ts";
+import { EventLog } from "./events/eventLog.ts";
+import { CanvasSpace } from "./geometry/canvasSpace.ts";
+import { countScene, type OverlayName } from "./geometry/sceneOverlays.ts";
+import { KeyboardController, keyName } from "./input/keyboardController.ts";
+import { PointerController } from "./input/pointerController.ts";
 import type { PickContext } from "./levels/tileLayers.ts";
-import { labelOf, parentOf } from "./nodeKind.ts";
 import { CostRecorder } from "./perf/costRecorder.ts";
-import { DrawCounter, type DrawStats } from "./perf/drawCounter.ts";
-import { pickAll } from "./picking.ts";
-import { PointerController } from "./pointerController.ts";
-import { defaultGroups } from "./properties.ts";
-import { FileWatcher, hasDevServerReload } from "./reload/fileWatcher.ts";
-import {
-	follow,
-	loadSession,
-	type PathStep,
-	pathTo,
-	type SavedWatch,
-	saveSession,
-} from "./reload/sessionState.ts";
-import {
-	allBounds,
-	allShapes,
-	allVelocities,
-	countScene,
-	type OverlayName,
-	shapeLines,
-} from "./sceneOverlays.ts";
-import { type ScreenRect, screenBoundsOf } from "./screenBounds.ts";
-import { Selection } from "./selection.ts";
+import { FrameMeter, heapBytes } from "./perf/frameMeter.ts";
+import { defaultGroups } from "./properties/sections.ts";
+import { WatchList } from "./properties/watchList.ts";
+import { ReloadWatch } from "./reload/reloadWatch.ts";
+import { SessionKeeper } from "./reload/sessionKeeper.ts";
+import { ClickCycle } from "./scene/clickCycle.ts";
+import { ConsoleHandle } from "./scene/consoleHandle.ts";
+import { pickAll } from "./scene/picking.ts";
+import { isInScene, stageCameras } from "./scene/sceneTree.ts";
+import { Selection } from "./scene/selection.ts";
+import { Visibility } from "./scene/visibility.ts";
 import type {
 	InspectorGroup,
 	InspectorPluginOptions,
 	InspectorProperty,
 } from "./types.ts";
-import { AssetsDock } from "./ui/assetsDock.ts";
-import { AxisGizmo } from "./ui/axisGizmo.ts";
-import { DockLayout } from "./ui/dockLayout.ts";
-import { el } from "./ui/dom.ts";
-import { EventsPanel } from "./ui/eventsPanel.ts";
-import { InspectorDock } from "./ui/inspectorDock.ts";
-import { ProfilerPanel } from "./ui/profilerPanel.ts";
-import { SceneDock } from "./ui/sceneDock.ts";
-import { SelectionOverlay } from "./ui/selectionOverlay.ts";
-import { StatusBar } from "./ui/statusBar.ts";
-import { TabbedDock } from "./ui/tabbedDock.ts";
-import {
-	INSPECTOR_WIDTH,
-	installTheme,
-	PROFILER_HEIGHT,
-	SCENE_WIDTH,
-	STATUS_HEIGHT,
-	TOOLBAR_HEIGHT,
-} from "./ui/theme.ts";
-import { Toolbar } from "./ui/toolbar.ts";
-import { ViewBar } from "./ui/viewBar.ts";
-import { ViewportFit } from "./ui/viewportFit.ts";
-import { createView, type ViewControl } from "./view/viewControl.ts";
-import { Visibility } from "./visibility.ts";
-import { WatchList } from "./watchList.ts";
+import { StatusBar } from "./ui/bars/statusBar.ts";
+import { Toolbar } from "./ui/bars/toolbar.ts";
+import { ViewBar } from "./ui/bars/viewBar.ts";
+import { AssetsDock } from "./ui/docks/assetsDock.ts";
+import { InspectorDock } from "./ui/docks/inspectorDock.ts";
+import { SceneDock } from "./ui/docks/sceneDock.ts";
+import { AnimationPreview } from "./ui/docks/sections/animationPreview.ts";
+import { ShaderSource } from "./ui/docks/sections/shaderSource.ts";
+import { TabbedDock } from "./ui/docks/tabbedDock.ts";
+import { BottomPanels } from "./ui/panels/bottomPanels.ts";
+import { EventsPanel } from "./ui/panels/eventsPanel.ts";
+import { ProfilerPanel } from "./ui/panels/profilerPanel.ts";
+import { AxisGizmo } from "./ui/viewport/axisGizmo.ts";
+import { OverlayPainter } from "./ui/viewport/overlayPainter.ts";
+import { SelectionOverlay } from "./ui/viewport/selectionOverlay.ts";
+import { Workspace } from "./ui/workspace.ts";
+import { registerClassNames } from "./util/classNames.ts";
+import { CameraHold } from "./view/cameraHold.ts";
+import type { ViewControl } from "./view/viewControl.ts";
 
 /** how often the docks read the scene again, in milliseconds */
 const REFRESH_INTERVAL = 250;
-/** how far apart, in screen pixels, two clicks are still on the same spot */
-const SAME_SPOT = 3;
-/** how far an arrow key moves the view, in screen pixels */
-const KEY_STEP = 40;
 /** the section a value watched from code is filed under */
 const WATCHED = "Watched";
-/** under this width, in CSS pixels, the docks go under the game */
-const COMPACT_WIDTH = 760;
-/** how many refreshes a selection is looked for after a reload: 10 seconds */
-const RESTORE_TRIES = 40;
 /** how much further a drag on the orientation gizmo turns the view */
 const GIZMO_DRAG = 2;
 
@@ -93,25 +66,6 @@ const GIZMO_DRAG = 2;
 function minimumEngineVersion(): string {
 	const range = packageJson.peerDependencies.melonjs;
 	return range.match(/\d+\.\d+\.\d+/)?.[0] ?? range;
-}
-
-// How much memory the page uses, where the browser tells: Chromium ones do,
-// through a `performance.memory` that is in no standard.
-function heapBytes(): number | undefined {
-	const memory = (
-		globalThis.performance as { memory?: { usedJSHeapSize?: unknown } }
-	).memory;
-	return typeof memory?.usedJSHeapSize === "number"
-		? memory.usedJSHeapSize
-		: undefined;
-}
-
-// the name of a key, as `input.KEY` spells it
-function keyName(keyCode: number): string {
-	const keys = input.KEY as Record<string, number>;
-	return (
-		Object.keys(keys).find((name) => keys[name] === keyCode) ?? String(keyCode)
-	);
 }
 
 /**
@@ -131,10 +85,11 @@ function keyName(keyCode: number): string {
  * Closing the inspector puts the camera back and resumes the game.
  *
  * This class only wires the parts together; each does one thing and knows
- * nothing of the others: {@link Selection} holds what is selected,
- * a `ViewControl` moves the camera (one kind for 2D, one for 3D), `PointerController` reads the canvas,
- * `pickAll` finds what is under a point, and the docks, the toolbar and the
- * outline draw.
+ * nothing of the others: {@link Selection} holds what is selected, a
+ * `CameraHold` takes the camera and gives it back, a `PointerController` and
+ * a `KeyboardController` read the canvas and the keys, `pickAll` finds what
+ * is under a point, a `SessionKeeper` brings the inspector back after a
+ * reload, and the docks, the bars, the panels and the outline draw.
  * @example
  * import { InspectorPlugin } from "@melonjs/inspector-plugin";
  *
@@ -171,60 +126,49 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	});
 	/** where the click that made the selection landed */
 	private readonly picked: PickContext = { pick: null };
+	/** which of the things under a click the click selects */
+	private readonly clicks = new ClickCycle();
 	private readonly toggleKey: number;
 	private readonly pauseOnOpen: boolean;
 	private readonly space: CanvasSpace;
-	/** the camera, while the inspector holds it */
-	private view: ViewControl | null = null;
+	/** the game's camera, which the inspector holds while the game is paused */
+	private readonly camera: CameraHold;
 	private readonly pointer: PointerController;
-	private readonly root: HTMLElement;
+	private readonly keyboard: KeyboardController;
+	/** where everything is on the page */
+	private readonly workspace: Workspace;
 	private readonly toolbar: Toolbar;
 	private readonly viewBar: ViewBar;
 	private readonly gizmo: AxisGizmo;
-	private readonly layout: DockLayout;
 	private readonly sceneDock: SceneDock;
 	/** what the game has loaded, and the panel that lists it */
-	private readonly assets = new AssetCatalog();
+	private readonly assets: AssetCatalog;
 	private readonly assetsDock: AssetsDock;
 	/** the dock on the left: the scene and the assets, behind tabs */
 	private readonly leftDock: TabbedDock;
 	private readonly inspectorDock: InspectorDock;
-	private readonly overlay: SelectionOverlay;
-	private readonly fit: ViewportFit;
+	/** what is drawn over the game, and what works it out */
+	private readonly painter: OverlayPainter;
 	/** what is drawn over the whole scene */
 	private readonly overlays: Record<OverlayName, boolean>;
 	private readonly status: StatusBar;
 	private readonly profiler: ProfilerPanel;
-	private readonly eventsPanel: EventsPanel;
-	/** what each frame asks of the graphics card, and what each class costs */
-	private readonly drawCounter = new DrawCounter();
+	/** the strip under the viewport: the profiler, or the events */
+	private readonly panels: BottomPanels<"profiler" | "events">;
+	/** what each frame takes, and what each class costs */
+	private readonly meter: FrameMeter;
 	private readonly costs = new CostRecorder();
-	private drawn: DrawStats | null = null;
-	/** when the frame being drawn started, and how long the last one took */
-	private drawStart = 0;
-	private drawTime = 0;
-	/** watches the page's files, where no development server already does */
-	private watcher: FileWatcher | null = null;
-	/** what the status bar says of that */
-	private watchNote = "";
-	/** whether what the inspector looks like is kept for the next load */
-	private readonly restores: boolean;
-	/** a selection to find again once the world of a new load is built */
-	private pendingSelection: PathStep[] | null = null;
-	/** the watches of before a reload, each to find again the same way */
-	private pendingWatches: SavedWatch[] = [];
-	private pendingTries = 0;
-	/** the global the selection is kept in for the console, or `null` for none */
-	private readonly handle: string | null;
+	/** reloads the page when one of its files changes */
+	private readonly reload: ReloadWatch;
+	/** what the inspector looks like, kept for the next load of the page */
+	private readonly session: SessionKeeper;
+	/** the global the selection is kept in for the console */
+	private readonly handle: ConsoleHandle;
 	private opened = false;
-	/** whether Shift is down, for the arrow keys */
-	private shiftHeld = false;
 	private destroyed = false;
 	/** whether the game was already paused when the inspector opened */
 	private wasPaused = false;
 	private timer: ReturnType<typeof setInterval> | undefined;
-	/** the last click, to go one deeper when the next lands on the same spot */
-	private lastClick = { x: Number.NaN, y: Number.NaN };
 
 	/**
 	 * @param [options] - the key, and whether opening pauses the game
@@ -247,34 +191,91 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			throw new Error("InspectorPlugin: register it once app.init() is done");
 		}
 
+		// from here on, what listens is let go of by destroy()
+		this.assets = new AssetCatalog();
 		this.groups = defaultGroups(this.picked);
 		this.toggleKey = options.toggleKey ?? input.KEY.I;
 		this.pauseOnOpen = options.pause ?? true;
 		// as it was before the page was loaded again, where there is a before
-		this.restores = options.restore ?? true;
-		const session = this.restores ? loadSession() : null;
-		this.overlays = session?.overlays ?? {
+		this.session = new SessionKeeper(options.restore ?? true);
+		const saved = this.session.saved;
+		this.overlays = saved?.overlays ?? {
 			bounds: options.overlays?.bounds ?? false,
 			shapes: options.overlays?.shapes ?? false,
 			velocity: options.overlays?.velocity ?? false,
 		};
 		this.space = new CanvasSpace(this.app);
+		this.camera = new CameraHold(this.app);
+
+		// each moves the view through this: nothing happens while the camera
+		// is the game's
+		const move = (act: (view: ViewControl) => void): void => {
+			const view = this.camera.view;
+			if (view !== null) {
+				act(view);
+			}
+			this.viewChanged();
+		};
 
 		this.pointer = new PointerController(this.space, {
 			onClick: (x, y) => {
 				this.clickAt(x, y);
 			},
 			onDrag: (dx, dy, secondary) => {
-				this.view?.drag(dx, dy, secondary);
-				this.viewChanged();
+				move((view) => {
+					view.drag(dx, dy, secondary);
+				});
 			},
 			onZoom: (factor, x, y) => {
-				this.view?.zoomAt(factor, x, y);
-				this.viewChanged();
+				move((view) => {
+					view.zoomAt(factor, x, y);
+				});
+			},
+		});
+		this.keyboard = new KeyboardController(this.toggleKey, {
+			onToggle: () => {
+				this.toggle();
+			},
+			// while the game runs, the keyboard is the game's
+			isActive: () => this.opened && this.camera.view !== null,
+			onDeselect: () => {
+				this.selection.set(null);
+			},
+			onFrame: () => {
+				this.frameSelection();
+			},
+			onOverlay: (name) => {
+				this.toggleOverlay(name);
+			},
+			onHide: (all) => {
+				const target = this.selection.target;
+				if (all) {
+					this.visibility.showAll();
+				} else if (target !== null) {
+					this.visibility.toggle(target);
+				}
+			},
+			onProfiler: () => {
+				this.toggleProfiler();
+			},
+			onEvents: () => {
+				this.toggleEvents();
+			},
+			onResetView: () => {
+				this.resetView();
+			},
+			onStep: (closer) => {
+				move((view) => {
+					view.step(closer);
+				});
+			},
+			onDrag: (dx, dy, secondary) => {
+				move((view) => {
+					view.drag(dx, dy, secondary);
+				});
 			},
 		});
 
-		installTheme();
 		this.toolbar = new Toolbar({
 			onTogglePause: () => {
 				if (state.isPaused()) {
@@ -293,10 +294,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				this.close();
 			},
 			onToggleScene: () => {
-				this.layout.toggle("scene");
+				this.workspace.layout.toggle("scene");
 			},
 			onToggleInspector: () => {
-				this.layout.toggle("inspector");
+				this.workspace.layout.toggle("inspector");
 			},
 		});
 		this.status = new StatusBar({
@@ -307,7 +308,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				this.toggleEvents();
 			},
 		});
-		this.eventsPanel = new EventsPanel(this.events);
+		const eventsPanel = new EventsPanel(this.events);
 		this.events.start();
 		this.profiler = new ProfilerPanel({
 			onRecord: (record) => {
@@ -316,19 +317,34 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			onClass: (name) => {
 				// the instances of that class, in the Scene panel
 				this.leftDock.show("Scene");
-				this.layout.showTab("scene");
+				this.workspace.layout.showTab("scene");
 				this.sceneDock.setFilter(name);
 			},
 		});
-		this.profiler.setShowing(session?.profiler ?? options.profiler ?? false);
-		// one panel under the viewport at a time
-		this.eventsPanel.setShowing(
-			!this.profiler.showing && (session?.events ?? options.events ?? false),
+		this.panels = new BottomPanels(
+			{ profiler: this.profiler, events: eventsPanel },
+			() => {
+				this.persist();
+				if (this.opened) {
+					this.workspace.show();
+					this.panels.render();
+					this.paint();
+					this.updateBars();
+				}
+			},
 		);
+		// one panel under the viewport at a time: the profiler, when both
+		// are asked for
+		if (saved?.profiler ?? options.profiler ?? false) {
+			this.panels.show("profiler", true);
+		} else if (saved?.events ?? options.events ?? false) {
+			this.panels.show("events", true);
+		}
 		this.viewBar = new ViewBar({
 			onStep: (closer) => {
-				this.view?.step(closer);
-				this.viewChanged();
+				move((view) => {
+					view.step(closer);
+				});
 			},
 			onReset: () => {
 				this.resetView();
@@ -339,17 +355,19 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		});
 		this.gizmo = new AxisGizmo({
 			onAxis: (axis, positive) => {
-				this.view?.lookAlong(axis, positive);
-				this.viewChanged();
+				move((view) => {
+					view.lookAlong(axis, positive);
+				});
 			},
 			onDrag: (dx, dy) => {
 				// the gizmo is small: a short drag on it is a wide turn
-				this.view?.drag(dx * GIZMO_DRAG, dy * GIZMO_DRAG, false);
-				this.viewChanged();
+				move((view) => {
+					view.drag(dx * GIZMO_DRAG, dy * GIZMO_DRAG, false);
+				});
 			},
 		});
 		this.sceneDock = new SceneDock({
-			roots: () => [this.app.world, ...this.cameras()],
+			roots: () => [this.app.world, ...stageCameras()],
 			selection: this.selection,
 			onActivate: (target) => {
 				this.selection.set(target);
@@ -369,92 +387,79 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				this.refresh();
 			},
 		);
+		this.handle = new ConsoleHandle(options.consoleHandle ?? "$me");
 		this.inspectorDock = new InspectorDock({
 			selection: this.selection,
 			groups: this.groups,
-			consoleHandle: () => this.handle,
+			consoleHandle: () => this.handle.name,
 			watches: this.watches,
-			isAlive: (target) => this.isInScene(target),
+			isAlive: (target) => isInScene(target, this.app.world),
+			widgets: [new AnimationPreview(), new ShaderSource()],
 		});
 		this.watches.onChange(() => {
 			this.persist();
 		});
-		this.overlay = new SelectionOverlay(this.space);
-		this.fit = new ViewportFit(this.space.canvas);
-
-		this.root = el("div", "mji");
-		this.root.hidden = true;
-		this.root.append(
-			this.overlay.element,
-			this.leftDock.element,
-			this.inspectorDock.element,
-			this.toolbar.element,
-			this.profiler.element,
-			this.eventsPanel.element,
-			this.status.element,
-			this.viewBar.element,
-			this.gizmo.element,
-		);
-		this.layout = new DockLayout(
-			this.root,
-			{ scene: this.leftDock.element, inspector: this.inspectorDock.element },
-			{ scene: SCENE_WIDTH, inspector: INSPECTOR_WIDTH },
-			() => {
+		const overlay = new SelectionOverlay(this.space);
+		this.painter = new OverlayPainter(this.app, overlay);
+		this.workspace = new Workspace({
+			canvas: this.space.canvas,
+			docks: {
+				scene: this.leftDock.element,
+				inspector: this.inspectorDock.element,
+			},
+			parts: [
+				overlay.element,
+				this.leftDock.element,
+				this.inspectorDock.element,
+				this.toolbar.element,
+				this.profiler.element,
+				eventsPanel.element,
+				this.status.element,
+				this.viewBar.element,
+				this.gizmo.element,
+			],
+			panelHeight: (compact) => this.panels.height(compact),
+			onChange: () => {
 				if (this.opened) {
-					this.fitViewport();
-					this.updateOverlay();
-					this.updateToolbar();
+					this.workspace.show();
+					this.paint();
+					this.updateBars();
 				}
 			},
-		);
-		// on <html>, not in the body: the engine watches the body for changes
-		// to resize the canvas, and the docks are none of its business
-		document.documentElement.appendChild(this.root);
-
-		// The selection, within reach of the console: a canvas gives it no
-		// handle on what is drawn. A name the page uses already is left alone.
-		const handle = options.consoleHandle ?? "$me";
-		this.handle = handle === false || handle in globalThis ? null : handle;
-		this.setHandle(null);
+		});
 
 		const onSelect = options.onSelect;
 		this.selection.onChange((target) => {
-			this.setHandle(target);
-			this.updateOverlay();
-			this.updateToolbar();
+			// the click that selected something says nothing of what is
+			// selected another way
+			if (this.picked.pick?.target !== target) {
+				this.picked.pick = null;
+			}
+			this.handle.set(target);
+			this.paint();
+			this.updateBars();
 			this.persist();
 			onSelect?.(target);
 		});
 
-		const watch = options.watch ?? true;
-		if (watch !== false) {
-			const settings = watch === true ? {} : watch;
-			if (hasDevServerReload()) {
-				this.watchNote = "reloads with the dev server";
-			} else {
-				this.watcher = new FileWatcher({
-					...(settings.interval === undefined
-						? {}
-						: { interval: settings.interval }),
-					onChange: (url) => {
-						this.persist();
-						this.watchNote = `${url.split("/").pop() ?? "a file"} changed, reloading`;
-						this.updateToolbar();
-						if (settings.reload === undefined) {
-							globalThis.location.reload();
-						} else {
-							settings.reload(url);
-						}
-					},
-				});
-				this.watcher.start();
+		this.reload = new ReloadWatch(options.watch, () => {
+			this.persist();
+			this.updateBars();
+		});
+		this.meter = new FrameMeter(this.app, (measured) => {
+			if (measured) {
+				const frame = this.meter.last;
+				this.costs.frame();
+				// collected whether or not it shows: it opens on what just happened
+				this.profiler.setDrawn(frame.drawn);
+				this.profiler.addFrame(frame.updateTime, frame.drawTime);
 			}
-		}
+			// a frame was drawn: the selection may have moved on the screen
+			if (this.opened) {
+				this.paint();
+			}
+		});
 
-		event.on(event.KEYDOWN, this.onKeyDown);
-		event.on(event.KEYUP, this.onKeyUp);
-		event.on(event.GAME_BEFORE_DRAW, this.onBeforeDraw);
-		event.on(event.GAME_AFTER_DRAW, this.onAfterDraw);
 		event.on(event.STATE_CHANGE, this.onStateChange);
 		event.on(event.LEVEL_LOADED, this.onLevelLoaded);
 		event.on(event.LOADER_COMPLETE, this.onLevelLoaded);
@@ -463,15 +468,13 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		event.on(event.CANVAS_ONRESIZE, this.onResize);
 		globalThis.addEventListener("resize", this.onResize);
 
-		if (session?.open ?? options.open === true) {
+		if (saved?.open ?? options.open === true) {
 			this.open();
 			// it was left running: run again
-			if (session?.paused === false && state.isPaused()) {
+			if (saved?.paused === false && state.isPaused()) {
 				state.resume();
 			}
-			this.pendingSelection = session?.selection ?? null;
 		}
-		this.pendingWatches = session?.watches ?? [];
 	}
 
 	/** whether the inspector is showing */
@@ -490,10 +493,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			state.pause();
 		}
 		this.takeCamera();
-		this.drawCounter.install(this.app.renderer);
+		this.meter.countDraws(true);
 		this.pointer.enable();
-		this.root.hidden = false;
-		this.fitViewport();
+		this.workspace.show();
 		this.timer = setInterval(() => {
 			this.refresh();
 		}, REFRESH_INTERVAL);
@@ -513,15 +515,13 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.opened = false;
 		clearInterval(this.timer);
 		this.timer = undefined;
-		this.root.hidden = true;
-		this.fit.restore();
-		this.drawCounter.remove();
+		this.workspace.hide();
+		this.meter.countDraws(false);
 		this.recordCosts(false);
 		// the game gets back everything it had: what was hidden shows again
 		this.visibility.showAll();
 		this.pointer.disable();
-		this.view?.release();
-		this.view = null;
+		this.camera.release();
 		if (!this.wasPaused && state.isPaused()) {
 			state.resume();
 		}
@@ -648,8 +648,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * @param [show] - true to show it, false to hide it; the other way round
 	 * when left out
 	 */
-	toggleProfiler(show = !this.profiler.showing): void {
-		this.showBelow(show ? "profiler" : null);
+	toggleProfiler(show?: boolean): void {
+		this.panels.toggle("profiler", show);
 	}
 
 	/**
@@ -660,22 +660,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * @param [show] - true to show it, false to hide it; the other way round
 	 * when left out
 	 */
-	toggleEvents(show = !this.eventsPanel.showing): void {
-		this.showBelow(show ? "events" : null);
-	}
-
-	// the panel under the viewport: one at a time, or none
-	private showBelow(panel: "profiler" | "events" | null): void {
-		this.profiler.setShowing(panel === "profiler");
-		this.eventsPanel.setShowing(panel === "events");
-		this.persist();
-		if (this.opened) {
-			this.fitViewport();
-			this.profiler.render();
-			this.eventsPanel.render();
-			this.updateOverlay();
-			this.updateToolbar();
-		}
+	toggleEvents(show?: boolean): void {
+		this.panels.toggle("events", show);
 	}
 
 	/**
@@ -686,7 +672,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * @param record - true to start, false to stop
 	 */
 	recordCosts(record: boolean): void {
-		if (record === this.costs.isRecording) {
+		if (record === this.costs.isRecording || this.destroyed) {
 			return;
 		}
 		if (record) {
@@ -708,23 +694,24 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	toggleOverlay(name: OverlayName, show = !this.overlays[name]): void {
 		this.overlays[name] = show;
 		this.persist();
-		this.updateOverlay();
-		this.updateToolbar();
+		this.paint();
+		this.updateBars();
 	}
 
 	/** Centre the view on the selection. Does nothing when it has no size. */
 	frameSelection(): void {
 		const target = this.selection.target;
-		if (target === null || this.view === null) {
+		const view = this.camera.view;
+		if (target === null || view === null) {
 			return;
 		}
-		this.view.frame(target);
+		view.frame(target);
 		this.viewChanged();
 	}
 
 	/** Back to the view the game had when the inspector opened. */
 	resetView(): void {
-		this.view?.reset();
+		this.camera.view?.reset();
 		this.viewChanged();
 	}
 
@@ -734,443 +721,164 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			return;
 		}
 		this.close();
-		// also what was hidden from code while it was closed
+		// also what was hidden, or recorded, from code while it was closed
 		this.visibility.showAll();
+		this.costs.stop();
 		this.destroyed = true;
-		event.off(event.KEYDOWN, this.onKeyDown);
-		event.off(event.KEYUP, this.onKeyUp);
-		event.off(event.GAME_BEFORE_DRAW, this.onBeforeDraw);
-		event.off(event.GAME_AFTER_DRAW, this.onAfterDraw);
-		this.viewBar.destroy();
+		this.session.stop();
 		event.off(event.STATE_CHANGE, this.onStateChange);
 		event.off(event.LEVEL_LOADED, this.onLevelLoaded);
 		event.off(event.LOADER_COMPLETE, this.onLevelLoaded);
-		this.watcher?.stop();
 		event.off(event.STATE_PAUSE, this.onPauseChange);
 		event.off(event.STATE_RESUME, this.onPauseChange);
 		event.off(event.CANVAS_ONRESIZE, this.onResize);
 		globalThis.removeEventListener("resize", this.onResize);
-		if (this.handle !== null) {
-			Reflect.deleteProperty(globalThis, this.handle);
-		}
+		this.keyboard.destroy();
+		this.meter.destroy();
+		this.reload.stop();
+		this.viewBar.destroy();
+		this.handle.release();
 		this.assets.destroy();
 		this.events.stop();
 		this.sceneDock.destroy();
 		this.inspectorDock.destroy();
 		this.selection.destroy();
-		this.root.remove();
+		this.workspace.destroy();
 	}
 
 	// a click on the game: select what is there, or what is under it
 	private clickAt(x: number, y: number): void {
-		const hits = this.pick(x, y);
-		const select = (target: Renderable | null): void => {
-			// where in the world the click landed, for what reads it (a tile)
-			const at = this.app.viewport.localToWorld(x, y);
-			this.picked.pick = target === null ? null : { target, x: at.x, y: at.y };
-			this.selection.set(target);
-			this.inspectorDock.refresh();
-			// on a narrow screen, what was tapped is what one wants to read
-			if (target !== null) {
-				this.layout.showTab("inspector");
-			}
-		};
-		const sameSpot =
-			Math.hypot(x - this.lastClick.x, y - this.lastClick.y) <= SAME_SPOT;
-		this.lastClick = { x, y };
-		const current = this.selection.target;
-		const index = current === null ? -1 : hits.indexOf(current);
-		if (hits.length === 0) {
-			select(null);
-		} else if (sameSpot && index !== -1) {
-			select(hits[(index + 1) % hits.length]);
-		} else {
-			select(hits[0]);
+		const target = this.clicks.next(
+			this.pick(x, y),
+			this.selection.target,
+			x,
+			y,
+		);
+		// where in the world the click landed, for what reads it (a tile)
+		const at = this.app.viewport.localToWorld(x, y);
+		this.picked.pick = target === null ? null : { target, x: at.x, y: at.y };
+		this.selection.set(target);
+		this.inspectorDock.refresh();
+		// on a narrow screen, what was tapped is what one wants to read
+		if (target !== null) {
+			this.workspace.layout.showTab("inspector");
 		}
 	}
 
 	/** the camera moved: draw the game again, and what follows it */
 	private viewChanged(): void {
 		this.app.repaint();
-		this.updateOverlay();
-		this.updateToolbar();
+		this.paint();
+		this.updateBars();
 	}
 
-	/** read the scene again: the docks, the toolbar, the outline */
+	/** read the scene again: the docks, the bars, the outline */
 	private refresh(): void {
 		if (!this.opened) {
 			return;
 		}
-		this.restoreSelection();
-		this.dropStaleSelection();
+		const world = this.app.world;
+		this.session.restore(world, {
+			selected: this.selection.target,
+			groups: this.groups,
+			select: (target) => {
+				this.selection.set(target);
+			},
+			watch: (owner, group, property) => {
+				this.watches.add(owner, group, property);
+			},
+		});
+		// a selection that left the world is no longer one
+		const target = this.selection.target;
+		if (target !== null && !isInScene(target, world)) {
+			this.selection.set(null);
+		}
 		this.profiler.addMemory(heapBytes(), pool.getInstanceCount());
 		this.profiler.setAssetBytes(this.assets.memory().total);
 		if (this.costs.isRecording) {
 			// what was made since is measured too
-			this.costs.include(this.app.world);
+			this.costs.include(world);
 			this.profiler.setCosts(true, this.costs.take());
 		}
 		this.sceneDock.refresh();
 		this.assetsDock.refresh();
 		this.inspectorDock.refresh();
-		this.eventsPanel.render();
-		this.updateToolbar();
-		this.updateOverlay();
+		this.panels.render();
+		this.updateBars();
+		this.paint();
 	}
 
 	// What the inspector looks like, kept for the next load of the page in
 	// this tab: a reload on a changed file opens it where it was.
 	private persist(): void {
-		// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-		if (!this.restores || this.destroyed || this.profiler === undefined) {
-			return;
-		}
-		const target = this.selection.target;
-		saveSession({
-			open: this.opened,
-			paused: state.isPaused(),
-			profiler: this.profiler.showing,
-			events: this.eventsPanel.showing,
-			overlays: this.overlays,
-			selection:
-				target === null
-					? this.pendingSelection
-					: pathTo(target, this.app.world),
-			watches: this.pendingWatches.concat(
-				this.watches.entries.flatMap((watch) => {
-					const path = pathTo(watch.target, this.app.world);
-					return path === null
-						? []
-						: [{ path, group: watch.group, label: watch.property.label }];
-				}),
-			),
-		});
-	}
-
-	// The selection of before the reload, looked for until the world it was
-	// in has been built again: a level loads after the plugin is registered.
-	private restoreSelection(): void {
-		if (this.pendingSelection === null && this.pendingWatches.length === 0) {
-			return;
-		}
-		const world = this.app.world;
-		const lastTry = ++this.pendingTries > RESTORE_TRIES;
-		if (this.pendingSelection !== null) {
-			const found = follow(this.pendingSelection, world);
-			if (found !== null && found !== world) {
-				this.pendingSelection = null;
-				this.selection.set(found);
-			} else if (lastTry) {
-				this.pendingSelection = null;
-			}
-		}
-		// each watch, once its owner is there and has the property again
-		const waiting = this.pendingWatches;
-		this.pendingWatches = [];
-		const still = waiting.filter((saved) => {
-			const owner = follow(saved.path, world);
-			const property =
-				owner === null
-					? undefined
-					: this.groups
-							.find((group) => group.title === saved.group)
-							?.properties(owner)
-							.find((candidate) => candidate.label === saved.label);
-			if (owner === null || property === undefined) {
-				return true;
-			}
-			this.watches.add(owner, saved.group, property);
-			return false;
-		});
-		this.pendingWatches = lastTry ? [] : still.concat(this.pendingWatches);
-	}
-
-	private setHandle(target: Renderable | null): void {
-		if (this.handle !== null) {
-			Reflect.set(globalThis, this.handle, target);
-		}
-	}
-
-	/** a selection that left the world is no longer one */
-	private dropStaleSelection(): void {
-		const target = this.selection.target;
-		if (target !== null && !this.isInScene(target)) {
-			this.selection.set(null);
-		}
-	}
-
-	// whether a renderable is in the world, or is one of the stage's cameras
-	private isInScene(target: Renderable): boolean {
-		if (target instanceof Camera2d && this.cameras().includes(target)) {
-			return true;
-		}
-		const world: Container = this.app.world;
-		let node: Renderable | undefined = target;
-		while (node !== undefined && node !== world) {
-			node = parentOf(node);
-		}
-		return node !== undefined;
-	}
-
-	// the profiler's panel is taller on a narrow screen, its graphs stacked
-	private profilerHeight(): number {
-		return this.layout.isCompact ? PROFILER_HEIGHT * 2 - 40 : PROFILER_HEIGHT;
-	}
-
-	// show the game between the docks, under the toolbar
-	private fitViewport(): void {
-		// too narrow for a dock on each side: they go under the game
-		// (the screen's own width too: a phone lays a page that overflows out
-		// wider than it is, and shows it smaller)
-		this.layout.setCompact(
-			Math.min(globalThis.innerWidth, globalThis.screen.width) < COMPACT_WIDTH,
+		this.session.save(
+			{
+				open: this.opened,
+				paused: state.isPaused(),
+				profiler: this.panels.isShowing("profiler"),
+				events: this.panels.isShowing("events"),
+				overlays: this.overlays,
+			},
+			this.app.world,
+			this.selection.target,
+			this.watches.entries,
 		);
-		const widths = this.layout.widths();
-		this.fit.apply({
-			top: TOOLBAR_HEIGHT,
-			left: widths.scene,
-			right: widths.inspector,
-			bottom:
-				this.layout.bottom() +
-				STATUS_HEIGHT +
-				(this.profiler.showing || this.eventsPanel.showing
-					? this.profilerHeight()
-					: 0),
-		});
 	}
 
-	private updateToolbar(): void {
+	// what the bars and the gizmo show, from the state of everything else
+	private updateBars(): void {
+		const view = this.camera.view;
+		const frame = this.meter.last;
 		this.toolbar.update({
 			paused: state.isPaused(),
 			hasSelection: this.selection.target !== null,
-			canMoveView: this.view !== null,
-			sceneShowing: this.layout.isShowing("scene"),
-			inspectorShowing: this.layout.isShowing("inspector"),
+			canMoveView: view !== null,
+			sceneShowing: this.workspace.layout.isShowing("scene"),
+			inspectorShowing: this.workspace.layout.isShowing("inspector"),
 			toggleKey: keyName(this.toggleKey),
 		});
 		this.viewBar.update({
-			readout: this.view?.readout ?? null,
+			readout: view?.readout ?? null,
 			overlays: this.overlays,
 		});
 		this.status.update({
 			fps: timer.fps,
 			updateTime: this.app.lastUpdateDelta,
-			drawTime: this.drawTime,
+			drawTime: frame.drawTime,
 			...countScene(this.app.world),
-			drawCalls: this.drawn === null ? null : this.drawn.calls,
-			profilerShowing: this.profiler.showing,
-			eventsShowing: this.eventsPanel.showing,
-			watching:
-				this.watcher === null || this.watchNote !== ""
-					? this.watchNote
-					: `watching ${String(this.watcher.watched)} files`,
+			drawCalls: frame.drawn === null ? null : frame.drawn.calls,
+			profilerShowing: this.panels.isShowing("profiler"),
+			eventsShowing: this.panels.isShowing("events"),
+			watching: this.reload.note,
 		});
-		this.gizmo.update(this.view?.orientation() ?? null);
+		this.gizmo.update(view?.orientation() ?? null);
 	}
 
-	// the cameras of the stage that is running: they are not in the world
-	private cameras(): Camera2d[] {
-		const stage = state.current() as
-			| { cameras?: Map<string, Camera2d> }
-			| undefined;
-		return stage?.cameras === undefined
-			? []
-			: Array.from(stage.cameras.values());
+	// what is drawn over the game: the outline, the overlays, the game's view
+	private paint(): void {
+		this.painter.paint({
+			showing: this.opened,
+			overlays: this.overlays,
+			view: this.camera.view,
+			selected: this.selection.target,
+		});
 	}
 
-	private updateOverlay(): void {
-		const { width, height } = this.app.renderer;
-		const world = this.app.world;
-		const camera = this.app.viewport;
-		const shown = (name: OverlayName): boolean =>
-			this.opened && this.overlays[name];
-		this.overlay.showBounds(
-			shown("bounds") ? allBounds(world, camera, width, height) : [],
-		);
-		this.overlay.showAllShapes(shown("shapes") ? allShapes(world, camera) : []);
-		this.overlay.showVelocities(
-			shown("velocity") ? allVelocities(world, camera) : [],
-		);
-		this.overlay.showGameFrame(this.gameFrame());
-		this.overlay.showGameCamera(
-			this.opened ? (this.view?.gameCamera() ?? null) : null,
-		);
-		const target = this.selection.target;
-		// a camera is the view itself: there is nothing to outline
-		if (target === null || !this.opened || target instanceof Camera2d) {
-			this.overlay.show(null);
-			this.overlay.showShapes([]);
-			return;
+	// the camera is the inspector's while it is open and the game is paused
+	private takeCamera(): void {
+		if (this.opened && state.isPaused()) {
+			this.camera.take();
 		}
-		this.overlay.showShapes(shapeLines(target, camera, world));
-		this.overlay.show(
-			screenBoundsOf(target, this.app.viewport, this.app.world),
-			labelOf(target),
-		);
 	}
-
-	// The frame of the game's own view, once the inspector's has moved away
-	// from it: while the two are the same, it would only outline the canvas.
-	private gameFrame(): ScreenRect | null {
-		const frame = this.opened ? (this.view?.gameFrame() ?? null) : null;
-		if (frame === null) {
-			return null;
-		}
-		const { width, height } = this.app.renderer;
-		const same =
-			Math.abs(frame.x) < 1 &&
-			Math.abs(frame.y) < 1 &&
-			Math.abs(frame.width - width) < 1 &&
-			Math.abs(frame.height - height) < 1;
-		return same ? null : frame;
-	}
-
-	private readonly onKeyDown = (
-		_action: string | undefined,
-		keyCode: number,
-		edge: boolean,
-	): void => {
-		// a held key repeats: only its first press opens, closes or selects
-		if (edge && keyCode === this.toggleKey) {
-			this.toggle();
-			return;
-		}
-		// while the game runs, the keyboard is the game's
-		if (!this.opened || this.view === null) {
-			return;
-		}
-		const { KEY } = input;
-		switch (keyCode) {
-			case KEY.SHIFT:
-				this.shiftHeld = true;
-				break;
-			case KEY.ESC:
-				if (edge) {
-					this.selection.set(null);
-				}
-				break;
-			case KEY.F:
-				if (edge) {
-					this.frameSelection();
-				}
-				break;
-			case KEY.B:
-				if (edge) {
-					this.toggleOverlay("bounds");
-				}
-				break;
-			case KEY.C:
-				if (edge) {
-					this.toggleOverlay("shapes");
-				}
-				break;
-			case KEY.H:
-				// hide the selection, or show it again; with Shift, show all
-				if (edge) {
-					const target = this.selection.target;
-					if (this.shiftHeld) {
-						this.visibility.showAll();
-					} else if (target !== null) {
-						this.visibility.toggle(target);
-					}
-				}
-				break;
-			case KEY.P:
-				if (edge) {
-					this.toggleProfiler();
-				}
-				break;
-			case KEY.E:
-				if (edge) {
-					this.toggleEvents();
-				}
-				break;
-			case KEY.V:
-				if (edge) {
-					this.toggleOverlay("velocity");
-				}
-				break;
-			case KEY.HOME:
-				this.resetView();
-				break;
-			// the view, a step at a time while the key is held
-			case KEY.PLUS:
-				this.view.step(true);
-				this.viewChanged();
-				break;
-			case KEY.MINUS:
-				this.view.step(false);
-				this.viewChanged();
-				break;
-			case KEY.LEFT:
-				this.keyDrag(KEY_STEP, 0);
-				break;
-			case KEY.RIGHT:
-				this.keyDrag(-KEY_STEP, 0);
-				break;
-			case KEY.UP:
-				this.keyDrag(0, KEY_STEP);
-				break;
-			case KEY.DOWN:
-				this.keyDrag(0, -KEY_STEP);
-				break;
-			default:
-				break;
-		}
-	};
-
-	private readonly onKeyUp = (
-		_action: string | undefined,
-		keyCode: number,
-	): void => {
-		if (keyCode === input.KEY.SHIFT) {
-			this.shiftHeld = false;
-		}
-	};
-
-	// An arrow key: the view goes the way the arrow points, as if the scene
-	// were dragged the other way. With Shift, the other kind of drag.
-	private keyDrag(dx: number, dy: number): void {
-		this.view?.drag(dx, dy, this.shiftHeld);
-		this.viewChanged();
-	}
-
-	private readonly onBeforeDraw = (time: number): void => {
-		this.drawStart = time;
-	};
-
-	// a frame was drawn: the selection may have moved on the screen
-	private readonly onAfterDraw = (time?: number): void => {
-		if (typeof time === "number") {
-			this.drawTime = time - this.drawStart;
-			this.drawn = this.drawCounter.take();
-			this.costs.frame();
-			// collected whether or not it shows: it opens on what just happened
-			this.profiler.setDrawn(this.drawn);
-			this.profiler.addFrame(this.app.lastUpdateDelta, this.drawTime);
-		}
-		if (this.opened) {
-			this.updateOverlay();
-		}
-	};
 
 	/** the window or the canvas changed size: fit the game between the docks again */
 	private readonly onResize = (): void => {
 		if (this.opened) {
-			this.fitViewport();
-			this.profiler.render();
-			this.updateOverlay();
+			this.workspace.show();
+			this.panels.render();
+			this.paint();
 		}
 	};
-
-	// The camera is the inspector's while the game is paused, and the game's
-	// while it runs: a game that places its camera every frame would
-	// otherwise fight the inspector over it, one frame each.
-	private takeCamera(): void {
-		if (this.view === null && this.opened && state.isPaused()) {
-			this.view = createView(this.app.viewport, this.app.world);
-		}
-	}
 
 	/** paused or running again: the camera changes hands */
 	private readonly onPauseChange = (): void => {
@@ -1180,8 +888,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		if (state.isPaused()) {
 			this.takeCamera();
 		} else {
-			this.view?.release();
-			this.view = null;
+			this.camera.release();
 		}
 		this.app.repaint();
 		this.refresh();
@@ -1199,8 +906,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	/** another stage: its camera is the one to move now */
 	private readonly onStateChange = (): void => {
 		if (this.opened) {
-			this.view?.abandon(this.app.viewport);
-			this.view = null;
+			this.camera.abandon();
 			this.takeCamera();
 			this.refresh();
 		}

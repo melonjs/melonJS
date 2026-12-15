@@ -137,4 +137,86 @@ describe("FileWatcher", () => {
 		await watcher.check();
 		expect(changed).toEqual(["/game.js"]);
 	});
+
+	it("asks again about a file the server could not be asked about", async () => {
+		const files = { "/game.js": { etag: '"a1"' } };
+		const { fetch } = server(files);
+		let offline = true;
+		const flaky = ((...args: Parameters<typeof fetch>) =>
+			offline
+				? Promise.reject(new TypeError("offline"))
+				: fetch(...args)) as typeof globalThis.fetch;
+		const changed: string[] = [];
+		const watcher = new FileWatcher({
+			fetch: flaky,
+			urls: () => Object.keys(files),
+			onChange: (url) => changed.push(url),
+		});
+		// the first time it is asked, of all times
+		await watcher.check();
+		expect(watcher.watched).toBe(0);
+		offline = false;
+		await watcher.check();
+		expect(watcher.watched).toBe(1);
+		// offline again for a round: what it said before still stands
+		offline = true;
+		await watcher.check();
+		expect(watcher.watched).toBe(1);
+		offline = false;
+		files["/game.js"] = { etag: '"a2"' };
+		await watcher.check();
+		expect(changed).toEqual(["/game.js"]);
+	});
+
+	it("reports nothing once stopped, also from a round that was under way", async () => {
+		const files = { "/game.js": { etag: '"a1"' } };
+		const { fetch } = server(files);
+		let answer: () => void = () => undefined;
+		let held = false;
+		// a server that takes its time over the answer
+		const slow = ((...args: Parameters<typeof fetch>) =>
+			held
+				? new Promise<Response>((resolve) => {
+						answer = () => {
+							resolve(fetch(...args));
+						};
+					})
+				: fetch(...args)) as typeof globalThis.fetch;
+		const changed: string[] = [];
+		const watcher = new FileWatcher({
+			fetch: slow,
+			urls: () => Object.keys(files),
+			onChange: (url) => changed.push(url),
+		});
+		await watcher.check();
+		files["/game.js"] = { etag: '"a2"' };
+		held = true;
+		const round = watcher.check();
+		// the inspector is destroyed while the server is asked
+		watcher.stop();
+		answer();
+		await round;
+		expect(changed).toEqual([]);
+	});
+
+	it("checks on a timer once started, and no more once stopped", async () => {
+		const files = { "/game.js": { etag: '"a1"' } };
+		const { fetch, asked } = server(files);
+		const watcher = new FileWatcher({
+			fetch,
+			interval: 20,
+			urls: () => Object.keys(files),
+			onChange: () => undefined,
+		});
+		watcher.start();
+		// started twice, it still checks once a round
+		watcher.start();
+		await new Promise((resolve) => setTimeout(resolve, 110));
+		watcher.stop();
+		const rounds = asked.length;
+		expect(rounds).toBeGreaterThanOrEqual(2);
+		expect(rounds).toBeLessThanOrEqual(6);
+		await new Promise((resolve) => setTimeout(resolve, 80));
+		expect(asked.length).toBe(rounds);
+	});
 });

@@ -1,5 +1,5 @@
 import { level } from "melonjs";
-import { asObject, asText, read } from "../reading.ts";
+import { asObject, asText, read } from "../util/read.ts";
 
 /** the editors and formats a level comes from */
 export type LevelFormat = "tiled" | "ldtk" | "gltf";

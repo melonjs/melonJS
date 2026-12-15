@@ -102,6 +102,8 @@ On a narrow screen (a phone, or a narrow frame, under 760 CSS pixels) there is n
 
 In a 3D scene a click finds meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), and a floor that set `pickable` to false too: that flag keeps a mesh from the game's own picking, not from the inspector.
 
+A key typed in a field is not a shortcut: in a filter of the inspector, where `Enter` or `Esc` gives the keyboard back, or in a field of the game's own page.
+
 ## Options
 
 ```js
@@ -271,7 +273,7 @@ A page cannot watch the disk, so the plugin asks the server instead: every secon
 
 - It works with any server that sends one of those headers, as static servers do. A file the server says nothing of is left unwatched.
 - Where a development server already reloads the page (Vite), the plugin leaves the watching to it.
-- Either way, the inspector comes back as it was after the reload, in the same tab: open or closed, paused or running, with its selection (found again by its place in the tree), what was watched, its overlays and its profiler.
+- Either way, the inspector comes back as it was after the reload, in the same tab: open or closed, paused or running, with its selection (found again by its place in the tree), what was watched, its overlays and its profiler. What it was is kept for each page: another game served from the same place starts as its own options say.
 
 ```js
 plugin.register(InspectorPlugin, "inspector", {
@@ -299,7 +301,7 @@ plugin.cache.inspector.groups.push({
 });
 ```
 
-A `get` that returns `undefined` leaves its row out.
+A `get` that returns `undefined` leaves its row out. A number, a string, a boolean, a vector, a color and a box are shown as such, a renderable by its class and its name, a list by how many it holds, any other object by its class. A `get` that throws shows `(could not be read)` in its row, and a `properties` that throws leaves its section out: the rest of the dock is still read.
 
 ## Minified builds
 
@@ -327,3 +329,19 @@ A development build needs none of this.
 pnpm -F @melonjs/inspector-plugin test      # browser tests, 2D and 3D
 pnpm -F @melonjs/inspector-plugin visual    # a test page: / is a 2D scene, /3d.html a 3D one
 ```
+
+The source is one folder a concern. `plugin.ts` only puts the parts together: each does one thing, is given what it needs when it is made, and knows nothing of the others.
+
+| folder | what is in it |
+|---|---|
+| `scene/` | what is in the game and how it is found: the selection, what is under a point, what a node is called, what was hidden |
+| `properties/` | what a selection says of itself: the sections of the Inspector dock, the rows they are made of, shader effects, a sprite's animations, the watch list |
+| `levels/` | what a Tiled map, an LDtk level and a glTF scene say of what they placed |
+| `geometry/` | where things are on the screen: the canvas and the page, bounds, the overlays' lines |
+| `view/` | the camera while the inspector holds it: one control for a 2D camera, one for a 3D one |
+| `input/` | the pointer on the canvas, and the keys |
+| `assets/`, `events/`, `perf/`, `reload/` | the asset catalog; the log of the engine's events; the frame meter, the draw counter and the cost recorder; the file watcher and what is kept across a reload |
+| `ui/` | what is drawn in the page: `docks/` (with the Inspector dock's own `sections/`), `panels/` under the viewport, `bars/`, what is laid over the `viewport/`, and the `widgets/` they are all made of |
+| `util/` | reading and formatting values |
+
+The tests run in a browser. `tests/*.spec.ts` drive the whole plugin on a real game, as a person does; `tests/unit/` test one part at a time; `tests/helpers/` has what both share: reading the docks back, real pointer and key events, cleaning up after a test.

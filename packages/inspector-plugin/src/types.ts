@@ -1,5 +1,5 @@
 import type { Renderable } from "melonjs";
-import type { OverlayName } from "./sceneOverlays.ts";
+import type { OverlayName } from "./geometry/sceneOverlays.ts";
 
 /**
  * One value the inspector shows for a renderable.
@@ -13,7 +13,8 @@ export interface InspectorProperty {
 	/**
 	 * Read the value. `undefined` leaves the row out; anything else is
 	 * formatted for display (numbers, strings, booleans, vectors, colors and
-	 * bounds are shown as such, other objects by their class name).
+	 * bounds are shown as such, a renderable by its class and its name, other
+	 * objects by their class name).
 	 */
 	get: (target: Renderable) => unknown;
 }

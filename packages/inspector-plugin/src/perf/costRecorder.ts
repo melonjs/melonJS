@@ -1,5 +1,5 @@
 import { Container, type Renderable } from "melonjs";
-import { className } from "../format.ts";
+import { className } from "../util/format.ts";
 
 /** what one class of renderable costs, a frame */
 export interface CostRow {
@@ -13,13 +13,19 @@ export interface CostRow {
 	draw: number;
 }
 
-/** what a renderable had of its own before it was listened in on */
-interface Saved {
-	update: unknown;
-	draw: unknown;
-	hadUpdate: boolean;
-	hadDraw: boolean;
+const KEYS = ["update", "draw"] as const;
+type Key = (typeof KEYS)[number];
+
+/** one method of a renderable, while it is listened in on */
+interface Wrapped {
+	/** what the renderable had of its own under that name, if anything */
+	own: PropertyDescriptor | undefined;
+	/** what was put in its place */
+	wrapper: unknown;
 }
+
+/** what was put on a renderable, to be taken off again */
+type Saved = Partial<Record<Key, Wrapped>>;
 
 interface Totals {
 	count: number;
@@ -28,9 +34,6 @@ interface Totals {
 }
 
 type Method = (this: Renderable, ...args: unknown[]) => unknown;
-
-const own = (target: object, key: string): boolean =>
-	Object.prototype.hasOwnProperty.call(target, key);
 
 /**
  * Measures where a game's time goes: how long the `update` and the `draw`
@@ -70,8 +73,12 @@ export class CostRecorder {
 	stop(): void {
 		this.recording = false;
 		for (const [target, saved] of this.saved) {
-			this.restore(target, "update", saved.hadUpdate, saved.update);
-			this.restore(target, "draw", saved.hadDraw, saved.draw);
+			for (const key of KEYS) {
+				const wrapped = saved[key];
+				if (wrapped !== undefined) {
+					this.restore(target, key, wrapped);
+				}
+			}
 		}
 		this.saved.clear();
 		this.reset();
@@ -141,71 +148,74 @@ export class CostRecorder {
 	}
 
 	private listen(target: Renderable): void {
-		const fields = target as unknown as Record<string, unknown>;
-		this.saved.set(target, {
-			update: fields.update,
-			draw: fields.draw,
-			hadUpdate: own(target, "update"),
-			hadDraw: own(target, "draw"),
-		});
-		this.wrap(target, "update");
-		this.wrap(target, "draw");
+		const saved: Saved = {};
+		this.saved.set(target, saved);
+		for (const key of KEYS) {
+			try {
+				const wrapped = this.wrap(target, key);
+				if (wrapped !== undefined) {
+					saved[key] = wrapped;
+				}
+			} catch {
+				// a renderable that cannot be listened in on (frozen): its
+				// time counts as its container's
+			}
+		}
 	}
 
 	// Put a timer round a method of one renderable: on the renderable itself,
 	// so that its class, and the others of its class, are untouched.
-	private wrap(target: Renderable, key: "update" | "draw"): void {
+	private wrap(target: Renderable, key: Key): Wrapped | undefined {
 		const fields = target as unknown as Record<string, unknown>;
 		const original = fields[key];
 		if (typeof original !== "function") {
-			return;
+			return undefined;
 		}
+		const own = Object.getOwnPropertyDescriptor(target, key);
 		const name = className(target);
 		const { inner, totals: byClass } = this;
+		const wrapper = function (this: Renderable, ...args: unknown[]): unknown {
+			const start = performance.now();
+			inner.push(0);
+			try {
+				return (original as Method).apply(this, args);
+			} finally {
+				const elapsed = performance.now() - start;
+				const inside = inner.pop() ?? 0;
+				// this call's time belongs to whoever called it, as its
+				// children's; what is left of its own is its class's
+				const depth = inner.length;
+				if (depth > 0) {
+					inner[depth - 1] += elapsed;
+				}
+				let totals = byClass.get(name);
+				if (totals === undefined) {
+					totals = { count: 0, update: 0, draw: 0 };
+					byClass.set(name, totals);
+				}
+				totals[key] += Math.max(elapsed - inside, 0);
+			}
+		};
 		Object.defineProperty(target, key, {
 			configurable: true,
 			writable: true,
 			enumerable: false,
-			value: function (this: Renderable, ...args: unknown[]): unknown {
-				const start = performance.now();
-				inner.push(0);
-				try {
-					return (original as Method).apply(this, args);
-				} finally {
-					const elapsed = performance.now() - start;
-					const inside = inner.pop() ?? 0;
-					// this call's time belongs to whoever called it, as its
-					// children's; what is left of its own is its class's
-					const depth = inner.length;
-					if (depth > 0) {
-						inner[depth - 1] += elapsed;
-					}
-					let totals = byClass.get(name);
-					if (totals === undefined) {
-						totals = { count: 0, update: 0, draw: 0 };
-						byClass.set(name, totals);
-					}
-					totals[key] += Math.max(elapsed - inside, 0);
-				}
-			},
+			value: wrapper,
 		});
+		return { own, wrapper };
 	}
 
-	private restore(
-		target: Renderable,
-		key: string,
-		had: boolean,
-		value: unknown,
-	): void {
-		if (had) {
-			Object.defineProperty(target, key, {
-				configurable: true,
-				writable: true,
-				enumerable: true,
-				value,
-			});
-		} else {
+	private restore(target: Renderable, key: Key, wrapped: Wrapped): void {
+		// a method the game put there since is the game's: it is left alone
+		if (
+			Object.getOwnPropertyDescriptor(target, key)?.value !== wrapped.wrapper
+		) {
+			return;
+		}
+		if (wrapped.own === undefined) {
 			Reflect.deleteProperty(target, key);
+		} else {
+			Object.defineProperty(target, key, wrapped.own);
 		}
 	}
 }

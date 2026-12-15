@@ -1,13 +1,13 @@
-export { registerClassNames } from "./classNames.ts";
-export { EventLog, type LoggedEvent } from "./eventLog.ts";
-export { pickAll } from "./picking.ts";
+export { EventLog, type LoggedEvent } from "./events/eventLog.ts";
+export type { OverlayName } from "./geometry/sceneOverlays.ts";
 export { InspectorPlugin } from "./plugin.ts";
+export { type Watch, WatchList } from "./properties/watchList.ts";
 export { FileWatcher, type FileWatcherOptions } from "./reload/fileWatcher.ts";
-export type { OverlayName } from "./sceneOverlays.ts";
-export { Selection, type SelectionListener } from "./selection.ts";
+export { pickAll } from "./scene/picking.ts";
+export { Selection, type SelectionListener } from "./scene/selection.ts";
 export type {
 	InspectorGroup,
 	InspectorPluginOptions,
 	InspectorProperty,
 } from "./types.ts";
-export { type Watch, WatchList } from "./watchList.ts";
+export { registerClassNames } from "./util/classNames.ts";

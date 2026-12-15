@@ -1,13 +1,15 @@
 import type { Renderable } from "melonjs";
+import { customRows, fixed } from "../properties/rows.ts";
+import type { InspectorGroup, InspectorProperty } from "../types.ts";
+import { formatDegrees, formatSize } from "../util/format.ts";
 import {
 	asNumber,
 	asObject,
 	asText,
-	customRows,
-	fixed,
+	call,
+	namesOf,
 	read,
-} from "../reading.ts";
-import type { InspectorGroup, InspectorProperty } from "../types.ts";
+} from "../util/read.ts";
 import { currentLevelOf } from "./currentLevel.ts";
 
 /**
@@ -76,8 +78,15 @@ interface PlacedObject {
 	layer: string | undefined;
 }
 
-/** the objects of each map by their id, read once a map */
-const indexes = new WeakMap<object, Map<unknown, PlacedObject>>();
+/**
+ * The objects of each map by their id, read once each time the map is
+ * loaded: a map keeps its place in the level director, and reads its objects
+ * again, each time its level is.
+ */
+const indexes = new WeakMap<
+	object,
+	{ first: unknown; count: number; byId: Map<unknown, PlacedObject> }
+>();
 
 function collect(
 	groups: unknown,
@@ -109,13 +118,16 @@ function placedObject(target: Renderable): PlacedObject | undefined {
 	if (map === undefined || typeof id !== "number") {
 		return undefined;
 	}
+	const groups = read(map, "objectGroups");
+	const first: unknown = Array.isArray(groups) ? groups[0] : undefined;
+	const count = Array.isArray(groups) ? groups.length : 0;
 	let index = indexes.get(map);
-	if (index === undefined) {
-		index = new Map();
-		collect(read(map, "objectGroups"), index);
+	if (index === undefined || index.first !== first || index.count !== count) {
+		index = { first, count, byId: new Map() };
+		collect(groups, index.byId);
 		indexes.set(map, index);
 	}
-	return index.get(id);
+	return index.byId.get(id);
 }
 
 // what the object is in Tiled: a rectangle, a tile, a text...
@@ -139,19 +151,6 @@ function shapeOf(object: object): string | undefined {
 		}
 	}
 	return "rectangle";
-}
-
-// an object's own properties, with those of the tile it was placed from
-function objectProperties(object: object): unknown {
-	const resolved = read(object, "resolvedProperties");
-	if (typeof resolved !== "function") {
-		return undefined;
-	}
-	try {
-		return (resolved as () => unknown).call(object);
-	} catch {
-		return undefined;
-	}
 }
 
 function objectRows(placed: PlacedObject): InspectorProperty[] {
@@ -182,10 +181,11 @@ function objectRows(placed: PlacedObject): InspectorProperty[] {
 			"Rotation in the map",
 			rotation === undefined || rotation === 0
 				? undefined
-				: `${String(Math.round(((rotation * 180) / Math.PI) * 100) / 100)}°`,
+				: formatDegrees(rotation),
 		),
 		fixed("Placed tile", asNumber(read(object, "gid"))),
-		...customRows(objectProperties(object)),
+		// its own properties, with those of the tile it was placed from
+		...customRows(call(object, "resolvedProperties")),
 	];
 }
 
@@ -246,20 +246,10 @@ export function tiledLevelRows(map: object): InspectorProperty[] {
 	const layers = read(map, "layers");
 	const groups = read(map, "objectGroups");
 	const tilesets = read(asObject(read(map, "tilesets")), "tilesets");
-	const names = Array.isArray(tilesets)
-		? tilesets
-				.map((set) => asText(read(asObject(set), "name")))
-				.filter((name) => name !== undefined)
-		: [];
 	return [
 		fixed("Level", read(map, "name")),
 		fixed("Made with", editorOf(map)),
-		fixed(
-			"Map size",
-			cols === undefined || rows === undefined
-				? undefined
-				: `${String(cols)} × ${String(rows)} tiles`,
-		),
+		fixed("Map size", formatSize(cols, rows, "tiles")),
 		fixed(
 			"In pixels",
 			cols === undefined ||
@@ -268,14 +258,9 @@ export function tiledLevelRows(map: object): InspectorProperty[] {
 				tileheight === undefined ||
 				read(map, "orientation") !== "orthogonal"
 				? undefined
-				: `${String(cols * tilewidth)} × ${String(rows * tileheight)}`,
+				: formatSize(cols * tilewidth, rows * tileheight),
 		),
-		fixed(
-			"Map tile size",
-			tilewidth === undefined || tileheight === undefined
-				? undefined
-				: `${String(tilewidth)} × ${String(tileheight)}`,
-		),
+		fixed("Map tile size", formatSize(tilewidth, tileheight)),
 		fixed("Map orientation", read(map, "orientation")),
 		fixed("Map render order", read(map, "renderorder")),
 		fixed("Infinite", Boolean(read(map, "infinite"))),
@@ -288,7 +273,7 @@ export function tiledLevelRows(map: object): InspectorProperty[] {
 				? `${String(countObjects(groups))} in ${String(groups.length)} object layers`
 				: undefined,
 		),
-		fixed("Map tilesets", names.length === 0 ? undefined : names.join(", ")),
+		fixed("Map tilesets", namesOf(tilesets)),
 		...customRows(namedValues(read(asObject(read(map, "data")), "properties"))),
 	];
 }

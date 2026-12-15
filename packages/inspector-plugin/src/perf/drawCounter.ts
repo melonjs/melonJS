@@ -6,15 +6,12 @@ export interface DrawStats {
 	triangles: number;
 }
 
-/** the draw calls of a WebGL context, with where each keeps its counts */
-const DRAWS = [
-	"drawArrays",
-	"drawElements",
-	"drawArraysInstanced",
-	"drawElementsInstanced",
-] as const;
-
-type DrawName = (typeof DRAWS)[number];
+/** the draw calls of a WebGL context */
+type DrawName =
+	| "drawArrays"
+	| "drawElements"
+	| "drawArraysInstanced"
+	| "drawElementsInstanced";
 type GL = WebGL2RenderingContext;
 
 // how many triangles a draw call of `count` vertices makes, by its mode
@@ -43,6 +40,11 @@ function trianglesOf(gl: GL, mode: number, count: number): number {
  */
 export class DrawCounter {
 	private gl: GL | null = null;
+	/** what the context had of its own under each name, and what replaced it */
+	private readonly wrapped = new Map<
+		DrawName,
+		{ own: PropertyDescriptor | undefined; wrapper: unknown }
+	>();
 	private calls = 0;
 	private triangles = 0;
 
@@ -85,13 +87,18 @@ export class DrawCounter {
 				return;
 			}
 			const draw = original as (...args: number[]) => void;
+			const wrapper = (...args: number[]): void => {
+				count(...read(args));
+				draw.apply(gl, args);
+			};
+			this.wrapped.set(name, {
+				own: Object.getOwnPropertyDescriptor(gl, name),
+				wrapper,
+			});
 			Object.defineProperty(gl, name, {
 				configurable: true,
 				writable: true,
-				value: (...args: number[]) => {
-					count(...read(args));
-					draw.apply(gl, args);
-				},
+				value: wrapper,
 			});
 		};
 		wrap("drawArrays", ([mode, , vertices]) => [mode, vertices, 1]);
@@ -111,9 +118,18 @@ export class DrawCounter {
 	/** stop counting, and give the context its own functions back */
 	remove(): void {
 		if (this.gl !== null) {
-			for (const name of DRAWS) {
-				Reflect.deleteProperty(this.gl, name);
+			for (const [name, { own, wrapper }] of this.wrapped) {
+				// wrapped again since by something else: that one is left alone
+				if (Object.getOwnPropertyDescriptor(this.gl, name)?.value !== wrapper) {
+					continue;
+				}
+				if (own === undefined) {
+					Reflect.deleteProperty(this.gl, name);
+				} else {
+					Object.defineProperty(this.gl, name, own);
+				}
 			}
+			this.wrapped.clear();
 			this.gl = null;
 		}
 		this.calls = 0;

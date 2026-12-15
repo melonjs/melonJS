@@ -518,11 +518,11 @@ or a `Stage` is simpler and easier to test.
 | a path is offset from the map | the grid's `x` / `y` are not the layer's: built before the layer was in its container, or the container moved since |
 | the inspector's tree shows classes as `e`, `IF`, `pz` | a minified build: the engine's classes are recovered, a game's need `plugin.cache.inspector.registerClassNames({ PlayerEntity, … })` |
 | the page reloads by itself during development | the inspector saw a loaded file change on the server: that is `watch`, on by default; `watch: false` turns it off |
-| the inspector opens by itself on page load | it was open when the page was last loaded in this tab: `restore`, on by default; close it, or pass `restore: false` |
+| the inspector opens by itself on page load | it was open when this page was last loaded in this tab: `restore`, on by default; close it, or pass `restore: false` |
 | a changed file does not reload the page | the server sends neither `ETag` nor `Last-Modified` for it (the status bar says how many files are watched), or it was never loaded by the page |
 | with the inspector open, dragging and the arrow keys do not move the view | the game is running: the camera is the game's until it is paused (the toolbar's pause button) |
 | the inspector's Assets tab lists no sounds, or no source for an asset | they loaded before the plugin was registered: register it before `loader.preload` |
-| the inspector's key does nothing | the game uses `I` for something else and you would rather not press it: pass `toggleKey`, or call `plugin.cache.inspector.open()` |
+| the inspector's key does nothing | the game uses `I` for something else and you would rather not press it: pass `toggleKey`, or call `plugin.cache.inspector.open()`. Or a text field has the keyboard, one of its filters or one of the page's: a key typed there is not a shortcut (`Enter` or `Esc` leaves a filter) |
 | with the inspector open, zooming out shows nothing beyond the game's view | melonJS before 20.21: a paused world kept the culling of the frame it paused on; upgrade |
 | a click in the inspector selects a large invisible zone or a background first | it is on top there: click the same spot again to go one deeper, or pick the row in the Scene dock |
 | plugin setup never runs | setup written in an `init()` method — there is no such hook |

@@ -25,6 +25,8 @@ import {
 } from "vitest";
 import { page } from "vitest/browser";
 import { InspectorPlugin } from "../src/index.ts";
+import { dragAt, pointerAt, wheelAt } from "./helpers/input.ts";
+import { cleanUp } from "./helpers/lifecycle.ts";
 
 // a cube around its origin
 function cube(name: string, x: number, y: number, z: number, half = 50): Mesh {
@@ -85,40 +87,23 @@ describe("inspector under a Camera3d", () => {
 	let hud: Renderable;
 	const point = new Vector3d();
 
-	function pointer(
+	const pointer = (
 		type: string,
 		x: number,
 		y: number,
 		init: PointerEventInit = {},
-	): void {
-		const canvas = app.renderer.getCanvas();
-		const rect = canvas.getBoundingClientRect();
-		canvas.dispatchEvent(
-			new PointerEvent(type, {
-				pointerId: 1,
-				pointerType: "mouse",
-				bubbles: true,
-				cancelable: true,
-				clientX: rect.left + (x * rect.width) / app.renderer.width,
-				clientY: rect.top + (y * rect.height) / app.renderer.height,
-				...init,
-			}),
-		);
-	}
+	): void => {
+		pointerAt(app, type, x, y, init);
+	};
 
-	function drag(dx: number, dy: number, init: PointerEventInit = {}): void {
-		pointer("pointerdown", 160, 100, init);
-		pointer("pointermove", 160 + dx, 100 + dy, init);
-		pointer("pointerup", 160 + dx, 100 + dy, init);
-	}
+	// from the middle of the screen
+	const drag = (dx: number, dy: number, init: PointerEventInit = {}): void => {
+		dragAt(app, { x: 160, y: 100 }, { x: dx, y: dy }, init);
+	};
 
-	function wheel(deltaY: number): void {
-		app.renderer
-			.getCanvas()
-			.dispatchEvent(
-				new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true }),
-			);
-	}
+	const wheel = (deltaY: number): void => {
+		wheelAt(app, deltaY);
+	};
 
 	// how far the camera is from a point of the world
 	function distanceTo(x: number, y: number, z: number): number {
@@ -178,11 +163,7 @@ describe("inspector under a Camera3d", () => {
 		inspector = new InspectorPlugin({}, app);
 	});
 	afterEach(() => {
-		inspector.destroy();
-		sessionStorage.removeItem("melonjs-inspector-session");
-		if (state.isPaused()) {
-			state.resume();
-		}
+		cleanUp(inspector);
 	});
 
 	it("selects the mesh under a click, and a HUD before a mesh", () => {

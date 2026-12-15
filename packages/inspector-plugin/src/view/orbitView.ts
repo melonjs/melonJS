@@ -7,14 +7,14 @@ import {
 	Vector2d,
 	Vector3d,
 } from "melonjs";
-import { worldBoxOf } from "../bounds3d.ts";
-import { formatNumber } from "../format.ts";
-import type { Axis, Orientation } from "../orientation.ts";
+import { worldBoxOf } from "../geometry/bounds3d.ts";
+import type { Axis, Orientation } from "../geometry/orientation.ts";
 import type {
 	ScreenFrustum,
 	ScreenPoint,
 	ScreenRect,
-} from "../screenBounds.ts";
+} from "../geometry/screenBounds.ts";
+import { formatNumber } from "../util/format.ts";
 import type { ViewControl } from "./viewControl.ts";
 
 /** radians turned for each screen pixel dragged */

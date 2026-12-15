@@ -27,7 +27,15 @@ import {
 } from "vitest";
 import { page } from "vitest/browser";
 import { InspectorPlugin, pickAll } from "../src/index.ts";
-import { ProfilerPanel } from "../src/ui/profilerPanel.ts";
+import { ProfilerPanel } from "../src/ui/panels/profilerPanel.ts";
+import { sceneRows as rows, shown, wait } from "./helpers/dom.ts";
+import { clickAt, keyDown, pointerAt, wheelAt } from "./helpers/input.ts";
+import {
+	cleanUp,
+	forgetInspector,
+	restoreSession,
+	savedSession,
+} from "./helpers/lifecycle.ts";
 
 // a renderable of a given box, from its top left corner
 function box(
@@ -43,23 +51,6 @@ function box(
 	return renderable;
 }
 
-// the names of the rows the Scene dock shows
-function rows(): string[] {
-	return Array.from(document.querySelectorAll(".mji-row .mji-name")).map(
-		(node) => node.textContent,
-	);
-}
-
-// the value the Inspector dock shows beside a label
-function shown(label: string): string | undefined {
-	for (const row of document.querySelectorAll(".mji-prop")) {
-		if (row.querySelector(".mji-prop-label")?.textContent === label) {
-			return row.querySelector(".mji-prop-value")?.textContent ?? "";
-		}
-	}
-	return undefined;
-}
-
 describe.each([
 	["Canvas", video.CANVAS],
 	["WebGL", video.WEBGL],
@@ -73,45 +64,16 @@ describe.each([
 	let group: Container;
 	let inner: Renderable;
 
-	// a pointer event on the canvas, at a point of the game's screen
-	function pointer(type: string, x: number, y: number, button = 0): void {
-		const canvas = app.renderer.getCanvas();
-		const rect = canvas.getBoundingClientRect();
-		canvas.dispatchEvent(
-			new PointerEvent(type, {
-				pointerId: 1,
-				pointerType: "mouse",
-				button,
-				bubbles: true,
-				cancelable: true,
-				clientX: rect.left + (x * rect.width) / app.renderer.width,
-				clientY: rect.top + (y * rect.height) / app.renderer.height,
-			}),
-		);
-	}
-
-	function click(x: number, y: number): void {
-		pointer("pointerdown", x, y);
-		pointer("pointerup", x, y);
-	}
-
-	function wheel(deltaY: number, x: number, y: number): void {
-		const canvas = app.renderer.getCanvas();
-		const rect = canvas.getBoundingClientRect();
-		canvas.dispatchEvent(
-			new WheelEvent("wheel", {
-				deltaY,
-				bubbles: true,
-				cancelable: true,
-				clientX: rect.left + (x * rect.width) / app.renderer.width,
-				clientY: rect.top + (y * rect.height) / app.renderer.height,
-			}),
-		);
-	}
-
-	function key(keyCode: number): void {
-		event.emit(event.KEYDOWN, undefined, keyCode, true);
-	}
+	const pointer = (type: string, x: number, y: number, button = 0): void => {
+		pointerAt(app, type, x, y, { button });
+	};
+	const click = (x: number, y: number): void => {
+		clickAt(app, x, y);
+	};
+	const wheel = (deltaY: number, x: number, y: number): void => {
+		wheelAt(app, deltaY, x, y);
+	};
+	const key = keyDown;
 
 	beforeAll(async () => {
 		// a desktop's width: a dock on each side of the game
@@ -155,12 +117,7 @@ describe.each([
 		inspector = new InspectorPlugin({}, app);
 	});
 	afterEach(() => {
-		inspector.destroy();
-		localStorage.removeItem("melonjs-inspector-layout");
-		sessionStorage.removeItem("melonjs-inspector-session");
-		if (state.isPaused()) {
-			state.resume();
-		}
+		cleanUp(inspector);
 		app.viewport.zoom = 1;
 		app.viewport.pos.set(0, 0);
 		app.viewport.unfollow();
@@ -227,14 +184,14 @@ describe.each([
 	describe("after the page is loaded again", () => {
 		// a new plugin on the page, as a reload makes one: nothing was closed
 		function reload(options = {}): void {
-			const saved = sessionStorage.getItem("melonjs-inspector-session");
+			const saved = savedSession();
 			inspector.destroy();
 			if (state.isPaused()) {
 				state.resume();
 			}
 			// what the page had kept when it went away, not what closing kept
 			if (saved !== null) {
-				sessionStorage.setItem("melonjs-inspector-session", saved);
+				restoreSession(saved);
 			}
 			inspector = new InspectorPlugin(options, app);
 		}
@@ -282,6 +239,35 @@ describe.each([
 			).toEqual([[inner, "Transform", "Position"]]);
 		});
 
+		it("leaves the selection made since alone when the one of before turns up", async () => {
+			inspector.open();
+			inspector.select(inner);
+			reload();
+			// before the next reading of the scene looks for the old one
+			inspector.select(front);
+			await wait(400);
+			expect(inspector.selection.target).toBe(front);
+		});
+
+		it("keeps nothing for another page of the same site", () => {
+			inspector.open();
+			inspector.select(inner);
+			const saved = savedSession();
+			expect(saved).not.toBeNull();
+			const here = location.href;
+			// another game, served from the same place
+			history.replaceState(null, "", "/another-game/");
+			try {
+				expect(savedSession()).toBeNull();
+				inspector.destroy();
+				inspector = new InspectorPlugin({}, app);
+				expect(inspector.isOpen).toBe(false);
+			} finally {
+				forgetInspector();
+				history.replaceState(null, "", here);
+			}
+		});
+
 		it("comes back running if it was left running", () => {
 			inspector.open();
 			document.querySelector<HTMLElement>(".mji-run")?.click();
@@ -303,9 +289,9 @@ describe.each([
 			app.world.addChild(gone, 5);
 			inspector.open();
 			inspector.select(gone);
-			const saved = sessionStorage.getItem("melonjs-inspector-session");
+			const saved = savedSession();
 			app.world.removeChildNow(gone);
-			sessionStorage.setItem("melonjs-inspector-session", saved ?? "");
+			restoreSession(saved ?? "");
 			reload();
 			await new Promise((resolve) => setTimeout(resolve, 400));
 			expect(inspector.selection.target).toBeNull();
@@ -461,6 +447,30 @@ describe.each([
 			for (const one of quick) {
 				app.world.removeChildNow(one);
 			}
+		});
+
+		it("stops recording when it is destroyed, also when it was closed", () => {
+			const one = box("recorded", 10, 60, 10, 10);
+			app.world.addChild(one, 5);
+			// from code, without ever opening
+			inspector.recordCosts(true);
+			expect(Object.hasOwn(one, "update")).toBe(true);
+			inspector.destroy();
+			expect(Object.hasOwn(one, "update")).toBe(false);
+			expect(Object.hasOwn(app.world, "draw")).toBe(false);
+			app.world.removeChildNow(one);
+		});
+
+		it("leaves alone a method the game put on an object while it recorded", () => {
+			const one = box("replaced", 10, 60, 10, 10);
+			app.world.addChild(one, 5);
+			inspector.open();
+			inspector.recordCosts(true);
+			const mine = (): boolean => true;
+			one.update = mine;
+			inspector.recordCosts(false);
+			expect(one.update).toBe(mine);
+			app.world.removeChildNow(one);
 		});
 
 		it("gives back a method an object had of its own, and stops when it closes", () => {
@@ -1168,6 +1178,14 @@ describe.each([
 				new PointerEvent("pointerdown", { bubbles: true }),
 			);
 			expect(menu?.hidden).toBe(true);
+			// on a click on the game too, which goes no further than the window
+			button?.click();
+			expect(menu?.hidden).toBe(false);
+			expect(button?.getAttribute("aria-expanded")).toBe("true");
+			pointer("pointerdown", 300, 190);
+			pointer("pointerup", 300, 190);
+			expect(menu?.hidden).toBe(true);
+			expect(button?.getAttribute("aria-expanded")).toBe("false");
 			// they follow the view
 			wheel(700, 0, 0);
 			expect(path()).not.toContain("M100 100h40v40h-40z");
@@ -1392,6 +1410,33 @@ describe.each([
 			await new Promise((resolve) => setTimeout(resolve, 400));
 			expect(shown("Position")).toBe("150, 110, 2");
 			front.pos.x = 120;
+		});
+
+		it("shows the other sections when one of a game's cannot be read", () => {
+			inspector.groups.push({
+				title: "Broken",
+				properties: () => {
+					throw new Error("not written for this one");
+				},
+			});
+			inspector.groups.push({
+				title: "Game",
+				properties: () => [
+					{ label: "Lives", get: () => 7 },
+					{
+						label: "Target",
+						get: () => {
+							throw new Error("no target");
+						},
+					},
+				],
+			});
+			inspector.open();
+			inspector.select(back);
+			expect(shown("Position")).toBeDefined();
+			expect(shown("Lives")).toBe("7");
+			// a value that cannot be read says so, in its row
+			expect(shown("Target")).toBe("(could not be read)");
 		});
 
 		it("shows a section a game adds", () => {

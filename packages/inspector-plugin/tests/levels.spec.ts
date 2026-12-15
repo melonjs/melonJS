@@ -8,6 +8,7 @@ import {
 	level,
 	loader,
 	Mesh,
+	PlacedTileLayer,
 	Renderable,
 	registerObjectClass,
 	Stage,
@@ -18,28 +19,14 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { InspectorPlugin } from "../src/index.ts";
+import { colorStrip, sections, shown } from "./helpers/dom.ts";
+import { clickAt } from "./helpers/input.ts";
+import { cleanUp } from "./helpers/lifecycle.ts";
 
 /**
  * What the inspector says of the content of a level, by the editor it was
  * made with: a Tiled map, an LDtk level, a glTF model.
  */
-
-// the value the Inspector dock shows beside a label
-function shown(label: string): string | undefined {
-	for (const row of document.querySelectorAll(".mji-prop")) {
-		if (row.querySelector(".mji-prop-label")?.textContent === label) {
-			return row.querySelector(".mji-prop-value")?.textContent ?? "";
-		}
-	}
-	return undefined;
-}
-
-// the titles of the sections the Inspector dock shows
-function sections(): string[] {
-	return Array.from(
-		document.querySelectorAll(".mji-inspector .mji-group-title"),
-	).map((node) => node.textContent.replace("▾", "").trim());
-}
 
 // where this file is served from
 const here = import.meta.url;
@@ -53,44 +40,11 @@ function clickCanvas(app: Application, worldX: number, worldY: number): void {
 	// a level smaller than the screen is centred in it
 	const x = app.world.pos.x + worldX - app.viewport.pos.x;
 	const y = app.world.pos.y + worldY - app.viewport.pos.y;
-	const canvas = app.renderer.getCanvas();
-	const rect = canvas.getBoundingClientRect();
-	for (const type of ["pointerdown", "pointerup"]) {
-		canvas.dispatchEvent(
-			new PointerEvent(type, {
-				pointerId: 1,
-				pointerType: "mouse",
-				button: 0,
-				bubbles: true,
-				cancelable: true,
-				clientX: rect.left + (x * rect.width) / app.renderer.width,
-				clientY: rect.top + (y * rect.height) / app.renderer.height,
-			}),
-		);
-	}
-}
-
-function cleanUp(inspector: InspectorPlugin): void {
-	inspector.destroy();
-	localStorage.removeItem("melonjs-inspector-layout");
-	sessionStorage.removeItem("melonjs-inspector-session");
-	if (state.isPaused()) {
-		state.resume();
-	}
+	clickAt(app, x, y);
 }
 
 // a picture of four 16-pixel tiles side by side
-function tilesPicture(): string {
-	const canvas = document.createElement("canvas");
-	canvas.width = 64;
-	canvas.height = 16;
-	const context = canvas.getContext("2d") as CanvasRenderingContext2D;
-	["#c33", "#3c3", "#33c", "#cc3"].forEach((color, i) => {
-		context.fillStyle = color;
-		context.fillRect(i * 16, 0, 16, 16);
-	});
-	return canvas.toDataURL();
-}
+const tilesPicture = (): string => colorStrip(["#c33", "#3c3", "#33c", "#cc3"]);
 
 // a class of the game's that keeps nothing of what the map says
 class Chest extends Renderable {
@@ -282,6 +236,66 @@ describe("what the inspector says of a Tiled map", () => {
 		expect(shown("damage")).toBeUndefined();
 	});
 
+	it("forgets the tile once the layer is selected another way", () => {
+		inspector.open();
+		clickCanvas(app, 40, 56);
+		expect(sections()).toContain("Tile under the click");
+		const [chest] = app.world.getChildByProp("id", 11);
+		inspector.select(chest);
+		// from the tree, no click says which tile
+		inspector.select(ground);
+		expect(sections()).toContain("Tile layer");
+		expect(sections()).not.toContain("Tile under the click");
+	});
+
+	it("names the tile under a click on a layer of placed tiles", () => {
+		const decals = new PlacedTileLayer({
+			name: "decals",
+			tileset: ground.tileset as NonNullable<typeof ground.tileset>,
+			// away from the layer's origin, which is itself away from the map's
+			offsetx: 16,
+			offsety: 8,
+			tiles: [
+				{ x: 4, y: 0, tileId: 2 },
+				// over the first, mirrored and half transparent
+				{ x: 8, y: 4, tileId: 3, flip: 1, alpha: 0.5 },
+			],
+		});
+		app.world.addChild(decals, 40);
+		app.world.sortNow(true);
+		app.world.update(16);
+		inspector.open();
+		// where the two overlap: the one on top is the last of the list
+		clickCanvas(app, 16 + 10, 8 + 6);
+		expect(inspector.selection.target).toBe(decals);
+		expect(sections()).toContain("Tile layer");
+		expect(shown("Tiles")).toBe("2 placed");
+		expect(shown("Id in its tileset")).toBe("3");
+		expect(shown("Tile id")).toBe("4");
+		expect(shown("Tileset")).toBe("level-tiles");
+		expect(shown("Flipped X")).toBe("true");
+		expect(shown("Flipped Y")).toBe("false");
+		expect(shown("Tile opacity")).toBe("0.5");
+		expect(shown("Stacked here")).toBe("2 tiles");
+		// a layer on a grid has cells; this one has none
+		expect(shown("Cell")).toBeUndefined();
+		// where only the first is
+		clickCanvas(app, 16 + 5, 8 + 1);
+		expect(shown("Id in its tileset")).toBe("2");
+		expect(shown("Stacked here")).toBeUndefined();
+		// beside its tiles the layer is not there to click
+		clickCanvas(app, 16 + 30, 8 + 2);
+		expect(inspector.selection.target).not.toBe(decals);
+		app.world.removeChildNow(decals);
+	});
+
+	it("says nothing of the level on a camera, which is in no container either", () => {
+		inspector.open();
+		inspector.select(app.viewport);
+		expect(sections()).toContain("Camera");
+		expect(sections()).not.toContain("Level");
+	});
+
 	it("says what the map is, on the world and on its layers", () => {
 		inspector.open();
 		inspector.select(app.world);
@@ -419,6 +433,48 @@ describe("what the inspector says of an LDtk level", () => {
 		inspector.select(enemy);
 		expect(shown("patrol")).toContain("(18, 15), (18, 17)");
 		expect(shown("loots")).toBe("Gold, Healing_potion");
+	});
+
+	it("shows a wall with the IntGrid value it stands for", () => {
+		const wall = app.world
+			.getChildren()
+			.find(
+				(child) => (child as { intGridValue?: unknown }).intGridValue === 1,
+			);
+		expect(wall).toBeDefined();
+		inspector.open();
+		inspector.select(wall as Renderable);
+		expect(sections()).toContain("LDtk wall");
+		expect(shown("IntGrid layer")).toBe("Collisions");
+		expect(shown("IntGrid value")).toBe("1");
+		expect(shown("Value name")).toBe("walls");
+		// an entity is no wall
+		const [door] = app.world.getChildByProp(
+			"id",
+			"f80ee800-66b0-11ec-b121-9b6ebb5b8d6e",
+		);
+		inspector.select(door);
+		expect(sections()).not.toContain("LDtk wall");
+	});
+
+	it("names the IntGrid value under a click on its layer", () => {
+		inspector.open();
+		// in the wall along the top of the level: the layers there are
+		// stacked, and each click on the spot goes one deeper
+		const seen = new Set<Renderable | null>();
+		let value: string | undefined;
+		for (let i = 0; i < 8 && value === undefined; i++) {
+			clickCanvas(app, 200, 100);
+			const target = inspector.selection.target;
+			if (seen.has(target)) {
+				break;
+			}
+			seen.add(target);
+			if (target instanceof TileLayer && target.name === "Collisions") {
+				value = shown("IntGrid value");
+			}
+		}
+		expect(value).toBe("1 (walls)");
 	});
 
 	it("says what the level is, and which layers it has", () => {

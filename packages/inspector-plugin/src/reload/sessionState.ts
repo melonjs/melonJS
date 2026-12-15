@@ -1,9 +1,20 @@
 import { Container, type Renderable } from "melonjs";
-import { className } from "../format.ts";
-import type { OverlayName } from "../sceneOverlays.ts";
+import type { OverlayName } from "../geometry/sceneOverlays.ts";
+import { nameOf } from "../scene/nodeKind.ts";
+import { className } from "../util/format.ts";
 
-/** where the state is kept: for this tab, across its reloads */
-const STORAGE_KEY = "melonjs-inspector-session";
+/** where the state is kept, before the address of the page */
+const STORAGE_PREFIX = "melonjs-inspector-session";
+
+/**
+ * Where the state is kept: for this tab, across its reloads, and for this
+ * page of it. Another game served from the same place is another scene, in
+ * which the selection of this one would be looked for in vain.
+ * @returns the name it is stored under
+ */
+export function sessionKey(): string {
+	return `${STORAGE_PREFIX}:${globalThis.location.pathname}`;
+}
 
 /** one step down the tree to a renderable: enough to find it again */
 export interface PathStep {
@@ -30,11 +41,6 @@ export interface SavedWatch {
 	path: PathStep[];
 	group: string;
 	label: string;
-}
-
-function nameOf(target: Renderable): string {
-	const name: unknown = target.name;
-	return typeof name === "string" ? name : "";
 }
 
 /**
@@ -93,13 +99,41 @@ export function follow(steps: PathStep[], root: Container): Renderable | null {
 	return node;
 }
 
+// what was kept is only text by now, which anything may have written
+function isPath(value: unknown): value is PathStep[] {
+	return (
+		Array.isArray(value) &&
+		value.every((step: unknown) => {
+			const fields = step as Partial<PathStep> | null;
+			return (
+				typeof fields === "object" &&
+				fields !== null &&
+				typeof fields.name === "string" &&
+				typeof fields.class === "string" &&
+				typeof fields.index === "number"
+			);
+		})
+	);
+}
+
+function isSavedWatch(value: unknown): value is SavedWatch {
+	const fields = value as Partial<SavedWatch> | null;
+	return (
+		typeof fields === "object" &&
+		fields !== null &&
+		isPath(fields.path) &&
+		typeof fields.group === "string" &&
+		typeof fields.label === "string"
+	);
+}
+
 /**
  * Keep what the inspector looks like, for this tab.
  * @param state - what to keep
  */
 export function saveSession(state: SessionState): void {
 	try {
-		globalThis.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+		globalThis.sessionStorage.setItem(sessionKey(), JSON.stringify(state));
 	} catch {
 		// no storage here: the next load starts closed
 	}
@@ -112,7 +146,7 @@ export function saveSession(state: SessionState): void {
 export function loadSession(): SessionState | null {
 	try {
 		const saved: unknown = JSON.parse(
-			globalThis.sessionStorage.getItem(STORAGE_KEY) ?? "null",
+			globalThis.sessionStorage.getItem(sessionKey()) ?? "null",
 		);
 		if (typeof saved !== "object" || saved === null) {
 			return null;
@@ -128,8 +162,10 @@ export function loadSession(): SessionState | null {
 				shapes: state.overlays?.shapes === true,
 				velocity: state.overlays?.velocity === true,
 			},
-			selection: Array.isArray(state.selection) ? state.selection : null,
-			watches: Array.isArray(state.watches) ? state.watches : [],
+			selection: isPath(state.selection) ? state.selection : null,
+			watches: Array.isArray(state.watches)
+				? state.watches.filter(isSavedWatch)
+				: [],
 		};
 	} catch {
 		return null;
@@ -139,7 +175,7 @@ export function loadSession(): SessionState | null {
 /** forget it: the next load starts as the options say */
 export function clearSession(): void {
 	try {
-		globalThis.sessionStorage.removeItem(STORAGE_KEY);
+		globalThis.sessionStorage.removeItem(sessionKey());
 	} catch {
 		// nothing to forget
 	}

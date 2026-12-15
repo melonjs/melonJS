@@ -5,9 +5,15 @@ import {
 	Mesh,
 	type Renderable,
 } from "melonjs";
-import { formatNumber } from "../format.ts";
-import { asNumber, asObject, asText, field, fixed, read } from "../reading.ts";
+import { field, fixed } from "../properties/rows.ts";
 import type { InspectorGroup, InspectorProperty } from "../types.ts";
+import {
+	formatDegrees,
+	formatNumber,
+	formatSeconds,
+	formatSize,
+} from "../util/format.ts";
+import { asNumber, asObject, asText, call, read } from "../util/read.ts";
 
 /**
  * 3D content: a mesh, a model loaded from a glTF or GLB file with its
@@ -32,17 +38,7 @@ function textureOf(mesh: Renderable): string {
 	if (read(mesh, "_samplesTexture") === false) {
 		return "none";
 	}
-	const atlas = asObject(read(mesh, "texture"));
-	const getTexture = read(atlas, "getTexture");
-	let image: object | undefined;
-	try {
-		image =
-			typeof getTexture === "function"
-				? asObject((getTexture as () => unknown).call(atlas))
-				: undefined;
-	} catch {
-		image = undefined;
-	}
+	const image = asObject(call(asObject(read(mesh, "texture")), "getTexture"));
 	const width = asNumber(read(image, "width"));
 	const height = asNumber(read(image, "height"));
 	if (width === undefined || height === undefined) {
@@ -51,7 +47,7 @@ function textureOf(mesh: Renderable): string {
 	// a single white pixel stands for "no texture"
 	return width <= 1 && height <= 1
 		? "none"
-		: `${String(width)} × ${String(height)}`;
+		: (formatSize(width, height) ?? "yes");
 }
 
 // a color kept as three numbers from 0 to 1, when it is not black
@@ -136,9 +132,6 @@ const MESH: InspectorProperty[] = [
 	field("Pickable", "pickable"),
 ];
 
-const seconds = (value: number): string =>
-	`${formatNumber(Math.round(value * 100) / 100)} s`;
-
 // the meshes a model is made of
 function partsOf(model: GLTFModel): Renderable[] {
 	return model
@@ -156,7 +149,9 @@ function clipsOf(model: GLTFModel): string | undefined {
 	return names
 		.map((name) => {
 			const duration = asNumber(read(asObject(read(clips, name)), "duration"));
-			return duration === undefined ? name : `${name} (${seconds(duration)})`;
+			return duration === undefined
+				? name
+				: `${name} (${formatSeconds(duration)})`;
 		})
 		.join(", ");
 }
@@ -207,7 +202,7 @@ const MODEL: InspectorProperty[] = [
 				time === undefined ||
 				length === undefined
 				? undefined
-				: `${seconds(time)} of ${seconds(length)}`;
+				: `${formatSeconds(time)} of ${formatSeconds(length)}`;
 		},
 	},
 	field("Speed", "animationspeed"),
@@ -222,9 +217,6 @@ const MODEL: InspectorProperty[] = [
 		},
 	},
 ];
-
-const degrees = (radians: number): string =>
-	`${formatNumber(Math.round(((radians * 180) / Math.PI) * 100) / 100)}°`;
 
 // a row of a light that only some types of light have
 function lightField(
@@ -252,7 +244,7 @@ const LIGHT: InspectorProperty[] = [
 		"Cone",
 		["spot"],
 		(light) =>
-			`${degrees(light.innerConeAngle)} to ${degrees(light.outerConeAngle)}`,
+			`${formatDegrees(light.innerConeAngle)} to ${formatDegrees(light.outerConeAngle)}`,
 	),
 ];
 

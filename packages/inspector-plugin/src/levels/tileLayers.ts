@@ -4,16 +4,17 @@ import {
 	type Renderable,
 	TileLayer,
 } from "melonjs";
+import { customRows, field, fixed } from "../properties/rows.ts";
+import type { InspectorGroup, InspectorProperty } from "../types.ts";
+import { formatSize } from "../util/format.ts";
 import {
 	asNumber,
 	asObject,
 	asText,
-	customRows,
-	field,
-	fixed,
+	call,
+	namesOf,
 	read,
-} from "../reading.ts";
-import type { InspectorGroup, InspectorProperty } from "../types.ts";
+} from "../util/read.ts";
 import { currentLevelOf } from "./currentLevel.ts";
 import { layerProperties } from "./tiled.ts";
 
@@ -46,16 +47,6 @@ export interface TileHit {
 	properties: object | undefined;
 }
 
-type Method = (...args: unknown[]) => unknown;
-
-// call a method an object may not have, as a level's classes differ
-function call(target: object | undefined, name: string, ...args: unknown[]) {
-	const method = read(target, name);
-	return typeof method === "function"
-		? (method as Method).apply(target, args)
-		: undefined;
-}
-
 // what a tileset knows of one of its tiles
 function tilesetFacts(
 	tileset: object | undefined,
@@ -77,8 +68,8 @@ function tilesetFacts(
  * The tile of a layer at a point, or `undefined` where the layer has none:
  * a click goes through a layer there.
  * @param layer - a renderable, which may not be a tile layer at all
- * @param x - the point, in the layer's own pixels
- * @param y - the point, in the layer's own pixels
+ * @param x - the point, in the pixels of the container the layer is in
+ * @param y - the point, in the pixels of the container the layer is in
  * @returns the tile, or `undefined`
  */
 export function tileAt(
@@ -87,7 +78,8 @@ export function tileAt(
 	y: number,
 ): TileHit | undefined {
 	if (layer instanceof PlacedTileLayer) {
-		const stack = layer.tilesAt(x, y);
+		// its tiles are placed from its own origin, wherever the layer is
+		const stack = layer.tilesAt(x - layer.pos.x, y - layer.pos.y);
 		const placed = asObject(layer.getTile(stack[stack.length - 1]));
 		if (placed === undefined) {
 			return undefined;
@@ -195,8 +187,6 @@ export function tileGroup(context: PickContext): InspectorGroup {
 				return [];
 			}
 			const tileset = tile.tileset;
-			const width = asNumber(read(tileset, "tilewidth"));
-			const height = asNumber(read(tileset, "tileheight"));
 			return [
 				fixed("Cell", tile.cell),
 				fixed("Tile id", tile.gid),
@@ -205,9 +195,7 @@ export function tileGroup(context: PickContext): InspectorGroup {
 				fixed("Tile class", tile.tileClass),
 				fixed(
 					"Tile size",
-					width === undefined || height === undefined
-						? undefined
-						: `${String(width)} × ${String(height)}`,
+					formatSize(read(tileset, "tilewidth"), read(tileset, "tileheight")),
 				),
 				fixed(
 					"Animation",
@@ -262,13 +250,7 @@ function paintedCells(layer: TileLayer): number | undefined {
 function tilesetNames(layer: object): string | undefined {
 	const group = asObject(read(layer, "tilesets"));
 	const list = read(group, "tilesets");
-	const sets: unknown[] = Array.isArray(list)
-		? list
-		: [read(layer, "tileset")].filter((set) => set !== undefined);
-	const names = sets
-		.map((set) => asText(read(asObject(set), "name")))
-		.filter((name) => name !== undefined);
-	return names.length === 0 ? undefined : names.join(", ");
+	return namesOf(Array.isArray(list) ? list : [read(layer, "tileset")]);
 }
 
 // how a layer follows the camera, when it does not simply move with it
@@ -286,12 +268,12 @@ const GRID_LAYER: InspectorProperty[] = [
 	{
 		label: "Grid",
 		get: (target) =>
-			`${String(read(target, "cols"))} × ${String(read(target, "rows"))} tiles`,
+			formatSize(read(target, "cols"), read(target, "rows"), "tiles"),
 	},
 	{
 		label: "Tile size",
 		get: (target) =>
-			`${String(read(target, "tilewidth"))} × ${String(read(target, "tileheight"))}`,
+			formatSize(read(target, "tilewidth"), read(target, "tileheight")),
 	},
 	{
 		label: "Tiles",
@@ -333,11 +315,7 @@ const IMAGE_LAYER: InspectorProperty[] = [
 		label: "Image size",
 		get: (target) => {
 			const image = asObject(read(target, "image"));
-			const width = asNumber(read(image, "width"));
-			const height = asNumber(read(image, "height"));
-			return width === undefined || height === undefined
-				? undefined
-				: `${String(width)} × ${String(height)}`;
+			return formatSize(read(image, "width"), read(image, "height"));
 		},
 	},
 ];

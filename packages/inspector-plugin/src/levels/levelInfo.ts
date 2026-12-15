@@ -1,5 +1,5 @@
-import type { Renderable } from "melonjs";
-import { parentOf } from "../nodeKind.ts";
+import { Container, type Renderable } from "melonjs";
+import { parentOf } from "../scene/nodeKind.ts";
 import type { InspectorGroup, InspectorProperty } from "../types.ts";
 import { currentLevel, formatOf } from "./currentLevel.ts";
 import { gltfLevelRows } from "./gltf.ts";
@@ -25,9 +25,10 @@ function levelRows(): InspectorProperty[] {
 	}
 }
 
-// the world itself, which nothing holds
+// the world itself, which nothing holds: a camera is in no container
+// either, and is no level
 function isRoot(target: Renderable): boolean {
-	return parentOf(target) === undefined;
+	return target instanceof Container && parentOf(target) === undefined;
 }
 
 /**

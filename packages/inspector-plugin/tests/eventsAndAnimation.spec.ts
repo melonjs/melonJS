@@ -8,6 +8,7 @@ import {
 	Sprite,
 	Stage,
 	state,
+	TextureAtlas,
 	video,
 } from "melonjs";
 import {
@@ -19,8 +20,10 @@ import {
 	expect,
 	it,
 } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { EventLog, InspectorPlugin } from "../src/index.ts";
+import { colorStrip, sections, wait } from "./helpers/dom.ts";
+import { cleanUp } from "./helpers/lifecycle.ts";
 
 /**
  * The Events panel, which lists what the engine publishes, and the preview
@@ -30,29 +33,7 @@ import { EventLog, InspectorPlugin } from "../src/index.ts";
 const COLORS = ["#ff0000", "#00ff00", "#0000ff", "#ffff00"];
 
 // a sheet of four 16-pixel frames, each of one color
-function sheet(): string {
-	const canvas = document.createElement("canvas");
-	canvas.width = 64;
-	canvas.height = 16;
-	const context = canvas.getContext("2d") as CanvasRenderingContext2D;
-	COLORS.forEach((color, i) => {
-		context.fillStyle = color;
-		context.fillRect(i * 16, 0, 16, 16);
-	});
-	return canvas.toDataURL();
-}
-
-// the titles of the sections the Inspector dock shows
-function sections(): string[] {
-	return Array.from(
-		document.querySelectorAll(".mji-inspector .mji-group-title"),
-	).map((node) => node.textContent.replace(/[▾▸]/, "").trim());
-}
-
-const wait = (ms: number): Promise<void> =>
-	new Promise((resolve) => {
-		setTimeout(resolve, ms);
-	});
+const sheet = (): string => colorStrip(COLORS);
 
 describe("events and animations", () => {
 	let app: Application;
@@ -87,12 +68,7 @@ describe("events and animations", () => {
 		inspector = new InspectorPlugin({}, app);
 	});
 	afterEach(() => {
-		inspector.destroy();
-		localStorage.removeItem("melonjs-inspector-layout");
-		sessionStorage.removeItem("melonjs-inspector-session");
-		if (state.isPaused()) {
-			state.resume();
-		}
+		cleanUp(inspector);
 	});
 
 	describe("the Events panel", () => {
@@ -204,6 +180,51 @@ describe("events and animations", () => {
 			expect(profiler.hidden).toBe(false);
 		});
 
+		it("keeps what is typed in its filter from the game and from the inspector's keys", async () => {
+			inspector.open();
+			inspector.toggleEvents(true);
+			const heard: number[] = [];
+			const listen = (_action: unknown, keyCode: number): void => {
+				heard.push(keyCode);
+			};
+			event.on(event.KEYDOWN, listen);
+			const filter = document.querySelector(
+				".mji-events-filter",
+			) as HTMLInputElement;
+			// P shows the profiler, E hides the panel, I closes the inspector
+			await userEvent.type(filter, "pie");
+			event.off(event.KEYDOWN, listen);
+			expect(filter.value).toBe("pie");
+			expect(heard).toEqual([]);
+			expect(inspector.isOpen).toBe(true);
+			expect(panel().hidden).toBe(false);
+			// a key that reaches the engine another way is still no shortcut
+			// while a filter has the keyboard
+			event.emit(event.KEYDOWN, undefined, input.KEY.P, true);
+			expect(panel().hidden).toBe(false);
+			// Enter gives the keyboard back
+			await userEvent.keyboard("{Enter}");
+			expect(document.activeElement).not.toBe(filter);
+			event.emit(event.KEYDOWN, undefined, input.KEY.P, true);
+			expect(panel().hidden).toBe(true);
+		});
+
+		it("hides only itself when asked to hide", () => {
+			inspector.open();
+			inspector.toggleProfiler(true);
+			// the events are not showing: there is nothing of theirs to hide
+			inspector.toggleEvents(false);
+			expect(
+				document.querySelector<HTMLElement>(".mji-profiler:not(.mji-events)")
+					?.hidden,
+			).toBe(false);
+			inspector.toggleEvents(true);
+			inspector.toggleProfiler(false);
+			expect(panel().hidden).toBe(false);
+			inspector.toggleEvents(false);
+			expect(panel().hidden).toBe(true);
+		});
+
 		it("stops listening when the plugin goes", () => {
 			const log = new EventLog();
 			log.start();
@@ -300,9 +321,13 @@ describe("events and animations", () => {
 			const scrub = document.querySelector(
 				".mji-anim-scrub",
 			) as HTMLInputElement;
+			scrub.focus();
 			scrub.value = "2";
 			scrub.dispatchEvent(new Event("input"));
 			expect(readout()).toContain("frame 3 of 4");
+			// let go of, it leaves the keyboard to the view
+			scrub.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+			expect(document.activeElement).not.toBe(scrub);
 			// the sprite itself is where it was
 			expect(walker.getCurrentAnimationFrame()).toBe(0);
 			expect(walker.isCurrentAnimation("walk")).toBe(true);
@@ -331,6 +356,117 @@ describe("events and animations", () => {
 			control("⏸").click();
 			await wait(350);
 			expect(readout()).toContain("blink · frame 2 of 2");
+		});
+
+		it("follows a sprite whose animation is given other frames", async () => {
+			inspector.open();
+			inspector.select(walker);
+			expect(readout()).toContain("walk · frame 1 of 4");
+			// under the same name: as many animations as before
+			walker.addAnimation("walk", [2, 3], 60);
+			walker.setCurrentAnimation("walk");
+			// read at the dock's next reading, with nothing selected again
+			await wait(400);
+			expect(readout()).toBe("walk · frame 1 of 2 · 60 ms · 16 × 16");
+			expect(chips()).toContain("walk2");
+			expect(shownColor()).toBe(COLORS[2]);
+		});
+
+		it("draws a frame an atlas packed turned the way the sprite shows it", async () => {
+			// 32 x 16: on the left a frame of 16 x 8 as it is, red then blue;
+			// on the right one of the same size packed turned a quarter, so
+			// 8 wide and 16 high: green over yellow
+			const canvas = document.createElement("canvas");
+			canvas.width = 32;
+			canvas.height = 16;
+			const context = canvas.getContext("2d") as CanvasRenderingContext2D;
+			const fill = (color: string, x: number, y: number): void => {
+				context.fillStyle = color;
+				context.fillRect(x, y, 8, 8);
+			};
+			fill("#ff0000", 0, 0);
+			fill("#0000ff", 8, 0);
+			fill("#00ff00", 16, 0);
+			fill("#ffff00", 16, 8);
+			await loader.preload(
+				[{ name: "packed-picture", type: "image", src: canvas.toDataURL() }],
+				undefined,
+				false,
+			);
+			const frame = (x: number, rotated: boolean) => ({
+				frame: { x, y: 0, w: 16, h: 8 },
+				rotated,
+				trimmed: false,
+				spriteSourceSize: { x: 0, y: 0, w: 16, h: 8 },
+				sourceSize: { w: 16, h: 8 },
+			});
+			const atlas = new TextureAtlas(
+				{
+					frames: { flat: frame(0, false), turned: frame(16, true) },
+					meta: {
+						app: "https://www.codeandweb.com/texturepacker",
+						image: "packed-picture",
+						size: { w: 32, h: 16 },
+						scale: "1",
+					},
+				},
+				loader.getImage("packed-picture") as HTMLImageElement,
+			);
+			const packed = atlas.createAnimationFromName(["flat", "turned"]);
+			packed.name = "packed";
+			app.world.addChild(packed, 8);
+			inspector.open();
+			inspector.select(packed);
+			expect(sections()).toContain("Animation");
+			// the color a quarter and three quarters of the way across
+			const across = (share: number): string => {
+				const shown = document.querySelector(
+					".mji-anim-canvas",
+				) as HTMLCanvasElement;
+				const [r, g, b] = (
+					shown.getContext("2d") as CanvasRenderingContext2D
+				).getImageData(
+					Math.floor(shown.width * share),
+					Math.floor(shown.height / 2),
+					1,
+					1,
+				).data;
+				return `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+			};
+			expect(readout()).toContain("frame 1 of 2");
+			expect(readout()).toContain("16 × 8");
+			expect([across(0.25), across(0.75)]).toEqual(["#ff0000", "#0000ff"]);
+			control("▶|").click();
+			// the same size and the same way up, whatever way it was packed
+			expect(readout()).toContain("frame 2 of 2");
+			expect(readout()).toContain("16 × 8");
+			expect([across(0.25), across(0.75)]).toEqual(["#00ff00", "#ffff00"]);
+			const shownCanvas = document.querySelector(
+				".mji-anim-canvas",
+			) as HTMLCanvasElement;
+			expect(shownCanvas.width).toBe(shownCanvas.height * 2);
+			app.world.removeChildNow(packed);
+		});
+
+		it("stops its clock when the inspector closes", async () => {
+			inspector.open();
+			inspector.select(walker);
+			const blink = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-anim-chip"),
+			).find((chip) => chip.textContent === "blink2") as HTMLElement;
+			blink.click();
+			expect(control("⏸")).toBeDefined();
+			inspector.close();
+			await wait(100);
+			inspector.open();
+			inspector.select(walker);
+			// where it was, and no longer playing
+			expect(readout()).toContain("blink");
+			expect(control("▶")).toBeDefined();
+			expect(control("⏸")).toBeUndefined();
+			const before = readout();
+			await wait(350);
+			expect(readout()).toBe(before);
 		});
 
 		it("is not shown for what has no animation", () => {
