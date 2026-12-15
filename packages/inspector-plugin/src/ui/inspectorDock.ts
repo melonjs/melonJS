@@ -13,6 +13,8 @@ export interface InspectorDockOptions {
 	selection: Selection;
 	/** the sections to show, read at each refresh */
 	groups: InspectorGroup[];
+	/** the name the selection goes by in the console, or `null` for none */
+	consoleHandle: () => string | null;
 	/** the values kept in view, which the pin on a row adds to and takes from */
 	watches: WatchList;
 	/** whether a renderable is still in the game, for the watches on it */
@@ -170,6 +172,14 @@ export class InspectorDock {
 		);
 		if (nameOf(target) !== "") {
 			head.append(el("span", "mji-class", classOf(target)));
+		}
+
+		// how to reach it from the console
+		const handle = this.options.consoleHandle();
+		if (handle !== null) {
+			const hint = el("span", "mji-handle", handle);
+			hint.title = `In the browser's console, ${handle} is this object`;
+			head.append(el("span", "mji-spacer"), hint);
 		}
 
 		this.cells = [];

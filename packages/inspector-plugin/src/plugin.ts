@@ -191,6 +191,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	/** the watches of before a reload, each to find again the same way */
 	private pendingWatches: SavedWatch[] = [];
 	private pendingTries = 0;
+	/** the global the selection is kept in for the console, or `null` for none */
+	private readonly handle: string | null;
 	private opened = false;
 	/** whether Shift is down, for the arrow keys */
 	private shiftHeld = false;
@@ -315,6 +317,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.inspectorDock = new InspectorDock({
 			selection: this.selection,
 			groups: this.groups,
+			consoleHandle: () => this.handle,
 			watches: this.watches,
 			isAlive: (target) => this.isInScene(target),
 		});
@@ -352,8 +355,15 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		// to resize the canvas, and the docks are none of its business
 		document.documentElement.appendChild(this.root);
 
+		// The selection, within reach of the console: a canvas gives it no
+		// handle on what is drawn. A name the page uses already is left alone.
+		const handle = options.consoleHandle ?? "$me";
+		this.handle = handle === false || handle in globalThis ? null : handle;
+		this.setHandle(null);
+
 		const onSelect = options.onSelect;
 		this.selection.onChange((target) => {
+			this.setHandle(target);
 			this.updateOverlay();
 			this.updateToolbar();
 			this.persist();
@@ -639,6 +649,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		event.off(event.STATE_RESUME, this.onPauseChange);
 		event.off(event.CANVAS_ONRESIZE, this.onResize);
 		globalThis.removeEventListener("resize", this.onResize);
+		if (this.handle !== null) {
+			Reflect.deleteProperty(globalThis, this.handle);
+		}
 		this.sceneDock.destroy();
 		this.inspectorDock.destroy();
 		this.selection.destroy();
@@ -758,6 +771,12 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			return false;
 		});
 		this.pendingWatches = lastTry ? [] : still.concat(this.pendingWatches);
+	}
+
+	private setHandle(target: Renderable | null): void {
+		if (this.handle !== null) {
+			Reflect.set(globalThis, this.handle, target);
+		}
 	}
 
 	/** a selection that left the world is no longer one */

@@ -129,6 +129,10 @@ id (a level's collision shapes are otherwise twenty rows reading
 `Renderable`). The selection's collision shapes are drawn over it, and a
 click on a tile layer shows the tile under it.
 
+The selection is also `$me` in the browser's console (`$me.pos`,
+`$me.body.vel`), `null` when there is none: `consoleHandle` renames it or
+turns it off.
+
 To follow a few values of different objects at once while the game runs,
 pin them: each row of the Inspector dock has a pin, and what is pinned stays
 in a Watch panel at the top of the dock whatever is selected. From code,

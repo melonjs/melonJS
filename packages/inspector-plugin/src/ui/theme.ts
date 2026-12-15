@@ -186,6 +186,16 @@ const CSS = `
 	padding: 8px 8px 6px;
 	font-weight: 600;
 }
+.mji-handle {
+	font: 11px ui-monospace, Menlo, Consolas, monospace;
+	font-weight: 400;
+	color: var(--mji-dim);
+	background: var(--mji-base);
+	border-radius: 3px;
+	padding: 1px 6px;
+	user-select: text;
+	-webkit-user-select: text;
+}
 .mji-group-title {
 	display: flex;
 	align-items: center;

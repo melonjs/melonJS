@@ -95,6 +95,14 @@ export interface InspectorPluginOptions {
 	 * @default true
 	 */
 	restore?: boolean;
+	/**
+	 * The name the selection goes by in the browser's console: the selected
+	 * renderable is kept in a global of that name, `null` when nothing is
+	 * selected, as devtools keep the selected element in `$0`. `false` for
+	 * no global. A name the page already uses is left alone.
+	 * @default "$me"
+	 */
+	consoleHandle?: string | false;
 	/** called when another renderable, or none, is selected */
 	onSelect?: (target: Renderable | null) => void;
 }

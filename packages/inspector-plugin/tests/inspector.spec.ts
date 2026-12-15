@@ -1383,6 +1383,49 @@ describe.each([
 			expect(watched()).toEqual([["gone alpha", "(gone)"]]);
 		});
 
+		it("keeps the selection within reach of the console, as $me", () => {
+			const page_ = globalThis as unknown as Record<string, unknown>;
+			expect(page_.$me).toBeNull();
+			inspector.open();
+			inspector.select(back);
+			expect(page_.$me).toBe(back);
+			// and the dock says so
+			expect(document.querySelector(".mji-handle")?.textContent).toBe("$me");
+			click(130, 120);
+			expect(page_.$me).toBe(front);
+			inspector.select(null);
+			expect(page_.$me).toBeNull();
+			inspector.destroy();
+			expect("$me" in globalThis).toBe(false);
+		});
+
+		it("goes by another name, by none, and leaves alone a name the page uses", () => {
+			const page_ = globalThis as unknown as Record<string, unknown>;
+			inspector.destroy();
+			inspector = new InspectorPlugin({ consoleHandle: "picked" }, app);
+			inspector.select(back);
+			expect(page_.picked).toBe(back);
+			expect("$me" in globalThis).toBe(false);
+			inspector.destroy();
+			expect("picked" in globalThis).toBe(false);
+
+			inspector = new InspectorPlugin({ consoleHandle: false }, app);
+			inspector.open();
+			inspector.select(back);
+			expect("$me" in globalThis).toBe(false);
+			expect(document.querySelector(".mji-handle")).toBeNull();
+			inspector.destroy();
+
+			page_.$me = "the page's own";
+			inspector = new InspectorPlugin({}, app);
+			inspector.select(back);
+			expect(page_.$me).toBe("the page's own");
+			inspector.destroy();
+			expect(page_.$me).toBe("the page's own");
+			Reflect.deleteProperty(globalThis, "$me");
+			inspector = new InspectorPlugin({}, app);
+		});
+
 		it("closes a section on a click on its title", () => {
 			inspector.open();
 			inspector.select(back);

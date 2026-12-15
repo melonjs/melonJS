@@ -25,6 +25,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **an outline** around the selection, in 2D and in 3D
 - **play and pause** from the toolbar, to watch values change while the game runs. While it runs, the camera and the keyboard are the game's; pause, and the free view is back
 - **overlays** over the whole scene, from the Overlays menu in the viewport's header: every bounding box (`B`), every body's collision shapes (`C`), and an arrow on every moving body (`V`), in 2D and in 3D
+- **`$me` in the console**: the selected object, within reach of the browser's own console, as devtools keep the selected element in `$0`
 - **a watch list**: pin any value from the Inspector dock and it stays in a Watch panel at the top of the dock, whatever is selected, read again as the game runs. A few values of a few objects, side by side
 - **reload on change**: the page is loaded again when one of the files it loaded changes on the server (a script, a map, an image, a model), and the inspector comes back as it was: open, with the same selection, overlays and profiler
 - **a profiler** in a panel under the viewport, from the status bar or `P`: a graph of what each frame's update and draw took, against the 60 frames a second line, and a graph of the memory the page holds (where the browser tells: Chromium ones), with the number of pooled objects
@@ -102,6 +103,7 @@ plugin.register(InspectorPlugin, "inspector", {
     pause: false,              // keep the game running when it opens (default: true)
     open: true,                // open as soon as it is registered (default: false)
     profiler: true,               // open with the profiler showing (default: false)
+    consoleHandle: "$me",         // the selection's name in the console, or false (default: "$me")
     watch: true,                  // reload the page when a file it loaded changes (default: true)
     restore: true,                // come back as it was after a reload (default: true)
     overlays: { shapes: true },   // drawn over the scene: bounds, shapes, velocity (default: none)
@@ -135,6 +137,18 @@ inspector.frameSelection();
 inspector.resetView();
 inspector.destroy();
 ```
+
+## The selection in the console
+
+A game is drawn in a canvas, so the browser's console has no handle on what is in it. While something is selected, the inspector keeps it in a global, `$me`:
+
+```js
+$me.pos                       // in the browser's console
+$me.body.vel
+$me.setCurrentAnimation("walk")
+```
+
+It is `null` when nothing is selected, and removed when the inspector is destroyed. `consoleHandle: "picked"` gives it another name, `consoleHandle: false` none; a name the page already uses is left alone.
 
 ## Watching values
 
