@@ -363,6 +363,78 @@ describe.each([
 			expect(centre.y).toBeCloseTo(165, 0);
 		});
 
+		it("zooms and resets from the camera bar", () => {
+			inspector.open();
+			const buttons = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-viewbar .mji-button"),
+			);
+			const [further, readout, closer] = buttons;
+			// a 2D view has no presets
+			expect(buttons).toHaveLength(3);
+			expect(readout.textContent).toBe("100%");
+			closer.click();
+			expect(app.viewport.zoom).toBeCloseTo(1.25);
+			expect(readout.textContent).toBe("125%");
+			// about the middle of the view
+			expect(app.viewport.localToWorld(160, 100).x).toBeCloseTo(160, 0);
+			further.click();
+			further.click();
+			expect(app.viewport.zoom).toBeCloseTo(0.8);
+			readout.click();
+			expect(app.viewport.zoom).toBe(1);
+			expect(app.viewport.pos.x).toBe(0);
+		});
+
+		it("moves on the arrow keys, zooms on plus and minus, resets on Home", () => {
+			inspector.open();
+			key(input.KEY.RIGHT);
+			key(input.KEY.DOWN);
+			expect(app.viewport.pos.x).toBe(40);
+			expect(app.viewport.pos.y).toBe(40);
+			// held, the key repeats, and the view keeps moving
+			event.emit(event.KEYDOWN, undefined, input.KEY.LEFT, true);
+			event.emit(event.KEYDOWN, undefined, input.KEY.LEFT, false);
+			expect(app.viewport.pos.x).toBe(-40);
+			key(input.KEY.PLUS);
+			expect(app.viewport.zoom).toBeCloseTo(1.25);
+			key(input.KEY.MINUS);
+			key(input.KEY.MINUS);
+			expect(app.viewport.zoom).toBeCloseTo(0.8);
+			key(input.KEY.HOME);
+			expect(app.viewport.zoom).toBe(1);
+			expect(app.viewport.pos.x).toBe(0);
+			expect(app.viewport.pos.y).toBe(0);
+		});
+
+		it("leaves the view alone on those keys while closed, and toggles once for a held key", () => {
+			key(input.KEY.RIGHT);
+			key(input.KEY.PLUS);
+			expect(app.viewport.pos.x).toBe(0);
+			expect(app.viewport.zoom).toBe(1);
+			event.emit(event.KEYDOWN, undefined, input.KEY.I, true);
+			event.emit(event.KEYDOWN, undefined, input.KEY.I, false);
+			event.emit(event.KEYDOWN, undefined, input.KEY.I, false);
+			expect(inspector.isOpen).toBe(true);
+		});
+
+		it("frames what the game's camera shows, once the view has left it", () => {
+			inspector.open();
+			const frame = document.querySelector<HTMLElement>(".mji-gameframe");
+			expect(frame?.hidden).toBe(true);
+			wheel(700, 160, 100);
+			expect(frame?.hidden).toBe(false);
+			const canvas = app.renderer.getCanvas().getBoundingClientRect();
+			const scale = canvas.width / app.renderer.width;
+			const rect = frame?.getBoundingClientRect();
+			// the game's 320 x 200 view, as small as the zoom makes it
+			expect(rect?.width).toBeCloseTo(320 * app.viewport.zoom * scale, 0);
+			expect(rect?.height).toBeCloseTo(200 * app.viewport.zoom * scale, 0);
+			const origin = app.viewport.worldToLocal(0, 0);
+			expect((rect?.left ?? 0) - canvas.left).toBeCloseTo(origin.x * scale, 0);
+			inspector.resetView();
+			expect(frame?.hidden).toBe(true);
+		});
+
 		it("outlines the selection where it is drawn", () => {
 			inspector.open();
 			inspector.select(back);

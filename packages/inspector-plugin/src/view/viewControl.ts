@@ -4,8 +4,19 @@ import {
 	type Container,
 	type Renderable,
 } from "melonjs";
+import type { ScreenRect } from "../screenBounds.ts";
 import { OrbitView } from "./orbitView.ts";
 import { PanZoomView } from "./panZoomView.ts";
+
+/** a view to go to in one step: from the front, from above */
+export interface ViewPreset {
+	/** what its button says */
+	label: string;
+	/** what its button's tooltip says */
+	title: string;
+	/** go there */
+	apply: () => void;
+}
 
 /**
  * Moves the game's own camera while the inspector is open, and puts it back
@@ -15,6 +26,21 @@ import { PanZoomView } from "./panZoomView.ts";
 export interface ViewControl {
 	/** how far in the view is, as the toolbar prints it */
 	readonly readout: string;
+	/** the views this camera can go to in one step: none for a 2D view */
+	readonly presets: readonly ViewPreset[];
+	/**
+	 * One notch closer or further, about the middle of the view: a button,
+	 * or a key.
+	 * @param closer - true to go closer
+	 */
+	step: (closer: boolean) => void;
+	/**
+	 * What the game's own camera shows, as a rectangle of the view now: the
+	 * frame of the game inside a view that moved away from it.
+	 * @returns the rectangle, in screen pixels, or `null` when it cannot be
+	 * drawn as one (a 3D view)
+	 */
+	gameFrame: () => ScreenRect | null;
 	/**
 	 * A drag on the game.
 	 * @param dx - how far the pointer moved, in screen pixels

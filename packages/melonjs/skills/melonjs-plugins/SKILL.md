@@ -91,7 +91,11 @@ selects what is under it, and a second click on the same spot what is under
 that. In a 2D game a drag pans the view and the wheel zooms it, past the
 camera's bounds. Under a `Camera3d` a drag orbits around what the camera was
 looking at, a drag with the right button (or Shift) slides the view, and the
-wheel goes closer or further. `F` brings the selection to the middle. Nothing
+wheel goes closer or further. A camera bar on the viewport does the same
+from buttons (and, in 3D, goes to the front, back, left, right, top or bottom
+view in one step), as do the arrow keys, `+` and `-`; `Home` returns to the
+game's view, which a dashed frame marks in 2D once the view has left it. `F`
+brings the selection to the middle. Nothing
 needs `isKinematic` or a registered pointer event to be clicked. Closing it
 puts the camera back as it was (position, angles, zoom, what it followed) and
 resumes the game unless it was already paused.

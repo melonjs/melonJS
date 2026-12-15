@@ -15,7 +15,7 @@ import { labelOf, parentOf } from "./nodeKind.ts";
 import { pickAll } from "./picking.ts";
 import { PointerController } from "./pointerController.ts";
 import { defaultGroups } from "./properties.ts";
-import { screenBoundsOf } from "./screenBounds.ts";
+import { type ScreenRect, screenBoundsOf } from "./screenBounds.ts";
 import { Selection } from "./selection.ts";
 import type { InspectorGroup, InspectorPluginOptions } from "./types.ts";
 import { el } from "./ui/dom.ts";
@@ -29,6 +29,7 @@ import {
 	TOOLBAR_HEIGHT,
 } from "./ui/theme.ts";
 import { Toolbar } from "./ui/toolbar.ts";
+import { ViewBar } from "./ui/viewBar.ts";
 import { ViewportFit } from "./ui/viewportFit.ts";
 import { createView, type ViewControl } from "./view/viewControl.ts";
 
@@ -36,6 +37,8 @@ import { createView, type ViewControl } from "./view/viewControl.ts";
 const REFRESH_INTERVAL = 250;
 /** how far apart, in screen pixels, two clicks are still on the same spot */
 const SAME_SPOT = 3;
+/** how far an arrow key moves the view, in screen pixels */
+const KEY_STEP = 40;
 
 /** the oldest melonJS the plugin works with: its peer dependency */
 function minimumEngineVersion(): string {
@@ -94,11 +97,14 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly pointer: PointerController;
 	private readonly root: HTMLElement;
 	private readonly toolbar: Toolbar;
+	private readonly viewBar: ViewBar;
 	private readonly sceneDock: SceneDock;
 	private readonly inspectorDock: InspectorDock;
 	private readonly overlay: SelectionOverlay;
 	private readonly fit: ViewportFit;
 	private opened = false;
+	/** whether Shift is down, for the arrow keys */
+	private shiftHeld = false;
 	private destroyed = false;
 	/** whether the game was already paused when the inspector opened */
 	private wasPaused = false;
@@ -165,6 +171,19 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				this.close();
 			},
 		});
+		this.viewBar = new ViewBar({
+			onStep: (closer) => {
+				this.view?.step(closer);
+				this.viewChanged();
+			},
+			onReset: () => {
+				this.resetView();
+			},
+			onPreset: (index) => {
+				this.view?.presets[index]?.apply();
+				this.viewChanged();
+			},
+		});
 		this.sceneDock = new SceneDock({
 			root: () => this.app.world,
 			selection: this.selection,
@@ -187,6 +206,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			this.sceneDock.element,
 			this.inspectorDock.element,
 			this.toolbar.element,
+			this.viewBar.element,
 		);
 		// on <html>, not in the body: the engine watches the body for changes
 		// to resize the canvas, and the docks are none of its business
@@ -200,6 +220,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		});
 
 		event.on(event.KEYDOWN, this.onKeyDown);
+		event.on(event.KEYUP, this.onKeyUp);
 		event.on(event.GAME_AFTER_DRAW, this.onAfterDraw);
 		event.on(event.STATE_CHANGE, this.onStateChange);
 		event.on(event.CANVAS_ONRESIZE, this.onResize);
@@ -311,6 +332,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.close();
 		this.destroyed = true;
 		event.off(event.KEYDOWN, this.onKeyDown);
+		event.off(event.KEYUP, this.onKeyUp);
 		event.off(event.GAME_AFTER_DRAW, this.onAfterDraw);
 		event.off(event.STATE_CHANGE, this.onStateChange);
 		event.off(event.CANVAS_ONRESIZE, this.onResize);
@@ -386,13 +408,17 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private updateToolbar(): void {
 		this.toolbar.update({
 			paused: state.isPaused(),
-			readout: this.view?.readout ?? "",
 			hasSelection: this.selection.target !== null,
 			toggleKey: keyName(this.toggleKey),
+		});
+		this.viewBar.update({
+			readout: this.view?.readout ?? "",
+			presets: this.view?.presets ?? [],
 		});
 	}
 
 	private updateOverlay(): void {
+		this.overlay.showGameFrame(this.gameFrame());
 		const target = this.selection.target;
 		if (target === null || !this.opened) {
 			this.overlay.show(null);
@@ -404,18 +430,94 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		);
 	}
 
+	// The frame of the game's own view, once the inspector's has moved away
+	// from it: while the two are the same, it would only outline the canvas.
+	private gameFrame(): ScreenRect | null {
+		const frame = this.opened ? (this.view?.gameFrame() ?? null) : null;
+		if (frame === null) {
+			return null;
+		}
+		const { width, height } = this.app.renderer;
+		const same =
+			Math.abs(frame.x) < 1 &&
+			Math.abs(frame.y) < 1 &&
+			Math.abs(frame.width - width) < 1 &&
+			Math.abs(frame.height - height) < 1;
+		return same ? null : frame;
+	}
+
 	private readonly onKeyDown = (
 		_action: string | undefined,
 		keyCode: number,
+		edge: boolean,
 	): void => {
-		if (keyCode === this.toggleKey) {
+		// a held key repeats: only its first press opens, closes or selects
+		if (edge && keyCode === this.toggleKey) {
 			this.toggle();
-		} else if (this.opened && keyCode === input.KEY.ESC) {
-			this.selection.set(null);
-		} else if (this.opened && keyCode === input.KEY.F) {
-			this.frameSelection();
+			return;
+		}
+		if (!this.opened) {
+			return;
+		}
+		const { KEY } = input;
+		switch (keyCode) {
+			case KEY.SHIFT:
+				this.shiftHeld = true;
+				break;
+			case KEY.ESC:
+				if (edge) {
+					this.selection.set(null);
+				}
+				break;
+			case KEY.F:
+				if (edge) {
+					this.frameSelection();
+				}
+				break;
+			case KEY.HOME:
+				this.resetView();
+				break;
+			// the view, a step at a time while the key is held
+			case KEY.PLUS:
+				this.view?.step(true);
+				this.viewChanged();
+				break;
+			case KEY.MINUS:
+				this.view?.step(false);
+				this.viewChanged();
+				break;
+			case KEY.LEFT:
+				this.keyDrag(KEY_STEP, 0);
+				break;
+			case KEY.RIGHT:
+				this.keyDrag(-KEY_STEP, 0);
+				break;
+			case KEY.UP:
+				this.keyDrag(0, KEY_STEP);
+				break;
+			case KEY.DOWN:
+				this.keyDrag(0, -KEY_STEP);
+				break;
+			default:
+				break;
 		}
 	};
+
+	private readonly onKeyUp = (
+		_action: string | undefined,
+		keyCode: number,
+	): void => {
+		if (keyCode === input.KEY.SHIFT) {
+			this.shiftHeld = false;
+		}
+	};
+
+	// An arrow key: the view goes the way the arrow points, as if the scene
+	// were dragged the other way. With Shift, the other kind of drag.
+	private keyDrag(dx: number, dy: number): void {
+		this.view?.drag(dx, dy, this.shiftHeld);
+		this.viewChanged();
+	}
 
 	/** a frame was drawn: the selection may have moved on the screen */
 	private readonly onAfterDraw = (): void => {

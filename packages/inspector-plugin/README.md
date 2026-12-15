@@ -14,6 +14,8 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **Inspector dock**: position, size, bounds, opacity, tint, the sprite's frame, the physics body, and the renderable's own fields (`health`, `speed`, `state`), read again a few times a second
 - **click to select**: what is under the pointer, then on the next click what is under that; nothing needs registering for pointer events
 - **a view of your own**: in 2D, drag to slide and wheel to zoom, past the camera's bounds; in 3D, drag to orbit, right-drag (or Shift) to slide, wheel to go closer
+- **a camera bar** on the viewport: closer, further, back to the game's view, and in 3D the six side views; the arrow keys, `+` and `−` move the view too
+- **the game's own view, framed** in 2D once the inspector's view has left it, so you always see what the player sees
 - **an outline** around the selection, in 2D and in 3D
 - **play and pause** from the toolbar, to watch values change while the game runs
 - works on the WebGPU, WebGL and Canvas renderers, and draws nothing into the game's frame
@@ -61,6 +63,10 @@ if (import.meta.env.DEV) {
 | drag | slide the view | orbit around what the camera looks at |
 | right-drag, or Shift and drag | slide the view | slide the view |
 | wheel | zoom, around the pointer | go closer or further |
+| `+` / `−`, or the camera bar | zoom in and out, about the middle of the view | go closer or further |
+| arrow keys | slide the view | orbit; with Shift, slide |
+| the camera bar's views | | from the front, back, left, right, top or bottom, in one step |
+| `Home`, or the camera bar's readout | back to the game's view | the same |
 | `F` | centre the view on the selection | the same |
 | `Esc` | clear the selection | the same |
 | double click on a row of the Scene dock | select it and centre the view on it | the same |

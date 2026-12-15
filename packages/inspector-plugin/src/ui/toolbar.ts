@@ -12,8 +12,6 @@ export interface ToolbarActions {
 export interface ToolbarState {
 	/** whether the game is paused */
 	paused: boolean;
-	/** how far in the view is, as its control words it */
-	readout: string;
 	/** whether something is selected */
 	hasSelection: boolean;
 	/** the key that closes the inspector, as it is printed on a keyboard */
@@ -31,7 +29,6 @@ export class Toolbar {
 	private readonly reset: HTMLButtonElement;
 	private readonly frame: HTMLButtonElement;
 	private readonly close: HTMLButtonElement;
-	private readonly readout: HTMLElement;
 
 	/** @param actions - what each button does */
 	constructor(actions: ToolbarActions) {
@@ -42,21 +39,19 @@ export class Toolbar {
 
 		this.run = this.button("mji-button mji-run", actions.onTogglePause);
 		this.reset = this.button("mji-button", actions.onResetView, "Reset view");
-		this.reset.title = "Back to the view the game had";
+		this.reset.title = "Back to the view the game had (Home)";
 		this.frame = this.button(
 			"mji-button",
 			actions.onFrameSelection,
 			"Frame selection",
 		);
 		this.frame.title = "Centre the view on the selection (F)";
-		this.readout = el("span", "mji-readout");
 		this.close = this.button("mji-button", actions.onClose, "✕");
 
 		this.element.append(
 			title,
 			this.run,
 			el("span", "mji-spacer"),
-			this.readout,
 			this.reset,
 			this.frame,
 			this.close,
@@ -71,7 +66,6 @@ export class Toolbar {
 		this.run.textContent = state.paused ? "▶  Play" : "❚❚  Pause";
 		this.run.title = state.paused ? "Run the game" : "Pause the game";
 		this.run.setAttribute("aria-pressed", String(!state.paused));
-		this.readout.textContent = state.readout;
 		this.frame.disabled = !state.hasSelection;
 		this.close.title = `Close the inspector (${state.toggleKey})`;
 	}

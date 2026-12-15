@@ -6,13 +6,16 @@ import {
 	Vector2d,
 	type Vector3d,
 } from "melonjs";
-import type { ViewControl } from "./viewControl.ts";
+import type { ScreenRect } from "../screenBounds.ts";
+import type { ViewControl, ViewPreset } from "./viewControl.ts";
 
 /** the furthest out and the closest in the view goes */
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 32;
 /** how much of the view a framed renderable fills */
 const FRAME_FILL = 0.6;
+/** how much one notch of a button or a key zooms */
+const STEP = 1.25;
 
 const before = new Vector2d();
 const after = new Vector2d();
@@ -27,6 +30,7 @@ const after = new Vector2d();
  * them (a parallax layer, for one).
  */
 export class PanZoomView implements ViewControl {
+	readonly presets: readonly ViewPreset[] = [];
 	private readonly camera: Camera2d;
 	private readonly world: Container;
 	private readonly savedX: number;
@@ -52,6 +56,28 @@ export class PanZoomView implements ViewControl {
 
 	get readout(): string {
 		return `${String(Math.round(this.camera.zoom * 100))}%`;
+	}
+
+	step(closer: boolean): void {
+		this.zoomAt(
+			closer ? STEP : 1 / STEP,
+			this.camera.width / 2,
+			this.camera.height / 2,
+		);
+	}
+
+	gameFrame(): ScreenRect | null {
+		const camera = this.camera;
+		// the corners of the view the game had, where this view shows them
+		const topLeft = camera.worldToLocal(this.savedX, this.savedY, before);
+		const x = topLeft.x;
+		const y = topLeft.y;
+		const bottomRight = camera.worldToLocal(
+			this.savedX + camera.width / this.savedZoom,
+			this.savedY + camera.height / this.savedZoom,
+			after,
+		);
+		return { x, y, width: bottomRight.x - x, height: bottomRight.y - y };
 	}
 
 	drag(dx: number, dy: number): void {

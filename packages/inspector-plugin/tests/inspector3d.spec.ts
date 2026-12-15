@@ -2,6 +2,8 @@ import {
 	Application,
 	Camera3d,
 	Container,
+	event,
+	input,
 	Mesh,
 	Renderable,
 	Stage,
@@ -252,6 +254,65 @@ describe("inspector under a Camera3d", () => {
 		expect(distanceTo(0, 0, -50)).toBeLessThan(550);
 		wheel(2000);
 		expect(distanceTo(0, 0, -50)).toBeGreaterThan(550);
+	});
+
+	it("goes to a side in one step from the camera bar, keeping what it looks at", () => {
+		inspector.open();
+		const button = (label: string): HTMLElement => {
+			const found = Array.from(
+				document.querySelectorAll<HTMLElement>(".mji-viewbar .mji-button"),
+			).find((node) => node.textContent === label);
+			if (found === undefined) {
+				throw new Error(`no ${label} button`);
+			}
+			return found;
+		};
+		const looksAtCube = (): void => {
+			const centre = camera.worldToScreen(point.set(0, 0, -50));
+			expect(centre?.x).toBeCloseTo(WIDTH / 2, 0);
+			expect(centre?.y).toBeCloseTo(HEIGHT / 2, 0);
+			expect(distanceTo(0, 0, -50)).toBeCloseTo(550, 0);
+		};
+		button("Left").click();
+		// on the left of the cube, at its height
+		expect(camera.pos.x).toBeCloseTo(-550, 0);
+		expect(camera.pos.y).toBeCloseTo(0, 0);
+		looksAtCube();
+		button("Right").click();
+		expect(camera.pos.x).toBeCloseTo(550, 0);
+		looksAtCube();
+		button("Top").click();
+		// y is down: above is a smaller y
+		expect(camera.pos.y).toBeLessThan(-500);
+		looksAtCube();
+		button("Bottom").click();
+		expect(camera.pos.y).toBeGreaterThan(500);
+		button("Back").click();
+		button("Front").click();
+		expect(camera.yaw).toBe(0);
+	});
+
+	it("goes closer and further from the camera bar and the keys", () => {
+		inspector.open();
+		const [further, readout, closer] = Array.from(
+			document.querySelectorAll<HTMLElement>(".mji-viewbar .mji-button"),
+		);
+		expect(readout.textContent).toBe("550 away");
+		closer.click();
+		expect(distanceTo(0, 0, -50)).toBeCloseTo(440, 0);
+		further.click();
+		event.emit(event.KEYDOWN, undefined, input.KEY.MINUS, true);
+		expect(distanceTo(0, 0, -50)).toBeCloseTo(687.5, 0);
+		// an arrow key turns, and with Shift it slides
+		event.emit(event.KEYDOWN, undefined, input.KEY.LEFT, true);
+		expect(camera.yaw).not.toBe(0);
+		const yaw = camera.yaw;
+		event.emit(event.KEYDOWN, undefined, input.KEY.SHIFT, true);
+		event.emit(event.KEYDOWN, undefined, input.KEY.LEFT, true);
+		event.emit(event.KEYUP, undefined, input.KEY.SHIFT);
+		expect(camera.yaw).toBe(yaw);
+		event.emit(event.KEYDOWN, undefined, input.KEY.HOME, true);
+		expect(pose()).toEqual([0, 0, -600, 0, 0]);
 	});
 
 	it("puts the camera back on closing, and on reset", () => {

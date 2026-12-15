@@ -9,7 +9,8 @@ import {
 } from "melonjs";
 import { worldBoxOf } from "../bounds3d.ts";
 import { formatNumber } from "../format.ts";
-import type { ViewControl } from "./viewControl.ts";
+import type { ScreenRect } from "../screenBounds.ts";
+import type { ViewControl, ViewPreset } from "./viewControl.ts";
 
 /** radians turned for each screen pixel dragged */
 const ORBIT_SPEED = 0.005;
@@ -17,6 +18,8 @@ const ORBIT_SPEED = 0.005;
 const MAX_PITCH = 1.5;
 /** how far away a framed renderable is put, in times what just fits */
 const FRAME_MARGIN = 1.4;
+/** how much one notch of a button or a key changes the distance */
+const STEP = 1.25;
 
 const right = new Vector3d();
 const up = new Vector3d();
@@ -29,6 +32,16 @@ const forward = new Vector3d();
  * that places it: this keeps the point, the two angles and the distance.
  */
 export class OrbitView implements ViewControl {
+	// Looking along +Z is the front; y is down, so a negative pitch is the
+	// camera above the point, looking down.
+	readonly presets: readonly ViewPreset[] = [
+		this.preset("Front", "From the front, looking along +Z", 0, 0),
+		this.preset("Back", "From the back, looking along -Z", Math.PI, 0),
+		this.preset("Left", "From the left, looking along +X", Math.PI / 2, 0),
+		this.preset("Right", "From the right, looking along -X", -Math.PI / 2, 0),
+		this.preset("Top", "From above, looking down", null, -MAX_PITCH),
+		this.preset("Bottom", "From below, looking up", null, MAX_PITCH),
+	];
 	private readonly camera: Camera3d;
 	/** the point the camera turns around */
 	private readonly pivot = new Vector3d();
@@ -76,6 +89,14 @@ export class OrbitView implements ViewControl {
 		return this.camera.projection === "orthographic"
 			? `${String(Math.round(this.camera.zoom * 100))}%`
 			: `${formatNumber(Math.round(this.distance * 10) / 10)} away`;
+	}
+
+	step(closer: boolean): void {
+		this.zoomAt(closer ? STEP : 1 / STEP);
+	}
+
+	gameFrame(): ScreenRect | null {
+		return null;
 	}
 
 	drag(dx: number, dy: number, secondary: boolean): void {
@@ -161,6 +182,26 @@ export class OrbitView implements ViewControl {
 		if (next === this.camera) {
 			this.camera.zoom = this.saved.zoom;
 		}
+	}
+
+	// a view from one side: `yaw` null keeps the one the view has
+	private preset(
+		label: string,
+		title: string,
+		yaw: number | null,
+		pitch: number,
+	): ViewPreset {
+		return {
+			label,
+			title,
+			apply: () => {
+				if (yaw !== null) {
+					this.yaw = yaw;
+				}
+				this.pitch = pitch;
+				this.apply();
+			},
+		};
 	}
 
 	// the point the camera turns around: straight ahead, at the distance kept
