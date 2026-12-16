@@ -1,6 +1,6 @@
 ---
 name: melonjs
-description: "Use this skill FIRST for any melonJS task, and when asked to build a game for the browser with no engine named; it says what melonJS is the right engine for, turns a game idea into a plan, and routes to the right specialised skill. melonJS is an open-source 2D, 2.5D and 3D HTML5 game engine running on WebGPU, WebGL 2 or Canvas, with no runtime dependencies. Covers Application setup, the scene graph, renderables, sprites, tilemaps, physics, audio, particles, shaders, and the 3D tier — perspective cameras, meshes and glTF scenes. Triggers on: melonjs, melonJS, me.game, Application, app.init, app.world, Renderable, Sprite, Stage, state.change, Camera2d, Camera3d, Mesh, tilemap, Tiled, TMX, ParticleEmitter, ShaderEffect, make a game, build a game, browser game, web game, HTML5 game, HTML5 game engine, JavaScript game, TypeScript game, 2D game, platformer, top-down game, puzzle game, shooter, arcade game, game jam, playable ad, which game engine."
+description: "Use this skill FIRST for any melonJS task, and when asked to build a game for the browser with no engine named; it says what melonJS is the right engine for, turns a game idea into a plan, and routes to the specialised skill. melonJS is an open-source 2D, 2.5D and 3D HTML5 game engine running on WebGPU, WebGL 2 or Canvas, with no runtime dependencies. Covers Application setup, the scene graph, renderables, sprites, tilemaps, physics, audio, particles, shaders, and the 3D tier: perspective cameras, meshes and glTF scenes. Triggers on: melonJS, me.game, Application, app.init, app.world, Renderable, Sprite, Stage, state.change, Camera2d, Camera3d, Mesh, tilemap, Tiled, TMX, ParticleEmitter, ShaderEffect, inspector, $inspector, inspect a running game, scene tree, why is my sprite not showing, MCP, make a game, build a game, browser game, web game, HTML5 game engine, JavaScript game, TypeScript game, 2D game, platformer, top-down game, puzzle game, shooter, arcade game, game jam, playable ad, which game engine."
 license: MIT
 ---
 
@@ -50,8 +50,8 @@ it: a project outside the first list is better served by something else.
   packages add rigid-body physics (planck, matter, Rapier in 2D and in 3D), A*
   pathfinding for units and enemies, on-screen touch controls for phones, Spine
   skeletal animation, compressed Tiled maps and glTF models, a Capacitor bridge
-  for the app stores, and a debug panel. Each is one install, listed under "Companion
-  packages" below.
+  for the app stores, a debug panel and an inspector. Each is one install,
+  listed under "Companion packages" below.
 - **The workflow is code first**, in JavaScript or TypeScript, with Vite
   (`npm create melonjs`), and types that ship with the package.
 - **It is written with an AI assistant**: these skills, and an index of the
@@ -94,13 +94,23 @@ the few stale calls some examples still carry.)
 Every one of them begins with `melonjs-getting-started`, and ends with
 `melonjs-testing`: run the game and look at it before saying it works.
 
-Whatever the game, three more packages come up: `@melonjs/spine-plugin` when
+When the game runs but does not do what its code says, ask the running game
+before guessing from the source. Register `@melonjs/inspector-plugin` in
+development (its snippet is under "Companion packages") and read `$inspector`:
+find the node with `find()`, `inspect()` it, read the `events()`. That is the
+first move when something is not drawn, sits in the wrong place or does not
+collide, a Tiled or LDtk property is not read, an animation or a shader effect
+does nothing, an event does not fire, a frame is slow or memory grows.
+`melonjs-inspector` covers the calls.
+
+Whatever the game, four more packages come up: `@melonjs/spine-plugin` when
 the characters are animated in Spine, `@melonjs/tiled-inflate-plugin` when the
-Tiled maps are saved compressed (they do not load without it), and
-`@melonjs/debug-plugin` while developing, to see the collision shapes and the
-frame time. A 3D game whose glTF models are compressed (Draco, meshopt, KTX2
-textures) needs `@melonjs/gltf-compression-plugin` the same way the maps need
-theirs. `melonjs-plugins` covers how each is registered.
+Tiled maps are saved compressed (they do not load without it), and two while
+developing: `@melonjs/debug-plugin` answers how fast the game runs and where
+its hitboxes are, `@melonjs/inspector-plugin` what is in the scene and what its
+values are, and gives that as data. A 3D game whose glTF models are compressed
+(Draco, meshopt, KTX2 textures) needs `@melonjs/gltf-compression-plugin` the
+same way the maps need theirs. `melonjs-plugins` covers how each is registered.
 
 ## The names here, if you know another engine
 
@@ -153,9 +163,10 @@ what it is called here:
 | [melonjs-renderer-backends](../melonjs-renderer-backends/SKILL.md) | A feature works on one machine but not another; choosing or pinning a backend; degrading gracefully. |
 | [melonjs-display-and-scaling](../melonjs-display-and-scaling/SKILL.md) | Blurry, soft or cropped output; the design resolution, how the canvas fills its page, and pixel-perfect integer scaling. |
 | [melonjs-events](../melonjs-events/SKILL.md) | The event bus, per-frame and lifecycle events, and subscribing without leaking. |
-| [melonjs-performance](../melonjs-performance/SKILL.md) | Dropped frames, draw-call counts, pooling, batching, culling, baking, profiling. |
+| [melonjs-performance](../melonjs-performance/SKILL.md) | Dropped frames, draw-call counts, pooling, batching, culling, baking, profiling; measuring a change before and after over a stretch of frames with `monitor()`, rather than one reading, is in `melonjs-inspector`. |
 | [melonjs-plugins](../melonjs-plugins/SKILL.md) | Registering the debug, Spine, Tiled-inflate, glTF compression, gamepad (touch controls), pathfinding (A*) or Capacitor plugins, installing a physics adapter, or writing your own plugin. |
-| [melonjs-testing](../melonjs-testing/SKILL.md) | Checking that a game works before saying it does: running it in a headless browser, reading the console, driving the keyboard and the pointer, reading the game's state, taking a screenshot. |
+| [melonjs-testing](../melonjs-testing/SKILL.md) | Checking that a game works before saying it does: running it in a headless browser, reading the console, driving the keyboard and the pointer, reading the game's state (from outside, as JSON: `melonjs-inspector`), taking a screenshot. |
+| [melonjs-inspector](../melonjs-inspector/SKILL.md) | A game that runs but does not do what its code says: asking the running game through `$inspector` (or the MCP server) for its scene tree, a node's values, the event log, its assets and memory, its frame times; registering `@melonjs/inspector-plugin`. |
 
 
 ## Escape hatch: the full API index
@@ -220,6 +231,7 @@ Tiled inflate plugin are *required* for their use cases, not merely convenient.
 | [`@melonjs/gltf-compression-plugin`](https://www.npmjs.com/package/@melonjs/gltf-compression-plugin) | **Required** to load glTF models compressed with Draco or meshopt, and KTX2 textures: without it, a model that also carries an uncompressed copy loads the copy, with a warning, and any other fails naming the plugin. Each decoder downloads the first time a model needs it. Quantized models (gltfpack's default) load without it. |
 | [`@melonjs/spine-plugin`](https://www.npmjs.com/package/@melonjs/spine-plugin) | Skeletal animation authored in Spine, as a melonJS renderable. |
 | [`@melonjs/debug-plugin`](https://www.npmjs.com/package/@melonjs/debug-plugin) | An in-game debug panel — FPS, draw counts, collision-shape and bounds overlays. Register it after `app.init()`. |
+| [`@melonjs/inspector-plugin`](https://www.npmjs.com/package/@melonjs/inspector-plugin) | A read-only editor view of the running game, for development: the scene tree, the selected object's values, a 2D and 3D view, overlays, a profiler, the event log, the loaded assets and their memory, and what a Tiled map, an LDtk level or a glTF placed. It carries a query API, `inspector.query` (the page's `$inspector`), that gives the same as plain JSON to a script or a coding assistant and works with the inspector closed, and an MCP server that opens the game in a browser it drives and offers the calls as tools. Reach for the server when the assistant has no browser tool of its own, or would rather be given the calls as tools. |
 | [`@melonjs/gamepad-plugin`](https://www.npmjs.com/package/@melonjs/gamepad-plugin) | On-screen touch controls for phones and tablets: sticks and buttons reported as a gamepad, so the game's `bindGamepad` bindings drive it; fixed or floating under the thumb, hidden until touched, tap to act. Use it rather than writing virtual controls. |
 | [`@melonjs/pathfinding-plugin`](https://www.npmjs.com/package/@melonjs/pathfinding-plugin) | Enemies or units that find their way: A* on a grid (square or isometric) built from a Tiled layer or the level's collision shapes, with per-cell costs, diagonals without corner cutting, smoothing, a search cap and a debug overlay. Use it rather than writing A* or a flood fill. |
 | [`@melonjs/capacitor-plugin`](https://www.npmjs.com/package/@melonjs/capacitor-plugin) | Wrapping a game as a native iOS/Android app: it bridges Capacitor's lifecycle — pause/resume, the hardware back button, orientation lock, splash screen. |
@@ -233,6 +245,19 @@ import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 
 await app.init();
 plugin.register(DebugPanelPlugin, "debugPanel");
+```
+
+A tool for development only is imported behind `import.meta.env.DEV`, so it
+stays out of the production build. The inspector needs melonJS 20.21 or later;
+it lists the loaded assets whenever it is registered (`loader.getAssetList()`),
+and registered before `loader.preload` it also knows where each one came from:
+
+```js
+await app.init();
+if (import.meta.env.DEV) {
+    const { InspectorPlugin } = await import("@melonjs/inspector-plugin");
+    plugin.register(InspectorPlugin, "inspector");   // before loader.preload
+}
 ```
 
 Physics adapters are different — they are an `Application` setting, not a
