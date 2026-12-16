@@ -27,10 +27,10 @@ export const GPU_BACKENDS = [
  * @param {number} size - the canvas's width and height
  * @param {object} [settings] - more Application settings, e.g.
  * `failIfMajorPerformanceCaveat: false` to draw on a software device too
- * @returns {(ctx: object) => object} `getRenderer(ctx)`: the renderer, or
- * the test skipped, naming the backend, when it is not available
+ * @returns {(ctx: object) => object} `getApp(ctx)`: the application, or the
+ * test skipped, naming the backend, when it is not available
  */
-export function useGPUBackend(renderer, size, settings = {}) {
+export function useGPUApp(renderer, size, settings = {}) {
 	const name = renderer === video.WEBGPU ? "WebGPU" : "WebGL 2";
 	let app;
 	let available = false;
@@ -68,6 +68,21 @@ export function useGPUBackend(renderer, size, settings = {}) {
 		if (!available) {
 			ctx.skip(`${name} not available in this environment`);
 		}
-		return app.renderer;
+		return app;
+	};
+}
+
+/**
+ * {@link useGPUApp}, for a spec that only needs the renderer
+ * @param {number} renderer - `video.WEBGL` or `video.WEBGPU`
+ * @param {number} size - the canvas's width and height
+ * @param {object} [settings] - more Application settings
+ * @returns {(ctx: object) => object} `getRenderer(ctx)`: the renderer, or
+ * the test skipped, naming the backend, when it is not available
+ */
+export function useGPUBackend(renderer, size, settings = {}) {
+	const getApp = useGPUApp(renderer, size, settings);
+	return (ctx) => {
+		return getApp(ctx).renderer;
 	};
 }

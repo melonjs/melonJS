@@ -1,6 +1,6 @@
 ---
 name: melonjs-scenes-and-state
-description: "Use this skill for scene structure and game flow in melonJS — Stage subclasses, the state manager, transitions, pausing, the update loop, timers and tweens. Covers onResetEvent versus the constructor, state.set before state.change, the camera and world lifecycle per stage, and pause-aware timing. Triggers on: Tween, easing, fade out, flash, pulse, punch, shrink back, ease in, ease out, animate over time, countdown in update, Stage, state, state.set, state.change, state.transition, pixelate, iris, star wipe, Trigger transition, retry level, play again, restart, state.reload, state.pause, pauseOnBlur, resumeOnFocus, onResetEvent, onDestroyEvent, onActivateEvent, onDeactivateEvent, PLAY, MENU, LOADING, update loop, GAME_UPDATE, timer, setTimeout, setInterval, Tween, freeze, setFocusEvents, focusEvents, host or portal pause, YouTube Playables onPause, save, save.add, setStorage, createCloudStorage, flush, localStorage, cloud save, high score persistence."
+description: "Use this skill for scene structure and game flow in melonJS — Stage subclasses, the state manager, transitions, pausing, the update loop, timers and tweens. Covers onResetEvent versus the constructor, state.set before state.change, the camera and world lifecycle per stage, and pause-aware timing. Triggers on: Tween, easing, fade out, flash, pulse, punch, shrink back, ease in, ease out, animate over time, countdown in update, Stage, state, state.set, state.change, state.transition, pixelate, iris, star wipe, Trigger transition, retry level, play again, restart, state.reload, state.pause, state.step, step a frame, frame by frame, pauseOnBlur, resumeOnFocus, onResetEvent, onDestroyEvent, onActivateEvent, onDeactivateEvent, PLAY, MENU, LOADING, update loop, GAME_UPDATE, timer, setTimeout, setInterval, Tween, freeze, setFocusEvents, focusEvents, host or portal pause, YouTube Playables onPause, save, save.add, setStorage, createCloudStorage, flush, localStorage, cloud save, high score persistence."
 license: MIT
 ---
 
@@ -144,6 +144,7 @@ state.transition("mask", "#000", 500, player, { center: player }); // the player
 state.transition("mask", "#000", 400, new Ellipse(0, 0, 1, 1), { center: player, invert: true });
 state.transition("pixelate", "#000", 300);  // blocks up to 32px; a 4th argument sets the size
 state.pause();                               // freeze update, keep drawing
+state.step(30);                              // paused: 30 frames on, still paused
 state.resume();
 app.freeze(150);                             // brief hit-stop (proxies state.freeze)
 ```
@@ -305,6 +306,36 @@ Everything else is as with the window: `pauseOnBlur`, `stopOnBlur` and
 keys released, and only a pause the engine applied is undone. It can be called
 before or after creating the application.
 
+### Stepping a paused game
+
+`state.step()` (20.21) advances a paused game by whole frames and leaves it
+paused: a debugger's "step one frame", to catch what lasts a frame (a
+collision response, the first frame of an animation, a flicker), and the way a
+test or a script drives a game the same way on every run.
+
+```js
+state.pause();
+state.step();               // one frame of one logic step, 1000 / world.fps ms
+state.step(30);             // thirty frames
+state.step(1, 1000 / 30);   // one frame of a given length, in ms
+state.isPaused();           // still true
+```
+
+Each frame is a frame of the running game, of the length given rather than
+the time it takes: the world and the stage update, pauseable timers, tweens
+and physics (built-in or an adapter) move on, and it is drawn; then
+`event.STATE_STEP` comes, with the frame's length. `state.isPaused()` reads
+`false` inside a stepped frame, so a stage guarded as above steps too, and
+`STATE_PAUSE` / `STATE_RESUME` are not sent. It is synchronous: the next line
+reads the world as the frames left it. How long the game sat paused before is
+not counted, and `state.resume()` afterwards goes on from there with no
+catching up.
+
+It returns `false` and runs nothing when the game is not paused, when the loop
+is stopped (`state.stop()`, a level loading) or the loading screen is up, or
+when called from inside a frame (an update, a draw, an event of the loop). With
+several applications on the page, `app.step()` steps one of them.
+
 ## The update loop
 
 There is no loop you own. Logic goes in `update(dt)` overrides, or a
@@ -443,7 +474,9 @@ Four traps:
   1000 ms.
 - **Tweens freeze during `state.pause()` / `freeze()`** unless
   `tween.updateWhenPaused = true` — which is how you get an effect that decays
-  *through* a hit-stop.
+  *through* a hit-stop. A tween started during the pause waits too (before
+  20.21 it ran), so a pause menu's own tween needs the flag; each frame of
+  `state.step()` moves a tween on by the frame's length.
 - **Stop a tween before destroying its target**, or `onUpdate` fires against a
   dead renderable.
 
@@ -669,6 +702,8 @@ When `setStorage()` switches storage:
 | an array (path) tween wanders further on each replay, or goes `NaN` with `yoyo` | before 20.13 `start()` re-prepended the start value to the path and `yoyo` swapped the array into the start value; upgrade |
 | a repeating or `yoyo` tween runs a single cycle when started again (a pulse pulses once, a yoyo stays at the far end) | before 20.13 `start()` did not restore the `repeat` count the first run had used up; upgrade |
 | effect stops during a hit-stop | tween needs `updateWhenPaused = true` |
+| a tween on the pause menu stopped animating (20.21) | a tween started during the pause waits for the game, as one already running does: set `updateWhenPaused = true` |
+| `state.step()` returns `false` and nothing moves | the game is not paused, the loop is stopped (a level loading) or the loading screen is up, or it was called from inside a frame |
 | a `delay` / `repeat` / `repeatDelay` function reads the wrong `this` (the stage, or `undefined`) | it is an arrow function, which keeps the `this` of the code around it: use a `function` to get the tweened object |
 | a random `repeatDelay` is the same on every cycle | it was a number worked out once (`repeatDelay: math.randomFloat(…)`); pass a function, `() => math.randomFloat(…)`, which is read before each cycle |
 | crash after a stage switch | callback ran during teardown — guard with `state.isCurrent` |

@@ -1,6 +1,6 @@
 ---
 name: melonjs-testing
-description: "Use this skill to check that a melonJS game actually works before saying it does: running it in a headless browser, reading the console the engine writes, finding out which renderer the run got, driving the keyboard and the pointer, reading the game's state from outside, and taking a screenshot. Covers what a clean run looks like, the console lines that are noise, and why a game that passes on a software renderer has not been checked on a GPU. Triggers on: test the game, check it works, verify, does it run, headless, Playwright, Puppeteer, screenshot, console errors, end-to-end test, e2e, smoke test, automated test, CI, debug, nothing happens, blank screen, black screen, it does not work."
+description: "Use this skill to check that a melonJS game actually works before saying it does: running it in a headless browser, reading the console the engine writes, finding out which renderer the run got, driving the keyboard and the pointer, reading the game's state from outside, and taking a screenshot. Covers what a clean run looks like, the console lines that are noise, and why a game that passes on a software renderer has not been checked on a GPU. Triggers on: test the game, check it works, verify, does it run, headless, Playwright, Puppeteer, screenshot, console errors, end-to-end test, e2e, smoke test, automated test, CI, flaky test, deterministic, step a frame, frame by frame, debug, nothing happens, blank screen, black screen, it does not work."
 license: MIT
 ---
 
@@ -165,6 +165,29 @@ several. To press one from inside the page instead, expose `input` as `app`
 is and call `input.triggerKeyEvent(input.KEY.LEFT, true)`, then `false`. A renderable that never gets its pointer events has `isKinematic` left
 at `true`, the third rule of `melonjs`.
 
+## Step the game rather than wait
+
+A wait runs however many frames the machine manages in that time, so what it
+checks changes from run to run. Pause the game and step it instead (20.21):
+`app.step(n)` runs exactly `n` frames of one logic step each, updated and
+drawn, and returns once they are; the game stays paused.
+
+```js
+// ArrowRight held for exactly 30 frames: the same result on every run
+const x = await page.evaluate(() => {
+    app.pause();
+    input.triggerKeyEvent(input.KEY.RIGHT, true);   // `input` exposed as `app` is
+    app.step(30);
+    input.triggerKeyEvent(input.KEY.RIGHT, false);
+    return player.pos.x;
+});
+```
+
+What lasts a frame (a collision response, the first frame of an animation) is
+caught one `app.step()` at a time, and a screenshot after the steps shows the
+world as they left it. `app.resume()` lets the game run on from there.
+`melonjs-scenes-and-state` says what a stepped frame runs.
+
 ## Look at a frame
 
 `page.locator("canvas").screenshot()` captures what was drawn, on every
@@ -203,6 +226,7 @@ them.
 | the effect just added is not in the screenshot | the run is on `CANVAS renderer`, where shader effects are inert: accept the software GPU in the harness |
 | the only complaint is an anonymous `Error at warning (…)` | a deprecation, whose message is in the collapsed group before it: match console text on `is deprecated` |
 | a key press does nothing in the harness, and works by hand | pressed and released inside one frame: hold it across several |
+| a check passes on one run and fails on the next, or only on a slower machine | it waited a fixed time, a different number of frames each run: pause and `app.step(n)` |
 | a click lands beside its target | page coordinates were used as game coordinates: scale by the canvas's bounding box |
 | the game runs in the harness and stalls for a user | timings on a software rasterizer mean nothing: measure on a real GPU (`melonjs-performance`) |
 | it passes here and fails on a user's machine | the harness got WebGL and the user WebGPU, or the reverse: pin each with the address fragment and check both |

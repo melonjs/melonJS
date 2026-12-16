@@ -45,6 +45,13 @@ let _animFrameId: number = -1;
 // whether the game state is "paused"
 let _isPaused: boolean = false;
 
+// whether a frame of `state.step()` is being run: the game is paused, and
+// runs that frame as it would running
+let _stepping: boolean = false;
+
+// the stepped frames run so far, counted from 1: the current one while one runs
+let _steppedFrame: number = 0;
+
 // list of stages
 const _stages: Record<number, StageEntry> = {};
 
@@ -242,6 +249,59 @@ function _pauseRunLoop(): void {
 	 * @internal
 	 */
 	_isPaused = true;
+}
+
+/**
+ * Whether the paused game can be stepped now: the loop is started (it is
+ * stopped while a level loads, and while a stage switch waits for its
+ * warm-ups), and the loading screen is not up.
+ * @returns true if a stepped frame can run
+ * @ignore
+ * @internal
+ */
+export function stepAllowed(): boolean {
+	return _isPaused && _animFrameId !== -1 && _state !== state.LOADING;
+}
+
+/**
+ * Mark the frames of a step as running, or the step as over: while they
+ * run, `state.isPaused()` is false, so everything that stops for a pause
+ * (the world's objects, pauseable timers, physics, a game's own checks)
+ * runs them as it runs a frame of the running game.
+ * @param value - true while the frames run
+ * @ignore
+ * @internal
+ */
+export function setStepping(value: boolean): void {
+	_stepping = value;
+}
+
+/**
+ * @returns true while the frames of a step run
+ * @ignore
+ * @internal
+ */
+export function isStepping(): boolean {
+	return _stepping;
+}
+
+/**
+ * Count a new stepped frame, at its start
+ * @ignore
+ * @internal
+ */
+export function nextSteppedFrame(): void {
+	_steppedFrame++;
+}
+
+/**
+ * @returns the stepped frame being run, a number unique to it; 0 outside
+ * a step
+ * @ignore
+ * @internal
+ */
+export function steppedFrame(): number {
+	return _stepping ? _steppedFrame : 0;
 }
 
 /**
@@ -576,8 +636,9 @@ const state = {
 	 * @param [music=false] - pause current music track on screen pause
 	 */
 	pause(music: boolean = false): void {
-		// only pause when we are not loading stuff
-		if (_state !== this.LOADING && !this.isPaused()) {
+		// only pause when we are not loading stuff; the pause itself, which a
+		// stepped frame does not end (`isPaused()` is false while it runs)
+		if (_state !== this.LOADING && !_isPaused) {
 			// stop the main loop
 			_pauseRunLoop();
 			// current music stop
@@ -619,7 +680,7 @@ const state = {
 	 * @param [music=false] - resume current music track on screen resume
 	 */
 	resume(music: boolean = false): void {
-		if (this.isPaused()) {
+		if (_isPaused) {
 			// caller is taking over — drop any in-flight freeze
 			_cancelFreeze();
 			// resume the main loop
@@ -687,7 +748,7 @@ const state = {
 			_freezeEndsAt = newEndsAt;
 			// only own the pause if the game wasn't already paused — that way
 			// _endFreeze() won't unpause a manually-paused game on timer expiry
-			_freezeStartedPause = !this.isPaused();
+			_freezeStartedPause = !_isPaused;
 			if (_freezeStartedPause) {
 				this.pause(music);
 			}
@@ -709,11 +770,58 @@ const state = {
 	},
 
 	/**
-	 * Return the pause state of the state manager
+	 * Return the pause state of the state manager.
+	 *
+	 * False during a frame run by {@link state.step}: the game is paused,
+	 * and runs that frame as it would running. True again once `step()`
+	 * returns.
 	 * @returns true if the game is paused
 	 */
 	isPaused(): boolean {
-		return _isPaused;
+		return _isPaused && !_stepping;
+	},
+
+	/**
+	 * Advance the paused game by whole frames, and leave it paused: a
+	 * debugger's "step one frame", to catch what lasts a frame (a collision
+	 * response, the first frame of an animation, a flicker), and to drive a
+	 * game exactly the same way on every run, from a test or a script.
+	 *
+	 * Each frame is a frame of the running game, of the length given rather
+	 * than the time it takes: `GAME_BEFORE_UPDATE`, `GAME_UPDATE`, the world
+	 * and the stage updated with `dt`, `GAME_AFTER_UPDATE`, then a draw
+	 * (`GAME_BEFORE_DRAW`, `GAME_AFTER_DRAW`), then {@link event.STATE_STEP}.
+	 * Everything that stops for a pause runs it: the world's objects,
+	 * pauseable timers, tweens, the built-in physics and the adapters.
+	 * `state.isPaused()` reads false while it runs, and `STATE_PAUSE` /
+	 * `STATE_RESUME` are not sent.
+	 *
+	 * It is synchronous: when it returns, the frames are updated and drawn,
+	 * and the next line reads the world as they left it. What sat paused
+	 * before is not counted, and `state.resume()` afterwards goes on from
+	 * there, with no catching up.
+	 *
+	 * It steps the application the state manager runs (the last one
+	 * initialized); {@link Application#step} steps a given one.
+	 * @param [frames=1] - the number of frames to run
+	 * @param [dt] - the length of each frame, in milliseconds: one logic
+	 * step by default, `1000 / world.fps` (1000 / 60 unless the game set
+	 * `world.fps`)
+	 * @returns true once the frames have run; false, and nothing run, when
+	 * the game is not paused, when the loop is stopped (`state.stop()`, a
+	 * level loading) or the loading screen is up, when called from inside a
+	 * frame (an update, a draw, an event of the loop, another step), or when
+	 * `frames` is less than 1 or `dt` is not a positive number
+	 * @example
+	 * state.pause();
+	 * state.step();                // one frame of one logic step
+	 * state.step(30);              // thirty frames
+	 * state.step(1, 1000 / 30);    // one frame of a given length, in ms
+	 * state.isPaused();            // true
+	 */
+	step(frames: number = 1, dt?: number): boolean {
+		const app = _app as Application | undefined;
+		return app !== undefined && app.step(frames, dt);
 	},
 
 	/**

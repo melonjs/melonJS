@@ -3,7 +3,12 @@ import type Camera2d from "./../camera/camera2d.ts";
 import { AUTO, CANVAS, WEBGL, WEBGPU } from "../const.ts";
 import type { PhysicsAdapter } from "../physics/adapter.ts";
 import World from "../physics/world.js";
-import state from "../state/state.ts";
+import state, {
+	isStepping,
+	nextSteppedFrame,
+	setStepping,
+	stepAllowed,
+} from "../state/state.ts";
 import { boot, initialized } from "../system/bootstrap.ts";
 import * as device from "../system/device.js";
 import { hasDOM } from "../system/dom.ts";
@@ -24,6 +29,7 @@ import {
 	STATE_CHANGE,
 	STATE_RESTART,
 	STATE_RESUME,
+	STATE_STEP,
 	TICK,
 	VIDEO_INIT,
 	WINDOW_ONORIENTATION_CHANGE,
@@ -143,6 +149,10 @@ function resolvePhysicSetting(physic: ApplicationSettings["physic"]): {
  * // access the viewport
  * app.viewport.follow(player, app.viewport.AXIS.BOTH);
  */
+// frames being updated or drawn, by any application: a step is not run
+// from inside one
+let framesInProgress = 0;
+
 export default class Application {
 	/**
 	 * the parent HTML element holding the main canvas of this application.
@@ -1225,117 +1235,214 @@ export default class Application {
 	 * @param time - current timestamp as provided by the RAF callback
 	 */
 	update(time: number): void {
-		// a world just rebuilt is stepped on this frame, skipped or not
-		const stepOwed = this._stepOwed;
-		// handle frame skipping if required
-		if (++this.frameCounter % this.frameRate === 0 || stepOwed) {
-			// reset the frame counter
-			this.frameCounter = 0;
-			this._stepOwed = false;
+		framesInProgress++;
+		try {
+			// a world just rebuilt is stepped on this frame, skipped or not
+			const stepOwed = this._stepOwed;
+			// handle frame skipping if required
+			if (++this.frameCounter % this.frameRate === 0 || stepOwed) {
+				// reset the frame counter
+				this.frameCounter = 0;
+				this._stepOwed = false;
 
-			// publish notification
-			emit(GAME_BEFORE_UPDATE, time);
-			this.accumulator += timer.getDelta();
-			this.accumulator = Math.min(this.accumulator, this.accumulatorMax);
+				// publish notification
+				emit(GAME_BEFORE_UPDATE, time);
+				this.accumulator += timer.getDelta();
+				this.accumulator = Math.min(this.accumulator, this.accumulatorMax);
 
-			this.updateDelta = timer.interpolation ? timer.getDelta() : this.stepSize;
-			// a step drains what it really cost, so a scene too heavy for real
-			// time slows down rather than spiralling; but never more than the
-			// accumulator can hold, or one update slower than that would need
-			// more saved time than it is allowed, and the world would never be
-			// stepped (nor the cost measured) again
-			this.accumulatorUpdateDelta = timer.interpolation
-				? this.updateDelta
-				: Math.min(
-						Math.max(this.updateDelta, this.lastUpdateDelta),
-						Math.max(this.accumulatorMax, this.updateDelta),
+				this.updateDelta = timer.interpolation
+					? timer.getDelta()
+					: this.stepSize;
+				// a step drains what it really cost, so a scene too heavy for real
+				// time slows down rather than spiralling; but never more than the
+				// accumulator can hold, or one update slower than that would need
+				// more saved time than it is allowed, and the world would never be
+				// stepped (nor the cost measured) again
+				this.accumulatorUpdateDelta = timer.interpolation
+					? this.updateDelta
+					: Math.min(
+							Math.max(this.updateDelta, this.lastUpdateDelta),
+							Math.max(this.accumulatorMax, this.updateDelta),
+						);
+
+				if (stepOwed) {
+					// one step now rather than once a whole step of time has
+					// passed; the time it is ahead by is not paid back, which
+					// would leave the next frame without one
+					this.accumulator = Math.max(
+						this.accumulator,
+						this.accumulatorUpdateDelta,
 					);
-
-			if (stepOwed) {
-				// one step now rather than once a whole step of time has
-				// passed; the time it is ahead by is not paid back, which
-				// would leave the next frame without one
-				this.accumulator = Math.max(
-					this.accumulator,
-					this.accumulatorUpdateDelta,
-				);
-			}
-
-			while (
-				this.accumulator >= this.accumulatorUpdateDelta ||
-				timer.interpolation
-			) {
-				this.lastUpdateStart = globalThis.performance.now();
-
-				// game update event
-				if (!state.isPaused()) {
-					emit(GAME_UPDATE, time);
 				}
 
-				// update all objects (and pass the elapsed time since last frame)
-				this.isDirty = this.world.update(this.updateDelta);
-				this.isDirty =
-					state.current()!.update(this.updateDelta) || this.isDirty;
+				while (
+					this.accumulator >= this.accumulatorUpdateDelta ||
+					timer.interpolation
+				) {
+					this._updateOnce(time);
 
-				this.lastUpdate = globalThis.performance.now();
-				this.lastUpdateDelta = this.lastUpdate - this.lastUpdateStart;
+					this.accumulator -= this.accumulatorUpdateDelta;
+					if (timer.interpolation) {
+						this.accumulator = 0;
+						break;
+					}
+				}
 
-				this.accumulator -= this.accumulatorUpdateDelta;
-				if (timer.interpolation) {
-					this.accumulator = 0;
+				// publish notification
+				emit(GAME_AFTER_UPDATE, this.lastUpdate);
+			}
+		} finally {
+			framesInProgress--;
+		}
+	}
+
+	/**
+	 * One update of the world and the stage by `updateDelta`: each step of
+	 * the running loop, and each frame of {@link Application#step}.
+	 * @param time - the frame's timestamp
+	 * @ignore
+	 * @internal
+	 */
+	_updateOnce(time: number): void {
+		this.lastUpdateStart = globalThis.performance.now();
+
+		// game update event
+		if (!state.isPaused()) {
+			emit(GAME_UPDATE, time);
+		}
+
+		// update all objects (and pass the elapsed time since last frame)
+		this.isDirty = this.world.update(this.updateDelta);
+		this.isDirty = state.current()!.update(this.updateDelta) || this.isDirty;
+
+		this.lastUpdate = globalThis.performance.now();
+		this.lastUpdateDelta = this.lastUpdate - this.lastUpdateStart;
+	}
+
+	/**
+	 * Advance this application, paused, by whole frames, and leave it
+	 * paused. {@link state.step} steps the application the state manager
+	 * runs, and says what a stepped frame is.
+	 * @param [frames=1] - the number of frames to run
+	 * @param [dt] - the length of each frame, in milliseconds: one logic
+	 * step, {@link Application#stepSize}, by default
+	 * @returns true once the frames have run; false, and nothing run, when
+	 * the game is not paused, when the loop is stopped or the loading screen
+	 * is up, when called from inside a frame, or when `frames` is less than
+	 * 1 or `dt` is not a positive number
+	 * @example
+	 * app.pause();
+	 * app.step(30);
+	 * const player = app.world.getChildByName("player")[0];
+	 */
+	step(frames: number = 1, dt: number = this.stepSize): boolean {
+		const count = Math.floor(frames);
+		if (
+			!(count >= 1 && count < Infinity) ||
+			!(dt > 0 && dt < Infinity) ||
+			!this.isInitialized ||
+			framesInProgress > 0 ||
+			isStepping() ||
+			!stepAllowed()
+		) {
+			return false;
+		}
+		setStepping(true);
+		timer.beginStep(dt, this.stepSize);
+		try {
+			for (let i = 0; i < count; i++) {
+				// a frame may run game code that resumes, stops or reloads
+				// the game: the frames after are not a step's to run
+				if (i > 0 && !stepAllowed()) {
 					break;
 				}
+				this._stepFrame(dt);
 			}
-
-			// publish notification
-			emit(GAME_AFTER_UPDATE, this.lastUpdate);
+		} finally {
+			timer.endStep();
+			setStepping(false);
 		}
+		return true;
+	}
+
+	/**
+	 * One frame of {@link Application#step}: one update, a draw, then
+	 * `STATE_STEP`, after the draw as a frame of the running loop updates its
+	 * tweens there.
+	 * @param dt - the frame's length, in milliseconds
+	 * @ignore
+	 * @internal
+	 */
+	_stepFrame(dt: number): void {
+		const time = globalThis.performance.now();
+		nextSteppedFrame();
+		framesInProgress++;
+		try {
+			emit(GAME_BEFORE_UPDATE, time);
+			this.updateDelta = dt;
+			this._updateOnce(time);
+			emit(GAME_AFTER_UPDATE, this.lastUpdate);
+			// a step is run to be looked at: drawn even when nothing moved
+			this.isDirty = true;
+			this.draw();
+		} finally {
+			framesInProgress--;
+		}
+		emit(STATE_STEP, dt);
 	}
 
 	/**
 	 * draw the active scene/stage associated to this game
 	 */
 	draw(): void {
-		if (this.renderer.isContextValid && (this.isDirty || this.isAlwaysDirty)) {
-			// publish notification
-			emit(GAME_BEFORE_DRAW, globalThis.performance.now());
+		framesInProgress++;
+		try {
+			if (
+				this.renderer.isContextValid &&
+				(this.isDirty || this.isAlwaysDirty)
+			) {
+				// publish notification
+				emit(GAME_BEFORE_DRAW, globalThis.performance.now());
 
-			// prepare renderer to draw a new frame
-			this.renderer.clear();
+				// prepare renderer to draw a new frame
+				this.renderer.clear();
 
-			// The screen-space bracket `Container.draw` opens around a
-			// floating child is not exception-safe: a child that throws
-			// leaves the depth raised, and every later drain of the
-			// transparent queue then silently skips — for the rest of the
-			// session, since `reset()` only runs on a stage change. A frame is
-			// the natural boundary, and by here the previous one is over.
-			this.renderer.resetFrameState?.();
+				// The screen-space bracket `Container.draw` opens around a
+				// floating child is not exception-safe: a child that throws
+				// leaves the depth raised, and every later drain of the
+				// transparent queue then silently skips — for the rest of the
+				// session, since `reset()` only runs on a stage change. A frame is
+				// the natural boundary, and by here the previous one is over.
+				this.renderer.resetFrameState?.();
 
-			// Distance fog belongs to the camera that installed it, and is
-			// installed once per camera in `Camera2d.draw`. Clearing it here
-			// means a frame starts with none, so anything drawn before a camera
-			// gets to it cannot inherit the fog of whichever camera happened to
-			// draw last — including across frames, which is where it would be
-			// hardest to see.
-			this.renderer.setFog(null);
+				// Distance fog belongs to the camera that installed it, and is
+				// installed once per camera in `Camera2d.draw`. Clearing it here
+				// means a frame starts with none, so anything drawn before a camera
+				// gets to it cannot inherit the fog of whichever camera happened to
+				// draw last — including across frames, which is where it would be
+				// hardest to see.
+				this.renderer.setFog(null);
 
-			// render the stage
-			state.current()!.draw(this.renderer, this.world);
+				// render the stage
+				state.current()!.draw(this.renderer, this.world);
 
-			// set back to flag
-			this.isDirty = false;
+				// set back to flag
+				this.isDirty = false;
 
-			// ground shadows are held back until every opaque mesh is down
-			// (#1515); a scene that is nothing but meshes never switches away
-			// from mesh mode, so the pass is closed here
-			this.renderer.flushTransparent();
+				// ground shadows are held back until every opaque mesh is down
+				// (#1515); a scene that is nothing but meshes never switches away
+				// from mesh mode, so the pass is closed here
+				this.renderer.flushTransparent();
 
-			// flush/render our frame
-			this.renderer.flush();
-			this.renderer.endFrame();
+				// flush/render our frame
+				this.renderer.flush();
+				this.renderer.endFrame();
 
-			// publish notification
-			emit(GAME_AFTER_DRAW, globalThis.performance.now());
+				// publish notification
+				emit(GAME_AFTER_DRAW, globalThis.performance.now());
+			}
+		} finally {
+			framesInProgress--;
 		}
 	}
 }
