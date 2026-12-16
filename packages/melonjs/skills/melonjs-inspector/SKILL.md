@@ -187,6 +187,17 @@ what is in it, to see what is behind; `Shift+H` shows everything again.
 **The console.** The selection is `$me` (`$me.pos`, `$me.body.vel`), `null`
 when there is none.
 
+**A second screen.** The `⧉` button at the end of a dock's tabs moves the
+tab in front into a browser window of its own, to drag to another screen:
+Scene, Assets, Inspector (with its Watch list) or Actions; the Profiler and
+the Events have the same button. The pane is as live there, and the
+inspector's keys work in its window. Its `⇲ Dock` button, or closing the
+window, puts it back. `inspector.popOut("profiler")` (true when it is out;
+from a click, as a browser opens a window for nothing less),
+`inspector.dock("profiler")`, `inspector.poppedOut`. The windows close
+with the inspector and come back with it, where they were, a reload
+included.
+
 **Reload.** While registered it reloads the page when a file the page loaded
 changes on the server, and comes back as it was: open, with its selection,
 overlays and panels. Under Vite, which reloads by itself, only the coming
@@ -303,6 +314,9 @@ glTF.
 | a click on the game selects nothing, and the view cannot be dragged | Pick is off: the pointer is the game's. Turn it on in the toolbar, or select from the Scene dock |
 | `step()` returns `false`, or the Step button is greyed | the game is not paused (pause it, or `step(n, { pause: true })`), or it is loading or its loop is stopped (`state.stop()`): `melonjs-scenes-and-state` |
 | after `step_frames`, `wait` and `monitor_game` see nothing move | the step left the game paused: pass `resume: true`, or keep stepping |
+| the `⧉` button does nothing, or `popOut()` returns `false` | the browser opened no window: its pop-up blocker (allow pop-ups for the page), a sandboxed frame, or `popOut` called with no click behind it. The status bar says which. Also false while the inspector is closed, and on a narrow screen |
+| a pane's window closes by itself | the inspector closed (its windows go with it and come back with it), or the page that opened it went away and no reload came for it within a few seconds |
+| a pane's window is blank for a moment after a reload | the new page has not registered the plugin yet: the window is taken over when it does, and closes itself after five seconds if it does not |
 | `runAction(label)` resolves to `{ ran: false, error: 'There is no action "…".' }` | no action of that exact label: read `actions()`; the game adds them with `inspector.addAction`, after the plugin is registered |
 | an action's button shows a cross and a message | the action threw: the message is its error. The inspector is unaffected; fix the action |
 | an action written in the tab fails with `Cannot read properties of undefined` | its snippet uses `$me` with nothing selected: select a node first, or test `if ($me)` |

@@ -32,6 +32,7 @@ export { pickAll } from "./scene/picking.ts";
 export { Selection, type SelectionListener } from "./scene/selection.ts";
 export type {
 	InspectorGroup,
+	InspectorPane,
 	InspectorPluginOptions,
 	InspectorProperty,
 } from "./types.ts";

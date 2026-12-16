@@ -29,6 +29,8 @@ export interface StatusBarState {
 	eventsShowing: boolean;
 	/** what is said of the watching of files, or an empty string for nothing */
 	watching: string;
+	/** what went wrong and is worth saying, or an empty string for nothing */
+	notice: string;
 }
 
 // a figure and what it counts; `wide` for what a narrow screen has no room for
@@ -90,6 +92,14 @@ export function StatusBar(props: {
 				{state.drawCalls === null ? "" : String(state.drawCalls)}
 			</Figure>
 			<span className="mji-spacer" />
+			<span
+				className="mji-status-item mji-status-notice"
+				role="status"
+				hidden={state.notice === ""}
+				title={state.notice}
+			>
+				{state.notice}
+			</span>
 			<span
 				className="mji-status-item mji-status-watch"
 				title="The page is loaded again when one of its files changes"

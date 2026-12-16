@@ -37,6 +37,12 @@ export class AnimationModel extends Store {
 	 * preview's clock stops when it is not, rather than run on behind.
 	 */
 	isVisible: () => boolean = () => false;
+	/**
+	 * The window whose frames the preview's clock goes by: the one the
+	 * preview is drawn in, which is another once its pane was moved out.
+	 */
+	view: Pick<Window, "requestAnimationFrame" | "cancelAnimationFrame"> =
+		globalThis;
 	private target: Renderable | null = null;
 	private animations: SpriteAnimation[] = [];
 	/** follow the sprite, or look at an animation picked here */
@@ -210,11 +216,11 @@ export class AnimationModel extends Store {
 			return;
 		}
 		this.playing = playing;
-		cancelAnimationFrame(this.frameRequest);
+		this.view.cancelAnimationFrame(this.frameRequest);
 		if (playing) {
 			this.following = false;
 			this.clock = performance.now();
-			this.frameRequest = requestAnimationFrame(this.tick);
+			this.frameRequest = this.view.requestAnimationFrame(this.tick);
 		}
 		this.told = "";
 		this.refresh();
@@ -245,6 +251,6 @@ export class AnimationModel extends Store {
 				this.refresh();
 			}
 		}
-		this.frameRequest = requestAnimationFrame(this.tick);
+		this.frameRequest = this.view.requestAnimationFrame(this.tick);
 	};
 }

@@ -44,6 +44,20 @@ export interface InspectorGroup {
 	properties: (target: Renderable) => InspectorProperty[];
 }
 
+/**
+ * A pane of the inspector that can be moved into a browser window of its
+ * own ({@link InspectorPlugin#popOut}): a tab of one of the two docks, or
+ * one of the two panels under the viewport. The Watch list goes with the
+ * Inspector it is part of, and the bookmarks with the Scene.
+ */
+export type InspectorPane =
+	| "scene"
+	| "assets"
+	| "inspector"
+	| "actions"
+	| "profiler"
+	| "events";
+
 /** The options of the {@link InspectorPlugin}. */
 export interface InspectorPluginOptions {
 	/**

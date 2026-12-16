@@ -1,6 +1,7 @@
 import { state } from "melonjs";
 import type { InspectorPlugin } from "../../src/index.ts";
 import { bookmarksKey } from "../../src/reload/bookmarkStore.ts";
+import { popoutsKey } from "../../src/reload/popoutStore.ts";
 import { sessionKey } from "../../src/reload/sessionState.ts";
 import { userActionsKey } from "../../src/reload/userActionStore.ts";
 
@@ -25,6 +26,7 @@ export function forgetInspector(): void {
 	localStorage.removeItem(LAYOUT_KEY);
 	localStorage.removeItem(bookmarksKey());
 	localStorage.removeItem(userActionsKey());
+	localStorage.removeItem(popoutsKey());
 	sessionStorage.removeItem(sessionKey());
 }
 

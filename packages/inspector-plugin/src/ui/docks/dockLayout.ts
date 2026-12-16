@@ -40,6 +40,8 @@ export class DockLayout extends Store {
 	/** on a narrow screen: the dock the sheet shows, and whether it is up */
 	private sheetTab: DockSide = "scene";
 	private sheetUp = true;
+	/** the docks that hold nothing: every panel of theirs is in a window of its own */
+	private readonly vacant = new Set<DockSide>();
 
 	/** @param defaults - the docks' widths when nothing was remembered */
 	constructor(defaults: Record<DockSide, number>) {
@@ -68,6 +70,23 @@ export class DockLayout extends Store {
 	setCompact(compact: boolean): void {
 		if (compact !== this.compact) {
 			this.compact = compact;
+			this.changed();
+		}
+	}
+
+	/**
+	 * Say that a dock holds nothing, or something again: with every panel
+	 * of its own moved to a window, it takes no room beside the game.
+	 * @param side - the dock
+	 * @param vacant - true when nothing is left in it
+	 */
+	setVacant(side: DockSide, vacant: boolean): void {
+		if (vacant !== this.vacant.has(side)) {
+			if (vacant) {
+				this.vacant.add(side);
+			} else {
+				this.vacant.delete(side);
+			}
 			this.changed();
 		}
 	}
@@ -121,7 +140,10 @@ export class DockLayout extends Store {
 	 * @param side - the dock
 	 */
 	isHidden(side: DockSide): boolean {
-		return this.compact ? !this.isFront(side) : this.layout[side].collapsed;
+		if (this.compact) {
+			return !this.isFront(side);
+		}
+		return this.layout[side].collapsed || this.vacant.has(side);
 	}
 
 	/** the room taken under the game, in CSS pixels: the sheet and its tabs */
@@ -143,10 +165,8 @@ export class DockLayout extends Store {
 			return { scene: 0, inspector: 0 };
 		}
 		return {
-			scene: this.layout.scene.collapsed ? 0 : this.layout.scene.width,
-			inspector: this.layout.inspector.collapsed
-				? 0
-				: this.layout.inspector.width,
+			scene: this.isHidden("scene") ? 0 : this.layout.scene.width,
+			inspector: this.isHidden("inspector") ? 0 : this.layout.inspector.width,
 		};
 	}
 

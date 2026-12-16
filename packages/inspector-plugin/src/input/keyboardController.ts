@@ -57,16 +57,26 @@ const NOT_TYPED = new Set(["checkbox", "radio", "button", "submit", "reset"]);
  * Whether the keyboard is busy writing somewhere: in a filter of the
  * inspector, in a field of the game's own page. A letter typed there is not
  * a shortcut.
+ *
+ * Told by what the element is called rather than by its class: an element
+ * of another window (a pane moved out) is no instance of this window's
+ * classes.
+ * @param [page] - the document that has the keyboard: the game's own
+ * unless given
  */
-export function isTyping(): boolean {
-	const active = document.activeElement;
-	if (active instanceof HTMLInputElement) {
-		return !NOT_TYPED.has(active.type);
+export function isTyping(page: Document = document): boolean {
+	const active:
+		| (Element & { type?: unknown; isContentEditable?: unknown })
+		| null = page.activeElement;
+	if (active === null) {
+		return false;
+	}
+	const tag = active.tagName.toUpperCase();
+	if (tag === "INPUT") {
+		return !NOT_TYPED.has(String(active.type));
 	}
 	return (
-		active instanceof HTMLTextAreaElement ||
-		active instanceof HTMLSelectElement ||
-		(active instanceof HTMLElement && active.isContentEditable)
+		tag === "TEXTAREA" || tag === "SELECT" || active.isContentEditable === true
 	);
 }
 
@@ -92,6 +102,32 @@ export class KeyboardController {
 		event.on(event.KEYUP, this.onKeyUp);
 	}
 
+	/**
+	 * Read the keys of another window too: one a pane was moved to. The
+	 * engine hears the game's window alone, so the inspector's keys would
+	 * do nothing while that window has the keyboard. None of them goes to
+	 * the game.
+	 * @param view - the window
+	 * @returns what stops reading it
+	 */
+	listenTo(view: Window): () => void {
+		// the engine's key codes are the ones browsers give in `keyCode`
+		const down = (pressed: KeyboardEvent): void => {
+			// eslint-disable-next-line @typescript-eslint/no-deprecated
+			this.pressed(pressed.keyCode, !pressed.repeat, view.document);
+		};
+		const up = (released: KeyboardEvent): void => {
+			// eslint-disable-next-line @typescript-eslint/no-deprecated
+			this.onKeyUp(undefined, released.keyCode);
+		};
+		view.addEventListener("keydown", down);
+		view.addEventListener("keyup", up);
+		return () => {
+			view.removeEventListener("keydown", down);
+			view.removeEventListener("keyup", up);
+		};
+	}
+
 	/** stop reading the keyboard */
 	destroy(): void {
 		event.off(event.KEYDOWN, this.onKeyDown);
@@ -103,13 +139,18 @@ export class KeyboardController {
 		keyCode: number,
 		edge: boolean,
 	): void => {
+		this.pressed(keyCode, edge, document);
+	};
+
+	// a key went down, in the window of that document
+	private pressed(keyCode: number, edge: boolean, page: Document): void {
 		const { KEY } = input;
 		// followed even while typing, or its release there would be missed
 		if (keyCode === KEY.SHIFT) {
 			this.shiftHeld = true;
 			return;
 		}
-		if (isTyping()) {
+		if (isTyping(page)) {
 			return;
 		}
 		const actions = this.actions;
@@ -193,7 +234,7 @@ export class KeyboardController {
 			default:
 				break;
 		}
-	};
+	}
 
 	private readonly onKeyUp = (
 		_action: string | undefined,

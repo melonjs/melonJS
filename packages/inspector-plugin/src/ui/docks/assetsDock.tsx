@@ -251,6 +251,7 @@ export const AssetsDock = memo(function AssetsDock(props: {
 			<Memory model={model} />
 			<FilterInput
 				placeholder="Filter assets"
+				value={model.filter}
 				onInput={(text) => {
 					model.setFilter(text);
 				}}

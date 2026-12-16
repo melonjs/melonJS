@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import type { EventLog, LoggedEvent } from "../../events/eventLog.ts";
 import type { Store } from "../../util/store.ts";
 import { Button } from "../widgets/button.tsx";
@@ -44,11 +44,14 @@ function EventRow(props: { entry: LoggedEvent }) {
  * @param props.showing - whether the panel is the one under the viewport
  * @param props.tick - what tells when to read the log again: an event that
  * comes in tells nobody
+ * @param props.corner - what is put at the end of its bar: the button that
+ * moves it to a window of its own
  */
 export function EventsPanel(props: {
 	log: EventLog;
 	showing: boolean;
 	tick: Store;
+	corner?: ReactNode;
 }) {
 	const { showing } = props;
 	// told at once of what is asked of the log (paused, cleared)
@@ -126,6 +129,7 @@ export function EventsPanel(props: {
 						? `${paused}${String(matching.length)} events`
 						: `${paused}${String(matching.length)} of ${String(entries.length)} events`}
 				</span>
+				{props.corner}
 			</div>
 			<div
 				className="mji-events-list"

@@ -34,7 +34,9 @@ export function prepareSurface(
 	if (width <= 0 || height <= 0 || context === null) {
 		return null;
 	}
-	const ratio = globalThis.devicePixelRatio || 1;
+	// of the screen the canvas is on: a pane moved to a window of its own
+	// may be on another one
+	const ratio = canvas.ownerDocument.defaultView?.devicePixelRatio || 1;
 	const pixelWidth = Math.round(width * ratio);
 	const pixelHeight = Math.round(height * ratio);
 	if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {

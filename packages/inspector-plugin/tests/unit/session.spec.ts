@@ -47,6 +47,7 @@ const LOOK = {
 	overlays: { bounds: false, shapes: true, velocity: false },
 	pick: true,
 	outline: true,
+	popouts: [],
 };
 
 afterEach(() => {
@@ -153,6 +154,7 @@ describe("what is kept from one load of the page to the next", () => {
 			paused: true,
 			pick: true,
 			outline: true,
+			popouts: [],
 			profiler: false,
 			events: false,
 			overlays: { bounds: false, shapes: false, velocity: false },

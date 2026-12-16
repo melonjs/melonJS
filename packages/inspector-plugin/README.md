@@ -35,6 +35,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **what the level says** of what it placed, whether it was made with Tiled, LDtk or as a glTF scene: see [Levels and models](#levels-and-models)
 - **cameras** are in the tree too: zoom, bounds, what a 2D one sees, a 3D one's lens and angles
 - **docks you can resize** from their edge and hide from the toolbar; the layout is remembered
+- **panes on another screen**: the Scene, the Assets, the Inspector, the Actions, the Profiler and the Events each move into a browser window of their own, as live there as in the inspector, and come back by a button or by closing the window: see [Panes in their own window](#panes-in-their-own-window)
 - **an outline** around the selection, in 2D and in 3D, turned off from the Overlays menu (`O`) when it is in the way
 - **play and pause** from the toolbar, to watch values change while the game runs. While it runs, the camera and the keyboard are the game's; pause, and the free view is back
 - **a frame at a time**: the **Step** button beside Play, or `N`, runs one frame of the paused game and stops again, to catch what lasts a frame; hold the key to let it run slowly
@@ -87,9 +88,21 @@ if (import.meta.env.DEV) {
 
 ## Layout
 
-Laid out as scene editors are: the play control in the middle of the top bar, with the Step button and the Pick toggle beside it and the way back through the selections on the left; on the left a dock with the Scene and the Assets behind tabs, on the right a dock with the Inspector and the game's Actions behind tabs, each resizable; the game between them, with a header for the view and the Overlays menu, an orientation gizmo in its top right corner in 3D, and under it a status bar, with the profiler's panel opening above that.
+Laid out as scene editors are: the play control in the middle of the top bar, with the Step button and the Pick toggle beside it and the way back through the selections on the left; on the left a dock with the Scene and the Assets behind tabs, on the right a dock with the Inspector and the game's Actions behind tabs, each resizable; the game between them, with a header for the view and the Overlays menu, an orientation gizmo in its top right corner in 3D, and under it a status bar, with the profiler's panel opening above that. Any of the docks' tabs, and the panels under the game, can be moved to a window of its own: see [Panes in their own window](#panes-in-their-own-window).
 
 On a narrow screen (a phone, or a narrow frame, under 760 CSS pixels) there is no room for a dock on each side of the game: the docks share a sheet under it, one at a time behind Scene and Inspector tabs. A tap on the tab in front lowers the sheet, and a tap on the game brings the Inspector forward. Rows and buttons are larger, for a finger. The top bar keeps to the play control, the Pick toggle and the way out: turn Pick off to play a game with its touch controls. The buttons that go back and forward through the selections are left out, for want of room.
+
+## Panes in their own window
+
+With a second screen, the game can have the first to itself. Six panes move out, each into a browser window of its own: the four tabs of the docks (**Scene**, **Assets**, **Inspector**, **Actions**) and the two panels under the viewport (**Profiler**, **Events**). The Watch list goes with the Inspector it is part of, and the bookmarks with the Scene. The game's view, the toolbar and the status bar stay where they are.
+
+- The **⧉** button at the end of a dock's tabs moves the tab in front out; the Profiler and the Events have theirs at the end of their own heading. From code, `inspector.popOut("profiler")`.
+- A pane in its window is the same pane, drawn from the same inspector: it follows the game, a click in it selects, and the inspector's keys work while its window has the keyboard.
+- **⇲ Dock**, in the window's bar, puts the pane back; so does closing the window, and `inspector.dock("profiler")`. A dock with both its tabs out gives its room to the game.
+- The windows close when the inspector closes, and open again with it. Where each one was, and its size, is remembered for the page.
+- After a reload, a pane that was out is out again, **in the same window**: the page leaves its windows open for a few seconds when it goes, and the next load takes them over by their name, which a browser allows without a click. A window nobody comes back for closes itself. With `restore: false`, the windows close with the page.
+- A browser opens a window for a click or a key, not for a script on its own. Where it opens none (a pop-up blocker, a sandboxed frame), the pane stays in its dock, `popOut` returns `false`, and the status bar and the button say why. Nothing is thrown.
+- Not on a narrow screen: the buttons are left out there, and a pane that was out comes back when the screen becomes one.
 
 ## Controls
 
@@ -172,6 +185,8 @@ inspector.hide(hud);                 // and show(hud), showAll(), isHidden(hud)
 inspector.recordCosts(true);         // time every object's update and draw, by class
 inspector.toggleProfiler();          // or toggleProfiler(true) / toggleProfiler(false)
 inspector.toggleEvents();            // the Events panel, the same way
+inspector.popOut("profiler");        // a pane in its own window: true when it is; call it from a click
+inspector.dock("profiler");          // and back; inspector.poppedOut lists the panes that are out
 inspector.events.entries;            // the engine's events so far: name, time, detail, count
 inspector.toggleOverlay("shapes");   // "bounds", "shapes" or "velocity"; a second argument sets it on or off
 inspector.toggleOutline(false);      // the selection's outline, off or on
@@ -567,6 +582,7 @@ A development build needs none of this.
 - **An action runs the game's own code**: what a game added with `addAction`, or what was written in the Actions tab, when its button is clicked or a program calls `runAction`. What it changes is the game's business, and is not put back on closing.
 - **Hiding a node** uses the engine's own way of keeping something off a camera: it is put on no visibility layer (`visibilityLayer = 0`), which no camera draws, with everything in it. Its opacity is not touched, it is not drawn at all, and it still updates, collides and receives pointer events. Its own layers are put back when it is shown again or the inspector closes. It is the one thing the inspector changes in the scene.
 - **It listens to the engine's events** from the moment it is registered, to list them in the Events panel: a listener on each, which keeps a line of text. Those published every frame are not listened to unless asked for.
+- **A pane moved out is a browser window** the inspector opened (`window.open`), blank but for the pane: it loads nothing, and runs none of the game's code. It is closed with the inspector.
 - **The canvas is shown between the docks** by a CSS transform, taken off on closing. Its size does not change, so the engine sees no resize.
 
 ## Try it on the examples
@@ -609,10 +625,12 @@ The source is one folder a concern. `plugin.ts` holds the parts and the public A
 | `view/` | the camera while the inspector holds it: one control for a 2D camera, one for a 3D one; and what is drawn over the game and who its pointer belongs to (the overlays, the outline, Pick) |
 | `input/` | the pointer on the canvas, and the keys |
 | `actions/`, `assets/`, `events/`, `perf/`, `reload/` | the actions a game added and those written in the tab; the asset catalog; the log of the engine's events; the frame meter, the draw counter, the cost recorder and the figures the profiler shows; the file watcher and what is kept across a reload (the session, the bookmarks, the actions written in the tab) |
-| `ui/` | what is drawn in the page, in React: `inspector.tsx` is the whole tree and `root.tsx` where React starts and stops; then `docks/` (with the Inspector dock's own `sections/`), `panels/` under the viewport, `bars/`, what is laid over the `viewport/`, and the `widgets/` and hooks they are all made of. A `.tsx` file draws; beside it, a `…Model.ts` is what it draws, read from the game and kept with no React in it |
+| `ui/` | what is drawn in the page, in React: `inspector.tsx` is the whole tree and `root.tsx` where React starts and stops; then `docks/` (with the Inspector dock's own `sections/`), `panels/` under the viewport, `bars/`, what is laid over the `viewport/`, `popout/` for the panes moved to a window of their own, and the `widgets/` and hooks they are all made of. A `.tsx` file draws; beside it, a `…Model.ts` is what it draws, read from the game and kept with no React in it |
 | `util/` | reading and formatting values; `store.ts`, what every piece of the inspector's state is kept in |
 | `mcp/` | the MCP server, which runs in Node and not in the game: `gameSession.ts` drives the browser and asks the inspector, `tools.ts` says what each tool is, `server.ts` puts them on a server, `cli.ts` is the program |
 
 The page is drawn with React 19, which is inside the built plugin (`build/index.js`, about 970 kB as written and 190 kB gzipped, of which the plugin's own code is about 340 kB and 85 kB): a game installs nothing for it, and a React of the page's own is another copy that the inspector never meets. What the inspector knows is not in React. It is kept in stores (`util/store.ts`: the selection, the watches, the bookmarks, where the docks are, what each dock last read of the scene), which the query API and `inspector.*` use with no page at all, and which components read through `useSyncExternalStore`. A change to a store is on the page when the call that made it returns: React is told to draw at once (`flushSync`, in `ui/root.tsx` and nowhere else), since `inspector.select(node)` is followed by a reading of the page. The scene is read again four times a second, and that must stay cheap with hundreds of rows in sight: a dock's model reads everything once and gives each row a stamp of what it shows, and each row asks only for its own stamp, so the rows that are drawn again are those whose text changed. What moves at each frame is not React's: the graphs, the thumbnails, the animation preview, the gizmo and the lines over the game are drawn by hand, on a canvas or an SVG a component owns; so is the game's own canvas, fitted between the docks by a CSS transform.
+
+A pane moved to its own window is still in the one tree: `ui/popout/pane.tsx` draws it through a portal into the window's document, which `ui/popout/popouts.ts` opened and got ready (the style sheet, the `mji` class on its body). So a component of a pane cannot take the game's window for its own: it reaches its document and its window from an element (`ownerDocument`, `defaultView`) for anything it listens to or measures against, the pixel ratio of a canvas and the clock of an animation included, and tells an element by its tag rather than by `instanceof`, which is false for an element of another window.
 
 The tests run in a browser. `tests/*.spec.ts` (and `.tsx`) drive the whole plugin on a real game, as a person does; `tests/unit/` test one part at a time; `tests/helpers/` has what both share: reading the docks back, real pointer and key events, drawing one component on its own, cleaning up after a test.

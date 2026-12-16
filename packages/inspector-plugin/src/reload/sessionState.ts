@@ -1,6 +1,8 @@
 import { Container, type Renderable } from "melonjs";
 import type { OverlayName } from "../geometry/sceneOverlays.ts";
 import { nameOf } from "../scene/nodeKind.ts";
+import type { InspectorPane } from "../types.ts";
+import { PANES } from "../ui/popout/panes.ts";
 import { className } from "../util/format.ts";
 
 /** where the state is kept, before the address of the page */
@@ -34,6 +36,8 @@ export interface SessionState {
 	pick: boolean;
 	/** whether the selection is outlined over the game */
 	outline: boolean;
+	/** the panes that were in a window of their own */
+	popouts: InspectorPane[];
 	/** the way to the selection from the world, or `null` for none */
 	selection: PathStep[] | null;
 	/** what was watched: the way to each renderable, and which property */
@@ -173,6 +177,9 @@ export function loadSession(): SessionState | null {
 			// on unless turned off: what a session of before them had
 			pick: state.pick !== false,
 			outline: state.outline !== false,
+			popouts: Array.isArray(state.popouts)
+				? PANES.filter((pane) => (state.popouts as unknown[]).includes(pane))
+				: [],
 			selection: isPath(state.selection) ? state.selection : null,
 			watches: Array.isArray(state.watches)
 				? state.watches.filter(isSavedWatch)

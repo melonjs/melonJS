@@ -505,6 +505,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 }
 .mji-status-button { height: 20px; font-size: 11px; }
 .mji-status-watch { overflow: hidden; text-overflow: ellipsis; }
+.mji-status-notice { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #e0b050; }
 .mji-status-button[aria-pressed="true"] { color: var(--mji-accent); }
 .mji-profiler {
 	position: absolute;
@@ -830,15 +831,48 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-compact .mji-anim-chip { height: 28px; }
 .mji-compact .mji-costs { flex: 1; min-width: 0; }
 .mji-compact .mji-gizmo { transform: scale(0.82); transform-origin: top right; }
+
+/* a pane in a window of its own: the window's body is the root, the pane
+   fills it under a bar */
+.mji-popout {
+	margin: 0;
+	pointer-events: auto;
+	display: flex;
+	flex-direction: column;
+	background: var(--mji-base);
+	overflow: hidden;
+}
+.mji-popout-bar {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: ${String(TOOLBAR_HEIGHT)}px;
+	padding: 0 8px;
+	border-bottom: 1px solid var(--mji-line);
+}
+.mji-button.mji-popout-dock { background: var(--mji-dark); border-color: var(--mji-line); }
+.mji-popout > .mji-body { margin: 6px; border-radius: 4px; }
+.mji-popout > .mji-profiler { position: static; flex: 1; min-height: 0; height: auto; border-top: 0; }
+.mji-popout .mji-watch { max-height: 45vh; }
+.mji-popout .mji-bookmarks { max-height: 35vh; }
+/* what moves a pane out: at the end of the row of tabs, or of a panel */
+.mji-button.mji-popout-button { flex: none; padding: 0 5px; min-width: 22px; height: 20px; color: var(--mji-dim); }
+.mji-button.mji-popout-button:hover { color: var(--mji-text); }
+.mji-tabs .mji-popout-button { margin-left: auto; align-self: center; }
 `;
 
-/** add the inspector's style sheet to the page, once */
-export function installTheme(): void {
-	if (document.getElementById(STYLE_ID) !== null) {
+/**
+ * Add the inspector's style sheet to a page, once.
+ * @param [page] - the document to add it to: the game's own unless given,
+ * or that of a window a pane was moved to
+ */
+export function installTheme(page: Document = document): void {
+	if (page.getElementById(STYLE_ID) !== null) {
 		return;
 	}
-	const style = document.createElement("style");
+	const style = page.createElement("style");
 	style.id = STYLE_ID;
 	style.textContent = CSS;
-	document.head.appendChild(style);
+	page.head.appendChild(style);
 }

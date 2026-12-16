@@ -28,6 +28,8 @@ export interface BarsSources {
 	meter: FrameMeter;
 	/** what is said of the watching of files, or an empty string for nothing */
 	watching: () => string;
+	/** what went wrong and is worth saying, or an empty string for nothing */
+	notice: () => string;
 	/** the key that closes the inspector, as it is printed on a keyboard */
 	toggleKey: string;
 }
@@ -116,6 +118,7 @@ export class BarsModel {
 			profilerShowing: panels.isShowing("profiler"),
 			eventsShowing: panels.isShowing("events"),
 			watching: this.sources.watching(),
+			notice: this.sources.notice(),
 		};
 	}
 }

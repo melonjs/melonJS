@@ -23,6 +23,8 @@ import { TabbedDock } from "./docks/tabbedDock.tsx";
 import type { BottomPanels } from "./panels/bottomPanels.ts";
 import { EventsPanel } from "./panels/eventsPanel.tsx";
 import { ProfilerPanel } from "./panels/profilerPanel.tsx";
+import { Pane, PopOutButton } from "./popout/pane.tsx";
+import type { Popouts } from "./popout/popouts.ts";
 import { AxisGizmo } from "./viewport/axisGizmo.tsx";
 import type { SelectionOverlay } from "./viewport/selectionOverlay.ts";
 import { ViewportOverlay } from "./viewport/viewportOverlay.tsx";
@@ -66,51 +68,79 @@ export interface InspectorUi {
 	bars: BarsModel;
 	/** the view, which the viewport's header and the gizmo move */
 	camera: CameraHold;
+	/** the panes that were moved to a window of their own */
+	popouts: Popouts;
 	/** what the controls ask of the inspector */
 	commands: InspectorCommands;
 }
 
-// the strip under the viewport: the profiler or the events, one at a time
+// The strip under the viewport: the profiler or the events, one at a time.
+// One that was moved to a window of its own shows there, whatever the
+// strip holds.
 function BottomStrip(props: { ui: InspectorUi }) {
 	const { ui } = props;
 	const panels = useStore(ui.panels);
 	return (
 		<>
-			<ProfilerPanel
-				data={ui.profiler}
-				showing={panels.isShowing("profiler")}
-				resized={ui.fitted}
-				actions={{
-					onRecord: (record) => {
-						ui.commands.recordCosts(record);
-					},
-					onClass: (name) => {
-						// the instances of that class, in the Scene panel
-						ui.leftTabs.show("Scene");
-						ui.layout.showTab("scene");
-						ui.scene.setFilter(name);
-					},
-				}}
-			/>
-			<EventsPanel
-				log={ui.events}
-				showing={panels.isShowing("events")}
-				tick={ui.tick}
-			/>
+			<Pane name="profiler" popouts={ui.popouts}>
+				{(out) => (
+					<ProfilerPanel
+						data={ui.profiler}
+						showing={out || panels.isShowing("profiler")}
+						resized={ui.fitted}
+						corner={
+							out ? undefined : (
+								<PopOutButton name="profiler" popouts={ui.popouts} />
+							)
+						}
+						actions={{
+							onRecord: (record) => {
+								ui.commands.recordCosts(record);
+							},
+							onClass: (name) => {
+								// the instances of that class, in the Scene panel
+								ui.leftTabs.show("Scene");
+								ui.layout.showTab("scene");
+								ui.scene.setFilter(name);
+							},
+						}}
+					/>
+				)}
+			</Pane>
+			<Pane name="events" popouts={ui.popouts}>
+				{(out) => (
+					<EventsPanel
+						log={ui.events}
+						showing={out || panels.isShowing("events")}
+						tick={ui.tick}
+						corner={
+							out ? undefined : (
+								<PopOutButton name="events" popouts={ui.popouts} />
+							)
+						}
+					/>
+				)}
+			</Pane>
 		</>
 	);
 }
+
+/** the pane each tab of the two docks is */
+const LEFT_PANES = { Scene: "scene", Assets: "assets" } as const;
+const RIGHT_PANES = { Inspector: "inspector", Actions: "actions" } as const;
 
 /**
  * The inspector, whole: what is laid over the game, the dock on each side,
  * the bars, the panel under the viewport and the gizmo, in the order they
  * are stacked. It is drawn once: each part listens to the stores it shows,
- * and is drawn again on its own.
+ * and is drawn again on its own. A pane that was moved out is drawn in its
+ * own window, and is still part of this tree.
  * @param props - the inspector
  * @param props.ui - what it is drawn from
  */
 export function Inspector(props: { ui: InspectorUi }) {
 	const { ui } = props;
+	const { popouts } = ui;
 	return (
 		<>
 			<ViewportOverlay overlay={ui.overlay} />
@@ -119,11 +149,27 @@ export function Inspector(props: { ui: InspectorUi }) {
 				side="scene"
 				layout={ui.layout}
 				tabs={ui.leftTabs}
+				panes={LEFT_PANES}
+				popouts={popouts}
 			>
 				{(active) => (
 					<>
-						<SceneDock model={ui.scene} hidden={active !== "Scene"} />
-						<AssetsDock model={ui.assets} hidden={active !== "Assets"} />
+						<Pane name="scene" popouts={popouts}>
+							{(out) => (
+								<SceneDock
+									model={ui.scene}
+									hidden={!out && active !== "Scene"}
+								/>
+							)}
+						</Pane>
+						<Pane name="assets" popouts={popouts}>
+							{(out) => (
+								<AssetsDock
+									model={ui.assets}
+									hidden={!out && active !== "Assets"}
+								/>
+							)}
+						</Pane>
 					</>
 				)}
 			</TabbedDock>
@@ -132,18 +178,28 @@ export function Inspector(props: { ui: InspectorUi }) {
 				side="inspector"
 				layout={ui.layout}
 				tabs={ui.rightTabs}
+				panes={RIGHT_PANES}
+				popouts={popouts}
 			>
 				{(active) => (
 					<>
-						<InspectorDock
-							model={ui.inspector}
-							hidden={active !== "Inspector"}
-						/>
-						<ActionsPanel
-							runner={ui.actions}
-							user={ui.userActions}
-							hidden={active !== "Actions"}
-						/>
+						<Pane name="inspector" popouts={popouts}>
+							{(out) => (
+								<InspectorDock
+									model={ui.inspector}
+									hidden={!out && active !== "Inspector"}
+								/>
+							)}
+						</Pane>
+						<Pane name="actions" popouts={popouts}>
+							{(out) => (
+								<ActionsPanel
+									runner={ui.actions}
+									user={ui.userActions}
+									hidden={!out && active !== "Actions"}
+								/>
+							)}
+						</Pane>
 					</>
 				)}
 			</TabbedDock>

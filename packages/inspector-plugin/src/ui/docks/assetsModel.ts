@@ -73,6 +73,11 @@ export class AssetsModel extends Store {
 		return this.collapsed.has(kind);
 	}
 
+	/** what the filter holds */
+	get filter(): string {
+		return this.filterText;
+	}
+
 	/**
 	 * Keep the assets whose name or kind holds a text.
 	 * @param text - what was typed in the filter

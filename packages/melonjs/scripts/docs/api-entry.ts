@@ -47,6 +47,7 @@ export {
 	type FileWatcherOptions,
 	type InspectorAction,
 	type InspectorGroup,
+	type InspectorPane,
 	InspectorPlugin,
 	type InspectorPluginOptions,
 	InspectorQuery,

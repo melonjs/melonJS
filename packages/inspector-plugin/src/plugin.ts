@@ -27,6 +27,7 @@ import { defaultGroups } from "./properties/sections.ts";
 import { WatchList } from "./properties/watchList.ts";
 import { InspectorQuery } from "./query/inspectorQuery.ts";
 import { bookmarkStorage } from "./reload/bookmarkStore.ts";
+import { popoutStorage } from "./reload/popoutStore.ts";
 import { ReloadWatch } from "./reload/reloadWatch.ts";
 import { SessionKeeper } from "./reload/sessionKeeper.ts";
 import { userActionStorage } from "./reload/userActionStore.ts";
@@ -41,6 +42,7 @@ import { SelectionHistory } from "./scene/selectionHistory.ts";
 import { Visibility } from "./scene/visibility.ts";
 import type {
 	InspectorGroup,
+	InspectorPane,
 	InspectorPluginOptions,
 	InspectorProperty,
 } from "./types.ts";
@@ -56,6 +58,8 @@ import {
 } from "./ui/docks/sections/sections.ts";
 import { Inspector, type InspectorUi } from "./ui/inspector.tsx";
 import { BottomPanels } from "./ui/panels/bottomPanels.ts";
+import { PopoutDesk } from "./ui/popout/popoutDesk.ts";
+import { Popouts } from "./ui/popout/popouts.ts";
 import { UiRoot } from "./ui/root.tsx";
 import { OverlayPainter } from "./ui/viewport/overlayPainter.ts";
 import { SelectionOverlay } from "./ui/viewport/selectionOverlay.ts";
@@ -94,8 +98,10 @@ function minimumEngineVersion(): string {
  *
  * It reads the game and changes nothing in it, but for what its owner asks
  * for: a node hidden from the Scene dock, the pointer given to or taken
- * from the game (the Pick toggle), and an action the game itself added
- * ({@link InspectorPlugin#addAction}).
+ * from the game (the Pick toggle), a frame the paused game is run by
+ * ({@link InspectorPlugin#step}), and an action the game itself added
+ * ({@link InspectorPlugin#addAction}) or its developer wrote in the Actions
+ * tab.
  *
  * This class holds the parts and says what each call does; each part does
  * one thing and knows nothing of the others. What the inspector knows is
@@ -196,6 +202,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly rightTabs = new DockTabs(["Inspector", "Actions"] as const);
 	/** the strip under the viewport: the profiler, or the events */
 	private readonly panels = new BottomPanels<"profiler" | "events">();
+	/** the panes that were moved to a window of their own */
+	private readonly popouts: Popouts;
+	/** what a pane moving out or coming back changes around it */
+	private readonly desk: PopoutDesk;
 	/** what the bars and the gizmo show, worked out from everything else */
 	private readonly bars: BarsModel;
 	/** tells that the scene was read again */
@@ -398,7 +408,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		});
 		this.assetsDock = new AssetsModel({
 			catalog: this.assets,
-			isShowing: () => this.leftTabs.active === "Assets",
+			isShowing: () =>
+				this.leftTabs.active === "Assets" || this.popouts.isOut("assets"),
 		});
 		this.inspectorDock = new InspectorModel({
 			selection: this.selection,
@@ -417,6 +428,25 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.workspace = new Workspace({
 			canvas: this.space.canvas,
 			panelHeight: (compact) => this.panels.height(compact),
+		});
+
+		this.popouts = new Popouts({
+			wanted: saved?.popouts ?? [],
+			linger: options.restore ?? true,
+			...((options.restore ?? true) ? { storage: popoutStorage() } : {}),
+			refusal: () =>
+				this.workspace.layout.isCompact
+					? "A narrow screen has no room for a pane in a window of its own."
+					: null,
+			// the inspector's keys, with the keyboard in that window
+			onWindow: (view) => this.keyboard.listenTo(view),
+		});
+		this.desk = new PopoutDesk({
+			popouts: this.popouts,
+			layout: this.workspace.layout,
+			leftTabs: this.leftTabs,
+			rightTabs: this.rightTabs,
+			panels: this.panels,
 		});
 
 		const onSelect = options.onSelect;
@@ -440,6 +470,14 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			// a panel is read when it is brought forward
 			this.leftTabs.subscribe(() => {
 				this.refresh();
+			}),
+			// a pane moved out, or put back: read at once where it is now
+			this.popouts.subscribe(() => {
+				this.persist();
+				this.updateBars();
+				if (this.opened) {
+					this.refresh();
+				}
 			}),
 			// another panel under the viewport, or none: the game has another room
 			this.panels.subscribe(() => {
@@ -507,6 +545,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			panels: this.panels,
 			meter: this.meter,
 			watching: () => this.reload.note,
+			notice: () => this.popouts.problem ?? "",
 			toggleKey: keyName(this.toggleKey),
 		});
 		// Everything the page is drawn from, handed to React once. What its
@@ -528,6 +567,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			overlay,
 			bars: this.bars,
 			camera: this.camera,
+			popouts: this.popouts,
 			commands: this,
 		};
 		this.root = new UiRoot(
@@ -563,6 +603,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.meter.countDraws(true);
 		this.givePointer();
 		this.workspace.show();
+		// the panes that were in a window of their own are moved out again
+		this.popouts.show();
 		this.timer = setInterval(() => {
 			this.refresh();
 		}, REFRESH_INTERVAL);
@@ -582,6 +624,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.opened = false;
 		clearInterval(this.timer);
 		this.timer = undefined;
+		// its windows close with it, and open again with it
+		this.popouts.hide();
 		this.workspace.hide();
 		this.meter.countDraws(false);
 		this.recordCosts(false);
@@ -741,7 +785,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * when left out
 	 */
 	toggleProfiler(show?: boolean): void {
-		this.panels.toggle("profiler", show);
+		this.desk.togglePanel("profiler", show);
 	}
 
 	/**
@@ -753,7 +797,46 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * when left out
 	 */
 	toggleEvents(show?: boolean): void {
-		this.panels.toggle("events", show);
+		this.desk.togglePanel("events", show);
+	}
+
+	/**
+	 * Move a pane of the inspector into a browser window of its own, to put
+	 * on another screen: the button at the end of a dock's tabs, or of a
+	 * panel under the viewport. The pane is as live there as in its dock,
+	 * and the inspector's keys work with the keyboard in its window.
+	 * Closing the window, or its Dock button, puts the pane back.
+	 *
+	 * A browser opens a window for a click or a key, not for a script
+	 * running on its own: call it from one. The windows close while the
+	 * inspector is closed, and open again with it; where each was is
+	 * remembered for the page. After a reload, a pane that was out is out
+	 * again, in the same window.
+	 * @param pane - `"scene"`, `"assets"`, `"inspector"`, `"actions"`,
+	 * `"profiler"` or `"events"`
+	 * @returns whether the pane is in a window of its own: false, and the
+	 * pane left where it is, when the browser opened none (a pop-up
+	 * blocker, a sandboxed frame), while the inspector is closed, and on a
+	 * narrow screen. The status bar says why.
+	 * @example
+	 * button.onclick = () => inspector.popOut("profiler");
+	 */
+	popOut(pane: InspectorPane): boolean {
+		return this.popouts.popOut(pane);
+	}
+
+	/**
+	 * Put a pane back in the inspector, and close its window: what the Dock
+	 * button of the window does.
+	 * @param pane - the pane {@link InspectorPlugin#popOut} moved out
+	 */
+	dock(pane: InspectorPane): void {
+		this.popouts.dock(pane);
+	}
+
+	/** the panes that are in a window of their own now */
+	get poppedOut(): readonly InspectorPane[] {
+		return this.popouts.out;
 	}
 
 	/**
@@ -907,6 +990,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		for (const stop of this.stops) {
 			stop();
 		}
+		this.desk.destroy();
+		this.popouts.destroy();
 		this.keyboard.destroy();
 		this.meter.destroy();
 		this.reload.stop();
@@ -1006,6 +1091,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				this.selection.set(null);
 			}
 			this.bookmarks.sync();
+			// a window closed without a word: its pane is back in its dock
+			this.popouts.sweep();
 			this.profiler.setAssetBytes(this.assets.memory().total);
 			this.profiler.addMemory(heapBytes(), pool.getInstanceCount());
 			if (this.costs.isRecording) {
@@ -1049,6 +1136,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				overlays: this.settings.overlays,
 				pick: this.settings.picking,
 				outline: this.settings.outline,
+				popouts: [...this.popouts.wanted],
 			},
 			this.app.world,
 			this.selection.target,

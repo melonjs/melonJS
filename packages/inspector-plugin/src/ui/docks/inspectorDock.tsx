@@ -151,6 +151,7 @@ export const InspectorDock = memo(function InspectorDock(props: {
 			<FilterInput
 				placeholder="Filter properties"
 				title="Keep the rows whose name or value holds this; a|b keeps either"
+				value={model.filter}
 				onInput={(text) => {
 					model.setFilter(text);
 				}}

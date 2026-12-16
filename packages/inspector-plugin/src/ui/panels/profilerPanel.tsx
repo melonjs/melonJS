@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import {
 	PROFILER_FRAMES,
 	PROFILER_READINGS,
@@ -158,8 +158,13 @@ function Graph(props: {
 			}
 		};
 		redraw();
+		// its own window too: the one of a panel that was moved out, which
+		// the fitting of the game says nothing of
+		const view = canvas.current?.ownerDocument.defaultView ?? null;
+		view?.addEventListener("resize", redraw);
 		const stops = [when.subscribe(redraw), resized.subscribe(redraw)];
 		return () => {
+			view?.removeEventListener("resize", redraw);
 			for (const stop of stops) {
 				stop();
 			}
@@ -240,7 +245,11 @@ function MemoryLegend(props: { data: ProfilerData }) {
 }
 
 // what each class costs: measured only while asked for
-function Costs(props: { data: ProfilerData; actions: ProfilerActions }) {
+function Costs(props: {
+	data: ProfilerData;
+	actions: ProfilerActions;
+	corner?: ReactNode;
+}) {
 	const { data, actions } = props;
 	useStore(data);
 	const recording = data.isRecording;
@@ -265,6 +274,7 @@ function Costs(props: { data: ProfilerData; actions: ProfilerActions }) {
 				>
 					{recording ? "■ Stop" : "● Record"}
 				</Button>
+				{props.corner}
 			</div>
 			<div className="mji-cost-rows">
 				{rows.length === 0 && (
@@ -318,12 +328,15 @@ function Costs(props: { data: ProfilerData; actions: ProfilerActions }) {
  * @param props.showing - whether the panel is the one under the viewport
  * @param props.resized - what tells that the panel may have another size
  * @param props.actions - what its controls do
+ * @param props.corner - what is put at the end of its last heading: the
+ * button that moves it to a window of its own
  */
 export function ProfilerPanel(props: {
 	data: ProfilerData;
 	showing: boolean;
 	resized: Store;
 	actions: ProfilerActions;
+	corner?: ReactNode;
 }) {
 	const { data, showing, resized } = props;
 	return (
@@ -359,7 +372,7 @@ export function ProfilerPanel(props: {
 					}}
 				/>
 			</div>
-			<Costs data={data} actions={props.actions} />
+			<Costs data={data} actions={props.actions} corner={props.corner} />
 		</div>
 	);
 }

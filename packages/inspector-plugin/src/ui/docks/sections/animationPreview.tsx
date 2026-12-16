@@ -87,6 +87,12 @@ export function AnimationPreview(props: {
 	useLayoutEffect(() => {
 		model.isVisible = () =>
 			root.current !== null && root.current.getClientRects().length > 0;
+		// by the frames of the window it is drawn in
+		const view = root.current?.ownerDocument.defaultView ?? null;
+		if (view !== null && model.view !== view) {
+			model.setPlaying(false);
+			model.view = view;
+		}
 		return () => {
 			model.isVisible = () => false;
 		};
