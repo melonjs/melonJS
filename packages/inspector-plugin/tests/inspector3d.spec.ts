@@ -429,6 +429,43 @@ describe("inspector under a Camera3d", () => {
 		expect(pose()).toEqual(before);
 	});
 
+	it("gives the game its camera for a stepped frame, and keeps a view turned away from it", () => {
+		// a game that moves its camera at each frame
+		let seen = Number.NaN;
+		middle.alwaysUpdate = true;
+		const update = middle.update;
+		middle.update = () => {
+			seen = camera.pos.x;
+			camera.setPosition(camera.pos.x + 10, camera.pos.y, camera.depth);
+			return true;
+		};
+		// a step is for a game whose loop runs: the stage here is stopped
+		state.restart();
+		try {
+			inspector.open();
+			// a view that was not moved goes with the game's camera
+			expect(inspector.step()).toBe(true);
+			expect(seen).toBe(0);
+			expect(camera.pos.x).toBe(10);
+			// one that was turned stays where it was put
+			drag(80, 20);
+			wheel(-100);
+			const turned = pose();
+			expect(inspector.step()).toBe(true);
+			// the frame had the camera where the game had left it
+			expect(seen).toBe(10);
+			pose().forEach((value, index) => {
+				expect(value).toBeCloseTo(turned[index], 3);
+			});
+			// and the game gets it back as its last frame left it
+			inspector.close();
+			expect(pose()).toEqual([20, 0, -600, 0, 0]);
+		} finally {
+			state.stop();
+			middle.update = update;
+		}
+	});
+
 	it("stops following while open, and follows again once closed", () => {
 		camera.follow(middle);
 		inspector.open();

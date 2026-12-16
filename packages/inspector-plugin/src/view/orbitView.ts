@@ -253,6 +253,7 @@ export class OrbitView implements ViewControl {
 		const moved = this.moved;
 		const zoom = camera.zoom;
 		const { yaw, pitch, distance } = this;
+		const { x, y, z } = this.pivot;
 		this.release();
 		try {
 			run();
@@ -264,6 +265,7 @@ export class OrbitView implements ViewControl {
 				this.yaw = yaw;
 				this.pitch = pitch;
 				this.distance = distance;
+				this.pivot.set(x, y, z);
 				camera.zoom = zoom;
 				this.apply();
 			} else {

@@ -8,8 +8,9 @@
  * game, the overlays, the profiler, the events, the assets, play and pause,
  * hide and show, the way around the scene (history, bookmarks, the tree
  * opened and closed, the filter, values opened and followed), the game's own
- * actions, the pointer given to the game and taken back, close and open
- * again). An example fails on an error the
+ * actions and one written in the tab, the pointer given to the game and
+ * taken back, the paused game stepped, every pane moved to a window of its
+ * own and back, close and open again). An example fails on an error the
  * first load did not have, a value the inspector could not read, a step that
  * threw, or something not put back on closing.
  *
@@ -408,6 +409,48 @@ async function visit(slug, withInspector) {
 				for (const k of kids.slice(0, 5)) i.hide(k);
 				i.showAll();
 				return `children=${kids.length}`;
+			}),
+		);
+		// the paused game, a frame at a time, and an action written in the tab
+		await step("frames", () =>
+			page.evaluate(async () => {
+				const i = globalThis.inspector;
+				// a game that is loading, or stopped itself, is not stepped
+				const stepped = i.step(5);
+				document.querySelector(".mji-step")?.click();
+				i.userActions.set({
+					label: "Sweep: name",
+					group: "",
+					code: "return $me?.name;",
+				});
+				const outcome = await i.query.runAction("Sweep: name");
+				i.userActions.remove("Sweep: name");
+				return outcome.ran
+					? `stepped=${stepped}`
+					: `FAILED the action written in the tab: ${outcome.error}`;
+			}),
+		);
+		// every pane in a window of its own, live there, and back
+		await step("windows", () =>
+			page.evaluate(async () => {
+				const i = globalThis.inspector;
+				const panes = [
+					"scene",
+					"assets",
+					"inspector",
+					"actions",
+					"profiler",
+					"events",
+				];
+				const out = panes.filter((pane) => i.popOut(pane));
+				await new Promise((r) => setTimeout(r, 700));
+				const still = i.poppedOut.length;
+				for (const pane of panes) i.dock(pane);
+				await new Promise((r) => setTimeout(r, 200));
+				const left = i.poppedOut.length;
+				return out.length === panes.length && still === out.length && left === 0
+					? `out=${out.length}`
+					: `FAILED out=${out.join()} still=${still} left=${left}`;
 			}),
 		);
 		await step("close", () =>
