@@ -188,13 +188,26 @@ export const SceneDock = memo(function SceneDock(props: {
 	const selected = model.selected;
 	const drawn = model.getSnapshot();
 
-	// what is selected stays in sight, each time the tree is drawn again
+	// What is selected is brought into sight once: when it becomes the
+	// selection, or when its row is first drawn (a filter was hiding it).
+	// Not each time the tree is read again, which would take the list back
+	// from whoever scrolls it while the game runs.
+	const shown = useRef<object | null>(null);
 	useLayoutEffect(() => {
 		void drawn;
-		list.current
-			?.querySelector(".mji-row.mji-selected")
-			?.scrollIntoView({ block: "nearest" });
-	}, [drawn]);
+		if (selected === null) {
+			shown.current = null;
+			return;
+		}
+		if (shown.current === selected) {
+			return;
+		}
+		const row = list.current?.querySelector(".mji-row.mji-selected");
+		if (row !== null && row !== undefined) {
+			row.scrollIntoView({ block: "nearest" });
+			shown.current = selected;
+		}
+	}, [drawn, selected]);
 
 	return (
 		<div className="mji-body" hidden={props.hidden}>

@@ -394,6 +394,72 @@ describe("SceneDock", () => {
 		});
 	});
 
+	describe("keeping the selection in sight", () => {
+		let list: HTMLElement;
+		const visible = (name: string): boolean => {
+			const box = row(name).getBoundingClientRect();
+			const frame = list.getBoundingClientRect();
+			return box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1;
+		};
+
+		beforeEach(() => {
+			for (let i = 0; i < 60; i++) {
+				root.addChild(named(new Renderable(0, 0, 4, 4), `coin${String(i)}`));
+			}
+			dock.refresh();
+			list = host.querySelector(".mji-scroll") as HTMLElement;
+			// a list shorter than what it holds, whatever the page gives it
+			list.style.flex = "none";
+			list.style.height = "120px";
+			list.style.overflow = "auto";
+			expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+		});
+
+		// the row at the end of the list, and the one in its middle
+		const lastName = (): string => sceneRows().at(-1) as string;
+		const middleName = (): string => sceneRows()[30];
+		const node = (name: string): Renderable => root.getChildByName(name)[0];
+
+		it("scrolls to what becomes the selection", () => {
+			expect(list.scrollTop).toBe(0);
+			const last = lastName();
+			selection.set(node(last));
+			expect(list.scrollTop).toBeGreaterThan(0);
+			expect(visible(last)).toBe(true);
+		});
+
+		it("leaves the list where it was scrolled to while the tree is read again", () => {
+			const last = lastName();
+			selection.set(node(last));
+			list.scrollTop = 0;
+			expect(visible(last)).toBe(false);
+			// the game goes on: the tree is read again, and a row changes
+			dock.refresh();
+			node("hero").name = "player";
+			dock.refresh();
+			expect(sceneRows()).toContain("player");
+			expect(list.scrollTop).toBe(0);
+			// another selection is gone to
+			const middle = middleName();
+			selection.set(node(middle));
+			expect(visible(middle)).toBe(true);
+			expect(list.scrollTop).toBeGreaterThan(0);
+		});
+
+		it("scrolls to the selection when its row is first drawn, and once", () => {
+			const last = lastName();
+			// a filter that keeps it out of the list
+			type("hero");
+			selection.set(node(last));
+			expect(sceneRows()).not.toContain(last);
+			type("");
+			expect(visible(last)).toBe(true);
+			list.scrollTop = 0;
+			dock.refresh();
+			expect(list.scrollTop).toBe(0);
+		});
+	});
+
 	it("stops following the selection once destroyed", () => {
 		dock.destroy();
 		selection.set(root.getChildByName("hero")[0]);
