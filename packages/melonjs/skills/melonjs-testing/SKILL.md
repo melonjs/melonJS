@@ -203,6 +203,10 @@ import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 plugin.register(DebugPanelPlugin, "debugPanel");   // toggled with S
 ```
 
+To read the game's state as data rather than as a picture (where a node is,
+its values, the events of a frame), use `$inspector` from
+`@melonjs/inspector-plugin`, which answers in JSON (`melonjs-inspector`).
+
 ## What a check has to cover
 
 Before saying a game works, in this order:

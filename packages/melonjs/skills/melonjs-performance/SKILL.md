@@ -26,11 +26,13 @@ engine counts them: on WebGL, count them the way the `linkProgram` counter
 below counts programs, by wrapping `drawElements` and `drawArrays` (and
 their `Instanced` forms) on `WebGL2RenderingContext.prototype`.
 
-For which objects the time goes to, and what a frame asks of the graphics
-card, `@melonjs/inspector-plugin` has a profiler: press `I`, then Profiler in
-the status bar. It graphs update and draw time, counts draw calls and
-triangles (WebGL), and its Record button times every object's `update` and
-`draw` and lists the classes by cost. See `melonjs-plugins`.
+The panel is the quick check. For which objects the time goes to, and what a
+frame asks of the graphics card, `@melonjs/inspector-plugin` has a profiler:
+press `I`, then Profiler in the status bar. It graphs update and draw time,
+counts draw calls and triangles (WebGL), and its Record button times every
+object's `update` and `draw` and lists the classes by cost (`melonjs-plugins`).
+To measure a change before and after over a stretch of frames, rather than
+one reading, use its `monitor()` (`melonjs-inspector`).
 
 ## Batching: the biggest lever
 
