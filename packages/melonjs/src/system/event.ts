@@ -70,6 +70,15 @@ export const STATE_STOP = "me.state.onStop";
 export const STATE_RESTART = "me.state.onRestart";
 
 /**
+ * event for each frame {@link state.step} runs, once it is updated and
+ * drawn; the game is still paused. Tweens advance on it, and it tells a
+ * stepped frame from one of the running game. <br>
+ * Data passed : {number} the frame's length in ms
+ * @see event.on
+ */
+export const STATE_STEP = "me.state.onStep";
+
+/**
  * event for when the changing to a different stage
  * @see event.on
  */
@@ -444,6 +453,7 @@ interface Events {
 	[STATE_RESUME]: (time: number) => void;
 	[STATE_STOP]: () => void;
 	[STATE_RESTART]: (time: number) => void;
+	[STATE_STEP]: (dt: number) => void;
 	[STATE_CHANGE]: () => void;
 	[STAGE_RESET]: (stage: Stage) => void;
 	[VIDEO_INIT]: (renderer: Renderer) => void;
