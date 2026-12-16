@@ -28,7 +28,7 @@
 - WebGPU: an `InstancedMesh` drawn with `depthTest: false` no longer builds its ground shadow's pipeline on its first frame, a stutter the warm-up missed
 - Loader: with a base URL set, an asset whose `src` is an absolute URL (`https://`, `blob:`, `//host/`) loads from it, instead of the base URL followed by it
 - Tiled: a text or map background color with alpha, which Tiled writes as `#AARRGGBB`, keeps its color and alpha (thanks @vtxe02023274)
-- Tiled: an object layer or group layer of opacity 0 is drawn clear, instead of opaque, and a TMX group saved with `visible="1"` is no longer hidden
+- Tiled: an object or group layer of opacity 0 is drawn clear, not opaque, and a TMX group saved with `visible="1"` is shown (thanks @vtxe02023274)
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used
