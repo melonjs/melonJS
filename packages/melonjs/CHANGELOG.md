@@ -21,6 +21,7 @@
 
 ### Fixed
 - Built-in physics: bodies no longer fall through one whose shapes reach far beyond its renderable, such as a level
+- Built-in physics: `raycast()` no longer misses the parts of a body that reach beyond its renderable, such as the ground of a level
 - Built-in physics (3D): a body touching over 32 triangles of a `TriangleMesh3d` was pushed out by whichever contacts came first; ties now go to the mesh's first triangle
 - Pointer events: a region the pointer left in one long move was not always told so (`pointerleave`)
 - Pointer events: with `world.pos` moved, the second search for regions under the pointer used its old position, missing some in a large world

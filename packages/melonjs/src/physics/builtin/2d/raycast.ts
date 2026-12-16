@@ -437,9 +437,8 @@ export function raycastQuery(
 		if (!(bodyB instanceof Body)) {
 			continue;
 		}
-		if (!line.getBounds().overlaps(objB.getBounds())) {
-			continue;
-		}
+		// (no check against the renderable's own bounds: a body's shapes may
+		// reach beyond it, and the box the broadphase files it under holds them)
 		const shapeCount = bodyB.shapes.length;
 		if (shapeCount === 0) {
 			continue;
