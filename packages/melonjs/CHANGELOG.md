@@ -43,6 +43,7 @@
 - Physics (matter): a concave polygon beside other shapes of its body no longer collides as its hull, and its shape-level hooks fire
 - Tiled: a concave collision polygon no longer logs a warning on every load, and is split into fewer, larger convex pieces
 - Tiled: a `color` or `file` property left empty reads as `""`, not `true`, and a file path is kept as written (thanks @vtxe02023274)
+- Ellipse: mirrored with `scale(-1, 1)`, or given a negative size, it keeps its radii and bounds; they turned inside out, so a body with one missed collisions and raycasts
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used

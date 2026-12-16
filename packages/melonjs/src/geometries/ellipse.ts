@@ -132,8 +132,11 @@ export class Ellipse {
 	 * @returns this instance for object chaining
 	 */
 	setShape(x: number, y: number, w: number, h: number) {
-		const hW = w / 2;
-		const hH = h / 2;
+		// an ellipse is the same shape mirrored along its own axes, so a
+		// negative size, as `scale(-1, 1)` gives, only counts by its length:
+		// negative radii turned the bounds inside out, and nothing met them
+		const hW = Math.abs(w) / 2;
+		const hH = Math.abs(h) / 2;
 		const radius = Math.max(hW, hH);
 
 		this.pos.set(x, y);
