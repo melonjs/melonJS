@@ -5,9 +5,25 @@ import type {
 	ScreenPoint,
 	ScreenRect,
 } from "../../geometry/screenBounds.ts";
-import { el } from "../widgets/dom.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
+
+/** the elements the overlay draws into */
+interface OverlayParts {
+	/** covers the canvas exactly, and clips the outline to it */
+	element: HTMLElement;
+	outline: HTMLElement;
+	label: HTMLElement;
+	frame: HTMLElement;
+	/** lines in the game's own pixels: collision shapes, the game's camera */
+	lines: SVGSVGElement;
+	bounds: SVGGElement;
+	boundsPath: SVGPathElement;
+	allShapesPath: SVGPathElement;
+	velocityPath: SVGPathElement;
+	shapesPath: SVGPathElement;
+	gameCamera: SVGGElement;
+}
 
 /**
  * What the inspector draws over the game: the outline around the selected
@@ -15,54 +31,52 @@ const SVG = "http://www.w3.org/2000/svg";
  * a camera in 3D), drawn by the page over
  * the canvas rather than by the renderer: nothing is added to the game's frame,
  * and it looks the same on Canvas, WebGL and WebGPU.
+ *
+ * It draws by hand, a frame at a time, into the elements a component laid
+ * out for it (see `ViewportOverlay`): until it is given them, and after
+ * they are taken away, drawing does nothing.
  */
 export class SelectionOverlay {
-	/** covers the canvas exactly, and clips the outline to it */
-	readonly element: HTMLElement;
 	private readonly space: CanvasSpace;
-	private readonly outline: HTMLElement;
-	private readonly label: HTMLElement;
-	private readonly frame: HTMLElement;
-	/** lines in the game's own pixels: collision shapes, the game's camera */
-	private readonly lines: SVGSVGElement;
-	private readonly bounds: SVGGElement;
-	private readonly boundsPath: SVGPathElement;
-	private readonly allShapesPath: SVGPathElement;
-	private readonly velocityPath: SVGPathElement;
-	private readonly shapesPath: SVGPathElement;
-	private readonly gameCamera: SVGGElement;
+	/** what is drawn into, while it is on the page */
+	private parts: OverlayParts | null = null;
 
 	/** @param space - the canvas the outline is drawn over */
 	constructor(space: CanvasSpace) {
 		this.space = space;
-		this.element = el("div", "mji-viewport");
-		this.outline = el("div", "mji-outline");
-		this.label = el("div", "mji-outline-label");
-		this.outline.append(this.label);
-		this.outline.hidden = true;
-		this.frame = el("div", "mji-gameframe");
-		this.frame.append(el("div", "mji-gameframe-label", "Game view"));
-		this.frame.hidden = true;
-		this.lines = document.createElementNS(SVG, "svg");
-		this.lines.classList.add("mji-lines");
-		this.lines.setAttribute("preserveAspectRatio", "none");
-		this.bounds = document.createElementNS(SVG, "g");
-		this.bounds.classList.add("mji-bounds");
-		this.boundsPath = document.createElementNS(SVG, "path");
-		this.bounds.append(this.boundsPath);
-		this.allShapesPath = this.layer("mji-allshapes");
-		this.velocityPath = this.layer("mji-velocity");
-		this.shapesPath = this.layer("mji-shapes");
-		this.gameCamera = document.createElementNS(SVG, "g");
-		this.gameCamera.classList.add("mji-gamecamera");
-		this.lines.append(
-			this.bounds,
-			this.parentOf(this.allShapesPath),
-			this.parentOf(this.velocityPath),
-			this.gameCamera,
-			this.parentOf(this.shapesPath),
-		);
-		this.element.append(this.frame, this.lines, this.outline);
+	}
+
+	/**
+	 * Take the elements to draw into, or let go of them.
+	 * @param element - the layer over the canvas, as `ViewportOverlay` lays
+	 * it out; `null` once it is off the page
+	 */
+	attach(element: HTMLElement | null): void {
+		if (element === null) {
+			this.parts = null;
+			return;
+		}
+		// each part is where `ViewportOverlay` put it
+		const find = (selector: string): Element => {
+			const found = element.querySelector(selector);
+			if (found === null) {
+				throw new Error(`the overlay has no ${selector}`);
+			}
+			return found;
+		};
+		this.parts = {
+			element,
+			outline: find(".mji-outline") as HTMLElement,
+			label: find(".mji-outline-label") as HTMLElement,
+			frame: find(".mji-gameframe") as HTMLElement,
+			lines: find(".mji-lines") as SVGSVGElement,
+			bounds: find(".mji-bounds") as SVGGElement,
+			boundsPath: find(".mji-bounds path") as SVGPathElement,
+			allShapesPath: find(".mji-allshapes path") as SVGPathElement,
+			velocityPath: find(".mji-velocity path") as SVGPathElement,
+			shapesPath: find(".mji-shapes path") as SVGPathElement,
+			gameCamera: find(".mji-gamecamera") as SVGGElement,
+		};
 	}
 
 	/**
@@ -70,6 +84,10 @@ export class SelectionOverlay {
 	 * @param boxes - the boxes, in renderer pixels
 	 */
 	showBounds(boxes: ScreenRect[]): void {
+		const parts = this.parts;
+		if (parts === null) {
+			return;
+		}
 		if (boxes.length > 0) {
 			this.place();
 		}
@@ -78,8 +96,8 @@ export class SelectionOverlay {
 		for (const box of boxes) {
 			path += `M${String(box.x)} ${String(box.y)}h${String(box.width)}v${String(box.height)}h${String(-box.width)}z`;
 		}
-		this.boundsPath.setAttribute("d", path);
-		this.bounds.dataset.count = String(boxes.length);
+		parts.boundsPath.setAttribute("d", path);
+		parts.bounds.dataset.count = String(boxes.length);
 	}
 
 	/**
@@ -87,7 +105,7 @@ export class SelectionOverlay {
 	 * @param lines - the lines of its shapes, in renderer pixels
 	 */
 	showShapes(lines: ScreenLine[]): void {
-		this.draw(this.shapesPath, lines);
+		this.draw(this.parts?.shapesPath, lines);
 	}
 
 	/**
@@ -95,7 +113,7 @@ export class SelectionOverlay {
 	 * @param lines - their lines, in renderer pixels
 	 */
 	showAllShapes(lines: ScreenLine[]): void {
-		this.draw(this.allShapesPath, lines);
+		this.draw(this.parts?.allShapesPath, lines);
 	}
 
 	/**
@@ -103,24 +121,14 @@ export class SelectionOverlay {
 	 * @param lines - the arrows, in renderer pixels
 	 */
 	showVelocities(lines: ScreenLine[]): void {
-		this.draw(this.velocityPath, lines);
-	}
-
-	// a group holding one path, for a set of lines drawn in one go
-	private layer(className: string): SVGPathElement {
-		const group = document.createElementNS(SVG, "g");
-		group.classList.add(className);
-		const path = document.createElementNS(SVG, "path");
-		group.append(path);
-		return path;
-	}
-
-	private parentOf(path: SVGPathElement): SVGGElement {
-		return path.parentNode as SVGGElement;
+		this.draw(this.parts?.velocityPath, lines);
 	}
 
 	// One path for all the lines: a frame of a running game redraws it.
-	private draw(path: SVGPathElement, lines: ScreenLine[]): void {
+	private draw(path: SVGPathElement | undefined, lines: ScreenLine[]): void {
+		if (path === undefined) {
+			return;
+		}
 		if (lines.length > 0) {
 			this.place();
 		}
@@ -142,8 +150,12 @@ export class SelectionOverlay {
 	 * @param frustum - where it stands and the corners it sees; `null` hides it
 	 */
 	showGameCamera(frustum: ScreenFrustum | null): void {
+		const gameCamera = this.parts?.gameCamera;
+		if (gameCamera === undefined) {
+			return;
+		}
 		if (frustum === null) {
-			this.gameCamera.replaceChildren();
+			gameCamera.replaceChildren();
 			return;
 		}
 		this.place();
@@ -162,11 +174,7 @@ export class SelectionOverlay {
 		const title = document.createElementNS(SVG, "title");
 		title.textContent = "The game's camera";
 		dot.append(title);
-		this.gameCamera.replaceChildren(
-			...edges,
-			this.polygon(frustum.corners),
-			dot,
-		);
+		gameCamera.replaceChildren(...edges, this.polygon(frustum.corners), dot);
 	}
 
 	private polygon(points: ScreenPoint[]): SVGPolygonElement {
@@ -183,30 +191,38 @@ export class SelectionOverlay {
 	 * @param rect - the rectangle, in renderer pixels; `null` hides the frame
 	 */
 	showGameFrame(rect: ScreenRect | null): void {
+		const parts = this.parts;
+		if (parts === null) {
+			return;
+		}
 		if (rect === null) {
-			this.frame.hidden = true;
+			parts.frame.hidden = true;
 			return;
 		}
 		const scale = this.place();
-		const frame = this.frame.style;
+		const frame = parts.frame.style;
 		frame.left = `${String(rect.x * scale.x)}px`;
 		frame.top = `${String(rect.y * scale.y)}px`;
 		frame.width = `${String(rect.width * scale.x)}px`;
 		frame.height = `${String(rect.height * scale.y)}px`;
-		this.frame.hidden = false;
+		parts.frame.hidden = false;
 	}
 
 	// lay the clipping layer over the canvas, where it is now
 	private place(): { x: number; y: number } {
 		const canvas = this.space.rect();
-		const viewport = this.element.style;
+		const parts = this.parts;
+		if (parts === null) {
+			return this.space.scale(canvas);
+		}
+		const viewport = parts.element.style;
 		viewport.left = `${String(canvas.left)}px`;
 		viewport.top = `${String(canvas.top)}px`;
 		viewport.width = `${String(canvas.width)}px`;
 		viewport.height = `${String(canvas.height)}px`;
 		// the lines are drawn in the renderer's pixels, and stretched over it
 		const { width, height } = this.space.size();
-		this.lines.setAttribute(
+		parts.lines.setAttribute(
 			"viewBox",
 			`0 0 ${String(Math.max(width, 1))} ${String(Math.max(height, 1))}`,
 		);
@@ -219,17 +235,21 @@ export class SelectionOverlay {
 	 * @param label - the name written over it
 	 */
 	show(rect: ScreenRect | null, label = ""): void {
+		const parts = this.parts;
+		if (parts === null) {
+			return;
+		}
 		if (rect === null) {
-			this.outline.hidden = true;
+			parts.outline.hidden = true;
 			return;
 		}
 		const scale = this.place();
-		const outline = this.outline.style;
+		const outline = parts.outline.style;
 		outline.left = `${String(rect.x * scale.x)}px`;
 		outline.top = `${String(rect.y * scale.y)}px`;
 		outline.width = `${String(Math.max(rect.width * scale.x, 1))}px`;
 		outline.height = `${String(Math.max(rect.height * scale.y, 1))}px`;
-		this.label.textContent = label;
-		this.outline.hidden = false;
+		parts.label.textContent = label;
+		parts.outline.hidden = false;
 	}
 }

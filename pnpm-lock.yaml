@@ -269,6 +269,12 @@ importers:
       '@types/node':
         specifier: ^25.6.0
         version: 25.6.2
+      '@types/react':
+        specifier: ^19.2.17
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.2.3
+        version: 19.2.3(@types/react@19.2.17)
       concurrently:
         specifier: ^9.2.1
         version: 9.2.1
@@ -278,6 +284,12 @@ importers:
       melonjs:
         specifier: workspace:*
         version: link:../melonjs
+      react:
+        specifier: ^19.2.8
+        version: 19.2.8
+      react-dom:
+        specifier: ^19.2.8
+        version: 19.2.8(react@19.2.8)
       tsconfig:
         specifier: workspace:*
         version: link:../tsconfig

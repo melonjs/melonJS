@@ -1,5 +1,6 @@
 import type { Renderable } from "melonjs";
 import type { InspectorProperty } from "../types.ts";
+import { Store } from "../util/store.ts";
 
 /** one value kept in view: a property of one renderable */
 export interface Watch {
@@ -14,9 +15,8 @@ export interface Watch {
  * renderables, to read together while the game runs. It holds what is
  * watched and tells whoever listens when that changes; it draws nothing.
  */
-export class WatchList {
+export class WatchList extends Store {
 	private readonly watches: Watch[] = [];
-	private readonly listeners = new Set<() => void>();
 
 	/** what is watched, in the order it was added */
 	get entries(): readonly Watch[] {
@@ -88,10 +88,7 @@ export class WatchList {
 	 * @returns a function that stops listening
 	 */
 	onChange(listener: () => void): () => void {
-		this.listeners.add(listener);
-		return () => {
-			this.listeners.delete(listener);
-		};
+		return this.subscribe(listener);
 	}
 
 	private indexOf(target: Renderable, group: string, label: string): number {
@@ -101,11 +98,5 @@ export class WatchList {
 				watch.group === group &&
 				watch.property.label === label,
 		);
-	}
-
-	private changed(): void {
-		for (const listener of this.listeners) {
-			listener();
-		}
 	}
 }

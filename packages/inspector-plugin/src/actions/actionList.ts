@@ -1,3 +1,5 @@
+import { Store } from "../util/store.ts";
+
 /**
  * A button a game adds to the inspector for its own use: a shortcut to a
  * state that takes time to reach by playing.
@@ -40,9 +42,8 @@ function messageOf(error: unknown): string {
  * and the inspector carries on.
  * @category Inspector
  */
-export class ActionList {
+export class ActionList extends Store {
 	private readonly actions: InspectorAction[] = [];
-	private readonly listeners = new Set<() => void>();
 
 	/** the actions, in the order they were added */
 	get entries(): readonly InspectorAction[] {
@@ -116,19 +117,10 @@ export class ActionList {
 	 * @returns a function that stops listening
 	 */
 	onChange(listener: () => void): () => void {
-		this.listeners.add(listener);
-		return () => {
-			this.listeners.delete(listener);
-		};
+		return this.subscribe(listener);
 	}
 
 	private indexOf(label: string): number {
 		return this.actions.findIndex((action) => action.label === label);
-	}
-
-	private changed(): void {
-		for (const listener of this.listeners) {
-			listener();
-		}
 	}
 }

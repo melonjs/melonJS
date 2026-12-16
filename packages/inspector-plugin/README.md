@@ -557,9 +557,10 @@ pnpm -F @melonjs/inspector-plugin test      # browser tests, 2D and 3D
 pnpm -F @melonjs/inspector-plugin test:mcp  # the MCP server's tests alone: they run in Node and start a browser
 pnpm -F @melonjs/inspector-plugin visual    # the example pages: see "Try it on the examples"
 pnpm -F @melonjs/inspector-plugin sweep     # every example of packages/examples with the inspector added (needs `pnpm -F examples dev` running)
+node visual/measure.mjs                     # what a refresh of the docks costs, on the platformer page (needs `BUILT=1 pnpm visual` running, after `pnpm build`)
 ```
 
-The source is one folder a concern. `plugin.ts` only puts the parts together: each does one thing, is given what it needs when it is made, and knows nothing of the others.
+The source is one folder a concern. `plugin.ts` holds the parts and the public API: each part does one thing, is given what it needs when it is made, and knows nothing of the others.
 
 | folder | what is in it |
 |---|---|
@@ -567,11 +568,13 @@ The source is one folder a concern. `plugin.ts` only puts the parts together: ea
 | `properties/` | what a selection says of itself: the sections of the Inspector dock, the rows they are made of, the filter over them, the values that lead to another object, shader effects, a sprite's animations, the watch list |
 | `levels/` | what a Tiled map, an LDtk level and a glTF scene say of what they placed |
 | `geometry/` | where things are on the screen: the canvas and the page, bounds, the overlays' lines |
-| `view/` | the camera while the inspector holds it: one control for a 2D camera, one for a 3D one |
+| `view/` | the camera while the inspector holds it: one control for a 2D camera, one for a 3D one; and what is drawn over the game and who its pointer belongs to (the overlays, the outline, Pick) |
 | `input/` | the pointer on the canvas, and the keys |
-| `actions/`, `assets/`, `events/`, `perf/`, `reload/` | the actions a game added; the asset catalog; the log of the engine's events; the frame meter, the draw counter and the cost recorder; the file watcher and what is kept across a reload (the session, the bookmarks) |
-| `ui/` | what is drawn in the page: `docks/` (with the Inspector dock's own `sections/`), `panels/` under the viewport, `bars/`, what is laid over the `viewport/`, and the `widgets/` they are all made of |
-| `util/` | reading and formatting values |
+| `actions/`, `assets/`, `events/`, `perf/`, `reload/` | the actions a game added; the asset catalog; the log of the engine's events; the frame meter, the draw counter, the cost recorder and the figures the profiler shows; the file watcher and what is kept across a reload (the session, the bookmarks) |
+| `ui/` | what is drawn in the page, in React: `inspector.tsx` is the whole tree and `root.tsx` where React starts and stops; then `docks/` (with the Inspector dock's own `sections/`), `panels/` under the viewport, `bars/`, what is laid over the `viewport/`, and the `widgets/` and hooks they are all made of. A `.tsx` file draws; beside it, a `…Model.ts` is what it draws, read from the game and kept with no React in it |
+| `util/` | reading and formatting values; `store.ts`, what every piece of the inspector's state is kept in |
 | `mcp/` | the MCP server, which runs in Node and not in the game: `gameSession.ts` drives the browser and asks the inspector, `tools.ts` says what each tool is, `server.ts` puts them on a server, `cli.ts` is the program |
 
-The tests run in a browser. `tests/*.spec.ts` drive the whole plugin on a real game, as a person does; `tests/unit/` test one part at a time; `tests/helpers/` has what both share: reading the docks back, real pointer and key events, cleaning up after a test.
+The page is drawn with React 19, which is inside the built plugin (`build/index.js`, about 970 kB as written and 190 kB gzipped, of which the plugin's own code is about 340 kB and 85 kB): a game installs nothing for it, and a React of the page's own is another copy that the inspector never meets. What the inspector knows is not in React. It is kept in stores (`util/store.ts`: the selection, the watches, the bookmarks, where the docks are, what each dock last read of the scene), which the query API and `inspector.*` use with no page at all, and which components read through `useSyncExternalStore`. A change to a store is on the page when the call that made it returns: React is told to draw at once (`flushSync`, in `ui/root.tsx` and nowhere else), since `inspector.select(node)` is followed by a reading of the page. The scene is read again four times a second, and that must stay cheap with hundreds of rows in sight: a dock's model reads everything once and gives each row a stamp of what it shows, and each row asks only for its own stamp, so the rows that are drawn again are those whose text changed. What moves at each frame is not React's: the graphs, the thumbnails, the animation preview, the gizmo and the lines over the game are drawn by hand, on a canvas or an SVG a component owns; so is the game's own canvas, fitted between the docks by a CSS transform.
+
+The tests run in a browser. `tests/*.spec.ts` (and `.tsx`) drive the whole plugin on a real game, as a person does; `tests/unit/` test one part at a time; `tests/helpers/` has what both share: reading the docks back, real pointer and key events, drawing one component on its own, cleaning up after a test.

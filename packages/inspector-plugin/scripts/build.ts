@@ -13,7 +13,11 @@ const banner = [
 
 const buildOptions = {
 	entryPoints: ["src/index.ts"],
+	// React is inside the plugin: a game installs nothing for it, and a
+	// React of the page's own is left alone
 	external: ["melonjs"],
+	jsx: "automatic",
+	define: { "process.env.NODE_ENV": '"production"' },
 	format: "esm",
 	outdir: "build",
 	sourcemap: true,

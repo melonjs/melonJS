@@ -5,17 +5,14 @@ import { highlightShader } from "../../src/ui/docks/sections/shaderHighlight.ts"
 // each colored word with what it was colored as, in the order of the code
 function colored(source: string, language: ShaderLanguage): string[] {
 	return highlightShader(source, language)
-		.filter((node): node is HTMLElement => node instanceof HTMLElement)
-		.map(
-			(node) =>
-				`${node.className.replace("mji-code-", "")}:${node.textContent}`,
-		);
+		.filter((token) => token.kind !== null)
+		.map((token) => `${String(token.kind)}:${token.text}`);
 }
 
 // the code back, as text
 function text(source: string, language: ShaderLanguage): string {
 	return highlightShader(source, language)
-		.map((node) => node.textContent)
+		.map((token) => token.text)
 		.join("");
 }
 

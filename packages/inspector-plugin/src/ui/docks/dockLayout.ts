@@ -1,5 +1,4 @@
-import { button, setPressed } from "../widgets/button.ts";
-import { el } from "../widgets/dom.ts";
+import { Store } from "../../util/store.ts";
 
 /** a dock, by the side of the window it is on */
 export type DockSide = "scene" | "inspector";
@@ -30,76 +29,36 @@ type Layout = Record<DockSide, DockState>;
  * game, they share a sheet under it, one at a time behind a row of tabs,
  * as mobile editors lay theirs.
  *
- * It sets the sizes the style sheet reads, and tells its owner when the
- * room left for the game has changed.
+ * It keeps the sizes and tells whoever listens when the room left for the
+ * game has changed; the workspace gives them to the style sheet, and
+ * components draw the handles and the tabs.
  */
-export class DockLayout {
-	private readonly root: HTMLElement;
-	private readonly docks: Record<DockSide, HTMLElement>;
-	private readonly handles: Record<DockSide, HTMLElement>;
-	private readonly onChange: () => void;
+export class DockLayout extends Store {
 	private readonly layout: Layout;
-	private dragging: { side: DockSide; pointerId: number } | null = null;
 	/** whether the screen is too narrow for a dock on each side */
 	private compact = false;
 	/** on a narrow screen: the dock the sheet shows, and whether it is up */
 	private sheetTab: DockSide = "scene";
 	private sheetUp = true;
-	private readonly tabs: HTMLElement;
-	private readonly tabButtons: Record<DockSide, HTMLButtonElement>;
-	private readonly sheetToggle: HTMLButtonElement;
 
-	/**
-	 * @param root - the inspector's root element, which carries the widths
-	 * @param docks - the two docks
-	 * @param defaults - their widths when nothing was remembered
-	 * @param onChange - called when a dock was resized, hidden or shown
-	 */
-	constructor(
-		root: HTMLElement,
-		docks: Record<DockSide, HTMLElement>,
-		defaults: Record<DockSide, number>,
-		onChange: () => void,
-	) {
-		this.root = root;
-		this.docks = docks;
-		this.onChange = onChange;
+	/** @param defaults - the docks' widths when nothing was remembered */
+	constructor(defaults: Record<DockSide, number>) {
+		super();
 		this.layout = {
 			scene: { width: defaults.scene, collapsed: false },
 			inspector: { width: defaults.inspector, collapsed: false },
 		};
 		this.restore();
-		this.handles = {
-			scene: this.handle("scene"),
-			inspector: this.handle("inspector"),
-		};
-		this.tabs = el("div", "mji-sheet-tabs");
-		this.tabButtons = {
-			scene: this.tab("scene", "Scene"),
-			inspector: this.tab("inspector", "Inspector"),
-		};
-		this.sheetToggle = button({
-			className: "mji-sheet-toggle",
-			title: "Lower or raise the panel",
-			label: "Lower or raise the panel",
-			onClick: () => {
-				this.sheetUp = !this.sheetUp;
-				this.changed();
-			},
-		});
-		this.tabs.append(
-			this.tabButtons.scene,
-			this.tabButtons.inspector,
-			el("span", "mji-spacer"),
-			this.sheetToggle,
-		);
-		root.append(this.handles.scene, this.handles.inspector, this.tabs);
-		this.apply();
 	}
 
 	/** whether the docks share a sheet under the game: a narrow screen */
 	get isCompact(): boolean {
 		return this.compact;
+	}
+
+	/** on a narrow screen, whether the sheet is up */
+	get isSheetUp(): boolean {
+		return this.sheetUp;
 	}
 
 	/**
@@ -109,9 +68,7 @@ export class DockLayout {
 	setCompact(compact: boolean): void {
 		if (compact !== this.compact) {
 			this.compact = compact;
-			this.root.classList.toggle("mji-compact", compact);
-			this.apply();
-			this.onChange();
+			this.changed();
 		}
 	}
 
@@ -124,8 +81,47 @@ export class DockLayout {
 		if (this.compact && (this.sheetTab !== side || !this.sheetUp)) {
 			this.sheetTab = side;
 			this.sheetUp = true;
-			this.changed();
+			this.settled();
 		}
+	}
+
+	/**
+	 * A tab of the sheet was tapped: the one in front lowers the sheet, as
+	 * tapping it again raises it; another comes to the front.
+	 * @param side - the dock of the tab
+	 */
+	tapTab(side: DockSide): void {
+		if (this.sheetTab === side && this.sheetUp) {
+			this.sheetUp = false;
+		} else {
+			this.sheetTab = side;
+			this.sheetUp = true;
+		}
+		this.settled();
+	}
+
+	/** lower the sheet of a narrow screen, or raise it */
+	toggleSheet(): void {
+		this.sheetUp = !this.sheetUp;
+		this.settled();
+	}
+
+	/**
+	 * On a narrow screen, whether a dock is the one in front of a sheet
+	 * that is up.
+	 * @param side - the dock
+	 */
+	isFront(side: DockSide): boolean {
+		return this.sheetTab === side && this.sheetUp;
+	}
+
+	/**
+	 * Whether a dock is out of sight: put away from the toolbar, or behind
+	 * the other on a narrow screen.
+	 * @param side - the dock
+	 */
+	isHidden(side: DockSide): boolean {
+		return this.compact ? !this.isFront(side) : this.layout[side].collapsed;
 	}
 
 	/** the room taken under the game, in CSS pixels: the sheet and its tabs */
@@ -134,6 +130,11 @@ export class DockLayout {
 			return 0;
 		}
 		return SHEET_TABS_HEIGHT + (this.sheetUp ? this.sheetHeight() : 0);
+	}
+
+	/** the height of the sheet of a narrow screen, in CSS pixels */
+	sheetHeight(): number {
+		return Math.round(Math.max(globalThis.innerHeight * SHEET_SHARE, 160));
 	}
 
 	/** the room each dock takes beside the game, in CSS pixels */
@@ -163,102 +164,28 @@ export class DockLayout {
 	 */
 	toggle(side: DockSide): void {
 		this.layout[side].collapsed = !this.layout[side].collapsed;
-		this.changed();
+		this.settled();
 	}
 
-	private sheetHeight(): number {
-		return Math.round(Math.max(globalThis.innerHeight * SHEET_SHARE, 160));
+	/**
+	 * Give a dock the width its edge was dragged to.
+	 * @param side - the dock
+	 * @param clientX - where the pointer is, across the window
+	 */
+	resize(side: DockSide, clientX: number): void {
+		// the scene dock is measured from the left, the other from the right
+		const width = side === "scene" ? clientX : globalThis.innerWidth - clientX;
+		this.layout[side].width = Math.min(
+			Math.max(width, MIN_WIDTH),
+			Math.min(MAX_WIDTH, globalThis.innerWidth * 0.45),
+		);
+		this.settled();
 	}
 
-	private tab(side: DockSide, label: string): HTMLButtonElement {
-		return button({
-			className: "mji-sheet-tab",
-			text: label,
-			onClick: () => {
-				// the tab in front lowers the sheet, as tapping it again does
-				if (this.sheetTab === side && this.sheetUp) {
-					this.sheetUp = false;
-				} else {
-					this.sheetTab = side;
-					this.sheetUp = true;
-				}
-				this.changed();
-			},
-		});
-	}
-
-	private handle(side: DockSide): HTMLElement {
-		const handle = el("div", `mji-resize mji-resize-${side}`);
-		handle.title = "Drag to resize";
-		handle.addEventListener("pointerdown", (event) => {
-			this.dragging = { side, pointerId: event.pointerId };
-			try {
-				handle.setPointerCapture(event.pointerId);
-			} catch {
-				// not a pointer the browser can capture
-			}
-			event.preventDefault();
-		});
-		handle.addEventListener("pointermove", (event) => {
-			if (this.dragging?.pointerId !== event.pointerId) {
-				return;
-			}
-			// the scene dock is measured from the left, the other from the right
-			const width =
-				side === "scene"
-					? event.clientX
-					: globalThis.innerWidth - event.clientX;
-			this.layout[side].width = Math.min(
-				Math.max(width, MIN_WIDTH),
-				Math.min(MAX_WIDTH, globalThis.innerWidth * 0.45),
-			);
-			this.changed();
-		});
-		const release = (event: PointerEvent): void => {
-			if (this.dragging?.pointerId === event.pointerId) {
-				this.dragging = null;
-			}
-		};
-		handle.addEventListener("pointerup", release);
-		handle.addEventListener("pointercancel", release);
-		return handle;
-	}
-
-	private changed(): void {
-		this.apply();
+	// the layout is another: keep it for the next visit, and tell of it
+	private settled(): void {
 		this.save();
-		this.onChange();
-	}
-
-	// the widths the style sheet lays the docks, the bars and the gizmo out by
-	private apply(): void {
-		const widths = this.widths();
-		this.root.style.setProperty(
-			"--mji-scene-width",
-			`${String(widths.scene)}px`,
-		);
-		this.root.style.setProperty(
-			"--mji-inspector-width",
-			`${String(widths.inspector)}px`,
-		);
-		const style = this.root.style;
-		style.setProperty("--mji-bottom", `${String(this.bottom())}px`);
-		style.setProperty("--mji-sheet-height", `${String(this.sheetHeight())}px`);
-		// where the row of tabs sits: on the sheet, or at the foot of the
-		// screen once the sheet is lowered
-		style.setProperty(
-			"--mji-tabs-bottom",
-			`${String(this.sheetUp ? this.sheetHeight() : 0)}px`,
-		);
-		this.tabs.hidden = !this.compact;
-		for (const side of ["scene", "inspector"] as const) {
-			const front = this.sheetTab === side && this.sheetUp;
-			const collapsed = this.compact ? !front : this.layout[side].collapsed;
-			this.docks[side].hidden = collapsed;
-			this.handles[side].hidden = collapsed || this.compact;
-			setPressed(this.tabButtons[side], front);
-		}
-		this.sheetToggle.textContent = this.sheetUp ? "▾" : "▴";
+		this.changed();
 	}
 
 	private save(): void {

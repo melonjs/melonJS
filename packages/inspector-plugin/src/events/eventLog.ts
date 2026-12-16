@@ -1,6 +1,7 @@
 import { event } from "melonjs";
 import { className, formatNumber, formatValue } from "../util/format.ts";
 import { asNumber, asText, read } from "../util/read.ts";
+import { Store } from "../util/store.ts";
 
 /** one event the engine published, as the log keeps it */
 export interface LoggedEvent {
@@ -84,10 +85,15 @@ function describe(value: unknown): string {
  * An event published again with the same values is counted, not repeated.
  * @category Inspector
  */
-export class EventLog {
+export class EventLog extends Store {
 	/** the events kept, the oldest first */
 	readonly entries: LoggedEvent[] = [];
-	/** goes up each time the log changes: what a view compares to redraw */
+	/**
+	 * Goes up each time the log changes: what a view compares to redraw.
+	 * An event that comes in tells nobody, as there are too many of them:
+	 * whoever shows the log reads this now and then. Listeners are told of
+	 * what is asked of the log: paused, cleared, or what it keeps.
+	 */
 	version = 0;
 	private listening: [string, (...args: unknown[]) => void][] = [];
 	private everyFrame = false;
@@ -150,6 +156,7 @@ export class EventLog {
 			this.start();
 		}
 		this.version++;
+		this.changed();
 	}
 
 	/**
@@ -159,12 +166,14 @@ export class EventLog {
 	pause(pause: boolean): void {
 		this.paused = pause;
 		this.version++;
+		this.changed();
 	}
 
 	/** forget what was kept */
 	clear(): void {
 		this.entries.length = 0;
 		this.version++;
+		this.changed();
 	}
 
 	private add(name: string, args: unknown[]): void {

@@ -1,40 +1,20 @@
 import { describe, expect, it } from "vitest";
-import {
-	type BottomPanel,
-	BottomPanels,
-} from "../../src/ui/panels/bottomPanels.ts";
-
-// a panel that only says what was asked of it
-function panel(): BottomPanel & { renders: number } {
-	const state = {
-		showing: false,
-		renders: 0,
-		setShowing(show: boolean) {
-			state.showing = show;
-		},
-		render() {
-			state.renders++;
-		},
-	};
-	return state;
-}
+import { BottomPanels } from "../../src/ui/panels/bottomPanels.ts";
 
 describe("BottomPanels", () => {
 	function strip() {
-		const profiler = panel();
-		const events = panel();
 		let changes = 0;
-		const panels = new BottomPanels({ profiler, events }, () => changes++);
-		return { profiler, events, panels, changes: () => changes };
+		const panels = new BottomPanels<"profiler" | "events">();
+		panels.subscribe(() => changes++);
+		return { panels, changes: () => changes };
 	}
 
 	it("shows one panel at a time", () => {
-		const { profiler, events, panels } = strip();
+		const { panels } = strip();
 		expect(panels.current).toBeNull();
 		panels.show("profiler");
 		expect(panels.current).toBe("profiler");
 		panels.show("events");
-		expect([profiler.showing, events.showing]).toEqual([false, true]);
 		expect(panels.isShowing("events")).toBe(true);
 		expect(panels.isShowing("profiler")).toBe(false);
 		panels.show(null);
@@ -56,13 +36,14 @@ describe("BottomPanels", () => {
 		expect(panels.current).toBeNull();
 	});
 
-	it("tells of a change, unless asked not to", () => {
+	it("tells each time a panel is shown, the one showing too: it is drawn again", () => {
 		const { panels, changes } = strip();
-		panels.show("events", true);
-		expect(panels.current).toBe("events");
-		expect(changes()).toBe(0);
-		panels.show("profiler");
+		panels.show("events");
 		expect(changes()).toBe(1);
+		panels.show("events");
+		expect(changes()).toBe(2);
+		panels.show("profiler");
+		expect(changes()).toBe(3);
 	});
 
 	it("takes room only while a panel shows, more on a narrow screen", () => {
@@ -72,11 +53,5 @@ describe("BottomPanels", () => {
 		panels.show("events");
 		expect(panels.height(false)).toBeGreaterThan(0);
 		expect(panels.height(true)).toBeGreaterThan(panels.height(false));
-	});
-
-	it("draws its panels again when asked", () => {
-		const { profiler, events, panels } = strip();
-		panels.render();
-		expect([profiler.renders, events.renders]).toEqual([1, 1]);
 	});
 });

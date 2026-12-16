@@ -1,5 +1,6 @@
 import type { Container, Renderable } from "melonjs";
 import { follow, type PathStep, pathTo } from "../reload/sessionState.ts";
+import { Store } from "../util/store.ts";
 
 /** how many times a bookmark kept from another load is looked for: 10 seconds */
 const RESTORE_TRIES = 40;
@@ -35,10 +36,9 @@ export interface BookmarksOptions {
  * node left the game is dropped.
  * @category Inspector
  */
-export class Bookmarks {
+export class Bookmarks extends Store {
 	private readonly options: BookmarksOptions;
 	private readonly nodes: Renderable[] = [];
-	private readonly listeners = new Set<() => void>();
 	/** the bookmarks of an earlier load, each until its node is found */
 	private pending: PathStep[][];
 	private tries = 0;
@@ -49,6 +49,7 @@ export class Bookmarks {
 	 * @ignore
 	 */
 	constructor(options: BookmarksOptions) {
+		super();
 		this.options = options;
 		this.pending = options.storage?.load() ?? [];
 	}
@@ -116,10 +117,7 @@ export class Bookmarks {
 	 * @returns a function that stops listening
 	 */
 	onChange(listener: () => void): () => void {
-		this.listeners.add(listener);
-		return () => {
-			this.listeners.delete(listener);
-		};
+		return this.subscribe(listener);
 	}
 
 	/**
@@ -159,7 +157,7 @@ export class Bookmarks {
 		}
 	}
 
-	private changed(): void {
+	protected override changed(): void {
 		const storage = this.options.storage;
 		if (storage !== undefined) {
 			const root = this.options.root();
@@ -173,8 +171,6 @@ export class Bookmarks {
 				),
 			);
 		}
-		for (const listener of this.listeners) {
-			listener();
-		}
+		super.changed();
 	}
 }

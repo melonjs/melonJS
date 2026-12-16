@@ -1,5 +1,4 @@
 import type { ShaderLanguage } from "../../../properties/shaders.ts";
-import { el } from "../../widgets/dom.ts";
 
 /**
  * Colors for shader code: comments, keywords, types, numbers, functions and
@@ -36,27 +35,34 @@ const ENGINE =
 const TOKEN =
 	/(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(^[ \t]*#[^\n]*)|(@\w+)|((?:0[xX][0-9a-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)[fiu]?(?!\w))|([A-Za-z_]\w*)|([\s\S])/gm;
 
+/** a stretch of shader code, and what it is colored as: `null` for plain text */
+export interface ShaderToken {
+	kind: string | null;
+	text: string;
+}
+
 /**
  * Shader code as colored text.
  * @param source - the code
  * @param language - the language it is written in
- * @returns the nodes to put in a `pre`: text, and a span for each colored word
+ * @returns the code in stretches, in order: plain text, and each colored
+ * word with what it is (`mji-code-` and its kind is its class)
  */
 export function highlightShader(
 	source: string,
 	language: ShaderLanguage,
-): Node[] {
-	const nodes: Node[] = [];
+): ShaderToken[] {
+	const nodes: ShaderToken[] = [];
 	let plain = "";
 	const flush = (): void => {
 		if (plain !== "") {
-			nodes.push(document.createTextNode(plain));
+			nodes.push({ kind: null, text: plain });
 			plain = "";
 		}
 	};
 	const colored = (kind: string, text: string): void => {
 		flush();
-		nodes.push(el("span", `mji-code-${kind}`, text));
+		nodes.push({ kind, text });
 	};
 	TOKEN.lastIndex = 0;
 	for (

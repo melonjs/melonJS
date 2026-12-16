@@ -63,9 +63,13 @@
 	"devDependencies": {
 		"@modelcontextprotocol/sdk": "^1.32.2",
 		"@types/node": "^25.6.0",
+		"@types/react": "^19.2.17",
+		"@types/react-dom": "^19.2.3",
 		"concurrently": "^9.2.1",
 		"esbuild": "^0.28.0",
 		"melonjs": "workspace:*",
+		"react": "^19.2.8",
+		"react-dom": "^19.2.8",
 		"tsconfig": "workspace:*",
 		"tsx": "^4.23.1",
 		"typescript": "^6.0.2",

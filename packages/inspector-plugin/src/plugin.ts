@@ -6,21 +6,22 @@ import {
 	pool,
 	type Renderable,
 	state,
-	timer,
 	utils,
 	version,
 } from "melonjs";
+import { createElement } from "react";
 import packageJson from "../package.json" with { type: "json" };
 import { ActionList } from "./actions/actionList.ts";
 import { AssetCatalog } from "./assets/assetCatalog.ts";
 import { EventLog } from "./events/eventLog.ts";
 import { CanvasSpace } from "./geometry/canvasSpace.ts";
-import { countScene, type OverlayName } from "./geometry/sceneOverlays.ts";
+import type { OverlayName } from "./geometry/sceneOverlays.ts";
 import { KeyboardController, keyName } from "./input/keyboardController.ts";
 import { PointerController } from "./input/pointerController.ts";
 import type { PickContext } from "./levels/tileLayers.ts";
 import { CostRecorder, type CostRow } from "./perf/costRecorder.ts";
 import { FrameMeter, heapBytes } from "./perf/frameMeter.ts";
+import { ProfilerData } from "./perf/profilerData.ts";
 import { defaultGroups } from "./properties/sections.ts";
 import { WatchList } from "./properties/watchList.ts";
 import { InspectorQuery } from "./query/inspectorQuery.ts";
@@ -41,33 +42,31 @@ import type {
 	InspectorPluginOptions,
 	InspectorProperty,
 } from "./types.ts";
-import { StatusBar } from "./ui/bars/statusBar.ts";
-import { Toolbar } from "./ui/bars/toolbar.ts";
-import { ViewBar } from "./ui/bars/viewBar.ts";
-import { ActionsPanel } from "./ui/docks/actionsPanel.ts";
-import { AssetsDock } from "./ui/docks/assetsDock.ts";
-import { InspectorDock } from "./ui/docks/inspectorDock.ts";
-import { SceneDock } from "./ui/docks/sceneDock.ts";
-import { AnimationPreview } from "./ui/docks/sections/animationPreview.ts";
-import { ShaderSource } from "./ui/docks/sections/shaderSource.ts";
-import { TabbedDock } from "./ui/docks/tabbedDock.ts";
+import { BarsModel } from "./ui/bars/barsModel.ts";
+import { ActionRunner } from "./ui/docks/actionRunner.ts";
+import { AssetsModel } from "./ui/docks/assetsModel.ts";
+import { DockTabs } from "./ui/docks/dockTabs.ts";
+import { InspectorModel } from "./ui/docks/inspectorModel.ts";
+import { SceneModel } from "./ui/docks/sceneModel.ts";
+import {
+	animationSection,
+	shaderSection,
+} from "./ui/docks/sections/sections.ts";
+import { Inspector, type InspectorUi } from "./ui/inspector.tsx";
 import { BottomPanels } from "./ui/panels/bottomPanels.ts";
-import { EventsPanel } from "./ui/panels/eventsPanel.ts";
-import { ProfilerPanel } from "./ui/panels/profilerPanel.ts";
-import { AxisGizmo } from "./ui/viewport/axisGizmo.ts";
+import { UiRoot } from "./ui/root.tsx";
 import { OverlayPainter } from "./ui/viewport/overlayPainter.ts";
 import { SelectionOverlay } from "./ui/viewport/selectionOverlay.ts";
 import { Workspace } from "./ui/workspace.ts";
 import { registerClassNames } from "./util/classNames.ts";
+import { batch, Signal } from "./util/store.ts";
 import { CameraHold } from "./view/cameraHold.ts";
-import type { ViewControl } from "./view/viewControl.ts";
+import { ViewSettings } from "./view/viewSettings.ts";
 
 /** how often the docks read the scene again, in milliseconds */
 const REFRESH_INTERVAL = 250;
 /** the section a value watched from code is filed under */
 const WATCHED = "Watched";
-/** how much further a drag on the orientation gizmo turns the view */
-const GIZMO_DRAG = 2;
 
 /** the oldest melonJS the plugin works with: its peer dependency */
 function minimumEngineVersion(): string {
@@ -96,12 +95,14 @@ function minimumEngineVersion(): string {
  * from the game (the Pick toggle), and an action the game itself added
  * ({@link InspectorPlugin#addAction}).
  *
- * This class only wires the parts together; each does one thing and knows
- * nothing of the others: {@link Selection} holds what is selected, a
- * `CameraHold` takes the camera and gives it back, a `PointerController` and
- * a `KeyboardController` read the canvas and the keys, `pickAll` finds what
+ * This class holds the parts and says what each call does; each part does
+ * one thing and knows nothing of the others. What the inspector knows is
+ * kept in stores ({@link Selection}, the watches, the bookmarks, where the
+ * docks are, what each dock last read of the scene). A `CameraHold` takes
+ * the camera and gives it back, a `PointerController` and a
+ * `KeyboardController` read the canvas and the keys, `pickAll` finds what
  * is under a point, a `SessionKeeper` brings the inspector back after a
- * reload, and the docks, the bars, the panels and the outline draw.
+ * reload. What is on the page is one React tree drawn from the stores.
  * @example
  * import { InspectorPlugin } from "@melonjs/inspector-plugin";
  *
@@ -161,10 +162,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly history = new SelectionHistory();
 	/** what each node of the tree has, as the marks of its row */
 	private readonly badges = new NodeBadges();
-	/** whether a click on the game selects: off, the pointer is the game's */
-	private picking: boolean;
-	/** whether the selection is outlined over the game */
-	private outline: boolean;
+	/** what is drawn over the game, and whether a click on it selects */
+	private readonly settings: ViewSettings;
 	private readonly toggleKey: number;
 	private readonly pauseOnOpen: boolean;
 	private readonly space: CanvasSpace;
@@ -174,27 +173,26 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly keyboard: KeyboardController;
 	/** where everything is on the page */
 	private readonly workspace: Workspace;
-	private readonly toolbar: Toolbar;
-	private readonly viewBar: ViewBar;
-	private readonly gizmo: AxisGizmo;
-	private readonly sceneDock: SceneDock;
-	/** what the game has loaded, and the panel that lists it */
+	/** what the game has loaded */
 	private readonly assets: AssetCatalog;
-	private readonly assetsDock: AssetsDock;
-	/** the dock on the left: the scene and the assets, behind tabs */
-	private readonly leftDock: TabbedDock;
-	private readonly inspectorDock: InspectorDock;
-	private readonly actionsPanel: ActionsPanel;
-	/** the dock on the right: the inspector and the game's actions, behind tabs */
-	private readonly rightDock: TabbedDock;
+	/** what each dock last read of the scene, for what draws it */
+	private readonly sceneDock: SceneModel;
+	private readonly assetsDock: AssetsModel;
+	private readonly inspectorDock: InspectorModel;
+	private readonly actionRunner: ActionRunner;
+	/** which panel of each dock is in front */
+	private readonly leftTabs = new DockTabs(["Scene", "Assets"] as const);
+	private readonly rightTabs = new DockTabs(["Inspector", "Actions"] as const);
+	/** the strip under the viewport: the profiler, or the events */
+	private readonly panels = new BottomPanels<"profiler" | "events">();
+	/** what the bars and the gizmo show, worked out from everything else */
+	private readonly bars: BarsModel;
+	/** tells that the scene was read again */
+	private readonly tick = new Signal();
 	/** what is drawn over the game, and what works it out */
 	private readonly painter: OverlayPainter;
-	/** what is drawn over the whole scene */
-	private readonly overlays: Record<OverlayName, boolean>;
-	private readonly status: StatusBar;
-	private readonly profiler: ProfilerPanel;
-	/** the strip under the viewport: the profiler, or the events */
-	private readonly panels: BottomPanels<"profiler" | "events">;
+	/** the figures the profiler shows */
+	private readonly profiler = new ProfilerData();
 	/** what each frame takes, and what each class costs */
 	private readonly meter: FrameMeter;
 	private readonly costs = new CostRecorder();
@@ -206,6 +204,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly handle: ConsoleHandle;
 	/** the query, within reach of the console and of a tool driving the page */
 	private readonly queryHandle: ConsoleHandle;
+	/** everything on the page: one React tree, drawn from the stores */
+	private readonly root: UiRoot;
+	/** what stops each of the plugin's own listenings to its stores */
+	private readonly stops: (() => void)[] = [];
 	/** what each class cost when it was last read, for whoever asks next */
 	private lastCosts: CostRow[] = [];
 	private opened = false;
@@ -243,13 +245,15 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		// as it was before the page was loaded again, where there is a before
 		this.session = new SessionKeeper(options.restore ?? true);
 		const saved = this.session.saved;
-		this.overlays = saved?.overlays ?? {
-			bounds: options.overlays?.bounds ?? false,
-			shapes: options.overlays?.shapes ?? false,
-			velocity: options.overlays?.velocity ?? false,
-		};
-		this.picking = saved?.pick ?? options.pick ?? true;
-		this.outline = saved?.outline ?? options.outline ?? true;
+		this.settings = new ViewSettings({
+			overlays: saved?.overlays ?? {
+				bounds: options.overlays?.bounds ?? false,
+				shapes: options.overlays?.shapes ?? false,
+				velocity: options.overlays?.velocity ?? false,
+			},
+			picking: saved?.pick ?? options.pick ?? true,
+			outline: saved?.outline ?? options.outline ?? true,
+		});
 		this.bookmarks = new Bookmarks({
 			root: () => this.app.world,
 			isAlive: this.isAlive,
@@ -259,27 +263,17 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.space = new CanvasSpace(this.app);
 		this.camera = new CameraHold(this.app);
 
-		// each moves the view through this: nothing happens while the camera
-		// is the game's
-		const move = (act: (view: ViewControl) => void): void => {
-			const view = this.camera.view;
-			if (view !== null) {
-				act(view);
-			}
-			this.viewChanged();
-		};
-
 		this.pointer = new PointerController(this.space, {
 			onClick: (x, y) => {
 				this.clickAt(x, y);
 			},
 			onDrag: (dx, dy, secondary) => {
-				move((view) => {
+				this.camera.move((view) => {
 					view.drag(dx, dy, secondary);
 				});
 			},
 			onZoom: (factor, x, y) => {
-				move((view) => {
+				this.camera.move((view) => {
 					view.zoomAt(factor, x, y);
 				});
 			},
@@ -323,139 +317,25 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				this.resetView();
 			},
 			onStep: (closer) => {
-				move((view) => {
+				this.camera.move((view) => {
 					view.step(closer);
 				});
 			},
 			onDrag: (dx, dy, secondary) => {
-				move((view) => {
+				this.camera.move((view) => {
 					view.drag(dx, dy, secondary);
 				});
 			},
 		});
 
-		this.toolbar = new Toolbar({
-			onTogglePause: () => {
-				if (state.isPaused()) {
-					state.resume();
-				} else {
-					state.pause();
-				}
-			},
-			onResetView: () => {
-				this.resetView();
-			},
-			onFrameSelection: () => {
-				this.frameSelection();
-			},
-			onClose: () => {
-				this.close();
-			},
-			onToggleScene: () => {
-				this.workspace.layout.toggle("scene");
-			},
-			onToggleInspector: () => {
-				this.workspace.layout.toggle("inspector");
-			},
-			onHistory: (back) => {
-				this.goThroughHistory(back);
-			},
-			onTogglePick: () => {
-				this.togglePick();
-			},
-		});
-		this.status = new StatusBar({
-			onToggleProfiler: () => {
-				this.toggleProfiler();
-			},
-			onToggleEvents: () => {
-				this.toggleEvents();
-			},
-		});
-		const eventsPanel = new EventsPanel(this.events);
 		this.events.start();
-		this.profiler = new ProfilerPanel({
-			onRecord: (record) => {
-				this.recordCosts(record);
-			},
-			onClass: (name) => {
-				// the instances of that class, in the Scene panel
-				this.leftDock.show("Scene");
-				this.workspace.layout.showTab("scene");
-				this.sceneDock.setFilter(name);
-			},
-		});
-		this.panels = new BottomPanels(
-			{ profiler: this.profiler, events: eventsPanel },
-			() => {
-				this.persist();
-				if (this.opened) {
-					this.workspace.show();
-					this.panels.render();
-					this.paint();
-					this.updateBars();
-				}
-			},
-		);
 		// one panel under the viewport at a time: the profiler, when both
 		// are asked for
 		if (saved?.profiler ?? options.profiler ?? false) {
-			this.panels.show("profiler", true);
+			this.panels.show("profiler");
 		} else if (saved?.events ?? options.events ?? false) {
-			this.panels.show("events", true);
+			this.panels.show("events");
 		}
-		this.viewBar = new ViewBar({
-			onStep: (closer) => {
-				move((view) => {
-					view.step(closer);
-				});
-			},
-			onReset: () => {
-				this.resetView();
-			},
-			onOverlay: (name, show) => {
-				this.toggleOverlay(name, show);
-			},
-			onOutline: (show) => {
-				this.toggleOutline(show);
-			},
-		});
-		this.gizmo = new AxisGizmo({
-			onAxis: (axis, positive) => {
-				move((view) => {
-					view.lookAlong(axis, positive);
-				});
-			},
-			onDrag: (dx, dy) => {
-				// the gizmo is small: a short drag on it is a wide turn
-				move((view) => {
-					view.drag(dx * GIZMO_DRAG, dy * GIZMO_DRAG, false);
-				});
-			},
-		});
-		this.sceneDock = new SceneDock({
-			roots: () => [this.app.world, ...stageCameras()],
-			selection: this.selection,
-			onActivate: (target) => {
-				this.selection.set(target);
-				this.frameSelection();
-			},
-			visibility: this.visibility,
-			badges: (target) => this.badges.of(target),
-			bookmarks: this.bookmarks,
-		});
-		this.assetsDock = new AssetsDock({ catalog: this.assets });
-		this.leftDock = new TabbedDock(
-			"mji-scene",
-			[
-				{ label: "Scene", body: this.sceneDock.element },
-				{ label: "Assets", body: this.assetsDock.element },
-			],
-			() => {
-				// a panel is read when it is brought forward
-				this.refresh();
-			},
-		);
 		this.handle = new ConsoleHandle(options.consoleHandle ?? "$me");
 		this.query = new InspectorQuery({
 			app: this.app,
@@ -480,68 +360,93 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			options.consoleHandle === false ? false : "$inspector",
 		);
 		this.queryHandle.set(this.query);
-		this.inspectorDock = new InspectorDock({
+
+		// What each dock shows. Each listens to the selection itself, before
+		// the plugin does below: the docks have the new selection when
+		// `onSelect` is called.
+		this.sceneDock = new SceneModel({
+			roots: () => [this.app.world, ...stageCameras()],
+			selection: this.selection,
+			onActivate: (target) => {
+				this.selection.set(target);
+				this.frameSelection();
+			},
+			visibility: this.visibility,
+			badges: (target) => this.badges.of(target),
+			bookmarks: this.bookmarks,
+		});
+		this.assetsDock = new AssetsModel({
+			catalog: this.assets,
+			isShowing: () => this.leftTabs.active === "Assets",
+		});
+		this.inspectorDock = new InspectorModel({
 			selection: this.selection,
 			groups: this.groups,
 			consoleHandle: () => this.handle.name,
 			watches: this.watches,
 			isAlive: this.isAlive,
-			widgets: [new AnimationPreview(), new ShaderSource()],
+			widgets: [animationSection(), shaderSection()],
 		});
-		this.actionsPanel = new ActionsPanel({
+		this.actionRunner = new ActionRunner({
 			actions: this.actions,
 			onRan: this.onActionRan,
-		});
-		this.rightDock = new TabbedDock("mji-inspector", [
-			{ label: "Inspector", body: this.inspectorDock.element },
-			{ label: "Actions", body: this.actionsPanel.element },
-		]);
-		this.watches.onChange(() => {
-			this.persist();
 		});
 		const overlay = new SelectionOverlay(this.space);
 		this.painter = new OverlayPainter(this.app, overlay);
 		this.workspace = new Workspace({
 			canvas: this.space.canvas,
-			docks: {
-				scene: this.leftDock.element,
-				inspector: this.rightDock.element,
-			},
-			parts: [
-				overlay.element,
-				this.leftDock.element,
-				this.rightDock.element,
-				this.toolbar.element,
-				this.profiler.element,
-				eventsPanel.element,
-				this.status.element,
-				this.viewBar.element,
-				this.gizmo.element,
-			],
 			panelHeight: (compact) => this.panels.height(compact),
-			onChange: () => {
-				if (this.opened) {
-					this.workspace.show();
-					this.paint();
-					this.updateBars();
-				}
-			},
 		});
 
 		const onSelect = options.onSelect;
-		this.selection.onChange((target) => {
-			// the click that selected something says nothing of what is
-			// selected another way
-			if (this.picked.pick?.target !== target) {
-				this.picked.pick = null;
-			}
-			this.handle.set(target);
-			this.history.visit(target);
-			this.paint();
-			this.updateBars();
-			this.persist();
-			onSelect?.(target);
-		});
+		this.stops.push(
+			this.selection.onChange((target) => {
+				// the click that selected something says nothing of what is
+				// selected another way
+				if (this.picked.pick?.target !== target) {
+					this.picked.pick = null;
+				}
+				this.handle.set(target);
+				this.history.visit(target);
+				this.paint();
+				this.updateBars();
+				this.persist();
+				onSelect?.(target);
+			}),
+			this.watches.onChange(() => {
+				this.persist();
+			}),
+			// a panel is read when it is brought forward
+			this.leftTabs.subscribe(() => {
+				this.refresh();
+			}),
+			// another panel under the viewport, or none: the game has another room
+			this.panels.subscribe(() => {
+				this.persist();
+				if (this.opened) {
+					this.workspace.show();
+				}
+			}),
+			// the game was fitted between the docks again: what is over it moved
+			this.workspace.subscribe(() => {
+				if (this.opened) {
+					this.paint();
+					this.updateBars();
+				}
+			}),
+			this.settings.subscribe(() => {
+				this.givePointer();
+				this.persist();
+				this.paint();
+				this.updateBars();
+			}),
+			// the view moved: draw the game again, and what follows it
+			this.camera.subscribe(() => {
+				this.app.repaint();
+				this.paint();
+				this.updateBars();
+			}),
+		);
 
 		this.reload = new ReloadWatch(options.watch, () => {
 			this.persist();
@@ -569,6 +474,44 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		event.on(event.STATE_RESUME, this.onPauseChange);
 		event.on(event.CANVAS_ONRESIZE, this.onResize);
 		globalThis.addEventListener("resize", this.onResize);
+
+		this.bars = new BarsModel({
+			app: this.app,
+			selection: this.selection,
+			history: this.history,
+			isAlive: this.isAlive,
+			camera: this.camera,
+			layout: this.workspace.layout,
+			settings: this.settings,
+			panels: this.panels,
+			meter: this.meter,
+			watching: () => this.reload.note,
+			toggleKey: keyName(this.toggleKey),
+		});
+		// Everything the page is drawn from, handed to React once. What its
+		// controls ask for is asked of the plugin itself.
+		const ui: InspectorUi = {
+			layout: this.workspace.layout,
+			fitted: this.workspace,
+			leftTabs: this.leftTabs,
+			rightTabs: this.rightTabs,
+			panels: this.panels,
+			scene: this.sceneDock,
+			assets: this.assetsDock,
+			inspector: this.inspectorDock,
+			actions: this.actionRunner,
+			profiler: this.profiler,
+			events: this.events,
+			tick: this.tick,
+			overlay,
+			bars: this.bars,
+			camera: this.camera,
+			commands: this,
+		};
+		this.root = new UiRoot(
+			this.workspace.root,
+			createElement(Inspector, { ui }),
+		);
 
 		if (saved?.open ?? options.open === true) {
 			this.open();
@@ -793,16 +736,13 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * @param [show] - true to draw it, false not to; the other way round
 	 * when left out
 	 */
-	toggleOverlay(name: OverlayName, show = !this.overlays[name]): void {
-		this.overlays[name] = show;
-		this.persist();
-		this.paint();
-		this.updateBars();
+	toggleOverlay(name: OverlayName, show = !this.settings.overlays[name]): void {
+		this.settings.setOverlay(name, show);
 	}
 
 	/** whether a click on the game selects, rather than going to the game */
 	get isPicking(): boolean {
-		return this.picking;
+		return this.settings.picking;
 	}
 
 	/**
@@ -815,11 +755,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * @param [pick] - true for the inspector, false for the game; the other
 	 * way round when left out
 	 */
-	togglePick(pick = !this.picking): void {
-		this.picking = pick;
-		this.givePointer();
-		this.persist();
-		this.updateBars();
+	togglePick(pick = !this.settings.picking): void {
+		this.settings.setPicking(pick);
 	}
 
 	/**
@@ -829,11 +766,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * @param [show] - true to outline it, false not to; the other way round
 	 * when left out
 	 */
-	toggleOutline(show = !this.outline): void {
-		this.outline = show;
-		this.persist();
-		this.paint();
-		this.updateBars();
+	toggleOutline(show = !this.settings.outline): void {
+		this.settings.setOutline(show);
 	}
 
 	/**
@@ -893,14 +827,16 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		if (target === null || view === null) {
 			return;
 		}
-		view.frame(target);
-		this.viewChanged();
+		this.camera.move(() => {
+			view.frame(target);
+		});
 	}
 
 	/** Back to the view the game had when the inspector opened. */
 	resetView(): void {
-		this.camera.view?.reset();
-		this.viewChanged();
+		this.camera.move((view) => {
+			view.reset();
+		});
 	}
 
 	/** Close the inspector for good, and remove everything it added. */
@@ -921,18 +857,23 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		event.off(event.STATE_RESUME, this.onPauseChange);
 		event.off(event.CANVAS_ONRESIZE, this.onResize);
 		globalThis.removeEventListener("resize", this.onResize);
+		for (const stop of this.stops) {
+			stop();
+		}
 		this.keyboard.destroy();
 		this.meter.destroy();
 		this.reload.stop();
-		this.viewBar.destroy();
 		this.handle.release();
 		this.queryHandle.release();
 		this.query.destroy();
 		this.assets.destroy();
 		this.events.stop();
+		// the page first: nothing is drawn from a store that was let go of
+		this.root.destroy();
 		this.sceneDock.destroy();
+		this.assetsDock.destroy();
 		this.inspectorDock.destroy();
-		this.actionsPanel.destroy();
+		this.actionRunner.destroy();
 		this.actions.clear();
 		this.history.clear();
 		this.selection.destroy();
@@ -954,7 +895,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.inspectorDock.refresh();
 		// on a narrow screen, what was tapped is what one wants to read
 		if (target !== null) {
-			this.rightDock.show("Inspector");
+			this.rightTabs.show("Inspector");
 			this.workspace.layout.showTab("inspector");
 		}
 	}
@@ -966,7 +907,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	// The pointer on the game is the inspector's while it is open and picks;
 	// otherwise the game's own.
 	private givePointer(): void {
-		if (this.opened && this.picking) {
+		if (this.opened && this.settings.picking) {
 			this.pointer.enable();
 		} else {
 			this.pointer.disable();
@@ -992,46 +933,42 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		}
 	};
 
-	/** the camera moved: draw the game again, and what follows it */
-	private viewChanged(): void {
-		this.app.repaint();
-		this.paint();
-		this.updateBars();
-	}
-
 	/** read the scene again: the docks, the bars, the outline */
 	private refresh(): void {
 		if (!this.opened) {
 			return;
 		}
-		const world = this.app.world;
-		this.session.restore(world, {
-			selected: this.selection.target,
-			groups: this.groups,
-			select: (target) => {
-				this.selection.set(target);
-			},
-			watch: (owner, group, property) => {
-				this.watches.add(owner, group, property);
-			},
+		// everything that is read, then the page once
+		batch(() => {
+			const world = this.app.world;
+			this.session.restore(world, {
+				selected: this.selection.target,
+				groups: this.groups,
+				select: (target) => {
+					this.selection.set(target);
+				},
+				watch: (owner, group, property) => {
+					this.watches.add(owner, group, property);
+				},
+			});
+			// a selection that left the world is no longer one
+			const target = this.selection.target;
+			if (target !== null && !this.isAlive(target)) {
+				this.selection.set(null);
+			}
+			this.bookmarks.sync();
+			this.profiler.setAssetBytes(this.assets.memory().total);
+			this.profiler.addMemory(heapBytes(), pool.getInstanceCount());
+			if (this.costs.isRecording) {
+				this.profiler.setCosts(true, this.readCosts(true));
+			}
+			this.sceneDock.refresh();
+			this.assetsDock.refresh();
+			this.inspectorDock.refresh();
+			this.tick.emit();
+			this.updateBars();
+			this.paint();
 		});
-		// a selection that left the world is no longer one
-		const target = this.selection.target;
-		if (target !== null && !this.isAlive(target)) {
-			this.selection.set(null);
-		}
-		this.bookmarks.sync();
-		this.profiler.addMemory(heapBytes(), pool.getInstanceCount());
-		this.profiler.setAssetBytes(this.assets.memory().total);
-		if (this.costs.isRecording) {
-			this.profiler.setCosts(true, this.readCosts(true));
-		}
-		this.sceneDock.refresh();
-		this.assetsDock.refresh();
-		this.inspectorDock.refresh();
-		this.panels.render();
-		this.updateBars();
-		this.paint();
 	}
 
 	// What each class costs, while that is recorded. Reading the recorder
@@ -1060,9 +997,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				paused: state.isPaused(),
 				profiler: this.panels.isShowing("profiler"),
 				events: this.panels.isShowing("events"),
-				overlays: this.overlays,
-				pick: this.picking,
-				outline: this.outline,
+				overlays: this.settings.overlays,
+				pick: this.settings.picking,
+				outline: this.settings.outline,
 			},
 			this.app.world,
 			this.selection.target,
@@ -1070,47 +1007,19 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		);
 	}
 
-	// what the bars and the gizmo show, from the state of everything else
+	// what the bars and the gizmo show is read again
 	private updateBars(): void {
-		const view = this.camera.view;
-		const frame = this.meter.last;
-		this.toolbar.update({
-			paused: state.isPaused(),
-			hasSelection: this.selection.target !== null,
-			canMoveView: view !== null,
-			sceneShowing: this.workspace.layout.isShowing("scene"),
-			inspectorShowing: this.workspace.layout.isShowing("inspector"),
-			toggleKey: keyName(this.toggleKey),
-			canGoBack: this.history.canGoBack(this.isAlive, this.selection.target),
-			canGoForward: this.history.canGoForward(this.isAlive),
-			picking: this.picking,
-		});
-		this.viewBar.update({
-			readout: view?.readout ?? null,
-			overlays: this.overlays,
-			outline: this.outline,
-		});
-		this.status.update({
-			fps: timer.fps,
-			updateTime: this.app.lastUpdateDelta,
-			drawTime: frame.drawTime,
-			...countScene(this.app.world),
-			drawCalls: frame.drawn === null ? null : frame.drawn.calls,
-			profilerShowing: this.panels.isShowing("profiler"),
-			eventsShowing: this.panels.isShowing("events"),
-			watching: this.reload.note,
-		});
-		this.gizmo.update(view?.orientation() ?? null);
+		this.bars.update();
 	}
 
 	// what is drawn over the game: the outline, the overlays, the game's view
 	private paint(): void {
 		this.painter.paint({
 			showing: this.opened,
-			overlays: this.overlays,
+			overlays: this.settings.overlays,
 			view: this.camera.view,
 			selected: this.selection.target,
-			outline: this.outline,
+			outline: this.settings.outline,
 		});
 	}
 
@@ -1132,8 +1041,6 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly onResize = (): void => {
 		if (this.opened) {
 			this.workspace.show();
-			this.panels.render();
-			this.paint();
 		}
 	};
 

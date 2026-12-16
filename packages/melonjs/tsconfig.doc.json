@@ -5,6 +5,7 @@
 		"allowJs": true,
 		"noEmit": true,
 		"skipLibCheck": true,
+		"jsx": "react-jsx",
 		"paths": {
 			"melonjs": ["./src/index.ts"]
 		}

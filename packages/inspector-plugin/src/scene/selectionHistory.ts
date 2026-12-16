@@ -1,4 +1,5 @@
 import type { Renderable } from "melonjs";
+import { Store } from "../util/store.ts";
 
 /** how many selections are remembered: the oldest are let go past it */
 const LONGEST = 50;
@@ -13,8 +14,12 @@ type IsAlive = (target: Renderable) => boolean;
  *
  * A renderable that left the game is passed over, and forgotten. Selecting
  * something new after going back drops what was ahead.
+ *
+ * It tells whoever listens when it changes. Whether there is somewhere to
+ * go also depends on what is still in the game, which it is not told of:
+ * ask again when the scene was read.
  */
-export class SelectionHistory {
+export class SelectionHistory extends Store {
 	private entries: Renderable[] = [];
 	/** where in the entries the selection is; -1 before the first */
 	private cursor = -1;
@@ -36,6 +41,7 @@ export class SelectionHistory {
 			this.entries.shift();
 		}
 		this.cursor = this.entries.length - 1;
+		this.changed();
 	}
 
 	/**
@@ -94,12 +100,14 @@ export class SelectionHistory {
 		});
 		this.entries = kept;
 		this.cursor = cursor;
+		this.changed();
 	}
 
 	/** forget everything */
 	clear(): void {
 		this.entries = [];
 		this.cursor = -1;
+		this.changed();
 	}
 
 	// where the next renderable still in the game is, one way or the other
@@ -144,6 +152,7 @@ export class SelectionHistory {
 			}
 		});
 		this.entries = kept;
+		this.changed();
 		return target;
 	}
 }
