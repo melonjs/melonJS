@@ -26,6 +26,11 @@ engine counts them: on WebGL, count them the way the `linkProgram` counter
 below counts programs, by wrapping `drawElements` and `drawArrays` (and
 their `Instanced` forms) on `WebGL2RenderingContext.prototype`.
 
+The panel is the quick check. To find which object or which part of the frame
+costs the time, or to measure a change before and after over a stretch of
+frames rather than one reading, use `@melonjs/inspector-plugin`: its profiler,
+and `monitor()` (`melonjs-inspector`).
+
 ## Batching: the biggest lever
 
 Both GPU backends batch **across textures**, not just within one: the quad

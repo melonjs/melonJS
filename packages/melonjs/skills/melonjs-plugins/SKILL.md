@@ -1,6 +1,6 @@
 ---
 name: melonjs-plugins
-description: "Use this skill when adding a melonJS plugin or adapter — the debug panel, Spine skeletal animation, compressed Tiled map support, on-screen touch controls, A* pathfinding, Capacitor packaging — or when writing your own plugin. Covers plugin.register and its version gate, plugin.cache, plugin.patch, and why physics adapters are not plugins. Triggers on: plugin, plugin.register, plugin.cache, plugin.get, plugin.patch, BasePlugin, debug-plugin, DebugPanelPlugin, SpinePlugin, TiledInflatePlugin, GLTFCompressionPlugin, Draco, meshopt, KTX2, GamepadPlugin, gamepad-plugin, touch controls, virtual joystick, floating joystick, floating button, pathfinding, A*, astar, path finding, Grid, findPath, isometric pathfinding, click to move, path following, subdivide, enemy AI chase, CapacitorPlugin, adapter, custom plugin, plugin version mismatch, already registered."
+description: "Use this skill when adding a melonJS plugin or adapter — the debug panel, the inspector, Spine skeletal animation, compressed Tiled map support, on-screen touch controls, A* pathfinding, Capacitor packaging — or when writing your own plugin. Covers plugin.register and its version gate, plugin.cache, plugin.patch, and why physics adapters are not plugins. Triggers on: plugin, plugin.register, plugin.cache, plugin.get, plugin.patch, BasePlugin, debug-plugin, DebugPanelPlugin, inspector-plugin, InspectorPlugin, SpinePlugin, TiledInflatePlugin, GLTFCompressionPlugin, Draco, meshopt, KTX2, GamepadPlugin, gamepad-plugin, touch controls, virtual joystick, floating joystick, floating button, pathfinding, A*, astar, path finding, Grid, findPath, isometric pathfinding, click to move, path following, subdivide, enemy AI chase, CapacitorPlugin, adapter, custom plugin, plugin version mismatch, already registered."
 license: MIT
 ---
 
@@ -62,13 +62,33 @@ renderer and frame state that does not exist before init.
 An in-game panel — frame time, draw and object counts — plus toggles for
 hitbox/bounding-box overlays, velocity vectors and the boxes of the world's
 broadphase. The
-first thing to reach for when something is slow or a collision is not landing
-where you expect.
+quick check when something is slow or a collision is not landing where you
+expect. To look further (which object, which of its values, which part of the
+frame), use `@melonjs/inspector-plugin` below.
 
 ```js
 import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 plugin.register(DebugPanelPlugin, "debugPanel");   // default toggle key: S
 ```
+
+### `@melonjs/inspector-plugin`
+
+For inspecting a running game in depth, while developing: its scene tree, a
+node's values, the event log, the loaded assets and their memory, the frame
+times, and stepping a paused game a frame at a time. It gives the same as JSON
+through `$inspector`, and to a coding assistant through its MCP server. It
+needs melonJS 20.21 or later; import it in development only, and register it
+before `loader.preload` so it knows where each asset came from:
+
+```js
+await app.init();
+if (import.meta.env.DEV) {
+    const { InspectorPlugin } = await import("@melonjs/inspector-plugin");
+    plugin.register(InspectorPlugin, "inspector");   // before loader.preload
+}
+```
+
+`melonjs-inspector` covers its calls.
 
 ### `@melonjs/tiled-inflate-plugin`
 
@@ -394,6 +414,7 @@ or a `Stage` is simpler and easier to test.
 - `melonjs-physics` — the adapters and their behavioural differences
 - `melonjs-tilemaps` — where the inflate plugin becomes mandatory
 - `melonjs-performance` — using the debug panel to measure
+- `melonjs-inspector` — the inspector's calls, and its MCP server
 - `melonjs-platforms` — Capacitor and native packaging, and the other platforms
 - `melonjs-3d-assets` — why skeletal characters go through Spine, and which
   glTF compression to pick
