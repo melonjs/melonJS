@@ -184,6 +184,135 @@ describe.each([
 		});
 	});
 
+	describe("a frame at a time", () => {
+		let ticker: Renderable & { ticks: number };
+		const stepButton = (): HTMLButtonElement =>
+			document.querySelector(".mji-step") as HTMLButtonElement;
+
+		beforeEach(() => {
+			ticker = Object.assign(box("ticker", 200, 20, 10, 10), { ticks: 0 });
+			ticker.alwaysUpdate = true;
+			ticker.update = () => {
+				ticker.ticks++;
+				return true;
+			};
+			app.world.addChild(ticker, 5);
+			// a step is for a game whose loop runs: the stage here is stopped
+			state.restart();
+		});
+		afterEach(() => {
+			state.stop();
+			app.world.removeChildNow(ticker, true);
+		});
+
+		it("runs the paused game by whole frames, and leaves it paused", () => {
+			inspector.open();
+			expect(state.isPaused()).toBe(true);
+			const before = ticker.ticks;
+			expect(inspector.step()).toBe(true);
+			expect(ticker.ticks).toBe(before + 1);
+			expect(inspector.step(5)).toBe(true);
+			expect(ticker.ticks).toBe(before + 6);
+			expect(state.isPaused()).toBe(true);
+			// with the inspector closed too, on a game paused another way
+			inspector.close();
+			state.pause();
+			expect(inspector.step(2)).toBe(true);
+			expect(ticker.ticks).toBe(before + 8);
+			state.resume();
+		});
+
+		it("runs nothing of a game that is not paused, or of no frame", () => {
+			inspector.open();
+			state.resume();
+			const before = ticker.ticks;
+			expect(inspector.step()).toBe(false);
+			expect(ticker.ticks).toBe(before);
+			state.pause();
+			expect(inspector.step(0)).toBe(false);
+			expect(ticker.ticks).toBe(before);
+		});
+
+		it("has a button for it beside Play, for a paused game only", () => {
+			inspector.open();
+			const before = ticker.ticks;
+			expect(stepButton().disabled).toBe(false);
+			stepButton().click();
+			expect(ticker.ticks).toBe(before + 1);
+			expect(state.isPaused()).toBe(true);
+			document.querySelector<HTMLElement>(".mji-run")?.click();
+			expect(state.isPaused()).toBe(false);
+			expect(stepButton().disabled).toBe(true);
+			document.querySelector<HTMLElement>(".mji-run")?.click();
+			expect(stepButton().disabled).toBe(false);
+		});
+
+		it("steps on N, again while it is held, and not while a field is typed in", () => {
+			inspector.open();
+			const before = ticker.ticks;
+			key(input.KEY.N);
+			expect(ticker.ticks).toBe(before + 1);
+			key(input.KEY.N, false);
+			key(input.KEY.N, false);
+			expect(ticker.ticks).toBe(before + 3);
+			const filter = document.querySelector(
+				".mji-scene input",
+			) as HTMLInputElement;
+			filter.focus();
+			key(input.KEY.N);
+			expect(ticker.ticks).toBe(before + 3);
+			filter.blur();
+			// the keyboard is the game's while it runs
+			state.resume();
+			const running = ticker.ticks;
+			key(input.KEY.N);
+			expect(inspector.step()).toBe(false);
+			state.pause();
+			expect(ticker.ticks).toBeGreaterThanOrEqual(running);
+		});
+
+		it("shows what the frame changed when the step returns", () => {
+			inspector.open();
+			inspector.select(ticker);
+			const before = Number(shown("ticks"));
+			expect(before).toBe(ticker.ticks);
+			inspector.step(3);
+			expect(shown("ticks")).toBe(String(before + 3));
+		});
+
+		it("gives the game its own camera for the frame, and keeps the view moved away from it", () => {
+			inspector.open();
+			// the game moves its camera at each frame
+			let seen = Number.NaN;
+			ticker.update = () => {
+				seen = app.viewport.pos.x;
+				app.viewport.pos.x += 10;
+				return true;
+			};
+			// a view that was not moved goes with the game's camera
+			inspector.step();
+			expect(seen).toBe(0);
+			expect(app.viewport.pos.x).toBe(10);
+			// one that was moved stays where it was put
+			wheel(-100, 160, 100);
+			pointer("pointerdown", 100, 100);
+			pointer("pointermove", 60, 100);
+			pointer("pointerup", 60, 100);
+			const zoom = app.viewport.zoom;
+			const x = app.viewport.pos.x;
+			expect(zoom).toBeGreaterThan(1);
+			inspector.step();
+			// the frame saw the camera where the game had left it
+			expect(seen).toBe(10);
+			expect(app.viewport.zoom).toBe(zoom);
+			expect(app.viewport.pos.x).toBe(x);
+			// and the game gets it back as its last frame left it
+			inspector.close();
+			expect(app.viewport.zoom).toBe(1);
+			expect(app.viewport.pos.x).toBe(20);
+		});
+	});
+
 	describe("after the page is loaded again", () => {
 		// a new plugin on the page, as a reload makes one: nothing was closed
 		function reload(options = {}): void {

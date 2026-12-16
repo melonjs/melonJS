@@ -29,6 +29,7 @@ describe("KeyboardController", () => {
 			onHistory: (back) => said.push(back ? "back" : "forward"),
 			onOutline: () => said.push("outline"),
 			onResetView: () => said.push("reset"),
+			onStepFrame: () => said.push("next frame"),
 			onStep: (closer) => said.push(closer ? "closer" : "further"),
 			onDrag: (dx, dy, secondary) =>
 				said.push(
@@ -107,6 +108,16 @@ describe("KeyboardController", () => {
 		keyDown(KEY.P, false);
 		keyDown(KEY.H, false);
 		keyDown(KEY.F2, false);
+		expect(said).toEqual([]);
+	});
+
+	it("asks for the game's next frame on N, and again while it is held", () => {
+		keyDown(KEY.N);
+		keyDown(KEY.N, false);
+		expect(said).toEqual(["next frame", "next frame"]);
+		said = [];
+		active = false;
+		keyDown(KEY.N);
 		expect(said).toEqual([]);
 	});
 

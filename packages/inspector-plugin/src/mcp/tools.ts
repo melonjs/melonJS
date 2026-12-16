@@ -49,7 +49,8 @@ function asks(
 
 /**
  * The tools, in the order a client lists them: open a game, look inside it,
- * measure it, then play it: keys, clicks, and the actions the game added.
+ * measure it, then play it: keys, clicks, the actions the game added, and
+ * its frames one at a time.
  */
 export const TOOLS: Tool[] = [
 	{
@@ -271,6 +272,39 @@ export const TOOLS: Tool[] = [
 		run: async (session, given) => ({
 			data: await session.ask("runAction", String(given.label)),
 		}),
+	},
+	{
+		name: "step_frames",
+		title: "Run the game frame by frame",
+		description:
+			"Run the game for an exact number of frames, then leave it paused: each frame is updated and drawn as a frame of the running game, one logic step long (a sixtieth of a second unless the game says otherwise). A running game is paused first. Use it to catch what lasts one frame (a collision, the first frame of an animation), or to drive the game the same way on every run where `wait` lets a different number of frames go by. It changes the game, by letting it run. Returns whether the frames ran: not while the game is loading. Pass `resume` to let the game run again afterwards; without it the game stays paused, and `wait`, `press_keys` and `monitor_game` see a game that does not move.",
+		input: {
+			frames: z
+				.number()
+				.int()
+				.min(1)
+				.max(600)
+				.optional()
+				.describe("How many frames to run (1); at most 600."),
+			resume: z
+				.boolean()
+				.optional()
+				.describe(
+					"Run the game again once the frames are done (false: it stays paused).",
+				),
+		},
+		readOnly: false,
+		run: async (session, given) => {
+			const frames = typeof given.frames === "number" ? given.frames : 1;
+			const resume = given.resume === true;
+			const stepped = await session.ask("step", frames, {
+				pause: true,
+				resume,
+			});
+			return {
+				data: { stepped: stepped === true, frames, paused: !resume },
+			};
+		},
 	},
 	{
 		name: "wait",

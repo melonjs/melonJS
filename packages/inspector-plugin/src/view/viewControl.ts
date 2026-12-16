@@ -75,6 +75,15 @@ export interface ViewControl {
 	/** give the camera back, as it was when it was taken */
 	release: () => void;
 	/**
+	 * Give the camera back to the game for as long as a call takes, then
+	 * take it again: a frame the game is stepped by is run with the game's
+	 * own camera, which it may move. A view that was moved away from the
+	 * game's is back where it was after the call; one that was not follows
+	 * the game's camera.
+	 * @param run - what runs with the game's camera
+	 */
+	lend: (run: () => void) => void;
+	/**
 	 * The stage changed, and reset the camera: give back only what a reset
 	 * leaves alone.
 	 * @param next - the camera of the new stage, which may be the same one

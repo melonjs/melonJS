@@ -41,8 +41,8 @@ game; `pause: false` keeps it running.
 
 `inspector.query` gives what the docks show as plain JSON: numbers, strings,
 booleans, lists and records. It reads the game and changes nothing in it
-(but for `runAction`, below), and it works whether the inspector is open or
-closed. In the page it is also
+(but for `runAction` and `step`, below), and it works whether the inspector
+is open or closed. In the page it is also
 the global **`$inspector`**, so a tool that can run a line in the page needs
 no reference to the game's own variables:
 
@@ -62,7 +62,8 @@ const report = await page.evaluate((id) => $inspector.inspect(id), enemies[0].id
 | `at(x, y)` | what is under a point of the game's screen (renderer pixels), the one on top first |
 | `select(id)` | selects it in the inspector, outlined over the game, for the person looking; `null` for nothing |
 | `actions()` | the debug actions the game added with `inspector.addAction`: each one's `label` and `group` |
-| `runAction(label)` | runs one, as its button does: a promise of `{ ran, error }`. The one call that changes the game, by running the game's own code |
+| `runAction(label)` | runs one, as its button does: a promise of `{ ran, error }`. It changes the game, by running the game's own code |
+| `step(frames, { pause, resume })` | not a reading: runs the paused game `frames` whole frames (1) and leaves it paused, each one logic step long. `true` once they ran; `false` when the game is not paused. `pause: true` pauses a running game first, `resume: true` runs it again after |
 | `events({ filter, limit })` | the engine's events since the plugin was registered, the latest last |
 | `assets()` | what is loaded, by kind, with about what each takes in memory |
 | `performance()` | one reading: fps, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and the cost of each class while `inspector.recordCosts(true)` is on |
@@ -90,7 +91,8 @@ It opens the game in a browser it drives and offers `open_game`,
 `game_overview`, `scene_tree`, `find_nodes`, `inspect_node`, `nodes_at`,
 `game_events`, `game_assets`, `game_actions`, `game_performance`,
 `monitor_game`, and to play the game `press_keys`, `click_game`,
-`run_action` (one of the game's own actions, by its label), `wait`,
+`run_action` (one of the game's own actions, by its label), `step_frames`
+(pauses the game and runs it an exact number of frames), `wait`,
 `screenshot` and `console_messages`.
 
 ```sh
@@ -123,6 +125,8 @@ Each row names where a person looks, and what to ask for the same.
 | memory keeps growing | the profiler's memory graph: a line that only climbs | `monitor({ seconds: 30 })`: `heap.growthPerSecond`, and `assets` at both ends |
 | too many draw calls | the status bar's draw calls, climbing with the number of sprites: they are not batching (several images, not one atlas) | `performance().drawCalls` (WebGL, inspector open) |
 | too much memory, or a level not freed | the Assets tab: the total, by kind, and the graph stepping at each load and unload | `assets()` before and after |
+| something lasts one frame: a flicker, a collision's response, the first frame of an animation | pause, then **Step** in the toolbar (or `N`): one frame at a time, the docks read again after each | `step(1, { pause: true })`, `inspect(id)`, `step()`, `inspect(id)` |
+| a script reads a different value on each run | it waited some milliseconds, a different number of frames each time | `step(n, { pause: true })` runs exactly `n` frames |
 | a value that changes too fast to read | pin its row: it stays in the Watch panel whatever is selected | read it twice with `inspect` |
 | a value lost among fifty rows | the filter at the top of the Inspector dock: `health`, or `pos\|vel` for either | `inspect(id)`, then the rows whose `label` matches |
 | which object another one points at (`this.target`) | **Own fields**: the arrow beside the value selects it; `[` comes back | `inspect(id)`, section `Own fields` |
@@ -144,6 +148,11 @@ axes, and a click on the end of one looks from that side. `Home` returns to
 the game's view, `F` frames the selection. While the game runs (the toolbar's
 play button, or `pause: false`) the camera and the keyboard are the game's
 again; the docks still show live values.
+
+**A frame at a time.** With the game paused, the toolbar's **Step** (or `N`,
+held for one frame after the other) runs one frame and stops: the engine's
+`state.step()`. The game runs it with its own camera; a view moved away
+from it is put back after. `inspector.step(30)` from code.
 
 **Selecting.** A click on the game selects what is under it, and a second
 click on the same spot what is under that. Nothing needs `isKinematic` or a
@@ -244,6 +253,8 @@ was, the game resumed unless it was already paused. What to know:
   or the inspector closes. It is the one thing it changes in the scene.
 - **The pointer on the canvas is the inspector's** while it is open and Pick
   is on. Pick off, it listens to nothing there.
+- **A step runs the game** for whole frames, and leaves it paused where
+  they took it. Nothing is put back: it is the game moving on.
 - **An action runs the game's own code**, when its button is clicked or
   `runAction` is called. What it changes is not put back on closing.
 - **It listens from the moment it is registered**: to the engine's events,
@@ -273,6 +284,8 @@ glTF.
 | the inspector's key does nothing | a text field has the keyboard (one of its filters, or one of the page's), or the game uses `I`: pass `toggleKey`, or call `inspector.open()` |
 | on a touch screen, or with the mouse, the game cannot be played with the inspector open | Pick is on: every click and touch on the canvas selects. Turn **Pick** off in the toolbar (or `pick: false`, `inspector.togglePick(false)`), then Play |
 | a click on the game selects nothing, and the view cannot be dragged | Pick is off: the pointer is the game's. Turn it on in the toolbar, or select from the Scene dock |
+| `step()` returns `false`, or the Step button is greyed | the game is not paused (pause it, or `step(n, { pause: true })`), or it is loading or its loop is stopped (`state.stop()`): `melonjs-scenes-and-state` |
+| after `step_frames`, `wait` and `monitor_game` see nothing move | the step left the game paused: pass `resume: true`, or keep stepping |
 | `runAction(label)` resolves to `{ ran: false, error: 'There is no action "…".' }` | no action of that exact label: read `actions()`; the game adds them with `inspector.addAction`, after the plugin is registered |
 | an action's button shows a cross and a message | the action threw: the message is its error. The inspector is unaffected; fix the action |
 | a field of the game's is missing from **Own fields** | its value is an instance of a class, or an object holding other objects: add a section with `inspector.groups.push`, or select the object it leads to |

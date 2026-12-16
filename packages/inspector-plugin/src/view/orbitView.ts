@@ -31,6 +31,19 @@ const up = new Vector3d();
 const forward = new Vector3d();
 const screenPoint = new Vector2d();
 
+/** a 3D camera as the game had it, to give back */
+interface SavedCamera {
+	x: number;
+	y: number;
+	z: number;
+	yaw: number;
+	pitch: number;
+	roll: number;
+	zoom: number;
+	target: Vector2d | Vector3d | null;
+	axis: number;
+}
+
 /**
  * The view of a 3D game: a drag turns the camera around a point, a drag
  * with the right button (or Shift) slides that point across the screen, and
@@ -48,20 +61,11 @@ export class OrbitView implements ViewControl {
 	private readonly gameRight = new Vector3d();
 	private readonly gameUp = new Vector3d();
 	private readonly gameForward = new Vector3d();
-	private readonly gameDistance: number;
+	private gameDistance: number;
 	/** whether the view has been moved away from the game's */
 	private moved = false;
-	private readonly saved: {
-		x: number;
-		y: number;
-		z: number;
-		yaw: number;
-		pitch: number;
-		roll: number;
-		zoom: number;
-		target: Vector2d | Vector3d | null;
-		axis: number;
-	};
+	private readonly world: Container;
+	private saved: SavedCamera;
 
 	/**
 	 * @param camera - the camera to move: it stops following its target
@@ -69,25 +73,13 @@ export class OrbitView implements ViewControl {
 	 */
 	constructor(camera: Camera3d, world: Container) {
 		this.camera = camera;
-		this.saved = {
-			x: camera.pos.x,
-			y: camera.pos.y,
-			z: camera.depth,
-			yaw: camera.yaw,
-			pitch: camera.pitch,
-			roll: camera.roll,
-			zoom: camera.zoom,
-			target: camera.target,
-			axis: camera.follow_axis,
-		};
+		this.world = world;
 		this.yaw = camera.yaw;
 		this.pitch = camera.pitch;
 		this.distance = this.distanceAhead(world);
 		this.gameDistance = this.distance;
-		camera.getBasis(this.gameRight, this.gameUp, this.gameForward);
+		this.saved = this.take();
 		this.placePivot();
-		// a followed target would put the camera back on each update
-		camera.unfollow();
 	}
 
 	get readout(): string {
@@ -256,11 +248,59 @@ export class OrbitView implements ViewControl {
 		this.camera.follow_axis = this.saved.axis;
 	}
 
+	lend(run: () => void): void {
+		const camera = this.camera;
+		const moved = this.moved;
+		const zoom = camera.zoom;
+		const { yaw, pitch, distance } = this;
+		this.release();
+		try {
+			run();
+		} finally {
+			this.gameDistance = this.distanceAhead(this.world);
+			this.saved = this.take();
+			if (moved) {
+				// where it was: the same point, from the same side
+				this.yaw = yaw;
+				this.pitch = pitch;
+				this.distance = distance;
+				camera.zoom = zoom;
+				this.apply();
+			} else {
+				// the game's own view, wherever the game took it
+				this.yaw = camera.yaw;
+				this.pitch = camera.pitch;
+				this.distance = this.gameDistance;
+				this.placePivot();
+			}
+		}
+	}
+
 	abandon(next: Camera2d): void {
 		// a reset puts the position and the target back, and keeps the rest
 		if (next === this.camera) {
 			this.camera.zoom = this.saved.zoom;
 		}
+	}
+
+	// keep the camera as the game has it, and stop it following its target
+	private take(): SavedCamera {
+		const camera = this.camera;
+		const saved: SavedCamera = {
+			x: camera.pos.x,
+			y: camera.pos.y,
+			z: camera.depth,
+			yaw: camera.yaw,
+			pitch: camera.pitch,
+			roll: camera.roll,
+			zoom: camera.zoom,
+			target: camera.target,
+			axis: camera.follow_axis,
+		};
+		camera.getBasis(this.gameRight, this.gameUp, this.gameForward);
+		// a followed target would put the camera back on each update
+		camera.unfollow();
+		return saved;
 	}
 
 	// a point of the world on the screen, or `null` behind the camera

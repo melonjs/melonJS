@@ -39,6 +39,25 @@ export class CameraHold extends Store {
 		this.changed();
 	}
 
+	/**
+	 * Give the camera back to the game for as long as a call takes, then
+	 * hold it again, the view where it was: for a frame the game is stepped
+	 * by, which is the game's to run with its own camera.
+	 * @param run - what runs with the game's camera
+	 * @returns what `run` returned
+	 */
+	lend<T>(run: () => T): T {
+		if (this.held === null) {
+			return run();
+		}
+		const results: T[] = [];
+		this.held.lend(() => {
+			results.push(run());
+		});
+		this.changed();
+		return results[0];
+	}
+
 	/** take the camera, as it is now: does nothing when it is held already */
 	take(): void {
 		this.held ??= createView(this.app.viewport, this.app.world);

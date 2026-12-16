@@ -73,6 +73,7 @@ const CSS = `
 .mji-button:disabled { color: var(--mji-dim); opacity: 0.5; cursor: default; }
 .mji-button.mji-run { min-width: 74px; background: var(--mji-dark); border-color: var(--mji-line); }
 .mji-button.mji-run[aria-pressed="true"] { color: var(--mji-accent); }
+.mji-button.mji-step { background: var(--mji-dark); border-color: var(--mji-line); }
 /* who the pointer belongs to: lit while a click on the game selects */
 .mji-button.mji-pick { background: var(--mji-dark); border-color: var(--mji-line); color: var(--mji-dim); }
 .mji-button.mji-pick[aria-pressed="true"] { color: var(--mji-accent); border-color: var(--mji-accent); }

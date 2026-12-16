@@ -243,6 +243,39 @@ describe("the query API", () => {
 		expect(inspector.selection.target).toBeNull();
 	});
 
+	it("runs the game by whole frames: a paused one, or one it is told to pause", () => {
+		let ticks = 0;
+		crate.alwaysUpdate = true;
+		crate.update = () => {
+			ticks++;
+			return true;
+		};
+		// a step is for a game whose loop runs: the stage here is stopped
+		state.restart();
+		try {
+			// not a running game, unless asked to pause it
+			expect(state.isPaused()).toBe(false);
+			expect(query.step()).toBe(false);
+			const before = ticks;
+			expect(query.step(1, { pause: true })).toBe(true);
+			expect(ticks).toBe(before + 1);
+			expect(state.isPaused()).toBe(true);
+			expect(query.overview().paused).toBe(true);
+			expect(query.step(10)).toBe(true);
+			expect(ticks).toBe(before + 11);
+			expect(query.step(0)).toBe(false);
+			// and running again after, when asked
+			expect(query.step(2, { resume: true })).toBe(true);
+			expect(ticks).toBeGreaterThanOrEqual(before + 13);
+			expect(state.isPaused()).toBe(false);
+		} finally {
+			if (state.isPaused()) {
+				state.resume();
+			}
+			state.stop();
+		}
+	});
+
 	it("gives the engine's events, the latest last", () => {
 		event.emit(event.LEVEL_LOADED, "cave");
 		event.emit(event.LEVEL_LOADED, "lake");

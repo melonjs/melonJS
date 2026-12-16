@@ -8,6 +8,8 @@ import type { OverlayName } from "../geometry/sceneOverlays.ts";
 export interface InspectorCommands {
 	/** hide the inspector */
 	close: () => void;
+	/** run the paused game for some frames, and leave it paused */
+	step: (frames?: number) => boolean;
 	/** back to the view the game had when the inspector opened */
 	resetView: () => void;
 	/** centre the view on the selection */

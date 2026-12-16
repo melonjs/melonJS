@@ -37,7 +37,7 @@ function togglePause(): void {
 /**
  * The bar over everything, laid out as editors lay theirs: the name on the
  * left with the way back through what was selected, the play control in
- * the middle with who the pointer belongs to, and on the right the view,
+ * the middle with the step of one frame and who the pointer belongs to, and on the right the view,
  * the docks and the way out. It holds no state of its own: it draws the
  * one it is given and reports the buttons pressed.
  *
@@ -92,6 +92,21 @@ export function Toolbar(props: {
 				onClick={togglePause}
 			>
 				{state.paused ? "▶  Play" : "❚❚  Pause"}
+			</Button>
+			<Button
+				className="mji-step mji-wide-only"
+				title={
+					state.paused
+						? "Run one frame of the game, and stay paused (N)"
+						: "Pause the game to run it a frame at a time"
+				}
+				label="Step one frame"
+				disabled={!state.paused}
+				onClick={() => {
+					commands.step();
+				}}
+			>
+				❚▶ Step
 			</Button>
 			<Button
 				className="mji-pick"

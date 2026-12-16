@@ -156,6 +156,8 @@ export interface QuerySources {
 	actions: ActionList;
 	/** called once an action ran: what it changed is to be drawn and read */
 	onActionRan: () => void;
+	/** run the paused game for some frames: whether they ran */
+	step: (frames: number) => boolean;
 }
 
 /** how many nodes a tree or a search gives at most, unless asked otherwise */
@@ -178,10 +180,10 @@ const isContainer = (target: Renderable): target is Container =>
  * the inspector and look.
  *
  * Everything it returns is plain JSON: numbers, strings, booleans, lists and
- * records of those. It reads the game and changes nothing in it; `select`
- * only moves the inspector's own selection, and `runAction` runs what the
- * game itself added as an action. It works whether the inspector is open or
- * closed.
+ * records of those. It reads the game and changes nothing in it, but for
+ * three calls: `select` moves the inspector's own selection, `runAction`
+ * runs what the game itself added as an action, and `step` runs the game
+ * for some frames. It works whether the inspector is open or closed.
  * @example
  * const inspector = plugin.cache.inspector;
  * inspector.query.overview();                  // what is running
@@ -486,6 +488,41 @@ export class InspectorQuery {
 		const outcome = await this.sources.actions.run(label);
 		this.sources.onActionRan();
 		return outcome;
+	}
+
+	/**
+	 * Run the paused game for whole frames, and leave it paused: each frame
+	 * updated and drawn as a frame of the running game is, one logic step
+	 * long, so that the same calls give the same game on every run. Not a
+	 * reading: with `runAction`, one of the two calls that change the game,
+	 * here by letting it run. It returns once the frames are done, and the
+	 * next call reads the game as they left it.
+	 * @param [frames] - how many frames to run (1)
+	 * @param [options] - what to do about a game that runs
+	 * @param [options.pause] - pause a running game first, rather than
+	 * refuse (false)
+	 * @param [options.resume] - run the game again once the frames are done
+	 * (false: it stays paused)
+	 * @returns true once the frames have run; false, and nothing run, when
+	 * the game is not paused (and `pause` was not asked for), is loading,
+	 * or `frames` is less than 1
+	 * @example
+	 * $inspector.step(1, { pause: true });   // stop the game, one frame on
+	 * $inspector.step(30);                   // thirty more
+	 * $inspector.inspect(id);                // as they left it
+	 */
+	step(
+		frames = 1,
+		options: { pause?: boolean; resume?: boolean } = {},
+	): boolean {
+		if (options.pause === true && !state.isPaused()) {
+			state.pause();
+		}
+		const ran = this.sources.step(frames);
+		if (ran && options.resume === true && state.isPaused()) {
+			state.resume();
+		}
+		return ran;
 	}
 
 	/**

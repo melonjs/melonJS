@@ -37,6 +37,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **docks you can resize** from their edge and hide from the toolbar; the layout is remembered
 - **an outline** around the selection, in 2D and in 3D, turned off from the Overlays menu (`O`) when it is in the way
 - **play and pause** from the toolbar, to watch values change while the game runs. While it runs, the camera and the keyboard are the game's; pause, and the free view is back
+- **a frame at a time**: the **Step** button beside Play, or `N`, runs one frame of the paused game and stops again, to catch what lasts a frame; hold the key to let it run slowly
 - **overlays** over the whole scene, from the Overlays menu in the viewport's header: every bounding box (`B`), every body's collision shapes (`C`), and an arrow on every moving body (`V`), in 2D and in 3D
 - **`$me` in the console**: the selected object, within reach of the browser's own console, as devtools keep the selected element in `$0`
 - **a watch list**: pin any value from the Inspector dock and it stays in a Watch panel at the top of the dock, whatever is selected, read again as the game runs. A few values of a few objects, side by side
@@ -86,7 +87,7 @@ if (import.meta.env.DEV) {
 
 ## Layout
 
-Laid out as scene editors are: the play control in the middle of the top bar, with the Pick toggle beside it and the way back through the selections on the left; on the left a dock with the Scene and the Assets behind tabs, on the right a dock with the Inspector and the game's Actions behind tabs, each resizable; the game between them, with a header for the view and the Overlays menu, an orientation gizmo in its top right corner in 3D, and under it a status bar, with the profiler's panel opening above that.
+Laid out as scene editors are: the play control in the middle of the top bar, with the Step button and the Pick toggle beside it and the way back through the selections on the left; on the left a dock with the Scene and the Assets behind tabs, on the right a dock with the Inspector and the game's Actions behind tabs, each resizable; the game between them, with a header for the view and the Overlays menu, an orientation gizmo in its top right corner in 3D, and under it a status bar, with the profiler's panel opening above that.
 
 On a narrow screen (a phone, or a narrow frame, under 760 CSS pixels) there is no room for a dock on each side of the game: the docks share a sheet under it, one at a time behind Scene and Inspector tabs. A tap on the tab in front lowers the sheet, and a tap on the game brings the Inspector forward. Rows and buttons are larger, for a finger. The top bar keeps to the play control, the Pick toggle and the way out: turn Pick off to play a game with its touch controls. The buttons that go back and forward through the selections are left out, for want of room.
 
@@ -105,6 +106,7 @@ On a narrow screen (a phone, or a narrow frame, under 760 CSS pixels) there is n
 | `Home`, or the camera bar's readout | back to the game's view | the same |
 | `F` | centre the view on the selection | the same |
 | `H` | hide the selection, or show it again; with Shift, show everything hidden | the same |
+| `N`, or the toolbar's Step | run one frame of the paused game; held, one frame after the other | the same |
 | `P` | show or hide the profiler | the same |
 | `E` | show or hide the Events panel | the same |
 | `B`, `C`, `V` | draw every bounding box, every collision shape, every velocity | the same |
@@ -157,6 +159,7 @@ inspector.selection.target;          // what is selected
 inspector.selection.onChange((target) => {});
 inspector.selectionBack();           // what was selected before; selectionForward() to come back
 
+inspector.step();                    // one frame of the paused game; step(30) for thirty
 inspector.pick(x, y);                // what is under a point of the screen, front to back
 inspector.registerClassNames({ PlayerEntity });   // for a minified build
 inspector.watch(player, "health");   // keep a value in view: see "Watching values"
@@ -190,7 +193,7 @@ Memory is the last panel: what the page holds over time (a sawtooth is the garba
 
 ## From a script: the query API
 
-Everything the docks show is also given as plain data, for a test, a script or a coding assistant driving the page: `inspector.query`, which is `$inspector` in the page. It returns only numbers, strings, booleans, lists and records of those, so a result can be logged, compared or sent as it is. It reads the game and changes nothing in it, but for `runAction`, which runs an action the game itself added; and it works with the inspector closed.
+Everything the docks show is also given as plain data, for a test, a script or a coding assistant driving the page: `inspector.query`, which is `$inspector` in the page. It returns only numbers, strings, booleans, lists and records of those, so a result can be logged, compared or sent as it is. It reads the game and changes nothing in it, but for the two calls that say so: `runAction`, which runs an action the game itself added, and `step`, which runs the game for some frames. It works with the inspector closed.
 
 ```js
 $inspector.overview();                          // what is running: renderer, camera, level, performance
@@ -208,6 +211,7 @@ $inspector.inspect(id);                         // every section of one node, as
 | `select(id)` | selects the node in the inspector, for the person looking; `null` for nothing |
 | `actions()` | the actions the game added with `addAction`: each one's `label` and `group` |
 | `runAction(label)` | runs one, as a click on its button does; a promise of `{ ran, error }`: whether it ran, and the error it threw when it did not |
+| `step(frames, { pause, resume })` | not a reading: runs the paused game for whole frames (1 unless given) and leaves it paused; `true` once they ran, `false` when the game is not paused or is loading. `pause: true` pauses a running game first, `resume: true` runs it again after |
 | `events({ filter, limit })` | the engine's events, the latest last |
 | `assets()` | what is loaded, by kind, with about what each takes in memory |
 | `performance()` | one reading: frame rate, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and what each class costs while `recordCosts(true)` is on |
@@ -229,7 +233,15 @@ run.assets;                  // what the loaded assets took, at the start and at
 
 The report has every frame's update and draw time summed up (least, most, average), the slow frames counted, draw calls and triangles where they are counted, the heap where the browser tells it (start, end, least, most, growth), the assets' memory and the pools at both ends, and `samples`: what was read at each interval, in order, for a graph or to see when a figure moved. With `costs: true` it also records what each class costs over that time, and turns the recording off again after.
 
-The game has to be running: a paused game draws no frame of its own, and the report then counts none. For a stretch a script drives itself:
+**A frame at a time.** `step()` is the engine's `state.step()` (melonJS 20.21): each frame is updated and drawn as a frame of the running game is, one logic step long whatever the time it takes, and the call returns once they are done. A script that pauses the game and steps it gets the same game on every run, where waiting some milliseconds lets a different number of frames go by:
+
+```js
+$inspector.step(1, { pause: true });    // stop the game, one frame on
+$inspector.step(30);                    // half a second of it
+$inspector.inspect(id);                 // the node as those frames left it
+```
+
+For monitoring, the game has to be running: a paused game draws no frame of its own, and the report then counts none. For a stretch a script drives itself:
 
 ```js
 $inspector.startMonitoring();
@@ -297,12 +309,13 @@ Then start the game's dev server and ask: "open the game at http://localhost:517
 | `press_keys` | holds keys down for a time, as a player does |
 | `click_game` | clicks the game at a point of its screen |
 | `run_action` | runs one of the game's own actions by its label, and says whether it ran or what it threw |
+| `step_frames` | pauses the game and runs it an exact number of frames (1 unless given, at most 600), to look at one frame at a time; `resume` lets it run again after |
 | `wait` | lets the game run before the next call |
 | `screenshot` | a picture of the game as drawn now |
 | `console_messages` | the errors, exceptions and warnings the page reported |
 | `close_game` | closes the game and the browser |
 
-The tools that look are read-only: they change nothing in the game. `press_keys` and `click_game` are what a player could do, and `run_action` runs what the game's own developer put behind a button. There is no tool that runs code of the assistant's in the page.
+The tools that look are read-only: they change nothing in the game. `press_keys` and `click_game` are what a player could do, `step_frames` lets the game run its own frames, and `run_action` runs what the game's own developer put behind a button. There is no tool that runs code of the assistant's in the page.
 
 Node ids come from `find_nodes`, `scene_tree` and `nodes_at`, and are good for as long as the game stays open.
 
@@ -524,6 +537,7 @@ A development build needs none of this.
 
 - **The game is paused** with `state.pause()` when the inspector opens, and resumed when it closes, unless it was already paused.
 - **The game's own camera is moved**, not replaced, and only while the game is paused: its position, angles, zoom and what it followed are put back when the game runs again or the inspector closes. Its bounds are never changed.
+- **A step runs the game**: the Step button, `N`, `inspector.step()` or a program's `query.step()` run whole frames of the paused game, which moves on as it would running. The game has its own camera for those frames, where the last one left it, and the inspector's view is put back after.
 - **While the game runs** with the inspector open (the play button, or `pause: false`), the camera is the game's and so is the keyboard: the view keys do nothing, so that a game whose arrows walk the hero is not also sliding the view. Only the key that closes the inspector is read.
 - **The pointer does not reach the game** while the inspector is open and **Pick** is on, running or not: a click selects. With Pick off (the toolbar's button, the `pick` option, `togglePick(false)`), the inspector listens to nothing on the canvas: clicks, drags, the wheel and touches are the game's, as with the inspector closed. It is remembered across a reload.
 - **An action runs the game's own code**: what a game added with `addAction`, when its button is clicked or a program calls `runAction`. What it changes is the game's business, and is not put back on closing.

@@ -148,6 +148,44 @@ describe("the MCP server", () => {
 		expect((await call("game_overview")).data).toMatchObject({ coins: 100 });
 	});
 
+	it("runs the game an exact number of frames, and leaves it paused", async () => {
+		const { tools } = await client.listTools();
+		const step = tools.find((tool) => tool.name === "step_frames");
+		// it lets the game run: not a reading
+		expect(step?.annotations?.readOnlyHint).toBe(false);
+		expect(step?.inputSchema.required ?? []).toEqual([]);
+		// one frame unless told, and a running game is paused for it
+		expect((await call("step_frames")).data).toEqual({
+			stepped: true,
+			frames: 1,
+			paused: true,
+		});
+		expect((await call("game_overview")).data).toMatchObject({
+			frame: 1,
+			paused: true,
+		});
+		expect((await call("step_frames", { frames: 30 })).data).toMatchObject({
+			stepped: true,
+			frames: 30,
+		});
+		expect((await call("game_overview")).data).toMatchObject({ frame: 31 });
+		// and run again after, when asked
+		expect(
+			(await call("step_frames", { frames: 2, resume: true })).data,
+		).toEqual({ stepped: true, frames: 2, paused: false });
+		expect((await call("game_overview")).data).toMatchObject({
+			frame: 33,
+			paused: false,
+		});
+	});
+
+	it("refuses a number of frames that makes no sense", async () => {
+		for (const frames of [0, -1, 1.5, 601, "many"]) {
+			expect((await call("step_frames", { frames })).answer.isError).toBe(true);
+		}
+		expect((await call("game_overview")).data).toMatchObject({ frame: 33 });
+	});
+
 	it("gives a picture as a picture", async () => {
 		const { answer } = await call("screenshot");
 		const image = answer.content.find((part) => part.type === "image");

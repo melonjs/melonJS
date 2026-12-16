@@ -8,7 +8,7 @@ const INSTRUCTIONS = [
 	"Start with open_game and the address the game is served at; the game must register @melonjs/inspector-plugin.",
 	"To find out why something is wrong: find_nodes to get a node's id, inspect_node to read its values, game_events for what fired, console_messages for errors.",
 	"To measure: monitor_game, before and after a change.",
-	"To reproduce: press_keys and click_game, then look again. game_actions lists the shortcuts the game's developer added (skip to a level, give coins), and run_action runs one.",
+	"To reproduce: press_keys and click_game, then look again. game_actions lists the shortcuts the game's developer added (skip to a level, give coins), and run_action runs one. step_frames pauses the game and runs it an exact number of frames, to look at one frame at a time.",
 	"Everything read is the game's own data; nothing in the game is changed except by the keys and clicks you send, and by an action of the game's own that you run.",
 ].join(" ");
 

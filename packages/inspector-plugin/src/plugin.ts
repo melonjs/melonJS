@@ -316,6 +316,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			onResetView: () => {
 				this.resetView();
 			},
+			onStepFrame: () => {
+				this.step();
+			},
 			onStep: (closer) => {
 				this.camera.move((view) => {
 					view.step(closer);
@@ -355,6 +358,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			isOpen: () => this.opened,
 			actions: this.actions,
 			onActionRan: this.onActionRan,
+			step: (frames) => this.step(frames),
 		});
 		this.queryHandle = new ConsoleHandle(
 			options.consoleHandle === false ? false : "$inspector",
@@ -581,6 +585,31 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		} else {
 			this.open();
 		}
+	}
+
+	/**
+	 * Run the paused game for whole frames, and leave it paused: the
+	 * toolbar's Step button, and the N key. Each frame is updated and drawn
+	 * as a frame of the running game is, one logic step long (the engine's
+	 * `state.step()`). The game runs them with its own camera, then the
+	 * inspector's view is back where it was, and the docks read the game
+	 * again.
+	 * @param [frames] - how many frames to run
+	 * @returns true once the frames have run; false, and nothing run, when
+	 * the game is not paused, is loading, or `frames` is less than 1
+	 * @example
+	 * inspector.step();      // the next frame
+	 * inspector.step(30);    // half a second of the game
+	 */
+	step(frames = 1): boolean {
+		if (this.destroyed) {
+			return false;
+		}
+		const ran = this.camera.lend(() => this.app.step(frames));
+		if (ran) {
+			this.refresh();
+		}
+		return ran;
 	}
 
 	/**

@@ -32,11 +32,11 @@ const after = new Vector2d();
 export class PanZoomView implements ViewControl {
 	private readonly camera: Camera2d;
 	private readonly world: Container;
-	private readonly savedX: number;
-	private readonly savedY: number;
-	private readonly savedZoom: number;
-	private readonly savedTarget: Vector2d | Vector3d | null;
-	private readonly savedAxis: number;
+	private savedX = 0;
+	private savedY = 0;
+	private savedZoom = 1;
+	private savedTarget: Vector2d | Vector3d | null = null;
+	private savedAxis = 0;
 
 	/**
 	 * @param camera - the camera to move: it stops following its target
@@ -45,12 +45,7 @@ export class PanZoomView implements ViewControl {
 	constructor(camera: Camera2d, world: Container) {
 		this.camera = camera;
 		this.world = world;
-		this.savedX = camera.pos.x;
-		this.savedY = camera.pos.y;
-		this.savedZoom = camera.zoom;
-		this.savedTarget = camera.target;
-		this.savedAxis = camera.follow_axis;
-		camera.unfollow();
+		this.take();
 	}
 
 	get readout(): string {
@@ -150,11 +145,41 @@ export class PanZoomView implements ViewControl {
 		this.camera.follow_axis = this.savedAxis;
 	}
 
+	lend(run: () => void): void {
+		const camera = this.camera;
+		const x = camera.pos.x;
+		const y = camera.pos.y;
+		const zoom = camera.zoom;
+		const moved =
+			x !== this.savedX || y !== this.savedY || zoom !== this.savedZoom;
+		this.release();
+		try {
+			run();
+		} finally {
+			this.take();
+			if (moved) {
+				camera.zoom = zoom;
+				this.moveTo(x, y);
+			}
+		}
+	}
+
 	abandon(next: Camera2d): void {
 		// a reset puts the position and the target back, and keeps the zoom
 		if (next === this.camera) {
 			this.camera.zoom = this.savedZoom;
 		}
+	}
+
+	// keep the camera as the game has it, and stop it following its target
+	private take(): void {
+		const camera = this.camera;
+		this.savedX = camera.pos.x;
+		this.savedY = camera.pos.y;
+		this.savedZoom = camera.zoom;
+		this.savedTarget = camera.target;
+		this.savedAxis = camera.follow_axis;
+		camera.unfollow();
 	}
 
 	private moveTo(x: number, y: number): void {

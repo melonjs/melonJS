@@ -13,7 +13,7 @@
 			const context = canvas.getContext("2d");
 			context.fillStyle = "#246";
 			context.fillRect(0, 0, 320, 200);
-			const state = { keys: [], clicks: [], asked: [], coins: 0 };
+			const state = { keys: [], clicks: [], asked: [], coins: 0, frame: 0, paused: false };
 			// the game's own debug actions, as `inspector.addAction` keeps them
 			const actions = [
 				{ label: "Give 100 coins", group: "", run: () => { state.coins += 100; } },
@@ -29,7 +29,7 @@
 			});
 			const hero = { id: "n2", name: "hero", class: "Sprite", detail: "", kind: "2d", children: 0, drawn: true };
 			window.$inspector = {
-				overview: () => ({ engine: "20.21.0", renderer: "WebGLRenderer", camera: "2d", screen: { width: 320, height: 200 }, keys: state.keys, clicks: state.clicks, coins: state.coins }),
+				overview: () => ({ engine: "20.21.0", renderer: "WebGLRenderer", camera: "2d", screen: { width: 320, height: 200 }, keys: state.keys, clicks: state.clicks, coins: state.coins, frame: state.frame, paused: state.paused }),
 				actions: () => actions.map(({ label, group }) => ({ label, group })),
 				runAction: async (label) => {
 					const action = actions.find((candidate) => candidate.label === label);
@@ -55,6 +55,21 @@
 					return { frames: 6, fps: 60, costs: [], asked: options ?? null };
 				},
 				select: () => undefined,
+				// as `state.step()` does: only a paused game is stepped
+				step: (frames = 1, options = {}) => {
+					state.asked.push({ step: frames, options });
+					if (options.pause) {
+						state.paused = true;
+					}
+					if (!state.paused) {
+						return false;
+					}
+					state.frame += frames;
+					if (options.resume) {
+						state.paused = false;
+					}
+					return true;
+				},
 			};
 			console.warn("a warning from the game");
 			console.error("a failed asset");

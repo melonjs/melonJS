@@ -30,6 +30,8 @@ export interface KeyboardActions {
 	onEvents: () => void;
 	/** Home: back to the game's view */
 	onResetView: () => void;
+	/** N: the next frame of the paused game, and again while the key is held */
+	onStepFrame: () => void;
 	/** + and -: one notch closer, or further */
 	onStep: (closer: boolean) => void;
 	/** an arrow: a drag of the view, the other kind with Shift */
@@ -143,6 +145,10 @@ export class KeyboardController {
 				return;
 			case KEY.DOWN:
 				actions.onDrag(0, -KEY_STEP, this.shiftHeld);
+				return;
+			// the game, a frame at a time while the key is held
+			case KEY.N:
+				actions.onStepFrame();
 				return;
 			default:
 				break;
