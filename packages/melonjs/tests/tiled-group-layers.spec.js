@@ -324,6 +324,13 @@ describe.each([
 			expect(inHiddenLayer.getOpacity()).toBe(0);
 		});
 
+		it("hides them with a group or a layer of opacity 0", () => {
+			const [inClearGroup] = withObjects({ opacity: 0 }).getObjects(true);
+			expect(inClearGroup.getOpacity()).toBe(0);
+			const [inClearLayer] = withObjects({}, { opacity: 0 }).getObjects(true);
+			expect(inClearLayer.getOpacity()).toBe(0);
+		});
+
 		it("tints them with the group's tint, unless their layer has its own", () => {
 			const [tinted] = withObjects({ tintcolor: "#ff0000" }).getObjects(true);
 			expect(tinted.given.tint?.toHex().toLowerCase()).toBe("#ff0000");
@@ -769,12 +776,32 @@ describe.each([
  </group>
 </map>`;
 
-		const fromXML = () => {
+		const fromXML = (tmx = TMX) => {
 			return new TileMap(
 				`group-xml-${serial++}`,
-				TMXUtils.parse(new DOMParser().parseFromString(TMX, "text/xml")).map,
+				TMXUtils.parse(new DOMParser().parseFromString(tmx, "text/xml")).map,
 			);
 		};
+
+		it("hides the objects of a layer of opacity 0", () => {
+			const built = fromXML(
+				TMX.replace('name="things"', 'name="things" opacity="0"'),
+			).getObjects(true);
+			const gem = built.find((child) => {
+				return child.name === "gem";
+			});
+			expect(gem.getOpacity()).toBe(0);
+		});
+
+		it('shows a group saved with visible="1"', () => {
+			const built = fromXML(
+				TMX.replace('name="inner"', 'name="inner" visible="1"'),
+			).getObjects(true);
+			const jewel = built.find((child) => {
+				return child.name === "jewel";
+			});
+			expect(jewel.getOpacity()).toBeCloseTo(0.5, 6);
+		});
 
 		it("loads, and builds each layer as what it is", () => {
 			const built = fromXML().getObjects(true);

@@ -73,8 +73,12 @@ export default class TMXGroup {
 		 */
 		this.objects = [];
 
-		const visible = data.visible ?? true;
-		this.opacity = visible === true ? clamp(+data.opacity || 1.0, 0.0, 1.0) : 0;
+		// hidden is `false` in JSON and "0" in TMX; an opacity of 0 is kept
+		const visible = +(data.visible ?? 1) !== 0;
+		const opacity = +(data.opacity ?? 1);
+		this.opacity = visible
+			? clamp(Number.isNaN(opacity) ? 1.0 : opacity, 0.0, 1.0)
+			: 0;
 
 		/**
 		 * group blend mode (Tiled 1.12+): the layer's own, or else the one
