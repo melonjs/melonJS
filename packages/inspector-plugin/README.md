@@ -14,12 +14,18 @@ Both are examples of this repository as they are, the [platformer](https://githu
 
 Press a key and the game pauses between two docks, as in a scene editor: the tree of everything in the world on one side, the properties of whatever you click on the other. Move the view around the level, or orbit a 3D scene, without the game knowing. Close it and the game carries on where it was.
 
-- **Scene dock**: the world as a tree, as containers hold it, then the stage's cameras, with a filter by name, class or detail. A node without a name shows what tells it from the others: its Tiled class, what its body collides as, its Tiled id
+- **Scene dock**: the world as a tree, as containers hold it, then the stage's cameras, with a filter by name, class or detail. A node without a name shows what tells it from the others: its Tiled class, what its body collides as, its Tiled id. Lines link each node to what holds it, and two buttons open the whole tree or close it again
+- **what each node has**, as small marks at the end of its row, so that the nodes worth opening are told from the others without selecting each: `B` a physics body, `fx` shader effects, `A` animations, `L` placed by the level (a Tiled object, an LDtk entity)
+- **bookmarks**: the star on a row keeps that node in a list under the tree, a click away however deep it is, and still there after a reload
 - **Assets panel**, behind a tab of the same dock: everything the game has loaded, by kind (images, maps, models, sounds, JSON...), with thumbnails and a filter. A click shows an asset larger with what is known of it: an image's size, a map's size in tiles and its layers, a model's meshes, what it takes in memory, where it was loaded from. At the top, what all of it takes in memory: the total, a bar by kind, and a graph over time, which steps up and down as levels are loaded and unloaded
 - **hide and show** any node from the eye on its row, or `H` for the selection: a layer, a HUD, a whole container, to see what is behind. What was hidden shows again when the inspector closes
-- **Inspector dock**: position, size, bounds, opacity, tint, the sprite's frame, the physics body, and the renderable's own fields (`health`, `speed`, `state`), read again a few times a second
+- **Inspector dock**: the renderable's own fields first (`health`, `speed`, `state`), then position, size, bounds, opacity, tint, the sprite's frame, the physics body, read again a few times a second. A filter at the top keeps the rows whose name or value holds what is typed (`pos|vel` for either)
+- **values that lead somewhere**: the way to the node (`rootContainer / HUD / score`), each part a click on that ancestor; a field that is another renderable, with an arrow to go to it; a plain object or a list, opened in place
+- **back and forward** through what was selected, as a browser goes through its pages: two buttons of the toolbar, or `[` and `]`
 - **what the transform does**: where a renderable ends up once its containers have moved it, its rotation (in 3D, an angle about an axis: `90° about Y`), its scale (negative for a mirror), a skew, a flip, a move held by the matrix rather than by its position, and the matrix itself when it is not the identity
 - **click to select**: what is under the pointer, then on the next click what is under that; nothing needs registering for pointer events
+- **or play the game**: turn **Pick** off in the toolbar and the pointer and touches are the game's again, so a game played with the mouse or with on-screen touch controls is played with the docks showing its values
+- **actions**: a game's own debug buttons (`inspector.addAction("Give 100 coins", ...)`), in an Actions tab beside the Inspector: see [Actions](#actions)
 - **a view of your own**: in 2D, drag to slide and wheel to zoom, past the camera's bounds; in 3D, drag to orbit, right-drag (or Shift) to slide, wheel to go closer
 - **a camera bar** on the viewport: closer, further, back to the game's view; the arrow keys, `+` and `−` move the view too
 - **an orientation gizmo** in 3D: the world's three axes in the corner of the viewport, turning with the camera. Click the end of an axis to look from that side, drag it to turn the view
@@ -29,7 +35,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **what the level says** of what it placed, whether it was made with Tiled, LDtk or as a glTF scene: see [Levels and models](#levels-and-models)
 - **cameras** are in the tree too: zoom, bounds, what a 2D one sees, a 3D one's lens and angles
 - **docks you can resize** from their edge and hide from the toolbar; the layout is remembered
-- **an outline** around the selection, in 2D and in 3D
+- **an outline** around the selection, in 2D and in 3D, turned off from the Overlays menu (`O`) when it is in the way
 - **play and pause** from the toolbar, to watch values change while the game runs. While it runs, the camera and the keyboard are the game's; pause, and the free view is back
 - **overlays** over the whole scene, from the Overlays menu in the viewport's header: every bounding box (`B`), every body's collision shapes (`C`), and an arrow on every moving body (`V`), in 2D and in 3D
 - **`$me` in the console**: the selected object, within reach of the browser's own console, as devtools keep the selected element in `$0`
@@ -42,7 +48,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
   - **cost by class**: press Record, and the `update` and the `draw` of every object are timed and summed by class, the dearest first, each with its own time and not its children's. A click on a class lists its instances in the Scene panel
 - **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn, and the draw calls of the last frame
 - works on the WebGPU, WebGL and Canvas renderers, and draws nothing into the game's frame
-- it reads the game and leaves it as it was: the camera, the pause, the pointer and whatever was hidden are given back when it closes
+- it reads the game and leaves it as it was: the camera, the pause, the pointer and whatever was hidden are given back when it closes. The exception is an action the game itself added, which does what the game wrote it to do
 
 It complements the [debug plugin](https://www.npmjs.com/package/@melonjs/debug-plugin), which shows frame times and hitboxes.
 
@@ -80,9 +86,9 @@ if (import.meta.env.DEV) {
 
 ## Layout
 
-Laid out as scene editors are: the play control in the middle of the top bar; on the left a dock with the Scene and the Assets behind tabs, on the right the Inspector dock, each resizable; the game between them, with a header for the view and the Overlays menu, an orientation gizmo in its top right corner in 3D, and under it a status bar, with the profiler's panel opening above that.
+Laid out as scene editors are: the play control in the middle of the top bar, with the Pick toggle beside it and the way back through the selections on the left; on the left a dock with the Scene and the Assets behind tabs, on the right a dock with the Inspector and the game's Actions behind tabs, each resizable; the game between them, with a header for the view and the Overlays menu, an orientation gizmo in its top right corner in 3D, and under it a status bar, with the profiler's panel opening above that.
 
-On a narrow screen (a phone, or a narrow frame, under 760 CSS pixels) there is no room for a dock on each side of the game: the docks share a sheet under it, one at a time behind Scene and Inspector tabs. A tap on the tab in front lowers the sheet, and a tap on the game brings the Inspector forward. Rows and buttons are larger, for a finger.
+On a narrow screen (a phone, or a narrow frame, under 760 CSS pixels) there is no room for a dock on each side of the game: the docks share a sheet under it, one at a time behind Scene and Inspector tabs. A tap on the tab in front lowers the sheet, and a tap on the game brings the Inspector forward. Rows and buttons are larger, for a finger. The top bar keeps to the play control, the Pick toggle and the way out: turn Pick off to play a game with its touch controls. The buttons that go back and forward through the selections are left out, for want of room.
 
 ## Controls
 
@@ -102,10 +108,16 @@ On a narrow screen (a phone, or a narrow frame, under 760 CSS pixels) there is n
 | `P` | show or hide the profiler | the same |
 | `E` | show or hide the Events panel | the same |
 | `B`, `C`, `V` | draw every bounding box, every collision shape, every velocity | the same |
+| `O` | outline the selection, or stop | the same |
+| `[` / `]`, or the toolbar's arrows | back to what was selected before, and forward again | the same |
 | `Esc` | clear the selection | the same |
 | double click on a row of the Scene dock | select it and centre the view on it | the same |
 
 In a 3D scene a click finds meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), and a floor that set `pickable` to false too: that flag keeps a mesh from the game's own picking, not from the inspector.
+
+With **Pick** off in the toolbar, none of the rows about the pointer apply: clicks, drags, the wheel and touches go to the game, and a node is selected from the Scene dock. The view is moved with the keys and the camera bar.
+
+While the game runs, the keyboard is the game's: of all these keys, only the one that opens and closes the inspector is read.
 
 A key typed in a field is not a shortcut: in a filter of the inspector, where `Enter` or `Esc` gives the keyboard back, or in a field of the game's own page.
 
@@ -122,6 +134,8 @@ plugin.register(InspectorPlugin, "inspector", {
     watch: true,                  // reload the page when a file it loaded changes (default: true)
     restore: true,                // come back as it was after a reload (default: true)
     overlays: { shapes: true },   // drawn over the scene: bounds, shapes, velocity (default: none)
+    outline: false,               // leave the selection without its outline (default: true)
+    pick: false,                  // leave the pointer and touches to the game (default: true)
     onSelect: (target) => {},  // called when the selection changes
 });
 ```
@@ -141,16 +155,22 @@ inspector.isOpen;
 inspector.select(player);            // or null
 inspector.selection.target;          // what is selected
 inspector.selection.onChange((target) => {});
+inspector.selectionBack();           // what was selected before; selectionForward() to come back
 
 inspector.pick(x, y);                // what is under a point of the screen, front to back
 inspector.registerClassNames({ PlayerEntity });   // for a minified build
 inspector.watch(player, "health");   // keep a value in view: see "Watching values"
+inspector.addAction("Give 100 coins", () => { game.coins += 100; });   // see "Actions"
+inspector.bookmarks.add(player);     // and remove(player), has(player), entries, clear()
+inspector.togglePick(false);         // the pointer is the game's; togglePick(true) takes it back
+inspector.isPicking;
 inspector.hide(hud);                 // and show(hud), showAll(), isHidden(hud)
 inspector.recordCosts(true);         // time every object's update and draw, by class
 inspector.toggleProfiler();          // or toggleProfiler(true) / toggleProfiler(false)
 inspector.toggleEvents();            // the Events panel, the same way
 inspector.events.entries;            // the engine's events so far: name, time, detail, count
 inspector.toggleOverlay("shapes");   // "bounds", "shapes" or "velocity"; a second argument sets it on or off
+inspector.toggleOutline(false);      // the selection's outline, off or on
 inspector.frameSelection();
 inspector.resetView();
 inspector.destroy();
@@ -170,7 +190,7 @@ Memory is the last panel: what the page holds over time (a sawtooth is the garba
 
 ## From a script: the query API
 
-Everything the docks show is also given as plain data, for a test, a script or a coding assistant driving the page: `inspector.query`, which is `$inspector` in the page. It returns only numbers, strings, booleans, lists and records of those, so a result can be logged, compared or sent as it is. It reads the game and changes nothing in it, and it works with the inspector closed.
+Everything the docks show is also given as plain data, for a test, a script or a coding assistant driving the page: `inspector.query`, which is `$inspector` in the page. It returns only numbers, strings, booleans, lists and records of those, so a result can be logged, compared or sent as it is. It reads the game and changes nothing in it, but for `runAction`, which runs an action the game itself added; and it works with the inspector closed.
 
 ```js
 $inspector.overview();                          // what is running: renderer, camera, level, performance
@@ -186,6 +206,8 @@ $inspector.inspect(id);                         // every section of one node, as
 | `inspect(id)` | one node: each section of the Inspector dock with its rows, a sprite's `animations`, its shader `effects` with their uniforms and source. Without an id, the selection |
 | `at(x, y)` | what is under a point of the game's screen, in renderer pixels, the one on top first: what a click there selects |
 | `select(id)` | selects the node in the inspector, for the person looking; `null` for nothing |
+| `actions()` | the actions the game added with `addAction`: each one's `label` and `group` |
+| `runAction(label)` | runs one, as a click on its button does; a promise of `{ ran, error }`: whether it ran, and the error it threw when it did not |
 | `events({ filter, limit })` | the engine's events, the latest last |
 | `assets()` | what is loaded, by kind, with about what each takes in memory |
 | `performance()` | one reading: frame rate, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and what each class costs while `recordCosts(true)` is on |
@@ -269,16 +291,18 @@ Then start the game's dev server and ask: "open the game at http://localhost:517
 | `nodes_at` | what is under a point of the game's screen, the one on top first |
 | `game_events` | the engine's events since the game started, in order, with their values |
 | `game_assets` | what is loaded, by kind, with about what each takes in memory |
+| `game_actions` | the debug actions the game itself added (see [Actions](#actions)): their labels and groups |
 | `game_performance` | one reading: frame rate, update and draw time, objects, heap, asset memory |
 | `monitor_game` | follows the game for some seconds: frame times (average, 95th percentile, slow frames), heap growth, asset memory, and optionally what each class costs |
 | `press_keys` | holds keys down for a time, as a player does |
 | `click_game` | clicks the game at a point of its screen |
+| `run_action` | runs one of the game's own actions by its label, and says whether it ran or what it threw |
 | `wait` | lets the game run before the next call |
 | `screenshot` | a picture of the game as drawn now |
 | `console_messages` | the errors, exceptions and warnings the page reported |
 | `close_game` | closes the game and the browser |
 
-The tools that look are read-only: they change nothing in the game. `press_keys` and `click_game` are what a player could do. There is no tool that runs code in the page.
+The tools that look are read-only: they change nothing in the game. `press_keys` and `click_game` are what a player could do, and `run_action` runs what the game's own developer put behind a button. There is no tool that runs code of the assistant's in the page.
 
 Node ids come from `find_nodes`, `scene_tree` and `nodes_at`, and are good for as long as the game stays open.
 
@@ -329,6 +353,35 @@ The Events button of the status bar (or the E key) opens a list of the engine's 
 These are the events of the engine's `event` module. A game's own events, published under names of its own, are not listed. The panel takes the profiler's place under the viewport, and the profiler takes its own back.
 
 From code the log is `inspector.events`: its `entries` (`name`, `time`, `detail`, `count`), `pause()`, `clear()`, `includeEveryFrame()`.
+
+## Actions
+
+Some states take minutes of play to reach: the third level, a full inventory, the boss at its last life. A game adds a button for each to the inspector, and they are a click away in the **Actions** tab, beside the Inspector:
+
+```js
+const inspector = plugin.cache.inspector;
+
+inspector.addAction("Give 100 coins", () => { game.coins += 100; });
+inspector.addAction("Skip to level 3", () => level.load("level3"), { group: "Levels" });
+inspector.removeAction("Give 100 coins");
+```
+
+- An action is named by its label: adding one of the same label replaces the first, `removeAction(label)` takes it away. `group` is the heading it is listed under.
+- An action that throws, or whose promise is rejected, does not break the inspector: its button is marked as failed, with the error under it, until it is run again. One that returns a promise shows as running until it settles.
+- Once an action is done the game is drawn again and the docks read it again, so what it changed shows even while the game is paused.
+- A program runs them too: `inspector.query.actions()` lists them (`label`, `group`), and `await inspector.query.runAction(label)` runs one and returns `{ ran, error }`. The MCP server has them as `game_actions` and `run_action`: an assistant asked to check the third level goes there the way the developer does.
+
+The list itself is `inspector.actions` (`entries`, `add`, `remove`, `run`, `clear`, `onChange`). Running an action is the one way a program driving the inspector changes the game's own state, and it runs the code the game registered under that label, nothing else.
+
+## Around a large scene
+
+**Marks on the rows.** At the end of a row of the Scene dock, before the eye: `B` the node has a physics body, `fx` shader effects (with how many when the pointer rests on it), `A` a sprite with animations, `L` it was placed by the level, as an object of a Tiled map or an entity of an LDtk level. They are read at most once a second for each node, and again when a level is loaded.
+
+**Bookmarks.** The star on a row (it shows when the pointer is on the row, and stays once lit) adds the node to the Bookmarks list under the tree. A click on a bookmark selects its node and brings it to the middle of the view; its cross lets it go. A bookmark whose node left the scene is dropped. Bookmarks are kept in the browser's local storage for each page, as the way down the tree to each node, so they are found again after a reload, and the next day. `restore: false` keeps none.
+
+**Back and forward.** The two arrows on the left of the toolbar, or `[` and `]`, go back through what was selected and forward again. A node that left the scene is passed over; selecting something else after going back drops what was ahead, as a browser does. After `Esc`, back leads to what was selected.
+
+**The whole tree.** The two buttons beside the Scene dock's filter open every container (the first 500, from the top, in a tree larger than that) and close them all again.
 
 ## Animations
 
@@ -427,7 +480,7 @@ A page cannot watch the disk, so the plugin asks the server instead: every secon
 
 - It works with any server that sends one of those headers, as static servers do. A file the server says nothing of is left unwatched.
 - Where a development server already reloads the page (Vite), the plugin leaves the watching to it.
-- Either way, the inspector comes back as it was after the reload, in the same tab: open or closed, paused or running, with its selection (found again by its place in the tree), what was watched, its overlays and its profiler. What it was is kept for each page: another game served from the same place starts as its own options say.
+- Either way, the inspector comes back as it was after the reload, in the same tab: open or closed, paused or running, with its selection (found again by its place in the tree), what was watched, its overlays, whether it picks and outlines, and its profiler. What it was is kept for each page: another game served from the same place starts as its own options say.
 
 ```js
 plugin.register(InspectorPlugin, "inspector", {
@@ -439,7 +492,7 @@ plugin.register(InspectorPlugin, "inspector", {
 
 ## Your own sections
 
-The Inspector dock already lists a renderable's own fields when their value reads on one line: a number, a string, a boolean, a vector or a color. For anything computed, add a section:
+The Inspector dock already lists a renderable's own fields, in the **Own fields** section, directly after Node: those whose value reads on one line (a number, a string, a boolean, a vector or a color), those that are another renderable (`this.target = player`), shown with an arrow that selects it, and those that are a plain object or a list of simple values (`this.stats = { hp: 3, speed: 2 }`), which open in place. An object of other objects, or an instance of a class, is left out. For anything computed, add a section:
 
 ```js
 plugin.cache.inspector.groups.push({
@@ -455,7 +508,7 @@ plugin.cache.inspector.groups.push({
 });
 ```
 
-A `get` that returns `undefined` leaves its row out. A number, a string, a boolean, a vector, a color and a box are shown as such, a renderable by its class and its name, a list by how many it holds, any other object by its class. A `get` that throws shows `(could not be read)` in its row, and a `properties` that throws leaves its section out: the rest of the dock is still read.
+A `get` that returns `undefined` leaves its row out. A number, a string, a boolean, a vector, a color and a box are shown as such, a renderable by its class and its name, with an arrow to go to it while it is in the scene, a list by how many it holds, any other object by its class. A plain object or a list has a mark that opens it in place: its values one level down, the first 24, each on a line; what is in those is named and not followed. A `get` that throws shows `(could not be read)` in its row, and a `properties` that throws leaves its section out: the rest of the dock is still read.
 
 ## Minified builds
 
@@ -472,7 +525,8 @@ A development build needs none of this.
 - **The game is paused** with `state.pause()` when the inspector opens, and resumed when it closes, unless it was already paused.
 - **The game's own camera is moved**, not replaced, and only while the game is paused: its position, angles, zoom and what it followed are put back when the game runs again or the inspector closes. Its bounds are never changed.
 - **While the game runs** with the inspector open (the play button, or `pause: false`), the camera is the game's and so is the keyboard: the view keys do nothing, so that a game whose arrows walk the hero is not also sliding the view. Only the key that closes the inspector is read.
-- **The pointer does not reach the game** while the inspector is open, running or not: a click selects.
+- **The pointer does not reach the game** while the inspector is open and **Pick** is on, running or not: a click selects. With Pick off (the toolbar's button, the `pick` option, `togglePick(false)`), the inspector listens to nothing on the canvas: clicks, drags, the wheel and touches are the game's, as with the inspector closed. It is remembered across a reload.
+- **An action runs the game's own code**: what a game added with `addAction`, when its button is clicked or a program calls `runAction`. What it changes is the game's business, and is not put back on closing.
 - **Hiding a node** uses the engine's own way of keeping something off a camera: it is put on no visibility layer (`visibilityLayer = 0`), which no camera draws, with everything in it. Its opacity is not touched, it is not drawn at all, and it still updates, collides and receives pointer events. Its own layers are put back when it is shown again or the inspector closes. It is the one thing the inspector changes in the scene.
 - **It listens to the engine's events** from the moment it is registered, to list them in the Events panel: a listener on each, which keeps a line of text. Those published every frame are not listened to unless asked for.
 - **The canvas is shown between the docks** by a CSS transform, taken off on closing. Its size does not change, so the engine sees no resize.
@@ -509,13 +563,13 @@ The source is one folder a concern. `plugin.ts` only puts the parts together: ea
 
 | folder | what is in it |
 |---|---|
-| `scene/` | what is in the game and how it is found: the selection, what is under a point, what a node is called, what was hidden |
-| `properties/` | what a selection says of itself: the sections of the Inspector dock, the rows they are made of, shader effects, a sprite's animations, the watch list |
+| `scene/` | what is in the game and how it is found: the selection and its history, what is under a point, what a node is called and what it has (the marks of its row), what was hidden, what was bookmarked |
+| `properties/` | what a selection says of itself: the sections of the Inspector dock, the rows they are made of, the filter over them, the values that lead to another object, shader effects, a sprite's animations, the watch list |
 | `levels/` | what a Tiled map, an LDtk level and a glTF scene say of what they placed |
 | `geometry/` | where things are on the screen: the canvas and the page, bounds, the overlays' lines |
 | `view/` | the camera while the inspector holds it: one control for a 2D camera, one for a 3D one |
 | `input/` | the pointer on the canvas, and the keys |
-| `assets/`, `events/`, `perf/`, `reload/` | the asset catalog; the log of the engine's events; the frame meter, the draw counter and the cost recorder; the file watcher and what is kept across a reload |
+| `actions/`, `assets/`, `events/`, `perf/`, `reload/` | the actions a game added; the asset catalog; the log of the engine's events; the frame meter, the draw counter and the cost recorder; the file watcher and what is kept across a reload (the session, the bookmarks) |
 | `ui/` | what is drawn in the page: `docks/` (with the Inspector dock's own `sections/`), `panels/` under the viewport, `bars/`, what is laid over the `viewport/`, and the `widgets/` they are all made of |
 | `util/` | reading and formatting values |
 | `mcp/` | the MCP server, which runs in Node and not in the game: `gameSession.ts` drives the browser and asks the inspector, `tools.ts` says what each tool is, `server.ts` puts them on a server, `cli.ts` is the program |

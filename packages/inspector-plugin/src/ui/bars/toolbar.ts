@@ -11,6 +11,10 @@ export interface ToolbarActions {
 	onToggleScene: () => void;
 	/** show or hide the Inspector dock */
 	onToggleInspector: () => void;
+	/** back to what was selected before, or forward again */
+	onHistory: (back: boolean) => void;
+	/** a click on the game selects, or goes to the game */
+	onTogglePick: () => void;
 }
 
 /** what the toolbar shows */
@@ -26,12 +30,18 @@ export interface ToolbarState {
 	inspectorShowing: boolean;
 	/** the key that closes the inspector, as it is printed on a keyboard */
 	toggleKey: string;
+	/** whether there is a selection to go back to, and one to go forward to */
+	canGoBack: boolean;
+	canGoForward: boolean;
+	/** whether a click on the game selects: off, the pointer is the game's */
+	picking: boolean;
 }
 
 /**
  * The bar over everything, laid out as editors lay theirs: the name on the
- * left, the play control in the middle, and on the right the view, the docks
- * and the way out. It holds no state of its own: it draws the one it is given and
+ * left with the way back through what was selected, the play control in
+ * the middle with who the pointer belongs to, and on the right the view,
+ * the docks and the way out. It holds no state of its own: it draws the one it is given and
  * reports the buttons pressed.
  */
 export class Toolbar {
@@ -42,6 +52,9 @@ export class Toolbar {
 	private readonly close: HTMLButtonElement;
 	private readonly scene: HTMLButtonElement;
 	private readonly inspector: HTMLButtonElement;
+	private readonly back: HTMLButtonElement;
+	private readonly forward: HTMLButtonElement;
+	private readonly pick: HTMLButtonElement;
 
 	/** @param actions - what each button does */
 	constructor(actions: ToolbarActions) {
@@ -50,9 +63,30 @@ export class Toolbar {
 		const title = el("span", "mji-title");
 		title.append(el("b", "", "melonJS"), " Inspector");
 
+		this.back = button({
+			text: "←",
+			title: "Back to what was selected before ([)",
+			label: "Back to what was selected before",
+			onClick: () => {
+				actions.onHistory(true);
+			},
+		});
+		this.forward = button({
+			text: "→",
+			title: "Forward to what was selected after (])",
+			label: "Forward to what was selected after",
+			onClick: () => {
+				actions.onHistory(false);
+			},
+		});
 		this.run = button({
 			className: "mji-run",
 			onClick: actions.onTogglePause,
+		});
+		this.pick = button({
+			className: "mji-pick",
+			text: "⌖ Pick",
+			onClick: actions.onTogglePick,
 		});
 		this.reset = button({
 			text: "Reset view",
@@ -82,16 +116,27 @@ export class Toolbar {
 			onClick: actions.onClose,
 		});
 
-		// A narrow screen keeps the name, the play control and the way out:
+		// A narrow screen keeps the name, the play control, who the pointer
+		// belongs to (a phone's game is played by touch) and the way out:
 		// the view goes back from the viewport's header, and the docks are
 		// tabs under the game.
-		for (const button of [this.reset, this.frame, this.scene, this.inspector]) {
+		for (const button of [
+			this.back,
+			this.forward,
+			this.reset,
+			this.frame,
+			this.scene,
+			this.inspector,
+		]) {
 			button.classList.add("mji-wide-only");
 		}
 		this.element.append(
 			title,
+			this.back,
+			this.forward,
 			el("span", "mji-spacer"),
 			this.run,
+			this.pick,
 			el("span", "mji-spacer"),
 			this.reset,
 			this.frame,
@@ -114,5 +159,11 @@ export class Toolbar {
 		setPressed(this.scene, state.sceneShowing);
 		setPressed(this.inspector, state.inspectorShowing);
 		this.close.title = `Close the inspector (${state.toggleKey})`;
+		this.back.disabled = !state.canGoBack;
+		this.forward.disabled = !state.canGoForward;
+		setPressed(this.pick, state.picking);
+		this.pick.title = state.picking
+			? "A click on the game selects. Turn off to give the pointer and touches to the game, and play it"
+			: "The pointer and touches are the game's. Turn on to select by clicking on the game";
 	}
 }

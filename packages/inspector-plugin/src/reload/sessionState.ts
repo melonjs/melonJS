@@ -30,6 +30,10 @@ export interface SessionState {
 	profiler: boolean;
 	events: boolean;
 	overlays: Record<OverlayName, boolean>;
+	/** whether a click on the game selects, rather than going to the game */
+	pick: boolean;
+	/** whether the selection is outlined over the game */
+	outline: boolean;
 	/** the way to the selection from the world, or `null` for none */
 	selection: PathStep[] | null;
 	/** what was watched: the way to each renderable, and which property */
@@ -99,8 +103,12 @@ export function follow(steps: PathStep[], root: Container): Renderable | null {
 	return node;
 }
 
-// what was kept is only text by now, which anything may have written
-function isPath(value: unknown): value is PathStep[] {
+/**
+ * Whether a value read back from storage is a way down the tree: what was
+ * kept is only text by now, which anything may have written.
+ * @param value - what was read
+ */
+export function isPath(value: unknown): value is PathStep[] {
 	return (
 		Array.isArray(value) &&
 		value.every((step: unknown) => {
@@ -162,6 +170,9 @@ export function loadSession(): SessionState | null {
 				shapes: state.overlays?.shapes === true,
 				velocity: state.overlays?.velocity === true,
 			},
+			// on unless turned off: what a session of before them had
+			pick: state.pick !== false,
+			outline: state.outline !== false,
 			selection: isPath(state.selection) ? state.selection : null,
 			watches: Array.isArray(state.watches)
 				? state.watches.filter(isSavedWatch)

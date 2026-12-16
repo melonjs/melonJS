@@ -6,7 +6,10 @@
  * is, for the errors that are its own, and once with the inspector attached
  * and put through its paces (every node selected, clicks and drags on the
  * game, the overlays, the profiler, the events, the assets, play and pause,
- * hide and show, close and open again). An example fails on an error the
+ * hide and show, the way around the scene (history, bookmarks, the tree
+ * opened and closed, the filter, values opened and followed), the game's own
+ * actions, the pointer given to the game and taken back, close and open
+ * again). An example fails on an error the
  * first load did not have, a value the inspector could not read, a step that
  * threw, or something not put back on closing.
  *
@@ -14,12 +17,13 @@
  *   pnpm -F @melonjs/inspector-plugin sweep      # every example
  *   pnpm -F @melonjs/inspector-plugin sweep platformer spine
  *
- * `PORT` is the dev server's port (4321). The inspector is attached after an
+ * `PORT` is the dev server's port (4321); `VERBOSE=1` prints what each step
+ * said, also for an example that is clean. The inspector is attached after an
  * example has loaded, so it has the assets' names and not where they came
  * from.
  */
 // runs in Node, and hands functions to the page to run there
-/* global process, console, document, setTimeout, getComputedStyle */
+/* global process, console, document, setTimeout, getComputedStyle, Event */
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -184,6 +188,160 @@ async function visit(slug, withInspector) {
 			await page.mouse.wheel(0, -240);
 			await page.mouse.wheel(0, 240);
 		});
+		// the way around the scene: the tree opened and closed, back and
+		// forward, bookmarks, the filter, and the values that lead somewhere
+		await step("around", () =>
+			page.evaluate(async () => {
+				const i = globalThis.inspector;
+				const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+				const all = (selector) =>
+					Array.from(document.querySelectorAll(selector));
+				const [expand, collapse] = all(".mji-scene .mji-dock-head button");
+				expand.click();
+				await pause(250);
+				const opened = all(".mji-scene .mji-row").length;
+				const badges = all(".mji-scene .mji-badge").length;
+				const guides = all(".mji-scene .mji-guide").length;
+				// a star on a few rows, each gone to from the list, then let go
+				// (looked for again each time: a star lays the rows out again)
+				for (let n = 0; n < 6; n++) all(".mji-scene .mji-star")[n * 2]?.click();
+				const starred = i.bookmarks.entries.length;
+				for (const bookmark of all(".mji-bookmark")) bookmark.click();
+				await pause(150);
+				for (const cross of all(".mji-bookmark-remove").reverse())
+					cross.click();
+				collapse.click();
+				await pause(150);
+				const closed = all(".mji-scene .mji-row").length;
+				// what leads somewhere: every mark that opens a value, every
+				// arrow and every part of a path, on a few nodes of each kind
+				let followed = 0;
+				const seen = new Set();
+				const visit = async (c, d) => {
+					for (const t of c.getChildren()) {
+						const k = t.constructor.name;
+						if (!seen.has(k) && seen.size < 40) {
+							seen.add(k);
+							i.select(t);
+							for (const mark of all(".mji-inspector .mji-expand"))
+								mark.click();
+							// each is found again after the selection, which lays
+							// the rows out again
+							const LEADS =
+								".mji-inspector .mji-jump, .mji-inspector .mji-crumb";
+							const leads = all(LEADS).length;
+							for (let n = 0; n < leads && followed < 200; n++) {
+								i.select(t);
+								all(LEADS)[n]?.click();
+								followed++;
+							}
+						}
+						if (typeof t.getChildren === "function" && d < 3)
+							await visit(t, d + 1);
+					}
+				};
+				await visit(i.app.world, 0);
+				for (const mark of all(".mji-inspector .mji-expand")) mark.click();
+				// back as far as it goes, and forward again
+				const [back, forward] = all(".mji-toolbar button").filter((b) =>
+					/selected (before|after)$/.test(b.getAttribute("aria-label") ?? ""),
+				);
+				let steps = 0;
+				while (!back.disabled && steps < 80) {
+					back.click();
+					steps++;
+				}
+				while (!forward.disabled && steps < 160) {
+					forward.click();
+					steps++;
+				}
+				// the filter, on whatever is selected by now
+				const filter = document.querySelector(
+					".mji-inspector input.mji-filter",
+				);
+				for (const text of ["pos|vel|name", "zzzz", "true", ""]) {
+					filter.value = text;
+					filter.dispatchEvent(new Event("input"));
+					await pause(60);
+				}
+				const failed = all(".mji-inspector .mji-prop").filter((row) =>
+					row.textContent.includes("could not be read"),
+				).length;
+				return (
+					`rows=${opened}/${closed} badges=${badges} guides=${guides} starred=${starred} left=${i.bookmarks.entries.length} followed=${followed} history=${steps}` +
+					(failed > 0 ? ` UNREADABLE ${failed}` : "")
+				);
+			}),
+		);
+		// the game's own actions, one that works and one that throws; then
+		// the pointer given to the game, which must hear it, and taken back
+		await step("actions", async () => {
+			const said = await page.evaluate(async () => {
+				const i = globalThis.inspector;
+				const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+				let ran = 0;
+				i.addAction("Count", () => {
+					ran++;
+				});
+				i.addAction(
+					"Throw",
+					() => {
+						throw new Error("the sweep's own");
+					},
+					{ group: "Sweep" },
+				);
+				const tab = (label) =>
+					Array.from(
+						document.querySelectorAll(".mji-inspector .mji-tabs button"),
+					)
+						.find((b) => b.textContent === label)
+						.click();
+				tab("Actions");
+				for (const b of document.querySelectorAll(".mji-actions button"))
+					b.click();
+				await pause(100);
+				const failed = document.querySelectorAll(".mji-action-error").length;
+				const asked = await i.query.runAction("Count");
+				const listed = i.query.actions().length;
+				tab("Inspector");
+				i.removeAction("Count");
+				i.removeAction("Throw");
+				i.toggleOutline(false);
+				i.toggleOutline(true);
+				globalThis.__heard = 0;
+				globalThis.__hear = () => {
+					globalThis.__heard++;
+				};
+				i.app.renderer
+					.getCanvas()
+					.addEventListener("pointerdown", globalThis.__hear);
+				i.select(null);
+				i.togglePick(false);
+				return `ran=${ran} failed=${failed} listed=${listed} asked=${asked.ran}`;
+			});
+			const box = await page.locator("canvas").first().boundingBox();
+			await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+			const heard = await page.evaluate(() => {
+				const i = globalThis.inspector;
+				const picked = i.selection.target !== null;
+				i.togglePick(true);
+				return `heard=${globalThis.__heard} picked=${picked}`;
+			});
+			await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+			const after = await page.evaluate(() => {
+				const i = globalThis.inspector;
+				i.app.renderer
+					.getCanvas()
+					.removeEventListener("pointerdown", globalThis.__hear);
+				return `kept=${globalThis.__heard}`;
+			});
+			const all = `${said} ${heard} ${after}`;
+			return /ran=2 failed=1 listed=2 asked=true heard=1 picked=false kept=1/.test(
+				all,
+			)
+				? all
+				: `FAILED ${all}`;
+		});
 		await step("panels", () =>
 			page.evaluate(async () => {
 				const i = globalThis.inspector;
@@ -220,6 +378,10 @@ async function visit(slug, withInspector) {
 				"ArrowUp",
 				"+",
 				"-",
+				"[",
+				"]",
+				"o",
+				"o",
 			])
 				await page.keyboard.press(k);
 		});
@@ -310,6 +472,11 @@ await Promise.all(
 				}
 			} else {
 				console.log(`ok   ${slug}  (${String(withIt.steps.selectAll)})`);
+				if (process.env.VERBOSE !== undefined) {
+					for (const [name, said] of Object.entries(withIt.steps)) {
+						console.log(`     ${name}: ${String(said)}`);
+					}
+				}
 			}
 		}
 	}),

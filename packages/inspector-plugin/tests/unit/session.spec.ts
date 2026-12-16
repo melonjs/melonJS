@@ -45,6 +45,8 @@ const LOOK = {
 	profiler: false,
 	events: false,
 	overlays: { bounds: false, shapes: true, velocity: false },
+	pick: true,
+	outline: true,
 };
 
 afterEach(() => {
@@ -149,6 +151,8 @@ describe("what is kept from one load of the page to the next", () => {
 		expect(loadSession()).toEqual({
 			open: false,
 			paused: true,
+			pick: true,
+			outline: true,
 			profiler: false,
 			events: false,
 			overlays: { bounds: false, shapes: false, velocity: false },

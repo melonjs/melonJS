@@ -82,6 +82,22 @@ function keptEntity(target: LDtkObject): EntityFacts {
 	};
 }
 
+/**
+ * Whether a renderable was built from an entity of the loaded LDtk level.
+ * @param target - the renderable
+ */
+export function isLdtkEntity(target: Renderable): boolean {
+	if (target instanceof LDtkObject) {
+		return true;
+	}
+	const iid = read(target, "id");
+	return (
+		typeof iid === "string" &&
+		currentLevelOf("ldtk") !== undefined &&
+		asObject(read(find(iid), "instance")) !== undefined
+	);
+}
+
 // the project's own lookup of an entity, by its iid or a reference to it
 function find(reference: unknown): object | undefined {
 	const project = asObject(read(currentLevelOf("ldtk"), "project"));

@@ -19,7 +19,7 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { InspectorPlugin } from "../src/index.ts";
-import { colorStrip, sections, shown } from "./helpers/dom.ts";
+import { colorStrip, sections, selectedBadges, shown } from "./helpers/dom.ts";
 import { clickAt } from "./helpers/input.ts";
 import { cleanUp } from "./helpers/lifecycle.ts";
 
@@ -323,6 +323,8 @@ describe("what the inspector says of a Tiled map", () => {
 		// the class kept neither: they come from the map
 		expect(shown("gold")).toBe("250");
 		expect(shown("locked")).toBe("true");
+		// and its row of the tree says the level placed it
+		expect(selectedBadges()).toEqual(["Placed by the level: a Tiled object"]);
 		// one with nothing set has the section, without rows of its own
 		const [guard] = app.world.getChildByProp("id", 12);
 		inspector.select(guard);
@@ -334,6 +336,7 @@ describe("what the inspector says of a Tiled map", () => {
 		inspector.select(own);
 		expect(sections()).not.toContain("Tiled object");
 		expect(sections()).not.toContain("Level");
+		expect(selectedBadges()).toEqual([]);
 		app.world.removeChildNow(own);
 	});
 });
@@ -405,6 +408,7 @@ describe("what the inspector says of an LDtk level", () => {
 		expect(shown("Tags")).toBe("container");
 		expect(shown("requireKey")).toBe("true");
 		expect(shown("content")).toContain("Heavy sword");
+		expect(selectedBadges()).toContain("Placed by the level: an LDtk entity");
 	});
 
 	it("reads the fields back from the project for a game's own class", () => {
@@ -419,6 +423,8 @@ describe("what the inspector says of an LDtk level", () => {
 		expect(shown("In layer")).toBe("Triggerables");
 		expect(shown("Tags")).toBe("triggerable");
 		expect(shown("locked")).toBe("true");
+		// by its row of the tree too, though its class kept nothing of it
+		expect(selectedBadges()).toContain("Placed by the level: an LDtk entity");
 		// a reference to another entity is named, a path is written out
 		const [button] = app.world.getChildByProp(
 			"id",

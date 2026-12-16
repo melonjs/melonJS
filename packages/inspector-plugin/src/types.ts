@@ -100,7 +100,8 @@ export interface InspectorPluginOptions {
 	/**
 	 * Come back as it was when the page is loaded again in the same tab:
 	 * open, with the same selection, overlays and profiler. What makes a
-	 * reload on a changed file worth having.
+	 * reload on a changed file worth having. `false` also keeps no
+	 * bookmark from one load to the next.
 	 * @default true
 	 */
 	restore?: boolean;
@@ -116,6 +117,19 @@ export interface InspectorPluginOptions {
 	 * @default "$me"
 	 */
 	consoleHandle?: string | false;
+	/**
+	 * Whether a click on the game selects while the inspector is open: the
+	 * toolbar's Pick button. `false` leaves the pointer and touches to the
+	 * game, for one that is played with them; the Scene dock still selects.
+	 * @default true
+	 */
+	pick?: boolean;
+	/**
+	 * Whether the selection is outlined over the game: the Overlays menu's
+	 * first line.
+	 * @default true
+	 */
+	outline?: boolean;
 	/** called when another renderable, or none, is selected */
 	onSelect?: (target: Renderable | null) => void;
 }

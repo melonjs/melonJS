@@ -8,9 +8,12 @@ import {
 	layerGroups,
 	type PickContext,
 } from "../levels/tileLayers.ts";
+import { labelOf, parentOf } from "../scene/nodeKind.ts";
 import type { InspectorGroup, InspectorProperty } from "../types.ts";
 import { className, formatDegrees, isSimple } from "../util/format.ts";
+import { NodePath } from "../util/nodePath.ts";
 import { asObject, read } from "../util/read.ts";
+import { isReference } from "./references.ts";
 import { field } from "./rows.ts";
 import { effectsOf } from "./shaders.ts";
 import { TRANSFORM } from "./transform.ts";
@@ -30,10 +33,31 @@ function asMask(value: unknown): unknown {
 		: value;
 }
 
+/** how deep a tree is followed up to its root: past it, something holds itself */
+const DEEPEST = 64;
+
+// The way down to a renderable from the root of the scene; left out for the
+// root itself and for a camera, which nothing holds.
+function pathOf(target: Renderable): NodePath | undefined {
+	const nodes: Renderable[] = [target];
+	let node = parentOf(target);
+	while (node !== undefined && nodes.length < DEEPEST) {
+		nodes.unshift(node);
+		node = parentOf(node);
+	}
+	return nodes.length < 2
+		? undefined
+		: new NodePath(
+				nodes,
+				nodes.map((step) => labelOf(step)),
+			);
+}
+
 const NODE: InspectorProperty[] = [
 	{ label: "Class", get: (target) => className(target) },
 	field("Name", "name"),
 	field("GUID", "GUID"),
+	{ label: "Path", get: pathOf },
 	{
 		label: "Parent",
 		get: (target) => {
@@ -200,6 +224,8 @@ const HIDDEN_FIELDS = new Set([
 	"root",
 	"enableChildBoundsUpdate",
 	"drawCount",
+	// a camera's
+	"AXIS",
 	"edges",
 	"indices",
 	"points",
@@ -215,6 +241,7 @@ const HIDDEN_FIELDS = new Set([
 	"overlay",
 	"castGroundShadow",
 	"textureRepeat",
+	"instanceLayout",
 	"intensity",
 	"range",
 	"innerConeAngle",
@@ -225,11 +252,15 @@ const HIDDEN_FIELDS = new Set([
 	"intGridName",
 	"iid",
 	// a sprite's
+	"atlasIndices",
 	"offset",
 	"isVideo",
 	"animationspeed",
 	"animationpause",
 ]);
+
+/** the title of the section listing a renderable's own fields */
+export const OWN_FIELDS = "Own fields";
 
 let engineFieldNames: Set<string> | undefined;
 
@@ -243,8 +274,10 @@ function engineFields(): Set<string> {
 	return engineFieldNames;
 }
 
-// A renderable's own fields with a value that reads on one line: mostly what
-// the game itself put on it (`health`, `speed`, `state`).
+// A renderable's own fields: mostly what the game itself put on it. Those
+// with a value that reads on one line (`health`, `speed`, `state`), another
+// renderable it points at (`target`), and a plain object or list of simple
+// values (`stats`, `inventory`), which the dock opens in place.
 function ownFields(target: Renderable): InspectorProperty[] {
 	// a level's layer has its own sections, and no field a game put on it
 	if (isLevelLayer(target)) {
@@ -256,7 +289,8 @@ function ownFields(target: Renderable): InspectorProperty[] {
 		if (key.startsWith("_") || HIDDEN_FIELDS.has(key) || engine.has(key)) {
 			continue;
 		}
-		if (isSimple(read(target, key))) {
+		const value = read(target, key);
+		if (isSimple(value) || isReference(value)) {
 			properties.push(field(key, key));
 		}
 	}
@@ -301,6 +335,8 @@ function effectRows(target: Renderable): InspectorProperty[] {
 export function defaultGroups(context: PickContext): InspectorGroup[] {
 	return [
 		{ title: "Node", properties: () => NODE },
+		// the game's own values first: what its developer came to read
+		{ title: OWN_FIELDS, properties: ownFields },
 		{ title: "Transform", properties: () => TRANSFORM },
 		{ title: "Display", properties: () => DISPLAY },
 		{ title: "Effects", properties: effectRows },
@@ -332,6 +368,5 @@ export function defaultGroups(context: PickContext): InspectorGroup[] {
 			properties: (target) =>
 				asObject(read(target, "body")) === undefined ? [] : BODY,
 		},
-		{ title: "Fields", properties: ownFields },
 	];
 }

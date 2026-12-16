@@ -144,3 +144,28 @@ export function animationStamp(target: Renderable): string {
 	}
 	return parts.join("|");
 }
+
+/**
+ * How many animations a sprite has, when it has more than one frame to
+ * show: counted from the lists the sprite keeps, without reading a frame,
+ * so that it can be asked of every row of a tree.
+ * @param target - a renderable, which may not be a sprite at all
+ * @returns the number of animations, 0 for what {@link animationsOf} would
+ * list nothing for
+ */
+export function animationCount(target: Renderable): number {
+	const saved = asObject(read(target, "anim"));
+	if (saved === undefined || read(target, "isVideo") === true) {
+		return 0;
+	}
+	let animations = 0;
+	let frames = 0;
+	for (const name in saved) {
+		const list = read(asObject(read(saved, name)), "frames");
+		if (Array.isArray(list) && list.length > 0) {
+			animations++;
+			frames += list.length;
+		}
+	}
+	return frames > 1 ? animations : 0;
+}

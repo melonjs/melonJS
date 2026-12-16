@@ -8,6 +8,7 @@ import {
 	timer,
 	version,
 } from "melonjs";
+import type { ActionList, ActionOutcome } from "../actions/actionList.ts";
 import type { AssetCatalog } from "../assets/assetCatalog.ts";
 import type { EventLog, LoggedEvent } from "../events/eventLog.ts";
 import { countScene } from "../geometry/sceneOverlays.ts";
@@ -151,6 +152,10 @@ export interface QuerySources {
 	pick: (x: number, y: number) => Renderable[];
 	/** whether the inspector is open */
 	isOpen: () => boolean;
+	/** the actions the game added */
+	actions: ActionList;
+	/** called once an action ran: what it changed is to be drawn and read */
+	onActionRan: () => void;
 }
 
 /** how many nodes a tree or a search gives at most, unless asked otherwise */
@@ -174,8 +179,9 @@ const isContainer = (target: Renderable): target is Container =>
  *
  * Everything it returns is plain JSON: numbers, strings, booleans, lists and
  * records of those. It reads the game and changes nothing in it; `select`
- * only moves the inspector's own selection. It works whether the inspector
- * is open or closed.
+ * only moves the inspector's own selection, and `runAction` runs what the
+ * game itself added as an action. It works whether the inspector is open or
+ * closed.
  * @example
  * const inspector = plugin.cache.inspector;
  * inspector.query.overview();                  // what is running
@@ -453,6 +459,33 @@ export class InspectorQuery {
 		}
 		this.sources.selection.set(target);
 		return true;
+	}
+
+	/**
+	 * The actions the game added with `inspector.addAction()`: its own debug
+	 * buttons, as the Actions tab lists them.
+	 * @returns each action's label, and the heading it is under (an empty
+	 * string for none)
+	 */
+	actions(): { label: string; group: string }[] {
+		return this.sources.actions.entries.map((action) => ({
+			label: action.label,
+			group: action.group,
+		}));
+	}
+
+	/**
+	 * Run one of the game's actions, as a click on its button does. The one
+	 * call that changes the game: it runs the code the game registered
+	 * under that label, and nothing else.
+	 * @param label - the action's label, as {@link InspectorQuery.actions} gives it
+	 * @returns whether it ran, and the error it threw when it did not; also
+	 * for a label that names no action
+	 */
+	async runAction(label: string): Promise<ActionOutcome> {
+		const outcome = await this.sources.actions.run(label);
+		this.sources.onActionRan();
+		return outcome;
 	}
 
 	/**

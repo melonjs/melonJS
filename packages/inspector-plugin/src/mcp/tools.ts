@@ -49,7 +49,7 @@ function asks(
 
 /**
  * The tools, in the order a client lists them: open a game, look inside it,
- * measure it, then play it.
+ * measure it, then play it: keys, clicks, and the actions the game added.
  */
 export const TOOLS: Tool[] = [
 	{
@@ -183,6 +183,12 @@ export const TOOLS: Tool[] = [
 		"assets",
 	),
 	asks(
+		"game_actions",
+		"The game's own actions",
+		"The debug actions the game itself added with inspector.addAction(): shortcuts its developer wrote to reach a state without playing up to it (give coins, skip to a level, spawn an enemy). Each has a label and the group it is listed under. An empty list means the game added none. Run one with run_action.",
+		"actions",
+	),
+	asks(
 		"game_performance",
 		"A performance reading",
 		"One reading of how the game runs now: frames a second, the time of the last update and draw, how many objects are in the scene and how many are drawn, the heap where the browser tells it, about what the assets take, and the engine's pooled objects. For a figure worth comparing, use monitor_game instead.",
@@ -249,6 +255,22 @@ export const TOOLS: Tool[] = [
 			await session.click(Number(given.x), Number(given.y));
 			return { data: { clicked: { x: given.x, y: given.y } } };
 		},
+	},
+	{
+		name: "run_action",
+		title: "Run one of the game's actions",
+		description:
+			"Run a debug action the game itself added, by its label as game_actions gives it: the same as a click on its button in the inspector's Actions tab. It runs the game's own code and so changes the game; it runs nothing but what the game registered under that label. Returns whether it ran, and the error it threw when it did not. Look at the result with inspect_node, game_events or screenshot.",
+		input: {
+			label: z
+				.string()
+				.min(1)
+				.describe("The action's label, exactly as game_actions gives it."),
+		},
+		readOnly: false,
+		run: async (session, given) => ({
+			data: await session.ask("runAction", String(given.label)),
+		}),
 	},
 	{
 		name: "wait",

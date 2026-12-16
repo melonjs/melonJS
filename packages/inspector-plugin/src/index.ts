@@ -1,3 +1,8 @@
+export {
+	ActionList,
+	type ActionOutcome,
+	type InspectorAction,
+} from "./actions/actionList.ts";
 export { EventLog, type LoggedEvent } from "./events/eventLog.ts";
 export type { OverlayName } from "./geometry/sceneOverlays.ts";
 export type {
@@ -16,6 +21,7 @@ export {
 	type QueryTree,
 } from "./query/inspectorQuery.ts";
 export { FileWatcher, type FileWatcherOptions } from "./reload/fileWatcher.ts";
+export { Bookmarks } from "./scene/bookmarks.ts";
 export { pickAll } from "./scene/picking.ts";
 export { Selection, type SelectionListener } from "./scene/selection.ts";
 export type {

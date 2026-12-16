@@ -130,6 +130,14 @@ function placedObject(target: Renderable): PlacedObject | undefined {
 	return index.byId.get(id);
 }
 
+/**
+ * Whether a renderable was built from an object of the loaded Tiled map.
+ * @param target - the renderable
+ */
+export function isTiledObject(target: Renderable): boolean {
+	return placedObject(target) !== undefined;
+}
+
 // what the object is in Tiled: a rectangle, a tile, a text...
 function shapeOf(object: object): string | undefined {
 	if (asNumber(read(object, "gid")) !== undefined) {

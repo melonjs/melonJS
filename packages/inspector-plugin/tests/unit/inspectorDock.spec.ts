@@ -4,6 +4,7 @@ import { Selection, WatchList } from "../../src/index.ts";
 import type { InspectorGroup } from "../../src/types.ts";
 import { InspectorDock } from "../../src/ui/docks/inspectorDock.ts";
 import type { DockWidget } from "../../src/ui/docks/sections/dockWidget.ts";
+import { NodePath } from "../../src/util/nodePath.ts";
 import { sections, shown } from "../helpers/dom.ts";
 
 /**
@@ -15,6 +16,7 @@ describe("InspectorDock", () => {
 	let watches: WatchList;
 	let groups: InspectorGroup[];
 	let dock: InspectorDock;
+	let host: HTMLElement;
 	let alive: Set<Renderable>;
 	let hero: Renderable & { health: number };
 	let coin: Renderable;
@@ -86,10 +88,15 @@ describe("InspectorDock", () => {
 			isAlive: (target) => alive.has(target),
 			widgets: [preview],
 		});
-		document.body.append(dock.element);
+		// in a dock, as the plugin puts it
+		host = document.createElement("div");
+		host.className = "mji-inspector";
+		host.append(dock.element);
+		document.body.append(host);
 	});
 	afterEach(() => {
 		dock.destroy();
+		host.remove();
 	});
 
 	it("says what to do while nothing is selected", () => {
@@ -222,6 +229,184 @@ describe("InspectorDock", () => {
 		selection.set(hero);
 		expect(sections()).toEqual(["Node", "Preview", "Game", "Half"]);
 		expect(shown("Target")).toBe("(could not be read)");
+	});
+
+	describe("its filter", () => {
+		const type = (text: string): void => {
+			const filter = dock.element.querySelector("input") as HTMLInputElement;
+			filter.value = text;
+			filter.dispatchEvent(new Event("input"));
+		};
+		const visible = (): string[] =>
+			Array.from(
+				dock.element.querySelectorAll<HTMLElement>(".mji-scroll .mji-prop"),
+			)
+				.filter((row) => !row.hidden)
+				.map((row) => row.querySelector(".mji-prop-label")?.textContent ?? "");
+		const visibleSections = (): string[] =>
+			Array.from(
+				dock.element.querySelectorAll<HTMLElement>(
+					".mji-scroll .mji-group-title",
+				),
+			)
+				.filter((node) => !node.hidden)
+				.map((node) => node.textContent.replace(/[▾▸]/, "").trim());
+
+		beforeEach(() => {
+			groups[1] = {
+				title: "Game",
+				properties: () => [
+					{ label: "Health", get: () => hero.health },
+					{ label: "State", get: () => "walking" },
+				],
+			};
+			selection.set(hero);
+		});
+
+		it("keeps the rows whose label or value holds the text, and hides the sections left empty", () => {
+			expect(
+				dock.element.querySelector("input")?.getAttribute("aria-label"),
+			).toBe("Filter properties");
+			type("heal");
+			expect(visible()).toEqual(["Health"]);
+			expect(visibleSections()).toEqual(["Game"]);
+			// by value
+			type("WALK");
+			expect(visible()).toEqual(["State"]);
+			// either side of a bar
+			type("name|state");
+			expect(visible()).toEqual(["Name", "State"]);
+			expect(visibleSections()).toEqual(["Node", "Game"]);
+			type("");
+			expect(visible()).toEqual(["Name", "Health", "State"]);
+			expect(visibleSections()).toEqual(["Node", "Preview", "Game"]);
+		});
+
+		it("says so when nothing matches, and follows a value as it changes", () => {
+			const nothing = dock.element.querySelector<HTMLElement>(".mji-nothing");
+			type("7");
+			expect(visible()).toEqual([]);
+			expect(visibleSections()).toEqual([]);
+			expect(nothing?.hidden).toBe(false);
+			hero.health = 7;
+			dock.refresh();
+			expect(visible()).toEqual(["Health"]);
+			expect(nothing?.hidden).toBe(true);
+		});
+
+		it("keeps a closed section in sight when what is in it matches", () => {
+			title("Game").click();
+			type("health");
+			expect(visibleSections()).toEqual(["Game"]);
+			type("name");
+			expect(visibleSections()).toEqual(["Node"]);
+		});
+
+		it("keeps what is typed in it to itself", () => {
+			const filter = dock.element.querySelector("input") as HTMLInputElement;
+			let heard = 0;
+			const listen = (): void => {
+				heard++;
+			};
+			globalThis.addEventListener("keydown", listen);
+			filter.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "h", bubbles: true }),
+			);
+			globalThis.removeEventListener("keydown", listen);
+			expect(heard).toBe(0);
+		});
+	});
+
+	describe("a value that leads somewhere", () => {
+		const cellOf = (label: string): HTMLElement => {
+			const row = Array.from(
+				dock.element.querySelectorAll<HTMLElement>(".mji-scroll .mji-prop"),
+			).find(
+				(node) => node.querySelector(".mji-prop-label")?.textContent === label,
+			);
+			return row?.querySelector(".mji-prop-value") as HTMLElement;
+		};
+		let stats: Record<string, unknown>;
+
+		beforeEach(() => {
+			stats = { hp: 3, mood: "angry" };
+			groups[1] = {
+				title: "Game",
+				properties: (target) =>
+					target === hero
+						? [
+								{ label: "Target", get: () => coin },
+								{ label: "Stats", get: () => stats },
+								{
+									label: "Path",
+									get: () => new NodePath([coin, hero], ["coin", "hero"]),
+								},
+							]
+						: [],
+			};
+			selection.set(hero);
+		});
+
+		it("goes to a renderable from the arrow beside it, while it is in the game", () => {
+			const jump = cellOf("Target").querySelector<HTMLElement>(".mji-jump");
+			expect(jump?.getAttribute("aria-label")).toBe("Select Renderable");
+			jump?.click();
+			expect(selection.target).toBe(coin);
+			// one that left the game is named, with nowhere to go
+			selection.set(hero);
+			alive.delete(coin);
+			dock.refresh();
+			expect(cellOf("Target").querySelector(".mji-jump")).toBeNull();
+			expect(shown("Target")).toBe("Renderable");
+		});
+
+		it("selects an ancestor from its part of a path", () => {
+			const crumbs = cellOf("Path").querySelectorAll<HTMLElement>(".mji-crumb");
+			// each part but the last, which is the selection itself
+			expect(Array.from(crumbs).map((node) => node.textContent)).toEqual([
+				"coin",
+			]);
+			expect(cellOf("Path").querySelector(".mji-crumb-here")?.textContent).toBe(
+				"hero",
+			);
+			crumbs[0].click();
+			expect(selection.target).toBe(coin);
+		});
+
+		it("opens a plain object in place, and reads what is in it again", () => {
+			const mark = (): HTMLElement =>
+				cellOf("Stats").querySelector(".mji-expand") as HTMLElement;
+			expect(mark().getAttribute("aria-expanded")).toBe("false");
+			expect(shown("hp")).toBeUndefined();
+			mark().click();
+			expect(mark().getAttribute("aria-expanded")).toBe("true");
+			expect(shown("hp")).toBe("3");
+			expect(shown("mood")).toBe("angry");
+			stats.hp = 2;
+			dock.refresh();
+			expect(shown("hp")).toBe("2");
+			// what is no longer an object has nothing under it
+			const kept = stats;
+			stats = [] as unknown as Record<string, unknown>;
+			dock.refresh();
+			expect(shown("hp")).toBeUndefined();
+			expect(cellOf("Stats").querySelector(".mji-expand")).toBeNull();
+			stats = kept;
+			dock.refresh();
+			expect(shown("hp")).toBe("2");
+			mark().click();
+			expect(shown("hp")).toBeUndefined();
+		});
+
+		it("does not open what a row writes out whole", () => {
+			groups[1] = {
+				title: "Game",
+				properties: () => [{ label: "At", get: () => ({ x: 1, y: 2 }) }],
+			};
+			dock.refresh();
+			expect(shown("At")).toBe("1, 2");
+			expect(cellOf("At").querySelector(".mji-expand")).toBeNull();
+		});
 	});
 
 	it("lets go of its widgets and of the selection when destroyed", () => {

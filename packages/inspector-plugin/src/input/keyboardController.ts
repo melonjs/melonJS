@@ -21,6 +21,10 @@ export interface KeyboardActions {
 	onOverlay: (name: OverlayName) => void;
 	/** H: hide the selection or show it again; with Shift, show everything */
 	onHide: (all: boolean) => void;
+	/** [ and ]: back to what was selected before, and forward again */
+	onHistory: (back: boolean) => void;
+	/** O: outline the selection over the game, or stop */
+	onOutline: () => void;
 	/** P and E: the panels under the viewport */
 	onProfiler: () => void;
 	onEvents: () => void;
@@ -170,6 +174,15 @@ export class KeyboardController {
 				break;
 			case KEY.E:
 				actions.onEvents();
+				break;
+			case KEY.O:
+				actions.onOutline();
+				break;
+			case KEY.OPEN_BRACKET:
+				actions.onHistory(true);
+				break;
+			case KEY.CLOSE_BRACKET:
+				actions.onHistory(false);
 				break;
 			default:
 				break;

@@ -1,6 +1,6 @@
 ---
 name: melonjs-inspector
-description: "Use this skill to find out why a running melonJS game does not do what its code says: something is not drawn, is in the wrong place, does not collide, a Tiled or LDtk property is not read, an animation or a shader effect does nothing, an event never fires, the game is slow or holds too much memory. Covers @melonjs/inspector-plugin: the editor view of a running scene (scene tree, properties, a view to move, overlays, profiler, events, assets) and its query API, which gives the same as plain data for a script or a coding assistant driving the page. Triggers on: InspectorPlugin, inspector-plugin, inspector, scene tree, inspect a node, why is my sprite not showing, not drawn, invisible, wrong position, $inspector, $me, inspector.query, overview, find, inspect, pick at a point, watch a value, event log, did the event fire, draw calls, cost by class, asset memory, what is loaded, tile under the click, shader source, uniform value, animation preview, reload on change."
+description: "Use this skill to find out why a running melonJS game does not do what its code says: something is not drawn, is in the wrong place, does not collide, a Tiled or LDtk property is not read, an animation or a shader effect does nothing, an event never fires, the game is slow or holds too much memory. Covers @melonjs/inspector-plugin: the editor view of a running scene (scene tree, properties, a view to move, overlays, profiler, events, assets) and its query API, which gives the same as plain data for a script or a coding assistant driving the page. Triggers on: InspectorPlugin, inspector-plugin, inspector, scene tree, inspect a node, why is my sprite not showing, not drawn, invisible, wrong position, $inspector, $me, inspector.query, overview, find, inspect, pick at a point, watch a value, addAction, debug button, cheat, bookmark, event log, did the event fire, draw calls, cost by class, asset memory, what is loaded, tile under the click, shader source, uniform value, animation preview, reload on change."
 license: MIT
 ---
 
@@ -40,8 +40,9 @@ game; `pause: false` keeps it running.
 ## Ask the running game: the query API
 
 `inspector.query` gives what the docks show as plain JSON: numbers, strings,
-booleans, lists and records. It reads the game and changes nothing in it,
-and it works whether the inspector is open or closed. In the page it is also
+booleans, lists and records. It reads the game and changes nothing in it
+(but for `runAction`, below), and it works whether the inspector is open or
+closed. In the page it is also
 the global **`$inspector`**, so a tool that can run a line in the page needs
 no reference to the game's own variables:
 
@@ -60,6 +61,8 @@ const report = await page.evaluate((id) => $inspector.inspect(id), enemies[0].id
 | `inspect(id)` | everything about one node: every section of the Inspector dock with its rows, a sprite's `animations`, its `effects` with uniforms and GLSL/WGSL source. Without an id, the selection |
 | `at(x, y)` | what is under a point of the game's screen (renderer pixels), the one on top first |
 | `select(id)` | selects it in the inspector, outlined over the game, for the person looking; `null` for nothing |
+| `actions()` | the debug actions the game added with `inspector.addAction`: each one's `label` and `group` |
+| `runAction(label)` | runs one, as its button does: a promise of `{ ran, error }`. The one call that changes the game, by running the game's own code |
 | `events({ filter, limit })` | the engine's events since the plugin was registered, the latest last |
 | `assets()` | what is loaded, by kind, with about what each takes in memory |
 | `performance()` | one reading: fps, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and the cost of each class while `inspector.recordCosts(true)` is on |
@@ -85,9 +88,10 @@ The package comes with an MCP server over this API, for an assistant that
 has no browser tool of its own, or would rather be given the calls as tools.
 It opens the game in a browser it drives and offers `open_game`,
 `game_overview`, `scene_tree`, `find_nodes`, `inspect_node`, `nodes_at`,
-`game_events`, `game_assets`, `game_performance`, `monitor_game`, and to
-play the game `press_keys`, `click_game`, `wait`, `screenshot` and
-`console_messages`.
+`game_events`, `game_assets`, `game_actions`, `game_performance`,
+`monitor_game`, and to play the game `press_keys`, `click_game`,
+`run_action` (one of the game's own actions, by its label), `wait`,
+`screenshot` and `console_messages`.
 
 ```sh
 claude mcp add melonjs-inspector -- npx -y @melonjs/inspector-plugin
@@ -120,6 +124,12 @@ Each row names where a person looks, and what to ask for the same.
 | too many draw calls | the status bar's draw calls, climbing with the number of sprites: they are not batching (several images, not one atlas) | `performance().drawCalls` (WebGL, inspector open) |
 | too much memory, or a level not freed | the Assets tab: the total, by kind, and the graph stepping at each load and unload | `assets()` before and after |
 | a value that changes too fast to read | pin its row: it stays in the Watch panel whatever is selected | read it twice with `inspect` |
+| a value lost among fifty rows | the filter at the top of the Inspector dock: `health`, or `pos\|vel` for either | `inspect(id)`, then the rows whose `label` matches |
+| which object another one points at (`this.target`) | **Own fields**: the arrow beside the value selects it; `[` comes back | `inspect(id)`, section `Own fields` |
+| where a node is in the tree | **Node**, `Path`: each part selects that ancestor | `inspect(id)`: `Path`, and `parent` |
+| which nodes have a body, an effect, animations, or come from the level | the marks at the end of the rows of the Scene dock: `B`, `fx`, `A`, `L` | `inspect(id)`: the sections it has |
+| a state that takes minutes of play to reach | the **Actions** tab, once the game added a button for it | `actions()`, then `await runAction(label)` |
+| the game cannot be played with the inspector open (mouse, touch controls) | turn **Pick** off in the toolbar: the pointer is the game's | `inspector.togglePick(false)` |
 
 For frame times and memory over a longer run, `melonjs-performance`. For
 driving the page and reading its console, `melonjs-testing`.
@@ -139,10 +149,28 @@ again; the docks still show live values.
 click on the same spot what is under that. Nothing needs `isKinematic` or a
 registered pointer event. Under a `Camera3d` meshes are found too, a floor
 with `pickable: false` included. The Scene dock lists the world as a tree,
-with a filter, and the stage's cameras after it.
+with a filter, and the stage's cameras after it. `[` and `]` (or the
+toolbar's arrows) go back and forward through what was selected.
+
+**Playing with it open.** The toolbar's **Pick** button says who the pointer
+belongs to. On, a click selects. Off, clicks, drags and touches go to the
+game, as with the inspector closed: press Play, and a game played with the
+mouse or with on-screen touch controls is played while the docks show its
+values. The Scene dock still selects. `pick: false` starts that way.
+
+**A large scene.** Marks at the end of a row say what its node has: `B` a
+body, `fx` shader effects, `A` animations, `L` placed by the level. The star
+on a row bookmarks the node: it stays in a list under the tree, kept across
+reloads. The two buttons beside the filter open the whole tree and close it.
+
+**Reading values.** The game's own fields come first, in **Own fields**. A
+filter over the dock keeps the rows whose name or value holds what is typed
+(`a|b` for either). A field that is another renderable has an arrow that
+selects it; a plain object or a list opens in place.
 
 **Overlays** (the viewport's menu): every bounding box (`B`), every body's
 collision shapes (`C`), an arrow on every moving body (`V`), in 2D and 3D.
+Its first line turns the selection's own outline off (`O`).
 
 **Hiding.** The eye on a row (or `H`) takes a node off every camera, with
 what is in it, to see what is behind; `Shift+H` shows everything again.
@@ -156,13 +184,16 @@ overlays and panels. Under Vite, which reloads by itself, only the coming
 back applies. `watch: false` and `restore: false` turn each off.
 
 On a narrow screen the docks share a sheet under the game, behind tabs, and
-a pinch zooms.
+a pinch zooms. The Pick button stays in the top bar: off, a phone's game is
+played with its touch controls.
 
 ## A game's own values
 
-The Inspector dock lists a renderable's own simple fields (`health`,
-`speed`, `state`) with no setup. For a value that is worked out, add a
-section; it shows in the dock and in `inspect()` alike:
+The Inspector dock lists a renderable's own fields with no setup, in **Own
+fields**, first after Node: the simple ones (`health`, `speed`, `state`),
+another renderable it points at (`target`), a plain object or a list of
+simple values (`stats`). For a value that is worked out, add a section; it
+shows in the dock and in `inspect()` alike:
 
 ```js
 inspector.groups.push({
@@ -179,6 +210,24 @@ inspector.selection.onChange((target) => { /* … */ });
 inspector.events.entries;                          // the event log
 ```
 
+### Debug buttons: actions
+
+A state that takes minutes to reach by playing gets a button. Actions are
+listed in the Actions tab beside the Inspector, and a script or an assistant
+runs them through the query (`actions()`, `runAction(label)`) or the MCP
+tools `game_actions` and `run_action`:
+
+```js
+inspector.addAction("Give 100 coins", () => { game.coins += 100; });
+inspector.addAction("Skip to level 3", () => level.load("level3"), { group: "Levels" });
+inspector.removeAction("Give 100 coins");
+```
+
+The label names the action: adding one of the same label replaces it. One
+that throws, or rejects, is reported (`{ ran: false, error }`, and marked in
+the tab) and breaks nothing. Add them where the plugin is registered, under
+the same `import.meta.env.DEV` test, so that none ships.
+
 In a minified build class names are letters. The engine's are recovered; a
 game's need naming once:
 
@@ -189,10 +238,14 @@ inspector.registerClassNames({ PlayerEntity, Enemy, Coin });
 ## What it does to the game
 
 It reads, and gives the game back as it was on closing: the camera where it
-was, the game resumed unless it was already paused. Two things to know:
+was, the game resumed unless it was already paused. What to know:
 
 - **Hiding a node** sets its `visibilityLayer` to 0 until it is shown again
   or the inspector closes. It is the one thing it changes in the scene.
+- **The pointer on the canvas is the inspector's** while it is open and Pick
+  is on. Pick off, it listens to nothing there.
+- **An action runs the game's own code**, when its button is clicked or
+  `runAction` is called. What it changes is not put back on closing.
 - **It listens from the moment it is registered**: to the engine's events,
   for the log, and to assets as they load. Events published every frame are
   not listened to unless asked for.
@@ -218,7 +271,13 @@ glTF.
 | the game stopped and the toolbar shows Play, though nobody paused it | the window, or the frame the game is in, lost focus: the engine pauses on blur. Click back in the game |
 | with the inspector open, dragging and the arrow keys do not move the view | the game is running: the camera is the game's until it is paused |
 | the inspector's key does nothing | a text field has the keyboard (one of its filters, or one of the page's), or the game uses `I`: pass `toggleKey`, or call `inspector.open()` |
-| on a touch screen the game cannot be played with the inspector open | it takes every touch on the canvas to select: close it to play |
+| on a touch screen, or with the mouse, the game cannot be played with the inspector open | Pick is on: every click and touch on the canvas selects. Turn **Pick** off in the toolbar (or `pick: false`, `inspector.togglePick(false)`), then Play |
+| a click on the game selects nothing, and the view cannot be dragged | Pick is off: the pointer is the game's. Turn it on in the toolbar, or select from the Scene dock |
+| `runAction(label)` resolves to `{ ran: false, error: 'There is no action "…".' }` | no action of that exact label: read `actions()`; the game adds them with `inspector.addAction`, after the plugin is registered |
+| an action's button shows a cross and a message | the action threw: the message is its error. The inspector is unaffected; fix the action |
+| a field of the game's is missing from **Own fields** | its value is an instance of a class, or an object holding other objects: add a section with `inspector.groups.push`, or select the object it leads to |
+| a bookmark is gone | its node left the scene (removed, or its level unloaded): a bookmark is dropped with its node |
+| the selection has no outline over the game | the outline was turned off: Overlays menu, first line, or `O` |
 | zooming out shows nothing beyond the game's view | melonJS before 20.21: a paused world kept the culling of the frame it paused on; upgrade |
 | a click selects a large invisible zone or a background first | it is on top there: click the same spot again to go one deeper, or pick the row in the Scene dock |
 | a Tiled layer shows another layer's custom properties | two layers share a name: the level keeps no id for a layer, so they are told apart by name |

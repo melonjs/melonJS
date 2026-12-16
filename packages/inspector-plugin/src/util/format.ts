@@ -1,5 +1,6 @@
 import { Renderable } from "melonjs";
 import { registeredName } from "./classNames.ts";
+import { NodePath } from "./nodePath.ts";
 
 /** what a vector looks like, whichever class it is */
 interface VectorLike {
@@ -38,7 +39,11 @@ export function isColor(value: unknown): value is ColorLike {
 	);
 }
 
-function isBox(value: unknown): value is BoxLike {
+/**
+ * Whether a value is a box, shown as a corner and a size.
+ * @param value - any value
+ */
+export function isBox(value: unknown): value is BoxLike {
 	return (
 		isObject(value) &&
 		typeof value.left === "number" &&
@@ -191,6 +196,9 @@ export function formatValue(value: unknown): string {
 	}
 	if (isColor(value)) {
 		return value.toHex8();
+	}
+	if (value instanceof NodePath) {
+		return value.text;
 	}
 	if (value instanceof Renderable) {
 		// which one, not the box it takes: it has the fields of one

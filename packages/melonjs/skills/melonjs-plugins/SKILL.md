@@ -74,7 +74,8 @@ plugin.register(DebugPanelPlugin, "debugPanel");   // default toggle key: S
 
 A read-only editor view of the running game, for development: the scene as
 a tree, the properties of what is selected, a view to move in 2D and 3D,
-overlays, a profiler, the engine's events, the loaded assets. Where the
+overlays, a profiler, the engine's events, the loaded assets, and a game's
+own debug buttons (`inspector.addAction`). Where the
 debug panel answers "how fast" and "where are the hitboxes", this answers
 "what is in the scene, and what are its values". The same is given as plain
 data by its query API, for a script or a coding assistant.

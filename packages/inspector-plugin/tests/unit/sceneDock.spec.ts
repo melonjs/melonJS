@@ -1,6 +1,8 @@
-import { Container, Renderable } from "melonjs";
+import { Body, Container, Rect, Renderable } from "melonjs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Selection } from "../../src/index.ts";
+import { Bookmarks, Selection } from "../../src/index.ts";
+import { NodeBadges } from "../../src/scene/nodeBadges.ts";
+import { parentOf } from "../../src/scene/nodeKind.ts";
 import { Visibility } from "../../src/scene/visibility.ts";
 import { SceneDock } from "../../src/ui/docks/sceneDock.ts";
 import { installTheme } from "../../src/ui/theme.ts";
@@ -16,6 +18,10 @@ describe("SceneDock", () => {
 	let selection: Selection;
 	let visibility: Visibility;
 	let activated: Renderable[];
+	let bookmarks: Bookmarks;
+	let badges: NodeBadges;
+	/** the time the badges go by, moved by hand */
+	let clock: number;
 	let dock: SceneDock;
 	let host: HTMLElement;
 
@@ -51,11 +57,19 @@ describe("SceneDock", () => {
 			dock.refresh();
 		});
 		activated = [];
+		clock = 0;
+		badges = new NodeBadges(() => clock);
+		bookmarks = new Bookmarks({
+			root: () => root,
+			isAlive: (target) => parentOf(target) !== undefined,
+		});
 		dock = new SceneDock({
 			roots: () => [root],
 			selection,
 			visibility,
 			onActivate: (target) => activated.push(target),
+			badges: (target) => badges.of(target),
+			bookmarks,
 		});
 		// in the inspector's own element, where its style applies
 		host = document.createElement("div");
@@ -184,6 +198,198 @@ describe("SceneDock", () => {
 		dock.refresh();
 		expect(row("off").querySelector(".mji-eye")).toBeNull();
 		expect(row("off").classList.contains("mji-faded")).toBe(true);
+	});
+
+	describe("what a row says its node has", () => {
+		const marks = (name: string): string[] =>
+			Array.from(row(name).querySelectorAll(".mji-badge")).map(
+				(node) => node.textContent,
+			);
+		// a sprite, as far as the marks can tell: frames, and effects
+		const withAnimations = (frames: number): Record<string, unknown> => ({
+			anim: {
+				walk: { frames: Array.from({ length: frames }, () => ({})) },
+				idle: { frames: [{}] },
+			},
+		});
+
+		it("marks a body, shader effects and animations, each said in words", () => {
+			const hero = root.getChildByName("hero")[0];
+			expect(marks("hero")).toEqual([]);
+			hero.body = new Body(hero, new Rect(0, 0, 4, 4));
+			Object.assign(hero, withAnimations(3), { postEffects: [{}, {}] });
+			clock += 2000;
+			dock.refresh();
+			expect(marks("hero")).toEqual(["B", "fx", "A"]);
+			const [body, effects, animations] = Array.from(
+				row("hero").querySelectorAll<HTMLElement>(".mji-badge"),
+			);
+			expect(body.title).toBe("Has a physics body");
+			expect(body.getAttribute("aria-label")).toBe("Has a physics body");
+			expect(body.getAttribute("role")).toBe("img");
+			expect(effects.title).toBe("Has 2 shader effects");
+			expect(animations.title).toBe("Has 2 animations");
+			// before the count and the eye, at the end of the row
+			const end = row("hero").querySelector(".mji-row-end");
+			expect(end?.firstElementChild).toBe(body);
+			expect(end?.lastElementChild?.classList.contains("mji-eye")).toBe(true);
+		});
+
+		it("has no mark for a sprite of one picture", () => {
+			const hero = root.getChildByName("hero")[0];
+			Object.assign(hero, { anim: { default: { frames: [{}] } } });
+			clock += 2000;
+			dock.refresh();
+			expect(marks("hero")).toEqual([]);
+		});
+
+		it("does not read a node again at every refresh", () => {
+			const hero = root.getChildByName("hero")[0];
+			let reads = 0;
+			Object.defineProperty(hero, "postEffects", {
+				get: () => {
+					reads++;
+					return [{}];
+				},
+			});
+			clock += 2000;
+			dock.refresh();
+			const once = reads;
+			expect(once).toBeGreaterThan(0);
+			for (let i = 0; i < 10; i++) {
+				clock += 20;
+				dock.refresh(true);
+			}
+			expect(reads).toBe(once);
+			// believed for a moment, not for good
+			clock += 2000;
+			dock.refresh();
+			expect(reads).toBeGreaterThan(once);
+			// and read again at once when told the level changed
+			const before = reads;
+			badges.forget();
+			dock.refresh();
+			expect(reads).toBeGreaterThan(before);
+		});
+	});
+
+	describe("the lines of the tree", () => {
+		const guides = (name: string): string[] =>
+			Array.from(row(name).querySelectorAll(".mji-guide")).map((node) =>
+				node.className.replace(/mji-guide-?/g, "").trim(),
+			);
+
+		it("link each node to what holds it, down to the last child", () => {
+			row("enemies").querySelector<HTMLElement>(".mji-twisty")?.click();
+			expect(guides("world")).toEqual([]);
+			// a child with others after it, then the last of the world
+			expect(guides("hero")).toEqual(["tee"]);
+			expect(guides("enemies")).toEqual(["end"]);
+			// under the last child no line goes by
+			expect(guides("slime")).toEqual(["", "tee"]);
+			expect(guides("bat")).toEqual(["", "end"]);
+			root.addChild(named(new Renderable(0, 0, 4, 4), "coin"));
+			dock.refresh();
+			// no longer the last: the line goes on past its children
+			expect(guides("enemies")).toEqual(["tee"]);
+			expect(guides("slime")).toEqual(["line", "tee"]);
+			expect(guides("coin")).toEqual(["end"]);
+		});
+
+		it("are left out of a filter's flat list", () => {
+			type("slime");
+			expect(guides("slime")).toEqual([]);
+		});
+	});
+
+	it("collapses the whole tree, and expands it", () => {
+		const [expand, collapse] = Array.from(
+			host.querySelectorAll<HTMLButtonElement>(".mji-dock-head button"),
+		);
+		expect(expand.getAttribute("aria-label")).toBe("Expand all");
+		expect(collapse.getAttribute("aria-label")).toBe("Collapse all");
+		const nest = named(new Container(0, 0, 10, 10), "nest");
+		nest.addChild(named(new Renderable(0, 0, 1, 1), "egg"));
+		enemies.addChild(nest);
+		expand.click();
+		expect(sceneRows()).toEqual([
+			"world",
+			"hero",
+			"enemies",
+			"slime",
+			"bat",
+			"nest",
+			"egg",
+		]);
+		collapse.click();
+		// as it was first shown: the world open, what is in it closed
+		expect(sceneRows()).toEqual(["world", "hero", "enemies"]);
+		row("enemies").querySelector<HTMLElement>(".mji-twisty")?.click();
+		expect(sceneRows()).toEqual([
+			"world",
+			"hero",
+			"enemies",
+			"slime",
+			"bat",
+			"nest",
+		]);
+	});
+
+	describe("bookmarks", () => {
+		const listed = (): string[] =>
+			Array.from(host.querySelectorAll(".mji-bookmark-name")).map(
+				(node) => node.textContent,
+			);
+		const panel = (): HTMLElement =>
+			host.querySelector(".mji-bookmarks") as HTMLElement;
+
+		it("stars a node from its row, and lists it under the tree", () => {
+			expect(panel().hidden).toBe(true);
+			const star = row("hero").querySelector<HTMLElement>(".mji-star");
+			expect(star?.getAttribute("aria-pressed")).toBe("false");
+			star?.click();
+			const hero = root.getChildByName("hero")[0];
+			expect(bookmarks.has(hero)).toBe(true);
+			// the star is not a click on the row
+			expect(selection.target).toBeNull();
+			expect(
+				row("hero").querySelector(".mji-star")?.getAttribute("aria-pressed"),
+			).toBe("true");
+			expect(panel().hidden).toBe(false);
+			expect(listed()).toEqual(["hero"]);
+			row("hero").querySelector<HTMLElement>(".mji-star")?.click();
+			expect(bookmarks.has(hero)).toBe(false);
+			expect(panel().hidden).toBe(true);
+		});
+
+		it("goes to a bookmark on a click, and lets it go from its cross", () => {
+			const bat = enemies.getChildByName("bat")[0];
+			bookmarks.add(bat);
+			bookmarks.add(root.getChildByName("hero")[0]);
+			expect(listed()).toEqual(["bat", "hero"]);
+			host.querySelector<HTMLElement>(".mji-bookmark")?.click();
+			expect(activated).toEqual([bat]);
+			host.querySelector<HTMLElement>(".mji-bookmark-remove")?.click();
+			expect(bookmarks.entries.map((target) => target.name)).toEqual(["hero"]);
+			expect(listed()).toEqual(["hero"]);
+			// the cross is not a click on the bookmark
+			expect(activated).toEqual([bat]);
+		});
+
+		it("closes and opens its list, and follows a name that changes", () => {
+			const hero = root.getChildByName("hero")[0];
+			bookmarks.add(hero);
+			hero.name = "player";
+			dock.refresh();
+			expect(listed()).toEqual(["player"]);
+			const title = panel().querySelector<HTMLElement>(".mji-group-title");
+			expect(title?.textContent).toContain("1");
+			title?.click();
+			expect(listed()).toEqual([]);
+			expect(title?.getAttribute("aria-expanded")).toBe("false");
+			title?.click();
+			expect(listed()).toEqual(["player"]);
+		});
 	});
 
 	it("stops following the selection once destroyed", () => {

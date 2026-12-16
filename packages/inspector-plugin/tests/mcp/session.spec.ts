@@ -61,6 +61,19 @@ describe("a game session", () => {
 		expect(png.length).toBeGreaterThan(100);
 	});
 
+	it("runs one of the game's own actions and waits for what became of it", async () => {
+		expect(await session.ask("actions")).toHaveLength(2);
+		expect(await session.ask("runAction", "Give 100 coins")).toEqual({
+			ran: true,
+			error: null,
+		});
+		expect(await session.ask("runAction", "Skip to level 9")).toEqual({
+			ran: false,
+			error: "no such level",
+		});
+		expect(await session.ask("overview")).toMatchObject({ coins: 100 });
+	});
+
 	it("keeps what the page reported", async () => {
 		await session.wait(50);
 		const errors = session.said(["error", "exception"]);

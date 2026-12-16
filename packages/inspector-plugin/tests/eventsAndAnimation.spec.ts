@@ -22,7 +22,7 @@ import {
 } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { EventLog, InspectorPlugin } from "../src/index.ts";
-import { colorStrip, sections, wait } from "./helpers/dom.ts";
+import { colorStrip, sections, selectedBadges, wait } from "./helpers/dom.ts";
 import { cleanUp } from "./helpers/lifecycle.ts";
 
 /**
@@ -290,6 +290,8 @@ describe("events and animations", () => {
 			inspector.open();
 			inspector.select(walker);
 			expect(sections()).toContain("Animation");
+			// its row of the tree says so before it is selected
+			expect(selectedBadges()).toEqual(["Has 3 animations"]);
 			expect(chips()).toEqual(
 				expect.arrayContaining(["walk4", "blink2", "default4"]),
 			);

@@ -29,6 +29,7 @@ const CSS = `
 	--mji-accent: #5b9dee;
 	--mji-select: rgba(91, 157, 238, 0.28);
 	--mji-hover: rgba(255, 255, 255, 0.06);
+	--mji-guide: rgba(255, 255, 255, 0.14);
 	position: fixed;
 	inset: 0;
 	z-index: 2147483000;
@@ -72,6 +73,11 @@ const CSS = `
 .mji-button:disabled { color: var(--mji-dim); opacity: 0.5; cursor: default; }
 .mji-button.mji-run { min-width: 74px; background: var(--mji-dark); border-color: var(--mji-line); }
 .mji-button.mji-run[aria-pressed="true"] { color: var(--mji-accent); }
+/* who the pointer belongs to: lit while a click on the game selects */
+.mji-button.mji-pick { background: var(--mji-dark); border-color: var(--mji-line); color: var(--mji-dim); }
+.mji-button.mji-pick[aria-pressed="true"] { color: var(--mji-accent); border-color: var(--mji-accent); }
+.mji-button.mji-icon-button { flex: none; padding: 0 5px; min-width: 24px; color: var(--mji-dim); }
+.mji-button.mji-icon-button:hover { color: var(--mji-text); }
 
 .mji-dock {
 	position: absolute;
@@ -138,6 +144,9 @@ button.mji-tab:hover { color: var(--mji-text); }
 	-webkit-user-select: text;
 }
 .mji-filter:focus { border-color: var(--mji-accent); }
+/* a filter with what acts on the list beside it */
+.mji-dock-head { flex: none; display: flex; align-items: center; padding-right: 4px; }
+.mji-dock-head .mji-filter { flex: 1; min-width: 0; margin-right: 2px; }
 .mji-filter::placeholder { color: var(--mji-dim); }
 
 .mji-row {
@@ -148,7 +157,28 @@ button.mji-tab:hover { color: var(--mji-text); }
 	white-space: nowrap;
 	cursor: default;
 }
+.mji-row { padding-left: 4px; }
 .mji-row:hover { background: var(--mji-hover); }
+/* the indent of a row, a level at a time: each draws the line going by it,
+   and the last the tick that leads to the row */
+.mji-guide { flex: none; position: relative; align-self: stretch; width: 14px; }
+.mji-guide-line::before, .mji-guide-tee::before, .mji-guide-end::before {
+	content: "";
+	position: absolute;
+	left: 8px;
+	top: 0;
+	bottom: 0;
+	border-left: 1px solid var(--mji-guide);
+}
+.mji-guide-end::before { bottom: 50%; }
+.mji-guide-tee::after, .mji-guide-end::after {
+	content: "";
+	position: absolute;
+	left: 8px;
+	right: 0;
+	top: 50%;
+	border-top: 1px solid var(--mji-guide);
+}
 .mji-row.mji-selected { background: var(--mji-select); }
 .mji-row.mji-faded .mji-name { color: var(--mji-dim); }
 .mji-twisty {
@@ -167,21 +197,47 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-name { flex: 0 0 auto; max-width: 72%; overflow: hidden; text-overflow: ellipsis; }
 /* the details give way before the name does */
 .mji-class { flex: 0 100 auto; min-width: 0; color: var(--mji-dim); margin-left: 6px; overflow: hidden; text-overflow: ellipsis; }
-.mji-count { color: var(--mji-dim); margin-left: auto; padding-left: 8px; font-variant-numeric: tabular-nums; }
-.mji-eye {
+.mji-count { color: var(--mji-dim); padding-left: 8px; font-variant-numeric: tabular-nums; }
+/* the end of a row: what the node has, how many it holds, its star, its eye */
+.mji-row-end { flex: none; display: flex; align-items: center; align-self: stretch; margin-left: auto; padding-left: 6px; }
+.mji-badge {
+	margin-left: 3px;
+	padding: 0 3px;
+	border: 1px solid var(--mji-guide);
+	border-radius: 3px;
+	color: var(--mji-dim);
+	font-size: 9px;
+	line-height: 12px;
+	font-weight: 600;
+}
+.mji-eye, .mji-star {
 	flex: none;
 	display: flex;
 	align-items: center;
-	/* at the end of the row: after the count, when there is one */
-	margin-left: auto;
 	padding-left: 6px;
 	color: var(--mji-dim);
 	cursor: pointer;
 	visibility: hidden;
 }
-.mji-count + .mji-eye { margin-left: 0; }
 .mji-row:hover .mji-eye, .mji-hidden-node .mji-eye { visibility: visible; }
-.mji-eye:hover { color: var(--mji-text); }
+.mji-row:hover .mji-star, .mji-star.mji-starred { visibility: visible; }
+.mji-eye:hover, .mji-star:hover { color: var(--mji-text); }
+.mji-star.mji-starred { color: #f6d267; }
+.mji-bookmarks { flex: none; max-height: 35%; overflow: auto; padding-bottom: 4px; border-top: 1px solid var(--mji-line); }
+.mji-bookmarks .mji-group-title { margin-top: 4px; }
+.mji-bookmarks .mji-count { font-weight: 400; }
+.mji-bookmark {
+	display: flex;
+	align-items: center;
+	height: 22px;
+	padding: 0 6px 0 12px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.mji-bookmark:hover { background: var(--mji-hover); }
+.mji-bookmark-name { flex: 0 0 auto; max-width: 72%; overflow: hidden; text-overflow: ellipsis; }
+.mji-bookmark-remove { flex: none; padding: 0 4px; color: var(--mji-dim); font-size: 11px; }
+.mji-bookmark-remove:hover { color: var(--mji-text); }
 .mji-hidden-node .mji-eye { color: var(--mji-accent); }
 .mji-hidden-node .mji-name, .mji-hidden-node .mji-icon { opacity: 0.45; }
 .mji-more { color: var(--mji-dim); font-style: italic; }
@@ -225,7 +281,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 }
 .mji-asset-preview .mji-prop { padding-left: 0; }
 .mji-asset-preview .mji-prop-label { flex-basis: 34%; }
-.mji-empty { color: var(--mji-dim); padding: 16px 12px; text-align: center; white-space: normal; }
+.mji-empty, .mji-nothing { color: var(--mji-dim); padding: 16px 12px; text-align: center; white-space: normal; }
 
 .mji-head {
 	display: flex;
@@ -310,6 +366,49 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-watch-row .mji-pin { color: var(--mji-dim); }
 .mji-watch-gone .mji-prop-value { opacity: 0.5; font-style: italic; }
 .mji-prop-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a value that leads somewhere: the parts of a path, the arrow to a node,
+   the mark that opens an object */
+.mji-crumbs { display: flex; flex-wrap: wrap; white-space: normal; }
+.mji-crumb { color: var(--mji-accent); cursor: pointer; }
+.mji-crumb:hover { text-decoration: underline; }
+.mji-crumb-sep { color: var(--mji-dim); padding: 0 4px; }
+.mji-jump, .mji-expand { flex: none; color: var(--mji-dim); cursor: pointer; user-select: none; -webkit-user-select: none; }
+.mji-jump { margin-left: auto; padding: 0 2px; color: var(--mji-accent); }
+.mji-jump:hover, .mji-expand:hover { color: var(--mji-text); }
+.mji-inner { margin: 0 4px 2px 20px; border-left: 1px solid var(--mji-guide); }
+.mji-inner-row { min-height: 20px; padding-left: 8px; }
+.mji-inner-row .mji-prop-value { margin-right: 22px; }
+.mji-actions-list { padding: 6px; }
+.mji-actions-group { margin: 8px 2px 2px; color: var(--mji-dim); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.mji-action { margin: 3px 0; }
+.mji-action-line { display: flex; align-items: center; gap: 6px; }
+.mji-button.mji-action-button {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	text-align: left;
+	background: var(--mji-raised);
+	border-color: var(--mji-line);
+}
+.mji-button.mji-action-button:hover:not(:disabled) { border-color: var(--mji-accent); }
+.mji-action-mark { flex: none; width: 14px; text-align: center; }
+.mji-action-failed { color: #ff6b6b; }
+.mji-action-error { margin: 2px 20px 4px 2px; color: #ff6b6b; font-size: 11px; white-space: normal; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.mji-actions-sample {
+	display: block;
+	margin-top: 8px;
+	padding: 6px 8px;
+	background: var(--mji-base);
+	border-radius: 4px;
+	font: 11px ui-monospace, Menlo, Consolas, monospace;
+	color: var(--mji-text);
+	text-align: left;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	user-select: text;
+	-webkit-user-select: text;
+}
 .mji-swatch { flex: none; width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--mji-line); }
 .mji-true { color: #8eef97; }
 .mji-false { color: var(--mji-dim); }
@@ -358,6 +457,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-menu-item input { margin: 0; accent-color: var(--mji-accent); }
 .mji-menu-label { flex: 1; }
 .mji-menu-hint { color: var(--mji-dim); font-size: 11px; }
+.mji-menu-line { height: 1px; margin: 4px 2px; background: var(--mji-line); }
 
 .mji-status {
 	position: absolute;
@@ -668,8 +768,6 @@ button.mji-tab:hover { color: var(--mji-text); }
 	height: var(--mji-sheet-height);
 	border: 0;
 }
-/* the sheet's tabs name a dock that has one panel; one with two keeps its own */
-.mji-compact .mji-inspector .mji-tabs { display: none; }
 .mji-compact .mji-tabs { margin: 0 6px; }
 .mji-compact .mji-tab { padding: 6px 14px; }
 .mji-compact .mji-asset { height: 34px; }
@@ -681,7 +779,18 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-compact .mji-prop { min-height: 32px; }
 .mji-compact .mji-group-title { height: 32px; }
 .mji-compact .mji-filter { padding: 7px 10px; }
-.mji-compact .mji-eye { visibility: visible; padding: 6px 4px 6px 10px; }
+.mji-compact .mji-eye, .mji-compact .mji-star { visibility: visible; padding: 6px 4px 6px 10px; }
+.mji-compact .mji-star { font-size: 15px; }
+/* the lines follow the wider mark of a row made for a finger */
+.mji-compact .mji-guide { width: 18px; }
+.mji-compact .mji-guide::before, .mji-compact .mji-guide::after { left: 12px; }
+.mji-compact .mji-bookmark { height: 32px; }
+.mji-compact .mji-bookmark-remove { padding: 6px 8px; font-size: 13px; }
+.mji-compact .mji-button.mji-icon-button { height: 30px; min-width: 32px; }
+.mji-compact .mji-button.mji-action-button { height: 32px; }
+.mji-compact .mji-jump, .mji-compact .mji-expand { padding: 4px 8px; }
+.mji-compact .mji-crumb, .mji-compact .mji-crumb-here { padding: 4px 0; }
+.mji-compact .mji-button.mji-pick { padding: 0 6px; }
 .mji-compact .mji-pin { visibility: visible; width: 34px; }
 .mji-compact .mji-twisty { width: 24px; }
 .mji-compact .mji-viewbar .mji-button { height: 30px; min-width: 32px; }

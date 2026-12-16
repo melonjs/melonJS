@@ -33,6 +33,18 @@ export function sceneRows(): string[] {
 }
 
 /**
+ * @returns what the selected row of the Scene dock says its node has, in
+ * the words of each mark
+ */
+export function selectedBadges(): string[] {
+	return Array.from(
+		document.querySelectorAll<HTMLElement>(
+			".mji-scene .mji-row.mji-selected .mji-badge",
+		),
+	).map((node) => node.title);
+}
+
+/**
  * @param selector - where to look
  * @param text - what is written on the button
  * @returns the button, which is expected to be there

@@ -13,7 +13,12 @@
 			const context = canvas.getContext("2d");
 			context.fillStyle = "#246";
 			context.fillRect(0, 0, 320, 200);
-			const state = { keys: [], clicks: [], asked: [] };
+			const state = { keys: [], clicks: [], asked: [], coins: 0 };
+			// the game's own debug actions, as `inspector.addAction` keeps them
+			const actions = [
+				{ label: "Give 100 coins", group: "", run: () => { state.coins += 100; } },
+				{ label: "Skip to level 9", group: "Levels", run: () => { throw new Error("no such level"); } },
+			];
 			addEventListener("keydown", (event) => state.keys.push(event.key));
 			canvas.addEventListener("click", (event) => {
 				const rect = canvas.getBoundingClientRect();
@@ -24,7 +29,20 @@
 			});
 			const hero = { id: "n2", name: "hero", class: "Sprite", detail: "", kind: "2d", children: 0, drawn: true };
 			window.$inspector = {
-				overview: () => ({ engine: "20.21.0", renderer: "WebGLRenderer", camera: "2d", screen: { width: 320, height: 200 }, keys: state.keys, clicks: state.clicks }),
+				overview: () => ({ engine: "20.21.0", renderer: "WebGLRenderer", camera: "2d", screen: { width: 320, height: 200 }, keys: state.keys, clicks: state.clicks, coins: state.coins }),
+				actions: () => actions.map(({ label, group }) => ({ label, group })),
+				runAction: async (label) => {
+					const action = actions.find((candidate) => candidate.label === label);
+					if (action === undefined) {
+						return { ran: false, error: `There is no action "${label}".` };
+					}
+					try {
+						await action.run();
+						return { ran: true, error: null };
+					} catch (error) {
+						return { ran: false, error: error.message };
+					}
+				},
 				tree: (options) => ({ id: "n1", name: "rootContainer", class: "World", children: 1, nodes: [hero], asked: options ?? null }),
 				find: (match) => (match?.name === "nobody" ? [] : [hero]),
 				inspect: (id) => (id === "n2" ? { node: hero, parent: null, sections: [{ title: "Node", rows: [{ label: "Name", value: "hero", raw: "hero" }] }] } : null),

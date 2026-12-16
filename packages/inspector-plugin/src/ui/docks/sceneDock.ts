@@ -1,4 +1,6 @@
 import { Camera2d, Container, type Renderable } from "melonjs";
+import type { Bookmarks } from "../../scene/bookmarks.ts";
+import type { NodeBadge } from "../../scene/nodeBadges.ts";
 import {
 	classOf,
 	detailOf,
@@ -9,16 +11,26 @@ import {
 } from "../../scene/nodeKind.ts";
 import type { Selection } from "../../scene/selection.ts";
 import type { Visibility } from "../../scene/visibility.ts";
+import { button } from "../widgets/button.ts";
 import { el } from "../widgets/dom.ts";
 import { filterInput } from "../widgets/filterInput.ts";
 import { twisty } from "../widgets/sectionTitle.ts";
+import { BookmarksPanel } from "./bookmarksPanel.ts";
 
 /** how many children of one container are listed before "and n more" */
 const MAX_CHILDREN = 200;
 /** how many matches a filter lists */
 const MAX_MATCHES = 500;
-/** the indent of one level, in CSS pixels */
-const INDENT = 14;
+/** how many containers "expand all" opens: the top of a huge tree, not all of it */
+const MAX_EXPANDED = 500;
+
+/** the lines of a row's indent, one sign a level: how each is drawn */
+const GUIDES: Record<string, string> = {
+	"|": "mji-guide mji-guide-line",
+	" ": "mji-guide",
+	"+": "mji-guide mji-guide-tee",
+	"`": "mji-guide mji-guide-end",
+};
 
 /** the eye of a row, open and closed: drawn here, so nothing is downloaded */
 const EYE_OPEN =
@@ -40,6 +52,13 @@ export interface SceneDockOptions {
 	onActivate: (target: Renderable) => void;
 	/** what the inspector has hidden, which the eye on a row shows and sets */
 	visibility: Visibility;
+	/**
+	 * What a node has, as the marks of its row. Asked for every row at each
+	 * refresh: whoever answers keeps what it read.
+	 */
+	badges?: (target: Renderable) => readonly NodeBadge[];
+	/** the bookmarked nodes, which the star on a row adds to and takes from */
+	bookmarks?: Bookmarks;
 }
 
 /** one line of the tree */
@@ -47,6 +66,12 @@ interface Row {
 	/** the renderable, or `null` for the "and n more" line */
 	target: Renderable | null;
 	depth: number;
+	/**
+	 * The lines linking it to what holds it, a sign for each level of its
+	 * indent: `|` a line going by, a space none, then `+` for a child with
+	 * others after it and a backtick for the last.
+	 */
+	guides: string;
 	expandable: boolean;
 	expanded: boolean;
 	/**
@@ -62,8 +87,9 @@ function childrenOf(target: Renderable): Renderable[] {
 
 /**
  * The Scene panel: the tree of everything in the world, as containers hold
- * it, and the cameras looking at it, with a filter. A click selects, a double click asks for the view to
- * go there. It reads the tree it is given and writes the selection; it
+ * it, and the cameras looking at it, with a filter, and under it the nodes
+ * that were bookmarked. A click selects, a double click asks for the view
+ * to go there. It reads the tree it is given and writes the selection; it
  * knows nothing of cameras, of the game's canvas or of the other dock.
  */
 export class SceneDock {
@@ -73,7 +99,8 @@ export class SceneDock {
 	private readonly list: HTMLElement;
 	private readonly filter: HTMLInputElement;
 	/** the containers shown open */
-	private readonly expanded = new WeakSet<Renderable>();
+	private expanded = new WeakSet<Renderable>();
+	private readonly bookmarksPanel: BookmarksPanel | null;
 	/** the roots already seen, each opened once */
 	private readonly seenRoots = new WeakSet<Renderable>();
 	private rows: Row[] = [];
@@ -94,7 +121,39 @@ export class SceneDock {
 		this.list.addEventListener("click", this.onClick);
 		this.list.addEventListener("dblclick", this.onDoubleClick);
 
-		body.append(this.filter, this.list);
+		const head = el("div", "mji-dock-head");
+		head.append(
+			this.filter,
+			button({
+				className: "mji-icon-button",
+				text: "⊞",
+				title: "Expand all",
+				label: "Expand all",
+				onClick: () => {
+					this.expandAll();
+				},
+			}),
+			button({
+				className: "mji-icon-button",
+				text: "⊟",
+				title: "Collapse all",
+				label: "Collapse all",
+				onClick: () => {
+					this.collapseAll();
+				},
+			}),
+		);
+		body.append(head, this.list);
+		const bookmarks = options.bookmarks;
+		if (bookmarks === undefined) {
+			this.bookmarksPanel = null;
+		} else {
+			this.bookmarksPanel = new BookmarksPanel({
+				bookmarks,
+				onOpen: options.onActivate,
+			});
+			body.append(this.bookmarksPanel.element);
+		}
 
 		this.stopListening = options.selection.onChange((target) => {
 			if (target !== null) {
@@ -119,7 +178,7 @@ export class SceneDock {
 		const rows: Row[] = [];
 		for (const root of roots) {
 			if (query === "") {
-				this.collect(root, 0, rows);
+				this.collect(root, 0, rows, "", true);
 			} else {
 				this.search(root, query, rows);
 			}
@@ -129,11 +188,13 @@ export class SceneDock {
 			rows.push({
 				target: null,
 				depth: 0,
+				guides: "",
 				expandable: false,
 				expanded: false,
 				more: 0,
 			});
 		}
+		const { badges, bookmarks } = this.options;
 		const signature = rows
 			.map((row) => {
 				const target = row.target;
@@ -150,9 +211,17 @@ export class SceneDock {
 							target.getOpacity() > 0 ? 1 : 0,
 							target.visibilityLayer,
 							this.options.visibility.isHidden(target) ? 1 : 0,
+							row.guides,
+							badges === undefined
+								? ""
+								: badges(target)
+										.map((badge) => badge.title)
+										.join(","),
+							bookmarks?.has(target) === true ? 1 : 0,
 						].join("|");
 			})
 			.join("\n");
+		this.bookmarksPanel?.refresh();
 		if (!force && signature === this.signature) {
 			return;
 		}
@@ -170,8 +239,40 @@ export class SceneDock {
 		this.refresh(true);
 	}
 
+	/**
+	 * Close every container but the first root: the tree as it was first
+	 * shown, when a long look around has left it open everywhere.
+	 */
+	collapseAll(): void {
+		this.expanded = new WeakSet();
+		const main = this.options.roots().at(0);
+		if (main !== undefined) {
+			this.expanded.add(main);
+		}
+		this.refresh();
+	}
+
+	/**
+	 * Open every container, the nearest to the roots first: all of an
+	 * ordinary tree, and the top of one too large to list.
+	 */
+	expandAll(): void {
+		const queue = this.options.roots();
+		let opened = 0;
+		for (let next = 0; next < queue.length && opened < MAX_EXPANDED; next++) {
+			const children = childrenOf(queue[next]);
+			if (children.length > 0) {
+				this.expanded.add(queue[next]);
+				opened++;
+				queue.push(...children.slice(0, MAX_CHILDREN));
+			}
+		}
+		this.refresh();
+	}
+
 	/** stop listening, and forget the tree */
 	destroy(): void {
+		this.bookmarksPanel?.destroy();
 		this.stopListening();
 		this.rows = [];
 		this.element.remove();
@@ -186,22 +287,45 @@ export class SceneDock {
 		}
 	}
 
-	private collect(target: Renderable, depth: number, rows: Row[]): void {
+	// `trail` is the lines going by a row of this depth, and `last` whether
+	// the node closes its parent's list: the lines are drawn from both
+	private collect(
+		target: Renderable,
+		depth: number,
+		rows: Row[],
+		trail: string,
+		last: boolean,
+	): void {
 		const children = childrenOf(target);
 		const expandable = children.length > 0;
 		const expanded = expandable && this.expanded.has(target);
-		rows.push({ target, depth, expandable, expanded, more: 0 });
+		rows.push({
+			target,
+			depth,
+			guides: depth === 0 ? "" : `${trail}${last ? "`" : "+"}`,
+			expandable,
+			expanded,
+			more: 0,
+		});
 		if (!expanded) {
 			return;
 		}
+		const below = depth === 0 ? "" : `${trail}${last ? " " : "|"}`;
 		const shown = Math.min(children.length, MAX_CHILDREN);
 		for (let i = 0; i < shown; i++) {
-			this.collect(children[i], depth + 1, rows);
+			this.collect(
+				children[i],
+				depth + 1,
+				rows,
+				below,
+				i === children.length - 1,
+			);
 		}
 		if (shown < children.length) {
 			rows.push({
 				target: null,
 				depth: depth + 1,
+				guides: `${below}\``,
 				expandable: false,
 				expanded: false,
 				more: children.length - shown,
@@ -222,6 +346,7 @@ export class SceneDock {
 			rows.push({
 				target,
 				depth: 0,
+				guides: "",
 				expandable: false,
 				expanded: false,
 				more: 0,
@@ -253,7 +378,10 @@ export class SceneDock {
 	private renderRow(row: Row, index: number): HTMLElement {
 		const element = el("div", "mji-row");
 		element.dataset.index = String(index);
-		element.style.paddingLeft = `${String(4 + row.depth * INDENT)}px`;
+		// the indent, a level at a time, each with the line that goes by it
+		for (const sign of row.guides) {
+			element.append(el("span", GUIDES[sign] ?? "mji-guide"));
+		}
 		const target = row.target;
 		if (target === null) {
 			element.classList.add("mji-more");
@@ -292,9 +420,30 @@ export class SceneDock {
 		}
 		// a name cut short by a narrow dock is still read
 		element.title = beside === "" ? label : `${label} (${beside})`;
+		// at the end of the row: what it has, how many it holds, its star
+		// and its eye
+		const end = el("span", "mji-row-end");
+		for (const badge of this.options.badges?.(target) ?? []) {
+			const mark = el("span", `mji-badge mji-badge-${badge.kind}`, badge.mark);
+			mark.title = badge.title;
+			mark.setAttribute("role", "img");
+			mark.setAttribute("aria-label", badge.title);
+			end.append(mark);
+		}
 		const count = childrenOf(target).length;
 		if (count > 0) {
-			element.append(el("span", "mji-count", String(count)));
+			end.append(el("span", "mji-count", String(count)));
+		}
+		const bookmarks = this.options.bookmarks;
+		if (bookmarks !== undefined) {
+			const starred = bookmarks.has(target);
+			const star = el("span", "mji-star", starred ? "★" : "☆");
+			star.classList.toggle("mji-starred", starred);
+			star.title = starred ? "Remove the bookmark" : "Bookmark";
+			star.setAttribute("role", "button");
+			star.setAttribute("aria-pressed", String(starred));
+			star.setAttribute("aria-label", `Bookmark ${label}`);
+			end.append(star);
 		}
 		// The eye: hide this node, or show it again. Not on a camera, which
 		// draws nothing, nor on what the game itself keeps off every camera.
@@ -306,10 +455,13 @@ export class SceneDock {
 			const eye = el("span", "mji-eye");
 			eye.innerHTML = hidden ? EYE_CLOSED : EYE_OPEN;
 			eye.title = hidden ? "Show" : "Hide (H)";
-			element.append(eye);
+			end.append(eye);
 			if (hidden) {
 				element.classList.add("mji-hidden-node");
 			}
+		}
+		if (end.childElementCount > 0) {
+			element.append(end);
 		}
 		return element;
 	}
@@ -333,6 +485,14 @@ export class SceneDock {
 			event.target.closest(".mji-eye") !== null
 		) {
 			this.options.visibility.toggle(row.target);
+			this.refresh();
+			return;
+		}
+		if (
+			event.target instanceof Element &&
+			event.target.closest(".mji-star") !== null
+		) {
+			this.options.bookmarks?.toggle(row.target);
 			this.refresh();
 			return;
 		}

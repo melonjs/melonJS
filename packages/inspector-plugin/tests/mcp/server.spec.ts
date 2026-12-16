@@ -116,6 +116,38 @@ describe("the MCP server", () => {
 		});
 	});
 
+	it("lists the game's own actions, and runs one by its label", async () => {
+		const { tools } = await client.listTools();
+		const list = tools.find((tool) => tool.name === "game_actions");
+		const run = tools.find((tool) => tool.name === "run_action");
+		// one only reads; the other runs the game's code, and says so
+		expect(list?.annotations?.readOnlyHint).toBe(true);
+		expect(run?.annotations?.readOnlyHint).toBe(false);
+		expect(run?.inputSchema.required).toEqual(["label"]);
+		expect((await call("game_actions")).data).toEqual([
+			{ label: "Give 100 coins", group: "" },
+			{ label: "Skip to level 9", group: "Levels" },
+		]);
+		expect(
+			(await call("run_action", { label: "Give 100 coins" })).data,
+		).toEqual({ ran: true, error: null });
+		expect((await call("game_overview")).data).toMatchObject({ coins: 100 });
+	});
+
+	it("says what became of an action that failed, as an answer and not an error", async () => {
+		const failed = await call("run_action", { label: "Skip to level 9" });
+		expect(failed.answer.isError).toBeFalsy();
+		expect(failed.data).toEqual({ ran: false, error: "no such level" });
+		expect((await call("run_action", { label: "Nothing" })).data).toEqual({
+			ran: false,
+			error: 'There is no action "Nothing".',
+		});
+		// a call without a label is refused before the game is asked
+		expect((await call("run_action", {})).answer.isError).toBe(true);
+		expect((await call("run_action", { label: "" })).answer.isError).toBe(true);
+		expect((await call("game_overview")).data).toMatchObject({ coins: 100 });
+	});
+
 	it("gives a picture as a picture", async () => {
 		const { answer } = await call("screenshot");
 		const image = answer.content.find((part) => part.type === "image");

@@ -10,6 +10,8 @@ export interface ViewBarActions {
 	onReset: () => void;
 	/** draw an overlay over the scene, or stop drawing it */
 	onOverlay: (name: OverlayName, show: boolean) => void;
+	/** outline the selection over the game, or stop */
+	onOutline: (show: boolean) => void;
 }
 
 /** what the viewport header shows */
@@ -21,6 +23,8 @@ export interface ViewBarState {
 	readout: string | null;
 	/** which overlays are drawn */
 	overlays: Record<OverlayName, boolean>;
+	/** whether the selection is outlined */
+	outline: boolean;
 }
 
 /** the overlays, as the menu lists them */
@@ -33,7 +37,8 @@ const OVERLAYS: { name: OverlayName; label: string; hint: string }[] = [
 /**
  * The header of the viewport, as editors have over theirs: on the left the
  * view (closer, further, back to the game's), then an Overlays menu of what
- * is drawn over the scene. It holds no camera and no overlay: it draws the
+ * is drawn over the scene, the selection's own outline first. It holds no
+ * camera and no overlay: it draws the
  * state it is given and reports its controls.
  */
 export class ViewBar {
@@ -43,6 +48,7 @@ export class ViewBar {
 	private readonly menuButton: HTMLButtonElement;
 	private readonly menu: HTMLElement;
 	private readonly boxes = new Map<OverlayName, HTMLInputElement>();
+	private readonly outline: HTMLInputElement;
 	private menuOpen = false;
 
 	/** @param actions - what each control does */
@@ -85,22 +91,38 @@ export class ViewBar {
 		this.menuButton.setAttribute("aria-expanded", "false");
 		this.menu = el("div", "mji-menu");
 		this.menu.hidden = true;
-		for (const overlay of OVERLAYS) {
+		// a line of the menu: a box to tick, what it draws, and its key
+		const item = (
+			label: string,
+			hint: string,
+			onChange: (checked: boolean) => void,
+		): HTMLInputElement => {
 			const row = el("label", "mji-menu-item");
 			const box = el("input", "");
 			box.type = "checkbox";
 			box.addEventListener("change", () => {
-				actions.onOverlay(overlay.name, box.checked);
+				onChange(box.checked);
 				box.blur();
 			});
-			this.boxes.set(overlay.name, box);
 			row.append(
 				box,
-				el("span", "mji-menu-label", overlay.label),
-				el("span", "mji-menu-hint", overlay.hint),
+				el("span", "mji-menu-label", label),
+				el("span", "mji-menu-hint", hint),
 			);
-			row.title = `${overlay.label} (${overlay.hint})`;
+			row.title = `${label} (${hint})`;
 			this.menu.append(row);
+			return box;
+		};
+		// the selection's own, then what is drawn over the whole scene
+		this.outline = item("Selection outline", "O", actions.onOutline);
+		this.menu.append(el("div", "mji-menu-line"));
+		for (const overlay of OVERLAYS) {
+			this.boxes.set(
+				overlay.name,
+				item(overlay.label, overlay.hint, (checked) => {
+					actions.onOverlay(overlay.name, checked);
+				}),
+			);
 		}
 		overlays.append(this.menuButton, this.menu);
 		this.element.append(this.zoom, overlays);
@@ -131,7 +153,9 @@ export class ViewBar {
 			box.checked = state.overlays[name];
 			on += box.checked ? 1 : 0;
 		}
-		// the button says how many are on, so a closed menu still tells
+		this.outline.checked = state.outline;
+		// the button says how many are on, so a closed menu still tells; the
+		// outline is not counted: it is on unless turned off
 		this.menuButton.textContent =
 			on === 0 ? "Overlays ▾" : `Overlays (${String(on)}) ▾`;
 	}

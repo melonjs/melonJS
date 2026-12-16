@@ -24,6 +24,8 @@ export interface OverlayState {
 	view: ViewControl | null;
 	/** what is selected, or `null` */
 	selected: Renderable | null;
+	/** false to leave the selection without its outline */
+	outline: boolean;
 }
 
 /**
@@ -67,7 +69,12 @@ export class OverlayPainter {
 		);
 		const target = state.selected;
 		// a camera is the view itself: there is nothing to outline
-		if (target === null || !state.showing || target instanceof Camera2d) {
+		if (
+			target === null ||
+			!state.showing ||
+			!state.outline ||
+			target instanceof Camera2d
+		) {
 			layer.show(null);
 			layer.showShapes([]);
 			return;

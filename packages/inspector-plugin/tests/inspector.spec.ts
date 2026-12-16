@@ -840,14 +840,25 @@ describe.each([
 			expect(dock("scene")?.hidden).toBe(true);
 		});
 
-		it("keeps the top bar to the play control and the way out", () => {
+		it("keeps the top bar to the play control, the pointer's owner and the way out", () => {
 			inspector.open();
 			const showing = Array.from(
 				document.querySelectorAll<HTMLElement>(".mji-toolbar .mji-button"),
 			)
 				.filter((node) => node.getBoundingClientRect().width > 0)
 				.map((node) => node.textContent.trim());
-			expect(showing).toEqual(["▶  Play", "✕"]);
+			expect(showing).toEqual(["▶  Play", "⌖ Pick", "✕"]);
+			// all of it within the screen's width
+			const bar = document
+				.querySelector(".mji-toolbar")
+				?.getBoundingClientRect();
+			for (const node of document.querySelectorAll(
+				".mji-toolbar .mji-button",
+			)) {
+				expect(node.getBoundingClientRect().right).toBeLessThanOrEqual(
+					bar?.right ?? 0,
+				);
+			}
 		});
 
 		it("goes back to a dock on each side when there is room again", async () => {

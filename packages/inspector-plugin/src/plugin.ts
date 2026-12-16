@@ -11,6 +11,7 @@ import {
 	version,
 } from "melonjs";
 import packageJson from "../package.json" with { type: "json" };
+import { ActionList } from "./actions/actionList.ts";
 import { AssetCatalog } from "./assets/assetCatalog.ts";
 import { EventLog } from "./events/eventLog.ts";
 import { CanvasSpace } from "./geometry/canvasSpace.ts";
@@ -23,13 +24,17 @@ import { FrameMeter, heapBytes } from "./perf/frameMeter.ts";
 import { defaultGroups } from "./properties/sections.ts";
 import { WatchList } from "./properties/watchList.ts";
 import { InspectorQuery } from "./query/inspectorQuery.ts";
+import { bookmarkStorage } from "./reload/bookmarkStore.ts";
 import { ReloadWatch } from "./reload/reloadWatch.ts";
 import { SessionKeeper } from "./reload/sessionKeeper.ts";
+import { Bookmarks } from "./scene/bookmarks.ts";
 import { ClickCycle } from "./scene/clickCycle.ts";
 import { ConsoleHandle } from "./scene/consoleHandle.ts";
+import { NodeBadges } from "./scene/nodeBadges.ts";
 import { pickAll } from "./scene/picking.ts";
 import { isInScene, stageCameras } from "./scene/sceneTree.ts";
 import { Selection } from "./scene/selection.ts";
+import { SelectionHistory } from "./scene/selectionHistory.ts";
 import { Visibility } from "./scene/visibility.ts";
 import type {
 	InspectorGroup,
@@ -39,6 +44,7 @@ import type {
 import { StatusBar } from "./ui/bars/statusBar.ts";
 import { Toolbar } from "./ui/bars/toolbar.ts";
 import { ViewBar } from "./ui/bars/viewBar.ts";
+import { ActionsPanel } from "./ui/docks/actionsPanel.ts";
 import { AssetsDock } from "./ui/docks/assetsDock.ts";
 import { InspectorDock } from "./ui/docks/inspectorDock.ts";
 import { SceneDock } from "./ui/docks/sceneDock.ts";
@@ -85,6 +91,11 @@ function minimumEngineVersion(): string {
  * right button (or Shift) slides, and the wheel goes closer or further.
  * Closing the inspector puts the camera back and resumes the game.
  *
+ * It reads the game and changes nothing in it, but for what its owner asks
+ * for: a node hidden from the Scene dock, the pointer given to or taken
+ * from the game (the Pick toggle), and an action the game itself added
+ * ({@link InspectorPlugin#addAction}).
+ *
  * This class only wires the parts together; each does one thing and knows
  * nothing of the others: {@link Selection} holds what is selected, a
  * `CameraHold` takes the camera and gives it back, a `PointerController` and
@@ -120,6 +131,17 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 */
 	readonly events = new EventLog();
 	/**
+	 * The actions the game added, its own debug buttons: what the Actions
+	 * tab lists. See {@link InspectorPlugin#addAction}.
+	 */
+	readonly actions = new ActionList();
+	/**
+	 * The bookmarked nodes, listed under the Scene tree: what the star on a
+	 * row adds to. Kept across reloads, for each page, unless `restore` is
+	 * off.
+	 */
+	readonly bookmarks: Bookmarks;
+	/**
 	 * The inspector as plain data, for a program to read: the scene, a
 	 * node's values, what is under a point, events, assets, performance.
 	 * Also `$inspector` in the browser's console.
@@ -135,6 +157,14 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly picked: PickContext = { pick: null };
 	/** which of the things under a click the click selects */
 	private readonly clicks = new ClickCycle();
+	/** what was selected, to go back through */
+	private readonly history = new SelectionHistory();
+	/** what each node of the tree has, as the marks of its row */
+	private readonly badges = new NodeBadges();
+	/** whether a click on the game selects: off, the pointer is the game's */
+	private picking: boolean;
+	/** whether the selection is outlined over the game */
+	private outline: boolean;
 	private readonly toggleKey: number;
 	private readonly pauseOnOpen: boolean;
 	private readonly space: CanvasSpace;
@@ -154,6 +184,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	/** the dock on the left: the scene and the assets, behind tabs */
 	private readonly leftDock: TabbedDock;
 	private readonly inspectorDock: InspectorDock;
+	private readonly actionsPanel: ActionsPanel;
+	/** the dock on the right: the inspector and the game's actions, behind tabs */
+	private readonly rightDock: TabbedDock;
 	/** what is drawn over the game, and what works it out */
 	private readonly painter: OverlayPainter;
 	/** what is drawn over the whole scene */
@@ -215,6 +248,14 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			shapes: options.overlays?.shapes ?? false,
 			velocity: options.overlays?.velocity ?? false,
 		};
+		this.picking = saved?.pick ?? options.pick ?? true;
+		this.outline = saved?.outline ?? options.outline ?? true;
+		this.bookmarks = new Bookmarks({
+			root: () => this.app.world,
+			isAlive: this.isAlive,
+			// kept for the next load unless nothing is to come back
+			...((options.restore ?? true) ? { storage: bookmarkStorage() } : {}),
+		});
 		this.space = new CanvasSpace(this.app);
 		this.camera = new CameraHold(this.app);
 
@@ -272,6 +313,12 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			onEvents: () => {
 				this.toggleEvents();
 			},
+			onHistory: (back) => {
+				this.goThroughHistory(back);
+			},
+			onOutline: () => {
+				this.toggleOutline();
+			},
 			onResetView: () => {
 				this.resetView();
 			},
@@ -309,6 +356,12 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			},
 			onToggleInspector: () => {
 				this.workspace.layout.toggle("inspector");
+			},
+			onHistory: (back) => {
+				this.goThroughHistory(back);
+			},
+			onTogglePick: () => {
+				this.togglePick();
 			},
 		});
 		this.status = new StatusBar({
@@ -363,6 +416,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			onOverlay: (name, show) => {
 				this.toggleOverlay(name, show);
 			},
+			onOutline: (show) => {
+				this.toggleOutline(show);
+			},
 		});
 		this.gizmo = new AxisGizmo({
 			onAxis: (axis, positive) => {
@@ -385,6 +441,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				this.frameSelection();
 			},
 			visibility: this.visibility,
+			badges: (target) => this.badges.of(target),
+			bookmarks: this.bookmarks,
 		});
 		this.assetsDock = new AssetsDock({ catalog: this.assets });
 		this.leftDock = new TabbedDock(
@@ -415,6 +473,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			frame: () => this.meter.last,
 			pick: (x, y) => this.pick(x, y),
 			isOpen: () => this.opened,
+			actions: this.actions,
+			onActionRan: this.onActionRan,
 		});
 		this.queryHandle = new ConsoleHandle(
 			options.consoleHandle === false ? false : "$inspector",
@@ -425,9 +485,17 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			groups: this.groups,
 			consoleHandle: () => this.handle.name,
 			watches: this.watches,
-			isAlive: (target) => isInScene(target, this.app.world),
+			isAlive: this.isAlive,
 			widgets: [new AnimationPreview(), new ShaderSource()],
 		});
+		this.actionsPanel = new ActionsPanel({
+			actions: this.actions,
+			onRan: this.onActionRan,
+		});
+		this.rightDock = new TabbedDock("mji-inspector", [
+			{ label: "Inspector", body: this.inspectorDock.element },
+			{ label: "Actions", body: this.actionsPanel.element },
+		]);
 		this.watches.onChange(() => {
 			this.persist();
 		});
@@ -437,12 +505,12 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			canvas: this.space.canvas,
 			docks: {
 				scene: this.leftDock.element,
-				inspector: this.inspectorDock.element,
+				inspector: this.rightDock.element,
 			},
 			parts: [
 				overlay.element,
 				this.leftDock.element,
-				this.inspectorDock.element,
+				this.rightDock.element,
 				this.toolbar.element,
 				this.profiler.element,
 				eventsPanel.element,
@@ -468,6 +536,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				this.picked.pick = null;
 			}
 			this.handle.set(target);
+			this.history.visit(target);
 			this.paint();
 			this.updateBars();
 			this.persist();
@@ -527,7 +596,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		}
 		this.takeCamera();
 		this.meter.countDraws(true);
-		this.pointer.enable();
+		this.givePointer();
 		this.workspace.show();
 		this.timer = setInterval(() => {
 			this.refresh();
@@ -553,7 +622,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.recordCosts(false);
 		// the game gets back everything it had: what was hidden shows again
 		this.visibility.showAll();
-		this.pointer.disable();
+		this.givePointer();
 		this.camera.release();
 		if (!this.wasPaused && state.isPaused()) {
 			state.resume();
@@ -731,6 +800,92 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.updateBars();
 	}
 
+	/** whether a click on the game selects, rather than going to the game */
+	get isPicking(): boolean {
+		return this.picking;
+	}
+
+	/**
+	 * Say who the pointer on the game belongs to while the inspector is
+	 * open: the toolbar's Pick button. On, a click on the game selects what
+	 * is under it and a drag moves the view. Off, the pointer and touches go
+	 * to the game, as with the inspector closed: a game played with the
+	 * mouse, or with on-screen touch controls, is played with the docks
+	 * showing its values. The Scene dock still selects.
+	 * @param [pick] - true for the inspector, false for the game; the other
+	 * way round when left out
+	 */
+	togglePick(pick = !this.picking): void {
+		this.picking = pick;
+		this.givePointer();
+		this.persist();
+		this.updateBars();
+	}
+
+	/**
+	 * Outline the selection over the game, with its name and its collision
+	 * shapes, or stop: the Overlays menu's first line, and the O key. Off
+	 * when the outline is in the way of what it surrounds.
+	 * @param [show] - true to outline it, false not to; the other way round
+	 * when left out
+	 */
+	toggleOutline(show = !this.outline): void {
+		this.outline = show;
+		this.persist();
+		this.paint();
+		this.updateBars();
+	}
+
+	/**
+	 * Add a button of the game's own to the Actions tab: a shortcut to a
+	 * state that takes time to reach by playing. A click runs it; so does
+	 * `inspector.query.runAction(label)`, and the `run_action` tool of the
+	 * MCP server. An action that throws is reported in the tab, and the
+	 * inspector carries on. One of the same label takes the place of the
+	 * first.
+	 * @param label - what the button says, and what the action is run and
+	 * removed by
+	 * @param run - what it does; a promise is waited for
+	 * @param [options] - where it is listed
+	 * @param [options.group] - the heading it is listed under
+	 * @example
+	 * inspector.addAction("Give 100 coins", () => { game.coins += 100; });
+	 * inspector.addAction("Skip to level 3", () => level.load("level3"), {
+	 *     group: "Levels",
+	 * });
+	 */
+	addAction(
+		label: string,
+		run: () => unknown,
+		options: { group?: string } = {},
+	): void {
+		this.actions.add(label, run, options.group);
+	}
+
+	/**
+	 * Take away an action {@link InspectorPlugin#addAction} added.
+	 * @param label - its label
+	 */
+	removeAction(label: string): void {
+		this.actions.remove(label);
+	}
+
+	/**
+	 * Select what was selected before: the toolbar's back button, and the
+	 * `[` key. What left the scene since is passed over.
+	 */
+	selectionBack(): void {
+		this.goThroughHistory(true);
+	}
+
+	/**
+	 * Select again what was selected before going back: the toolbar's
+	 * forward button, and the `]` key.
+	 */
+	selectionForward(): void {
+		this.goThroughHistory(false);
+	}
+
 	/** Centre the view on the selection. Does nothing when it has no size. */
 	frameSelection(): void {
 		const target = this.selection.target;
@@ -777,6 +932,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.events.stop();
 		this.sceneDock.destroy();
 		this.inspectorDock.destroy();
+		this.actionsPanel.destroy();
+		this.actions.clear();
+		this.history.clear();
 		this.selection.destroy();
 		this.workspace.destroy();
 	}
@@ -796,9 +954,43 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.inspectorDock.refresh();
 		// on a narrow screen, what was tapped is what one wants to read
 		if (target !== null) {
+			this.rightDock.show("Inspector");
 			this.workspace.layout.showTab("inspector");
 		}
 	}
+
+	// whether a renderable is still part of the game
+	private readonly isAlive = (target: Renderable): boolean =>
+		isInScene(target, this.app.world);
+
+	// The pointer on the game is the inspector's while it is open and picks;
+	// otherwise the game's own.
+	private givePointer(): void {
+		if (this.opened && this.picking) {
+			this.pointer.enable();
+		} else {
+			this.pointer.disable();
+		}
+	}
+
+	// back to what was selected before, or forward again
+	private goThroughHistory(back: boolean): void {
+		const target = back
+			? this.history.back(this.isAlive, this.selection.target)
+			: this.history.forward(this.isAlive);
+		if (target !== null) {
+			this.selection.set(target);
+		}
+		this.updateBars();
+	}
+
+	/** an action of the game's ran: what it changed is drawn, and read */
+	private readonly onActionRan = (): void => {
+		if (!this.destroyed) {
+			this.app.repaint();
+			this.refresh();
+		}
+	};
 
 	/** the camera moved: draw the game again, and what follows it */
 	private viewChanged(): void {
@@ -825,9 +1017,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		});
 		// a selection that left the world is no longer one
 		const target = this.selection.target;
-		if (target !== null && !isInScene(target, world)) {
+		if (target !== null && !this.isAlive(target)) {
 			this.selection.set(null);
 		}
+		this.bookmarks.sync();
 		this.profiler.addMemory(heapBytes(), pool.getInstanceCount());
 		this.profiler.setAssetBytes(this.assets.memory().total);
 		if (this.costs.isRecording) {
@@ -868,6 +1061,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				profiler: this.panels.isShowing("profiler"),
 				events: this.panels.isShowing("events"),
 				overlays: this.overlays,
+				pick: this.picking,
+				outline: this.outline,
 			},
 			this.app.world,
 			this.selection.target,
@@ -886,10 +1081,14 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			sceneShowing: this.workspace.layout.isShowing("scene"),
 			inspectorShowing: this.workspace.layout.isShowing("inspector"),
 			toggleKey: keyName(this.toggleKey),
+			canGoBack: this.history.canGoBack(this.isAlive, this.selection.target),
+			canGoForward: this.history.canGoForward(this.isAlive),
+			picking: this.picking,
 		});
 		this.viewBar.update({
 			readout: view?.readout ?? null,
 			overlays: this.overlays,
+			outline: this.outline,
 		});
 		this.status.update({
 			fps: timer.fps,
@@ -911,6 +1110,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			overlays: this.overlays,
 			view: this.camera.view,
 			selected: this.selection.target,
+			outline: this.outline,
 		});
 	}
 
@@ -919,6 +1119,13 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		if (this.opened && state.isPaused()) {
 			this.camera.take();
 		}
+	}
+
+	// Another level, another stage: what the one before placed is not what
+	// this one did, and what was selected in it is let go of.
+	private sceneChanged(): void {
+		this.badges.forget();
+		this.history.prune(this.isAlive);
 	}
 
 	/** the window or the canvas changed size: fit the game between the docks again */
@@ -948,6 +1155,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	// Another level, or another batch of assets: the docks say so at once,
 	// rather than at their next reading.
 	private readonly onLevelLoaded = (): void => {
+		this.sceneChanged();
 		if (this.opened) {
 			this.refresh();
 		}
@@ -955,6 +1163,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 
 	/** another stage: its camera is the one to move now */
 	private readonly onStateChange = (): void => {
+		this.sceneChanged();
 		if (this.opened) {
 			this.camera.abandon();
 			this.takeCamera();

@@ -19,7 +19,7 @@ import {
 } from "vitest";
 import { page } from "vitest/browser";
 import { InspectorPlugin } from "../src/index.ts";
-import { sections, shown } from "./helpers/dom.ts";
+import { sections, selectedBadges, shown } from "./helpers/dom.ts";
 import { cleanUp } from "./helpers/lifecycle.ts";
 
 /**
@@ -92,6 +92,7 @@ describe.each([
 		inspector.open();
 		inspector.select(box);
 		expect(sections()).toContain("Effects");
+		expect(selectedBadges()).toEqual(["Has 2 shader effects"]);
 		if (gpu) {
 			expect(shown("1 VignetteEffect")).toBe("on");
 			expect(shown("2 ShaderEffect")).toBe("on");
