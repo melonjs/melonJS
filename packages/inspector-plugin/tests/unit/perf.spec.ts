@@ -1,0 +1,252 @@
+import { Container, Renderable } from "melonjs";
+import { describe, expect, it } from "vitest";
+import { CostRecorder } from "../../src/perf/costRecorder.ts";
+import { DrawCounter } from "../../src/perf/drawCounter.ts";
+import { heapBytes } from "../../src/perf/frameMeter.ts";
+
+// busy for a while, as a costly update is
+function spin(ms: number): void {
+	const until = performance.now() + ms;
+	while (performance.now() < until) {
+		// nothing
+	}
+}
+
+class Slow extends Renderable {
+	override update(): boolean {
+		spin(4);
+		return true;
+	}
+}
+
+class Quick extends Renderable {}
+
+// a container that updates what it holds, with no stage to ask
+class Group extends Container {
+	override update(dt: number): boolean {
+		for (const child of this.getChildren()) {
+			child.update(dt);
+		}
+		return true;
+	}
+}
+
+function tree() {
+	const root = new Group(0, 0, 100, 100);
+	const slow = new Slow(0, 0, 4, 4);
+	const quick = [new Quick(0, 0, 4, 4), new Quick(0, 0, 4, 4)];
+	root.addChild(slow);
+	for (const one of quick) {
+		root.addChild(one);
+	}
+	return { root, slow, quick };
+}
+
+describe("CostRecorder", () => {
+	it("times each class's own update, a frame", () => {
+		const { root } = tree();
+		const costs = new CostRecorder();
+		expect(costs.take()).toEqual([]);
+		costs.start(root);
+		expect(costs.isRecording).toBe(true);
+		// before a frame has gone by there is nothing to divide by
+		expect(costs.take()).toEqual([]);
+		for (let i = 0; i < 4; i++) {
+			root.update(16);
+			costs.frame();
+		}
+		const rows = costs.take();
+		expect(rows.map((row) => row.name)).toContain("Slow");
+		// the dearest first
+		expect(rows[0].name).toBe("Slow");
+		expect(rows[0].count).toBe(1);
+		expect(rows[0].update).toBeGreaterThan(3);
+		expect(rows[0].update).toBeLessThan(8);
+		const quick = rows.find((row) => row.name === "Quick");
+		expect(quick?.count).toBe(2);
+		// what a container spends in its children is theirs
+		const group = rows.find((row) => row.name === "Group");
+		expect(group?.count).toBe(1);
+		expect(group?.update).toBeLessThan(1);
+		// taken, the figures start again
+		expect(costs.take()).toEqual([]);
+		costs.stop();
+	});
+
+	it("gives every object exactly what it had, when it stops", () => {
+		const { root, slow, quick } = tree();
+		const mine = (): boolean => false;
+		quick[0].update = mine;
+		// one a game defined out of sight
+		Object.defineProperty(quick[1], "draw", {
+			value: mine,
+			enumerable: false,
+			writable: false,
+			configurable: true,
+		});
+		const costs = new CostRecorder();
+		costs.start(root);
+		expect(Object.hasOwn(slow, "update")).toBe(true);
+		expect(quick[0].update).not.toBe(mine);
+		// while it records, the object does not look any different
+		expect(Object.keys(slow)).not.toContain("update");
+		costs.stop();
+		expect(costs.isRecording).toBe(false);
+		expect(Object.hasOwn(slow, "update")).toBe(false);
+		expect(Object.hasOwn(slow, "draw")).toBe(false);
+		expect(Object.hasOwn(root, "update")).toBe(false);
+		expect(slow.update).toBe(Slow.prototype.update);
+		expect(quick[0].update).toBe(mine);
+		expect(
+			Object.getOwnPropertyDescriptor(quick[0], "update")?.enumerable,
+		).toBe(true);
+		expect(Object.getOwnPropertyDescriptor(quick[1], "draw")).toMatchObject({
+			value: mine,
+			enumerable: false,
+			writable: false,
+		});
+	});
+
+	it("leaves alone a method the game changed while it recorded", () => {
+		const { root, slow } = tree();
+		const costs = new CostRecorder();
+		costs.start(root);
+		const mine = (): boolean => true;
+		slow.update = mine;
+		costs.stop();
+		expect(slow.update).toBe(mine);
+	});
+
+	it("takes in what is added to the tree since, when asked", () => {
+		const { root } = tree();
+		const costs = new CostRecorder();
+		costs.start(root);
+		const late = new Quick(0, 0, 4, 4);
+		root.addChild(late);
+		expect(Object.hasOwn(late, "update")).toBe(false);
+		costs.include(root);
+		expect(Object.hasOwn(late, "update")).toBe(true);
+		costs.stop();
+		expect(Object.hasOwn(late, "update")).toBe(false);
+		// not recording: nothing is listened in on
+		costs.include(root);
+		expect(Object.hasOwn(late, "update")).toBe(false);
+	});
+
+	it("passes on what a method is given and what it returns", () => {
+		const root = new Container(0, 0, 10, 10);
+		const seen: unknown[] = [];
+		const one = new Renderable(0, 0, 4, 4);
+		one.update = function (this: Renderable, dt: number): boolean {
+			seen.push(this, dt);
+			return dt > 10;
+		};
+		root.addChild(one);
+		const costs = new CostRecorder();
+		costs.start(root);
+		expect(one.update(16)).toBe(true);
+		expect(one.update(5)).toBe(false);
+		expect(seen).toEqual([one, 16, one, 5]);
+		costs.stop();
+	});
+
+	it("goes on when an object cannot be listened in on", () => {
+		const { root, slow } = tree();
+		const frozen = new Quick(0, 0, 4, 4);
+		Object.freeze(frozen);
+		root.getChildren().push(frozen);
+		const costs = new CostRecorder();
+		expect(() => {
+			costs.start(root);
+		}).not.toThrow();
+		expect(Object.hasOwn(slow, "update")).toBe(true);
+		costs.stop();
+		expect(Object.hasOwn(slow, "update")).toBe(false);
+	});
+});
+
+describe("DrawCounter", () => {
+	// a context of the page's own, and a triangle to draw with it
+	function context() {
+		const canvas = document.createElement("canvas");
+		const gl = canvas.getContext("webgl2", {
+			failIfMajorPerformanceCaveat: false,
+		}) as WebGL2RenderingContext;
+		return gl;
+	}
+
+	it("counts the draw calls of a frame and the triangles they draw", () => {
+		const gl = context();
+		const counter = new DrawCounter();
+		expect(counter.take()).toBeNull();
+		counter.install({ gl });
+		expect(counter.counting).toBe(true);
+		gl.drawArrays(gl.TRIANGLES, 0, 6);
+		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+		gl.drawArrays(gl.LINES, 0, 8);
+		gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, 5);
+		expect(counter.take()).toEqual({ calls: 4, triangles: 2 + 2 + 0 + 5 });
+		// read at the end of each frame: the next starts from nothing
+		expect(counter.take()).toEqual({ calls: 0, triangles: 0 });
+		counter.remove();
+	});
+
+	it("gives the context its own functions back", () => {
+		const gl = context();
+		const counter = new DrawCounter();
+		counter.install({ gl });
+		expect(Object.hasOwn(gl, "drawArrays")).toBe(true);
+		counter.remove();
+		expect(Object.hasOwn(gl, "drawArrays")).toBe(false);
+		expect(Object.hasOwn(gl, "drawElementsInstanced")).toBe(false);
+		expect(gl.drawArrays).toBe(WebGL2RenderingContext.prototype.drawArrays);
+		expect(counter.counting).toBe(false);
+		expect(counter.take()).toBeNull();
+	});
+
+	it("leaves alone what something else put on the context", () => {
+		const gl = context();
+		// another tool listening in before the counter, and one after
+		let before = 0;
+		const original = gl.drawArrays.bind(gl);
+		gl.drawArrays = (...args: Parameters<typeof original>): void => {
+			before++;
+			original(...args);
+		};
+		const first = gl.drawArrays;
+		const counter = new DrawCounter();
+		counter.install({ gl });
+		gl.drawArrays(gl.TRIANGLES, 0, 3);
+		expect(before).toBe(1);
+		counter.remove();
+		expect(gl.drawArrays).toBe(first);
+
+		counter.install({ gl });
+		const counted = gl.drawElements;
+		const later = (): void => undefined;
+		gl.drawElements = later;
+		counter.remove();
+		expect(gl.drawElements).toBe(later);
+		expect(counted).not.toBe(later);
+	});
+
+	it("counts nothing on a renderer without such a context", () => {
+		const counter = new DrawCounter();
+		counter.install({});
+		expect(counter.counting).toBe(false);
+		counter.install({ gl: document.createElement("canvas").getContext("2d") });
+		expect(counter.counting).toBe(false);
+		expect(counter.take()).toBeNull();
+	});
+});
+
+describe("the memory a page uses", () => {
+	it("is told where the browser tells it, as a number of bytes", () => {
+		const bytes = heapBytes();
+		// Chromium tells; where a browser does not, there is nothing to say
+		if (bytes !== undefined) {
+			expect(bytes).toBeGreaterThan(0);
+		}
+		expect(["number", "undefined"]).toContain(typeof bytes);
+	});
+});

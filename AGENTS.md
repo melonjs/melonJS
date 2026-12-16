@@ -34,6 +34,7 @@ A pnpm workspace (`packages/*`), built with Turborepo. Node 24 or later.
 | `packages/examples` | the examples site (Astro, examples in React): one folder per example in `src/examples/`, described by its `meta.ts` |
 | `packages/debug-plugin` | the debug panel |
 | `packages/gamepad-plugin` | on-screen touch controls reported as a gamepad |
+| `packages/inspector-plugin` | a read-only editor view of a running game: scene tree, properties, a view to move; a query API giving the same as data, and an MCP server over it for a coding assistant |
 | `packages/pathfinding-plugin` | A* pathfinding on a grid |
 | `packages/spine-plugin` | Spine skeletal animation |
 | `packages/tiled-inflate-plugin` | compressed Tiled maps |

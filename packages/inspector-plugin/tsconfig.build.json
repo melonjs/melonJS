@@ -1,0 +1,15 @@
+{
+	"extends": "tsconfig/base.json",
+	"compilerOptions": {
+		"rootDir": "src",
+		"declarationDir": "build",
+		"removeComments": false,
+		"declarationMap": true,
+		"declaration": true,
+		"emitDeclarationOnly": true,
+		"skipLibCheck": true,
+		"jsx": "react-jsx"
+	},
+	"include": ["src"],
+	"exclude": ["src/mcp/cli.ts"]
+}

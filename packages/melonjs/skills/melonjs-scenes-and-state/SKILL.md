@@ -336,9 +336,9 @@ is stopped (`state.stop()`, a level loading) or the loading screen is up, or
 when called from inside a frame (an update, a draw, an event of the loop). With
 several applications on the page, `app.step()` steps one of them.
 
-`@melonjs/inspector-plugin` steps a game without code: a Step button beside
-Play (or N) while the game is paused, and `step_frames` for a coding assistant
-through its MCP server (see `melonjs-inspector`).
+`@melonjs/inspector-plugin` steps a game without code: a **Step** button
+beside Play (or `N`) while the game is paused, and `step_frames` for a coding
+assistant through its MCP server (see `melonjs-inspector`).
 
 ## The update loop
 

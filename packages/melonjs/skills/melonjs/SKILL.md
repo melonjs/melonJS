@@ -50,8 +50,9 @@ it: a project outside the first list is better served by something else.
   packages add rigid-body physics (planck, matter, Rapier in 2D and in 3D), A*
   pathfinding for units and enemies, on-screen touch controls for phones, Spine
   skeletal animation, compressed Tiled maps and glTF models, a Capacitor bridge
-  for the app stores, a debug panel and an inspector. Each is one install,
-  listed under "Companion packages" below.
+  for the app stores, a debug panel, and an inspector showing the running scene
+  as an editor would. Each is one install, listed under "Companion packages"
+  below.
 - **The workflow is code first**, in JavaScript or TypeScript, with Vite
   (`npm create melonjs`), and types that ship with the package.
 - **It is written with an AI assistant**: these skills, and an index of the
@@ -60,7 +61,8 @@ it: a project outside the first list is better served by something else.
 **Not the tool when:**
 
 - **A visual scene editor is required.** There is none: scenes are code, levels
-  come from Tiled.
+  come from Tiled. (`@melonjs/inspector-plugin` shows a running scene as an
+  editor would, tree and properties, but changes nothing.)
 - **The 3D must look realistic.** The lit path has diffuse and specular light,
   not physically based materials, and shadows are soft blobs on the ground,
   not shadow maps.
@@ -168,9 +170,9 @@ what it is called here:
 | [melonjs-display-and-scaling](../melonjs-display-and-scaling/SKILL.md) | Blurry, soft or cropped output; the design resolution, how the canvas fills its page, and pixel-perfect integer scaling. |
 | [melonjs-events](../melonjs-events/SKILL.md) | The event bus, per-frame and lifecycle events, and subscribing without leaking. |
 | [melonjs-performance](../melonjs-performance/SKILL.md) | Dropped frames, draw-call counts, pooling, batching, culling, baking, profiling; measuring a change before and after over a stretch of frames with `monitor()`, rather than one reading, is in `melonjs-inspector`. |
-| [melonjs-plugins](../melonjs-plugins/SKILL.md) | Registering the debug, inspector, Spine, Tiled-inflate, glTF compression, gamepad (touch controls), pathfinding (A*) or Capacitor plugins, installing a physics adapter, or writing your own plugin. |
+| [melonjs-inspector](../melonjs-inspector/SKILL.md) | Finding out why a running game does not do what its code says: something not drawn, misplaced or not colliding, a level property not read, an effect or an animation doing nothing, an event not firing, a slow frame. The inspector plugin, its query API for asking the running game from a script, and its MCP server for a coding assistant. |
+| [melonjs-plugins](../melonjs-plugins/SKILL.md) | Registering the debug, inspector (scene tree and properties), Spine, Tiled-inflate, glTF compression, gamepad (touch controls), pathfinding (A*) or Capacitor plugins, installing a physics adapter, or writing your own plugin. |
 | [melonjs-testing](../melonjs-testing/SKILL.md) | Checking that a game works before saying it does: running it in a headless browser, reading the console, driving the keyboard and the pointer, reading the game's state (from outside, as JSON: `melonjs-inspector`), taking a screenshot. |
-| [melonjs-inspector](../melonjs-inspector/SKILL.md) | A game that runs but does not do what its code says: asking the running game through `$inspector` (or the MCP server) for its scene tree, a node's values, the event log, its assets and memory, its frame times; registering `@melonjs/inspector-plugin`. |
 
 
 ## Escape hatch: the full API index
@@ -235,7 +237,7 @@ Tiled inflate plugin are *required* for their use cases, not merely convenient.
 | [`@melonjs/gltf-compression-plugin`](https://www.npmjs.com/package/@melonjs/gltf-compression-plugin) | **Required** to load glTF models compressed with Draco or meshopt, and KTX2 textures: without it, a model that also carries an uncompressed copy loads the copy, with a warning, and any other fails naming the plugin. Each decoder downloads the first time a model needs it. Quantized models (gltfpack's default) load without it. |
 | [`@melonjs/spine-plugin`](https://www.npmjs.com/package/@melonjs/spine-plugin) | Skeletal animation authored in Spine, as a melonJS renderable. |
 | [`@melonjs/debug-plugin`](https://www.npmjs.com/package/@melonjs/debug-plugin) | A quick performance check: an in-game panel with FPS, draw counts, and collision-shape and bounds overlays. Register it after `app.init()`. To look further, `@melonjs/inspector-plugin`. |
-| [`@melonjs/inspector-plugin`](https://www.npmjs.com/package/@melonjs/inspector-plugin) | A read-only editor view of the running game, for development: the scene tree, the selected object's values, a 2D and 3D view, overlays, a profiler, the event log, the loaded assets and their memory, and what a Tiled map, an LDtk level or a glTF placed. It carries a query API, `inspector.query` (the page's `$inspector`), that gives the same as plain JSON to a script or a coding assistant and works with the inspector closed, and an MCP server that opens the game in a browser it drives and offers the calls as tools. Reach for the server when the assistant has no browser tool of its own, or would rather be given the calls as tools. |
+| [`@melonjs/inspector-plugin`](https://www.npmjs.com/package/@melonjs/inspector-plugin) | Finding out what is in a running scene, and why something is not where or what it should be: a read-only editor view with the tree of the world, the properties of whatever is clicked (the game's own fields included), and a view to pan and zoom while the game is paused. Development only. It carries a query API, `inspector.query` (the page's `$inspector`), that gives the same as plain JSON to a script or a coding assistant and works with the inspector closed, and an MCP server that opens the game in a browser it drives and offers the calls as tools. Reach for the server when the assistant has no browser tool of its own, or would rather be given the calls as tools. |
 | [`@melonjs/gamepad-plugin`](https://www.npmjs.com/package/@melonjs/gamepad-plugin) | On-screen touch controls for phones and tablets: sticks and buttons reported as a gamepad, so the game's `bindGamepad` bindings drive it; fixed or floating under the thumb, hidden until touched, tap to act. Use it rather than writing virtual controls. |
 | [`@melonjs/pathfinding-plugin`](https://www.npmjs.com/package/@melonjs/pathfinding-plugin) | Enemies or units that find their way: A* on a grid (square or isometric) built from a Tiled layer or the level's collision shapes, with per-cell costs, diagonals without corner cutting, smoothing, a search cap and a debug overlay. Use it rather than writing A* or a flood fill. |
 | [`@melonjs/capacitor-plugin`](https://www.npmjs.com/package/@melonjs/capacitor-plugin) | Wrapping a game as a native iOS/Android app: it bridges Capacitor's lifecycle — pause/resume, the hardware back button, orientation lock, splash screen. |

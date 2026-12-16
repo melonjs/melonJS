@@ -1,0 +1,124 @@
+import { type Application, type Renderable, state, timer } from "melonjs";
+import type { Orientation } from "../../geometry/orientation.ts";
+import { countScene } from "../../geometry/sceneOverlays.ts";
+import type { FrameMeter } from "../../perf/frameMeter.ts";
+import type { Selection } from "../../scene/selection.ts";
+import type { SelectionHistory } from "../../scene/selectionHistory.ts";
+import { batch, Cell } from "../../util/store.ts";
+import type { CameraHold } from "../../view/cameraHold.ts";
+import type { ViewSettings } from "../../view/viewSettings.ts";
+import type { DockLayout } from "../docks/dockLayout.ts";
+import type { BottomPanels } from "../panels/bottomPanels.ts";
+import type { StatusBarState } from "./statusBar.tsx";
+import type { ToolbarState } from "./toolbar.tsx";
+import type { ViewBarState } from "./viewBar.tsx";
+
+/** what the bars are worked out from */
+export interface BarsSources {
+	app: Application;
+	selection: Selection;
+	history: SelectionHistory;
+	/** whether a renderable is still part of the game */
+	isAlive: (target: Renderable) => boolean;
+	camera: CameraHold;
+	layout: DockLayout;
+	settings: ViewSettings;
+	panels: BottomPanels<"profiler" | "events">;
+	/** what the last frame took */
+	meter: FrameMeter;
+	/** what is said of the watching of files, or an empty string for nothing */
+	watching: () => string;
+	/** what went wrong and is worth saying, or an empty string for nothing */
+	notice: () => string;
+	/** the key that closes the inspector, as it is printed on a keyboard */
+	toggleKey: string;
+}
+
+// Give a cell a state only when one of its values is another: a bar whose
+// state is the same is not drawn again.
+function setIfChanged<T extends object>(cell: Cell<T>, next: T): void {
+	const before = cell.value as Record<string, unknown>;
+	for (const [key, value] of Object.entries(next)) {
+		if (!Object.is(before[key], value)) {
+			cell.set(next);
+			return;
+		}
+	}
+}
+
+/**
+ * What the bars and the gizmo show, worked out from the state of everything
+ * else: whether the game is paused, whether there is somewhere to go back
+ * to, how far in the view is, how fast the game runs. Much of it is the
+ * engine's or the game's and tells nobody when it changes, so it is read
+ * when asked ({@link BarsModel#update}): each time the scene is read, and
+ * after what a bar shows was changed. A bar is told only when what it
+ * shows is another.
+ */
+export class BarsModel {
+	readonly toolbar: Cell<ToolbarState>;
+	readonly viewBar: Cell<ViewBarState>;
+	readonly status: Cell<StatusBarState>;
+	/** where the world's axes point in the view, or `null` in 2D */
+	readonly orientation = new Cell<Orientation | null>(null);
+	private readonly sources: BarsSources;
+
+	/** @param sources - what to read */
+	constructor(sources: BarsSources) {
+		this.sources = sources;
+		this.toolbar = new Cell(this.toolbarState());
+		this.viewBar = new Cell(this.viewBarState());
+		this.status = new Cell(this.statusState());
+	}
+
+	/** read everything again, and tell the bars whose state changed */
+	update(): void {
+		batch(() => {
+			setIfChanged(this.toolbar, this.toolbarState());
+			setIfChanged(this.viewBar, this.viewBarState());
+			setIfChanged(this.status, this.statusState());
+			this.orientation.set(this.sources.camera.view?.orientation() ?? null);
+		});
+	}
+
+	private toolbarState(): ToolbarState {
+		const { selection, history, isAlive, camera, layout } = this.sources;
+		const selected = selection.target;
+		return {
+			paused: state.isPaused(),
+			hasSelection: selected !== null,
+			canMoveView: camera.view !== null,
+			sceneShowing: layout.isShowing("scene"),
+			inspectorShowing: layout.isShowing("inspector"),
+			toggleKey: this.sources.toggleKey,
+			canGoBack: history.canGoBack(isAlive, selected),
+			canGoForward: history.canGoForward(isAlive),
+			picking: this.sources.settings.picking,
+		};
+	}
+
+	private viewBarState(): ViewBarState {
+		const { camera, settings } = this.sources;
+		return {
+			readout: camera.view?.readout ?? null,
+			overlays: settings.overlays,
+			outline: settings.outline,
+		};
+	}
+
+	private statusState(): StatusBarState {
+		const { app, meter, panels } = this.sources;
+		const frame = meter.last;
+		return {
+			fps: timer.fps,
+			updateTime: app.lastUpdateDelta,
+			drawTime: frame.drawTime,
+			...countScene(app.world),
+			drawCalls: frame.drawn === null ? null : frame.drawn.calls,
+			profilerShowing: panels.isShowing("profiler"),
+			eventsShowing: panels.isShowing("events"),
+			watching: this.sources.watching(),
+			notice: this.sources.notice(),
+		};
+	}
+}

@@ -1,6 +1,6 @@
 ---
 name: melonjs-plugins
-description: "Use this skill when adding a melonJS plugin or adapter — the debug panel, the inspector, Spine skeletal animation, compressed Tiled map support, on-screen touch controls, A* pathfinding, Capacitor packaging — or when writing your own plugin. Covers plugin.register and its version gate, plugin.cache, plugin.patch, and why physics adapters are not plugins. Triggers on: plugin, plugin.register, plugin.cache, plugin.get, plugin.patch, BasePlugin, debug-plugin, DebugPanelPlugin, inspector-plugin, InspectorPlugin, SpinePlugin, TiledInflatePlugin, GLTFCompressionPlugin, Draco, meshopt, KTX2, GamepadPlugin, gamepad-plugin, touch controls, virtual joystick, floating joystick, floating button, pathfinding, A*, astar, path finding, Grid, findPath, isometric pathfinding, click to move, path following, subdivide, enemy AI chase, CapacitorPlugin, adapter, custom plugin, plugin version mismatch, already registered."
+description: "Use this skill when adding a melonJS plugin or adapter — the debug panel, the scene inspector, Spine skeletal animation, compressed Tiled map support, on-screen touch controls, A* pathfinding, Capacitor packaging — or when writing your own plugin. Covers plugin.register and its version gate, plugin.cache, plugin.patch, and why physics adapters are not plugins. Triggers on: plugin, plugin.register, plugin.cache, plugin.get, plugin.patch, BasePlugin, debug-plugin, DebugPanelPlugin, InspectorPlugin, inspector-plugin, scene tree, SpinePlugin, TiledInflatePlugin, GLTFCompressionPlugin, Draco, meshopt, KTX2, GamepadPlugin, gamepad-plugin, touch controls, virtual joystick, floating joystick, floating button, pathfinding, A*, astar, path finding, Grid, findPath, isometric pathfinding, click to move, path following, subdivide, enemy AI chase, CapacitorPlugin, adapter, custom plugin, plugin version mismatch, already registered."
 license: MIT
 ---
 
@@ -73,22 +73,22 @@ plugin.register(DebugPanelPlugin, "debugPanel");   // default toggle key: S
 
 ### `@melonjs/inspector-plugin`
 
-For inspecting a running game in depth, while developing: its scene tree, a
-node's values, the event log, the loaded assets and their memory, the frame
-times, and stepping a paused game a frame at a time. It gives the same as JSON
-through `$inspector`, and to a coding assistant through its MCP server. It
-needs melonJS 20.21 or later; import it in development only, and register it
-before `loader.preload` so it knows where each asset came from:
+A read-only editor view of the running game, for development: the scene as
+a tree, the properties of what is selected, a view to move in 2D and 3D,
+overlays, a profiler, the engine's events, the loaded assets, and a game's
+own debug buttons (`inspector.addAction`). The debug panel is the quick
+performance check; this is for inspecting the game further. The same is given
+as plain data by its query API, for a script or a coding assistant, and
+through its MCP server.
 
 ```js
-await app.init();
-if (import.meta.env.DEV) {
-    const { InspectorPlugin } = await import("@melonjs/inspector-plugin");
-    plugin.register(InspectorPlugin, "inspector");   // before loader.preload
-}
+import { InspectorPlugin } from "@melonjs/inspector-plugin";
+plugin.register(InspectorPlugin, "inspector");   // before loader.preload; toggle key: I
 ```
 
-`melonjs-inspector` covers its calls.
+It needs melonJS 20.21 or later, and stays out of a production build, as
+the debug panel does. **`melonjs-inspector` covers it**: what to look at for
+each kind of problem, the query API, its options and its symptoms.
 
 ### `@melonjs/tiled-inflate-plugin`
 
@@ -399,6 +399,7 @@ or a `Stage` is simpler and easier to test.
 | a path is offset from an isometric map | the grid is square: `new Grid` / `fromBodies` without `cellShape: "isometric"` |
 | `plugin.cache.pathfinding.grid` is null, with a warning | a staggered or hexagonal level, `layer` names no layer of it, or `subdivide` is not a whole number of 1 or more |
 | a path is offset from the map | the grid's `x` / `y` are not the layer's: built before the layer was in its container, or the container moved since |
+| a changed file does not reload the page | the server sends neither `ETag` nor `Last-Modified` for it (the status bar says how many files are watched), or it was never loaded by the page |
 | plugin setup never runs | setup written in an `init()` method — there is no such hook |
 | `Plugin should extend the BasePlugin Class !` when registering an adapter | adapters are a construction setting (or `world.setAdapter()`), not a plugin |
 | `PlanckAdapter.create is not a function` (or `MatterAdapter`) | planck-adapter < 1.7 or matter-adapter < 1.6; upgrade, or `new PlanckAdapter(options)` |
@@ -414,7 +415,8 @@ or a `Stage` is simpler and easier to test.
 - `melonjs-physics` — the adapters and their behavioural differences
 - `melonjs-tilemaps` — where the inflate plugin becomes mandatory
 - `melonjs-performance` — using the debug panel to measure
-- `melonjs-inspector` — the inspector's calls, and its MCP server
+- `melonjs-inspector` — the inspector: finding out why a running game does not
+  do what its code says
 - `melonjs-platforms` — Capacitor and native packaging, and the other platforms
 - `melonjs-3d-assets` — why skeletal characters go through Spine, and which
   glTF compression to pick
