@@ -1,0 +1,16 @@
+{
+	"extends": "tsconfig/base.json",
+	"compilerOptions": {
+		"noEmit": true,
+		"skipLibCheck": true,
+		"jsx": "react-jsx"
+	},
+	"include": [
+		"src",
+		"tests",
+		"vitest.config.ts",
+		"scripts",
+		"visual",
+		"vitest.mcp.config.ts"
+	]
+}

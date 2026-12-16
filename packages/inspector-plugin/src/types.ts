@@ -1,0 +1,149 @@
+import type { Renderable } from "melonjs";
+import type { OverlayName } from "./geometry/sceneOverlays.ts";
+
+/**
+ * One value the inspector shows for a renderable.
+ *
+ * Read-only for now: a property is described rather than drawn, so that a
+ * later version can add a way to write it without changing what describes it.
+ */
+export interface InspectorProperty {
+	/** the name shown beside the value */
+	label: string;
+	/**
+	 * Read the value. `undefined` leaves the row out; anything else is
+	 * formatted for display (numbers, strings, booleans, vectors, colors and
+	 * bounds are shown as such, a renderable by its class and its name, other
+	 * objects by their class name).
+	 */
+	get: (target: Renderable) => unknown;
+}
+
+/**
+ * A titled section of the Inspector dock.
+ * @example
+ * // show a game's own values for its enemies
+ * plugin.cache.inspector.groups.push({
+ *     title: "Enemy",
+ *     properties: (target) =>
+ *         target instanceof Enemy
+ *             ? [
+ *                     { label: "Health", get: (enemy) => (enemy as Enemy).health },
+ *                     { label: "State", get: (enemy) => (enemy as Enemy).state },
+ *                 ]
+ *             : [],
+ * });
+ */
+export interface InspectorGroup {
+	/** the section's heading */
+	title: string;
+	/**
+	 * The properties this section shows for a renderable: none when the
+	 * section does not apply to it, and the section is then left out.
+	 */
+	properties: (target: Renderable) => InspectorProperty[];
+}
+
+/**
+ * A pane of the inspector that can be moved into a browser window of its
+ * own ({@link InspectorPlugin#popOut}): a tab of one of the two docks, or
+ * one of the two panels under the viewport. The Watch list goes with the
+ * Inspector it is part of, and the bookmarks with the Scene.
+ */
+export type InspectorPane =
+	| "scene"
+	| "assets"
+	| "inspector"
+	| "actions"
+	| "profiler"
+	| "events";
+
+/** The options of the {@link InspectorPlugin}. */
+export interface InspectorPluginOptions {
+	/**
+	 * The key that opens and closes the inspector, an `input.KEY` code.
+	 * @default input.KEY.I
+	 */
+	toggleKey?: number;
+	/**
+	 * Pause the game while the inspector is open. The toolbar's play button
+	 * runs it again without closing the inspector.
+	 * @default true
+	 */
+	pause?: boolean;
+	/**
+	 * Open the inspector as soon as it is registered.
+	 * @default false
+	 */
+	open?: boolean;
+	/**
+	 * What is drawn over the whole scene while the inspector is open: every
+	 * bounding box (`bounds`), every body's collision shapes (`shapes`), an
+	 * arrow on every moving body (`velocity`). The viewport's Overlays menu
+	 * turns each on and off.
+	 * @default none
+	 */
+	overlays?: Partial<Record<OverlayName, boolean>>;
+	/**
+	 * Show the profiler, the panel of frame-time and memory graphs under the
+	 * viewport, as soon as the inspector opens. The status bar's Profiler
+	 * button shows and hides it.
+	 * @default false
+	 */
+	profiler?: boolean;
+	/**
+	 * Show the Events panel, the list of the engine's events as they are
+	 * published, under the viewport as soon as the inspector opens. The
+	 * status bar's Events button shows and hides it. The profiler, when it
+	 * is asked for too, is the one shown.
+	 * @default false
+	 */
+	events?: boolean;
+	/**
+	 * Reload the page when one of the files it loaded changes on the server:
+	 * a script, a map, an image, a sound, a model. The plugin asks the
+	 * server about each in turn (a `HEAD` request, a few a second) and
+	 * compares what it says of the file with what it said before, so it
+	 * needs a server that sends an `ETag` or a `Last-Modified`, as most do.
+	 * Left to the development server where one already reloads the page
+	 * (Vite). `interval` is the time between rounds of checks, in
+	 * milliseconds; `reload` replaces the reload itself.
+	 * @default true
+	 */
+	watch?: boolean | { interval?: number; reload?: (url: string) => void };
+	/**
+	 * Come back as it was when the page is loaded again in the same tab:
+	 * open, with the same selection, overlays and profiler. What makes a
+	 * reload on a changed file worth having. `false` also keeps no
+	 * bookmark from one load to the next.
+	 * @default true
+	 */
+	restore?: boolean;
+	/**
+	 * The name the selection goes by in the browser's console: the selected
+	 * renderable is kept in a global of that name, `null` when nothing is
+	 * selected, as devtools keep the selected element in `$0`. `false` for
+	 * no global. A name the page already uses is left alone.
+	 *
+	 * With it comes `$inspector`, the inspector's query
+	 * ({@link InspectorPlugin#query}): `$inspector.overview()`. `false`
+	 * leaves that one out too.
+	 * @default "$me"
+	 */
+	consoleHandle?: string | false;
+	/**
+	 * Whether a click on the game selects while the inspector is open: the
+	 * toolbar's Pick button. `false` leaves the pointer and touches to the
+	 * game, for one that is played with them; the Scene dock still selects.
+	 * @default true
+	 */
+	pick?: boolean;
+	/**
+	 * Whether the selection is outlined over the game: the Overlays menu's
+	 * first line.
+	 * @default true
+	 */
+	outline?: boolean;
+	/** called when another renderable, or none, is selected */
+	onSelect?: (target: Renderable | null) => void;
+}

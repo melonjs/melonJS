@@ -2,7 +2,10 @@
 	"extends": "tsconfig/base.json",
 	"compilerOptions": {
 		"noEmit": true,
-		"skipLibCheck": true
+		"skipLibCheck": true,
+		// the docs entry reaches the inspector plugin's source, whose
+		// interface is written in TSX
+		"jsx": "react-jsx"
 	},
 	"include": [
 		"src",

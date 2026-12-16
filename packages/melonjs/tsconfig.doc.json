@@ -5,6 +5,7 @@
 		"allowJs": true,
 		"noEmit": true,
 		"skipLibCheck": true,
+		"jsx": "react-jsx",
 		"paths": {
 			"melonjs": ["./src/index.ts"]
 		}
@@ -16,11 +17,13 @@
 		"../debug-plugin/src",
 		"../gamepad-plugin/src",
 		"../gltf-compression-plugin/src",
+		"../inspector-plugin/src",
 		"../matter-adapter/src",
 		"../planck-adapter/src",
 		"../rapier2d-adapter/src",
 		"../rapier3d-adapter/src",
 		"../spine-plugin/src",
 		"../tiled-inflate-plugin/src"
-	]
+	],
+	"exclude": ["../inspector-plugin/src/mcp"]
 }
