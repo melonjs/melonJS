@@ -1,10 +1,11 @@
+import state, { isStepping, steppedFrame } from "../state/state.ts";
 import {
-	GAME_AFTER_UPDATE,
 	GAME_RESET,
 	off,
 	on,
 	STATE_PAUSE,
 	STATE_RESUME,
+	STATE_STEP,
 	TICK,
 } from "../system/event.js";
 import { createPool } from "../system/pool.ts";
@@ -49,10 +50,15 @@ export type TweenValueCallback<T> = (this: T) => number;
  * optimised Robert Penner's equations.
  *
  * Tweens use an event-based lifecycle — on `start()` the tween subscribes to
- * the game loop events (`TICK`, `GAME_AFTER_UPDATE`, `STATE_PAUSE`,
- * `STATE_RESUME`, `GAME_RESET`)
+ * the game loop events (`TICK`, `STATE_PAUSE`, `STATE_RESUME`, `STATE_STEP`,
+ * `GAME_RESET`)
  * and automatically unsubscribes on completion or `stop()`.
  * They do not need to be added to a container.
+ *
+ * A tween keeps its own time: it moves on by the time between frames, waits
+ * while the game is paused (one started during the pause too), unless
+ * {@link Tween#updateWhenPaused} is set, and moves on by each frame of
+ * {@link state.step}.
  * @example
  * // basic usage
  * new me.Tween(myObject.pos)
@@ -180,15 +186,13 @@ export default class Tween {
 	 */
 	_onCompleteCallback: OnCompleteCallback<object> | null;
 	/**
+	 * the tween's own clock, in ms: it moves on by the time between the
+	 * frames it runs, and by the length of each stepped frame, and stands
+	 * still while the tween is paused
 	 * @ignore
 	 * @internal
 	 */
 	_tweenTimeTracker: number;
-	/**
-	 * @ignore
-	 * @internal
-	 */
-	_lastUpdate: number;
 	/**
 	 * @ignore
 	 * @internal
@@ -200,10 +204,21 @@ export default class Tween {
 	 */
 	_isPaused: boolean;
 	/**
+	 * the timestamp of the last frame the tween ran: `NaN` until its first
+	 * frame, which only starts its clock; `-Infinity` when the next tick
+	 * only sets where the clock goes on from (after a pause, or a step)
 	 * @ignore
 	 * @internal
 	 */
 	_lastTick: number;
+	/**
+	 * the stepped frame the tween was started in (see `state.step`), whose
+	 * `STATE_STEP` it does not count, as a frame of the running game does not
+	 * reach a tween started during it; 0 outside a step
+	 * @ignore
+	 * @internal
+	 */
+	_startedInStep: number;
 
 	/**
 	 * whether the tween should persist across state changes (not auto-stopped on game reset)
@@ -260,12 +275,11 @@ export default class Tween {
 		this._onStartCallbackFired = false;
 		this._onUpdateCallback = null;
 		this._onCompleteCallback = null;
-		// track the last update timestamp from the game loop
-		this._lastUpdate = globalThis.performance.now();
-		this._tweenTimeTracker = this._lastUpdate;
+		this._tweenTimeTracker = globalThis.performance.now();
 		this._isRunning = false;
 		this._isPaused = false;
-		this._lastTick = globalThis.performance.now();
+		this._lastTick = Number.NaN;
+		this._startedInStep = 0;
 		this.isPersistent = false;
 		this.updateWhenPaused = false;
 	}
@@ -274,19 +288,41 @@ export default class Tween {
 	 * @ignore
 	 * @internal
 	 */
-	_resumeCallback(elapsed: number) {
+	_resumeCallback() {
 		this._isPaused = false;
-		if (this._startTime !== null && !this.updateWhenPaused) {
-			this._startTime += elapsed;
+		// the clock stood still through the pause: the next frame only sets
+		// where it goes on from, rather than counting the pause as its length
+		// (a tween that ran through the pause has its frames' time already)
+		if (!this.updateWhenPaused) {
+			this._lastTick = -Infinity;
 		}
 	}
 
 	/**
+	 * A frame of `state.step()`: the tween moves on by its length, paused or
+	 * not, once (a tween that runs through the pause gets this frame from the
+	 * step, not from the loop)
+	 * @param dt - the frame's length, in ms
 	 * @ignore
 	 * @internal
 	 */
-	_onAfterUpdate(lastUpdate: number) {
-		this._lastUpdate = lastUpdate;
+	_onStep(dt: number) {
+		// started during this very frame: a frame of the running game, whose
+		// tick is under way when the tween subscribes, does not reach it
+		if (
+			!this._isRunning ||
+			(this._startedInStep !== 0 && this._startedInStep === steppedFrame())
+		) {
+			return;
+		}
+		if (Number.isNaN(this._lastTick)) {
+			// its first frame only starts its clock, as its first tick would;
+			// a tick after only sets where it goes on from, as the step's
+			// clock is not the frames'
+			this._lastTick = -Infinity;
+			return;
+		}
+		this.update(dt);
 	}
 
 	/**
@@ -336,6 +372,10 @@ export default class Tween {
 	_subscribe() {
 		if (!this._isRunning) {
 			this._isRunning = true;
+			// started while the game is paused (a stepped frame included): it
+			// waits for the game, as a tween running when the pause came does
+			this._isPaused = state.isPaused() || isStepping();
+			this._startedInStep = steppedFrame();
 			// eslint-disable-next-line @typescript-eslint/unbound-method
 			on(TICK, this._onTick, this);
 			// eslint-disable-next-line @typescript-eslint/unbound-method
@@ -343,7 +383,7 @@ export default class Tween {
 			// eslint-disable-next-line @typescript-eslint/unbound-method
 			on(STATE_RESUME, this._resumeCallback, this);
 			// eslint-disable-next-line @typescript-eslint/unbound-method
-			on(GAME_AFTER_UPDATE, this._onAfterUpdate, this);
+			on(STATE_STEP, this._onStep, this);
 			// eslint-disable-next-line @typescript-eslint/unbound-method
 			on(GAME_RESET, this._onReset, this);
 		}
@@ -365,7 +405,7 @@ export default class Tween {
 			// eslint-disable-next-line @typescript-eslint/unbound-method
 			off(STATE_RESUME, this._resumeCallback, this);
 			// eslint-disable-next-line @typescript-eslint/unbound-method
-			off(GAME_AFTER_UPDATE, this._onAfterUpdate, this);
+			off(STATE_STEP, this._onStep, this);
 			// eslint-disable-next-line @typescript-eslint/unbound-method
 			off(GAME_RESET, this._onReset, this);
 		}
@@ -443,7 +483,9 @@ export default class Tween {
 
 	/**
 	 * Start the tween. Subscribes to game loop events and begins interpolation.
-	 * @param [time] - the start time (defaults to current game time)
+	 * @param [time] - the game time it starts at (defaults to now): an
+	 * earlier time starts it partway through, a later one waits for it; its
+	 * delay counts from there
 	 * @returns this instance for object chaining
 	 */
 	start(time = timer.getTime()) {
@@ -452,12 +494,15 @@ export default class Tween {
 
 		this._onStartCallbackFired = false;
 
-		// sync internal time tracker to the provided start time
-		this._tweenTimeTracker = time;
-		this._lastUpdate = time;
+		// the tween's clock starts at the game time, and moves on from there
+		// by its frames; `time` sets where the tween starts on it
+		this._tweenTimeTracker = timer.getTime();
 
-		// subscribe to game loop events
-		this._lastTick = globalThis.performance.now();
+		// subscribe to game loop events; the first frame only sets where the
+		// clock counts from: a frame's length is only ever taken between two
+		// frames, never against another clock (the timer is reset to the
+		// page's on a state change, which a frame's own clock need not be)
+		this._lastTick = Number.NaN;
 		this._subscribe();
 
 		this._startTime = time + this._valueOf(this._delayTime);
@@ -670,12 +715,9 @@ export default class Tween {
 	 * @internal
 	 */
 	update(dt: number) {
-		// the original Tween implementation expect
-		// a timestamp and not a time delta
-		this._tweenTimeTracker =
-			this._lastUpdate > this._tweenTimeTracker
-				? this._lastUpdate
-				: this._tweenTimeTracker + dt;
+		// the original Tween implementation expects a timestamp, not a delta:
+		// the tween's own clock, moved on by the frame's length
+		this._tweenTimeTracker += dt;
 		const time = this._tweenTimeTracker;
 
 		if (this._startTime === null || time < this._startTime) {
@@ -792,7 +834,8 @@ export default class Tween {
 					i < numChainedTweens;
 					i++
 				) {
-					this._chainedTweens[i].start(time);
+					// on its own clock, from now: `time` is this one's
+					this._chainedTweens[i].start();
 				}
 
 				return false;

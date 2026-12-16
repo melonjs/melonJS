@@ -72,6 +72,24 @@ class Timer {
 		args: any[];
 	}[];
 	timerId: number;
+	/**
+	 * the length of each frame of a step in progress, 0 outside one
+	 * @ignore
+	 * @internal
+	 */
+	_stepLength: number;
+	/**
+	 * the `tick` each frame of a step in progress gets
+	 * @ignore
+	 * @internal
+	 */
+	_stepTick: number;
+	/**
+	 * the clock as the last real frame left it, put back when a step ends
+	 * @ignore
+	 * @internal
+	 */
+	_beforeStep: [number, number, number, number] | null;
 
 	constructor() {
 		/**
@@ -147,6 +165,10 @@ class Timer {
 		// list of defined timer function
 		this.timers = [];
 		this.timerId = 0;
+
+		this._stepLength = 0;
+		this._stepTick = 1;
+		this._beforeStep = null;
 
 		// Initialize timer on Boot event
 		once(BOOT, () => {
@@ -299,6 +321,17 @@ class Timer {
 	 * @internal
 	 */
 	update(time: number) {
+		if (this._stepLength > 0) {
+			// a frame of a step: as long as it was asked to be, however long
+			// the game sat paused before it
+			this.last = this.now;
+			this.now += this._stepLength;
+			this.delta = this._stepLength;
+			this.tick = this._stepTick;
+			this.updateTimers();
+			return;
+		}
+
 		this.last = this.now;
 		this.now = time;
 		this.delta = this.now - this.last;
@@ -313,10 +346,7 @@ class Timer {
 		}
 
 		// get the game tick
-		this.tick =
-			this.delta > this.minstep && this.interpolation
-				? this.delta / this.step
-				: 1;
+		this.tick = this.tickOf(this.delta);
 
 		// update the running FPS estimate (averaged over the last 10 frames)
 		this.framecount++;
@@ -332,6 +362,55 @@ class Timer {
 		}
 
 		this.updateTimers();
+	}
+
+	/**
+	 * The game tick of a frame that took `delta`: with interpolation, the
+	 * frame's length in frames of `maxfps` once it is late enough to matter;
+	 * 1 otherwise
+	 * @param delta - the time the frame took, in milliseconds
+	 * @returns the tick
+	 * @ignore
+	 * @internal
+	 */
+	tickOf(delta: number) {
+		return delta > this.minstep && this.interpolation ? delta / this.step : 1;
+	}
+
+	/**
+	 * Start the frames of a step (see {@link state.step}): until
+	 * {@link Timer#endStep}, each update moves the clock on by `dt`, the
+	 * timers with it, instead of reading the time the frame took.
+	 *
+	 * Built-in bodies move by `tick`, not by the time they are given. With
+	 * interpolation a stepped frame gets the tick a frame of its length
+	 * gets; without, a frame of one logic step moves them by 1, as each
+	 * update of the running loop does, and a frame of another length by
+	 * that length in logic steps.
+	 * @param dt - the length of each stepped frame, in milliseconds
+	 * @param stepSize - the length of one logic step, in milliseconds
+	 * @ignore
+	 * @internal
+	 */
+	beginStep(dt: number, stepSize: number) {
+		this._beforeStep = [this.last, this.now, this.delta, this.tick];
+		this._stepLength = dt;
+		this._stepTick = this.interpolation ? this.tickOf(dt) : dt / stepSize;
+	}
+
+	/**
+	 * End a step: the clock is back where the last real frame left it, so the
+	 * next frame counts the time since that one, not the stepped time, and
+	 * nothing runs late or catches up for it
+	 * @ignore
+	 * @internal
+	 */
+	endStep() {
+		if (this._beforeStep !== null) {
+			[this.last, this.now, this.delta, this.tick] = this._beforeStep;
+			this._beforeStep = null;
+		}
+		this._stepLength = 0;
 	}
 
 	/**

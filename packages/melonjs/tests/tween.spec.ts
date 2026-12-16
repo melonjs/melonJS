@@ -164,15 +164,18 @@ describe("Tween", () => {
 
 			it("does not step again", () => {
 				startTween(1000);
-				emit(TICK, tween._lastTick + 16);
+				// a tween counts its first frame from the one before it
+				tween._lastTick = 0;
+				emit(TICK, 16);
 				expect(calls.updates).toBe(0);
 				expect(obj.x).toBe(0);
 			});
 
 			it("does not complete", () => {
 				startTween(100);
+				tween._lastTick = 0;
 				// a tick past the end: the step it must not take would finish it
-				emit(TICK, tween._lastTick + 150);
+				emit(TICK, 150);
 				expect(calls.completes).toBe(0);
 				expect(obj.x).toBe(0);
 			});
@@ -184,7 +187,7 @@ describe("Tween", () => {
 	describe("update()", () => {
 		it("interpolates values over time", () => {
 			tween.to({ x: 100 }, { duration: 1000 });
-			tween.start(0);
+			tween.start();
 
 			tween.update(500);
 			expect(obj.x).toBeGreaterThan(0);
@@ -196,7 +199,7 @@ describe("Tween", () => {
 		it("ends exactly on the target values with an overshooting easing", () => {
 			obj.y = 30;
 			tween.to({ x: 100, y: 0 }, { duration: 1000, easing: Easing.Back.In });
-			tween.start(0);
+			tween.start();
 			tween.update(1000);
 			expect(obj.x).toBe(100);
 			expect(obj.y).toBe(0);
@@ -212,7 +215,7 @@ describe("Tween", () => {
 			([from, to]) => {
 				obj.x = from;
 				tween.to({ x: to }, { duration: 1000 });
-				tween.start(0);
+				tween.start();
 				tween.update(1000);
 				expect(obj.x).toBe(to);
 			},
@@ -221,7 +224,7 @@ describe("Tween", () => {
 		it("a yoyo comes back exactly to where it started", () => {
 			obj.x = 45.6;
 			tween.to({ x: 12.3 }, { duration: 100, repeat: 1, yoyo: true });
-			tween.start(0);
+			tween.start();
 			tween.update(100);
 			expect(obj.x).toBe(12.3);
 			tween.update(100);
@@ -233,7 +236,7 @@ describe("Tween", () => {
 			tween.to({ x: 100 }, { duration: 1000 }).onStart(() => {
 				callCount++;
 			});
-			tween.start(0);
+			tween.start();
 
 			tween.update(100);
 			tween.update(100);
@@ -246,7 +249,7 @@ describe("Tween", () => {
 			tween.to({ x: 100 }, { duration: 1000 }).onUpdate(() => {
 				callCount++;
 			});
-			tween.start(0);
+			tween.start();
 
 			tween.update(100);
 			tween.update(100);
@@ -259,7 +262,7 @@ describe("Tween", () => {
 			tween.to({ x: 100 }, { duration: 100 }).onComplete(() => {
 				completed = true;
 			});
-			tween.start(0);
+			tween.start();
 
 			tween.update(100);
 			expect(completed).toBe(true);
@@ -267,7 +270,7 @@ describe("Tween", () => {
 
 		it("returns false when complete", () => {
 			tween.to({ x: 100 }, { duration: 100 });
-			tween.start(0);
+			tween.start();
 
 			const result = tween.update(100);
 			expect(result).toBe(false);
@@ -275,7 +278,7 @@ describe("Tween", () => {
 
 		it("returns true while in progress", () => {
 			tween.to({ x: 100 }, { duration: 1000 });
-			tween.start(0);
+			tween.start();
 
 			const result = tween.update(500);
 			expect(result).toBe(true);
@@ -283,7 +286,7 @@ describe("Tween", () => {
 
 		it("unsubscribes on completion", () => {
 			tween.to({ x: 100 }, { duration: 100 });
-			tween.start(0);
+			tween.start();
 
 			tween.update(100);
 			expect(tween._isRunning).toBe(false);
@@ -295,7 +298,7 @@ describe("Tween", () => {
 	describe("delay()", () => {
 		it("delays the start of interpolation", () => {
 			tween.to({ x: 100 }, { duration: 1000, delay: 500 });
-			tween.start(0);
+			tween.start();
 
 			// during delay, value should not change
 			tween.update(16);
@@ -321,7 +324,7 @@ describe("Tween", () => {
 			tween.to({ x: 100 }, { duration: 100, repeat: 2 }).onComplete(() => {
 				completeCount++;
 			});
-			tween.start(0);
+			tween.start();
 
 			// first pass
 			tween.update(100);
@@ -352,7 +355,7 @@ describe("Tween", () => {
 				.onComplete(() => {
 					completeCount++;
 				});
-			tween.start(0);
+			tween.start();
 
 			// first pass completes at t=100
 			tween.update(100);
@@ -374,7 +377,7 @@ describe("Tween", () => {
 				{ x: 100 },
 				{ duration: 100, repeat: 1, delay: 50, repeatDelay: 0 },
 			);
-			tween.start(0);
+			tween.start();
 
 			// initial delay of 50ms
 			tween.update(50);
@@ -410,7 +413,7 @@ describe("Tween", () => {
 					},
 				},
 			);
-			tween.start(0);
+			tween.start();
 			expect(seen).toEqual([obj]);
 			// a 50 ms delay: half way through at 100 ms
 			tween.update(100);
@@ -418,7 +421,7 @@ describe("Tween", () => {
 
 			// started again: the function is read again, 100 ms this time
 			obj.x = 0;
-			tween.start(0);
+			tween.start();
 			expect(seen).toEqual([obj, obj]);
 			tween.update(150);
 			expect(obj.x).toBe(50);
@@ -445,7 +448,7 @@ describe("Tween", () => {
 			expect(calls).toBe(0);
 
 			// first start: 2 repeats, so three cycles
-			tween.start(0);
+			tween.start();
 			tween.update(100);
 			tween.update(100);
 			expect(completed).toBe(0);
@@ -453,7 +456,7 @@ describe("Tween", () => {
 			expect(completed).toBe(1);
 
 			// started again: no repeat this time
-			tween.start(0);
+			tween.start();
 			tween.update(100);
 			expect(completed).toBe(2);
 			expect(calls).toBe(2);
@@ -472,7 +475,7 @@ describe("Tween", () => {
 					},
 				},
 			);
-			tween.start(0);
+			tween.start();
 			// first cycle ends at 100, the second starts after 50 ms
 			tween.update(100);
 			tween.update(100);
@@ -499,7 +502,7 @@ describe("Tween", () => {
 					},
 				},
 			);
-			tween.start(0);
+			tween.start();
 			// starts at 10, ends at 110, then waits 20 ms
 			tween.update(110);
 			expect(calls).toBe(2);
@@ -512,7 +515,7 @@ describe("Tween", () => {
 			tween.to({ x: 100 }, { duration: 100 }).onComplete(() => {
 				completed++;
 			});
-			tween.start(0);
+			tween.start();
 			tween.update(50);
 			let calls = 0;
 			tween.repeat(() => {
@@ -533,7 +536,7 @@ describe("Tween", () => {
 	describe("yoyo()", () => {
 		it("reverses direction on repeat", () => {
 			tween.to({ x: 100 }, { duration: 100, repeat: 1, yoyo: true });
-			tween.start(0);
+			tween.start();
 
 			// forward pass
 			tween.update(100);
@@ -566,8 +569,8 @@ describe("Tween", () => {
 				{ duration: 1000, easing: Easing.Quadratic.In },
 			);
 
-			linearTween.start(0);
-			quadTween.start(0);
+			linearTween.start();
+			quadTween.start();
 
 			// run both for the same number of frames
 			for (let i = 0; i < 20; i++) {
@@ -596,7 +599,7 @@ describe("Tween", () => {
 			const chained = new Tween(obj2).to({ x: 100 }, { duration: 100 });
 
 			tween.to({ x: 100 }, { duration: 100 }).chain(chained);
-			tween.start(0);
+			tween.start();
 
 			tween.update(100);
 			// chained tween should have started
@@ -629,7 +632,7 @@ describe("Tween", () => {
 			tween.to({ x: 100 }, { duration: 1000 }).onUpdate(function (value) {
 				receivedValue = value;
 			});
-			tween.start(0);
+			tween.start();
 
 			tween.update(500);
 			expect(receivedValue).toBeGreaterThan(0);
@@ -642,7 +645,7 @@ describe("Tween", () => {
 	describe("setProperties()", () => {
 		it("resets all tween state", () => {
 			tween.to({ x: 100 }, { duration: 2000, delay: 500 });
-			tween.start(0);
+			tween.start();
 			tween.update(100);
 
 			const newObj = { x: 0, y: 0 };
@@ -735,7 +738,7 @@ describe("Tween", () => {
 	describe("array interpolation", () => {
 		it("interpolates through array values", () => {
 			tween.to({ x: [50, 100] }, { duration: 1000 });
-			tween.start(0);
+			tween.start();
 
 			// after a few frames, should be between start and end
 			for (let i = 0; i < 10; i++) {
@@ -757,7 +760,7 @@ describe("Tween", () => {
 		it("supports relative +/- string values", () => {
 			obj.x = 50;
 			tween.to({ x: "+100" }, { duration: 100 });
-			tween.start(0);
+			tween.start();
 
 			tween.update(100);
 			expect(obj.x).toBe(150);
@@ -769,7 +772,7 @@ describe("Tween", () => {
 	describe("edge cases", () => {
 		it("restart after completion works", () => {
 			tween.to({ x: 100 }, { duration: 100 });
-			tween.start(0);
+			tween.start();
 			tween.update(100);
 			expect(tween._isRunning).toBe(false);
 			expect(obj.x).toBe(100);
@@ -777,7 +780,7 @@ describe("Tween", () => {
 			// reset object and restart
 			obj.x = 0;
 			tween.to({ x: 200 }, { duration: 100 });
-			tween.start(0);
+			tween.start();
 			expect(tween._isRunning).toBe(true);
 
 			tween.update(100);
@@ -787,7 +790,7 @@ describe("Tween", () => {
 		it("duration of 0 does not divide by zero", () => {
 			// duration 0 should not cause Infinity/NaN in elapsed calculation
 			tween.to({ x: 100 }, { duration: 0 });
-			tween.start(0);
+			tween.start();
 
 			// should not throw or produce NaN
 			expect(() => {
@@ -801,7 +804,7 @@ describe("Tween", () => {
 			tween.to({}, { duration: 100 }).onComplete(() => {
 				completed = true;
 			});
-			tween.start(0);
+			tween.start();
 
 			tween.update(100);
 			expect(completed).toBe(true);
@@ -817,7 +820,7 @@ describe("Tween", () => {
 				.onComplete(() => {
 					completeCount++;
 				});
-			tween.start(0);
+			tween.start();
 
 			// run many cycles
 			for (let i = 0; i < 100; i++) {
@@ -834,11 +837,11 @@ describe("Tween", () => {
 
 			tween.to({ x: 100 }, { duration: 100 }).onComplete(() => {
 				const t2 = new Tween(obj2).to({ x: 50 }, { duration: 100 });
-				t2.start(0);
+				t2.start();
 				secondStarted = t2._isRunning;
 				tweensToCleanup.push(t2);
 			});
-			tween.start(0);
+			tween.start();
 
 			tween.update(100);
 			expect(secondStarted).toBe(true);
@@ -851,8 +854,8 @@ describe("Tween", () => {
 			const tweenX = new Tween(obj).to({ x: 100 }, { duration: 100 });
 			const tweenY = new Tween(obj).to({ y: 200 }, { duration: 100 });
 
-			tweenX.start(0);
-			tweenY.start(0);
+			tweenX.start();
+			tweenY.start();
 
 			tweenX.update(100);
 			tweenY.update(100);
@@ -869,7 +872,7 @@ describe("Tween", () => {
 					tween.stop();
 				}
 			});
-			tween.start(0);
+			tween.start();
 
 			tween.update(100);
 			tween.update(100);
@@ -879,7 +882,7 @@ describe("Tween", () => {
 		it("start with negative delay is treated as no delay", () => {
 			tween.to({ x: 100 }, { duration: 100 });
 			tween.delay(-500);
-			tween.start(0);
+			tween.start();
 
 			tween.update(100);
 			// should have completed (negative delay doesn't block)
@@ -892,7 +895,7 @@ describe("Tween", () => {
 				{ name: "world", x: 100 },
 				{ duration: 100 },
 			);
-			t.start(0);
+			t.start();
 
 			expect(() => {
 				t.update(100);
@@ -905,7 +908,7 @@ describe("Tween", () => {
 
 		it("very large dt does not break the tween", () => {
 			tween.to({ x: 100 }, { duration: 1000 });
-			tween.start(0);
+			tween.start();
 
 			// simulate a huge frame skip
 			tween.update(999999);
@@ -915,7 +918,7 @@ describe("Tween", () => {
 
 		it("update with dt=0 does not crash", () => {
 			tween.to({ x: 100 }, { duration: 1000 });
-			tween.start(0);
+			tween.start();
 
 			expect(() => {
 				tween.update(0);
@@ -926,7 +929,7 @@ describe("Tween", () => {
 
 		it("yoyo without repeat behaves like no yoyo", () => {
 			tween.to({ x: 100 }, { duration: 100, yoyo: true });
-			tween.start(0);
+			tween.start();
 
 			tween.update(100);
 			// completes normally (yoyo only matters with repeat)
@@ -939,7 +942,7 @@ describe("Tween", () => {
 			const chained = new Tween(obj2).to({ x: 100 }, { duration: 100 });
 
 			tween.to({ x: 100 }, { duration: 1000 }).chain(chained);
-			tween.start(0);
+			tween.start();
 			tween.stop();
 
 			// parent was stopped, chained should not have started

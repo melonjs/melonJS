@@ -49,21 +49,21 @@ describe("Tween : restarting a repeating tween", () => {
 	it("runs the configured repeats on every start()", () => {
 		const obj = { x: 0 };
 		const tween = make(obj).to({ x: 10 }, { duration: 100 }).repeat(2);
-		tween.start(0);
+		tween.start();
 		expect(runToEnd(tween)).toBe(3);
 		obj.x = 0;
-		tween.start(1000);
+		tween.start();
 		expect(runToEnd(tween)).toBe(3);
-		tween.start(5000);
+		tween.start();
 		expect(runToEnd(tween)).toBe(3);
 	});
 
 	it("the `repeat` option of to() is restored too", () => {
 		const obj = { x: 0 };
 		const tween = make(obj).to({ x: 10 }, { duration: 100, repeat: 1 });
-		tween.start(0);
+		tween.start();
 		expect(runToEnd(tween)).toBe(2);
-		tween.start(1000);
+		tween.start();
 		expect(runToEnd(tween)).toBe(2);
 	});
 
@@ -73,13 +73,13 @@ describe("Tween : restarting a repeating tween", () => {
 			{ x: 10 },
 			{ duration: 100, yoyo: true, repeat: 1 },
 		);
-		tween.start(0);
+		tween.start();
 		tween.update(100);
 		expect(obj.x).toBe(10);
 		expect(tween.update(100)).toBe(false);
 		expect(obj.x).toBe(0);
 
-		tween.start(1000);
+		tween.start();
 		tween.update(100);
 		expect(obj.x).toBe(10);
 		tween.update(50);
@@ -91,20 +91,20 @@ describe("Tween : restarting a repeating tween", () => {
 	it("restarting mid-run starts the count over", () => {
 		const obj = { x: 0 };
 		const tween = make(obj).to({ x: 10 }, { duration: 100 }).repeat(3);
-		tween.start(0);
+		tween.start();
 		tween.update(100);
 		tween.update(100); // two repeats used
 		obj.x = 0;
-		tween.start(1000);
+		tween.start();
 		expect(runToEnd(tween)).toBe(4);
 	});
 
 	it("an endless tween keeps looping after a restart", () => {
 		const obj = { x: 0 };
 		const tween = make(obj).to({ x: 10 }, { duration: 100 }).repeat(Infinity);
-		tween.start(0);
+		tween.start();
 		tween.update(500);
-		tween.start(1000);
+		tween.start();
 		for (let i = 0; i < 20; i++) {
 			expect(tween.update(100)).toBe(true);
 		}
@@ -122,7 +122,7 @@ describe("Tween : restarting a repeating tween", () => {
 				outCycles++;
 			}
 		});
-		out.start(0);
+		out.start();
 		out.update(100);
 		expect(out.update(100)).toBe(false); // 2 cycles, starts `back`
 		expect(back.update(100)).toBe(false); // starts `out` again
@@ -134,12 +134,12 @@ describe("Tween : restarting a repeating tween", () => {
 
 	it("a recycled tween does not inherit the previous repeat count", () => {
 		const tween = make({ x: 0 });
-		tween.to({ x: 10 }, { duration: 100, repeat: 4 }).start(0);
+		tween.to({ x: 10 }, { duration: 100, repeat: 4 }).start();
 		runToEnd(tween);
 		// what the tween pool does on get()
 		const obj = { x: 0 };
 		tween.onResetEvent(obj);
-		tween.to({ x: 10 }, { duration: 100 }).start(1000);
+		tween.to({ x: 10 }, { duration: 100 }).start();
 		expect(runToEnd(tween)).toBe(1);
 	});
 });
