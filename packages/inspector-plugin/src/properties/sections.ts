@@ -1,5 +1,4 @@
 import { Camera2d, Camera3d, Container, GLTFModel, Renderable } from "melonjs";
-import { worldBoxOf } from "../geometry/bounds3d.ts";
 import { gltfGroups } from "../levels/gltf.ts";
 import { ldtkGroups } from "../levels/ldtk.ts";
 import { levelGroup } from "../levels/levelInfo.ts";
@@ -10,15 +9,11 @@ import {
 	type PickContext,
 } from "../levels/tileLayers.ts";
 import type { InspectorGroup, InspectorProperty } from "../types.ts";
-import {
-	className,
-	formatDegrees,
-	formatNumber,
-	isSimple,
-} from "../util/format.ts";
+import { className, formatDegrees, isSimple } from "../util/format.ts";
 import { asObject, read } from "../util/read.ts";
 import { field } from "./rows.ts";
 import { effectsOf } from "./shaders.ts";
+import { TRANSFORM } from "./transform.ts";
 
 // a property that reads one field of the renderable's physics body
 function bodyField(label: string, key: string): InspectorProperty {
@@ -35,17 +30,6 @@ function asMask(value: unknown): unknown {
 		: value;
 }
 
-// whether a transform turns and scales in the screen plane only
-function isFlat(m: ArrayLike<number>): boolean {
-	const small = 1e-6;
-	return (
-		Math.abs(m[2]) < small &&
-		Math.abs(m[6]) < small &&
-		Math.abs(m[8]) < small &&
-		Math.abs(m[9]) < small
-	);
-}
-
 const NODE: InspectorProperty[] = [
 	{ label: "Class", get: (target) => className(target) },
 	field("Name", "name"),
@@ -59,63 +43,6 @@ const NODE: InspectorProperty[] = [
 			}
 			const name = read(parent, "name");
 			return typeof name === "string" && name !== "" ? name : className(parent);
-		},
-	},
-];
-
-const TRANSFORM: InspectorProperty[] = [
-	field("Position", "pos"),
-	{
-		label: "Size",
-		get: (target) =>
-			Number.isFinite(target.width) && Number.isFinite(target.height)
-				? { x: target.width, y: target.height }
-				: "unbounded",
-	},
-	field("Anchor", "anchorPoint"),
-	{
-		label: "Rotation",
-		get: (target) => {
-			// the 2D part of the matrix `rotate()` and `scale()` write to
-			const m = target.currentTransform.val;
-			if (!isFlat(m)) {
-				return "in 3D";
-			}
-			return formatDegrees(Math.atan2(m[1], m[0]));
-		},
-	},
-	{
-		label: "Scale",
-		get: (target) => {
-			const m = target.currentTransform.val;
-			if (!isFlat(m)) {
-				return {
-					x: Math.hypot(m[0], m[1], m[2]),
-					y: Math.hypot(m[4], m[5], m[6]),
-					z: Math.hypot(m[8], m[9], m[10]),
-				};
-			}
-			return { x: Math.hypot(m[0], m[1]), y: Math.hypot(m[4], m[5]) };
-		},
-	},
-	{
-		label: "Bounds",
-		get: (target) => {
-			const bounds = target.getBounds();
-			return bounds.isFinite() ? bounds : "unbounded";
-		},
-	},
-	{
-		label: "3D box",
-		// what a mesh takes in the world, from one corner to the other
-		get: (target) => {
-			if (typeof read(target, "getBounds3d") !== "function") {
-				return undefined;
-			}
-			const box = worldBoxOf(target);
-			return box === null
-				? undefined
-				: `${[box.minX, box.minY, box.minZ].map(formatNumber).join(", ")}  →  ${[box.maxX, box.maxY, box.maxZ].map(formatNumber).join(", ")}`;
 		},
 	},
 ];

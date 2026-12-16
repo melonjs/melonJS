@@ -106,7 +106,7 @@ Each row names where a person looks, and what to ask for the same.
 |---|---|---|
 | something is not drawn | its **Display** section: `Opacity` 0, `Visibility layer` 0, `In viewport` false, and the camera's **Camera** section (`Sees`) against its `Position` | `find` it, read `drawn`, then `inspect(id)` |
 | it is not in the scene at all | the Scene dock's filter: no row means it was never added, or was removed | `find({ name })` returns `[]` |
-| it is in the wrong place | **Transform**: `Position` (relative to its parent, named in **Node**), `Anchor`, `Bounds`; `F` brings it to the middle of the view | `inspect(id)`, section `Transform` |
+| it is in the wrong place, turned or stretched | **Transform**: `Position` is relative to its parent (named in **Node**), `World position` is where it ends up once its containers moved it; then `Anchor`, `Rotation`, `Scale` (negative for a mirror), `Skew`, `Flipped`, `Moved by transform` (a `translate()` on the transform, which `Position` does not show), the `Matrix` itself and `Bounds`. `F` brings it to the middle of the view | `inspect(id)`, section `Transform` |
 | which object is this on screen | click it; click again for the one under it | `at(x, y)` |
 | it does not collide | the Shapes overlay (`C`): no outline means no body. Then **Physics body**: `Type`, `Sensor`, `Collision type`, `Collision mask` | `inspect(id)`, section `Physics body`; no such section means no body |
 | a Tiled or LDtk property is not read | **Tiled object** or **LDtk entity** on the object: what the level says it has, also for an object a game's own class built. A missing row means the level does not have it; a row there and not on the object means the class did not read it | `inspect(id)`, those sections |
