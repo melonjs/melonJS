@@ -1,3 +1,4 @@
+import { rm } from "node:fs/promises";
 import esbuild, { type BuildOptions } from "esbuild";
 import packageJson from "../package.json" with { type: "json" };
 
@@ -20,7 +21,13 @@ const buildOptions = {
 	define: { "process.env.NODE_ENV": '"production"' },
 	format: "esm",
 	outdir: "build",
-	sourcemap: true,
+	// What a game loads to look at itself, not to be read: minified, and
+	// with no source map, which would be twice its size again. Classes and
+	// functions keep their names: the engine registers a plugin under its
+	// class's name when given none (`plugin.register(InspectorPlugin)`).
+	minify: true,
+	keepNames: true,
+	sourcemap: false,
 	bundle: true,
 	banner: {
 		js: banner,
@@ -49,6 +56,8 @@ if (process.argv[2] === "watch") {
 	const ctx = await esbuild.context(buildOptions);
 	await ctx.watch({});
 } else {
+	// the map of a build of before, which had one
+	await rm("build/index.js.map", { force: true });
 	await esbuild.build(buildOptions);
 	await esbuild.build(serverOptions);
 }
