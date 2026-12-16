@@ -99,7 +99,7 @@ describe("Popouts", () => {
 		expect(popouts.popOut("inspector")).toBe(false);
 		expect(popouts.out).toEqual([]);
 		expect(popouts.wanted).toEqual([]);
-		expect(popouts.problem).toContain("allow pop-ups");
+		expect(popouts.problem).toContain("Allow pop-ups");
 		expect(popouts.problem).toContain("Inspector");
 		// one that throws, as a sandboxed frame may
 		open.mockImplementation(() => {

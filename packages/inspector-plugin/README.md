@@ -101,7 +101,7 @@ With a second screen, the game can have the first to itself. Six panes move out,
 - **⇲ Dock**, in the window's bar, puts the pane back; so does closing the window, and `inspector.dock("profiler")`. A dock with both its tabs out gives its room to the game.
 - The windows close when the inspector closes, and open again with it. Where each one was, and its size, is remembered for the page.
 - After a reload, a pane that was out is out again, **in the same window**: the page leaves its windows open for a few seconds when it goes, and the next load takes them over by their name, which a browser allows without a click. A window nobody comes back for closes itself. With `restore: false`, the windows close with the page.
-- A browser opens a window for a click or a key, not for a script on its own. Where it opens none (a pop-up blocker, a sandboxed frame), the pane stays in its dock, `popOut` returns `false`, and the status bar and the button say why. Nothing is thrown.
+- A browser opens a window for a click or a key, not for a script on its own. Where it opens none (a pop-up blocker, a sandboxed frame), the pane stays in its dock, `popOut` returns `false`, and the dock, the status bar and the button say why. Some hosts (an app's web view) give one window and refuse a second: put a pane back to move another out. Nothing is thrown.
 - Not on a narrow screen: the buttons are left out there, and a pane that was out comes back when the screen becomes one.
 
 ## Controls

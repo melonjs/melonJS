@@ -105,6 +105,9 @@ const CSS = `
 .mji-button[aria-pressed="false"].mji-dock-toggle { color: var(--mji-dim); }
 
 .mji-tabs { display: flex; gap: 2px; margin: 6px 6px 0; }
+.mji-dock-notice { display: flex; align-items: flex-start; gap: 6px; margin: 6px 6px 0; padding: 6px 8px; border: 1px solid #e0b050; border-radius: 4px; background: rgba(224, 176, 80, 0.12); color: #e0b050; font-size: 11px; line-height: 1.4; }
+.mji-dock-notice span { flex: 1; min-width: 0; }
+.mji-dock-notice-close { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 2px; font: inherit; }
 .mji-tab {
 	font: inherit;
 	font-weight: 600;

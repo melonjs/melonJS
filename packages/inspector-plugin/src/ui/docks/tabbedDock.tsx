@@ -18,7 +18,8 @@ const NO_WINDOWS = new Signal();
  *
  * A panel that was moved to a window of its own has no tab here, and the
  * next one takes its turn; the button at the end of the tabs moves the one
- * in front out.
+ * in front out. When the browser refuses the window, the dock says so
+ * under its tabs, until that is dismissed or a window opens.
  * @param props - the dock
  * @param props.className - the class of the dock, which places it
  * @param props.side - which of the two docks it is
@@ -82,6 +83,21 @@ export function TabbedDock<Label extends string>(props: {
 					<PopOutButton name={frontPane} popouts={popouts} />
 				)}
 			</div>
+			{popouts !== undefined && popouts.problem !== null && (
+				<div className="mji-dock-notice" role="alert">
+					<span>{popouts.problem}</span>
+					<button
+						type="button"
+						className="mji-dock-notice-close"
+						aria-label="Dismiss"
+						onClick={() => {
+							popouts.dismissProblem();
+						}}
+					>
+						✕
+					</button>
+				</div>
+			)}
 			{props.children(front)}
 		</div>
 	);

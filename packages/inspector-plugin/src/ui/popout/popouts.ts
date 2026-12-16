@@ -157,6 +157,14 @@ export class Popouts extends Store {
 	 * Whether a pane is in a window of its own.
 	 * @param pane - the pane
 	 */
+	/** Forget the last refusal, once it was read. */
+	dismissProblem(): void {
+		if (this.trouble !== null) {
+			this.trouble = null;
+			this.changed();
+		}
+	}
+
 	isOut(pane: InspectorPane): boolean {
 		return this.open.has(pane);
 	}
@@ -192,7 +200,9 @@ export class Popouts extends Store {
 		}
 		if (!this.openWindow(pane)) {
 			this.fail(
-				`The browser opened no window for ${PANE_TITLES[pane]}: allow pop-ups for this page.`,
+				this.open.size > 0
+					? `No window for ${PANE_TITLES[pane]}: this browser gave one and refuses another. Put a pane back to move this one out.`
+					: `No window for ${PANE_TITLES[pane]}: the browser refused it. Allow pop-ups for this page.`,
 			);
 			return false;
 		}

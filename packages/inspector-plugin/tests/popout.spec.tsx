@@ -347,8 +347,31 @@ describe("panes in a window of their own", () => {
 				".mji-status-notice",
 			) as HTMLElement;
 			expect(notice.hidden).toBe(false);
-			expect(notice.textContent).toContain("allow pop-ups");
-			expect(popOutButton(".mji-scene").title).toContain("allow pop-ups");
+			expect(notice.textContent).toContain("Allow pop-ups");
+			expect(popOutButton(".mji-scene").title).toContain("Allow pop-ups");
+		});
+
+		it("says so in the dock, until that is dismissed", () => {
+			vi.mocked(window.open).mockReturnValue(null);
+			inspector.popOut("scene");
+			const said = document.querySelector(
+				".mji-scene .mji-dock-notice",
+			) as HTMLElement;
+			expect(said.textContent).toContain("No window for Scene");
+			(
+				said.querySelector(".mji-dock-notice-close") as HTMLButtonElement
+			).click();
+			expect(document.querySelector(".mji-dock-notice")).toBeNull();
+		});
+
+		it("says that one window was given, when a second is refused", () => {
+			expect(inspector.popOut("inspector")).toBe(true);
+			vi.mocked(window.open).mockReturnValue(null);
+			expect(inspector.popOut("actions")).toBe(false);
+			expect(inspector.poppedOut).toEqual(["inspector"]);
+			expect(document.querySelector(".mji-dock-notice")?.textContent).toContain(
+				"refuses another",
+			);
 		});
 
 		it("does not throw from the button either, and says no more once one opens", () => {
