@@ -137,6 +137,7 @@ describe.each([
 			expect(inspector.isOpen).toBe(true);
 			expect(state.isPaused()).toBe(true);
 			expect(document.querySelector<HTMLElement>(".mji")?.hidden).toBe(false);
+			event.emit(event.KEYUP, undefined, input.KEY.I);
 			key(input.KEY.I);
 			expect(inspector.isOpen).toBe(false);
 			expect(state.isPaused()).toBe(false);
@@ -1276,6 +1277,21 @@ describe.each([
 			expect(inspector.isOpen).toBe(true);
 		});
 
+		it("toggles once for a held key the engine reports as pressed again", () => {
+			inspector.open();
+			// the engine has no binding for the key: each repeat is an edge
+			event.emit(event.KEYDOWN, undefined, input.KEY.P, true);
+			event.emit(event.KEYDOWN, undefined, input.KEY.P, true);
+			event.emit(event.KEYDOWN, undefined, input.KEY.P, true);
+			const shown = (): boolean =>
+				document.querySelector<HTMLElement>(".mji-profiler")?.hidden === false;
+			expect(shown()).toBe(true);
+			event.emit(event.KEYUP, undefined, input.KEY.P);
+			event.emit(event.KEYDOWN, undefined, input.KEY.P, true);
+			expect(shown()).toBe(false);
+			event.emit(event.KEYUP, undefined, input.KEY.P);
+		});
+
 		it("frames what the game's camera shows, once the view has left it", () => {
 			inspector.open();
 			const frame = document.querySelector<HTMLElement>(".mji-gameframe");
@@ -1904,8 +1920,10 @@ describe.each([
 			inspector.select(back);
 			key(input.KEY.H);
 			expect(back.visibilityLayer).toBe(0);
+			event.emit(event.KEYUP, undefined, input.KEY.H);
 			key(input.KEY.H);
 			expect(back.visibilityLayer).toBe(1);
+			event.emit(event.KEYUP, undefined, input.KEY.H);
 			inspector.hide(back);
 			inspector.hide(front);
 			key(input.KEY.SHIFT);

@@ -202,6 +202,7 @@ describe("events and animations", () => {
 			// while a filter has the keyboard
 			event.emit(event.KEYDOWN, undefined, input.KEY.P, true);
 			expect(panel().hidden).toBe(false);
+			event.emit(event.KEYUP, undefined, input.KEY.P);
 			// Enter gives the keyboard back
 			await userEvent.keyboard("{Enter}");
 			expect(document.activeElement).not.toBe(filter);

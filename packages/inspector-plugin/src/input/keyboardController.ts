@@ -90,6 +90,9 @@ export class KeyboardController {
 	private readonly actions: KeyboardActions;
 	/** whether Shift is down, for the arrow keys and H */
 	private shiftHeld = false;
+	// the keys that are down: the engine reports each repeat of a held key
+	// it has no binding for as a new press
+	private readonly held = new Set<number>();
 
 	/**
 	 * @param toggleKey - the key that opens and closes, an `input.KEY` code
@@ -100,6 +103,7 @@ export class KeyboardController {
 		this.actions = actions;
 		event.on(event.KEYDOWN, this.onKeyDown);
 		event.on(event.KEYUP, this.onKeyUp);
+		globalThis.addEventListener("blur", this.onBlur);
 	}
 
 	/**
@@ -132,14 +136,22 @@ export class KeyboardController {
 	destroy(): void {
 		event.off(event.KEYDOWN, this.onKeyDown);
 		event.off(event.KEYUP, this.onKeyUp);
+		globalThis.removeEventListener("blur", this.onBlur);
 	}
+
+	// a key released while the window was away is never told of
+	private readonly onBlur = (): void => {
+		this.held.clear();
+	};
 
 	private readonly onKeyDown = (
 		_action: string | undefined,
 		keyCode: number,
 		edge: boolean,
 	): void => {
-		this.pressed(keyCode, edge, document);
+		const first = edge && !this.held.has(keyCode);
+		this.held.add(keyCode);
+		this.pressed(keyCode, first, document);
 	};
 
 	// a key went down, in the window of that document
@@ -240,6 +252,7 @@ export class KeyboardController {
 		_action: string | undefined,
 		keyCode: number,
 	): void => {
+		this.held.delete(keyCode);
 		if (keyCode === input.KEY.SHIFT) {
 			this.shiftHeld = false;
 		}

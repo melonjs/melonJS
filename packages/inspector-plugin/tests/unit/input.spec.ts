@@ -145,6 +145,7 @@ describe("KeyboardController", () => {
 		expect(said).toEqual([]);
 		field.remove();
 		expect(isTyping()).toBe(false);
+		keyUp(KEY.P);
 		keyDown(KEY.P);
 		expect(said).toEqual(["profiler"]);
 	});
