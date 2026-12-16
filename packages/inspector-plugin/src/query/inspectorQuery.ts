@@ -8,7 +8,11 @@ import {
 	timer,
 	version,
 } from "melonjs";
-import type { ActionList, ActionOutcome } from "../actions/actionList.ts";
+import type {
+	ActionList,
+	ActionOrigin,
+	ActionOutcome,
+} from "../actions/actionList.ts";
 import type { AssetCatalog } from "../assets/assetCatalog.ts";
 import type { EventLog, LoggedEvent } from "../events/eventLog.ts";
 import { countScene } from "../geometry/sceneOverlays.ts";
@@ -464,22 +468,25 @@ export class InspectorQuery {
 	}
 
 	/**
-	 * The actions the game added with `inspector.addAction()`: its own debug
-	 * buttons, as the Actions tab lists them.
-	 * @returns each action's label, and the heading it is under (an empty
-	 * string for none)
+	 * The actions of the Actions tab: those the game added with
+	 * `inspector.addAction()`, and those someone wrote in the tab itself.
+	 * @returns each action's label, the heading it is under (an empty
+	 * string for none), and where it comes from: `"code"` for one the game
+	 * registered, `"user"` for one written in the tab
 	 */
-	actions(): { label: string; group: string }[] {
+	actions(): { label: string; group: string; origin: ActionOrigin }[] {
 		return this.sources.actions.entries.map((action) => ({
 			label: action.label,
 			group: action.group,
+			origin: action.origin,
 		}));
 	}
 
 	/**
-	 * Run one of the game's actions, as a click on its button does. The one
-	 * call that changes the game: it runs the code the game registered
-	 * under that label, and nothing else.
+	 * Run one of the actions, as a click on its button does. It changes the
+	 * game: it runs the code the game registered under that label, or that
+	 * someone wrote under it in the Actions tab, and nothing else. There is
+	 * no call that makes an action from text.
 	 * @param label - the action's label, as {@link InspectorQuery.actions} gives it
 	 * @returns whether it ran, and the error it threw when it did not; also
 	 * for a label that names no action

@@ -1,3 +1,4 @@
+import type { UserActions } from "../actions/userActions.ts";
 import type { EventLog } from "../events/eventLog.ts";
 import type { ProfilerData } from "../perf/profilerData.ts";
 import type { Store } from "../util/store.ts";
@@ -51,6 +52,8 @@ export interface InspectorUi {
 	inspector: InspectorModel;
 	/** the game's actions, and what became of each */
 	actions: ActionRunner;
+	/** the actions written in the Actions tab */
+	userActions: UserActions;
 	/** the frame times, the memory and the costs */
 	profiler: ProfilerData;
 	/** the engine's events */
@@ -136,7 +139,11 @@ export function Inspector(props: { ui: InspectorUi }) {
 							model={ui.inspector}
 							hidden={active !== "Inspector"}
 						/>
-						<ActionsPanel runner={ui.actions} hidden={active !== "Actions"} />
+						<ActionsPanel
+							runner={ui.actions}
+							user={ui.userActions}
+							hidden={active !== "Actions"}
+						/>
 					</>
 				)}
 			</TabbedDock>

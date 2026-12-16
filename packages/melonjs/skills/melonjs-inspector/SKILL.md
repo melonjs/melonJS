@@ -61,7 +61,7 @@ const report = await page.evaluate((id) => $inspector.inspect(id), enemies[0].id
 | `inspect(id)` | everything about one node: every section of the Inspector dock with its rows, a sprite's `animations`, its `effects` with uniforms and GLSL/WGSL source. Without an id, the selection |
 | `at(x, y)` | what is under a point of the game's screen (renderer pixels), the one on top first |
 | `select(id)` | selects it in the inspector, outlined over the game, for the person looking; `null` for nothing |
-| `actions()` | the debug actions the game added with `inspector.addAction`: each one's `label` and `group` |
+| `actions()` | the debug actions: each one's `label`, `group` and `origin` (`"code"`: added with `inspector.addAction`; `"user"`: written in the Actions tab) |
 | `runAction(label)` | runs one, as its button does: a promise of `{ ran, error }`. It changes the game, by running the game's own code |
 | `step(frames, { pause, resume })` | not a reading: runs the paused game `frames` whole frames (1) and leaves it paused, each one logic step long. `true` once they ran; `false` when the game is not paused. `pause: true` pauses a running game first, `resume: true` runs it again after |
 | `events({ filter, limit })` | the engine's events since the plugin was registered, the latest last |
@@ -237,6 +237,23 @@ that throws, or rejects, is reported (`{ ran: false, error }`, and marked in
 the tab) and breaks nothing. Add them where the plugin is registered, under
 the same `import.meta.env.DEV` test, so that none ships.
 
+A person can also write one in the tab, without touching the game's code:
+**+ New action**, a name, an optional heading, and JavaScript that runs as
+the body of a function given `$me` (the selection, `undefined` for none)
+and `inspector` (the plugin):
+
+```js
+$me.health = $me.maxHealth;                  // typed in the form
+```
+
+Those are kept by the browser for the page (not with `restore: false`),
+listed under "Written here" with a button to change and one to delete, and
+show in `actions()` with `origin: "user"`. An action the game registered
+under the same label wins. A snippet sees the page's globals, not the
+game's modules. **Only a person writes one**: the query API and the MCP
+server list and run actions, and have no call that takes code. When an
+action is missing, add it to the game's code with `addAction`.
+
 In a minified build class names are letters. The engine's are recovered; a
 game's need naming once:
 
@@ -288,6 +305,10 @@ glTF.
 | after `step_frames`, `wait` and `monitor_game` see nothing move | the step left the game paused: pass `resume: true`, or keep stepping |
 | `runAction(label)` resolves to `{ ran: false, error: 'There is no action "…".' }` | no action of that exact label: read `actions()`; the game adds them with `inspector.addAction`, after the plugin is registered |
 | an action's button shows a cross and a message | the action threw: the message is its error. The inspector is unaffected; fix the action |
+| an action written in the tab fails with `Cannot read properties of undefined` | its snippet uses `$me` with nothing selected: select a node first, or test `if ($me)` |
+| an action written in the tab says `player is not defined` | a snippet sees `$me`, `inspector` and the page's globals, not the game's modules: reach the game through `inspector.app`, or a global the game sets |
+| an action written in the tab is greyed, and another runs under its name | the game registered one with that label, and its own wins: rename the one written in the tab |
+| an action written in the tab is gone on another machine, or another page | they are kept in the browser's local storage, for one page: put the ones worth keeping in the game's code with `addAction` |
 | a field of the game's is missing from **Own fields** | its value is an instance of a class, or an object holding other objects: add a section with `inspector.groups.push`, or select the object it leads to |
 | a bookmark is gone | its node left the scene (removed, or its level unloaded): a bookmark is dropped with its node |
 | the selection has no outline over the game | the outline was turned off: Overlays menu, first line, or `O` |

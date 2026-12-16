@@ -125,8 +125,8 @@ describe("the MCP server", () => {
 		expect(run?.annotations?.readOnlyHint).toBe(false);
 		expect(run?.inputSchema.required).toEqual(["label"]);
 		expect((await call("game_actions")).data).toEqual([
-			{ label: "Give 100 coins", group: "" },
-			{ label: "Skip to level 9", group: "Levels" },
+			{ label: "Give 100 coins", group: "", origin: "code" },
+			{ label: "Skip to level 9", group: "Levels", origin: "code" },
 		]);
 		expect(
 			(await call("run_action", { label: "Give 100 coins" })).data,

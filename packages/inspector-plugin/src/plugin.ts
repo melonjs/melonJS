@@ -12,6 +12,7 @@ import {
 import { createElement } from "react";
 import packageJson from "../package.json" with { type: "json" };
 import { ActionList } from "./actions/actionList.ts";
+import { UserActions } from "./actions/userActions.ts";
 import { AssetCatalog } from "./assets/assetCatalog.ts";
 import { EventLog } from "./events/eventLog.ts";
 import { CanvasSpace } from "./geometry/canvasSpace.ts";
@@ -28,6 +29,7 @@ import { InspectorQuery } from "./query/inspectorQuery.ts";
 import { bookmarkStorage } from "./reload/bookmarkStore.ts";
 import { ReloadWatch } from "./reload/reloadWatch.ts";
 import { SessionKeeper } from "./reload/sessionKeeper.ts";
+import { userActionStorage } from "./reload/userActionStore.ts";
 import { Bookmarks } from "./scene/bookmarks.ts";
 import { ClickCycle } from "./scene/clickCycle.ts";
 import { ConsoleHandle } from "./scene/consoleHandle.ts";
@@ -133,9 +135,18 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	readonly events = new EventLog();
 	/**
 	 * The actions the game added, its own debug buttons: what the Actions
-	 * tab lists. See {@link InspectorPlugin#addAction}.
+	 * tab lists, with those written in the tab itself
+	 * ({@link InspectorPlugin#userActions}). See
+	 * {@link InspectorPlugin#addAction}.
 	 */
 	readonly actions = new ActionList();
+	/**
+	 * The actions written in the Actions tab: a name and a few lines of
+	 * JavaScript each, run with `$me` (the selection) and `inspector` (this
+	 * plugin). They are in {@link InspectorPlugin#actions} with the game's
+	 * own, and kept for each page across reloads unless `restore` is off.
+	 */
+	readonly userActions: UserActions;
 	/**
 	 * The bookmarked nodes, listed under the Scene tree: what the star on a
 	 * row adds to. Kept across reloads, for each page, unless `restore` is
@@ -259,6 +270,12 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			isAlive: this.isAlive,
 			// kept for the next load unless nothing is to come back
 			...((options.restore ?? true) ? { storage: bookmarkStorage() } : {}),
+		});
+		this.userActions = new UserActions({
+			actions: this.actions,
+			selected: () => this.selection.target,
+			inspector: this,
+			...((options.restore ?? true) ? { storage: userActionStorage() } : {}),
 		});
 		this.space = new CanvasSpace(this.app);
 		this.camera = new CameraHold(this.app);
@@ -504,6 +521,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			assets: this.assetsDock,
 			inspector: this.inspectorDock,
 			actions: this.actionRunner,
+			userActions: this.userActions,
 			profiler: this.profiler,
 			events: this.events,
 			tick: this.tick,
@@ -903,6 +921,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.assetsDock.destroy();
 		this.inspectorDock.destroy();
 		this.actionRunner.destroy();
+		// before the list is emptied: what was written here stays stored
+		this.userActions.destroy();
 		this.actions.clear();
 		this.history.clear();
 		this.selection.destroy();

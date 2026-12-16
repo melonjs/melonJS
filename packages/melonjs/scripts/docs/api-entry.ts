@@ -67,6 +67,9 @@ export {
 	WatchList,
 	EventLog,
 	type LoggedEvent,
+	type UserAction,
+	UserActions,
+	type UserActionStorage,
 } from "../../../inspector-plugin/src/index.ts";
 export {
 	MatterAdapter,

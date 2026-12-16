@@ -20,6 +20,7 @@ import {
 import { page } from "vitest/browser";
 import { InspectorPlugin } from "../src/index.ts";
 import { bookmarksKey } from "../src/reload/bookmarkStore.ts";
+import { userActionsKey } from "../src/reload/userActionStore.ts";
 import { buttonNamed, sections, shown, wait } from "./helpers/dom.ts";
 import {
 	clickAt,
@@ -672,8 +673,8 @@ describe("getting around a scene", () => {
 			);
 			// with the inspector closed too
 			expect(inspector.query.actions()).toEqual([
-				{ label: "Give 100 coins", group: "" },
-				{ label: "Skip to level 9", group: "Levels" },
+				{ label: "Give 100 coins", group: "", origin: "code" },
+				{ label: "Skip to level 9", group: "Levels", origin: "code" },
 			]);
 			expect(await inspector.query.runAction("Give 100 coins")).toEqual({
 				ran: true,
@@ -687,6 +688,78 @@ describe("getting around a scene", () => {
 			expect(await inspector.query.runAction("nothing")).toEqual({
 				ran: false,
 				error: 'There is no action "nothing".',
+			});
+		});
+
+		describe("written in the tab", () => {
+			const write = (label: string, code: string): void => {
+				inspector.userActions.set({ label, group: "", code });
+			};
+
+			it("run with the selection as $me and the plugin as inspector", async () => {
+				inspector.open();
+				inspector.select(enemy);
+				tab("Actions").click();
+				write("Heal", "$me.health = 9; inspector.select(null);");
+				actionButton("Heal")?.click();
+				await wait(0);
+				expect(enemy.health).toBe(9);
+				expect(inspector.selection.target).toBeNull();
+				enemy.health = 3;
+			});
+
+			it("are told from the game's own by a query, and run by it", async () => {
+				inspector.addAction("Give 100 coins", () => undefined);
+				write("Hurt", "throw new Error('ouch');");
+				expect(inspector.query.actions()).toEqual([
+					{ label: "Give 100 coins", group: "", origin: "code" },
+					{ label: "Hurt", group: "", origin: "user" },
+				]);
+				expect(await inspector.query.runAction("Hurt")).toEqual({
+					ran: false,
+					error: "ouch",
+				});
+				// a query reads and runs them: it has no way to write one
+				const calls = Object.getOwnPropertyNames(
+					Object.getPrototypeOf(inspector.query),
+				).filter((name) => /action/i.test(name));
+				expect(calls.sort()).toEqual(["actions", "runAction"]);
+			});
+
+			it("come back after the page is loaded again, and are not removed with the game's", async () => {
+				write("Heal", "$me.health = 9;");
+				expect(localStorage.getItem(userActionsKey())).toContain("Heal");
+				reload();
+				expect(inspector.userActions.entries).toEqual([
+					{ label: "Heal", group: "", code: "$me.health = 9;" },
+				]);
+				expect(inspector.query.actions()).toEqual([
+					{ label: "Heal", group: "", origin: "user" },
+				]);
+				// the game registers its own of that name after: it wins
+				let coins = 0;
+				inspector.addAction("Heal", () => {
+					coins++;
+				});
+				await inspector.query.runAction("Heal");
+				expect(coins).toBe(1);
+				expect(inspector.query.actions()).toEqual([
+					{ label: "Heal", group: "", origin: "code" },
+				]);
+				inspector.removeAction("Heal");
+				expect(inspector.query.actions()).toEqual([
+					{ label: "Heal", group: "", origin: "user" },
+				]);
+			});
+
+			it("are not kept by a page that asked to start afresh", () => {
+				write("Heal", "1;");
+				inspector.destroy();
+				inspector = new InspectorPlugin({ restore: false }, app);
+				expect(inspector.userActions.entries).toEqual([]);
+				write("Hurt", "1;");
+				expect(localStorage.getItem(userActionsKey())).toContain("Heal");
+				expect(localStorage.getItem(userActionsKey())).not.toContain("Hurt");
 			});
 		});
 

@@ -1,6 +1,13 @@
 import { Store } from "../util/store.ts";
 
 /**
+ * Where an action comes from: `"code"` for one the game registered with
+ * `inspector.addAction()`, `"user"` for one written in the Actions tab.
+ * @category Inspector
+ */
+export type ActionOrigin = "code" | "user";
+
+/**
  * A button a game adds to the inspector for its own use: a shortcut to a
  * state that takes time to reach by playing.
  * @category Inspector
@@ -12,6 +19,8 @@ export interface InspectorAction {
 	group: string;
 	/** what it does; a promise is waited for */
 	run: () => unknown;
+	/** whether the game registered it, or someone wrote it in the Actions tab */
+	origin: ActionOrigin;
 }
 
 /**
@@ -55,9 +64,15 @@ export class ActionList extends Store {
 	 * @param label - what its button says
 	 * @param run - what it does
 	 * @param [group] - the heading it is listed under
+	 * @param [origin] - where it comes from: the game's code unless said
 	 */
-	add(label: string, run: () => unknown, group = ""): void {
-		const action = { label, group, run };
+	add(
+		label: string,
+		run: () => unknown,
+		group = "",
+		origin: ActionOrigin = "code",
+	): void {
+		const action = { label, group, run, origin };
 		const index = this.indexOf(label);
 		if (index === -1) {
 			this.actions.push(action);
@@ -65,6 +80,15 @@ export class ActionList extends Store {
 			this.actions[index] = action;
 		}
 		this.changed();
+	}
+
+	/**
+	 * The action of a label.
+	 * @param label - its label
+	 * @returns the action, or `undefined` when there is none
+	 */
+	get(label: string): InspectorAction | undefined {
+		return this.actions[this.indexOf(label)];
 	}
 
 	/**
@@ -97,9 +121,7 @@ export class ActionList extends Store {
 	 * @returns what became of it, once it is done
 	 */
 	async run(label: string): Promise<ActionOutcome> {
-		const action = this.actions[this.indexOf(label)] as
-			| InspectorAction
-			| undefined;
+		const action = this.get(label);
 		if (action === undefined) {
 			return { ran: false, error: `There is no action "${label}".` };
 		}

@@ -25,7 +25,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **what the transform does**: where a renderable ends up once its containers have moved it, its rotation (in 3D, an angle about an axis: `90° about Y`), its scale (negative for a mirror), a skew, a flip, a move held by the matrix rather than by its position, and the matrix itself when it is not the identity
 - **click to select**: what is under the pointer, then on the next click what is under that; nothing needs registering for pointer events
 - **or play the game**: turn **Pick** off in the toolbar and the pointer and touches are the game's again, so a game played with the mouse or with on-screen touch controls is played with the docks showing its values
-- **actions**: a game's own debug buttons (`inspector.addAction("Give 100 coins", ...)`), in an Actions tab beside the Inspector: see [Actions](#actions)
+- **actions**: a game's own debug buttons (`inspector.addAction("Give 100 coins", ...)`), in an Actions tab beside the Inspector, where one can also be written on the spot, as a few lines of JavaScript the browser keeps for the page: see [Actions](#actions)
 - **a view of your own**: in 2D, drag to slide and wheel to zoom, past the camera's bounds; in 3D, drag to orbit, right-drag (or Shift) to slide, wheel to go closer
 - **a camera bar** on the viewport: closer, further, back to the game's view; the arrow keys, `+` and `−` move the view too
 - **an orientation gizmo** in 3D: the world's three axes in the corner of the viewport, turning with the camera. Click the end of an axis to look from that side, drag it to turn the view
@@ -164,6 +164,7 @@ inspector.pick(x, y);                // what is under a point of the screen, fro
 inspector.registerClassNames({ PlayerEntity });   // for a minified build
 inspector.watch(player, "health");   // keep a value in view: see "Watching values"
 inspector.addAction("Give 100 coins", () => { game.coins += 100; });   // see "Actions"
+inspector.userActions.entries;       // the actions written in the Actions tab: set(action), remove(label)
 inspector.bookmarks.add(player);     // and remove(player), has(player), entries, clear()
 inspector.togglePick(false);         // the pointer is the game's; togglePick(true) takes it back
 inspector.isPicking;
@@ -209,7 +210,7 @@ $inspector.inspect(id);                         // every section of one node, as
 | `inspect(id)` | one node: each section of the Inspector dock with its rows, a sprite's `animations`, its shader `effects` with their uniforms and source. Without an id, the selection |
 | `at(x, y)` | what is under a point of the game's screen, in renderer pixels, the one on top first: what a click there selects |
 | `select(id)` | selects the node in the inspector, for the person looking; `null` for nothing |
-| `actions()` | the actions the game added with `addAction`: each one's `label` and `group` |
+| `actions()` | the actions of the Actions tab: each one's `label`, `group` and `origin`, `"code"` for one the game added with `addAction`, `"user"` for one written in the tab |
 | `runAction(label)` | runs one, as a click on its button does; a promise of `{ ran, error }`: whether it ran, and the error it threw when it did not |
 | `step(frames, { pause, resume })` | not a reading: runs the paused game for whole frames (1 unless given) and leaves it paused; `true` once they ran, `false` when the game is not paused or is loading. `pause: true` pauses a running game first, `resume: true` runs it again after |
 | `events({ filter, limit })` | the engine's events, the latest last |
@@ -303,19 +304,19 @@ Then start the game's dev server and ask: "open the game at http://localhost:517
 | `nodes_at` | what is under a point of the game's screen, the one on top first |
 | `game_events` | the engine's events since the game started, in order, with their values |
 | `game_assets` | what is loaded, by kind, with about what each takes in memory |
-| `game_actions` | the debug actions the game itself added (see [Actions](#actions)): their labels and groups |
+| `game_actions` | the debug actions of the game (see [Actions](#actions)), those it added and those written in the Actions tab: their labels, groups and origin |
 | `game_performance` | one reading: frame rate, update and draw time, objects, heap, asset memory |
 | `monitor_game` | follows the game for some seconds: frame times (average, 95th percentile, slow frames), heap growth, asset memory, and optionally what each class costs |
 | `press_keys` | holds keys down for a time, as a player does |
 | `click_game` | clicks the game at a point of its screen |
-| `run_action` | runs one of the game's own actions by its label, and says whether it ran or what it threw |
+| `run_action` | runs one of those actions by its label, and says whether it ran or what it threw |
 | `step_frames` | pauses the game and runs it an exact number of frames (1 unless given, at most 600), to look at one frame at a time; `resume` lets it run again after |
 | `wait` | lets the game run before the next call |
 | `screenshot` | a picture of the game as drawn now |
 | `console_messages` | the errors, exceptions and warnings the page reported |
 | `close_game` | closes the game and the browser |
 
-The tools that look are read-only: they change nothing in the game. `press_keys` and `click_game` are what a player could do, `step_frames` lets the game run its own frames, and `run_action` runs what the game's own developer put behind a button. There is no tool that runs code of the assistant's in the page.
+The tools that look are read-only: they change nothing in the game. `press_keys` and `click_game` are what a player could do, `step_frames` lets the game run its own frames, and `run_action` runs what the game's own developer put behind a button, in the game's code or in the Actions tab. There is no tool that runs code of the assistant's in the page, and none that writes an action.
 
 Node ids come from `find_nodes`, `scene_tree` and `nodes_at`, and are good for as long as the game stays open.
 
@@ -382,9 +383,32 @@ inspector.removeAction("Give 100 coins");
 - An action is named by its label: adding one of the same label replaces the first, `removeAction(label)` takes it away. `group` is the heading it is listed under.
 - An action that throws, or whose promise is rejected, does not break the inspector: its button is marked as failed, with the error under it, until it is run again. One that returns a promise shows as running until it settles.
 - Once an action is done the game is drawn again and the docks read it again, so what it changed shows even while the game is paused.
-- A program runs them too: `inspector.query.actions()` lists them (`label`, `group`), and `await inspector.query.runAction(label)` runs one and returns `{ ran, error }`. The MCP server has them as `game_actions` and `run_action`: an assistant asked to check the third level goes there the way the developer does.
+- A program runs them too: `inspector.query.actions()` lists them (`label`, `group`, `origin`), and `await inspector.query.runAction(label)` runs one and returns `{ ran, error }`. The MCP server has them as `game_actions` and `run_action`: an assistant asked to check the third level goes there the way the developer does.
 
-The list itself is `inspector.actions` (`entries`, `add`, `remove`, `run`, `clear`, `onChange`). Running an action is the one way a program driving the inspector changes the game's own state, and it runs the code the game registered under that label, nothing else.
+The list itself is `inspector.actions` (`entries`, `get`, `add`, `remove`, `run`, `clear`, `onChange`).
+
+### Written in the tab
+
+An action does not have to be in the game's code. **+ New action**, at the bottom of the tab, opens a form: a name, a heading to list it under (optional), and a few lines of JavaScript.
+
+```js
+// "Full health", with a renderable selected
+$me.health = $me.maxHealth;
+
+// "Select the player": a snippet may return a promise, which is waited for
+inspector.select(inspector.app.world.getChildByName("player")[0]);
+```
+
+- The snippet is the body of a function given two names: **`$me`**, the selected renderable (`undefined` when nothing is selected), and **`inspector`**, the plugin. It sees the page's globals as any script does, and nothing of the game's modules: what a game wants its snippets to reach, it puts within reach (`inspector.app`, a global of its own).
+- They are listed under **Written here**, after the game's own, each with a button to change it (✎) and one to delete it (✕). The game's own have neither: they are changed in the game's code.
+- A snippet that throws is a failed action like any other: marked, with its error, and the game's loop never sees the error. One that cannot be read as JavaScript is not saved, and the form says what is wrong with it.
+- They are kept in the browser's local storage, for each page, and are back after a reload, and the next day. `restore: false` keeps none.
+- **The game's own wins**: when the game registers an action under the label of one written here, the game's is the one listed and run, and the form says so. The one written here is kept, greyed, and runs again if the game's is removed.
+- A program lists and runs them as the others (`origin: "user"`). It cannot write one: neither the query API nor the MCP server takes code as text, so an assistant driving the inspector runs what the developer wrote, and nothing of its own.
+
+From code they are `inspector.userActions`: `entries` (`label`, `group`, `code`), `set(action, replacing)`, `remove(label)`, `isShadowed(label)`, `check(code)`.
+
+Running an action is, with stepping, the way a program driving the inspector changes the game's own state, and it runs the code its developer registered or wrote under that label, nothing else.
 
 ## Around a large scene
 
@@ -540,7 +564,7 @@ A development build needs none of this.
 - **A step runs the game**: the Step button, `N`, `inspector.step()` or a program's `query.step()` run whole frames of the paused game, which moves on as it would running. The game has its own camera for those frames, where the last one left it, and the inspector's view is put back after.
 - **While the game runs** with the inspector open (the play button, or `pause: false`), the camera is the game's and so is the keyboard: the view keys do nothing, so that a game whose arrows walk the hero is not also sliding the view. Only the key that closes the inspector is read.
 - **The pointer does not reach the game** while the inspector is open and **Pick** is on, running or not: a click selects. With Pick off (the toolbar's button, the `pick` option, `togglePick(false)`), the inspector listens to nothing on the canvas: clicks, drags, the wheel and touches are the game's, as with the inspector closed. It is remembered across a reload.
-- **An action runs the game's own code**: what a game added with `addAction`, when its button is clicked or a program calls `runAction`. What it changes is the game's business, and is not put back on closing.
+- **An action runs the game's own code**: what a game added with `addAction`, or what was written in the Actions tab, when its button is clicked or a program calls `runAction`. What it changes is the game's business, and is not put back on closing.
 - **Hiding a node** uses the engine's own way of keeping something off a camera: it is put on no visibility layer (`visibilityLayer = 0`), which no camera draws, with everything in it. Its opacity is not touched, it is not drawn at all, and it still updates, collides and receives pointer events. Its own layers are put back when it is shown again or the inspector closes. It is the one thing the inspector changes in the scene.
 - **It listens to the engine's events** from the moment it is registered, to list them in the Events panel: a listener on each, which keeps a line of text. Those published every frame are not listened to unless asked for.
 - **The canvas is shown between the docks** by a CSS transform, taken off on closing. Its size does not change, so the engine sees no resize.
@@ -584,7 +608,7 @@ The source is one folder a concern. `plugin.ts` holds the parts and the public A
 | `geometry/` | where things are on the screen: the canvas and the page, bounds, the overlays' lines |
 | `view/` | the camera while the inspector holds it: one control for a 2D camera, one for a 3D one; and what is drawn over the game and who its pointer belongs to (the overlays, the outline, Pick) |
 | `input/` | the pointer on the canvas, and the keys |
-| `actions/`, `assets/`, `events/`, `perf/`, `reload/` | the actions a game added; the asset catalog; the log of the engine's events; the frame meter, the draw counter, the cost recorder and the figures the profiler shows; the file watcher and what is kept across a reload (the session, the bookmarks) |
+| `actions/`, `assets/`, `events/`, `perf/`, `reload/` | the actions a game added and those written in the tab; the asset catalog; the log of the engine's events; the frame meter, the draw counter, the cost recorder and the figures the profiler shows; the file watcher and what is kept across a reload (the session, the bookmarks, the actions written in the tab) |
 | `ui/` | what is drawn in the page, in React: `inspector.tsx` is the whole tree and `root.tsx` where React starts and stops; then `docks/` (with the Inspector dock's own `sections/`), `panels/` under the viewport, `bars/`, what is laid over the `viewport/`, and the `widgets/` and hooks they are all made of. A `.tsx` file draws; beside it, a `…Model.ts` is what it draws, read from the game and kept with no React in it |
 | `util/` | reading and formatting values; `store.ts`, what every piece of the inspector's state is kept in |
 | `mcp/` | the MCP server, which runs in Node and not in the game: `gameSession.ts` drives the browser and asks the inspector, `tools.ts` says what each tool is, `server.ts` puts them on a server, `cli.ts` is the program |

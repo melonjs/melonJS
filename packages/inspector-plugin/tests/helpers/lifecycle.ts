@@ -2,6 +2,7 @@ import { state } from "melonjs";
 import type { InspectorPlugin } from "../../src/index.ts";
 import { bookmarksKey } from "../../src/reload/bookmarkStore.ts";
 import { sessionKey } from "../../src/reload/sessionState.ts";
+import { userActionsKey } from "../../src/reload/userActionStore.ts";
 
 /** where the docks' layout is kept from one visit to the next */
 const LAYOUT_KEY = "melonjs-inspector-layout";
@@ -23,6 +24,7 @@ export function restoreSession(saved: string): void {
 export function forgetInspector(): void {
 	localStorage.removeItem(LAYOUT_KEY);
 	localStorage.removeItem(bookmarksKey());
+	localStorage.removeItem(userActionsKey());
 	sessionStorage.removeItem(sessionKey());
 }
 

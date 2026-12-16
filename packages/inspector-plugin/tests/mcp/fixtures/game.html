@@ -30,7 +30,7 @@
 			const hero = { id: "n2", name: "hero", class: "Sprite", detail: "", kind: "2d", children: 0, drawn: true };
 			window.$inspector = {
 				overview: () => ({ engine: "20.21.0", renderer: "WebGLRenderer", camera: "2d", screen: { width: 320, height: 200 }, keys: state.keys, clicks: state.clicks, coins: state.coins, frame: state.frame, paused: state.paused }),
-				actions: () => actions.map(({ label, group }) => ({ label, group })),
+				actions: () => actions.map(({ label, group }) => ({ label, group, origin: "code" })),
 				runAction: async (label) => {
 					const action = actions.find((candidate) => candidate.label === label);
 					if (action === undefined) {

@@ -186,7 +186,7 @@ export const TOOLS: Tool[] = [
 	asks(
 		"game_actions",
 		"The game's own actions",
-		"The debug actions the game itself added with inspector.addAction(): shortcuts its developer wrote to reach a state without playing up to it (give coins, skip to a level, spawn an enemy). Each has a label and the group it is listed under. An empty list means the game added none. Run one with run_action.",
+		"The debug actions the game itself added with inspector.addAction(): shortcuts its developer wrote to reach a state without playing up to it (give coins, skip to a level, spawn an enemy). Each has a label, the group it is listed under, and an origin: `code` for one the game registered, `user` for one its developer wrote in the inspector's Actions tab. An empty list means there is none. Run one with run_action; there is no tool that writes one.",
 		"actions",
 	),
 	asks(
@@ -261,7 +261,7 @@ export const TOOLS: Tool[] = [
 		name: "run_action",
 		title: "Run one of the game's actions",
 		description:
-			"Run a debug action the game itself added, by its label as game_actions gives it: the same as a click on its button in the inspector's Actions tab. It runs the game's own code and so changes the game; it runs nothing but what the game registered under that label. Returns whether it ran, and the error it threw when it did not. Look at the result with inspect_node, game_events or screenshot.",
+			"Run a debug action of the game, by its label as game_actions gives it: the same as a click on its button in the inspector's Actions tab. It runs the code its developer registered or wrote under that label, and so changes the game; it runs nothing else. Returns whether it ran, and the error it threw when it did not. Look at the result with inspect_node, game_events or screenshot.",
 		input: {
 			label: z
 				.string()

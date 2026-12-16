@@ -1,8 +1,14 @@
 export {
 	ActionList,
+	type ActionOrigin,
 	type ActionOutcome,
 	type InspectorAction,
 } from "./actions/actionList.ts";
+export {
+	type UserAction,
+	type UserActionStorage,
+	UserActions,
+} from "./actions/userActions.ts";
 export { EventLog, type LoggedEvent } from "./events/eventLog.ts";
 export type { OverlayName } from "./geometry/sceneOverlays.ts";
 export type {

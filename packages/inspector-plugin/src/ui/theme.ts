@@ -396,6 +396,31 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-action-mark { flex: none; width: 14px; text-align: center; }
 .mji-action-failed { color: #ff6b6b; }
 .mji-action-error { margin: 2px 20px 4px 2px; color: #ff6b6b; font-size: 11px; white-space: normal; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.mji-actions-user { margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--mji-line); }
+.mji-actions-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.mji-actions-title { margin: 4px 2px; color: var(--mji-dim); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.mji-button.mji-actions-new { color: var(--mji-accent); }
+.mji-action-form { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; padding: 6px; background: var(--mji-base); border: 1px solid var(--mji-line); border-radius: 4px; }
+.mji-field {
+	font: inherit;
+	color: var(--mji-text);
+	background: var(--mji-dark);
+	border: 1px solid var(--mji-line);
+	border-radius: 4px;
+	padding: 4px 6px;
+	min-width: 0;
+	outline: none;
+}
+.mji-field:focus { border-color: var(--mji-accent); }
+.mji-field::placeholder { color: var(--mji-dim); }
+.mji-field-code { font: 11px ui-monospace, Menlo, Consolas, monospace; resize: vertical; min-height: 60px; white-space: pre; tab-size: 2; }
+.mji-action-hint, .mji-action-note { color: var(--mji-dim); font-size: 11px; white-space: normal; }
+.mji-action-note { color: #e0b050; }
+.mji-action-hint code { color: var(--mji-text); }
+.mji-action-form .mji-action-error { margin: 0; }
+.mji-action-form-buttons { display: flex; gap: 6px; }
+.mji-button.mji-action-save { background: var(--mji-raised); border-color: var(--mji-accent); }
+.mji-button.mji-action-cancel { border-color: var(--mji-line); }
 .mji-actions-sample {
 	display: block;
 	margin-top: 8px;
