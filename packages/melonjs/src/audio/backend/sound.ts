@@ -2,6 +2,7 @@ import { appleVendor } from "../../system/platform.ts";
 import { loadBuffer } from "./buffer.ts";
 import { cache } from "./cache.ts";
 import { audioEngine } from "./core.ts";
+import { audioError, describeAudioError, failureOf } from "./errors.ts";
 import { installSpatialOnSound } from "./spatial.ts";
 import {
 	type EventListener,
@@ -255,7 +256,7 @@ class Sound {
 								(args[0] === null || typeof args[0] === "number") &&
 								typeof args[1] === "string"
 							) {
-								o.onloaderror(args[0], args[1]);
+								o.onloaderror(args[0], args[1], args[2]);
 							}
 						},
 					},
@@ -270,7 +271,7 @@ class Sound {
 								typeof args[0] === "number" &&
 								typeof args[1] === "string"
 							) {
-								o.onplayerror(args[0], args[1]);
+								o.onplayerror(args[0], args[1], args[2]);
 							}
 						},
 					},
@@ -334,7 +335,12 @@ class Sound {
 		}
 
 		if (audioEngine.noAudio) {
-			this._emit("loaderror", null, "No audio support.");
+			this._emit(
+				"loaderror",
+				null,
+				"No audio support.",
+				audioError("NotSupportedError", "No audio support."),
+			);
 			return this;
 		}
 
@@ -354,6 +360,10 @@ class Sound {
 						"loaderror",
 						null,
 						"Non-string found in selected audio sources - ignoring.",
+						audioError(
+							"NotSupportedError",
+							"Non-string found in selected audio sources - ignoring.",
+						),
 					);
 					continue;
 				}
@@ -383,6 +393,10 @@ class Sound {
 				"loaderror",
 				null,
 				"No codec support for selected audio sources.",
+				audioError(
+					"NotSupportedError",
+					"No codec support for selected audio sources.",
+				),
 			);
 			return this;
 		}
@@ -452,6 +466,10 @@ class Sound {
 		if (!sound) {
 			return null;
 		}
+
+		// played again while its refused start waits for a gesture: this
+		// play replaces that one
+		this._cancelGestureWait(sound);
 
 		if (id && !sprite) {
 			sprite = sound._sprite || "__default";
@@ -566,13 +584,13 @@ class Sound {
 					// typed as always returning a promise, but browsers before the
 					// promise-returning spec return undefined
 					const play = node.play() as Promise<void> | undefined;
-
-					if (
-						play &&
+					const isPromise =
+						play !== undefined &&
 						typeof Promise !== "undefined" &&
 						(play instanceof Promise ||
-							typeof (play as any).then === "function")
-					) {
+							typeof (play as any).then === "function");
+
+					if (isPromise) {
 						this._playLock = true;
 
 						setParams();
@@ -584,20 +602,57 @@ class Sound {
 									node._unlocked = true;
 								}
 								if (!internal) {
+									// A pause, stop or other call made while the start
+									// was pending waits in the queue, and the `play`
+									// event only takes a queued play off it: what
+									// came after was never run, so a pause made right
+									// after play() was lost and the clip played on.
+									// Run it, as the Web Audio path does.
+									const queued = this._queue[0];
 									this._emit("play", sound._id);
+									if (queued !== undefined && queued.event !== "play") {
+										this._loadQueue();
+									}
 								} else {
 									this._loadQueue();
 								}
 							})
-							.catch(() => {
+							.catch((error: unknown) => {
 								this._playLock = false;
+								// its end timer counted down a start that never came
+								this._clearTimer(sound._id);
+								sound._ended = true;
+								sound._paused = true;
+								// Refused by the autoplay policy: it starts on the
+								// player's next gesture instead, as a Web Audio clip
+								// waits for its context to resume. It waits paused,
+								// so a stop() or pause() before the gesture is kept
+								// (and cancels the wait) rather than queued behind a
+								// start that would then sound first. Before, it was
+								// marked ended and never tried again: music started
+								// on the title screen stayed silent for good.
+								if (
+									failureOf(error) === "blocked" &&
+									sound._node === node &&
+									this._state !== "unloaded"
+								) {
+									const cancel = audioEngine._onNextGesture(() => {
+										sound._gestureWait = undefined;
+										sound._ended = false;
+										playHtml5();
+									});
+									if (cancel !== null) {
+										sound._ended = false;
+										sound._gestureWait = cancel;
+										return;
+									}
+								}
 								this._emit(
 									"playerror",
 									sound._id,
-									"Playback was unable to start. This is most commonly an issue on mobile devices and Chrome where playback was not within a user interaction.",
+									`Playback was unable to start: ${describeAudioError(error)}`,
+									error,
 								);
-								sound._ended = true;
-								sound._paused = true;
 							});
 					} else if (!internal) {
 						this._playLock = false;
@@ -608,11 +663,18 @@ class Sound {
 					node.playbackRate = sound._rate;
 
 					if (node.paused) {
-						this._emit(
-							"playerror",
-							sound._id,
-							"Playback was unable to start. This is most commonly an issue on mobile devices and Chrome where playback was not within a user interaction.",
-						);
+						// Refused. With a promise its rejection reports it, once
+						// (above): this reported it a second time, for the same
+						// voice (goldfire/howler.js#1782). Only a play() that
+						// returns nothing has no other way to tell.
+						if (!isPromise) {
+							this._emit(
+								"playerror",
+								sound._id,
+								"Playback was unable to start.",
+								audioError("NotAllowedError", "Playback was unable to start."),
+							);
+						}
 						return;
 					}
 
@@ -633,7 +695,8 @@ class Sound {
 					this._emit(
 						"playerror",
 						sound._id,
-						err instanceof Error ? err.message : String(err),
+						`Playback was unable to start: ${describeAudioError(err)}`,
+						err,
 					);
 				}
 			};
@@ -695,6 +758,12 @@ class Sound {
 
 			const sound = this._soundById(ids[i]);
 
+			// paused before the gesture its refused start waits for: it stays
+			// paused, and play() resumes it
+			if (sound) {
+				this._cancelGestureWait(sound);
+			}
+
 			if (sound && !sound._paused) {
 				const seekResult = this.seek(ids[i]);
 				sound._seek = typeof seekResult === "number" ? seekResult : 0;
@@ -751,6 +820,9 @@ class Sound {
 			const sound = this._soundById(ids[i]);
 
 			if (sound) {
+				// stopped before the gesture its refused start waits for: it
+				// does not start on it
+				this._cancelGestureWait(sound);
 				sound._seek = sound._start || 0;
 				sound._rateSeek = 0;
 				sound._paused = true;
@@ -1389,6 +1461,9 @@ class Sound {
 
 		const sounds = this._sounds;
 		for (let i = 0; i < sounds.length; i++) {
+			// a start waiting for a gesture is paused, so the stop below
+			// would not reach it
+			this._cancelGestureWait(sounds[i]);
 			if (!sounds[i]._paused) {
 				this.stop(sounds[i]._id);
 			}
@@ -1517,7 +1592,26 @@ class Sound {
 		return this;
 	}
 
-	_emit(event: string, id?: number | null, msg?: string): this {
+	/**
+	 * Stops a voice waiting for a gesture to retry a start the autoplay
+	 * policy refused.
+	 * @param sound - the voice
+	 * @ignore
+	 * @internal
+	 */
+	_cancelGestureWait(sound: Voice): void {
+		if (sound._gestureWait !== undefined) {
+			sound._gestureWait();
+			sound._gestureWait = undefined;
+		}
+	}
+
+	_emit(
+		event: string,
+		id?: number | null,
+		msg?: string,
+		error?: unknown,
+	): this {
 		const events = (this as unknown as Record<string, EventListener[]>)[
 			`_on${event}`
 		];
@@ -1526,7 +1620,7 @@ class Sound {
 			if (!events[i].id || events[i].id === id || event === "load") {
 				const fn = events[i].fn;
 				setTimeout(() => {
-					fn(id, msg);
+					fn(id, msg, error);
 				}, 0);
 
 				if (events[i].once) {

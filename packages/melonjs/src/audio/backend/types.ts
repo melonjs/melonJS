@@ -53,15 +53,20 @@ export interface SoundOptions {
 	onfade?: () => void;
 	/** Fires when the sound has been loaded. */
 	onload?: () => void;
-	/** Fires when the sound is unable to load. */
 	/**
 	 * Called when the clip fails to load. `id` is the voice that failed, or
 	 * `null` when the failure belongs to the clip as a whole (decode failure,
-	 * no codec, no audio support).
+	 * no codec, no audio support). `error` is what the browser gave (an
+	 * element's `MediaError`, the decode's `EncodingError`), or a
+	 * `NotSupportedError` for no codec or no audio; `failureOf()` reads it.
 	 */
-	onloaderror?: (id: number | null, msg: string) => void;
-	/** Fires when the sound is unable to play. */
-	onplayerror?: (id: number, msg: string) => void;
+	onloaderror?: (id: number | null, msg: string, error?: unknown) => void;
+	/**
+	 * Called when a voice fails to start, with the rejection of the element's
+	 * `play()` as `error`. A start the autoplay policy refused is not one: it
+	 * waits for the player's next gesture and starts there.
+	 */
+	onplayerror?: (id: number, msg: string, error?: unknown) => void;
 	/** Fires when the sound has been paused. */
 	onpause?: () => void;
 	/** Fires when the sound begins playing. */

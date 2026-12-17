@@ -2,6 +2,7 @@ import { fetchData } from "../../utils/fetchdata.js";
 import { cache } from "./cache.ts";
 import type { Sound } from "./core.ts";
 import { audioEngine } from "./core.ts";
+import { audioError } from "./errors.ts";
 import { applySpatialAfterLoad } from "./spatial.ts";
 
 /**
@@ -91,8 +92,16 @@ export const loadBuffer = (self: Sound) => {
 };
 
 export const decodeAudioData = (arraybuffer: ArrayBuffer, self: Sound) => {
-	const error = () => {
-		self._emit("loaderror", null, "Decoding audio data failed.");
+	// the browser's EncodingError, or one standing for it when the decode
+	// gave nothing back: either way the bytes are not audio, and fetching
+	// them again will not change that
+	const error = (err?: unknown) => {
+		self._emit(
+			"loaderror",
+			null,
+			"Decoding audio data failed.",
+			err ?? audioError("EncodingError", "Decoding audio data failed."),
+		);
 	};
 
 	const success = (buffer: AudioBuffer) => {

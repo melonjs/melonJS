@@ -34,6 +34,9 @@
 - Tiled: a text or map background color with alpha, which Tiled writes as `#AARRGGBB`, keeps its color and alpha (thanks @vtxe02023274)
 - Tween: a tween started while the game is paused waits for it to resume, as one running when the pause came does, unless `updateWhenPaused` is set
 - Tiled: an object or group layer of opacity 0 is drawn clear, not opaque, and a TMX group saved with `visible="1"` is shown (thanks @vtxe02023274)
+- Audio: a streamed clip (`stream: true`) played before the player's first click or key press starts on it, instead of staying silent
+- Audio: a clip that fails to load or start says why in the console; one that is not audio, or no codec can play, fails without retrying
+- Audio: a streamed clip paused or stopped right after `play()`, before it had started, stays paused or stopped instead of playing on
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used

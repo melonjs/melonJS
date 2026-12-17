@@ -1,5 +1,6 @@
 // Import audioEngine singleton from core.ts
 import { audioEngine, type Sound } from "./core.ts";
+import { describeAudioError } from "./errors.ts";
 import { applySpatialAfterLoad, installSpatialOnVoice } from "./spatial.ts";
 import {
 	type GainNodeWithBufferSource,
@@ -113,6 +114,13 @@ export class Voice {
 	 * @internal
 	 */
 	_interval?: ReturnType<typeof setInterval> | undefined;
+	/**
+	 * Cancels the wait of a play the autoplay policy refused, which runs
+	 * again on the player's next gesture; set only while it waits.
+	 * @ignore
+	 * @internal
+	 */
+	_gestureWait?: (() => void) | undefined;
 
 	constructor(sound: Sound) {
 		this._parent = sound;
@@ -223,8 +231,16 @@ export class Voice {
 
 	_errorListener(): void {
 		if (this._node && isHTMLAudioElement(this._node)) {
-			const errorCode = this._node.error ? this._node.error.code : 0;
-			this._parent._emit("loaderror", this._id, String(errorCode));
+			// the element's own MediaError, which says whether the file was
+			// missing, not audio, or cut short; its bare code was all that was
+			// passed on
+			const error = this._node.error;
+			this._parent._emit(
+				"loaderror",
+				this._id,
+				error ? describeAudioError(error) : "the audio element failed",
+				error ?? undefined,
+			);
 			if (this._errorFn) {
 				this._node.removeEventListener("error", this._errorFn, false);
 			}

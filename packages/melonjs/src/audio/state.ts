@@ -13,6 +13,7 @@
  */
 
 import { audioEngine } from "./backend/core.ts";
+import { failureOf } from "./backend/errors.ts";
 import type { SpatialSound } from "./backend/spatial.ts";
 
 /**
@@ -95,7 +96,9 @@ export function getSoundOrThrow(sound_name: string): SpatialSound {
 
 /**
  * Event listener callback on load error. Retries the load up to 3
- * times, then either fails the load or disables audio (depending on the
+ * times (not at all when the bytes are not audio or no codec can play them,
+ * which a retry cannot change: `reason` carries the backend's error), then
+ * either fails the load or disables audio (depending on the
  * `stopOnAudioError` flag re-exported from `audio.ts`). Either way the outcome
  * is reported through a callback — nothing is thrown, because this runs from a
  * timer callback where a throw could not be caught by anyone.
@@ -107,14 +110,23 @@ export const soundLoadError = function (
 	onerror_cb?: () => void,
 	stopOnError: boolean = true,
 	oncontinue_cb?: () => void,
+	reason: { message?: string; error?: unknown } = {},
 ): void {
 	// per-sound retry budget — a single shared counter let parallel loads
 	// steal each other's retries: three failures of one flaky file pushed
 	// ANOTHER sound's first failure straight over the give-up threshold
 	const retries = state.retryCounters[sound_name] ?? 0;
-	if (retries >= 3) {
+	// A file that is not audio, or a format nothing here can play, fails the
+	// same way however often it is fetched: it was tried three more times
+	// before giving up. A file that could not be fetched may come next time.
+	const failure = failureOf(reason.error);
+	const hopeless = failure === "unsupported" || failure === "decode";
+	if (retries >= 3 || hopeless) {
 		delete state.retryCounters[sound_name];
-		const errmsg = `melonJS: failed loading ${sound_name}`;
+		// and why, which the message never said
+		const errmsg = `melonJS: failed loading ${sound_name}${
+			reason.message ? `: ${reason.message}` : ""
+		}`;
 		if (!stopOnError) {
 			// disable audio
 			audioEngine.mute(true);

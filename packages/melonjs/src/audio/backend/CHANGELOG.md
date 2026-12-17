@@ -15,6 +15,25 @@ the full notice.
 ## [3.1.0] - _unreleased_
 
 ### Fixed
+- An HTML5 start refused by the autoplay policy was marked ended and never
+  tried again, while a Web Audio voice played at the same moment waited for its
+  context and started on the first gesture. It now waits, paused, for the
+  player's next gesture and starts inside it (`AudioEngine#_onNextGesture`,
+  whose listeners stay after the unlock's are gone). A `stop()`, `pause()`,
+  new `play()` of that voice, or `unload()` before the gesture cancels the
+  wait, so a voice stopped before it does not start on it. Upstream
+  goldfire/howler.js#1781
+- `playerror` fired twice for one refused HTML5 start, for the same voice: once
+  from the promise's rejection and again from the element still paused right
+  after the call. The rejection reports it, once; the paused element only
+  reports for a `play()` that returns no promise. Upstream
+  goldfire/howler.js#1782
+- A failed HTML5 start kept the end timer set when the element first said it
+  was playing, which later reported an `end` for a voice that never played
+- A call queued while an HTML5 start was pending (`pause()`, `stop()`, any call
+  made right after `play()`) was never run: the `play` event only takes a
+  queued play off the queue, so a voice paused at once played on. The
+  confirmed start now runs the queue, as the Web Audio path does
 - `off(event, undefined, id)` removed only the FIRST listener registered for
   that id and left the rest attached. It is how a stopped voice clears its own
   callbacks, and ids are reused by the next voice to take the slot, so every
@@ -99,6 +118,13 @@ Upstream's last release was 2.2.4 in September 2023; these sat open against it.
   suspend, and the bookkeeping follows the resume's own answer
 
 ### Changed
+- `loaderror`, `playerror` and `resumeerror` carry the browser's error as a
+  third argument: the element's `MediaError`, the rejection of `play()` or
+  `resume()`, the decode's `EncodingError`, or a `NotSupportedError` for no
+  codec or no audio. `failureOf()` in `errors.ts` reads it (blocked,
+  interrupted, unsupported, decode, network), so a listener decides from the
+  cause rather than a message. An element's `loaderror` message describes its
+  error instead of giving its bare code
 - The engine no longer owns the audio context's lifetime. Creating it, watching
   it and deciding when a stop should be reverted moved OUT of the fork, to
   melonJS's own `../context.ts`, which both this engine and the procedural
