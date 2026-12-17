@@ -260,6 +260,12 @@ opaque white on every glyph, so an effect that only touches some glyphs leaves
 the rest alone. `ctx` carries `index` (across lines, line breaks excluded),
 `char`, `code`, `x`, `y` and `time`.
 
+For rainbow text, tint each glyph from a hue:
+`out.tint.setHSL(ctx.time * 0.0003 + ctx.x * 0.003, 1, 0.65)`. `setHSL` takes
+the hue in turns, `0` to `1`, and wraps any number of them, so a hue that keeps
+growing needs no `% 1` (`setHSLDeg` takes degrees). On Canvas, see the third
+point below.
+
 Four things that catch people:
 
 - **`time` advances in `update`, not in `draw`.** A label drawn through two
