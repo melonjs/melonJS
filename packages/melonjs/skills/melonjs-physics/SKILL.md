@@ -471,7 +471,10 @@ its signed area. Before 20.13 they pointed inward on a counter-clockwise
 polygon — a Tiled polygon drawn that way, anything mirrored with
 `scale(-1, 1)` or a `Rect` of negative width — and the built-in circle test
 then collided a circle with it from tens of pixels away, as soon as their
-bounding boxes met. Polygon against polygon was never affected.
+bounding boxes met. Polygon against polygon was never affected. An `Ellipse`
+mirrored the same way, or made with a negative size, is the same ellipse;
+before 20.21 its radii went negative and its bounds inside out, so the
+built-in missed it in collisions and rays.
 
 Whatever a backend really simulates is what `getBodyShapes()` reports, so the
 debug panel is the fastest way to see an approximation for what it is.
@@ -1499,6 +1502,7 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | a ray cast from a body's centre hits that body (built-in, matter) | before 20.14 / matter-adapter 1.6.0 a ray did not skip a body it starts inside; upgrade |
 | `raycast()` / `queryAABB()` find nothing right after the bodies are added (built-in, Rapier) | both index bodies for queries during a world step: query from the next frame on |
 | a circle body is shoved by a polygon it is nowhere near (built-in) | before 20.13 a counter-clockwise polygon (Tiled, mirrored with `scale(-1, 1)`) had inward edge normals; upgrade |
+| a body with an `Ellipse` mirrored with `scale(-1, 1)` misses collisions, and rays pass through it (built-in) | before 20.21 a negative scale or size turned the ellipse's radii and bounds inside out; upgrade |
 | `raycast` throws "reading 'x'" / "reading 'length'" (built-in) | before 20.13 a body carrying a `Point`, `Sphere` or `Box3d` broke the ray walk; upgrade |
 | a ray passes through a rotated ellipse, or stops short of it (built-in) | before 20.13 the raycast ignored `Ellipse#angle`; upgrade |
 | the debug hitbox does not follow a spinning body | pre-1.2.1 matter-adapter / pre-1.3.1 planck-adapter returned the authored shapes rather than the rotated ones |
