@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { Matrix2d, Polygon, Vector2d } from "../src/index.js";
+import issue186 from "./earcut/fixtures/issue186.json";
 
 describe("Shape : Polygon", () => {
 	describe("Constructor", () => {
@@ -620,6 +621,40 @@ describe("Shape : Polygon", () => {
 			// re-fetch should recompute
 			const indices = poly.getIndices();
 			expect(indices.length).toEqual(6);
+		});
+
+		it("covers a polygon of over 80 points exactly, whatever point it starts on", () => {
+			// earcut issue 186: past 80 points the bounding box of its search
+			// left out the first point, and half of this outline came out wrong
+			const ring = issue186[0];
+			const area = (pts, a, b, c) => {
+				return Math.abs(
+					(pts[b].x - pts[a].x) * (pts[c].y - pts[a].y) -
+						(pts[c].x - pts[a].x) * (pts[b].y - pts[a].y),
+				);
+			};
+			let outline = 0;
+			for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+				outline += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+			}
+			const poly = new Polygon(
+				0,
+				0,
+				ring.map(([x, y]) => {
+					return { x, y };
+				}),
+			);
+			const indices = poly.getIndices();
+			let covered = 0;
+			for (let i = 0; i < indices.length; i += 3) {
+				covered += area(
+					poly.points,
+					indices[i],
+					indices[i + 1],
+					indices[i + 2],
+				);
+			}
+			expect(covered).toBeCloseTo(Math.abs(outline), 6);
 		});
 
 		it("returns correct indices for complex polygon", () => {

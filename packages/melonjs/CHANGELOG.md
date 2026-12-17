@@ -38,7 +38,11 @@
 - Audio: a clip that fails to load or start says why in the console; one that is not audio, or no codec can play, fails without retrying
 - Audio: a streamed clip paused or stopped right after `play()`, before it had started, stays paused or stopped instead of playing on
 - Color: `setHSL()` and `setHSV()` wrap a hue of any number of turns, negative too, instead of giving a wrong color or NaN (thanks @SwastikTripathi)
-- Tiled: a color or file property saved without a value, as Tiled saves one that was never set, is read as an empty string instead of `true` (thanks @vtxe02023274)
+- Rendering: on WebGL and WebGPU, a filled path or polygon of over 80 points, or with holes that touch, no longer misses part of its shape
+- Physics: a concave `Polygon` given to a body collides as its outline, where the built-in tested it as convex and planck as its hull
+- Physics (matter): a concave polygon beside other shapes of its body no longer collides as its hull, and its shape-level hooks fire
+- Tiled: a concave collision polygon no longer logs a warning on every load, and is split into fewer, larger convex pieces
+- Tiled: a `color` or `file` property left empty reads as `""`, not `true`, and a file path is kept as written (thanks @vtxe02023274)
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used

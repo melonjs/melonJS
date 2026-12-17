@@ -27,28 +27,53 @@ const isExpectedError = (
 	return prop in expected.errors;
 };
 
+const isExpectedRotationError = (
+	prop: string,
+): prop is keyof (typeof expected)["errors-with-rotation"] => {
+	return prop in expected["errors-with-rotation"];
+};
+
+// as earcut's own suite: every fixture, turned by a quarter turn at a time,
+// with the triangle count checked unturned and the area error at each turn
 for (const id of keys) {
-	test(id, async () => {
-		const fixture = await import(`./fixtures/${id}.json`);
-		const data = flatten(fixture.default as number[][][]),
-			indices = earcut(data.vertices, data.holes, data.dimensions),
-			err = deviation(data.vertices, data.holes, data.dimensions, indices),
-			expectedTriangles = expected.triangles[id],
-			expectedDeviation = isExpectedError(id) ? expected.errors[id] : 0;
+	for (const rotation of [0, 90, 180, 270]) {
+		test(`${id} rotation ${rotation}`, async () => {
+			const fixture = await import(`./fixtures/${id}.json`);
+			const theta = (rotation * Math.PI) / 180;
+			const xx = Math.round(Math.cos(theta));
+			const xy = Math.round(-Math.sin(theta));
+			const yx = Math.round(Math.sin(theta));
+			const yy = Math.round(Math.cos(theta));
+			const coords = (fixture.default as number[][][]).map((ring) => {
+				return ring.map(([x, y]) => {
+					return [xx * x + xy * y, yx * x + yy * y];
+				});
+			});
+			const data = flatten(coords),
+				indices = earcut(data.vertices, data.holes, data.dimensions),
+				err = deviation(data.vertices, data.holes, data.dimensions, indices),
+				expectedTriangles = expected.triangles[id],
+				expectedDeviation =
+					(rotation !== 0 && isExpectedRotationError(id)
+						? expected["errors-with-rotation"][id]
+						: 0) || (isExpectedError(id) ? expected.errors[id] : 0);
 
-		const numTriangles = indices.length / 3;
-		expect(
-			numTriangles,
-			`${numTriangles} triangles when expected ${expectedTriangles}`,
-		).toBe(expectedTriangles);
+			const numTriangles = indices.length / 3;
+			if (rotation === 0) {
+				expect(
+					numTriangles,
+					`${numTriangles} triangles when expected ${expectedTriangles}`,
+				).toBe(expectedTriangles);
+			}
 
-		if (expectedTriangles > 0) {
-			expect(
-				err,
-				`deviation ${err} <= ${expectedDeviation}`,
-			).toBeLessThanOrEqual(expectedDeviation);
-		}
-	});
+			if (expectedTriangles > 0) {
+				expect(
+					err,
+					`deviation ${err} <= ${expectedDeviation}`,
+				).toBeLessThanOrEqual(expectedDeviation);
+			}
+		});
+	}
 }
 
 test("infinite-loop", () => {

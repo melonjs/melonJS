@@ -1,3 +1,23 @@
+/*
+ * earcut 3.0.2 (https://github.com/mapbox/earcut), converted to TypeScript.
+ *
+ * ISC License
+ *
+ * Copyright (c) 2024, Mapbox
+ *
+ * Permission to use, copy, modify, and/or distribute this software for any purpose
+ * with or without fee is hereby granted, provided that the above copyright notice
+ * and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+ * REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+ * FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+ * INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+ * OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+ * TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+ * THIS SOFTWARE.
+ */
+
 export function earcut(
 	data: number[],
 	holeIndices?: number[] | null,
@@ -17,10 +37,10 @@ export function earcut(
 
 	// if the shape is not too simple, we'll use z-order curve hash later; calculate polygon bbox
 	if (data.length > 80 * dim) {
-		minX = Infinity;
-		minY = Infinity;
-		let maxX = -Infinity;
-		let maxY = -Infinity;
+		minX = data[0];
+		minY = data[1];
+		let maxX = minX;
+		let maxY = minY;
 
 		for (let i = dim; i < outerLen; i += dim) {
 			const x = data[i];
@@ -165,11 +185,11 @@ function isEar(ear: Node) {
 		by = b.y,
 		cy = c.y;
 
-	// triangle bbox; min & max are calculated like this for speed
-	const x0 = ax < bx ? (ax < cx ? ax : cx) : bx < cx ? bx : cx,
-		y0 = ay < by ? (ay < cy ? ay : cy) : by < cy ? by : cy,
-		x1 = ax > bx ? (ax > cx ? ax : cx) : bx > cx ? bx : cx,
-		y1 = ay > by ? (ay > cy ? ay : cy) : by > cy ? by : cy;
+	// triangle bbox
+	const x0 = Math.min(ax, bx, cx),
+		y0 = Math.min(ay, by, cy),
+		x1 = Math.max(ax, bx, cx),
+		y1 = Math.max(ay, by, cy);
 
 	let p = c.next;
 	while (p !== a) {
@@ -178,7 +198,7 @@ function isEar(ear: Node) {
 			p.x <= x1 &&
 			p.y >= y0 &&
 			p.y <= y1 &&
-			pointInTriangle(ax, ay, bx, by, cx, cy, p.x, p.y) &&
+			pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, p.x, p.y) &&
 			area(p.prev, p, p.next) >= 0
 		)
 			return false;
@@ -202,11 +222,11 @@ function isEarHashed(ear: Node, minX: number, minY: number, invSize: number) {
 		by = b.y,
 		cy = c.y;
 
-	// triangle bbox; min & max are calculated like this for speed
-	const x0 = ax < bx ? (ax < cx ? ax : cx) : bx < cx ? bx : cx,
-		y0 = ay < by ? (ay < cy ? ay : cy) : by < cy ? by : cy,
-		x1 = ax > bx ? (ax > cx ? ax : cx) : bx > cx ? bx : cx,
-		y1 = ay > by ? (ay > cy ? ay : cy) : by > cy ? by : cy;
+	// triangle bbox
+	const x0 = Math.min(ax, bx, cx),
+		y0 = Math.min(ay, by, cy),
+		x1 = Math.max(ax, bx, cx),
+		y1 = Math.max(ay, by, cy);
 
 	// z-order range for the current triangle bbox;
 	const minZ = zOrder(x0, y0, minX, minY, invSize),
@@ -224,7 +244,7 @@ function isEarHashed(ear: Node, minX: number, minY: number, invSize: number) {
 			p.y <= y1 &&
 			p !== a &&
 			p !== c &&
-			pointInTriangle(ax, ay, bx, by, cx, cy, p.x, p.y) &&
+			pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, p.x, p.y) &&
 			area(p.prev, p, p.next) >= 0
 		)
 			return false;
@@ -237,7 +257,7 @@ function isEarHashed(ear: Node, minX: number, minY: number, invSize: number) {
 			n.y <= y1 &&
 			n !== a &&
 			n !== c &&
-			pointInTriangle(ax, ay, bx, by, cx, cy, n.x, n.y) &&
+			pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, n.x, n.y) &&
 			area(n.prev, n, n.next) >= 0
 		)
 			return false;
@@ -253,7 +273,7 @@ function isEarHashed(ear: Node, minX: number, minY: number, invSize: number) {
 			p.y <= y1 &&
 			p !== a &&
 			p !== c &&
-			pointInTriangle(ax, ay, bx, by, cx, cy, p.x, p.y) &&
+			pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, p.x, p.y) &&
 			area(p.prev, p, p.next) >= 0
 		)
 			return false;
@@ -269,7 +289,7 @@ function isEarHashed(ear: Node, minX: number, minY: number, invSize: number) {
 			n.y <= y1 &&
 			n !== a &&
 			n !== c &&
-			pointInTriangle(ax, ay, bx, by, cx, cy, n.x, n.y) &&
+			pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, n.x, n.y) &&
 			area(n.prev, n, n.next) >= 0
 		)
 			return false;
@@ -356,7 +376,7 @@ function eliminateHoles(
 		queue.push(getLeftmost(list));
 	}
 
-	queue.sort(compareX);
+	queue.sort(compareXYSlope);
 
 	// process holes from left to right
 	for (let i = 0; i < queue.length; i++) {
@@ -366,11 +386,22 @@ function eliminateHoles(
 	return outerNode;
 }
 
-function compareX(a: Node, b: Node) {
-	return a.x - b.x;
+function compareXYSlope(a: Node, b: Node) {
+	let result = a.x - b.x;
+	// when the left-most point of 2 holes meet at a vertex, sort the holes counterclockwise so that when we find
+	// the bridge to the outer shell is always the point that they meet at.
+	if (result === 0) {
+		result = a.y - b.y;
+		if (result === 0) {
+			const aSlope = (a.next.y - a.y) / (a.next.x - a.x);
+			const bSlope = (b.next.y - b.y) / (b.next.x - b.x);
+			result = aSlope - bSlope;
+		}
+	}
+	return result;
 }
 
-// find a bridge between vertices that connects hole with an outer ring and and link it
+// find a bridge between vertices that connects hole with an outer ring and link it
 function eliminateHole(hole: Node, outerNode: Node) {
 	const bridge = findHoleBridge(hole, outerNode);
 	if (!bridge) {
@@ -394,8 +425,11 @@ function findHoleBridge(hole: Node, outerNode: Node) {
 
 	// find a segment intersected by a ray from the hole's leftmost point to the left;
 	// segment's endpoint with lesser x will be potential connection point
+	// unless they intersect at a vertex, then choose the vertex
+	if (equals(hole, p)) return p;
 	do {
-		if (hy <= p.y && hy >= p.next.y && p.next.y !== p.y) {
+		if (equals(hole, p.next)) return p.next;
+		else if (hy <= p.y && hy >= p.next.y && p.next.y !== p.y) {
 			const x = p.x + ((hy - p.y) * (p.next.x - p.x)) / (p.next.y - p.y);
 			if (x <= hx && x > qx) {
 				qx = x;
@@ -588,12 +622,28 @@ function pointInTriangle(
 	);
 }
 
+// check if a point lies within a convex triangle but false if its equal to the first point of the triangle
+function pointInTriangleExceptFirst(
+	ax: number,
+	ay: number,
+	bx: number,
+	by: number,
+	cx: number,
+	cy: number,
+	px: number,
+	py: number,
+) {
+	return (
+		!(ax === px && ay === py) && pointInTriangle(ax, ay, bx, by, cx, cy, px, py)
+	);
+}
+
 // check if a diagonal between two polygon nodes is valid (lies in polygon interior)
 function isValidDiagonal(a: Node, b: Node) {
 	return (
 		a.next.i !== b.i &&
 		a.prev.i !== b.i &&
-		!intersectsPolygon(a, b) && // dones't intersect other edges
+		!intersectsPolygon(a, b) && // doesn't intersect other edges
 		((locallyInside(a, b) &&
 			locallyInside(b, a) &&
 			middleInside(a, b) && // locally visible

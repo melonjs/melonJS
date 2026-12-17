@@ -348,7 +348,7 @@ Most of the portable surface (`bodyDef`, `setVelocity`, `applyForce(x, y, px, py
 - **`frictionAir` is a rate per second.** matter removes that fraction of the velocity every step; here it is Box2D damping, so a matter value needs to be about 60 times larger for the same drag.
 - **Per-body `gravityScale` is native** — no `beforeUpdate` counter-force emulation, no surprises near the threshold of 0.
 - **Sleeping is on by default.** Idle bodies sleep automatically, where matter only sleeps with `enableSleeping`. Call `setSleepingAllowed(false)` on a body that must stay responsive without input, or `adapter.world.setAllowSleeping(false)` for the whole world.
-- **Polygons are convex, with at most 12 vertices.** Matter decomposes a concave outline with `poly-decomp`. planck silently replaces it with its convex hull, and samples an outline over 12 vertices down to 12. Split concave outlines into convex pieces at TMX load time.
+- **Polygons are convex, with at most 12 vertices.** planck samples an outline over 12 vertices down to 12. A concave polygon in a `bodyDef` arrives split into convex pieces of at most 12 vertices (melonJS 20.21 or later; before, planck replaced it with its convex hull), as does one from a Tiled map. Given straight to `addBody()`, it is still hulled.
 - **No concept of "compound body" with sub-positions.** All fixtures share the same body anchor; multi-shape bodies effectively compose collision geometry into one rigid mass. Matter's distinct sub-body positions don't translate.
 - **`Matter.Body.create({parts: [...]})` style compound bodies become a single planck body with multiple fixtures.** The adapter does this transparently.
 
@@ -490,6 +490,6 @@ Useful for the player or any body that must respond instantly to input regardles
 3. Set `gravity` in px/s² (default 320 ≈ 10 m/s² at default scale)
 4. Convert velocities and `maxVelocity` to px/s (60 times a builtin or matter value)
 5. Replace any `Matter.Body.applyForce(b, p, v)` direct calls with `body.applyForce(x, y, px, py)` (portable)
-6. Convert any concave TMX polygons to convex pieces (planck replaces them with their convex hull)
+6. Give concave polygons through a `bodyDef` (melonJS 20.21 or later splits them into convex pieces; given straight to `addBody()`, planck replaces one with its convex hull)
 7. Add `setBullet(true)` to fast projectiles that must hit other dynamic bodies
 8. Pass `fixedRotation: true` in `bodyDef` for anything that must stay axis-aligned; bodies rotate by default, as they do in planck

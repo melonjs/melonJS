@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Path2D from "../src/geometries/path2d.ts";
+import touchingHoles from "./earcut/fixtures/touching-holes2.json";
 
 // barycentric point-in-triangle test against a flat triangle-vertex list, used
 // to assert that holes are actually carved out of the triangulated fill
@@ -726,6 +727,42 @@ describe("Path2D", () => {
 			expect(pointInTriangulation(v, 50, 72)).toBe(false); // mouth
 			// solid forehead area is covered
 			expect(pointInTriangulation(v, 50, 10)).toBe(true);
+		});
+
+		it("fills around two holes that touch at a corner", () => {
+			// earcut 3.0.1 fixture: two holes meeting at (2, 12); before, the
+			// fill covered part of them and left part of the shape empty
+			for (const ring of touchingHoles) {
+				path.moveTo(ring[0][0], ring[0][1]);
+				for (let i = 1; i < ring.length; i++) {
+					path.lineTo(ring[i][0], ring[i][1]);
+				}
+			}
+			const ringArea = (ring) => {
+				let a = 0;
+				for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+					a += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+				}
+				return Math.abs(a) / 2;
+			};
+			const expected =
+				ringArea(touchingHoles[0]) -
+				ringArea(touchingHoles[1]) -
+				ringArea(touchingHoles[2]);
+			const v = path.triangulatePath();
+			let covered = 0;
+			for (let i = 0; i < v.length; i += 3) {
+				covered +=
+					Math.abs(
+						(v[i + 1].x - v[i].x) * (v[i + 2].y - v[i].y) -
+							(v[i + 2].x - v[i].x) * (v[i + 1].y - v[i].y),
+					) / 2;
+			}
+			expect(covered).toBeCloseTo(expected, 6);
+			// inside each hole, and the shape beside them
+			expect(pointInTriangulation(v, 4, 10)).toBe(false);
+			expect(pointInTriangulation(v, 6, 19)).toBe(false);
+			expect(pointInTriangulation(v, 15, 5)).toBe(true);
 		});
 
 		it("a hole entirely outside the outer contour covers nothing extra", () => {
