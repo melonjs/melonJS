@@ -38,6 +38,7 @@
 - Audio: a clip that fails to load or start says why in the console; one that is not audio, or no codec can play, fails without retrying
 - Audio: a streamed clip paused or stopped right after `play()`, before it had started, stays paused or stopped instead of playing on
 - Color: `setHSL()` and `setHSV()` wrap a hue of any number of turns, negative too, instead of giving a wrong color or NaN (thanks @SwastikTripathi)
+- Rendering: on WebGL and WebGPU, a filled path or polygon of over 80 points, or with holes that touch, no longer misses part of its shape
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used
