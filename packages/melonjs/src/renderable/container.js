@@ -1,3 +1,4 @@
+import { splitConcaveShapes } from "../geometries/convexpieces.ts";
 import { colorPool } from "../math/color.ts";
 import { Matrix3d } from "../math/matrix3d.ts";
 import { boundsPool } from "../physics/bounds.ts";
@@ -493,9 +494,19 @@ function registerChildBody(child, worldContainer) {
 		// base, so anything done here instead of there is written once rather
 		// than three times, and every adapter receives real collision shapes
 		// without knowing the exported format exists.
-		const def = needsShapeResolution(child.bodyDef.shapes)
+		let def = needsShapeResolution(child.bodyDef.shapes)
 			? resolveBodyDefinition(child.bodyDef, describeChild(child))
 			: child.bodyDef;
+		// collision is only tested between convex shapes, and of the adapters
+		// only some split a concave polygon themselves: split it here, once,
+		// so every backend gets convex pieces. On a copy, never on the
+		// caller's definition, which may be shared.
+		const shapes = Array.isArray(def.shapes)
+			? splitConcaveShapes(def.shapes)
+			: def.shapes;
+		if (shapes !== def.shapes) {
+			def = { ...def, shapes };
+		}
 		// adapter.addBody handles both cases: builds a fresh Body when
 		// none exists, or re-applies def fields onto the existing one
 		// (legacy-bridge path) — see BuiltinAdapter.addBody.

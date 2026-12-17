@@ -200,8 +200,9 @@ describe("RapierAdapter", () => {
 			expect(quad.getBounds().height).toBeCloseTo(2, 3);
 		});
 
-		it("a concave Polygon is its triangles, so it is simulated exactly", () => {
-			// an L of six points, open at the top right: four triangles
+		it("a concave Polygon is its convex pieces, so it is simulated exactly", () => {
+			// an L of six points, open at the top right: the engine splits it
+			// into two convex pieces before the adapter sees it
 			const l = new Polygon(0, 0, [
 				new Vector2d(0, 0),
 				new Vector2d(20, 0),
@@ -211,7 +212,7 @@ describe("RapierAdapter", () => {
 				new Vector2d(0, 60),
 			]);
 			const shapes = shapesOf([l]);
-			expect(shapes.length).toBe(4);
+			expect(shapes.length).toBe(2);
 			// a box dropped into the notch of the L comes to rest there,
 			// where a hull would have held it up at the top
 			const floor = make(300, 300, 60, 60, { type: "static", shapes: [l] });
@@ -222,6 +223,24 @@ describe("RapierAdapter", () => {
 			});
 			run(120);
 			expect(b.pos.y + 20).toBeGreaterThan(floor.pos.y + 35);
+		});
+
+		it("a concave Polygon given to addBody directly is its triangles", () => {
+			// not through a bodyDef, so not split by the engine: the adapter's
+			// own split still applies
+			const l = new Polygon(0, 0, [
+				new Vector2d(0, 0),
+				new Vector2d(20, 0),
+				new Vector2d(20, 40),
+				new Vector2d(60, 40),
+				new Vector2d(60, 60),
+				new Vector2d(0, 60),
+			]);
+			const r = new Renderable(100, 100, 60, 60);
+			r.anchorPoint.set(0, 0);
+			adapter.addBody(r, { type: "static", shapes: [l] });
+			expect(adapter.getBodyShapes(r).length).toBe(4);
+			adapter.removeBody(r);
 		});
 
 		it("a RoundRect keeps all its points, as one convex collider", () => {

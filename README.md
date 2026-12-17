@@ -128,7 +128,7 @@ Scenes
     - Rectangle, Ellipse, Polygon, Polyline and Capsule (round-rect) object shapes
     - Tiled Objects with custom properties (string, number, boolean, color, file, object, list/array and class-typed)
     - Per-object opacity and visibility
-    - Concave collision polygons auto-decomposed via earcut triangulation
+    - Concave collision polygons split into convex pieces, exact on every physics backend
     - Flipped & rotated Tiles
     - Dynamic Layer and Object/Group ordering
     - Dynamic Entity loading via an extensible object factory registry — register custom handlers for any Tiled class name without modifying engine code
