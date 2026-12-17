@@ -38,6 +38,7 @@
 - Audio: a clip that fails to load or start says why in the console; one that is not audio, or no codec can play, fails without retrying
 - Audio: a streamed clip paused or stopped right after `play()`, before it had started, stays paused or stopped instead of playing on
 - Color: `setHSL()` and `setHSV()` wrap a hue of any number of turns, negative too, instead of giving a wrong color or NaN (thanks @SwastikTripathi)
+- Tiled: a color or file property saved without a value, as Tiled saves one that was never set, is read as an empty string instead of `true` (thanks @vtxe02023274)
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used

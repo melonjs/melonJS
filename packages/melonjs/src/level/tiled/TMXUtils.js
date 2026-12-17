@@ -220,6 +220,15 @@ function coerceTMXValue(name, type, raw) {
 		case "bool":
 			return raw === "true";
 
+		case "color":
+		case "file":
+			// Tiled saves a color or file property that was never set as "",
+			// which is no flag: keep it empty instead of reading it as true
+			if (raw === "") {
+				return "";
+			}
+			break;
+
 		case "list":
 			// JSON list property: value is an array of { type, value } objects
 			if (Array.isArray(raw)) {
