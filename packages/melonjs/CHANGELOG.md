@@ -20,6 +20,7 @@
 - WebGL: a run of grouped meshes (automatic instancing) no longer asks the context for its face culling, a query that stalled every frame
 
 ### Fixed
+- Math: `lerpArray()` gave `NaN` for a position below `-1 / (length - 1)`, or one too large for a 32-bit index, instead of extrapolating or clamping as documented
 - Built-in physics: bodies no longer fall through one whose shapes reach far beyond its renderable, such as a level
 - Built-in physics (3D): a body touching over 32 triangles of a `TriangleMesh3d` was pushed out by whichever contacts came first; ties now go to the mesh's first triangle
 - Pointer events: a region the pointer left in one long move was not always told so (`pointerleave`)
