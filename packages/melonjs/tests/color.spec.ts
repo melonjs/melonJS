@@ -175,6 +175,16 @@ describe("Color", () => {
 			// h=1 should equal h=0 (the hue wheel is circular)
 			expect(blue_color.setHSL(1, 1, 0.5).toRGB()).toEqual("rgb(255,0,0)");
 		});
+		it("wraps a hue of several turns, or a negative one", () => {
+			// an animated hue such as setHSL(time * 0.1, 1, 0.5) passes 2
+			const green = "rgb(0,255,0)";
+			expect(blue_color.setHSL(1 / 3 + 2, 1, 0.5).toRGB()).toEqual(green);
+			expect(blue_color.setHSL(1 / 3 + 5, 1, 0.5).toRGB()).toEqual(green);
+			expect(blue_color.setHSL(1 / 3 - 2, 1, 0.5).toRGB()).toEqual(green);
+			expect(blue_color.setHSV(1 / 3 + 2, 1, 1).toRGB()).toEqual(green);
+			expect(blue_color.setHSV(1 / 3 - 1, 1, 1).toRGB()).toEqual(green);
+			expect(blue_color.setHSV(-0.5, 1, 1).toRGB()).toEqual("rgb(0,255,255)");
+		});
 
 		// ── lightness extremes preserve achromatic regardless of hue ──
 		it("(0.25, 1, 0) is black regardless of hue", () => {

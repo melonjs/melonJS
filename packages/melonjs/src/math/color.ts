@@ -391,7 +391,7 @@ export class Color {
 
 	/**
 	 * Sets the color to the specified HSV values.
-	 * @param h - The hue [0 .. 1].
+	 * @param h - The hue [0 .. 1]. It wraps, so `1.25` and `-0.75` are `0.25`.
 	 * @param s - The saturation [0 .. 1].
 	 * @param v - The value [0 .. 1].
 	 * @returns Reference to this object for method chaining.
@@ -401,6 +401,10 @@ export class Color {
 		let g: number;
 		let b: number;
 
+		// the hue wheel is circular: bring any number of turns, negative
+		// ones included, back to [0..1), or `i % 6` is negative and no
+		// case below matches
+		h -= Math.floor(h);
 		const i = Math.floor(h * 6);
 		const f = h * 6 - i;
 		const p = v * (1 - s);
@@ -472,6 +476,10 @@ export class Color {
 		if (s === 0) {
 			r = g = b = l; // achromatic
 		} else {
+			// `hue2rgb` only adjusts by one turn, so bring the hue back to
+			// [0..1) first: an animated hue (`setHSL(time * 0.1, 1, 0.5)`)
+			// passes 2 after a while
+			h -= Math.floor(h);
 			const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
 			const p = 2 * l - q;
 
