@@ -107,8 +107,8 @@ export class Ellipse {
 	/**
 	 * @param x - the center x coordinate of the ellipse
 	 * @param y - the center y coordinate of the ellipse
-	 * @param w - width (diameter) of the ellipse
-	 * @param h - height (diameter) of the ellipse
+	 * @param w - width (diameter) of the ellipse; a negative one counts by its length
+	 * @param h - height (diameter) of the ellipse; a negative one counts by its length
 	 */
 	constructor(x: number, y: number, w: number, h: number) {
 		this.pos = new Vector2d();
@@ -127,13 +127,16 @@ export class Ellipse {
 	 * set new value to the Ellipse shape
 	 * @param x - the center x coordinate of the ellipse
 	 * @param y - the center y coordinate of the ellipse
-	 * @param w - width (diameter) of the ellipse
-	 * @param h - height (diameter) of the ellipse
+	 * @param w - width (diameter) of the ellipse; a negative one counts by its length
+	 * @param h - height (diameter) of the ellipse; a negative one counts by its length
 	 * @returns this instance for object chaining
 	 */
 	setShape(x: number, y: number, w: number, h: number) {
-		const hW = w / 2;
-		const hH = h / 2;
+		// an ellipse is the same shape mirrored along its own axes, so a
+		// negative size, as `scale(-1, 1)` gives, only counts by its length:
+		// negative radii turned the bounds inside out, and nothing met them
+		const hW = Math.abs(w) / 2;
+		const hH = Math.abs(h) / 2;
 		const radius = Math.max(hW, hH);
 
 		this.pos.set(x, y);
@@ -209,7 +212,9 @@ export class Ellipse {
 	 * Scale this Ellipse by the specified scalar.
 	 * The rotation is kept, and the factors apply along the ellipse's own
 	 * axes: on a rotated ellipse `x` scales the radius that was `radiusV.x`
-	 * before the rotation, wherever it now points.
+	 * before the rotation, wherever it now points. A negative factor mirrors
+	 * along that axis: an ellipse is symmetric about its own axes, so only
+	 * the size of the factor counts.
 	 * @param x - the scale factor along the x-axis
 	 * @param [y=x] - the scale factor along the y-axis
 	 * @returns Reference to this object for method chaining

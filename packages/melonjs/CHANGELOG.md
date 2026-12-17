@@ -44,6 +44,7 @@
 - Tiled: a concave collision polygon no longer logs a warning on every load, and is split into fewer, larger convex pieces
 - Tiled: a `color` or `file` property left empty reads as `""`, not `true`, and a file path is kept as written (thanks @vtxe02023274)
 - Built-in physics: `raycast()` and `queryAABB()` no longer miss the parts of a body that reach beyond its renderable, such as a level's ground (thanks @sikhunit10)
+- Geometry: an `Ellipse` mirrored with `scale(-1, 1)` or made with a negative size no longer turns its bounds inside out, missing collisions and rays (thanks @sikhunit10)
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used
