@@ -119,6 +119,7 @@ Each row names where a person looks, and what to ask for the same.
 | the wrong tile, or a tile's property | click the tile layer: **Tile under the click** gives its cell, ids, class and properties | `at(x, y)` then `inspect` |
 | an animation does not play | the **Animation** preview: the one marked is the one playing; **Sprite** has `Animation paused` | `inspect(id).animations` |
 | a shader effect does nothing | **Effects**: `off: this renderer runs no shader (Canvas)`, `off: it has no WGSL source`, or just `off`; then its uniforms | `inspect(id).effects[n].status` |
+| a sound does not play | the Assets tab, Sounds: a clip not listed never loaded, and the console says why (`failed loading <name>: <reason>`). A listed clip silent until the first click or key press is waiting for it, by the autoplay policy, and starts on it (`melonjs-audio`) | `assets()`; through the MCP server, `console_messages` for `failed loading` or `could not play` |
 | an event never fires, or fires twice | the Events panel (`E`): the engine's events in order, with their values | `events({ filter })` |
 | the game is slow | the Profiler (`P`): update against draw time. Then Record: what each class costs | `await monitor({ seconds: 5, costs: true })`: `frameMs.p95`, `slowFrames`, then `costs` |
 | a change made it slower, or not | the same run before and after | `monitor()` twice: compare `fps`, `frameMs.average` and `p95` |
