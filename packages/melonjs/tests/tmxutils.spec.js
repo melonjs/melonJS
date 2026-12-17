@@ -1915,6 +1915,28 @@ describe("TMXUtils", () => {
 				expect(obj.palette).toEqual([""]);
 			});
 
+			it("keeps a file path as written, even one that looks like a value", () => {
+				const obj = {};
+				applyTMXProperties(obj, {
+					properties: [
+						{ name: "level", type: "file", value: "2" },
+						{ name: "flag", type: "file", value: "true" },
+						{ name: "data", type: "file", value: "json:[1]" },
+						{ name: "sprite", type: "file", value: "img/hero.png" },
+						{
+							name: "levels",
+							type: "list",
+							value: [{ type: "file", value: "3" }],
+						},
+					],
+				});
+				expect(obj.level).toBe("2");
+				expect(obj.flag).toBe("true");
+				expect(obj.data).toBe("json:[1]");
+				expect(obj.sprite).toBe("img/hero.png");
+				expect(obj.levels).toEqual(["3"]);
+			});
+
 			it("keeps a TMX color or file property saved without a value empty", () => {
 				const xml = makeXml(`
 					<map>
