@@ -21,7 +21,6 @@
 
 ### Fixed
 - Built-in physics: bodies no longer fall through one whose shapes reach far beyond its renderable, such as a level
-- Built-in physics: `raycast()` no longer misses the parts of a body that reach beyond its renderable, such as the ground of a level
 - Built-in physics (3D): a body touching over 32 triangles of a `TriangleMesh3d` was pushed out by whichever contacts came first; ties now go to the mesh's first triangle
 - Pointer events: a region the pointer left in one long move was not always told so (`pointerleave`)
 - Pointer events: with `world.pos` moved, the second search for regions under the pointer used its old position, missing some in a large world
@@ -44,6 +43,7 @@
 - Physics (matter): a concave polygon beside other shapes of its body no longer collides as its hull, and its shape-level hooks fire
 - Tiled: a concave collision polygon no longer logs a warning on every load, and is split into fewer, larger convex pieces
 - Tiled: a `color` or `file` property left empty reads as `""`, not `true`, and a file path is kept as written (thanks @vtxe02023274)
+- Built-in physics: `raycast()` and `queryAABB()` no longer miss the parts of a body that reach beyond its renderable, such as a level's ground (thanks @sikhunit10)
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used
