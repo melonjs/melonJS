@@ -42,6 +42,7 @@
 - Physics: a concave `Polygon` given to a body collides as its outline, where the built-in tested it as convex and planck as its hull
 - Physics (matter): a concave polygon beside other shapes of its body no longer collides as its hull, and its shape-level hooks fire
 - Tiled: a concave collision polygon no longer logs a warning on every load, and is split into fewer, larger convex pieces
+- Tiled: a `color` or `file` property left empty reads as `""`, not `true`, and a file path is kept as written (thanks @vtxe02023274)
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used

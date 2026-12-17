@@ -1897,6 +1897,64 @@ describe("TMXUtils", () => {
 				expect(obj.tint).toEqual("#00FF00FF");
 			});
 
+			it("keeps a color or file property saved without a value empty", () => {
+				const obj = {};
+				applyTMXProperties(obj, {
+					properties: [
+						{ name: "tint", type: "color", value: "" },
+						{ name: "script", type: "file", value: "" },
+						{
+							name: "palette",
+							type: "list",
+							value: [{ type: "color", value: "" }],
+						},
+					],
+				});
+				expect(obj.tint).toEqual("");
+				expect(obj.script).toEqual("");
+				expect(obj.palette).toEqual([""]);
+			});
+
+			it("keeps a file path as written, even one that looks like a value", () => {
+				const obj = {};
+				applyTMXProperties(obj, {
+					properties: [
+						{ name: "level", type: "file", value: "2" },
+						{ name: "flag", type: "file", value: "true" },
+						{ name: "data", type: "file", value: "json:[1]" },
+						{ name: "sprite", type: "file", value: "img/hero.png" },
+						{
+							name: "levels",
+							type: "list",
+							value: [{ type: "file", value: "3" }],
+						},
+					],
+				});
+				expect(obj.level).toBe("2");
+				expect(obj.flag).toBe("true");
+				expect(obj.data).toBe("json:[1]");
+				expect(obj.sprite).toBe("img/hero.png");
+				expect(obj.levels).toEqual(["3"]);
+			});
+
+			it("keeps a TMX color or file property saved without a value empty", () => {
+				const xml = makeXml(`
+					<map>
+						<properties>
+							<property name="tint" type="color" value=""/>
+							<property name="script" type="file" value=""/>
+							<property name="palette" type="list">
+								<item type="color" value=""/>
+							</property>
+						</properties>
+					</map>
+				`);
+				const result = parse(xml);
+				expect(result.properties.tint).toEqual("");
+				expect(result.properties.script).toEqual("");
+				expect(result.properties.palette).toEqual([""]);
+			});
+
 			it("should still handle ratio property expansion", () => {
 				const obj = {};
 				applyTMXProperties(obj, {
