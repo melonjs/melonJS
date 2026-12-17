@@ -76,7 +76,7 @@ an import change and a gravity re-tune.
 - **Rapier** (`@melonjs/rapier2d-adapter`) is a Rust engine compiled to
   WebAssembly. It handles many bodies at once, has continuous collision per
   body for fast projectiles (`(this.body as RapierAdapter.Body).enableCcd(true)`),
-  a kinematic character controller, and simulates a concave polygon exactly.
+  and a kinematic character controller.
   It works in **metres** like planck, with the same `pixelsPerMeter`. The cost
   is the download: about 3 MB of WebAssembly, fetched and compiled on demand,
   so the adapter must be made with `await RapierAdapter.create()`.
@@ -99,7 +99,7 @@ an import change and a gravity re-tune.
 | pinball, physical bullets: bodies much faster than their own size, with no useful cap | planck or Rapier | continuous collision (planck's `setBullet`, Rapier's `enableCcd`); matter has none, and each sub-step is a full extra solve |
 | vehicles, ragdolls, ropes, chains, doors, lifts | planck or Rapier | `world.addJoint()` makes hinge, rope, weld and slider joints the same way on both; matter has only its own constraints, through `adapter.matter` |
 | casual physics toy, prototype, game jam | matter | it works in pixels, so there is nothing to convert; its softer stacking does not show |
-| sandbox with lots of debris | Rapier | many bodies at once, concave pieces simulated exactly |
+| sandbox with lots of debris | Rapier | many bodies at once |
 | playable ad, size-capped portal, instant load | built-in, not Rapier | Rapier downloads and compiles about 3 MB of WebAssembly |
 
 One game can use more than one: `world.setAdapter()` swaps the backend between
@@ -422,7 +422,7 @@ built-in-only spelling of this and are deprecated since 20.7.0.
 |---|---|---|---|---|
 | `Rect` | exact | exact | exact | exact |
 | convex `Polygon` | exact | exact | exact, up to 12 vertices | exact, all its points |
-| concave `Polygon` | **wrong**: SAT is convex-only | exact, split into convex parts | its convex hull | exact, as triangles |
+| concave `Polygon` | exact, as its convex pieces (20.21) | exact, as its convex pieces | exact, as its convex pieces (20.21) | exact, as its convex pieces |
 | `RoundRect` | exact | exact | sampled down to 12 vertices | exact, all its points |
 | `Ellipse` | exact | circle of the average radius | circle of the average radius | circle of the average radius |
 | `Line` | exact | thin quad along the segment | thin quad along the segment | exact segment on a static or kinematic body, thin quad on a dynamic one |
@@ -445,12 +445,26 @@ samples it down and keeps the extent. Rapier has no such cap. Anything the 2D
 backends cannot express is refused loudly on each of them, rather than leaving a
 body with no collision geometry that silently never collides.
 
-A concave polygon is a third. A Tiled map is safe: the loader splits a
-concave collision polygon into convex triangles before any backend sees it,
-and a shape editor exports one already split. A concave `Polygon` you build
-yourself is simulated exactly by matter (split into convex parts) and Rapier
-(as triangles); the built-in tests it as if it were convex and planck fills it
-in to its hull, so on those two split it into convex pieces yourself.
+A concave polygon is split for you. Collision is only tested between convex
+shapes, so a concave `Polygon` becomes convex pieces before any backend sees
+it: in a `bodyDef`, when the renderable joins the world; given to a built-in
+`Body`, when it is added; in a Tiled map, when it loads. The pieces are
+earcut's triangles merged back together while they stay convex, up to 12
+corners each (an L is 2 pieces, a U is 3), so they cover the outline exactly
+and fit planck's cap. A convex polygon is never split. A shape editor exports
+a concave outline already split.
+
+The body then holds the pieces: `getBodyShapes()` and the debug overlay show
+them, and a shape-level collision event names the piece that touched, never
+the polygon you wrote. Each piece keeps the polygon's `collisionType`,
+`collisionMask`, `isTrigger` and `isActive`. To tell two outlines apart, give
+each a body of its own: the body-level hooks name the renderable.
+
+Before 20.21 the built-in tested a concave polygon as if it were convex and
+planck filled it in to its hull; matter split one alone in its body but never
+fired its shape hooks, and hulled one beside other shapes. A concave polygon
+given straight to the `addBody()` of planck, matter or Rapier, without a
+`bodyDef`, still reaches that adapter unsplit.
 
 A polygon may be wound either way: its edge normals are oriented outward from
 its signed area. Before 20.13 they pointed inward on a counter-clockwise
@@ -941,7 +955,7 @@ interface Contacts {
 How often the lifecycle fires depends on the adapter. The built-in fires each
 hook once per body pair, per side, per step. matter, planck and Rapier report
 contacts per SHAPE pair, so a body touching through two of its shapes gets two
-calls (on Rapier a concave polygon is one shape per triangle), and matter fires
+calls (a concave polygon is one shape per convex piece), and matter fires
 `onCollisionActive` once per sub-step; planck and Rapier fire it once per
 frame. Guard a one-shot reaction (a pickup, a landing sound) with a flag of
 your own.
@@ -1311,9 +1325,8 @@ box on the builtin is the solver telling you the truth, not a drawing bug.
 
 On the adapters that report comes from the engine rather than from your
 definitions, so it shows the approximations they make: an `Ellipse` appears as
-the circle of average radius it is simulated as, a concave polygon as the
-convex parts matter splits it into, the triangles Rapier builds or the hull
-planck fills it in to, and a `Rect` as a `Polygon`. Your
+the circle of average radius it is simulated as, a concave polygon as its
+convex pieces (see below), and a `Rect` as a `Polygon`. Your
 authored shapes are untouched and still readable on `renderable.bodyDef.shapes`.
 
 **If you need rotation to affect collision, use planck, matter or Rapier.** That is the
@@ -1424,6 +1437,9 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | the console says `collision.maxDepth` or `collision.maxChildren` is deprecated | they sized the broadphase tree before 20.21 and do nothing since: the broadphase follows where the bodies are on its own; remove them |
 | `world.adapter = …` throws a `TypeError` | `world.adapter` is read-only; call `world.setAdapter(adapter)` |
 | a body stops simulating after `world.setAdapter()` | it was added with a direct `adapter.addBody()`; give it a `bodyDef` |
+| a box stops on the rim of a concave polygon (a U, an L) instead of falling in | before 20.21 the built-in tested it as convex and planck (and matter, beside other shapes) as its hull; upgrade, and give it through a `bodyDef` |
+| a shape-level collision event names a piece, not the concave polygon you added | the body holds its convex pieces; to tell outlines apart, give each a body of its own and use the body-level hooks |
+| `body.shapes` holds more shapes than were added | a concave polygon is added as its convex pieces |
 | a dragged body tears its joints apart, and other bodies pass through the gap | `setVelocity()` every frame overrides what the joints ask of the body; cap the speed (the Ropes & Joints example caps its ball at 700 px/s, about its swinging speed) |
 | `addJoint()` throws "the builtin adapter has none" (or matter) | the adapter has no joints (`capabilities.constraints` is `false`); use planck or Rapier, or check the flag first |
 | `setAdapter()` throws "dropped N joints" | the new adapter has no joints; the switch went through without them. Remove them with `world.removeJoint()` before switching |

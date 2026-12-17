@@ -1,6 +1,7 @@
 import { Box3d, box3dPool } from "../../geometries/box3d.ts";
 import { Capsule3d } from "../../geometries/capsule3d.ts";
 import { ConvexHull3d } from "../../geometries/convexhull3d.ts";
+import { convexPieces } from "../../geometries/convexpieces.ts";
 import { Ellipse, ellipsePool } from "../../geometries/ellipse.ts";
 import { Line, linePool } from "../../geometries/line.ts";
 import { Point, pointPool } from "../../geometries/point.ts";
@@ -936,6 +937,10 @@ export default class Body {
 	 * per body only and ignores these. Note that under planck, the body-wide
 	 * setters (`setCollisionType`, `setCollisionMask`, `setSensor`) write every
 	 * fixture and so overwrite per-shape values.
+	 *
+	 * A concave `Polygon` is added as its convex pieces, since collision is
+	 * only tested between convex shapes: `shapes` then holds the pieces, each
+	 * with the polygon's settings. A convex one is added as it is.
 	 * @param {Rect|Polygon|Line|Ellipse|Point|Point[]|Bounds|Box3d|Sphere|Capsule3d|ConvexHull3d|TriangleMesh3d|object} shape - a shape or JSON object. A `ConvexHull3d` is stored as its bounding `Box3d` ({@link ConvexHull3d#toBox3d}), as a `Rect` is stored as a `Polygon`
 	 * @returns {number} the shape array length
 	 * @example
@@ -997,6 +1002,17 @@ export default class Body {
 			this.bounds.addBounds(shape.updateBounds());
 		} else if (shape instanceof Polygon) {
 			if (!this.shapes.includes(shape)) {
+				if (shape.isConvex() === false) {
+					// the narrowphase only tests convex shapes: a concave
+					// polygon joins as its convex pieces, each keeping its
+					// collision settings. Only
+					// when it is first added, not when `removeShape` or
+					// `setVertices` add the shapes back to rebuild the bounds.
+					for (const piece of convexPieces(shape)) {
+						this.addShape(piece);
+					}
+					return this.shapes.length;
+				}
 				// see removeShape
 				this.shapes.push(shape);
 			}

@@ -107,7 +107,7 @@ class Player extends Sprite {
 
 Implement only the ones you need. The same hooks fire on the built-in, matter and planck adapters. A renderable without `onCollisionActive` gets the legacy `onCollision(response, other)` instead, each frame while its body touches another; its return value is ignored.
 
-Rapier reports contacts per pair of colliders, and every melonJS shape is a collider (a concave polygon is one per triangle), so a body touching another through two of its shapes gets the hooks twice. The shape-level hooks, `onShapeCollisionStart`, `onShapeCollisionActive` and `onShapeCollisionEnd`, report each pair of shapes: `contact.shapeA` / `contact.indexShapeA` name your own shape, `contact.shapeB` / `contact.indexShapeB` the other body's.
+Rapier reports contacts per pair of colliders, and every melonJS shape is a collider (a concave polygon is one per convex piece), so a body touching another through two of its shapes gets the hooks twice. The shape-level hooks, `onShapeCollisionStart`, `onShapeCollisionActive` and `onShapeCollisionEnd`, report each pair of shapes: `contact.shapeA` / `contact.indexShapeA` name your own shape, `contact.shapeB` / `contact.indexShapeB` the other body's.
 
 ### The `response` object
 
@@ -174,7 +174,7 @@ Rapier indexes bodies for these queries when its world steps, so a body added th
 |---|---|---|
 | `Rect` | box | exact |
 | convex `Polygon`, `RoundRect` | convex polygon | exact, with all its points |
-| concave `Polygon` | one triangle per triangle of the outline | exact |
+| concave `Polygon` | one convex polygon per convex piece | exact: melonJS 20.21 or later splits it before the adapter sees it; given straight to `addBody()`, one triangle per triangle of the outline |
 | `Ellipse` | circle | of the average of the two radii |
 | `Line` on a static or kinematic body | segment | exact: the usual Tiled polyline terrain |
 | `Line` on a dynamic body | 2px quad along it | a segment has no area, so it would give the body no mass |
@@ -303,7 +303,7 @@ The `bodyDef`s and hooks carry over. What changes:
 - **Velocities are in pixels per second**, as on planck, where the built-in and matter adapters use pixels per step (60 steps a second): multiply their `setVelocity` and `maxVelocity` values by 60.
 - **`frictionAir` is a damping rate per second**, of movement and rotation, as on planck. matter removes that fraction every step, and the built-in subtracts it per axis every step, so re-tune it.
 - **Forces act for the frame they are applied in**, across every sub-step. They act on the body's mass in kilograms, so re-tune force magnitudes from the built-in adapter.
-- **Concave polygons are exact**, where planck replaces one with its convex hull.
+- **Concave polygons are exact**, even given straight to `addBody()`, where planck replaces one with its convex hull. Through a `bodyDef` (melonJS 20.21 or later), both get it split into convex pieces.
 - **`isGrounded`** counts a touching contact that pushes the body up: slopes up to about 84° count, walls do not. A sensor contact counts when the sensor's centre is below the body's.
 - **Pausing stops the whole simulation**, as on matter and planck; the built-in adapter keeps moving a renderable with `updateWhenPaused`.
 - **`updateShape()` builds a new body** from the `bodyDef`: the angle and the velocity carry over, and the world builds the joints `world.addJoint()` made on the body again; joints made through `adapter.world` and anything changed at run time do not.

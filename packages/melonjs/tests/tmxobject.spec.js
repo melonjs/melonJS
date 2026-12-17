@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Application, boot, video } from "../src/index.js";
 import TMXObject from "../src/level/tiled/TMXObject.js";
 
@@ -255,7 +255,8 @@ describe("TMXObject", () => {
 			expect(obj.shapes[0].type).toEqual("Point");
 		});
 
-		it("should decompose concave polygon into convex triangles", () => {
+		it("should split a concave polygon into convex pieces, without a warning", () => {
+			const warn = vi.spyOn(console, "warn");
 			// L-shaped concave polygon
 			const obj = new TMXObject(
 				mockMap(),
@@ -274,11 +275,56 @@ describe("TMXObject", () => {
 				},
 				0,
 			);
-			// should produce multiple triangles
-			expect(obj.shapes.length).toBeGreaterThan(1);
+			// two convex pieces, where it used to be four triangles
+			expect(obj.shapes.length).toEqual(2);
+			const outline = obj.shapes[0]._sourcePolygon;
+			expect(outline.points.length).toEqual(6);
+			let area = 0;
 			for (const shape of obj.shapes) {
 				expect(shape.type).toEqual("Polygon");
-				expect(shape.points.length).toEqual(3); // triangle
+				expect(shape.isConvex()).toEqual(true);
+				expect(shape._sourcePolygon).toBe(outline);
+				const p = shape.points;
+				for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+					area += (p[j].x * p[i].y - p[i].x * p[j].y) / 2;
+				}
+			}
+			expect(Math.abs(area)).toBeCloseTo(7500, 6);
+			expect(warn).not.toHaveBeenCalled();
+			warn.mockRestore();
+		});
+
+		it("should turn a concave polygon's pieces, and its outline, by the object's rotation", () => {
+			const obj = new TMXObject(
+				mockMap(),
+				{
+					name: "",
+					x: 0,
+					y: 0,
+					rotation: 90,
+					polygon: [
+						{ x: 0, y: 0 },
+						{ x: 100, y: 0 },
+						{ x: 100, y: 50 },
+						{ x: 50, y: 50 },
+						{ x: 50, y: 100 },
+						{ x: 0, y: 100 },
+					],
+				},
+				0,
+			);
+			// a quarter turn takes (100, 0) to (0, 100)
+			const outline = obj.shapes[0]._sourcePolygon;
+			expect(outline.points[1].x).toBeCloseTo(0, 6);
+			expect(outline.points[1].y).toBeCloseTo(100, 6);
+			for (const shape of obj.shapes) {
+				for (const p of shape.points) {
+					expect(
+						outline.points.some((q) => {
+							return Math.abs(q.x - p.x) < 1e-9 && Math.abs(q.y - p.y) < 1e-9;
+						}),
+					).toBe(true);
+				}
 			}
 		});
 

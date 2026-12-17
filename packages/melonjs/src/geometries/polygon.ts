@@ -103,6 +103,14 @@ export class Polygon {
 	declare isTrigger?: boolean;
 
 	/**
+	 * The concave polygon this one was split from, when it is one of its
+	 * convex pieces (see `convexPieces`); `undefined` on any other polygon.
+	 * @ignore
+	 * @internal
+	 */
+	declare _sourcePolygon?: Polygon;
+
+	/**
 	 * @param [x=0] - origin point of the Polygon
 	 * @param [y=0] - origin point of the Polygon
 	 * @param vertices - array of vector defining the Polygon
@@ -383,7 +391,7 @@ export class Polygon {
 	}
 
 	/**
-	 * Returns true if the vertices composing this polygon form a convex shape (vertices must be in clockwise order).
+	 * Returns true if the vertices composing this polygon form a convex shape, wound either way.
 	 * @returns true if the vertices are convex, false if not, null if not computable
 	 */
 	isConvex() {
@@ -584,6 +592,10 @@ export const polygonPool = createPool<
 		reset(x, y, points) {
 			polygon.pos.set(x, y);
 			polygon.setVertices(points);
+			// a recycled piece no longer belongs to the polygon it came from
+			if (polygon._sourcePolygon !== undefined) {
+				delete polygon._sourcePolygon;
+			}
 		},
 	};
 });

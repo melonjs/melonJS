@@ -1,3 +1,4 @@
+import { convexPieces } from "../../geometries/convexpieces.ts";
 import { ellipsePool } from "../../geometries/ellipse.ts";
 import { linePool } from "../../geometries/line.ts";
 import { pointPool } from "../../geometries/point.ts";
@@ -445,30 +446,9 @@ export default class TMXObject {
 				if (isConvex === true) {
 					shapes.push(polygon.rotate(this.rotation));
 				} else if (isConvex === false) {
-					// decompose concave polygon into convex triangles
-					console.warn(
-						"melonJS: concave collision polygon detected, decomposing into convex triangles",
-					);
-					const indices = polygon.getIndices();
-					const pts = polygon.points;
-					for (let t = 0; t < indices.length; t += 3) {
-						shapes.push(
-							polygonPool
-								.get(0, 0, [
-									vector2dPool.get(pts[indices[t]].x, pts[indices[t]].y),
-									vector2dPool.get(
-										pts[indices[t + 1]].x,
-										pts[indices[t + 1]].y,
-									),
-									vector2dPool.get(
-										pts[indices[t + 2]].x,
-										pts[indices[t + 2]].y,
-									),
-								])
-								.rotate(this.rotation),
-						);
-					}
-					polygonPool.release(polygon);
+					// collision is only tested between convex shapes: a concave
+					// outline collides as its convex pieces
+					shapes.push(...convexPieces(polygon.rotate(this.rotation)));
 				} else {
 					console.warn("melonJS: invalid polygon definition, skipping");
 					polygonPool.release(polygon);
