@@ -6,9 +6,11 @@
  * loaded sounds.
  */
 
+import { warnOnce } from "../lang/console.js";
 import { clamp } from "../math/math.ts";
 import { isDataUrl } from "../utils/string.ts";
 import { Sound } from "./backend/core.ts";
+import { failureOf } from "./backend/errors.ts";
 import type { SpatialSound } from "./backend/spatial.ts";
 import {
 	applySpatialPlacement,
@@ -114,14 +116,23 @@ export function load(
 		...(settings.withCredentials !== undefined
 			? { xhr: { withCredentials: settings.withCredentials } }
 			: {}),
-		onloaderror() {
-			soundLoadError.call(
-				this,
-				sound.name,
-				onerrorcb,
-				stopOnAudioError,
-				onloadcb,
-			);
+		onloaderror(_id: number | null, message: string, error?: unknown) {
+			soundLoadError(sound.name, onerrorcb, stopOnAudioError, onloadcb, {
+				message,
+				error,
+			});
+		},
+		// A start that failed for a reason the game can act on says so, once
+		// per clip and cause: nothing reported it before. Not a start the
+		// autoplay policy refused (it starts on the next gesture), nor one
+		// cut short by the clip being unloaded.
+		onplayerror(_id: number, message: string, error?: unknown) {
+			const failure = failureOf(error);
+			if (failure !== "blocked" && failure !== "interrupted") {
+				warnOnce(
+					`melonJS: audio clip "${sound.name}" could not play. ${message}`,
+				);
+			}
 		},
 		onload() {
 			delete audioState.retryCounters[sound.name];

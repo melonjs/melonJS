@@ -406,6 +406,12 @@ a gate screen — a splash, a "press any key", or a health/photosensitivity noti
 unconditionally. Note the unlock listens for `keydown` too, so a keyboard-only
 player is covered.
 
+A streamed clip (`stream: true`, `preload: false`) waits the same way, although
+the browser refuses its `<audio>` element rather than holding a context:
+played before the first gesture, it starts on it. A `stopTrack()` or `pause()`
+before that gesture is kept, so it does not start then. Before 20.21 the
+refused start was dropped, and the music stayed silent after the click.
+
 Where there is no DOM (nx.js on the Nintendo Switch, see `melonjs-platforms`)
 there is no page to gesture at and no autoplay policy: audio unlocks as soon as
 the engine has its context, and music can start on load. nx.js's Web Audio has
@@ -510,8 +516,10 @@ fetch credentials. Preload a clip buffered if it sits behind a login.
 **Failing clips and `setStopOnAudioError(false)`.** The default is to fail the
 preload when a clip cannot be loaded after its retries: the error reaches the
 loader, so `await loader.preload(...)` rejects and your `catch` runs, and the
-reason is logged. Turn the flag off and the engine mutes audio, warns
-(`failed loading <name>, disabling audio`) and lets the load *continue* — the
+reason is logged (`failed loading <name>: <reason>`). A file that is not audio,
+or a format no codec here plays, is not retried: it would fail the same way.
+Turn the flag off and the engine mutes audio, warns
+(`failed loading <name>: <reason>, disabling audio`) and lets the load *continue* — the
 preload finishes and the game reaches the next scene without sound.
 
 Before 20.4 both halves were broken: with the flag off it disabled audio and
@@ -528,6 +536,10 @@ either way — blank screen, empty console.
 | `audio clip X does not exist` | the clip was never preloaded, or the name is mis-cased — every per-clip call throws this |
 | "Method not implemented" from `position()`, `panner()`, `tone()`, `noise()` or an effect, on nx.js | nx.js's Web Audio lacks the node it needs (panner, oscillator, filter, convolver...): use `stereo()` and recorded sounds there |
 | nothing plays until the user clicks | browser autoplay policy — expected, design around it |
+| streamed music started before the first click stays silent after it (before 20.21) | the refused start was dropped instead of waiting for the click: update |
+| a streamed clip paused or stopped right after `play()` plays on anyway (before 20.21) | the call was queued behind the pending start and never run: update |
+| `failed loading <name>: <reason>` | the reason says which: `No codec support` (its format is not in the `audio.init()` list, or the browser has no codec for it), `Decoding audio data failed` (the file is not audio, often a missing file served as an HTML page), `MediaError` (a streamed file could not be fetched) |
+| `audio clip "<name>" could not play` in the console | the browser refused to start it for a reason other than autoplay, named in the message: `NotSupportedError` is a file or format it cannot play |
 | `playing()` is false right after `play()` | playback starts asynchronously |
 | music keeps playing after leaving a scene | used `play` instead of `playTrack`, or no `stopTrack` in teardown |
 | two music tracks playing at once, and `stopTrack()` only silences one | melonJS before 20.9.0: `playTrack` did not stop the previous track, so the scene that started it had to `stopTrack()` on the way out |

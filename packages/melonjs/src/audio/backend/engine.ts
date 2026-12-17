@@ -82,6 +82,20 @@ export class AudioEngine {
 	 */
 	_audioUnlocked: boolean = false;
 	/**
+	 * What waits for the player's next gesture: a play the autoplay policy
+	 * refused, retried inside it. See {@link AudioEngine#_onNextGesture}.
+	 * @ignore
+	 * @internal
+	 */
+	_gestureWaiters: Array<() => void> = [];
+	/**
+	 * the listener that runs {@link AudioEngine#_gestureWaiters}, while any
+	 * wait
+	 * @ignore
+	 * @internal
+	 */
+	_gestureListener: (() => void) | null = null;
+	/**
 	 * The single owner of the context: see `../context.ts`.
 	 *
 	 * The engine no longer creates listeners for keeping the context alive,
@@ -504,6 +518,61 @@ export class AudioEngine {
 		document.addEventListener("keydown", unlock, true);
 	}
 
+	/**
+	 * Runs `fn` inside the player's next gesture, where a browser lets a
+	 * media element start. The unlock listeners cannot do this: they are
+	 * removed once audio is unlocked, and a single element can still be
+	 * refused after that.
+	 *
+	 * The listeners are added after the unlock's, on the same events, so the
+	 * unlock has prepared the elements by the time `fn` runs.
+	 * @param fn - what to run
+	 * @returns a function that cancels the wait, or `null` where there is no
+	 * page to gesture at (and no autoplay policy to wait for)
+	 * @ignore
+	 * @internal
+	 */
+	_onNextGesture(fn: () => void): (() => void) | null {
+		if (!hasDOM()) {
+			return null;
+		}
+		const types = ["touchstart", "touchend", "click", "keydown"];
+		const stopListening = () => {
+			if (this._gestureListener !== null) {
+				for (const type of types) {
+					document.removeEventListener(type, this._gestureListener, true);
+				}
+				this._gestureListener = null;
+			}
+		};
+		this._gestureWaiters.push(fn);
+		if (this._gestureListener === null) {
+			this._gestureListener = () => {
+				stopListening();
+				// taken first, so anything that starts waiting from here on
+				// (a play refused again: a touchstart does not count as a
+				// gesture in every browser) waits for the next one
+				const waiters = this._gestureWaiters;
+				this._gestureWaiters = [];
+				for (const waiter of waiters) {
+					waiter();
+				}
+			};
+			for (const type of types) {
+				document.addEventListener(type, this._gestureListener, true);
+			}
+		}
+		return () => {
+			const index = this._gestureWaiters.indexOf(fn);
+			if (index >= 0) {
+				this._gestureWaiters.splice(index, 1);
+			}
+			if (this._gestureWaiters.length === 0) {
+				stopListening();
+			}
+		};
+	}
+
 	_obtainHtml5Audio(): HTMLAudioElementWithUnlocked {
 		if (this._html5AudioPool.length) {
 			return this._html5AudioPool.pop()!;
@@ -651,7 +720,7 @@ export class AudioEngine {
 					console.warn(`melonJS: audio context resume failed: ${reason}`);
 					this.state = "suspended";
 					for (let i = 0; i < this.sounds.length; i++) {
-						this.sounds[i]._emit("resumeerror");
+						this.sounds[i]._emit("resumeerror", null, reason, err);
 					}
 				});
 
