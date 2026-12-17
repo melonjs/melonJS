@@ -6,8 +6,10 @@ import {
 	boot,
 	Container,
 	Ellipse,
+	Point,
 	Rect,
 	Renderable,
+	Sphere,
 	video,
 	World,
 } from "../src/index.js";
@@ -149,6 +151,74 @@ describe("BuiltinAdapter.queryAABB", () => {
 
 		const hits = adapter.queryAABB(new Rect(90, 90, 80, 80));
 		expect(hits).toContain(box);
+	});
+
+	it("finds a body by its shapes where they reach beyond its renderable", () => {
+		// a level kept in a small renderable: a floor along the bottom of the
+		// world, and a wall at its right side
+		const level = new Renderable(0, 0, 32, 32);
+		level.anchorPoint.set(0, 0);
+		level.isKinematic = false;
+		level.body = new Body(level, [
+			new Rect(0, 500, 800, 100),
+			new Rect(700, 0, 100, 500),
+		]);
+		world.addChild(level);
+		rebuildBroadphase(world);
+
+		// on the floor, against the wall, and the renderable itself
+		expect(adapter.queryAABB(new Rect(380, 480, 40, 40))).toEqual([level]);
+		expect(adapter.queryAABB(new Rect(690, 200, 20, 20))).toEqual([level]);
+		expect(adapter.queryAABB(new Rect(10, 10, 4, 4))).toEqual([level]);
+		// inside the box round the shapes, but on none of them
+		expect(adapter.queryAABB(new Rect(380, 200, 40, 40))).toEqual([]);
+	});
+
+	it("places the shapes as the collision detector does: anchor and container", () => {
+		const room = new Container(300, 200, 400, 400);
+		world.addChild(room);
+		// drawn from (95, 95) in the room, so (395, 295) in the world; its
+		// shape runs from x = 445 to 645
+		const r = new Renderable(100, 100, 10, 10);
+		r.anchorPoint.set(0.5, 0.5);
+		r.isKinematic = false;
+		r.body = new Body(r, [new Rect(50, 0, 200, 10)]);
+		room.addChild(r);
+		rebuildBroadphase(world);
+
+		// (the room is found too: it is in the query)
+		expect(adapter.queryAABB(new Rect(446, 298, 2, 4))).toContain(r);
+		expect(adapter.queryAABB(new Rect(645, 298, 2, 4))).toContain(r);
+		// before its start, past its end, and below it
+		expect(adapter.queryAABB(new Rect(440, 298, 2, 4))).not.toContain(r);
+		expect(adapter.queryAABB(new Rect(647, 298, 2, 4))).not.toContain(r);
+		expect(adapter.queryAABB(new Rect(500, 310, 4, 4))).not.toContain(r);
+	});
+
+	it("measures a point and a sphere beyond the renderable", () => {
+		const r = new Renderable(0, 0, 10, 10);
+		r.anchorPoint.set(0, 0);
+		r.isKinematic = false;
+		r.body = new Body(r, [new Point(300, 300), new Sphere(500, 100, 0, 20)]);
+		world.addChild(r);
+		rebuildBroadphase(world);
+		expect(adapter.queryAABB(new Rect(298, 298, 4, 4))).toEqual([r]);
+		expect(adapter.queryAABB(new Rect(302, 302, 4, 4))).toEqual([]);
+		expect(adapter.queryAABB(new Rect(515, 95, 10, 10))).toEqual([r]);
+		expect(adapter.queryAABB(new Rect(522, 95, 10, 10))).toEqual([]);
+	});
+
+	it("leaves out a shape that is not active", () => {
+		const level = new Renderable(0, 0, 32, 32);
+		level.anchorPoint.set(0, 0);
+		level.isKinematic = false;
+		const floor = new Rect(0, 500, 800, 100);
+		level.body = new Body(level, [floor]);
+		world.addChild(level);
+		rebuildBroadphase(world);
+		expect(adapter.queryAABB(new Rect(380, 480, 40, 40))).toEqual([level]);
+		level.body.getShape(0).isActive = false;
+		expect(adapter.queryAABB(new Rect(380, 480, 40, 40))).toEqual([]);
 	});
 
 	it("skips kinematic decorations (no body, marked isKinematic=true)", () => {

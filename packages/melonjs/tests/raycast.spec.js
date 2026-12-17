@@ -191,6 +191,53 @@ describe("Raycast", () => {
 			expect(hits.length).toEqual(0);
 		});
 
+		it("hits a shape that reaches beyond its renderable", () => {
+			// a level kept in a small renderable: a floor along the bottom of
+			// the world, and a wall at its right side
+			const level = new Renderable(0, 0, 32, 32);
+			level.anchorPoint.set(0, 0);
+			level.isKinematic = false;
+			level.body = new Body(level, [
+				new Rect(0, 500, 800, 100),
+				new Rect(700, 0, 100, 500),
+			]);
+			world.addChild(level);
+			rebuildBroadphase(world);
+
+			// down from a character in the middle of the world
+			const down = raycastQuery(world, 400, 300, 400, 550);
+			expect(down.length).toEqual(1);
+			expect(down[0].renderable).toBe(level);
+			expect(down[0].point.y).toBeCloseTo(500, 3);
+			expect(down[0].normal.y).toBeCloseTo(-1, 3);
+
+			const across = raycastQuery(world, 400, 300, 750, 300);
+			expect(across.length).toEqual(1);
+			expect(across[0].point.x).toBeCloseTo(700, 3);
+
+			// between the two there is nothing
+			expect(raycastQuery(world, 400, 100, 600, 400)).toEqual([]);
+		});
+
+		it("hits a shape larger than its renderable, in a container", () => {
+			const room = new Container(300, 200, 400, 400);
+			world.addChild(room);
+			const r = new Renderable(100, 100, 10, 10);
+			r.anchorPoint.set(0.5, 0.5);
+			r.isKinematic = false;
+			r.body = new Body(r, [new Ellipse(5, 5, 100, 100)]);
+			room.addChild(r);
+			rebuildBroadphase(world);
+
+			// centred on (400, 300) in the world, with a radius of 50
+			const hits = raycastQuery(world, 0, 300, 800, 300);
+			expect(hits.length).toEqual(1);
+			expect(hits[0].point.x).toBeCloseTo(350, 3);
+			const side = raycastQuery(world, 430, 0, 430, 600);
+			expect(side.length).toEqual(1);
+			expect(side[0].point.y).toBeCloseTo(260, 3);
+		});
+
 		it("reports a single hit per multi-shape compound body", () => {
 			const r = new Renderable(80, 80, 80, 40);
 			r.anchorPoint.set(0, 0);
