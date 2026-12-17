@@ -1,6 +1,7 @@
 import type { Box3d } from "../../geometries/box3d.ts";
 import type { Capsule3d } from "../../geometries/capsule3d.ts";
 import { rayThroughMesh } from "../../geometries/meshtree.ts";
+import { Point } from "../../geometries/point.ts";
 import { rayBox, rayTrianglesHit } from "../../geometries/ray3d.ts";
 import type { Rect } from "../../geometries/rectangle.ts";
 import { Sphere } from "../../geometries/sphere.ts";
@@ -12,6 +13,7 @@ import { Vector2d } from "../../math/vector2d.ts";
 import { Vector3d } from "../../math/vector3d.ts";
 import type Renderable from "../../renderable/renderable.js";
 import state from "../../state/state.ts";
+import type { XYPoint } from "../../utils/types.ts";
 import type {
 	AdapterCapabilities,
 	AdapterOptions,
@@ -356,6 +358,65 @@ function anchorOffset(renderable: Renderable): { x: number; y: number } {
 	_anchor.x = anchorOffsetX(renderable);
 	_anchor.y = anchorOffsetY(renderable);
 	return _anchor;
+}
+
+/**
+ * Whether one of a renderable's body shapes meets a box in the world, each by
+ * the box round it, placed where the collision detector places it. The shapes
+ * may reach beyond the renderable, as a level kept in a small one does. A
+ * shape with `isActive === false` is out of collision, and left out.
+ * @param renderable - the candidate
+ * @param bounds - the box, in the world
+ * @returns `false` as well for a renderable with no shape to measure
+ */
+function bodyOverlaps(renderable: Renderable, bounds: Bounds): boolean {
+	const body = renderable.body;
+	if (!(body instanceof Body) || body.shapes.length === 0) {
+		return false;
+	}
+	let x = renderable.pos.x - anchorOffsetX(renderable);
+	let y = renderable.pos.y - anchorOffsetY(renderable);
+	// (one taken out of its container mid-step has none, as in the detector)
+	const ancestor = renderable.ancestor as
+		| { getAbsolutePosition(): XYPoint }
+		| undefined;
+	if (ancestor) {
+		const abs = ancestor.getAbsolutePosition();
+		x += abs.x;
+		y += abs.y;
+	}
+	// the box, in the body's space
+	const left = bounds.left - x;
+	const top = bounds.top - y;
+	const right = bounds.right - x;
+	const bottom = bounds.bottom - y;
+	for (const shape of body.shapes) {
+		if ((shape as { isActive?: boolean }).isActive === false) {
+			continue;
+		}
+		if (shape instanceof Point) {
+			if (
+				shape.x >= left &&
+				shape.x <= right &&
+				shape.y >= top &&
+				shape.y <= bottom
+			) {
+				return true;
+			}
+			continue;
+		}
+		// every other shape has one, in 2D or 3D (a Sphere's), read the same
+		const b = shape.getBounds();
+		if (
+			b.right >= left &&
+			b.left <= right &&
+			b.bottom >= top &&
+			b.top <= bottom
+		) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /**
@@ -1271,8 +1332,8 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 		let writeIdx = 0;
 		for (let i = 0, len = result.length; i < len; i++) {
 			const r = result[i];
-			const b = r.getBounds();
-			if (b.overlaps(queryBounds)) {
+			// its own bounds, or its body's shapes, which may reach beyond them
+			if (r.getBounds().overlaps(queryBounds) || bodyOverlaps(r, queryBounds)) {
 				result[writeIdx++] = r;
 			}
 		}

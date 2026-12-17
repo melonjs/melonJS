@@ -1069,11 +1069,12 @@ capability-gated by `capabilities.raycasts`.
 
 `queryAABB` does not return the same set everywhere. On the built-in it
 returns every non-kinematic renderable whose bounds overlap the rectangle, with
-a body or without; matter, planck and Rapier query their own world, so they
-return only renderables that have a body. On every adapter a ray skips a body
-it starts inside, so a body casting from its own centre does not hit itself
-(before 20.14 the built-in and matter-adapter < 1.6.0 returned that body); on
-Rapier it hits sensors like any other body.
+a body or without, and a body whose shapes do (each by the box round it, so a
+level's ground is found where it reaches); matter, planck and Rapier query
+their own world, so they return only renderables that have a body. On every
+adapter a ray skips a body it starts inside, so a body casting from its own
+centre does not hit itself (before 20.14 the built-in and matter-adapter <
+1.6.0 returned that body); on Rapier it hits sensors like any other body.
 
 On the built-in adapter a 2D ray measures each shape the way the narrowphase
 measures it against a planar shape: polygons, `Rect`, `RoundRect` and `Line`
@@ -1501,6 +1502,7 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | a circle body is shoved by a polygon it is nowhere near (built-in) | before 20.13 a counter-clockwise polygon (Tiled, mirrored with `scale(-1, 1)`) had inward edge normals; upgrade |
 | `raycast` throws "reading 'x'" / "reading 'length'" (built-in) | before 20.13 a body carrying a `Point`, `Sphere` or `Box3d` broke the ray walk; upgrade |
 | a ray passes through a rotated ellipse, or stops short of it (built-in) | before 20.13 the raycast ignored `Ellipse#angle`; upgrade |
+| a ray, or `queryAABB`, misses a shape that reaches beyond its renderable, such as a level's ground (built-in) | before 20.21 both only looked within the renderable's bounds; upgrade |
 | the debug hitbox does not follow a spinning body | pre-1.2.1 matter-adapter / pre-1.3.1 planck-adapter returned the authored shapes rather than the rotated ones |
 | a Tiled polyline becomes a solid box on matter | matter-adapter < 1.5.0 built a `Line` as its AABB; upgrade (a degenerate `Polygon` still falls back to one) |
 | the player climbs a tall wall with repeated jumps (matter, planck) | matter-adapter < 1.5.3 / planck-adapter < 1.6.3 counted any contact with a lower body as ground; upgrade |
