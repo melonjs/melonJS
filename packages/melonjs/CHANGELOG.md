@@ -1,6 +1,6 @@
 # Changelog
 
-## [20.21.0] (melonJS 2) - _unreleased_
+## [20.21.0] (melonJS 2) - _2026-12-18_
 
 **Highlights:** a simplified broadphase: one dynamic BVH, in 2D and 3D alike, replaces the quadtree and the octree for the built-in physics and for pointer events, with nothing left to tune. `TriangleMesh3d` levels are searched with a BVH too.
 
