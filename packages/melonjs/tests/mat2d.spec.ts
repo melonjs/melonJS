@@ -106,6 +106,27 @@ describe("Matrix2d", () => {
 		expect(matA.toString() === result).toEqual(true);
 	});
 
+	it("becomes the identity when it cannot be inverted", () => {
+		const matA = new Matrix2d();
+		matA.translate(10, 20);
+		matA.scale(0, 1);
+
+		matA.invert();
+
+		expect(matA.isIdentity()).toEqual(true);
+	});
+
+	it("leaves a vector as it is when the matrix cannot be inverted", () => {
+		const matA = new Matrix2d();
+		matA.translate(10, 20);
+		matA.scale(2, 0);
+		const vecA = new Vector2d(3, 7);
+
+		matA.applyInverse(vecA);
+
+		expect(vecA.toString()).toEqual("x:3,y:7");
+	});
+
 	it("should multiply a 2d vector properly with the inverted matrix", () => {
 		const matA = new Matrix2d(1, 2, 3, 4, 5, 6, 7, 8, 9);
 		const vecA = new Vector2d(3, 7);

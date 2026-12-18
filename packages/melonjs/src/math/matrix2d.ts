@@ -225,6 +225,8 @@ export class Matrix2d {
 
 	/**
 	 * invert this matrix, causing it to apply the opposite transformation.
+	 * A matrix that cannot be inverted (one that scales to 0) becomes the
+	 * identity, as with {@link Matrix3d#invert}.
 	 * @returns Reference to this object for method chaining
 	 */
 	invert() {
@@ -245,6 +247,9 @@ export class Matrix2d {
 		const tg = h * d - e * g;
 
 		const n = a * ta + b * td + c * tg;
+		if (!n) {
+			return this.identity();
+		}
 
 		val[0] = ta / n;
 		val[1] = (c * h - i * b) / n;
@@ -283,7 +288,9 @@ export class Matrix2d {
 	}
 
 	/**
-	 * apply the inverted current transform to the given 2d vector
+	 * apply the inverted current transform to the given 2d vector. A matrix
+	 * that cannot be inverted (one that scales to 0) leaves it as it is, as
+	 * with {@link Matrix3d#applyInverse}.
 	 * @param v - the vector object to be transformed
 	 * @returns result vector object.
 	 */
@@ -292,7 +299,11 @@ export class Matrix2d {
 		const x = v.x;
 		const y = v.y;
 
-		const invD = 1 / (a[0] * a[4] + a[3] * -a[1]);
+		const det = a[0] * a[4] + a[3] * -a[1];
+		if (!det) {
+			return v;
+		}
+		const invD = 1 / det;
 
 		v.x =
 			a[4] * invD * x + -a[3] * invD * y + (a[7] * a[3] - a[6] * a[4]) * invD;

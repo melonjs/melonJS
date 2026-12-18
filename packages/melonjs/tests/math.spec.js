@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { math } from "../src/index.js";
 
 describe("Math", () => {
@@ -212,6 +212,25 @@ describe("Math", () => {
 		it("should be a whole number", () => {
 			expect(Math.floor(a)).toEqual(a);
 		});
+
+		describe("past 2^31", () => {
+			afterEach(() => {
+				vi.restoreAllMocks();
+			});
+
+			it("stays within a range wider than 2^31", () => {
+				vi.spyOn(Math, "random").mockReturnValue(0.75);
+				expect(math.random(0, 2 ** 32)).toEqual(3 * 2 ** 30);
+				expect(math.random(-(2 ** 33), 0)).toEqual(-(2 ** 31));
+			});
+
+			it("keeps min included and max excluded with the bounds reversed", () => {
+				vi.spyOn(Math, "random").mockReturnValue(0.99);
+				expect(math.random(10, 5)).toEqual(6);
+				vi.spyOn(Math, "random").mockReturnValue(0);
+				expect(math.random(10, 5)).toEqual(10);
+			});
+		});
 	});
 
 	describe("randomFloat", () => {
@@ -303,6 +322,17 @@ describe("Math", () => {
 	describe("weightedRandom", () => {
 		const a = math.weightedRandom(1, 10);
 
+		it("stays within a range wider than 2^31", () => {
+			vi.spyOn(Math, "random").mockReturnValue(0.9);
+			try {
+				expect(math.weightedRandom(0, 2 ** 32)).toEqual(
+					Math.trunc(0.81 * 2 ** 32),
+				);
+			} finally {
+				vi.restoreAllMocks();
+			}
+		});
+
 		it("should be >= 1", () => {
 			expect(a).toBeGreaterThanOrEqual(1);
 		});
@@ -358,6 +388,25 @@ describe("Math", () => {
 		});
 		it("next Power of 2 for 32", () => {
 			expect(math.nextPowerOfTwo(32)).toEqual(32);
+		});
+		it("next Power of 2 for a fraction just above a power of 2", () => {
+			expect(math.nextPowerOfTwo(4.5)).toEqual(8);
+			expect(math.nextPowerOfTwo(2.0001)).toEqual(4);
+			expect(math.nextPowerOfTwo(1024.25)).toEqual(2048);
+		});
+		it("next Power of 2 for a value a hair above a power of 2", () => {
+			// Math.log2 rounds this down onto exactly 10
+			expect(math.nextPowerOfTwo(1024 + 2 ** -42)).toEqual(2048);
+		});
+		it("next Power of 2 for 1 or less is 1", () => {
+			for (const value of [1, 0.5, 0, -3]) {
+				expect(math.nextPowerOfTwo(value)).toEqual(1);
+			}
+		});
+		it("next Power of 2 past 2^31", () => {
+			expect(math.nextPowerOfTwo(2 ** 31 + 1)).toEqual(2 ** 32);
+			expect(math.nextPowerOfTwo(3e9)).toEqual(2 ** 32);
+			expect(math.nextPowerOfTwo(2 ** 40)).toEqual(2 ** 40);
 		});
 	});
 

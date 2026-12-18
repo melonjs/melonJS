@@ -55,19 +55,23 @@ export function isPowerOfFour(val: number) {
 }
 
 /**
- * returns the next power of two for the given value
+ * returns the smallest power of two at or above the given value: 1 for a
+ * value of 1 or less
  * @param val any number
  * @returns next power of two relative to the given number
+ * @example
+ * math.nextPowerOfTwo(1000); // 1024
+ * math.nextPowerOfTwo(4.5);  // 8
  */
 export function nextPowerOfTwo(val: number) {
-	val--;
-	val |= val >> 1;
-	val |= val >> 2;
-	val |= val >> 4;
-	val |= val >> 8;
-	val |= val >> 16;
-	val++;
-	return val;
+	// not bitwise: `|` truncates to a 32-bit integer, which read 4.5 as 4
+	// and gave 0 past 2^31
+	if (!(val > 1)) {
+		return 1;
+	}
+	const p = 2 ** Math.ceil(Math.log2(val));
+	// `log2` can round a value just above a power of two down onto it
+	return p < val ? p * 2 : p;
 }
 
 /**
@@ -115,7 +119,9 @@ export function clamp(val: number, low: number, high: number) {
  * console.log(math.random(5, 10));
  */
 export function random(min: number, max: number) {
-	return ~~(Math.random() * (max - min)) + min;
+	// `Math.trunc`, not `~~`: `~~` wraps past 2^31, so a range as wide as
+	// `random(0, 2 ** 32)` gave numbers outside it, half of them negative
+	return Math.trunc(Math.random() * (max - min)) + min;
 }
 
 /**
@@ -141,7 +147,8 @@ export function randomFloat(min: number, max: number) {
  * console.log(math.weightedRandom(5, 10) );
  */
 export function weightedRandom(min: number, max: number) {
-	return ~~(Math.pow(Math.random(), 2) * (max - min)) + min;
+	// `Math.trunc`, not `~~`, as in `random()`
+	return Math.trunc(Math.pow(Math.random(), 2) * (max - min)) + min;
 }
 
 /**

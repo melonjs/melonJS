@@ -457,6 +457,8 @@ export class Matrix3d {
 
 	/**
 	 * invert this matrix, causing it to apply the opposite transformation.
+	 * A matrix that cannot be inverted (one that scales to 0) becomes the
+	 * identity.
 	 * @returns Reference to this object for method chaining
 	 */
 	invert() {
