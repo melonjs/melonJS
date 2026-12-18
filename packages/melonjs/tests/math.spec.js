@@ -487,6 +487,15 @@ describe("Math", () => {
 			expect(math.lerpArray([10, 20], -0.5)).toBe(5);
 		});
 
+		it("should extrapolate a negative position along the first segment of a longer array", () => {
+			expect(math.lerpArray([0, 10, 20], -0.5)).toBe(-10);
+			expect(math.lerpArray([0, 10, 20, 30], -1)).toBe(-30);
+		});
+
+		it("should clamp a position too large for a 32-bit index", () => {
+			expect(math.lerpArray([0, 10, 20], 1.5e9)).toBe(20);
+		});
+
 		it("should handle identical values", () => {
 			expect(math.lerpArray([7, 7, 7], 0)).toBe(7);
 			expect(math.lerpArray([7, 7, 7], 0.5)).toBe(7);

@@ -266,9 +266,9 @@ export function lerpArray(values: number[], position: number) {
 	const last = values.length - 1;
 	if (last <= 0) return values[0];
 	const pos = position * last;
-	const idx = ~~pos;
-	// clamp index to valid segment range without Math.min
-	if (idx >= last) return values[last];
+	if (pos >= last) return values[last];
+	// below 0, extrapolate along the first segment; pos is under last here, so ~~ cannot overflow
+	const idx = pos > 0 ? ~~pos : 0;
 	const frac = pos - idx;
 	return values[idx] + (values[idx + 1] - values[idx]) * frac;
 }
