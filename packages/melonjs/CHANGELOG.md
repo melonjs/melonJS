@@ -49,6 +49,7 @@
 - Math: `nextPowerOfTwo()` gives 8 for 4.5, not 4, the right power past 2^31, not 0, and 1 for a value of 1 or less
 - Math: `random()` and `weightedRandom()` stay within a range wider than 2^31, where half their results were negative
 - Math: `Matrix2d#invert()` and `applyInverse()` no longer fill with `NaN` for a matrix that scales to 0, as `Matrix3d` already did
+- Tiled: Tiled's 120° rotation flag (`0x10000000`) is cleared from every gid: a layer holding such a tile no longer warns that its id overflows the cell, and a tile object or `Tile` with it no longer fails to find its tileset ([#1900](https://github.com/melonjs/melonJS/issues/1900)) (thanks @vtxe02023274)
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used
