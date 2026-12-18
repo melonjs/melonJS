@@ -376,7 +376,7 @@ math.randomFloat(lo, hi);
 math.weightedRandom(lo, hi);     // integer, biased toward LO, hi excluded
 math.round(n, decimals);        // nearest; a tie goes up, as Math.round: -2.5 → -2
 math.pow(n);                     // n squared
-math.lerpArray([1, 0.5, 0], t);  // a value along evenly spaced samples, t in 0..1
+math.lerpArray([1, 0.5, 0], t);  // a value along evenly spaced samples, t in 0..1 (past 1 the last; below 0 extended)
 math.isPowerOfTwo(n);  math.nextPowerOfTwo(n);
 math.DEG_TO_RAD  math.RAD_TO_DEG  math.TAU  math.ETA  math.EPSILON
 ```
@@ -436,6 +436,7 @@ const rgb = color.toArray().slice(0, 3);   // three numbers in 0..1, yours
 | a flicker or sway looks mechanical, or visibly repeats | a sum of sines or a per-frame `Math.random()`: sample `Noise#getNoise1d(time)` |
 | a mesh pointed along a direction flips, spins or goes NaN when the direction is opposite its axis | an angle from `acos` and an axis from a cross product, which is zero there: `Quaternion#setFromUnitVectors(axis, direction)` |
 | a mesh turned by `rotate(q)` keeps turning further every frame | `rotate` adds to the turn: `currentTransform.identity()` first to set it outright |
+| `lerpArray()` gives `NaN` for a position below 0, or a very large one | before 20.21 such a position read outside the array; upgrade |
 
 ## Related skills
 
