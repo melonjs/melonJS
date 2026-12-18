@@ -1,6 +1,6 @@
 # Changelog
 
-## 16.4.0 - _unreleased_
+## 16.4.0 - _2026-12-18_
 
 ### Changed
 - The `quadtree` overlay, now labelled broadphase, draws the boxes of melonJS 20.21's broadphase, and still the quadtree of an older engine
