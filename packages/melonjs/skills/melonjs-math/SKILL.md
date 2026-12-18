@@ -221,7 +221,8 @@ m.identity().translate(x, y).rotate(angle).scale(sx, sy);
 
 `Matrix3d#determinant()` says how much a matrix scales a volume, and whether
 it mirrors: negative for a transform that flips handedness (an odd number of
-negative scales), `0` for one that cannot be inverted.
+negative scales), `0` for one that cannot be inverted: `invert()` turns such a
+matrix, 2D or 3D, into the identity.
 
 **Order is the reverse of how it reads.** These post-multiply, so the call
 made LAST reaches the vertex FIRST. To rotate a thing about its own centre,
@@ -377,7 +378,7 @@ math.weightedRandom(lo, hi);     // integer, biased toward LO, hi excluded
 math.round(n, decimals);        // nearest; a tie goes up, as Math.round: -2.5 → -2
 math.pow(n);                     // n squared
 math.lerpArray([1, 0.5, 0], t);  // a value along evenly spaced samples, t in 0..1
-math.isPowerOfTwo(n);  math.nextPowerOfTwo(n);
+math.isPowerOfTwo(n);  math.nextPowerOfTwo(n);  // next: the power of two at or above n, 1 for n <= 1
 math.DEG_TO_RAD  math.RAD_TO_DEG  math.TAU  math.ETA  math.EPSILON
 ```
 
@@ -436,6 +437,9 @@ const rgb = color.toArray().slice(0, 3);   // three numbers in 0..1, yours
 | a flicker or sway looks mechanical, or visibly repeats | a sum of sines or a per-frame `Math.random()`: sample `Noise#getNoise1d(time)` |
 | a mesh pointed along a direction flips, spins or goes NaN when the direction is opposite its axis | an angle from `acos` and an axis from a cross product, which is zero there: `Quaternion#setFromUnitVectors(axis, direction)` |
 | a mesh turned by `rotate(q)` keeps turning further every frame | `rotate` adds to the turn: `currentTransform.identity()` first to set it outright |
+| `math.random()` gives negative numbers for a range as wide as `random(0, 2 ** 32)` | before 20.21 it wrapped past 2^31; upgrade |
+| `nextPowerOfTwo(4.5)` gives 4, or a value past 2^31 gives 0 | before 20.21 it worked on 32-bit integers; upgrade |
+| a `Matrix2d` scaled to 0 is all `NaN` once inverted | before 20.21 it divided by its zero determinant; it now becomes the identity, as a `Matrix3d` does; upgrade |
 
 ## Related skills
 
