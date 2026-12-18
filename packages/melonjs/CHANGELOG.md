@@ -20,7 +20,6 @@
 - WebGL: a run of grouped meshes (automatic instancing) no longer asks the context for its face culling, a query that stalled every frame
 
 ### Fixed
-- Math: `lerpArray()` gave `NaN` for a position below `-1 / (length - 1)`, or one too large for a 32-bit index, instead of extrapolating or clamping as documented
 - Built-in physics: bodies no longer fall through one whose shapes reach far beyond its renderable, such as a level
 - Built-in physics (3D): a body touching over 32 triangles of a `TriangleMesh3d` was pushed out by whichever contacts came first; ties now go to the mesh's first triangle
 - Pointer events: a region the pointer left in one long move was not always told so (`pointerleave`)
@@ -46,6 +45,7 @@
 - Tiled: a `color` or `file` property left empty reads as `""`, not `true`, and a file path is kept as written (thanks @vtxe02023274)
 - Built-in physics: `raycast()` and `queryAABB()` no longer miss the parts of a body that reach beyond its renderable, such as a level's ground (thanks @sikhunit10)
 - Geometry: an `Ellipse` mirrored with `scale(-1, 1)` or made with a negative size no longer turns its bounds inside out, missing collisions and rays (thanks @sikhunit10)
+- Math: `lerpArray()` no longer returns `NaN` for a position well below 0, or a huge one: it extrapolates or clamps as documented (thanks @SwastikTripathi)
 
 ### Deprecated
 - Physics: `collision.maxDepth` and `collision.maxChildren`: the broadphase needs no setting; they do nothing, and warn when used
