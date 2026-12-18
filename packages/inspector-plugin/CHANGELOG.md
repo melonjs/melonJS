@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.0] - _unreleased_
+## [0.1.0] - _2026-12-18_
 
 ### Added
 - First version: a read-only editor view of a running game, opened with a key (`I` by default) or `open()`. A Scene dock lists everything in the world as a tree, with a filter; an Inspector dock shows the properties of what is selected, in sections, read again a few times a second; the game is shown between the two, with a toolbar to run or pause it
