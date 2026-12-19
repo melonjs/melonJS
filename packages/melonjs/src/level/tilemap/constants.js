@@ -4,8 +4,17 @@
 export const GID_FLIP_H = 0x80000000;
 export const GID_FLIP_V = 0x40000000;
 export const GID_FLIP_AD = 0x20000000;
-// what is left of a gid once its flip bits are cleared: the tile itself
-export const GID_MASK = ~(GID_FLIP_H | GID_FLIP_V | GID_FLIP_AD);
+// Tiled's fourth flag: a 120° rotation on a hexagonal map, unused (and to be
+// cleared) on any other. Not drawn yet, but never part of the tile id.
+export const GID_ROTATE_120 = 0x10000000;
+// what is left of a gid once its flip and rotation bits are cleared: the
+// tile itself
+export const GID_MASK = ~(
+	GID_FLIP_H |
+	GID_FLIP_V |
+	GID_FLIP_AD |
+	GID_ROTATE_120
+);
 
 // The same three flips packed in the low bits: what a tile layer stores
 // beside each cell's tile id, and what a placed tile carries

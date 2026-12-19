@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.22.0] (melonJS 2) - _unreleased_
+
+### Fixed
+- Tiled: a gid's 120° rotation flag (`0x10000000`) is cleared, so a layer holding one no longer warns of an overflow and a tile object carrying it no longer fails to find its tileset ([#1900](https://github.com/melonjs/melonJS/issues/1900)) (thanks @vtxe02023274)
+
 ## [20.21.0] (melonJS 2) - _2026-12-18_
 
 **Highlights:** a simplified broadphase: one dynamic BVH, in 2D and 3D alike, replaces the quadtree and the octree for the built-in physics and for pointer events, with nothing left to tune. `TriangleMesh3d` levels are searched with a BVH too.
