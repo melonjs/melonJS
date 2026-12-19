@@ -180,7 +180,12 @@ selects it; a plain object or a list opens in place.
 
 **Overlays** (the viewport's menu): every bounding box (`B`), every body's
 collision shapes (`C`), an arrow on every moving body (`V`), in 2D and 3D.
-Its first line turns the selection's own outline off (`O`).
+Its first line turns the selection's own outline off (`O`). The lights (`L`)
+are on by default, as a 3D editor shows them: an icon where each `Light3d` or
+`Light2d` stands, in its colour (a spot's ticked where it shines), and a
+directional light as a sun on the orientation gizmo, where its light comes
+from. Select one (its icon takes a click) to see its reach: a point light's
+range as a sphere, a spot's cone, a 2D light's radius.
 
 **Hiding.** The eye on a row (or `H`) takes a node off every camera, with
 what is in it, to see what is behind; `Shift+H` shows everything again.
@@ -327,9 +332,12 @@ glTF.
 | a field of the game's is missing from **Own fields** | its value is an instance of a class, or an object holding other objects: add a section with `inspector.groups.push`, or select the object it leads to |
 | a bookmark is gone | its node left the scene (removed, or its level unloaded): a bookmark is dropped with its node |
 | the selection has no outline over the game | the outline was turned off: Overlays menu, first line, or `O` |
+| a light lights the whole level, or does not reach what it should | select it: the sphere or cone drawn is its `range`, which glTF lamps take from their exported `range` (Blender's Custom Distance) |
+| a directional light shows no icon in the scene | it stands nowhere: it is the sun on the orientation gizmo (3D views only) |
 | zooming out shows nothing beyond the game's view | melonJS before 20.21: a paused world kept the culling of the frame it paused on; upgrade |
 | a click selects a large invisible zone or a background first | it is on top there: click the same spot again to go one deeper, or pick the row in the Scene dock |
 | a Tiled layer shows another layer's custom properties | two layers share a name: the level keeps no id for a layer, so they are told apart by name |
+| the view snaps back as soon as it is moved, and the orientation gizmo does nothing | the game places its camera in its `Stage`'s `update()`, which runs through a pause: skip that while `state.isPaused()` |
 
 ## Related skills
 

@@ -324,24 +324,26 @@ describe("WebGPUTextureStore", () => {
 	 * the wrong pixels.
 	 */
 	describe("getMeshBinding", () => {
-		it("lays the three pairs out at bindings 0-5", () => {
+		it("lays the four pairs out at bindings 0-7", () => {
 			// the store and the pipeline layout have to agree on this and
 			// nothing else checks it — a mismatch surfaces only as a runtime
 			// validation failure inside a real device
 			const diffuse = makeAtlas(makeSource(8, 8), { unit: 0 });
 			const alpha = makeAtlas(makeSource(8, 8), { unit: 1 });
 			const normal = makeAtlas(makeSource(8, 8), { unit: 2 });
-			const group = store.getMeshBinding(diffuse, alpha, normal);
+			const metalRough = makeAtlas(makeSource(8, 8), { unit: 3 });
+			const group = store.getMeshBinding(diffuse, alpha, normal, metalRough);
 
 			const entries = group.descriptor.entries;
 			expect(
 				entries.map((e) => {
 					return e.binding;
 				}),
-			).toEqual([0, 1, 2, 3, 4, 5]);
+			).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
 			expect(entries[0].resource.texture).toBe(createdTextures[0]);
 			expect(entries[2].resource.texture).toBe(createdTextures[1]);
 			expect(entries[4].resource.texture).toBe(createdTextures[2]);
+			expect(entries[6].resource.texture).toBe(createdTextures[3]);
 			expect(group.descriptor.layout).toBe(
 				renderer.pipelineCache.meshMaterialLayout,
 			);
@@ -404,6 +406,27 @@ describe("WebGPUTextureStore", () => {
 			expect(store.getMeshBinding(diffuse, alphaA, normal)).not.toBe(
 				store.getMeshBinding(diffuse, alphaB, normal),
 			);
+		});
+
+		it("separates two metallic-roughness maps over the same other three", () => {
+			const diffuse = makeAtlas(makeSource(8, 8), { unit: 0 });
+			const alpha = makeAtlas(makeSource(8, 8), { unit: 1 });
+			const normal = makeAtlas(makeSource(8, 8), { unit: 2 });
+			const mrA = makeAtlas(makeSource(8, 8), { unit: 3 });
+			const mrB = makeAtlas(makeSource(8, 8), { unit: 5 });
+			const a = store.getMeshBinding(diffuse, alpha, normal, mrA);
+			const b = store.getMeshBinding(diffuse, alpha, normal, mrB);
+			expect(a).not.toBe(b);
+			expect(store.getMeshBinding(diffuse, alpha, normal, mrA)).toBe(a);
+		});
+
+		it("stands the diffuse texture in for a mesh with no metallic-roughness map", () => {
+			const diffuse = makeAtlas(makeSource(8, 8), { unit: 0 });
+			const alpha = makeAtlas(makeSource(8, 8), { unit: 1 });
+			const normal = makeAtlas(makeSource(8, 8), { unit: 2 });
+			const group = store.getMeshBinding(diffuse, alpha, normal);
+			const entries = group.descriptor.entries;
+			expect(entries[6].resource.texture).toBe(entries[0].resource.texture);
 		});
 	});
 });

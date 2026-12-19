@@ -180,6 +180,26 @@ describe("WebGPUTextureStore mipmaps", () => {
 		expect(createdTextures).toHaveLength(2);
 	});
 
+	it("a mesh's normal and metallic-roughness maps minify through their mips too", () => {
+		// sampled at level 0 from afar, a normal-mapped wall sparkles
+		renderer.pipelineCache.meshMaterialLayout = {};
+		const atlas = (unit) => {
+			return makeAtlas(makeSource(32, 32), { unit, filter: "linear" });
+		};
+		const group = store.getMeshBinding(atlas(0), atlas(1), atlas(2), atlas(3), {
+			mipmaps: true,
+		});
+		const sampler = (binding) => {
+			return group.descriptor.entries[binding].resource.descriptor;
+		};
+		expect(sampler(1).mipmapFilter).toBe("linear");
+		expect(sampler(5).mipmapFilter).toBe("linear");
+		expect(sampler(7).mipmapFilter).toBe("linear");
+		// the opacity map stays on level 0: a cut-out thins away through
+		// averaged mips
+		expect(sampler(3).lodMaxClamp).toBe(0);
+	});
+
 	it("a nearest-filtered mesh texture keeps hard level-0 sampling (opt-out)", () => {
 		store.getBinding(makeAtlas(makeSource(32, 32), { filter: "nearest" }), {
 			mipmaps: true,

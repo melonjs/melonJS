@@ -1422,6 +1422,8 @@ export default class Application {
 				// draw last — including across frames, which is where it would be
 				// hardest to see.
 				this.renderer.setFog(null);
+				// and the sky, for the same reason
+				this.renderer.setSky(null);
 
 				// render the stage
 				state.current()!.draw(this.renderer, this.world);

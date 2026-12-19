@@ -10,6 +10,7 @@ import MaskEffect from "./camera/effects/mask_effect.ts";
 import PixelateTransitionEffect from "./camera/effects/pixelate_transition_effect.ts";
 import ShakeEffect from "./camera/effects/shake_effect.ts";
 import Frustum from "./camera/frustum.ts";
+import { setSkyBackdropFactory } from "./camera/sky.ts";
 import Pointer from "./input/pointer.ts";
 import GLTFModel from "./level/gltf/GLTFModel.js";
 import * as GLTFUtils from "./level/gltf/GLTFUtils.js";
@@ -53,6 +54,7 @@ import InstancedMesh from "./renderable/instanced_mesh.js";
 import Mesh from "./renderable/mesh.js";
 import NineSliceSprite from "./renderable/nineslicesprite.js";
 import Renderable from "./renderable/renderable.js";
+import SkyBackdrop from "./renderable/sky_backdrop.js";
 import Sprite from "./renderable/sprite.js";
 import Sprite3d from "./renderable/sprite3d.js";
 import BitmapText from "./renderable/text/bitmaptext.js";
@@ -476,6 +478,14 @@ export { game } from "./application/application.ts";
  * @see {@link skipAutoInit}
  */
 export { boot, initialized } from "./system/bootstrap.ts";
+
+// the quad a Camera3d draws its sky on (Camera3d#setSky) is a Mesh, and the
+// mesh module imports the camera, so the camera cannot import it back: it is
+// handed over here. A call, not a side-effect import, which a bundler that
+// trusts the package's `sideEffects` list would drop.
+setSkyBackdropFactory((panorama) => {
+	return new SkyBackdrop(panorama);
+});
 
 // call the library init function when ready
 DOMContentLoaded(() => {

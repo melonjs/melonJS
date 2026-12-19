@@ -24,6 +24,7 @@ const OVERLAYS: { name: OverlayName; label: string; hint: string }[] = [
 	{ name: "bounds", label: "Bounding boxes", hint: "B" },
 	{ name: "shapes", label: "Collision shapes", hint: "C" },
 	{ name: "velocity", label: "Velocity", hint: "V" },
+	{ name: "lights", label: "Lights", hint: "L" },
 ];
 
 // a line of the menu: a box to tick, what it draws, and its key
@@ -100,8 +101,10 @@ export function ViewBar(props: {
 	}, [menuOpen]);
 
 	// the button says how many are on, so a closed menu still tells; the
-	// outline is not counted: it is on unless turned off
-	const on = OVERLAYS.filter((overlay) => state.overlays[overlay.name]).length;
+	// outline and the lights are not counted: they are on unless turned off
+	const on = OVERLAYS.filter(
+		(overlay) => overlay.name !== "lights" && state.overlays[overlay.name],
+	).length;
 	return (
 		<div className="mji-viewbar">
 			<div className="mji-viewbar-group" hidden={state.readout === null}>

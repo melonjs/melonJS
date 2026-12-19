@@ -1,5 +1,22 @@
 # Changelog
 
+## [20.22.0] (melonJS 2) - _unreleased_
+
+### Added
+- glTF: a material's normal map (`normalTexture`) reaches its mesh, as an MTL `map_bump` does, so normal-mapped models keep their relief
+- Mesh: `normalMapInvertY` reads a DirectX-style normal map, whose green channel points toward the bottom of the image
+- Camera3d: `setSky({ panorama, intensity, rotation, background })` draws an equirectangular panorama behind the scene, and lit meshes reflect it; `background: false` keeps it for reflections only, for an indoor scene
+- Mesh: `metallic`, `roughness` and `metallicRoughnessMap` decide how a surface reflects the sky; the glTF and MTL loaders fill them
+
+### Fixed
+- Mesh: a normal map is read OpenGL-style, green toward the top of the image, as glTF and sprite normal maps are, where WebGL read it upside down; a map made for the old reading needs `normalMapInvertY`
+- WebGPU: a mesh's normal map leans the surface as on WebGL, where its bumps were drawn as dents
+- WebGL: a mesh's texture is sampled through its mipmaps, as on WebGPU, so distant textured surfaces no longer shimmer
+- Mesh: a normal map is sampled through its mipmaps too, so a distant normal-mapped surface no longer sparkles
+- Mesh: `textureFilter` applies to a mesh's normal and opacity maps as well as its texture
+- Mesh: a see-through or faded mesh glows (`emissive`, `rimLight`) and shines (`specular`) only as much as it shows, where its clear parts did both at full strength
+- WebGL: a sprite drawn with the `"linear-mipmap"` filter is sampled the same before and after the first mesh draws, as on WebGPU
+
 ## [20.21.0] (melonJS 2) - _2026-12-18_
 
 **Highlights:** a simplified broadphase: one dynamic BVH, in 2D and 3D alike, replaces the quadtree and the octree for the built-in physics and for pointer events, with nothing left to tune. `TriangleMesh3d` levels are searched with a BVH too.

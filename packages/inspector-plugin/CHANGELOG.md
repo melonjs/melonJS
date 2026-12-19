@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.0] - _unreleased_
+
+### Added
+- Lights, as a 3D editor shows them: an icon where each `Light3d` and `Light2d` stands, in its colour, a spot's pointing where it shines; a directional light as a sun on the orientation gizmo, where its light comes from. Selected, a point light shows its range as a sphere, a spot its cone, a 2D light its radius. A click on an icon selects its light. On by default, from the Overlays menu, `L`, `overlays: { lights }` or `toggleOverlay("lights")`
+
 ## [0.1.0] - _2026-12-18_
 
 ### Added

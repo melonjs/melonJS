@@ -108,6 +108,20 @@ repository — hand-written geometry and procedurally generated maps. No
 third-party assets, no attribution required. The ball re-uses the shared
 `assets/mesh3d/sphere.obj` primitive from the mesh3d example.
 
+### `skyReflections` example
+
+`public/assets/skyReflections/voxel_sunset.jpg` (the panorama the sphere
+reflects) was made for this example by
+`src/examples/skyReflections/build_voxel_world.py`, in Blender, from no outside
+asset, and falls under the MIT License above.
+
+### `floodedSewer` example
+
+`public/assets/floodedSewer/` (the level and the panorama it reflects) was made
+for this example by `src/examples/floodedSewer/build_sewer.py`, in Blender,
+from no outside asset, and falls under the MIT License above. Its lettering is
+shaped from Blender's built-in font, **Inter** (SIL Open Font License 1.1).
+
 ### `gltf` examples
 
 The 3D scenes in `public/assets/gltf/` are authored/assembled from CC0 kits

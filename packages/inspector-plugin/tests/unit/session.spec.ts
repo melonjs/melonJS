@@ -44,7 +44,7 @@ const LOOK = {
 	paused: true,
 	profiler: false,
 	events: false,
-	overlays: { bounds: false, shapes: true, velocity: false },
+	overlays: { bounds: false, shapes: true, velocity: false, lights: false },
 	pick: true,
 	outline: true,
 	popouts: [],
@@ -157,7 +157,9 @@ describe("what is kept from one load of the page to the next", () => {
 			popouts: [],
 			profiler: false,
 			events: false,
-			overlays: { bounds: false, shapes: false, velocity: false },
+			// the lights are drawn unless turned off: a session saved before
+			// they could be still shows them
+			overlays: { bounds: false, shapes: false, velocity: false, lights: true },
 			selection: null,
 			watches: [],
 		});

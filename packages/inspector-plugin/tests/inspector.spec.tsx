@@ -7,6 +7,7 @@ import {
 	Ellipse,
 	event,
 	input,
+	Light2d,
 	loader,
 	Rect,
 	Renderable,
@@ -1445,6 +1446,28 @@ describe.each([
 			expect(drawn("velocity")).toBe(0);
 			app.world.removeChildNow(still);
 			app.world.removeChildNow(moving);
+		});
+
+		it("draws an icon on each 2D light, and the radius of the selected one", () => {
+			const torch = new Light2d(100, 120, 40, 30, "#ff0000");
+			torch.name = "torch";
+			app.world.addChild(torch, 8);
+			inspector.open();
+			// drawn by default
+			expect(overlayBox("Lights").checked).toBe(true);
+			expect(drawn("lights")).toBe(1);
+			const disc = document.querySelector(".mji-lights .mji-light-disc");
+			expect(Number(disc?.getAttribute("cx"))).toBeCloseTo(100, 0);
+			expect(Number(disc?.getAttribute("cy"))).toBeCloseTo(120, 0);
+			expect(disc?.getAttribute("fill")?.toLowerCase()).toBe("#ff0000");
+			inspector.select(torch);
+			// one ellipse, 40 across and 30 down from its middle
+			expect(drawn("lightreach")).toBe(1);
+			const d =
+				document.querySelector(".mji-lightreach path")?.getAttribute("d") ?? "";
+			expect(d.startsWith("M140 120")).toBe(true);
+			expect(d).toContain("L100 150");
+			app.world.removeChildNow(torch);
 		});
 
 		it("shows how fast the game runs and how much it holds, under the viewport", () => {

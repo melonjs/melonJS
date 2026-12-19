@@ -268,6 +268,45 @@ describe("MTL specular and alpha maps (#1575)", () => {
 			mesh.destroy();
 		});
 
+		it("carries Pm and Pr onto metallic and roughness, for the sky", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const mesh = makeMesh("pbr");
+			expect(mesh.metallic).toBe(1);
+			expect(mesh.roughness).toBe(0.25);
+			mesh.destroy();
+		});
+
+		it("still does when an explicit Ks/Ns decides the highlight", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const mesh = makeMesh("both");
+			expect(mesh.shininess).toBe(12);
+			expect(mesh.metallic).toBe(1);
+			expect(mesh.roughness).toBe(0.1);
+			mesh.destroy();
+		});
+
+		it("leaves the defaults, metallic 0 and roughness 1, without them", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const mesh = makeMesh("plain");
+			expect(mesh.metallic).toBe(0);
+			expect(mesh.roughness).toBe(1);
+			mesh.destroy();
+		});
+
+		it("a mesh's own metallic and roughness win over the material's", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const mesh = new Mesh(0, 0, {
+				model: "mat_pbr",
+				material: "mtl_material",
+				width: 32,
+				metallic: 0,
+				roughness: 0.5,
+			});
+			expect(mesh.metallic).toBe(0);
+			expect(mesh.roughness).toBe(0.5);
+			mesh.destroy();
+		});
+
 		it("ADVERSARIAL: a fully-rough Pr yields no highlight", () => {
 			// the same inert gate the glTF default relies on
 			const terms = specularFromMetallicRoughness(1, 1, [1, 1, 1, 1]);

@@ -12,6 +12,9 @@ import {
 } from "../../gpu/meshchunk.ts";
 import {
 	meshHasNormalMap,
+	meshMetallic,
+	meshNormalMapY,
+	meshRoughness,
 	meshSamplerRepeat,
 	meshUVMappingInto,
 	meshUVTransformInto,
@@ -60,9 +63,12 @@ const _SAVED_TRANSFORM = new Matrix3d();
  * (camera world position; w = cel-shading bands) (16) + vec4 fogColor
  * (rgb + rim blue) (16) + vec4 fogParams (16) + vec4 fogHeight (16) + vec4
  * uvTransform (the UV transform's 2×2 part less the identity, row by row)
- * (16) + vec4 uvOffset (its offset in xy; z, w reserved) (16) + vec4
+ * (16) + vec4 uvOffset (its offset in xy; z the normal map's green sign; w
+ * reserved) (16) + vec4
  * uvMapping (the texture projection: mode, blend sharpness, unlit flag, z
- * sign) (16) → 304.
+ * sign) (16) + vec4 pbr (metallic, roughness) (16) + vec4 sky (the camera's
+ * sky: intensity, turn, last mip level, 1 while drawing the sky itself)
+ * (16) → 336.
  *
  * The rim light took the last three free `w` slots, so the UV transform
  * grows the block past 256 bytes. The uniform offset alignment (256 bytes
@@ -74,7 +80,7 @@ const _SAVED_TRANSFORM = new Matrix3d();
  * @ignore
  * @internal
  */
-export const MESH_UNIFORM_SIZE = 304;
+export const MESH_UNIFORM_SIZE = 336;
 
 // Shared identity model matrix for draws whose vertices are already placed
 // (the 2D-camera path pre-projects them on the CPU). Never mutated.
@@ -859,6 +865,7 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 			texture,
 			mesh.alphaMap ?? texture,
 			normalMap ?? renderer.getFlatNormalAtlas(),
+			mesh.metallicRoughnessMap ?? texture,
 			{
 				// the mesh's own wrap, or "repeat" while it carries a UV
 				// transform (see `meshSamplerRepeat`)
@@ -989,7 +996,9 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 		scratch[67] = uv[3];
 		scratch[68] = uv[4];
 		scratch[69] = uv[5];
-		scratch[70] = 0;
+		// the sign the normal map's green is read with (OpenGL-style -1 by
+		// default, DirectX-style 1 under `normalMapInvertY`)
+		scratch[70] = meshNormalMapY(mesh);
 		scratch[71] = 0;
 		// the texture projection (`uvMapping`): all zeros, mode 0, for a mesh
 		// using its own coordinates
@@ -998,6 +1007,18 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 		scratch[73] = map[1];
 		scratch[74] = map[2];
 		scratch[75] = map[3];
+		// the surface (Mesh#metallic / #roughness), and the camera's sky
+		// (Camera3d#setSky): read by the lit shader alone
+		scratch[76] = meshMetallic(mesh);
+		scratch[77] = meshRoughness(mesh);
+		// 1 when the metallic-roughness pair is a real map, not filler
+		scratch[78] = mesh.metallicRoughnessMap !== undefined ? 1 : 0;
+		scratch[79] = 0;
+		const sky = renderer._sky3d;
+		scratch[80] = sky ? sky.intensity : 0;
+		scratch[81] = sky ? sky.rotation : 0;
+		scratch[82] = sky ? sky.maxLod : 0;
+		scratch[83] = sky && mesh?._skyBackdrop === true ? 1 : 0;
 
 		const region = renderer.effectUniformArena.alloc(
 			MESH_UNIFORM_SIZE,

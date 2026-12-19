@@ -35,7 +35,7 @@ import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 import {
 	Application,
 	Camera3d as Camera3dClass,
-	type CanvasRenderer,
+	CanvasRenderTarget,
 	InstancedMesh,
 	input,
 	Light3d,
@@ -45,13 +45,11 @@ import {
 	math,
 	type Pointer,
 	plugin,
-	Renderable,
 	Sprite3d,
 	Stage,
 	state,
 	Vector3d,
 	video,
-	type WebGLRenderer,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
 
@@ -124,46 +122,26 @@ const AXIS_Y = new Vector3d(0, 1, 0);
    the sun are all drawn once into a canvas at boot.
 \* ------------------------------------------------------------------ */
 
-/** A dusk sky, drawn screen-fixed behind the scene. */
+/**
+ * A dusk sky: deep blue overhead and at the horizon, paling below it to a
+ * warm haze under the floating floor.
+ * As a panorama for `Camera3d#setSky`: its top row straight up, its middle
+ * the horizon, its bottom straight down. A gradient changes only from top to
+ * bottom, so it needs no more detail across than that.
+ * @returns the panorama
+ */
 function bakeSky() {
-	const c = document.createElement("canvas");
-	c.width = 1;
-	c.height = 512;
-	const ctx = c.getContext("2d");
-	if (ctx) {
-		const g = ctx.createLinearGradient(0, 0, 0, 512);
-		g.addColorStop(0, "#0e1d33");
-		g.addColorStop(0.5, "#3f6286");
-		g.addColorStop(0.82, "#9fb4c6");
-		g.addColorStop(1, "#dcd2c0");
-		ctx.fillStyle = g;
-		ctx.fillRect(0, 0, 1, 512);
-	}
-	return c;
-}
-
-class SkyBackdrop extends Renderable {
-	private sky = bakeSky();
-
-	constructor() {
-		super(0, 0, 1, 1);
-		this.floating = true; // screen-space — exempt from the perspective camera
-		this.anchorPoint.set(0, 0);
-	}
-
-	override draw(renderer: CanvasRenderer | WebGLRenderer) {
-		renderer.drawImage(
-			this.sky,
-			0,
-			0,
-			1,
-			512,
-			0,
-			0,
-			renderer.width,
-			renderer.height,
-		);
-	}
+	const sky = new CanvasRenderTarget(256, 128, { context: "2d" });
+	const ctx = sky.context as CanvasRenderingContext2D;
+	const g = ctx.createLinearGradient(0, 0, 0, 128);
+	g.addColorStop(0, "#0e1d33");
+	g.addColorStop(0.45, "#1b3050");
+	g.addColorStop(0.52, "#3f6286"); // the horizon
+	g.addColorStop(0.72, "#9fb4c6");
+	g.addColorStop(1, "#dcd2c0");
+	ctx.fillStyle = g;
+	ctx.fillRect(0, 0, 256, 128);
+	return sky.canvas;
 }
 
 /**
@@ -462,11 +440,6 @@ const createGame = async () => {
 		let domCleanup: (() => void) | null = null;
 		const world = app.world;
 
-		// The sky is a screen-space backdrop, so it has to be drawn BEFORE the
-		// meshes. Under `Camera3d` the world sorts on depth and this camera
-		// looks along +Z, so "behind everything" is the LARGEST depth.
-		world.addChild(new SkyBackdrop(), 100000);
-
 		/* -- lights ------------------------------------------------------- */
 
 		// The sun every station but #6 takes its direction from. One light,
@@ -733,6 +706,8 @@ const createGame = async () => {
 		/* -- camera ------------------------------------------------------- */
 
 		const camera = app.viewport as InstanceType<typeof Camera3dClass>;
+		// the sky all round, which turns and tilts with the orbit
+		camera.setSky({ panorama: bakeSky() });
 		// the scene runs to about 2 400 px across its diagonal and the camera
 		// pulls back past 4 000, so the far plane has to clear both
 		camera.setClipPlanes(20, 24000);
@@ -940,7 +915,12 @@ const createGame = async () => {
 		}
 
 		override update(dt: number) {
-			this.#scene?.tick(dt);
+			// a stage's own update runs through a pause (a lost focus, or the
+			// inspector): only the world's children stop by themselves, so the
+			// scene is stopped here with them
+			if (!state.isPaused()) {
+				this.#scene?.tick(dt);
+			}
 			return super.update(dt);
 		}
 

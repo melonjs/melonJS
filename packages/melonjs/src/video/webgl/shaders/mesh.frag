@@ -138,14 +138,16 @@ void main(void) {
     vec4 color = texel * vColor;
     color = ME_effect(color, vRegion);
     // emissive adds a self-lit color on top (neon, lava, screens); the unlit
-    // path has no lighting, so it's simply added to the base color.
+    // path has no lighting, so it's simply added to the base color. The
+    // colour is premultiplied, so the glow is weighted by the alpha too: a
+    // see-through texel, or a faded mesh, glows only as much as it shows.
     vec3 emissive = uEmissive;
 #ifdef INSTANCE_DATA
     emissive += vInstanceData.rgb;
 #endif
 #ifdef FOG
-    gl_FragColor = vec4(applyFog(color.rgb + emissive, color.a), color.a);
+    gl_FragColor = vec4(applyFog(color.rgb + emissive * color.a, color.a), color.a);
 #else
-    gl_FragColor = vec4(color.rgb + emissive, color.a);
+    gl_FragColor = vec4(color.rgb + emissive * color.a, color.a);
 #endif
 }

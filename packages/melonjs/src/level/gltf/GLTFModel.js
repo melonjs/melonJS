@@ -410,6 +410,8 @@ export default class GLTFModel extends Container {
 							? prim.normals.slice()
 							: prim.normals,
 					texture: prim.image,
+					// tangent-space normal map (glTF normalTexture), lit path only
+					normalMap: prim.normalMap,
 					width: skin !== undefined ? skinnedBoxSize : boxSize,
 					height: skin !== undefined ? skinnedBoxSize : boxSize,
 					scale: this._sceneScale,
@@ -430,6 +432,10 @@ export default class GLTFModel extends Container {
 					// metallic/roughness factors (#1575)
 					specular: prim.specular,
 					shininess: prim.shininess,
+					// how it reflects a camera's sky (glTF metallic / roughness factors)
+					metallic: prim.metallic,
+					roughness: prim.roughness,
+					metallicRoughnessMap: prim.metallicRoughnessMap,
 					// thin/flat double-sided parts must not be back-face culled
 					cullBackFaces: prim.doubleSided !== true,
 					// ground shadows (#1515), same scene-wide rule as the static

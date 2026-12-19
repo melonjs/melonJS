@@ -10,7 +10,7 @@ import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 import {
 	Application,
 	Camera3d as Camera3dClass,
-	type CanvasRenderer,
+	CanvasRenderTarget,
 	input,
 	level,
 	loader,
@@ -18,10 +18,8 @@ import {
 	math,
 	type Pointer,
 	plugin,
-	Renderable,
 	state,
 	video,
-	type WebGLRenderer,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
 
@@ -32,48 +30,23 @@ const base = `${import.meta.env.BASE_URL}assets/gltf/`;
 const SCALE = 32;
 
 /**
- * A screen-fixed sky gradient drawn behind the scene. `Camera3d` doesn't
- * clear to the world `backgroundColor`, so we paint our own sky as a
- * `floating` (screen-space, perspective-exempt) renderable.
+ * A blue sky, a pale haze at the horizon and paler still below: the diorama floats in it, and the camera looks down on it.
+ * As a panorama for `Camera3d#setSky`: its top row straight up, its middle
+ * the horizon, its bottom straight down. A gradient changes only from top to
+ * bottom, so it needs no more detail across than that.
+ * @returns the panorama
  */
 function bakeSky() {
-	const c = document.createElement("canvas");
-	c.width = 1;
-	c.height = 512;
-	const ctx = c.getContext("2d");
-	if (ctx) {
-		const g = ctx.createLinearGradient(0, 0, 0, 512);
-		g.addColorStop(0, "#3a8ee6"); // zenith blue
-		g.addColorStop(0.62, "#8ec7ff"); // mid sky
-		g.addColorStop(1, "#e7f4ff"); // pale horizon
-		ctx.fillStyle = g;
-		ctx.fillRect(0, 0, 1, 512);
-	}
-	return c;
-}
-
-class SkyBackdrop extends Renderable {
-	private sky = bakeSky();
-
-	constructor() {
-		super(0, 0, 1, 1);
-		this.floating = true; // screen-space — ignore the perspective camera
-		this.anchorPoint.set(0, 0);
-	}
-
-	override draw(renderer: CanvasRenderer | WebGLRenderer) {
-		renderer.drawImage(
-			this.sky,
-			0,
-			0,
-			1,
-			512,
-			0,
-			0,
-			renderer.width,
-			renderer.height,
-		);
-	}
+	const sky = new CanvasRenderTarget(256, 128, { context: "2d" });
+	const ctx = sky.context as CanvasRenderingContext2D;
+	const g = ctx.createLinearGradient(0, 0, 0, 128);
+	g.addColorStop(0, "#2f7fd6"); // zenith blue
+	g.addColorStop(0.45, "#3a8ee6");
+	g.addColorStop(0.62, "#8ec7ff"); // past the horizon
+	g.addColorStop(1, "#e7f4ff"); // the haze below
+	ctx.fillStyle = g;
+	ctx.fillRect(0, 0, 256, 128);
+	return sky.canvas;
 }
 
 const createGame = async () => {
@@ -110,9 +83,6 @@ const createGame = async () => {
 	// has been instantiated into the world (runs from level.load's onLoaded,
 	// after the container reset + mesh creation)
 	const setupScene = () => {
-		// sky behind everything (Camera3d doesn't clear to backgroundColor)
-		app.world.addChild(new SkyBackdrop(), -10000);
-
 		// the parsed descriptor — used here only for camera framing
 		const scene = loader.getGLTF("diorama");
 		if (!scene) {
@@ -166,6 +136,8 @@ const createGame = async () => {
 		const spanX = (max[0] - min[0]) * SCALE;
 
 		const camera = app.viewport as InstanceType<typeof Camera3dClass>;
+		// the sky all round, which turns and tilts with the view
+		camera.setSky({ panorama: bakeSky() });
 		// Tighten the clip planes to the scene's actual depth range. Camera3d
 		// defaults to near=0.1 / far=1000 (a 10000:1 ratio) which wastes nearly
 		// all depth-buffer precision up close — distant props then z-fight with

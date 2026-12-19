@@ -562,7 +562,7 @@ function buildTextureGroups(
  * @property {string} [uvMapping="uv"] - where the texture coordinates come from: `"uv"`, the mesh's own; `"object"`, the texture projected along the mesh's own axes, so it moves and turns with the mesh; `"world"`, projected along the world's axes, so it stays put as the mesh moves and every surface shows the same texel density whatever its size. `uvScale` then counts repeats per unit. Needs a `Camera3d`. See {@link Mesh#uvMapping}.
  * @property {number} [uvBlendSharpness=1] - with `uvMapping` "object" or "world", how sharply the three projections blend where the surface turns: higher is a harder seam. See {@link Mesh#uvBlendSharpness}.
  * @property {number|number[]|Vector2d} [uvPivot=[0, 0]] - the point, in texture coordinates, that `uvRotation` turns about and `uvScale` scales from. `[0.5, 0.5]` is the middle of a texture mapped once across the surface. See {@link Mesh#uvPivot}.
- * @property {string} [textureFilter] - texture magnification filter (`"nearest"` for crisp pixel-art upscaling, `"linear"` for smooth) applied to the resolved texture. Omit to keep the renderer's global `antiAlias` default. On the mesh path, linear filtering also samples a generated mip chain with trilinear minification and 4× anisotropy (distant geometry stops shimmering) — `"nearest"` opts out, keeping crisp pixel-art models on hard level-0 sampling. GPU backends only (ignored by the Canvas renderer).
+ * @property {string} [textureFilter] - texture magnification filter (`"nearest"` for crisp pixel-art upscaling, `"linear"` for smooth) applied to every texture the mesh draws with: its texture, and its normal, opacity and metallic-roughness maps. Omit to keep the renderer's global `antiAlias` default. On the mesh path, linear filtering also samples a generated mip chain with trilinear minification and 4× anisotropy (distant geometry stops shimmering, and a distant normal-mapped surface stops sparkling) — `"nearest"` opts out, keeping crisp pixel-art models on hard level-0 sampling. GPU backends only (ignored by the Canvas renderer).
  * @property {number} [alphaCutoff=0] - alpha cutout threshold. Fragments whose final alpha is below this value are discarded (hard-edged cutout — foliage, fences, decals — with no blending or sorting). `0` disables the cutout. Set automatically by the glTF loader from a material's `alphaMode: "MASK"`. GPU mesh path only (WebGL and WebGPU; the Canvas renderer ignores it).
  * @property {number[]|Float32Array} [emissive] - emissive (self-illumination) color `[r, g, b]` (0..1, may exceed 1 for HDR glow) added on top of the lit/unlit color so the surface glows regardless of scene lights (neon, lava, screens). Omit / all-zero for no emission. Set automatically by the glTF loader (`emissiveFactor`) and OBJ loader (MTL `Ke`). GPU mesh path only (WebGL and WebGPU; the Canvas renderer ignores it).
  * @property {boolean} [lit=false] - shade this mesh with the scene's {@link Light3d} lights (the lit mesh pipeline) instead of rendering fullbright. Set automatically by the glTF importer when the scene carries a directional, point or spot light. With `lit` on and no lights present the batcher uploads a white ambient, so the result is indistinguishable from unlit.
@@ -571,6 +571,9 @@ function buildTextureGroups(
  * @property {number[]|Float32Array|undefined} [baseColorFactor] - the material's base colour factor `[r, g, b]` in 0..1, LINEAR, applied as the mesh tint. That is the form a glTF material states it in (spec 3.9.2) and the form the loader hands back, so a mesh built from a node passes the node's own field straight through. It is ENCODED rather than scaled: a linear factor pushed through `tint.setColor` by multiplying by 255 renders every untextured material 60 to 70 counts too dark in the midtones, which reads as a lighting fault and gets debugged as one. For an ordinary sRGB colour use {@link Renderable#setTint}. The type admits `undefined` deliberately: the loader declares the field optional, so `baseColorFactor: node.baseColorFactor` is the headline use and it has to compile for a consumer building under `exactOptionalPropertyTypes`.
  * @property {number[]|Float32Array} [specular] - specular color `[r, g, b]` (0..1) for the lit path. Set by the OBJ loader from MTL `Ks`, and derived from glTF metallic/roughness.
  * @property {number} [shininess=0] - specular exponent for the lit path (MTL `Ns`). `0` for a fully diffuse surface.
+ * @property {number} [metallic=0] - how much the surface is a metal, `0` (paint, plastic, stone) to `1` (a metal): a metal reflects the camera's sky tinted by its own colour and keeps none of its diffuse colour. Read from glTF `metallicFactor` and MTL `Pm`. Needs `lit` and a {@link Camera3d#setSky} sky. See {@link Mesh#metallic}.
+ * @property {number} [roughness=1] - how rough the surface is, `0` (a mirror) to `1` (fully matte): the rougher, the blurrier its reflection of the camera's sky. Read from glTF `roughnessFactor` and MTL `Pr`. Needs `lit` and a {@link Camera3d#setSky} sky. See {@link Mesh#roughness}.
+ * @property {HTMLImageElement|HTMLCanvasElement|ImageBitmap|Texture2d|TextureAtlas|string} [metallicRoughnessMap] - metallic (blue) and roughness (green) per texel, scaling `metallic` and `roughness`, laid out as glTF's `metallicRoughnessTexture` (which the glTF loader reads into it). See {@link Mesh#metallicRoughnessMap}.
  * @property {boolean} [pickable] - set `false` to have {@link Camera3d#pick} pass over this mesh, `true` to have it picked. Omit for the default: picked, unless it is an `overlay` (see {@link Mesh#pickable})
  * @property {number} [toonBands=0] - cel (toon) shading for the lit path: the light on the surface is cut into this many flat bands, from unlit to fully lit, and a specular highlight becomes a hard-edged spot. `0` (or anything under 2) is the usual smooth shading. Needs `lit` and a `Camera3d`.
  * @property {number} [outlineWidth=0] - draw an outline this many world units (pixels) wide around the mesh's silhouette, the inked edge of a cartoon look — an "inverted hull" drawn behind it. `0` for none. `Camera3d` only; not drawn by an `InstancedMesh` or a `Sprite3d`.
@@ -578,8 +581,9 @@ function buildTextureGroups(
  * @property {string} [outlineMode="world"] - what `outlineWidth` is measured in: `"world"` units, so the line thins with distance like the mesh, or `"screen"` pixels, so it stays the same thickness on screen (see {@link Mesh#outlineMode}).
  * @property {number} [rimLight=0] - a rim light for the lit path: a glow along the silhouette, where the surface turns away from the camera, this strong (`0` for none, `1` the full {@link Mesh#rimColor}). Needs `lit` and a `Camera3d`.
  * @property {Color|string|number[]} [rimColor="#ffffff"] - the rim light's colour: a {@link Color}, a CSS colour string, or `[r, g, b]` in 0..1.
- * @property {string|TextureAtlas|HTMLImageElement} [normalMap] - tangent-space normal map (MTL `map_bump`/`bump`/`norm`), perturbing the lit path's shading normal per fragment. Needs `lit` to have any effect, and a `Camera3d`. See the [Material Textures example](https://melonjs.github.io/melonJS/examples/material-textures/).
- * @property {string|TextureAtlas|HTMLImageElement} [alphaMap] - per-texel opacity map, sampled in addition to the diffuse texture (MTL `map_d`).
+ * @property {HTMLImageElement|HTMLCanvasElement|ImageBitmap|Texture2d|TextureAtlas|string} [normalMap] - tangent-space normal map (MTL `map_bump`/`bump`/`norm`, glTF `normalTexture`), perturbing the lit path's shading normal per fragment, read OpenGL-style (green toward the top of the image). Needs `lit` to have any effect, and a `Camera3d`. See the [Material Textures example](https://melonjs.github.io/melonJS/examples/material-textures/).
+ * @property {boolean} [normalMapInvertY=false] - read the `normalMap` DirectX-style, its green channel toward the bottom of the image (the reading every normal map got before melonJS 20.22). See {@link Mesh#normalMapInvertY}.
+ * @property {HTMLImageElement|HTMLCanvasElement|ImageBitmap|Texture2d|TextureAtlas|string} [alphaMap] - per-texel opacity map, sampled in addition to the diffuse texture (MTL `map_d`).
  * @property {boolean} [castGroundShadow] - give this mesh a blob ground shadow, overriding the application's `castGroundShadow` setting in both directions. Omit to inherit. Needs a GPU backend and a `Camera3d`.
  * @property {boolean} [autoInstancing] - whether this mesh may share one instanced draw with the meshes of the same geometry and material, overriding the application's `autoInstancing` setting in both directions. Omit to inherit (on). See {@link Mesh#autoInstancing}.
  * @property {boolean} [transparent] - draw in the transparent pass (blended, back-to-front, no depth write). Omit and a mesh goes transparent whenever its draw alpha is fractional; `true` for soft-alpha textures; `false` to stay opaque however faded
@@ -945,7 +949,9 @@ export default class Mesh extends Renderable {
 		 * Emissive (self-illumination) color as an `[r, g, b]` `Float32Array`
 		 * (0..1, may exceed 1 for HDR glow), added on top of the lit/unlit color
 		 * so the surface glows independently of the scene lights (neon, lava,
-		 * screens, glowing eyes). `undefined` (the default) means no emission and
+		 * screens, glowing eyes). It is weighted by the alpha, as the colour is:
+		 * a see-through texel, or a faded mesh, glows only as much as it shows.
+		 * `undefined` (the default) means no emission and
 		 * keeps the mesh on the lean path. Set by the glTF loader from a material's
 		 * `emissiveFactor` (× `KHR_materials_emissive_strength`) and by the OBJ
 		 * loader from an MTL's `Ke`. GPU mesh path only (WebGL and WebGPU; the Canvas renderer ignores it).
@@ -962,7 +968,8 @@ export default class Mesh extends Renderable {
 		 * `lit: true`, a `Light3d`, and normals. Set by the OBJ loader from an
 		 * MTL's `Ks`; paired with {@link Mesh#shininess}, which decides how
 		 * tight the highlight is. A `Ks` with no `Ns` produces nothing — the
-		 * exponent is what turns the term on.
+		 * exponent is what turns the term on. Weighted by the alpha, as the
+		 * colour is: a see-through texel shines only as much as it shows.
 		 * @type {Float32Array|undefined}
 		 * @see Mesh#shininess
 		 */
@@ -979,6 +986,83 @@ export default class Mesh extends Renderable {
 		 */
 		this.shininess =
 			typeof settings.shininess === "number" ? settings.shininess : 0;
+
+		/**
+		 * How much the surface is a metal, from `0` (the default: paint,
+		 * plastic, stone, wood) to `1` (a metal). It decides how the surface
+		 * reflects the camera's sky ({@link Camera3d#setSky}): a metal
+		 * reflects it fully, tinted by its own colour, and keeps none of its
+		 * diffuse colour; anything else reflects it only at grazing angles,
+		 * as paint or a pond does. Values between are rare in the real world
+		 * and useful for worn or dusty metal.
+		 *
+		 * Read from a glTF material's `metallicFactor` and from MTL `Pm`. A
+		 * glTF material that does not say, or a primitive with no material,
+		 * is a metal (1), as the glTF specification has it: such a model
+		 * turns to dull metal once a sky is set, so set its meshes to 0 for
+		 * paint.
+		 * Has no effect without a sky, on an unlit mesh, or under a 2D camera.
+		 * Read every draw, so it can be changed at any time. GPU mesh path
+		 * only.
+		 * @type {number}
+		 * @default 0
+		 * @see Mesh#roughness
+		 * @example
+		 * // polished gold
+		 * mesh.tint.parseCSS("#ffc94d");
+		 * mesh.metallic = 1;
+		 * mesh.roughness = 0.15;
+		 */
+		this.metallic =
+			typeof settings.metallic === "number" ? settings.metallic : 0;
+
+		/**
+		 * How rough the surface is, from `0` (a mirror) to `1` (the default:
+		 * fully matte). The rougher it is, the blurrier its reflection of the
+		 * camera's sky ({@link Camera3d#setSky}), and the less it brightens
+		 * at grazing angles. With the default, a surface that is not a metal
+		 * shows only a faint hint of the sky's colour.
+		 *
+		 * Read from a glTF material's `roughnessFactor` (1 when the material
+		 * does not say) and from MTL `Pr`. Has no effect without a sky, on an
+		 * unlit mesh, or under a 2D camera. Read every draw, so it can be
+		 * changed at any time. GPU mesh path only.
+		 * @type {number}
+		 * @default 1
+		 * @see Mesh#metallic
+		 */
+		this.roughness =
+			typeof settings.roughness === "number" ? settings.roughness : 1;
+
+		/**
+		 * Metallic and roughness per texel, or `undefined`: an image laid out
+		 * as glTF's `metallicRoughnessTexture` is, roughness in its GREEN
+		 * channel and metallic in its BLUE, each scaling the mesh's own
+		 * {@link Mesh#metallic} and {@link Mesh#roughness}. One model can then
+		 * be polished metal in one place and painted wood in the next. Read
+		 * with the mesh's own texture coordinates, like the base texture, and
+		 * filled in by the glTF loader from the material's
+		 * `metallicRoughnessTexture`. (Its red channel, where glTF files often
+		 * keep ambient occlusion, is not read.)
+		 *
+		 * It shapes the camera's sky reflection ({@link Camera3d#setSky}), and
+		 * has no effect without a sky, on an unlit mesh, under a 2D camera or
+		 * under a texture projection ({@link Mesh#uvMapping}). The lights'
+		 * highlight keeps to the mesh's own values. GPU mesh path only.
+		 * @type {TextureAtlas|undefined}
+		 * @example
+		 * // a separate map for a hand-built mesh: metal where it is blue,
+		 * // the shine where it is dark green
+		 * const shield = new Mesh(0, 0, {
+		 *     model: "shield",
+		 *     texture: "shield_color",
+		 *     metallicRoughnessMap: "shield_metal_rough",
+		 *     metallic: 1,
+		 *     roughness: 1,
+		 *     lit: true,
+		 * });
+		 */
+		this.metallicRoughnessMap = undefined;
 
 		// what `pickable` was set to, `undefined` for the default (see the
 		// accessor): only a boolean counts, so `pickable: null` is the default
@@ -1117,10 +1201,15 @@ export default class Mesh extends Renderable {
 		this.alphaMap = undefined;
 
 		/**
-		 * Tangent-space normal map (MTL `map_bump` / `bump` / `norm`), or
-		 * `undefined`. Perturbs the interpolated vertex normal per fragment,
-		 * so a flat face can carry surface detail — rivets, grain, panel
-		 * seams — that the geometry does not have.
+		 * Tangent-space normal map (MTL `map_bump` / `bump` / `norm`, glTF
+		 * `normalTexture`), or `undefined`. Perturbs the interpolated vertex
+		 * normal per fragment, so a flat face can carry surface detail —
+		 * rivets, grain, panel seams — that the geometry does not have.
+		 *
+		 * Read OpenGL-style, the convention glTF fixes and most tools bake:
+		 * red leans the surface toward the right of the image, green toward
+		 * its top. For a DirectX-style map, set
+		 * {@link Mesh#normalMapInvertY}.
 		 *
 		 * The tangent frame is derived per fragment from the screen-space
 		 * derivatives of position and UV rather than from an authored tangent
@@ -1133,6 +1222,32 @@ export default class Mesh extends Renderable {
 		 * @type {TextureAtlas|undefined}
 		 */
 		this.normalMap = undefined;
+
+		/**
+		 * Read the {@link Mesh#normalMap} DirectX-style: its green channel
+		 * leans the surface toward the BOTTOM of the image rather than the
+		 * top. The default, `false`, reads it OpenGL-style, the convention
+		 * glTF fixes and Blender bakes; DirectX-style maps come from some
+		 * texture sites (often named `_dx` beside an `_gl` one) and from
+		 * DirectX-based tools. A map read the wrong way shows its bumps lit
+		 * from the wrong side, as dents. Before melonJS 20.22 every normal
+		 * map was read DirectX-style, so `true` restores that reading.
+		 *
+		 * Read every draw, so it can be changed at any time. GPU mesh path
+		 * only.
+		 * @type {boolean}
+		 * @default false
+		 * @example
+		 * // a crate textured from a site's DirectX-style normal map
+		 * const crate = new Mesh(0, 0, {
+		 *     model: "crate",
+		 *     texture: "crate_color",
+		 *     normalMap: "crate_normal_dx",
+		 *     normalMapInvertY: true,
+		 *     lit: true,
+		 * });
+		 */
+		this.normalMapInvertY = settings.normalMapInvertY === true;
 
 		/**
 		 * Cast a soft dark ellipse — a "blob" shadow — on the ground beneath
@@ -1745,7 +1860,26 @@ export default class Mesh extends Renderable {
 				if (ks !== undefined && mat.Ns > 0) {
 					this.specular = ks;
 					this.shininess = mat.Ns;
-				} else if (mat.Pr !== null && mat.Pr !== undefined) {
+				}
+				// The PBR extension (`Pr` / `Pm`) states how the surface
+				// reflects the sky as well: a mesh's own setting wins
+				if (
+					typeof settings.metallic !== "number" &&
+					typeof mat.Pm === "number"
+				) {
+					this.metallic = mat.Pm;
+				}
+				if (
+					typeof settings.roughness !== "number" &&
+					typeof mat.Pr === "number"
+				) {
+					this.roughness = mat.Pr;
+				}
+				if (
+					(ks === undefined || !(mat.Ns > 0)) &&
+					mat.Pr !== null &&
+					mat.Pr !== undefined
+				) {
 					// The PBR extension (`Pr` / `Pm`), approximated onto the
 					// same terms — the shared mapping the glTF loader uses, so
 					// one material described in two formats shades the same.
@@ -1824,6 +1958,24 @@ export default class Mesh extends Renderable {
 			} catch {
 				console.warn(
 					`melonJS: Mesh normal map "${normalMapSource}" is not loaded — the mesh shades from its vertex normals`,
+				);
+			}
+		}
+
+		// Metallic-roughness map (glTF `metallicRoughnessTexture`). Same
+		// tolerance: a map that failed to preload warns, and the mesh keeps
+		// its own metallic and roughness all over.
+		const metalRoughSource = settings.metallicRoughnessMap;
+		if (metalRoughSource) {
+			try {
+				this.metallicRoughnessMap = resolveTextureAtlas(
+					metalRoughSource,
+					settings.framewidth,
+					settings.frameheight,
+				);
+			} catch {
+				console.warn(
+					`melonJS: Mesh metallic-roughness map "${metalRoughSource}" is not loaded — the mesh keeps its own metallic and roughness all over`,
 				);
 			}
 		}
@@ -1925,10 +2077,19 @@ export default class Mesh extends Renderable {
 			// every texture the model draws with, not just the mesh-level one:
 			// a per-material split would otherwise leave the other materials on
 			// the renderer default, rendering one material crisp and the rest
-			// smooth (#1573)
+			// smooth (#1573). The maps too: a smooth colour over a blocky
+			// normal map lights the surface in steps, and only a linear map
+			// is sampled through its mips
+			const maps = [this.normalMap, this.alphaMap, this.metallicRoughnessMap];
 			if (this.textureGroups !== undefined) {
 				for (const group of this.textureGroups) {
 					group.texture.filter = filter;
+					maps.push(group.normalMap);
+				}
+			}
+			for (const map of maps) {
+				if (map !== undefined) {
+					map.filter = filter;
 				}
 			}
 		}

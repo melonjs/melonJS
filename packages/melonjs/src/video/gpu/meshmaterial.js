@@ -42,6 +42,52 @@ export function meshHasNormalMap(mesh) {
 }
 
 /**
+ * The sign a mesh's normal-map green channel is read with: `-1` for an
+ * OpenGL-style map, the default, `1` for a DirectX-style one
+ * (`Mesh#normalMapInvertY`). The shaders' tangent frame sends +Y toward
+ * increasing `v`, which is toward the bottom of the image, so the default
+ * turns it around. A record with no such field (a ground-shadow quad) reads
+ * as the default.
+ * @param {object} mesh - the mesh being drawn
+ * @returns {number} -1 or 1
+ * @ignore
+ * @internal
+ */
+export function meshNormalMapY(mesh) {
+	return mesh.normalMapInvertY === true ? 1 : -1;
+}
+
+/**
+ * A mesh's `metallic`, from 0 (the default: a dielectric, paint or plastic)
+ * to 1 (a metal), clamped. A record with no such field (a ground-shadow quad)
+ * reads as the default.
+ * @param {object} mesh - the mesh being drawn
+ * @returns {number} 0 to 1
+ * @ignore
+ * @internal
+ */
+export function meshMetallic(mesh) {
+	const value = mesh.metallic;
+	return typeof value === "number" && value > 0 ? Math.min(value, 1) : 0;
+}
+
+/**
+ * A mesh's `roughness`, from 0 (a mirror) to 1 (the default: fully matte),
+ * clamped. A record with no such field reads as the default.
+ * @param {object} mesh - the mesh being drawn
+ * @returns {number} 0 to 1
+ * @ignore
+ * @internal
+ */
+export function meshRoughness(mesh) {
+	const value = mesh.roughness;
+	if (typeof value !== "number" || !(value < 1)) {
+		return 1;
+	}
+	return value > 0 ? value : 0;
+}
+
+/**
  * How a mesh maps its texture on this draw: `0` from its texture coordinates,
  * `1` projected along its own axes (`uvMapping: "object"`), `2` along the
  * world's (`"world"`). A projection needs a `Camera3d`: `Mesh#draw` sets
@@ -333,6 +379,10 @@ export function sameMeshMaterial(a, b) {
 		a.texture === b.texture &&
 		a.textureRepeat === b.textureRepeat &&
 		a.normalMap === b.normalMap &&
+		a.normalMapInvertY === b.normalMapInvertY &&
+		a.metallic === b.metallic &&
+		a.metallicRoughnessMap === b.metallicRoughnessMap &&
+		a.roughness === b.roughness &&
 		a.alphaMap === b.alphaMap &&
 		(a.alphaCutoff || 0) === (b.alphaCutoff || 0) &&
 		a.lit === b.lit &&

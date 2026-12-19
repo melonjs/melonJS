@@ -79,9 +79,12 @@ export interface InspectorPluginOptions {
 	/**
 	 * What is drawn over the whole scene while the inspector is open: every
 	 * bounding box (`bounds`), every body's collision shapes (`shapes`), an
-	 * arrow on every moving body (`velocity`). The viewport's Overlays menu
-	 * turns each on and off.
-	 * @default none
+	 * arrow on every moving body (`velocity`), an icon where each light
+	 * stands (`lights`, with a directional light's direction on the
+	 * orientation gizmo). The viewport's Overlays menu turns each on and off;
+	 * one left out keeps its default, so `{ shapes: true }` draws the shapes
+	 * and the lights.
+	 * @default the lights only
 	 */
 	overlays?: Partial<Record<OverlayName, boolean>>;
 	/**

@@ -54,7 +54,8 @@ struct MeshUniforms {
 	// the rows of M, its 2x2 part LESS the identity, so all zeros is the
 	// identity
 	uvTransform : vec4f,
-	// xy = the UV offset; z, w reserved
+	// xy = the UV offset; z = the normal map's green sign, which only the
+	// lit shader reads; w reserved
 	uvOffset : vec4f,
 	// the texture projection (Mesh#uvMapping): x = mode (0 the mesh's own
 	// coordinates, 1 "object", 2 "world"), y = blend sharpness, z = 1 for an
@@ -62,6 +63,10 @@ struct MeshUniforms {
 	// the axis bridge gives z. Under a projection, uvTransform carries
 	// (scale x, scale y, cos, sin) and uvOffset.xy the offset after turning.
 	uvMapping : vec4f,
+	// Mesh#metallic / #roughness, and the camera's sky: read by the lit
+	// shader only (see mesh-lit.wgsl)
+	pbr : vec4f,
+	sky : vec4f,
 };
 
 @group(0) @binding(0) var<uniform> uFrame : FrameUniforms;
@@ -230,9 +235,11 @@ fn fragment_main(in : VSOut) -> @location(0) vec4f {
 	color = color * in.vColor;
 	color = ME_effect(color, in.vRegion);
 	// emissive adds a self-lit color on top (neon, lava, screens); the
-	// unlit path has no lighting, so it is simply added to the base color
+	// unlit path has no lighting, so it is simply added to the base color.
+	// The colour is premultiplied, so the glow is weighted by the alpha too:
+	// a see-through texel, or a faded mesh, glows only as much as it shows.
 	return vec4f(
-		apply_fog(color.rgb + uMesh.emissive.rgb, color.a, in.vFogPos),
+		apply_fog(color.rgb + uMesh.emissive.rgb * color.a, color.a, in.vFogPos),
 		color.a
 	);
 }

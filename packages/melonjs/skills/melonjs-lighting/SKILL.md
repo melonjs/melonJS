@@ -113,6 +113,11 @@ canvas, `ImageBitmap`, a `Texture2d`). Assigning anything else — including an
 It is lit on the GPU renderers, **WebGL and WebGPU**. On Canvas the sprite is
 drawn unlit and a warning says so once (see "What needs a GPU backend" below).
 
+The map is read **OpenGL-style**: red leans the surface toward the right of the
+image, green toward its top, as a 3D mesh's normal map is (`melonjs-3d`). A
+DirectX-style map (green toward the bottom) lights its bumps from the wrong
+side; flip its green channel once in an image editor.
+
 A normal map is a still image, uploaded once. A sprite that **animates** takes
 its normals from one static sheet laid out exactly like its colour sheet: the
 animation picks the frame, and the same region of both is sampled. There is no

@@ -20,7 +20,7 @@ import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 import {
 	Application,
 	Camera3d,
-	type CanvasRenderer,
+	CanvasRenderTarget,
 	event,
 	GLTFModel,
 	input,
@@ -30,14 +30,12 @@ import {
 	math,
 	type Pointer,
 	plugin,
-	Renderable,
 	Stage,
 	state,
 	Tween,
 	UICheckbox,
 	Vector3d,
 	video,
-	type WebGLRenderer,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
 
@@ -66,41 +64,27 @@ const CLIPS = [
 	{ name: "Run", speed: 2.1 },
 ] as const;
 
-/** A screen-fixed sky gradient behind the scene. */
-class SkyBackdrop extends Renderable {
-	private sky: HTMLCanvasElement;
-
-	constructor() {
-		super(0, 0, 1, 1);
-		this.floating = true;
-		this.anchorPoint.set(0, 0);
-		this.sky = document.createElement("canvas");
-		this.sky.width = 1;
-		this.sky.height = 256;
-		const ctx = this.sky.getContext("2d");
-		if (ctx) {
-			const g = ctx.createLinearGradient(0, 0, 0, 256);
-			g.addColorStop(0, "#f0a35e");
-			g.addColorStop(0.55, "#f7d9a8");
-			g.addColorStop(1, "#fff4e0");
-			ctx.fillStyle = g;
-			ctx.fillRect(0, 0, 1, 256);
-		}
-	}
-
-	override draw(renderer: CanvasRenderer | WebGLRenderer) {
-		renderer.drawImage(
-			this.sky,
-			0,
-			0,
-			1,
-			256,
-			0,
-			0,
-			renderer.width,
-			renderer.height,
-		);
-	}
+/**
+ * A low sunset, orange to cream. The camera looks down on the fox, so what
+ * shows past the floor runs from a few degrees above the horizon to some way
+ * below it: the sunset is spread across that band.
+ * As a panorama for `Camera3d#setSky`: its top row straight up, its middle
+ * the horizon, its bottom straight down. A gradient changes only from top to
+ * bottom, so it needs no more detail across than that.
+ * @returns the panorama
+ */
+function bakeSky() {
+	const sky = new CanvasRenderTarget(256, 128, { context: "2d" });
+	const ctx = sky.context as CanvasRenderingContext2D;
+	const g = ctx.createLinearGradient(0, 0, 0, 128);
+	g.addColorStop(0, "#f0a35e");
+	g.addColorStop(0.467, "#f0a35e"); // 6° up
+	g.addColorStop(0.54, "#f7d9a8");
+	g.addColorStop(0.606, "#fff4e0"); // 19° down, past the floor's far edge
+	g.addColorStop(1, "#fff4e0");
+	ctx.fillStyle = g;
+	ctx.fillRect(0, 0, 256, 128);
+	return sky.canvas;
 }
 
 /** a two-tone meadow check, tiled across the floor */
@@ -173,7 +157,6 @@ const createGame = async () => {
 	 */
 	const buildScene = (app: Application) => {
 		const world = app.world;
-		world.addChild(new SkyBackdrop(), -10000);
 		world.addChild(createFloor(), 0);
 
 		// a low warm sun (render space is Y-down, so travelling DOWN is +y)
@@ -303,6 +286,8 @@ const createGame = async () => {
 
 		// ── camera: framed on the track, drag to orbit ───────────────────
 		const camera = app.viewport as Camera3d;
+		// the sky all round, which turns and tilts with the view
+		camera.setSky({ panorama: bakeSky() });
 		camera.setClipPlanes(10, 12000);
 		let yaw = 0.35;
 		let pitch = 0.42;
@@ -362,7 +347,12 @@ const createGame = async () => {
 		}
 
 		override update(dt: number) {
-			this.#scene?.tick(dt);
+			// a stage's own update runs through a pause (a lost focus, or the
+			// inspector): only the world's children stop by themselves, so the
+			// scene is stopped here with them
+			if (!state.isPaused()) {
+				this.#scene?.tick(dt);
+			}
 			return super.update(dt);
 		}
 
