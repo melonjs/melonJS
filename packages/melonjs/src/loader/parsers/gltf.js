@@ -30,6 +30,9 @@ import { specularFromMetallicRoughness } from "./pbr.ts";
  *
  * Tier 1 scope: static node graph + mesh primitives (POSITION / TEXCOORD_0
  * / indices) + pbrMetallicRoughness.baseColorTexture (and baseColorFactor) +
+ * normalTexture (drawn at full strength: its `scale` is not read) +
+ * metallicFactor / roughnessFactor and metallicRoughnessTexture (the sky's
+ * reflection) +
  * node TRS animation (translation / rotation / scale channels, the rigid
  * hierarchical animation used by e.g. Kenney's blocky characters) + skins
  * (JOINTS_0 / WEIGHTS_0 with inverse bind matrices, deformed on the CPU by
@@ -1241,44 +1244,116 @@ export async function parseGLTF(arrayBuffer, baseURI, settings) {
 		}),
 	);
 
-	// resolve material index -> decoded baseColor image
-	const materialImage = (materialIndex) => {
-		if (materialIndex === undefined) {
-			return null;
-		}
-		const mat = json.materials?.[materialIndex];
-		const tex = mat?.pbrMetallicRoughness?.baseColorTexture;
-		if (!tex) {
-			return null;
-		}
-		const imageIndex = textureImages[tex.index];
-		return imageIndex !== undefined ? images[imageIndex] || null : null;
+	// resolve a material's texture info (`{ index }`) -> the decoded image
+	// it shows, or undefined
+	const imageOf = (info) => {
+		const imageIndex =
+			info !== undefined ? textureImages[info.index] : undefined;
+		return imageIndex !== undefined
+			? images[imageIndex] || undefined
+			: undefined;
 	};
 
-	// resolve material index -> its base colour texture's KHR_texture_transform
-	// (applied to the texture coordinates as they are read), or undefined. A
-	// second set of texture coordinates is not read: a texture that asks for
-	// one (`texCoord`, core or in the extension) is said so once, and drawn
-	// with the first.
+	// resolve material index -> decoded baseColor image, or null
+	const materialImage = (materialIndex) => {
+		return (
+			imageOf(
+				materialIndex !== undefined
+					? json.materials?.[materialIndex]?.pbrMetallicRoughness
+							?.baseColorTexture
+					: undefined,
+			) ?? null
+		);
+	};
+
+	// resolve material index -> the KHR_texture_transform its texture
+	// coordinates are read with (applied as they are read), or undefined: its
+	// base colour texture's, or its normal map's when it has no base colour
+	// texture, since both draw with the one set of coordinates. A second set
+	// of texture coordinates is not read: a texture that asks for one
+	// (`texCoord`, core or in the extension) is said so once, and drawn with
+	// the first. A normal map moved differently from its base colour texture
+	// is said so once too, and drawn where the base colour is.
 	let warnedTexCoord = false;
-	const materialTextureTransform = (materialIndex) => {
-		const info =
-			materialIndex !== undefined
-				? json.materials?.[materialIndex]?.pbrMetallicRoughness
-						?.baseColorTexture
-				: undefined;
-		if (info === undefined) {
-			return undefined;
-		}
-		const transform = info.extensions?.KHR_texture_transform;
-		const texCoord = transform?.texCoord ?? info.texCoord ?? 0;
+	let warnedNormalTransform = false;
+	const warnTexCoord = (info) => {
+		const texCoord =
+			info.extensions?.KHR_texture_transform?.texCoord ?? info.texCoord ?? 0;
 		if (texCoord !== 0 && !warnedTexCoord) {
 			warnedTexCoord = true;
 			console.warn(
 				`melonJS: this glTF model${where} draws a texture with a second set of texture coordinates (texCoord ${texCoord}), which the loader does not read: it uses the first`,
 			);
 		}
+	};
+	const sameTransform = (a, b) => {
+		const offsetA = a?.offset ?? [0, 0];
+		const offsetB = b?.offset ?? [0, 0];
+		const scaleA = a?.scale ?? [1, 1];
+		const scaleB = b?.scale ?? [1, 1];
+		return (
+			offsetA[0] === offsetB[0] &&
+			offsetA[1] === offsetB[1] &&
+			scaleA[0] === scaleB[0] &&
+			scaleA[1] === scaleB[1] &&
+			(a?.rotation ?? 0) === (b?.rotation ?? 0)
+		);
+	};
+	const materialTextureTransform = (materialIndex) => {
+		const mat =
+			materialIndex !== undefined ? json.materials?.[materialIndex] : undefined;
+		const base = mat?.pbrMetallicRoughness?.baseColorTexture;
+		const normal = mat?.normalTexture;
+		const metalRough = mat?.pbrMetallicRoughness?.metallicRoughnessTexture;
+		if (base !== undefined) {
+			warnTexCoord(base);
+		}
+		if (normal !== undefined) {
+			warnTexCoord(normal);
+		}
+		if (metalRough !== undefined) {
+			warnTexCoord(metalRough);
+		}
+		const info = base ?? normal ?? metalRough;
+		if (info === undefined) {
+			return undefined;
+		}
+		const transform = info.extensions?.KHR_texture_transform;
+		if (
+			base !== undefined &&
+			normal !== undefined &&
+			!warnedNormalTransform &&
+			!sameTransform(transform, normal.extensions?.KHR_texture_transform)
+		) {
+			warnedNormalTransform = true;
+			console.warn(
+				`melonJS: this glTF model${where} moves a normal map differently from its base colour texture (KHR_texture_transform), which the loader does not read: the normal map is drawn where the base colour is`,
+			);
+		}
 		return transform;
+	};
+
+	// resolve material index -> decoded normal map image (`normalTexture`),
+	// or undefined. Its `scale`, the strength of the relief, has no
+	// counterpart on a mesh: one other than 1 is said so once, and the map is
+	// drawn at full strength.
+	let warnedNormalScale = false;
+	const materialNormalMap = (materialIndex) => {
+		const info =
+			materialIndex !== undefined
+				? json.materials?.[materialIndex]?.normalTexture
+				: undefined;
+		if (info === undefined) {
+			return undefined;
+		}
+		const scale = info.scale ?? 1;
+		if (scale !== 1 && !warnedNormalScale) {
+			warnedNormalScale = true;
+			console.warn(
+				`melonJS: this glTF model${where} draws a normal map at a strength of ${scale} (normalTexture.scale), which the loader does not read: it draws it at full strength`,
+			);
+		}
+		return imageOf(info);
 	};
 
 	// resolve material index -> baseColorFactor [r,g,b,a] in 0..1 (defaults to
@@ -1388,6 +1463,33 @@ export async function parseGLTF(arrayBuffer, baseURI, settings) {
 			pbr?.metallicFactor,
 			pbr?.baseColorFactor ?? [1, 1, 1, 1],
 		);
+	};
+
+	// resolve material index -> decoded metallic-roughness map
+	// (`metallicRoughnessTexture`: roughness in green, metallic in blue), or
+	// undefined. It is read with the base colour's texture coordinates, as the
+	// normal map is.
+	const materialMetalRoughMap = (materialIndex) => {
+		return imageOf(
+			materialIndex !== undefined
+				? json.materials?.[materialIndex]?.pbrMetallicRoughness
+						?.metallicRoughnessTexture
+				: undefined,
+		);
+	};
+
+	// resolve material index -> how the surface reflects a camera's sky
+	// (Camera3d#setSky): the metallic and roughness factors as authored, each
+	// 1 when the material does not state it, as the glTF specification has it
+	const materialMetalRough = (materialIndex) => {
+		const pbr =
+			materialIndex !== undefined
+				? json.materials?.[materialIndex]?.pbrMetallicRoughness
+				: undefined;
+		return {
+			metallic: pbr?.metallicFactor ?? 1,
+			roughness: pbr?.roughnessFactor ?? 1,
+		};
 	};
 
 	// resolve material index -> alpha cutout threshold. glTF `alphaMode:
@@ -1542,6 +1644,10 @@ export async function parseGLTF(arrayBuffer, baseURI, settings) {
 			joints: influences?.joints,
 			weights: influences?.weights,
 			image: materialImage(prim.material),
+			// tangent-space normal map (glTF normalTexture), or undefined
+			normalMap: materialNormalMap(prim.material),
+			// metallic (blue) and roughness (green) per texel, or undefined
+			metallicRoughnessMap: materialMetalRoughMap(prim.material),
 			// texture wrap mode from the glTF sampler (default REPEAT) — see
 			// materialTextureRepeat; carried so the Mesh samples tiling UVs
 			// correctly instead of clamping to flat edge texels
@@ -1572,6 +1678,8 @@ export async function parseGLTF(arrayBuffer, baseURI, settings) {
 			// specular highlight approximated from metallic/roughness (#1575);
 			// a fully-rough material yields shininess 0 and no highlight
 			...materialSpecular(prim.material),
+			// and the factors themselves, for the sky's reflection
+			...materialMetalRough(prim.material),
 		};
 	};
 

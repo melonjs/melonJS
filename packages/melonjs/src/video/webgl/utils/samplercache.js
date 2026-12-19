@@ -36,6 +36,9 @@ export class GLSamplerCache {
 		this.lastRepeat = null;
 		this.lastMipmap = null;
 		this.lastSampler = null;
+		// the anisotropy a mip sampler is built with, resolved on the first
+		// one against the live context (-1 until then)
+		this.mipAnisotropy = -1;
 		// which sampler each unit currently holds, so a redundant bind is
 		// skipped rather than issued
 		/** @type {Array<WebGLSampler|null>} */
@@ -50,7 +53,8 @@ export class GLSamplerCache {
 	 * game loads.
 	 * @param {number} filter - `gl.NEAREST` or `gl.LINEAR`
 	 * @param {string} [repeat="no-repeat"] - canvas-style repeat mode
-	 * @param {boolean} [mipmap=false] - sample the mip chain (trilinear)
+	 * @param {boolean} [mipmap=false] - sample the mip chain (trilinear, and
+	 * 4× anisotropic where the driver offers it, as the WebGPU mip sampler is)
 	 * @returns {WebGLSampler} the shared sampler
 	 * @ignore
 	 * @internal
@@ -83,6 +87,15 @@ export class GLSamplerCache {
 				gl.TEXTURE_MIN_FILTER,
 				mip ? gl.LINEAR_MIPMAP_LINEAR : filter,
 			);
+			// set once, here: a sampler is shared by every texture drawn with
+			// its key, sprites and meshes alike, so nothing may change it later
+			if (mip && this.anisotropy() > 1) {
+				gl.samplerParameterf(
+					sampler,
+					this.anisotropyExt.TEXTURE_MAX_ANISOTROPY_EXT,
+					this.mipAnisotropy,
+				);
+			}
 			this.samplers.set(key, sampler);
 		}
 		this.lastFilter = filter;
@@ -90,6 +103,28 @@ export class GLSamplerCache {
 		this.lastMipmap = mipmap;
 		this.lastSampler = sampler;
 		return sampler;
+	}
+
+	/**
+	 * The anisotropy of a mip sampler: 4×, or less where the driver caps it, or
+	 * none without `EXT_texture_filter_anisotropic`. Oblique surfaces (ground
+	 * planes, walls at grazing angles) keep detail plain trilinear blurs away.
+	 * @returns {number} the anisotropy (1 when not available)
+	 * @ignore
+	 * @internal
+	 */
+	anisotropy() {
+		if (this.mipAnisotropy < 0) {
+			const gl = this.gl;
+			this.anisotropyExt = gl.getExtension("EXT_texture_filter_anisotropic");
+			this.mipAnisotropy = this.anisotropyExt
+				? Math.min(
+						4,
+						gl.getParameter(this.anisotropyExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT),
+					)
+				: 1;
+		}
+		return this.mipAnisotropy;
 	}
 
 	/**
@@ -132,6 +167,8 @@ export class GLSamplerCache {
 		this.lastRepeat = null;
 		this.lastMipmap = null;
 		this.lastSampler = null;
+		// an extension is enabled per context: ask the restored one again
+		this.mipAnisotropy = -1;
 		this.bound.length = 0;
 	}
 }

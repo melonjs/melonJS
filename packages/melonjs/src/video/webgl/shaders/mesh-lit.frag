@@ -33,6 +33,15 @@ uniform sampler2D uAlphaMap;              // per-texel opacity (MTL map_d)
 uniform float uHasAlphaMap;               // 0 = uAlphaMap is filler, ignore it
 uniform sampler2D uNormalMap;             // tangent-space normals (MTL map_bump)
 uniform float uHasNormalMap;              // 0 = uNormalMap is filler, ignore it
+uniform float uNormalMapY;                // its green's sign: -1 OpenGL-style, 1 DirectX-style
+// The camera's sky (Camera3d#setSky), an equirectangular panorama: x = its
+// intensity (0 = no sky), y = its turn about the vertical (radians), z = its
+// last mip level, w = 1 while drawing the sky itself rather than a surface
+uniform vec4 uSky;
+uniform sampler2D uSkyMap;
+uniform vec2 uMetalRough;                 // Mesh#metallic (x) and #roughness (y)
+uniform sampler2D uMetalRoughMap;         // metallic (b) and roughness (g) per texel
+uniform float uHasMetalRoughMap;          // 0 = uMetalRoughMap is filler, ignore it
 // The texture projection (Mesh#uvMapping): x = mode (0 the mesh's own
 // coordinates, 1 "object", 2 "world"), y = blend sharpness, z = 1 for an
 // unlit mesh drawn here only for the projection, w = the sign the axis bridge
@@ -77,6 +86,18 @@ in vec4 vInstanceData;
 #endif
 
 out vec4 fragColor;
+
+// The sky seen along a world-space direction, at a mip level (0 = sharp).
+// World y runs DOWN: the panorama's top row is straight up (-y), its middle
+// column straight ahead (+z), and it runs to the right toward +x. The level
+// is given rather than derived, so the seam where the longitude wraps (where
+// the coordinate jumps from 1 to 0) does not drop to the smallest mip.
+vec3 skyAt(vec3 dir, float lod) {
+    vec3 d = normalize(dir);
+    float u = fract(atan(d.x, d.z) * 0.15915494 + 0.5 - uSky.y * 0.15915494);
+    float v = acos(clamp(-d.y, -1.0, 1.0)) * 0.31830989;
+    return textureLod(uSkyMap, vec2(u, v), lod).rgb * uSky.x;
+}
 
 // Distance fog is a COMPILED VARIANT, not a runtime branch: the batcher
 // injects `#define FOG` only while a camera has fog enabled. A software
@@ -196,6 +217,9 @@ vec3 perturbNormal(vec3 rawN, vec3 worldPos, vec2 uv) {
     vec2 duv1 = dFdx(uv);
     vec2 duv2 = dFdy(uv);
     vec3 mapped = texture(uNormalMap, uv).xyz * 2.0 - 1.0;
+    // the frame below sends +Y toward increasing v, the bottom of the image:
+    // an OpenGL-style map (green toward the top) is read with -1
+    mapped.y *= uNormalMapY;
 
     float nl = length(rawN);
     vec3 N = rawN / max(nl, 1e-6);
@@ -256,6 +280,12 @@ void triplanar(out vec2 uvX, out vec2 uvY, out vec2 uvZ, out vec3 weights) {
 vec4 ME_effect(vec4 c, vec2 uv) { return c; }
 
 void main(void) {
+    // the sky itself, drawn behind everything by Camera3d#setSky: what lies
+    // along the direction from the eye through this fragment
+    if (uSky.w > 0.5) {
+        fragColor = vec4(skyAt(vWorldPos - uEyePosition, 0.0), 1.0);
+        return;
+    }
     vec4 base;
     // a branch on a uniform: every fragment of the draw takes the same side,
     // so the samples inside keep their derivatives, and a mesh with no
@@ -299,6 +329,15 @@ void main(void) {
     if (uHasNormalMap > 0.5 && !projected) {
         shadingNormal = perturbNormal(vNormal, vWorldPos, vRegion);
     }
+    // metallic (blue) and roughness (green) per texel, scaling the mesh's
+    // own (Mesh#metallicRoughnessMap): sampled above the cutout to match the
+    // WGSL twin, and weighted rather than branched (with no map the sampler is
+    // filler). Not under a projection, which the map's coordinates do not follow.
+    vec2 metalRough = mix(
+        vec2(1.0),
+        texture(uMetalRoughMap, vRegion).bg,
+        projected ? 0.0 : uHasMetalRoughMap
+    );
 
     // hard alpha cutout (glTF alphaMode MASK) — discard before any shading
     // so cut-away texels cost nothing and never write depth.
@@ -330,9 +369,9 @@ void main(void) {
         unlitEmissive += vInstanceData.rgb;
 #endif
 #ifdef FOG
-        fragColor = vec4(applyFog(base.rgb + unlitEmissive, base.a), base.a);
+        fragColor = vec4(applyFog(base.rgb + unlitEmissive * base.a, base.a), base.a);
 #else
-        fragColor = vec4(base.rgb + unlitEmissive, base.a);
+        fragColor = vec4(base.rgb + unlitEmissive * base.a, base.a);
 #endif
         return;
     }
@@ -420,18 +459,36 @@ void main(void) {
         rim = uRim * rimEdge;
     }
 
+    // the highlight is weighted by the alpha, as the colour is (premultiplied):
+    // a see-through texel shines only as much as it shows
+    vec3 color = base.rgb * lit + specular * uSpecular * base.a;
+    // The sky reflected (Camera3d#setSky), weighted by Fresnel: more of it at
+    // grazing angles, and toward the surface's own colour on a metal, which
+    // keeps none of its diffuse. Roughness blurs it (a smaller mip) and holds
+    // back the grazing boost. A uniform branch: no sky, no cost.
+    if (uSky.x > 0.0) {
+        vec3 toEye = normalize(uEyePosition - vWorldPos);
+        float metallic = uMetalRough.x * metalRough.x;
+        float roughness = uMetalRough.y * metalRough.y;
+        float facing = clamp(dot(N, toEye), 0.0, 1.0);
+        vec3 f0 = mix(vec3(0.04), base.rgb, metallic);
+        vec3 fresnel = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(1.0 - facing, 5.0);
+        vec3 sky = skyAt(reflect(-toEye, N), roughness * uSky.z);
+        color = base.rgb * lit * (1.0 - metallic) + specular * uSpecular * base.a + sky * fresnel * base.a;
+    }
+
     // emissive self-illuminates: added AFTER lighting so it glows at full
     // strength regardless of the scene lights (neon, lava, glowing eyes).
+    // Weighted by the alpha, as the sky is above: the colour is
+    // premultiplied, and a see-through texel or a faded mesh glows only as
+    // much as it shows.
     vec3 emissive = uEmissive + rim;
 #ifdef INSTANCE_DATA
     emissive += vInstanceData.rgb;
 #endif
 #ifdef FOG
-    fragColor = vec4(
-        applyFog(base.rgb * lit + specular * uSpecular + emissive, base.a),
-        base.a
-    );
+    fragColor = vec4(applyFog(color + emissive * base.a, base.a), base.a);
 #else
-    fragColor = vec4(base.rgb * lit + specular * uSpecular + emissive, base.a);
+    fragColor = vec4(color + emissive * base.a, base.a);
 #endif
 }

@@ -127,10 +127,48 @@ export default class WebGPULitMeshBatcher extends WebGPUMeshBatcher {
 							minBindingSize: BLOCK3D_BYTES,
 						},
 					},
+					// the camera's sky panorama (Camera3d#setSky), a filler
+					// pixel when it has none: the environment the surface
+					// reflects, beside the lights that shade it
+					{
+						binding: 1,
+						visibility: GPUShaderStage.FRAGMENT,
+						texture: { sampleType: "float", viewDimension: "2d" },
+					},
+					{
+						binding: 2,
+						visibility: GPUShaderStage.FRAGMENT,
+						sampler: { type: "filtering" },
+					},
 				],
 			});
 		}
 		return this.lightsLayout;
+	}
+
+	/**
+	 * The texture view and sampler the sky is read through on this draw: the
+	 * camera's panorama, mipmapped and wrapping round, or the flat-normal
+	 * pixel as filler when it has none (the shader then weighs it by zero).
+	 * @returns {{view: GPUTextureView, sampler: GPUSampler}} the pair
+	 * @ignore
+	 * @internal
+	 */
+	skyBinding() {
+		const renderer = this.renderer;
+		const store = renderer.textureStore;
+		const sky = renderer._sky3d;
+		const texture = sky ? sky.texture : renderer.getFlatNormalAtlas();
+		// wrapping round across, where the longitude meets itself, but not
+		// over the top: the zenith would blur into the ground at the bottom
+		const options = sky ? { mipmaps: true, repeat: "repeat-x" } : {};
+		const record = store.getResidentRecord(texture, options);
+		return store.viewAndSampler(
+			record,
+			texture,
+			sky ? "repeat-x" : "no-repeat",
+			sky !== null && sky !== undefined,
+		);
 	}
 
 	/**
@@ -219,10 +257,13 @@ export default class WebGPULitMeshBatcher extends WebGPUMeshBatcher {
 			ambient: hasLight ? a : WHITE_AMBIENT,
 		});
 
+		const sky = this.skyBinding();
 		// an unchanged block within the frame re-uses its snapshot
 		if (
 			this.lightBinding !== null &&
-			this.lightBinding.frameId === renderer.frameId
+			this.lightBinding.frameId === renderer.frameId &&
+			this.lightBinding.skyView === sky.view &&
+			this.lightBinding.skySampler === sky.sampler
 		) {
 			const prev = this.uploadedBlock;
 			const next = this.blockData;
@@ -252,7 +293,19 @@ export default class WebGPULitMeshBatcher extends WebGPUMeshBatcher {
 			0,
 			BLOCK3D_BYTES,
 		);
-		let bindGroup = this.lightBindGroups.get(region.buffer);
+		// one bind group per arena page, sky view and sampler: pages persist
+		// across frames, and a sky stays put across many
+		let byView = this.lightBindGroups.get(region.buffer);
+		if (typeof byView === "undefined") {
+			byView = new Map();
+			this.lightBindGroups.set(region.buffer, byView);
+		}
+		let bySampler = byView.get(sky.view);
+		if (typeof bySampler === "undefined") {
+			bySampler = new Map();
+			byView.set(sky.view, bySampler);
+		}
+		let bindGroup = bySampler.get(sky.sampler);
 		if (typeof bindGroup === "undefined") {
 			bindGroup = device.createBindGroup({
 				label: "melonJS light3d block",
@@ -262,14 +315,18 @@ export default class WebGPULitMeshBatcher extends WebGPUMeshBatcher {
 						binding: 0,
 						resource: { buffer: region.buffer, size: BLOCK3D_BYTES },
 					},
+					{ binding: 1, resource: sky.view },
+					{ binding: 2, resource: sky.sampler },
 				],
 			});
-			this.lightBindGroups.set(region.buffer, bindGroup);
+			bySampler.set(sky.sampler, bindGroup);
 		}
 		this.lightBinding = {
 			bindGroup,
 			dynamicOffset: region.offset,
 			frameId: renderer.frameId,
+			skyView: sky.view,
+			skySampler: sky.sampler,
 		};
 		this.uploadedBlock.set(this.blockData);
 	}

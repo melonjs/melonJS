@@ -566,16 +566,18 @@ describe("UV transform, WebGPU block and wrap (mock device)", () => {
 		const { floats } = draw(mesh);
 		const expected = meshUVTransformInto(mesh, new Float32Array(6));
 		expect(Array.from(floats.slice(64, 70))).toEqual(Array.from(expected));
-		// the two reserved floats stay zero, and so does the projection
-		expect(floats[70]).toBe(0);
+		// the normal map's green sign beside it (-1, OpenGL-style), the last
+		// float reserved, and the projection zero
+		expect(floats[70]).toBe(-1);
 		expect(floats[71]).toBe(0);
 		expect(Array.from(floats.slice(72, 76))).toEqual([0, 0, 0, 0]);
 	});
 
 	it("writes zeros, the identity, for a mesh with no transform", () => {
 		const { floats } = draw(makeMesh());
+		// float 70 is not the transform: the normal map's green sign
 		expect(Array.from(floats.slice(64, 76))).toEqual([
-			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+			0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0,
 		]);
 	});
 
@@ -606,9 +608,10 @@ describe("UV transform, WebGPU block and wrap (mock device)", () => {
 		for (const [name, code] of Object.entries(modules)) {
 			expect(code.includes(line), name).toBe(true);
 			// and the struct carries the three members right after
-			// fogHeight, where the batcher writes them (float 64 = byte 256)
+			// fogHeight, where the batcher writes them (float 64 = byte 256),
+			// then the surface's metallic/roughness and the sky (floats 76-83)
 			expect(
-				/fogHeight : vec4f,[\s\S]*?uvTransform : vec4f,[\s\S]*?uvOffset : vec4f,[\s\S]*?uvMapping : vec4f,\s*\}/.test(
+				/fogHeight : vec4f,[\s\S]*?uvTransform : vec4f,[\s\S]*?uvOffset : vec4f,[\s\S]*?uvMapping : vec4f,[\s\S]*?pbr : vec4f,[\s\S]*?sky : vec4f,\s*\}/.test(
 					code,
 				),
 				name,

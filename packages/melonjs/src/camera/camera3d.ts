@@ -4,6 +4,7 @@ import {
 	pickInContainer,
 	Ray3d,
 } from "../geometries/ray3d.ts";
+import { warnOnce } from "../lang/console.js";
 import { Color } from "../math/color.ts";
 import { clamp, EPSILON } from "../math/math.ts";
 import { Matrix3d } from "../math/matrix3d.ts";
@@ -21,9 +22,16 @@ import Frustum, {
 	type FrustumOptions,
 	type ProjectionMode,
 } from "./frustum.ts";
+import {
+	createSkyBackdrop,
+	type Sky3dState,
+	type SkyBackdrop,
+	type SkyOptions,
+} from "./sky.ts";
 
 export type { Fog3dState, FogMode, FogOptions } from "./fog.ts";
 export type { ProjectionMode } from "./frustum.ts";
+export type { Sky3dState, SkyOptions } from "./sky.ts";
 
 // reusable unit-axis vectors for rotation calls. Pure constants so
 // allocation only happens once per module load, not per frame.
@@ -344,6 +352,31 @@ export default class Camera3d extends Camera2d {
 	 * @internal
 	 */
 	private _fogOwnColor: Color | null = null;
+
+	/**
+	 * The sky as given to {@link Camera3d#setSky}, intensity and rotation
+	 * filled in, or `null` for none.
+	 * @ignore
+	 * @internal
+	 */
+	private _skyOptions: Required<SkyOptions> | null = null;
+
+	/**
+	 * The quad the sky is drawn on, built at the first draw after `setSky`
+	 * (the panorama resolves through the renderer, which may not exist when
+	 * `setSky` is called): `undefined` until then, `null` when it could not
+	 * be built.
+	 * @ignore
+	 * @internal
+	 */
+	private _skyBackdrop: SkyBackdrop | null | undefined = undefined;
+
+	/**
+	 * Resolved sky handed to the renderer, rewritten in place each frame.
+	 * @ignore
+	 * @internal
+	 */
+	private _skyState: Sky3dState | null = null;
 
 	/**
 	 * Resolved fog handed to the renderer. Allocated once and rewritten in
@@ -1092,6 +1125,161 @@ export default class Camera3d extends Camera2d {
 		state.color[1] = color.g / 255;
 		state.color[2] = color.b / 255;
 		return state;
+	}
+
+	/**
+	 * Give this camera a sky: one equirectangular panorama (an image twice as
+	 * wide as it is high, covering every direction) drawn behind everything,
+	 * and reflected by the camera's lit meshes. How much a surface reflects,
+	 * and how sharply, is its own {@link Mesh#metallic} and
+	 * {@link Mesh#roughness}: a mirror shows the sky crisply, a rough metal as
+	 * a blur of its colours, and paint or plastic only at grazing angles.
+	 * Normal maps bend the reflection as they bend the lighting.
+	 *
+	 * The sky is per camera, like {@link Camera3d#setFog}: a minimap or a
+	 * second view draws its own, or none. It needs a GPU renderer: on the
+	 * Canvas renderer it is not drawn.
+	 *
+	 * The panorama's top row is straight up, its middle column straight ahead
+	 * (+z), and it runs to the right toward +x; `rotation` turns it about the
+	 * vertical. Any equirectangular image works: a sky photograph, a painted
+	 * gradient, a tone-mapped HDRI.
+	 *
+	 * Indoors, `background: false` keeps the panorama for reflections only,
+	 * not drawn behind the scene: render one from inside the room (in a 3D
+	 * modeller, as a 360° image) and the floor, the water and the metal
+	 * reflect the room. A picture, not the scene itself: a moving mesh shows
+	 * in no reflection.
+	 * @param options - the sky, or `null` to remove it
+	 * @returns this camera (chainable)
+	 * @throws {Error} on a missing panorama, a negative or non-finite
+	 * intensity, or a non-finite rotation
+	 * @example
+	 * // a meadow all round, reflected by a chrome ball
+	 * await loader.preload([{ name: "meadow", type: "image", src: "meadow.jpg" }]);
+	 * camera.setSky({ panorama: "meadow" });
+	 * world.addChild(new Mesh(0, 0, {
+	 *     model: "ball",
+	 *     lit: true,
+	 *     metallic: 1,
+	 *     roughness: 0.1,
+	 * }));
+	 * @example
+	 * // a dimmer sky, turned a quarter round
+	 * camera.setSky({ panorama: "meadow", intensity: 0.6, rotation: Math.PI / 2 });
+	 * camera.setSky(null); // and off again
+	 * @example
+	 * // indoors: the wet floor reflects a picture of the hall, which is not
+	 * // drawn behind it (the hall's own walls are)
+	 * camera.setSky({ panorama: "hall", background: false });
+	 * @see Mesh#metallic
+	 * @see Mesh#roughness
+	 */
+	setSky(options: SkyOptions | null): this {
+		this._skyBackdrop = undefined;
+		this._skyState = null;
+		if (options === null || options === undefined) {
+			this._skyOptions = null;
+			return this;
+		}
+		if (options.panorama === null || options.panorama === undefined) {
+			throw new Error("Camera3d.setSky: a `panorama` is required");
+		}
+		const intensity = options.intensity ?? 1;
+		if (!Number.isFinite(intensity) || intensity < 0) {
+			throw new Error(
+				`Camera3d.setSky: \`intensity\` must be a finite number of 0 or more, got ${String(intensity)}`,
+			);
+		}
+		const rotation = options.rotation ?? 0;
+		if (!Number.isFinite(rotation)) {
+			throw new Error(
+				`Camera3d.setSky: \`rotation\` must be a finite number, got ${String(rotation)}`,
+			);
+		}
+		this._skyOptions = {
+			panorama: options.panorama,
+			intensity,
+			rotation,
+			background: options.background !== false,
+		};
+		return this;
+	}
+
+	/**
+	 * The sky as given to {@link Camera3d#setSky}, with its defaults filled
+	 * in, or `null` when the camera has none. A copy: call
+	 * `setSky` again to change it.
+	 */
+	get sky(): SkyOptions | null {
+		return this._skyOptions === null ? null : { ...this._skyOptions };
+	}
+
+	/**
+	 * Resolve this camera's sky for one frame, or `null` for none, building
+	 * its backdrop the first time. Overrides the `Camera2d` hook, which
+	 * returns `null`.
+	 * @param renderer - the renderer about to draw with this camera
+	 * @ignore
+	 * @internal
+	 */
+	override _sky3dState(renderer: Renderer): Sky3dState | null {
+		const options = this._skyOptions;
+		// the sky lives in the GPU shaders: nothing to draw it with on Canvas
+		if (options === null || !renderer.supportsDepthBuffer) {
+			return null;
+		}
+		if (this._skyBackdrop === undefined) {
+			try {
+				this._skyBackdrop = createSkyBackdrop(options.panorama) ?? null;
+			} catch {
+				this._skyBackdrop = null;
+				warnOnce(
+					`melonJS: Camera3d.setSky — the panorama ${typeof options.panorama === "string" ? `"${options.panorama}" ` : ""}is not loaded, so the camera draws no sky`,
+				);
+			}
+		}
+		const backdrop = this._skyBackdrop;
+		if (backdrop === null || backdrop === undefined) {
+			return null;
+		}
+		const image = backdrop.texture.getTexture();
+		const size = Math.max(image.width || 1, image.height || 1);
+		const state = (this._skyState ??= {
+			texture: backdrop.texture,
+			intensity: 0,
+			rotation: 0,
+			maxLod: 0,
+		});
+		state.texture = backdrop.texture;
+		state.intensity = options.intensity;
+		state.rotation = options.rotation;
+		state.maxLod = Math.floor(Math.log2(size));
+		return state;
+	}
+
+	/**
+	 * Draw the sky behind the world: its quad laid across this camera's view,
+	 * under the world's view, before anything else. Overrides the `Camera2d`
+	 * hook, which draws nothing.
+	 * @param renderer - the renderer drawing this camera
+	 * @ignore
+	 * @internal
+	 */
+	override _drawSky(renderer: Renderer): void {
+		const backdrop = this._skyBackdrop;
+		if (
+			renderer._sky3d === null ||
+			backdrop === null ||
+			backdrop === undefined ||
+			this._skyOptions?.background === false
+		) {
+			return;
+		}
+		backdrop.cover(this);
+		backdrop.preDraw(renderer);
+		backdrop.draw(renderer, this);
+		backdrop.postDraw(renderer);
 	}
 
 	/**

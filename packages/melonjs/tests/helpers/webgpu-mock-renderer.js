@@ -253,15 +253,23 @@ export function createMockWebGPURenderer() {
 				}
 				return materialBindings.get(texture);
 			},
-			// the mesh family's six-binding group: one stable token per
-			// (diffuse, alpha, normal) TRIPLE, so a test can tell "same
-			// diffuse, new opacity map" from "same material" the way the real
-			// store does — and now also "same material, new normal map"
-			getMeshBinding(texture, alphaTexture, normalTexture, options) {
+			// the mesh family's eight-binding group: one stable token per
+			// (diffuse, alpha, normal, metallic-roughness), so a test can tell
+			// "same diffuse, new opacity map" from "same material" the way the
+			// real store does — and also "same material, new normal map" and
+			// "new metallic-roughness map"
+			getMeshBinding(
+				texture,
+				alphaTexture,
+				normalTexture,
+				metalRoughTexture,
+				options,
+			) {
 				calls.textureBindings.push({
 					texture,
 					alphaTexture,
 					normalTexture,
+					metalRoughTexture,
 					options,
 				});
 				let byAlpha = meshBindings.get(texture);
@@ -269,7 +277,7 @@ export function createMockWebGPURenderer() {
 					byAlpha = new Map();
 					meshBindings.set(texture, byAlpha);
 				}
-				const key = `${alphaTexture?.id ?? "-"}|${normalTexture?.id ?? "-"}`;
+				const key = `${alphaTexture?.id ?? "-"}|${normalTexture?.id ?? "-"}|${metalRoughTexture?.id ?? "-"}`;
 				if (!byAlpha.has(key)) {
 					byAlpha.set(key, { texture, alphaTexture, normalTexture });
 				}

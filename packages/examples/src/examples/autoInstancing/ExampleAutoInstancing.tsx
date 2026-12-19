@@ -368,8 +368,13 @@ class MeadowStage extends Stage {
 	}
 
 	override update(dt: number) {
-		this.yaw += dt * 0.00003;
-		this.camera?.orbit(CENTRE, this.yaw, -0.3, 2600);
+		// a stage's own update runs through a pause (a lost focus, or the
+		// inspector, whose view would snap back to this camera every frame):
+		// only the world's children stop by themselves
+		if (!state.isPaused()) {
+			this.yaw += dt * 0.00003;
+			this.camera?.orbit(CENTRE, this.yaw, -0.3, 2600);
+		}
 		return super.update(dt);
 	}
 

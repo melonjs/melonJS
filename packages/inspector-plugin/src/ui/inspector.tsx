@@ -215,7 +215,11 @@ export function Inspector(props: { ui: InspectorUi }) {
 				commands={ui.commands}
 				camera={ui.camera}
 			/>
-			<AxisGizmo orientation={ui.bars.orientation} camera={ui.camera} />
+			<AxisGizmo
+				orientation={ui.bars.orientation}
+				suns={ui.bars.suns}
+				camera={ui.camera}
+			/>
 			<ResizeHandle layout={ui.layout} side="scene" />
 			<ResizeHandle layout={ui.layout} side="inspector" />
 			<SheetTabs layout={ui.layout} />

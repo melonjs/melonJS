@@ -39,7 +39,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **an outline** around the selection, in 2D and in 3D, turned off from the Overlays menu (`O`) when it is in the way
 - **play and pause** from the toolbar, to watch values change while the game runs. While it runs, the camera and the keyboard are the game's; pause, and the free view is back
 - **a frame at a time**: the **Step** button beside Play, or `N`, runs one frame of the paused game and stops again, to catch what lasts a frame; hold the key to let it run slowly
-- **overlays** over the whole scene, from the Overlays menu in the viewport's header: every bounding box (`B`), every body's collision shapes (`C`), and an arrow on every moving body (`V`), in 2D and in 3D
+- **overlays** over the whole scene, from the Overlays menu in the viewport's header: every bounding box (`B`), every body's collision shapes (`C`), an arrow on every moving body (`V`), in 2D and in 3D, and the lights (`L`, on by default): an icon where each one stands, in its colour, a directional light as a sun on the orientation gizmo, and the selected light's range, cone or radius; a click on an icon selects its light
 - **`$me` in the console**: the selected object, within reach of the browser's own console, as devtools keep the selected element in `$0`
 - **a watch list**: pin any value from the Inspector dock and it stays in a Watch panel at the top of the dock, whatever is selected, read again as the game runs. A few values of a few objects, side by side
 - **reload on change**: the page is loaded again when one of the files it loaded changes on the server (a script, a map, an image, a model), and the inspector comes back as it was: open, with the same selection, overlays and profiler
@@ -122,7 +122,7 @@ With a second screen, the game can have the first to itself. Six panes move out,
 | `N`, or the toolbar's Step | run one frame of the paused game; held, one frame after the other | the same |
 | `P` | show or hide the profiler | the same |
 | `E` | show or hide the Events panel | the same |
-| `B`, `C`, `V` | draw every bounding box, every collision shape, every velocity | the same |
+| `B`, `C`, `V`, `L` | draw every bounding box, every collision shape, every velocity, the lights | the same |
 | `O` | outline the selection, or stop | the same |
 | `[` / `]`, or the toolbar's arrows | back to what was selected before, and forward again | the same |
 | `Esc` | clear the selection | the same |
@@ -148,7 +148,7 @@ plugin.register(InspectorPlugin, "inspector", {
     consoleHandle: "$me",         // the selection's name in the console, or false (default: "$me")
     watch: true,                  // reload the page when a file it loaded changes (default: true)
     restore: true,                // come back as it was after a reload (default: true)
-    overlays: { shapes: true },   // drawn over the scene: bounds, shapes, velocity (default: none)
+    overlays: { shapes: true },   // drawn over the scene: bounds, shapes, velocity, lights; one left out keeps its default (default: the lights only)
     outline: false,               // leave the selection without its outline (default: true)
     pick: false,                  // leave the pointer and touches to the game (default: true)
     onSelect: (target) => {},  // called when the selection changes
@@ -188,7 +188,7 @@ inspector.toggleEvents();            // the Events panel, the same way
 inspector.popOut("profiler");        // a pane in its own window: true when it is; call it from a click
 inspector.dock("profiler");          // and back; inspector.poppedOut lists the panes that are out
 inspector.events.entries;            // the engine's events so far: name, time, detail, count
-inspector.toggleOverlay("shapes");   // "bounds", "shapes" or "velocity"; a second argument sets it on or off
+inspector.toggleOverlay("shapes");   // "bounds", "shapes", "velocity" or "lights"; a second argument sets it on or off
 inspector.toggleOutline(false);      // the selection's outline, off or on
 inspector.frameSelection();
 inspector.resetView();

@@ -26,6 +26,7 @@ import type CameraEffect from "./effects/camera_effect.ts";
 import FadeEffect from "./effects/fade_effect.ts";
 import ShakeEffect from "./effects/shake_effect.ts";
 import type { Fog3dState } from "./fog.ts";
+import type { Sky3dState } from "./sky.ts";
 
 /**
  * @import Entity from "./../renderable/entity/entity.js";
@@ -1187,6 +1188,29 @@ export default class Camera2d extends Renderable {
 	}
 
 	/**
+	 * The sky this camera draws and its surfaces reflect, for one frame, or
+	 * `null` for none. A 2D camera has none; a `Camera3d` overrides this.
+	 * Returning `null` here is what makes a 2D camera (a minimap) clear the
+	 * sky rather than inherit whatever the previous camera left installed.
+	 * @param _renderer - the renderer about to draw with this camera
+	 * @returns the sky, or null for none
+	 * @ignore
+	 * @internal
+	 */
+	_sky3dState(_renderer: Renderer): Sky3dState | null {
+		return null;
+	}
+
+	/**
+	 * Draw this camera's sky behind the world, under the world's view. A 2D
+	 * camera has none; a `Camera3d` overrides this.
+	 * @param _renderer - the renderer drawing this camera
+	 * @ignore
+	 * @internal
+	 */
+	_drawSky(_renderer: Renderer): void {}
+
+	/**
 	 * Build and install the world + screen projections used when this
 	 * camera is non-default (split-screen, picture-in-picture, etc.).
 	 * Default behavior is a shifted ortho that places the camera's
@@ -1335,6 +1359,8 @@ export default class Camera2d extends Renderable {
 		// the two ends of the integral differently makes a shake modulate the
 		// whole scene's fog thickness.
 		renderer.setFog(this._fog3dState(renderer, translateY));
+		// and the sky (Camera3d#setSky), per camera for the same reason
+		renderer.setSky(this._sky3dState(renderer));
 
 		// Upload active Light2d instances for the lit sprite pipeline.
 		// Done here — after `setProjection()` (which can flush the
@@ -1353,6 +1379,9 @@ export default class Camera2d extends Renderable {
 		);
 
 		container.preDraw(r);
+
+		// the sky first, under the world's view: everything else is in front
+		this._drawSky(r);
 
 		// for non-default cameras, temporarily expand the camera rect to the
 		// visible world area so TMXLayer draws all tiles within the zoomed view.

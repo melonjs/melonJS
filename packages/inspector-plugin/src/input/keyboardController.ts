@@ -225,6 +225,9 @@ export class KeyboardController {
 			case KEY.V:
 				actions.onOverlay("velocity");
 				break;
+			case KEY.L:
+				actions.onOverlay("lights");
+				break;
 			case KEY.H:
 				actions.onHide(this.shiftHeld);
 				break;

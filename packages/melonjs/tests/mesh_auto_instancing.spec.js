@@ -221,6 +221,18 @@ for (const [name, backend] of GPU_BACKENDS) {
 				{ lit: true, rimLight: 0.5, rimColor: "#ff0000" },
 			],
 			["normal map", { lit: true }, { lit: true, normalMap: OTHER_TEXTURE }],
+			[
+				"normal map convention",
+				{ lit: true, normalMap: OTHER_TEXTURE },
+				{ lit: true, normalMap: OTHER_TEXTURE, normalMapInvertY: true },
+			],
+			["metallic", { lit: true }, { lit: true, metallic: 1 }],
+			["roughness", { lit: true }, { lit: true, roughness: 0.2 }],
+			[
+				"metallic-roughness map",
+				{ lit: true },
+				{ lit: true, metallicRoughnessMap: OTHER_TEXTURE },
+			],
 			["alpha map", {}, { alphaMap: OTHER_TEXTURE }],
 			// lit on both sides: a projected unlit mesh draws through the lit
 			// pipeline, a batcher apart from a plain one

@@ -288,6 +288,11 @@ export default class WebGPUPipelineCache {
 				// one shape for every mesh
 				{ binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: {} },
 				{ binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+				// the metallic-roughness map (glTF `metallicRoughnessTexture`),
+				// always bound in the same way: the diffuse texture stands in
+				// when a mesh has none
+				{ binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+				{ binding: 7, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
 			],
 		});
 		// the quad family's group 1: eight texture slots (bindings 0-7) and
