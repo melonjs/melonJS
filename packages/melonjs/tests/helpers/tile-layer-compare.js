@@ -231,7 +231,7 @@ export function reference(scene, viewX, viewY, width, height) {
 		return set;
 	});
 	const drawTile = (raw, left, bottom) => {
-		const gid = raw & 0x1fffffff;
+		const gid = raw & 0x0fffffff;
 		const set = sets.findLast((candidate) => {
 			return gid >= candidate.firstgid;
 		});

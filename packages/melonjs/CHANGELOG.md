@@ -16,6 +16,7 @@
 - Mesh: `textureFilter` applies to a mesh's normal and opacity maps as well as its texture
 - Mesh: a see-through or faded mesh glows (`emissive`, `rimLight`) and shines (`specular`) only as much as it shows, where its clear parts did both at full strength
 - WebGL: a sprite drawn with the `"linear-mipmap"` filter is sampled the same before and after the first mesh draws, as on WebGPU
+- Tiled: a gid's 120° rotation flag (`0x10000000`) is cleared, so a layer holding one no longer warns of an overflow and a tile object carrying it no longer fails to find its tileset ([#1900](https://github.com/melonjs/melonJS/issues/1900)) (thanks @vtxe02023274)
 
 ## [20.21.0] (melonJS 2) - _2026-12-18_
 

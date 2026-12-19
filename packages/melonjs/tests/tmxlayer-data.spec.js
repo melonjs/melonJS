@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Application, boot, TileMap, video } from "../src/index.js";
 import {
 	TMX_CLEAR_BIT_MASK,
@@ -300,6 +300,39 @@ describe("TMXLayer.layerData (Uint16Array refactor)", () => {
 					true,
 				);
 			}
+		});
+
+		// Tiled's fourth gid flag: a 120° rotation on a hexagonal map, unused
+		// (and to be cleared) on any other
+		const ROTATE_120 = 0x10000000;
+
+		it("the 120° rotation bit is cleared from a layer's gid, without a warning", () => {
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+			try {
+				const data = [...ALL_ZERO_4x3];
+				data[5] = (4 | ROTATE_120 | TMX_FLIP_H) >>> 0;
+				const layer = makeLayer(data);
+				const idx = (1 * layer.cols + 1) * 2;
+				expect(layer.layerData[idx]).toBe(4);
+				expect(layer.layerData[idx + 1]).toBe(FLIP_H_BIT);
+				expect(layer.cellAt(1, 1, false).tileId).toBe(4);
+				expect(warn).not.toHaveBeenCalled();
+			} finally {
+				warn.mockRestore();
+			}
+		});
+
+		it("the 120° rotation bit is cleared from a tile's id and its tileset lookup", () => {
+			const map = new TileMap("test", buildMapJSON([...ALL_ZERO_4x3]));
+			// the tilesets are read with the layers
+			map.getLayers();
+			const gid = 3 | ROTATE_120;
+			expect(map.tilesets.getTilesetByGid(gid)).toBe(
+				map.tilesets.getTilesetByGid(3),
+			);
+			const tile = new Tile(0, 0, gid, map.tilesets.getTilesetByGid(gid));
+			expect(tile.tileId).toBe(3);
+			expect(tile.flipped).toBe(false);
 		});
 	});
 
