@@ -1,30 +1,30 @@
 /**
  * The plugin against the Spine runtime's own WebGL renderer, on one
  * renderer: `canvas-official.spec.ts` and `webgl-official.spec.ts` each run
- * these. Three characters of the examples are set up as the Spine example
- * sets them up, and drawn at the same poses by the plugin and by
- * spine-webgl's `SkeletonRenderer`, `PolygonBatcher` and two-color shader,
- * on a canvas of their own; the two pictures are then compared.
+ * these. Characters of the examples are set up as the Spine example sets
+ * them up, and drawn at the same poses by the plugin and by spine-webgl's
+ * `SkeletonRenderer`, `PolygonBatcher` and two-color shader, on a canvas of
+ * their own; the two pictures are then compared.
  *
- * Bugs pinned here:
- * - an atlas page stored premultiplied (its colors already multiplied by its
- *   alpha) was multiplied a second time on Canvas and on WebGPU, so whatever
- *   is translucent came out darker: the cloud of `cloud-pot`, the glass of
- *   the snow globe, Spineboy's goggles;
- * - `scale()` on WebGL and WebGPU left the parts on a bone that does not
- *   inherit scale at their size (see inherit.ts): the raptor and the cloud
- *   pot are scaled, and have such bones.
+ * Bug pinned here: `scale()` on WebGL and WebGPU left the parts on a bone
+ * that does not inherit scale at their size (see inherit.ts): the raptor
+ * and the cloud pot are scaled, and have such bones.
  *
  * WebGL draws through the same Spine renderer and is held to the same
- * picture. Canvas draws a mesh one triangle at a time, each cut out with a
- * clip path whose edge is smoothed, which leaves a faint line between two:
- * it is allowed the area those lines add up to, a small part of what the
- * bugs above changed.
+ * picture. Canvas is not, for an atlas exported with premultiplied alpha:
+ * the 2D context multiplies the colors of an image by its alpha itself, so
+ * what is translucent in such a page comes out darker, as it does with the
+ * Spine runtime's own canvas renderer. Canvas is compared on the one
+ * character of the examples whose atlas is not premultiplied, the alien,
+ * which is made of region attachments alone: it is allowed the small area
+ * by which the smoothed edges of its images differ.
  */
 
 import * as official from "@esotericsoftware/spine-webgl";
 import { type Application, plugin, video } from "melonjs";
 import { beforeAll, describe, expect, it } from "vitest";
+import alienAtlas from "../../../examples/public/assets/spine/data/alien.atlas?url";
+import alienSkeleton from "../../../examples/public/assets/spine/data/alien-ess.json?url";
 import cloudPotSkeleton from "../../../examples/public/assets/spine/data/cloud-pot.json?url";
 import cloudPotAtlas from "../../../examples/public/assets/spine/data/cloud-pot-pma.atlas?url";
 import raptorAtlas from "../../../examples/public/assets/spine/data/raptor-pma.atlas?url";
@@ -50,12 +50,26 @@ interface Character {
 	x: number;
 	y: number;
 	scale: number;
-	// the area Canvas may differ by, in pixels: the lines between the
-	// triangles of its meshes
+	// whether its atlas is exported with premultiplied alpha, which Canvas
+	// draws darker: it is then compared on WebGL only
+	premultiplied: boolean;
+	// the area Canvas may differ by, in pixels: the smoothed edges of its
+	// images
 	seams: number;
 }
 
 const CHARACTERS: Character[] = [
+	{
+		name: "the alien (regions only, not premultiplied)",
+		atlas: alienAtlas,
+		skeleton: alienSkeleton,
+		animation: "run",
+		x: 600,
+		y: 1000,
+		scale: 1,
+		premultiplied: false,
+		seams: 200,
+	},
 	{
 		name: "the cloud pot (translucent, scaled)",
 		atlas: cloudPotAtlas,
@@ -64,7 +78,8 @@ const CHARACTERS: Character[] = [
 		x: 600,
 		y: 950,
 		scale: 0.6,
-		seams: 100,
+		premultiplied: true,
+		seams: 0,
 	},
 	{
 		name: "the raptor (meshes, scaled)",
@@ -74,7 +89,8 @@ const CHARACTERS: Character[] = [
 		x: 550,
 		y: 1050,
 		scale: 0.7,
-		seams: 700,
+		premultiplied: true,
+		seams: 0,
 	},
 	{
 		name: "Spineboy (a binary skeleton)",
@@ -84,7 +100,8 @@ const CHARACTERS: Character[] = [
 		x: 600,
 		y: 950,
 		scale: 1,
-		seams: 3000,
+		premultiplied: true,
+		seams: 0,
 	},
 ];
 
@@ -118,6 +135,9 @@ export const officialTests = (
 	describe(`Spine on ${label}: against the Spine runtime's WebGL renderer`, () => {
 		let app: Application;
 		let ready = false;
+		const characters = CHARACTERS.filter((character) => {
+			return renderer !== video.CANVAS || !character.premultiplied;
+		});
 
 		// the official renderer, on a canvas and a WebGL context of its own
 		let gl: WebGLRenderingContext;
@@ -167,7 +187,7 @@ export const officialTests = (
 			shader = official.Shader.newTwoColoredTextured(context);
 
 			const ours = (plugin.get(SpinePlugin) as SpinePlugin).assetManager;
-			for (const character of CHARACTERS) {
+			for (const character of characters) {
 				ours.setPrefix(folderOf(character.atlas));
 				ours.loadAsset(fileOf(character.atlas), fileOf(character.skeleton));
 				assets.loadTextureAtlas(character.atlas);
@@ -182,7 +202,7 @@ export const officialTests = (
 			ready = true;
 		}, 120000);
 
-		for (const character of CHARACTERS) {
+		for (const character of characters) {
 			it(`${character.name} is drawn as the Spine runtime draws it`, (context) => {
 				if (!ready) {
 					context.skip();

@@ -14,10 +14,10 @@ A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration
 -------------------------------------------------------------------------------
 - **WebGPU rendering** via `WebGPUSpineBatcher`, with two-color tinting, one indexed draw per texture and blend mode
 - **WebGL rendering** via `WebGLSpineBatcher`, a melonJS batcher with two-color tinting and indexed drawing
-- **Canvas rendering** with full mesh, clipping, tinting, and blend mode support
+- **Canvas rendering** with full mesh, clipping, tinting, and blend mode support. Export the atlas without premultiplied alpha for a game that may run on Canvas: a 2D canvas draws the half-transparent parts of a premultiplied page darker, as it does with the Spine runtime's own canvas renderer
 - **Spine physics** support — native Y-down handling via the official `Skeleton.yDown` runtime switch, including physics force direction vectors (`windX/Y`, `gravityX/Y`)
-- **Two-color tinting** (dark/light color) using Spine's official shader
-- **Blend modes** (Normal, Additive, Multiply, Screen) with premultiplied alpha support
+- **Two-color tinting** (dark/light color) using Spine's official shader, on WebGL and WebGPU
+- **Blend modes** (Normal, Additive, Multiply, Screen), with premultiplied alpha on WebGL and WebGPU
 - **Clipping attachments**, inverse ones included, via a clip path on the 2D context (Canvas) and Spine's SkeletonClipping (WebGL, WebGPU)
 - **Skin support** including mix-and-match skin combining via `setCombinedSkin()`
 - **Animation state events** (start, end, complete, event, interrupt, dispose)

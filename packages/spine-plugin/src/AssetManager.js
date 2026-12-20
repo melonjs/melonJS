@@ -4,35 +4,6 @@ import { loader, utils } from "melonjs";
 import { getManagedContext } from "./glContext.js";
 
 /**
- * A copy of an image whose colors are multiplied by their alpha, with the
- * colors divided back.
- * @param {HTMLImageElement|ImageBitmap} image - a premultiplied image
- * @returns {HTMLCanvasElement} the same image, not premultiplied
- * @ignore
- */
-function unpremultiplied(image) {
-	const canvas = document.createElement("canvas");
-	canvas.width = image.width;
-	canvas.height = image.height;
-	const context = canvas.getContext("2d");
-	context.drawImage(image, 0, 0);
-	const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-	const data = pixels.data;
-	for (let i = 0; i < data.length; i += 4) {
-		const alpha = data[i + 3];
-		if (alpha > 0 && alpha < 255) {
-			const scale = 255 / alpha;
-			// (a clamped array: rounded, and no more than 255)
-			data[i] *= scale;
-			data[i + 1] *= scale;
-			data[i + 2] *= scale;
-		}
-	}
-	context.putImageData(pixels, 0, 0);
-	return canvas;
-}
-
-/**
  * An Asset Manager class that integrates Spine's asset loading with
  * melonJS's preloader via a custom "spine" parser.
  * Handles loading of atlas, JSON skeleton, and binary skeleton (.skel) files,
@@ -68,16 +39,6 @@ export default class AssetManager {
 		// same renderer-identity dispatch as the Spine renderable: the WebGL
 		// backend → GL-texture-backed assets; anything else (WebGPU, Canvas)
 		// → the image-backed canvas asset classes
-		/**
-		 * Whether the pages of an atlas are drawn by the 2D context, which
-		 * takes the colors of an image as they are and multiplies them by
-		 * its alpha: a page the atlas declares premultiplied would be
-		 * multiplied twice, and whatever is translucent come out darker. It
-		 * is given colors that are not, once, when it is loaded.
-		 * @ignore
-		 */
-		this.straightAlpha = renderer.type === "CANVAS";
-
 		this.spineAssetManager =
 			renderer.type === "WebGL2"
 				? new spineWebGL.AssetManager(
@@ -176,7 +137,7 @@ export default class AssetManager {
 				// is parsed as soon as it is asked for, and asks for its page
 				// images then, which may be listed after it.
 				queueMicrotask(() => {
-					manager.loadTextureAtlas(name, this.loaded(onload), failed);
+					manager.loadTextureAtlas(name, onload, failed);
 				});
 				break;
 			case "json":
@@ -259,37 +220,9 @@ export default class AssetManager {
 	loadTextureAtlas(atlas, onload, onerror) {
 		return this.spineAssetManager.loadTextureAtlas(
 			this.locate(atlas),
-			this.loaded(onload),
+			onload,
 			onerror,
 		);
-	}
-
-	/**
-	 * What to do with an atlas once it is loaded, before whoever asked for
-	 * it hears of it: on Canvas, its premultiplied pages are replaced by
-	 * copies that are not (see straightAlpha).
-	 * @param {Function} [onload] - the callback of whoever asked for the atlas
-	 * @returns {Function} the callback to give the Spine asset manager
-	 * @ignore
-	 */
-	loaded(onload) {
-		return (path, atlas) => {
-			if (this.straightAlpha) {
-				for (const page of atlas.pages) {
-					if (page.pma && page.texture) {
-						page.setTexture(
-							new spineCanvas.CanvasTexture(
-								unpremultiplied(page.texture.getImage()),
-							),
-						);
-						page.pma = false;
-					}
-				}
-			}
-			if (typeof onload === "function") {
-				onload(path, atlas);
-			}
-		};
 	}
 
 	/**

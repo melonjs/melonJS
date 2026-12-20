@@ -9,7 +9,7 @@
 
 ### Fixed
 - `scale()` on WebGL and WebGPU, and `rotate()`, `flipX()` and `flipY()` on every renderer, change the whole skeleton. They went through the root bone, which a bone set not to inherit scale, rotation or reflection ignores: scaled down, the rider of the example's raptor kept a full-size head, and a part on such a bone moved with a turned or flipped skeleton without turning or flipping itself. Scaling and turning now go through the object's transform, and the flips through the skeleton's own scale
-- Canvas and WebGPU: a skeleton exported with premultiplied alpha is drawn at its full strength, as on WebGL. Its half-transparent parts were multiplied by their alpha a second time and came out darker and fainter: the glass and the snow of the example's snow globe, the rain of its cloud pot
+- WebGPU: a skeleton exported with premultiplied alpha is drawn at its full strength, as on WebGL. Its half-transparent parts were multiplied by their alpha a second time and came out darker and fainter: the glass and the snow of the example's snow globe, the rain of its cloud pot
 - WebGL: with `debugRendering` on, no Spine object was drawn after the first frame, with or without outlines. Spine's debug renderer draws through a WebGL pipeline of its own, and left the engine's state changed
 - Skeletons preloaded from more than one folder load, and are found. The page images of an atlas were fetched, and every asset was looked up (`Asset not found`), in the folder of the Spine asset preloaded last
 - A Spine asset that fails to load rejects the preload with the reason, such as the page image of an atlas that is missing, where it gave the asset's path alone. The failure is reported once, where the Spine runtime raised it again as an unhandled rejection
