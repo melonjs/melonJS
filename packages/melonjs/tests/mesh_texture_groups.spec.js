@@ -63,6 +63,11 @@ describe("Mesh per-material textures (#1573)", () => {
 			type: "mtl",
 			src: "/data/models/multitex-normal.mtl",
 		});
+		await loader.load({
+			name: "multitex_normal_own",
+			type: "mtl",
+			src: "/data/models/multitex-normal-own.mtl",
+		});
 		// a single-material OBJ + MTL pair, the no-split control
 		await loader.load({
 			name: "single",
@@ -655,6 +660,37 @@ describe("Mesh per-material textures (#1573)", () => {
 			expect(mesh.groups[1].normalMap).toBeDefined();
 			expect(mesh.groups[2].normalMap).toBeUndefined();
 			mesh.destroy();
+		});
+
+		it("`textureFilter` reaches each range's normal map too", (ctx) => {
+			requireWebGL(ctx, renderer);
+			// a crisp colour over a smooth normal map, or the reverse, lights
+			// the surface out of step with what it shows
+			const gl = renderer.gl;
+			// both ways round: the maps are shared atlases, so one filter alone
+			// could be a leftover from an earlier model
+			for (const [filter, glFilter] of [
+				["linear", gl.LINEAR],
+				["nearest", gl.NEAREST],
+			]) {
+				// a normal map that is no material's colour texture
+				const mesh = mapped({
+					material: "multitex_normal_own",
+					textureFilter: filter,
+				});
+				const maps = mesh.textureGroups
+					.map((group) => {
+						return group.normalMap;
+					})
+					.filter((map) => {
+						return map !== undefined;
+					});
+				expect(maps.length).toBeGreaterThan(0);
+				for (const map of maps) {
+					expect(map.filter).toBe(glFilter);
+				}
+				mesh.destroy();
+			}
 		});
 
 		it("leaves mesh.normalMap undefined — there is no model-wide map", (ctx) => {

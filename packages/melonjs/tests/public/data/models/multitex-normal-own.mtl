@@ -1,0 +1,18 @@
+# `multitex-normal.mtl`, but `beta`'s normal map is an image no material
+# here draws as its colour, so a setting that reaches the colour textures
+# alone cannot reach it by accident.
+newmtl alpha
+Kd 1.0 0.2 0.2
+map_Kd multitex-a.png
+
+newmtl beta
+Kd 0.2 1.0 0.2
+map_Kd multitex-a.png
+map_bump multitex-alpha.png
+
+newmtl gamma
+Kd 0.2 0.2 1.0
+map_Kd multitex-b.png
+
+newmtl plain
+Kd 0.9 0.9 0.9

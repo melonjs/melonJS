@@ -16,6 +16,7 @@ import { UserActions } from "./actions/userActions.ts";
 import { AssetCatalog } from "./assets/assetCatalog.ts";
 import { EventLog } from "./events/eventLog.ts";
 import { CanvasSpace } from "./geometry/canvasSpace.ts";
+import { lightsAt } from "./geometry/lightGizmos.ts";
 import type { OverlayName } from "./geometry/sceneOverlays.ts";
 import { KeyboardController, keyName } from "./input/keyboardController.ts";
 import { PointerController } from "./input/pointerController.ts";
@@ -271,6 +272,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				bounds: options.overlays?.bounds ?? false,
 				shapes: options.overlays?.shapes ?? false,
 				velocity: options.overlays?.velocity ?? false,
+				lights: options.overlays?.lights ?? true,
 			},
 			picking: saved?.pick ?? options.pick ?? true,
 			outline: saved?.outline ?? options.outline ?? true,
@@ -685,13 +687,26 @@ export class InspectorPlugin extends plugin.BasePlugin {
 
 	/**
 	 * What is under a point of the game's screen, the one on top first (see
-	 * `pickAll`).
+	 * `pickAll`): a light whose icon is there before anything, while the
+	 * lights are drawn.
 	 * @param screenX - x, in renderer pixels (a pointer's `gameScreenX`)
 	 * @param screenY - y, in renderer pixels (a pointer's `gameScreenY`)
 	 * @returns the renderables under the point, front to back
 	 */
 	pick(screenX: number, screenY: number): Renderable[] {
-		return pickAll(this.app.world, this.app.viewport, screenX, screenY);
+		const { world, viewport } = this.app;
+		const hits = pickAll(world, viewport, screenX, screenY);
+		if (!this.opened || !this.settings.overlays.lights) {
+			return hits;
+		}
+		const lights = lightsAt(
+			world,
+			viewport,
+			screenX,
+			screenY,
+			this.space.scale().x,
+		);
+		return lights.concat(hits.filter((hit) => !lights.includes(hit)));
 	}
 
 	/**
@@ -860,9 +875,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 
 	/**
 	 * Draw one of the overlays over the whole scene, or stop drawing it: the
-	 * viewport's Overlays menu, and the B, C and V keys.
+	 * viewport's Overlays menu, and the B, C, V and L keys.
 	 * @param name - `"bounds"`, every bounding box; `"shapes"`, every body's
-	 * collision shapes; `"velocity"`, an arrow on every moving body
+	 * collision shapes; `"velocity"`, an arrow on every moving body;
+	 * `"lights"`, an icon where each light stands, a directional light on the
+	 * orientation gizmo, and the selected light's reach
 	 * @param [show] - true to draw it, false not to; the other way round
 	 * when left out
 	 */

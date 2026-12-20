@@ -50,7 +50,9 @@ struct MeshUniforms {
 	// the rows of M, its 2x2 part LESS the identity, so all zeros is the
 	// identity
 	uvTransform : vec4f,
-	// xy = the UV offset; z, w reserved
+	// xy = the UV offset; z = the sign a normal map's green is read with,
+	// -1 OpenGL-style (the default), 1 DirectX-style (normalMapInvertY);
+	// w reserved
 	uvOffset : vec4f,
 	// the texture projection (Mesh#uvMapping): x = mode (0 the mesh's own
 	// coordinates, 1 "object", 2 "world"), y = blend sharpness, z = 1 for an
@@ -58,6 +60,13 @@ struct MeshUniforms {
 	// the axis bridge gives z. Under a projection, uvTransform carries
 	// (scale x, scale y, cos, sin) and uvOffset.xy the offset after turning.
 	uvMapping : vec4f,
+	// Mesh#metallic (x) and Mesh#roughness (y); z = 1 when a
+	// metallic-roughness map is bound (Mesh#metallicRoughnessMap); w reserved
+	pbr : vec4f,
+	// the camera's sky (Camera3d#setSky): x = its intensity (0 = no sky),
+	// y = its turn about the vertical (radians), z = its last mip level,
+	// w = 1 while drawing the sky itself rather than a surface
+	sky : vec4f,
 };
 
 // One light, type inferred from sentinels (see std140.ts):
@@ -92,7 +101,16 @@ struct Light3dBlock {
 // bound texture is the diffuse filler rather than a real map
 @group(1) @binding(4) var uNormalMap : texture_2d<f32>;
 @group(1) @binding(5) var uNormalSampler : sampler;
+// metallic (blue) and roughness (green) per texel (glTF
+// `metallicRoughnessTexture`); `uMesh.pbr.z` is 0 when the bound texture is
+// the diffuse filler rather than a real map
+@group(1) @binding(6) var uMetalRoughMap : texture_2d<f32>;
+@group(1) @binding(7) var uMetalRoughSampler : sampler;
 @group(2) @binding(0) var<uniform> uLights : Light3dBlock;
+// the camera's sky panorama (Camera3d#setSky), or a one-pixel filler when it
+// has none (`uMesh.sky.x` is then 0 and nothing samples it)
+@group(2) @binding(1) var uSkyMap : texture_2d<f32>;
+@group(2) @binding(2) var uSkySampler : sampler;
 @group(3) @binding(0) var<uniform> uMesh : MeshUniforms;
 
 struct VSOut {
@@ -254,11 +272,18 @@ fn perturbNormal(rawN : vec3f, worldPos : vec3f, uv : vec2f) -> vec3f {
 	// implicit-LOD sample in uniform control flow, and a test on an
 	// interpolated value is not uniform, so the degenerate cases below are
 	// resolved with `select` rather than an early return.
+	// A WebGPU framebuffer's y runs DOWN where a GL window's runs up, so
+	// `dpdy` is the negative of GLSL's `dFdy`. Negated here so both backends
+	// build the same frame: left as it was, the frame below turns both axes
+	// of the map around, and every bump is lit as a dent.
 	let dp1 = dpdx(worldPos);
-	let dp2 = dpdy(worldPos);
+	let dp2 = -dpdy(worldPos);
 	let duv1 = dpdx(uv);
-	let duv2 = dpdy(uv);
-	let mapped = textureSample(uNormalMap, uNormalSampler, uv).xyz * 2.0 - 1.0;
+	let duv2 = -dpdy(uv);
+	// the frame below sends +Y toward increasing v, the bottom of the image:
+	// an OpenGL-style map (green toward the top) is read with -1
+	let sampled = textureSample(uNormalMap, uNormalSampler, uv).xyz * 2.0 - 1.0;
+	let mapped = vec3f(sampled.x, sampled.y * uMesh.uvOffset.z, sampled.z);
 
 	let nl = length(rawN);
 	let n = rawN / max(nl, 1e-6);
@@ -280,6 +305,19 @@ fn perturbNormal(rawN : vec3f, worldPos : vec3f, uv : vec2f) -> vec3f {
 	// it came in with — returned at the input LENGTH so the caller's own
 	// normalize behaves the same either way
 	return select(rawN, frame * nl, det >= 1e-12 && nl > 1e-6);
+}
+
+// The sky seen along a world-space direction, at a mip level (0 = sharp).
+// World y runs DOWN: the panorama's top row is straight up (-y), its middle
+// column straight ahead (+z), and it runs to the right toward +x. The level
+// is given rather than derived, so the seam where the longitude wraps does
+// not drop to the smallest mip. Twin of mesh-lit.frag. Defined above
+// `@vertex`, where the instanced build keeps it.
+fn skyAt(dir : vec3f, lod : f32) -> vec3f {
+	let d = normalize(dir);
+	let u = fract(atan2(d.x, d.z) * 0.15915494 + 0.5 - uMesh.sky.y * 0.15915494);
+	let v = acos(clamp(-d.y, -1.0, 1.0)) * 0.31830989;
+	return textureSampleLevel(uSkyMap, uSkySampler, vec2f(u, v), lod).rgb * uMesh.sky.x;
 }
 
 @vertex
@@ -320,6 +358,12 @@ fn vertex_main(
 
 @fragment
 fn fragment_main(in : VSOut) -> @location(0) vec4f {
+	// the sky itself, drawn behind everything by Camera3d#setSky: what lies
+	// along the direction from the eye through this fragment. A branch on a
+	// uniform, so every sample below stays in uniform control flow.
+	if (uMesh.sky.w > 0.5) {
+		return vec4f(skyAt(in.vWorldPos - uMesh.eye.xyz, 0.0), 1.0);
+	}
 	// sampled before the discard, in uniform control flow: the projection
 	// branch tests a uniform, so every fragment of a draw takes the same side
 	let projected = uMesh.uvMapping.x > 0.5;
@@ -356,6 +400,12 @@ fn fragment_main(in : VSOut) -> @location(0) vec4f {
 	if (uMesh.params.z > 0.5 && !projected) {
 		shadingNormal = perturbNormal(in.vNormal, in.vWorldPos, in.vRegion);
 	}
+	// metallic (blue) and roughness (green) per texel, scaling the mesh's
+	// own: sampled here, above the cutout, for the same reason as the normal
+	// map, and weighted rather than branched (with no map the pair is filler).
+	// Not under a projection, which the map's coordinates do not follow.
+	let metalRoughSample = textureSample(uMetalRoughMap, uMetalRoughSampler, in.vRegion).bg;
+	let metalRough = mix(vec2f(1.0), metalRoughSample, select(uMesh.pbr.z, 0.0, projected));
 	// hard alpha cutout (glTF alphaMode MASK) — discard before any shading
 	// so cut-away texels cost nothing and never write depth
 	// Thresholded on the MATERIAL's own alpha, deliberately BEFORE the tint
@@ -374,7 +424,7 @@ fn fragment_main(in : VSOut) -> @location(0) vec4f {
 	let nLength = length(in.vNormal);
 	if (nLength < 1e-6 || uMesh.uvMapping.z > 0.5) {
 		return vec4f(
-			apply_fog(base.rgb + uMesh.emissive.rgb, base.a, in.vFogPos),
+			apply_fog(base.rgb + uMesh.emissive.rgb * base.a, base.a, in.vFogPos),
 			base.a
 		);
 	}
@@ -469,14 +519,29 @@ fn fragment_main(in : VSOut) -> @location(0) vec4f {
 		rim = rimColor * rimEdge;
 	}
 
+	// the highlight is weighted by the alpha, as the colour is (premultiplied):
+	// a see-through texel shines only as much as it shows
+	var color = base.rgb * lit + specular * uMesh.specular.rgb * base.a;
+	// The sky reflected (Camera3d#setSky), weighted by Fresnel — see
+	// mesh-lit.frag. A uniform branch: no sky, no cost.
+	if (uMesh.sky.x > 0.0) {
+		let toEye = normalize(uMesh.eye.xyz - in.vWorldPos);
+		let metallic = uMesh.pbr.x * metalRough.x;
+		let roughness = uMesh.pbr.y * metalRough.y;
+		let facing = clamp(dot(n, toEye), 0.0, 1.0);
+		let f0 = mix(vec3f(0.04), base.rgb, metallic);
+		let fresnel = f0 + (max(vec3f(1.0 - roughness), f0) - f0) * pow(1.0 - facing, 5.0);
+		let sky = skyAt(reflect(-toEye, n), roughness * uMesh.sky.z);
+		color = base.rgb * lit * (1.0 - metallic) + specular * uMesh.specular.rgb * base.a + sky * fresnel * base.a;
+	}
+
 	// emissive self-illuminates: added AFTER lighting so it glows at full
-	// strength regardless of the scene lights (neon, lava, glowing eyes)
+	// strength regardless of the scene lights (neon, lava, glowing eyes).
+	// Weighted by the alpha, as the sky is above: the colour is
+	// premultiplied, and a see-through texel or a faded mesh glows only as
+	// much as it shows.
 	return vec4f(
-		apply_fog(
-			base.rgb * lit + specular * uMesh.specular.rgb + uMesh.emissive.rgb + rim,
-			base.a,
-			in.vFogPos
-		),
+		apply_fog(color + (uMesh.emissive.rgb + rim) * base.a, base.a, in.vFogPos),
 		base.a
 	);
 }

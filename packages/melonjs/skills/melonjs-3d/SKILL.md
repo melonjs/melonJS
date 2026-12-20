@@ -1,6 +1,6 @@
 ---
 name: melonjs-3d
-description: "Use this skill for anything 3D or 2.5D in melonJS — Camera3d, Mesh, InstancedMesh, Sprite3d billboards, Light3d, ground shadows, glTF/GLB scenes, and depth sorting. Covers the Y-down/+Z-forward convention (OpenGL's inverse), the cameraClass opt-in, orthographic projection, clip planes, tiled or scrolling textures, and the Canvas fallback's limits. Triggers on: Camera3d, toon, cel shading, toonBands, outlineWidth, outlineMode, rimLight, isometric, orthoHeight, orthoWidth, projection, Trail3d, billboard, glTF, glb, 3D, 2.5D, depth, cameraClass, fov, setClipPlanes, setFog, fog, heightFalloff, transparent, transparency, blendMode, overlay, z-fighting, castGroundShadow, shadowGroundPoint, lit, emissive, specular, shininess, normalMap, alphaCutoff, uvScale, uvMapping, triplanar, depthTest, vertexColors, worldToScreen, screenToRay, screenToWorld, pick, pickable, intersectRay, followOffset, setBasis, getBasis, lookAt, orbit, up vector, gimbal, slerp, turn a direction, physics, rapier3d, Capsule3d, TriangleMesh3d."
+description: "Use this skill for anything 3D or 2.5D in melonJS — Camera3d, Mesh, InstancedMesh, Sprite3d billboards, Light3d, ground shadows, glTF scenes, and depth sorting. Covers the Y-down/+Z-forward convention, the cameraClass opt-in, a sky and reflections, orthographic projection, clip planes, tiling or scrolling textures, and the Canvas fallback's limits. Triggers on: Camera3d, toon, cel shading, outlineWidth, outlineMode, rimLight, isometric, orthoHeight, projection, Trail3d, billboard, glTF, glb, 3D, 2.5D, depth, cameraClass, fov, setClipPlanes, setFog, fog, heightFalloff, transparent, blendMode, overlay, z-fighting, castGroundShadow, shadowGroundPoint, lit, emissive, specular, shininess, normalMap, setSky, metallic, roughness, alphaCutoff, uvScale, uvMapping, triplanar, depthTest, vertexColors, worldToScreen, screenToRay, screenToWorld, pick, pickable, intersectRay, followOffset, setBasis, getBasis, lookAt, orbit, up vector, slerp, physics, rapier3d, Capsule3d, TriangleMesh3d."
 license: MIT
 ---
 
@@ -164,10 +164,11 @@ class GameStage extends Stage {
 
 ## Camera traps
 
-- **There is no sky.** The frame clears to `renderer.backgroundColor` (opaque
-  black unless the renderer was created transparent), and `world.backgroundColor`
-  clears over it when you set one — both are flat colours. Anything more is a
-  backdrop renderable, screen-fixed or placed at a far depth.
+- **The background is a flat colour until you set a sky.** The frame clears to
+  `renderer.backgroundColor` (opaque black unless the renderer was created
+  transparent), and `world.backgroundColor` clears over it when you set one.
+  `camera.setSky({ panorama })` draws an image all round instead (see "A sky,
+  and what reflects it").
 - **Set the clip planes for your scene scale.** Defaults are near 0.1 / far 1000.
   Objects beyond the far plane clip or project with bad w-divides; a `near` that
   is too small wastes depth precision and distant props z-fight. Use
@@ -251,7 +252,10 @@ camera.orbit(model.pos, view.yaw, view.pitch, view.distance);
 ```
 
 Release the three pointer events (`input.releasePointerEvent`) and
-`event.off` the release when the stage ends. `orbit` places the camera once: a camera with a `follow()` target is put
+`event.off` the release when the stage ends. The camera is asked before
+anything drawn, UI widgets included, so with a `UIPanel` on screen a drag on
+its slider would turn the view too: return early from the `pointerdown` when
+`panel.getBounds().contains(ev.gameScreenX, ev.gameScreenY)`. `orbit` places the camera once: a camera with a `follow()` target is put
 back at the target on its next update, so orbit with no target set.
 
 ## Orthographic projection: the isometric look
@@ -656,6 +660,101 @@ The flip side is the reason fog costs nothing when unused: with no camera fog,
 the mesh programs are compiled without any of it, on both backends. It is not a
 branch that is skipped at runtime — the code is not there.
 
+## A sky, and what reflects it
+
+`camera.setSky({ panorama })` gives a `Camera3d` a sky: one equirectangular
+panorama (an image twice as wide as it is high, covering every direction) drawn
+behind everything, and reflected by the camera's `lit` meshes. It is the
+camera's background as well, so a 3D scene no longer needs a backdrop sprite.
+
+```js
+await loader.preload([{ name: "meadow", type: "image", src: "meadow.jpg" }]);
+camera.setSky({ panorama: "meadow" });            // intensity 1, rotation 0
+camera.setSky({ panorama: "meadow", intensity: 0.6, rotation: Math.PI / 2 });
+camera.setSky(null);                               // off again
+```
+
+The panorama's top row is straight up, its middle column straight ahead (+z),
+and it runs to the right toward +x; `rotation` (radians) turns it toward +x.
+Any equirectangular image works: a sky photograph, a painted gradient, or a
+tone-mapped HDRI saved as JPEG or PNG (CC0 ones at polyhaven.com). It takes a
+loader key, an image, a canvas, an `ImageBitmap`, a `Texture2d` or a
+`TextureAtlas`. Like fog, the sky is per camera: a minimap draws its own, or
+none, and it is not drawn on the Canvas renderer. A key that is not loaded draws
+no sky and says so once in the console.
+
+A plain gradient needs no picture file: paint it on a canvas. Lay it out by
+height, not by screen position: the top row is straight up, the middle row the
+horizon, the bottom row straight down. A camera looking down on a scene sees
+mostly the half below the horizon, so a scene floating in the sky (a diorama,
+an island) needs sky down there too.
+
+```js
+const sky = new CanvasRenderTarget(256, 128, { context: "2d" });
+const g = sky.context.createLinearGradient(0, 0, 0, 128);
+g.addColorStop(0, "#2f7fd6");     // straight up
+g.addColorStop(0.5, "#8ec7ff");   // the horizon
+g.addColorStop(1, "#e7f4ff");     // straight down
+sky.context.fillStyle = g;
+sky.context.fillRect(0, 0, 256, 128);
+camera.setSky({ panorama: sky.canvas });
+```
+
+How a surface reflects it is the surface's own business, in the two numbers
+glTF uses:
+
+| setting | from | to |
+|---|---|---|
+| `metallic` | 0, the default: paint, plastic, stone, wood (reflects only at grazing angles) | 1: a metal (reflects fully, tinted by its own colour, and keeps no diffuse colour) |
+| `roughness` | 0: a mirror (a sharp reflection) | 1, the default: fully matte (a blur of the sky's colours) |
+
+```js
+new Mesh(0, 0, { model: "ball", lit: true, metallic: 1, roughness: 0.1 }); // chrome
+gold.tint.parseCSS("#ffc94d"); gold.metallic = 1; gold.roughness = 0.3;     // worn gold
+```
+
+`metallicRoughnessMap` varies both across one model, laid out as glTF's
+`metallicRoughnessTexture`: roughness in GREEN, metallic in BLUE, each scaling
+the mesh's own value. The glTF loader fills all three from the material (the
+factors default to 1 when a material does not state them, as the glTF
+specification has it), and the OBJ loader takes `Pm` and `Pr` from the MTL.
+Normal maps bend the reflection as they bend the lighting.
+
+Indoors, `background: false` keeps the panorama for reflections only: it is
+not drawn behind the scene, which shows the room's own walls and its clear
+colour. Render the panorama from inside the room (in Blender, a Cycles camera
+set to panoramic, equirectangular, where the player stands) and the wet floor,
+the water and the metal reflect that room. `intensity` above 1 then brightens
+the reflections alone: the lamps in the picture were brighter than white.
+
+```js
+camera.setSky({ panorama: "hall", background: false, intensity: 2 });
+floor.metallic = 0; floor.roughness = 0.15;  // a puddle: faint head on, strong at a glance
+water.metallic = 0.75; water.roughness = 0.15;  // with a dark colour: a dark mirror
+foam.overlay = true;                            // foam laid on the water, blended by its alpha
+// scroll the ripples, and the foam at another speed: two layers read as
+// flowing. 1 is a whole texture, so each lap's jump back to 0 does not show,
+// and a tween pauses with the game
+new Tween(water.uvOffset).to({ y: 1 }, { duration: 10000 }).repeat(Infinity).start();
+new Tween(foam.uvOffset).to({ y: 1 }, { duration: 6500 }).repeat(Infinity).start();
+```
+
+Real water is not metallic and reflects about 4 % head on, which a screen
+that tops out at white barely shows; a dark colour with `metallic` around
+0.75 reads as water that shows the room. It reflects a picture, not the
+scene: a character walking by shows in no reflection, and a light that
+flickers shows through its highlight (`specular`), not through the panorama.
+That is what keeps it at one texture read per pixel, with no second drawing of
+the scene. Leave shafts of light, mist and other see-through effects out of
+the panorama's render: reflected from a picture taken at one point, they streak
+the water in rays at the wrong places. The Flooded Sewer example is all of this.
+
+Nothing changes without a sky: `metallic` and `roughness` only decide how the
+sky is reflected, and the lights' highlight keeps to `specular` and `shininess`.
+With a sky, the defaults (not metallic, fully rough) take on a faint 4 % of its
+colour, as real paint does. The sky costs one quad behind the scene and one
+texture read per lit pixel, and none of it when there is no sky.
+
 ## Meshes
 
 ```js
@@ -683,9 +782,13 @@ ignores them.
 
 | setting | what it does | needs |
 |---|---|---|
-| `emissive: [r, g, b]` | self-illumination added on top, 0..1 (above 1 for an HDR glow) | nothing, lit or unlit |
-| `specular: [r, g, b]` + `shininess` | a highlight; `shininess` 0, the default, turns it off however bright `specular` is | `lit`, a `Light3d`, normals |
-| `normalMap` | tangent-space relief, a loader key or image (see Lighting below) | `lit` and a `Camera3d` |
+| `emissive: [r, g, b]` | self-illumination added on top, 0..1 (above 1 for an HDR glow); weighted by the alpha, so a see-through texel or a faded mesh glows only as much as it shows | nothing, lit or unlit |
+| `specular: [r, g, b]` + `shininess` | a highlight; `shininess` 0, the default, turns it off however bright `specular` is; weighted by the alpha like `emissive` | `lit`, a `Light3d`, normals |
+| `normalMap` | tangent-space relief, a loader key or image, read OpenGL-style (see Lighting below) | `lit` and a `Camera3d` |
+| `normalMapInvertY` | read the `normalMap` DirectX-style, green toward the bottom of the image | a `normalMap` |
+| `metallic` | 0 (paint, stone) to 1 (a metal): how it reflects the camera's sky | `lit` and a `setSky` sky |
+| `roughness` | 0 (a mirror) to 1 (matte, the default): how blurred that reflection is | `lit` and a `setSky` sky |
+| `metallicRoughnessMap` | both per texel: roughness in green, metallic in blue (glTF's layout) | `lit` and a `setSky` sky |
 | `alphaCutoff` | discard texels below this alpha: foliage, fences | nothing |
 | `alphaMap` | per-texel opacity, multiplied in before the cutoff | a non-zero `alphaCutoff` |
 | `baseColorFactor` | a LINEAR colour, encoded into `tint` (see `melonjs-3d-assets`) | nothing |
@@ -1272,11 +1375,36 @@ separate system that works under a 2D camera as normal, see the lighting skill.)
 
 A `lit` mesh takes a **tangent-space normal map**, so relief comes from the
 material rather than from geometry — `settings.normalMap` (a loader key or any
-image-like source), or MTL `map_bump` / `bump` / `norm`, which the MTL loader
-fetches and applies per material. The tangent frame is derived per fragment, so
-the model needs no tangent attribute, and an unmapped mesh is unaffected. This
-is the 3D counterpart of the `Sprite` normal maps in the lighting skill; they
-are separate systems and a `Mesh` uses this one.
+image-like source), MTL `map_bump` / `bump` / `norm`, which the MTL loader
+fetches and applies per material, or a glTF material's `normalTexture`. The
+tangent frame is derived per fragment, so the model needs no tangent attribute,
+and an unmapped mesh is unaffected. This is the 3D counterpart of the `Sprite`
+normal maps in the lighting skill; they are separate systems and a `Mesh` uses
+this one.
+
+**A normal map is read OpenGL-style**: red leans the surface toward the right of
+the image, green toward its **top**. That is the convention glTF fixes, Blender
+bakes, most engines expect, and the one 2D sprite normal maps already
+use. Some texture sites and tools bake **DirectX-style** instead, green toward
+the bottom (a download often offers both, as `_gl` and `_dx`): read such a map
+with `normalMapInvertY: true`.
+
+```js
+new Mesh(0, 0, {
+    model: "crate",
+    normalMap: "crate_normal_dx", // a DirectX-style map
+    normalMapInvertY: true,
+    lit: true,
+});
+```
+
+A map read the wrong way still shades, so nothing warns: its bumps look like
+dents, lit from the side away from the light. Check one feature you know is
+raised (a rivet, a bolt, a brick's face) against a light from above. Before
+melonJS 20.22 every map was read DirectX-style on WebGL, and both axes were
+turned around on WebGPU; a map made to look right on an older version is
+DirectX-style, so it takes `normalMapInvertY: true` (or its green channel
+flipped once, `255 - g`, in an image editor).
 
 ### What the ground-shadow tier can and cannot do
 
@@ -1864,6 +1992,22 @@ if (!app.renderer.supportsDepthBuffer) {
 | a world-mapped box shows a blurred mix of its texture across its faces | its vertices are shared between faces, so the normals are averaged at the corners: give each face its own vertices, or raise `uvBlendSharpness` |
 | a world-mapped texture slides across a moving mesh | as intended for `"world"`, which stays put; `"object"` moves the texture with the mesh |
 | a normal map vanishes once `uvMapping` is set | it is not applied under a projection (the console says so) |
+| a normal-mapped surface looks dented where it should be raised, lit from the wrong side | the map is DirectX-style (green toward the bottom of the image): `normalMapInvertY: true`, or flip its green channel once |
+| after updating to 20.22, a mesh's normal-mapped relief turned inside out | maps were read DirectX-style before 20.22: set `normalMapInvertY: true`, or flip the map's green channel to make it OpenGL-style |
+| on WebGPU, normal-mapped relief looks dented where WebGL shows it raised (before 20.22) | WebGPU built the normal map's frame upside down: update |
+| `setSky` shows nothing | the panorama's loader key is not loaded (the console says so once), the renderer is Canvas, or the camera is a `Camera2d` |
+| an indoor scene shows its reflection panorama through the gaps behind it | it is drawn as the background too: `setSky({ panorama, background: false })` |
+| a character or a moving prop does not show in the water or the floor | the sky reflections are a picture (the panorama), not the scene: there is no live mirror |
+| indoor water shows almost no reflection | `metallic: 0` reflects about 4 % head on, as real water does: a dark colour with `metallic` near 0.75, and a sky `intensity` above 1 |
+| indoor water is streaked with bright rays fanning out from under the camera | the panorama has see-through effects in it (light shafts, mist): render it without them |
+| a normal-mapped wall sparkles or shows moiré in the distance (before 20.22) | its normal map was sampled without mipmaps: update |
+| the sky looks mirrored, or turned the wrong way | it is not equirectangular, or not 2:1: the middle column is ahead (+z), the top row straight up; turn it with `rotation` |
+| `metallic` / `roughness` change nothing | no `setSky` on the camera drawing the mesh, the mesh is not `lit`, or the camera is a `Camera2d` |
+| the sky stays put while the camera turns or tilts | it is a screen-space backdrop (a `floating` renderable): give the camera `setSky`, drawn along each direction the camera looks |
+| a gradient sky shows only its horizon colour, or one flat band | the camera looks down, at the half below the horizon: lay the gradient out by height (top row straight up, middle the horizon), with sky below it for a scene floating in it |
+| once a sky is set, a glTF model turns to dull metal | its material states no `metallicFactor`, which glTF reads as 1 (metal): set `metallic: 0` on its parts, or export the factor |
+| every lit mesh takes a faint tint of the sky | the default surface reflects about 4 % of the sky, as paint does; lower the sky's `intensity` if it reads as too much |
+| on WebGL, a distant textured mesh shimmers, and rough reflections stay sharp (before 20.22) | mesh textures were not sampled through their mipmaps on WebGL: update |
 | world-mapped meshes tile at different densities inside different containers | "world" is the container's space: a scaled container scales the texture with it; place them under one container |
 | an orthographic camera shows nothing, or half a scene | it sits inside the scene: stand it back like a perspective camera, since `near` / `far` are measured from its position |
 | zooming an orthographic camera does nothing | `fov` does not apply to it: set `zoom` (or `orthoHeight`) |

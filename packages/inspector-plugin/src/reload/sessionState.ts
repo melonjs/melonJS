@@ -173,6 +173,8 @@ export function loadSession(): SessionState | null {
 				bounds: state.overlays?.bounds === true,
 				shapes: state.overlays?.shapes === true,
 				velocity: state.overlays?.velocity === true,
+				// on unless turned off: what a session of before it had
+				lights: state.overlays?.lights !== false,
 			},
 			// on unless turned off: what a session of before them had
 			pick: state.pick !== false,

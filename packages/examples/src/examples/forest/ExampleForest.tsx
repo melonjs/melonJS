@@ -17,7 +17,7 @@ import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 import {
 	Application,
 	Camera3d as Camera3dClass,
-	type CanvasRenderer,
+	CanvasRenderTarget,
 	type InstancedMesh,
 	input,
 	level,
@@ -25,10 +25,8 @@ import {
 	math,
 	type Pointer,
 	plugin,
-	Renderable,
 	state,
 	video,
-	type WebGLRenderer,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
 
@@ -41,45 +39,25 @@ const SCALE = 26;
 // on it, so every blob in the scene lands here.
 const GROUND_Y = 0;
 
-/** A dusk sky, drawn screen-fixed behind the scene. */
+/**
+ * A dusk sky: deep blue overhead, warm at the horizon.
+ * As a panorama for `Camera3d#setSky`: its top row straight up, its middle
+ * the horizon, its bottom straight down. A gradient changes only from top to
+ * bottom, so it needs no more detail across than that.
+ * @returns the panorama
+ */
 function bakeSky() {
-	const c = document.createElement("canvas");
-	c.width = 1;
-	c.height = 512;
-	const ctx = c.getContext("2d");
-	if (ctx) {
-		const g = ctx.createLinearGradient(0, 0, 0, 512);
-		g.addColorStop(0, "#1b3a63");
-		g.addColorStop(0.55, "#6f8fb5");
-		g.addColorStop(1, "#e5c9a3");
-		ctx.fillStyle = g;
-		ctx.fillRect(0, 0, 1, 512);
-	}
-	return c;
-}
-
-class SkyBackdrop extends Renderable {
-	private sky = bakeSky();
-
-	constructor() {
-		super(0, 0, 1, 1);
-		this.floating = true; // screen-space — exempt from the perspective camera
-		this.anchorPoint.set(0, 0);
-	}
-
-	override draw(renderer: CanvasRenderer | WebGLRenderer) {
-		renderer.drawImage(
-			this.sky,
-			0,
-			0,
-			1,
-			512,
-			0,
-			0,
-			renderer.width,
-			renderer.height,
-		);
-	}
+	const sky = new CanvasRenderTarget(256, 128, { context: "2d" });
+	const ctx = sky.context as CanvasRenderingContext2D;
+	const g = ctx.createLinearGradient(0, 0, 0, 128);
+	g.addColorStop(0, "#1b3a63");
+	g.addColorStop(0.36, "#1b3a63");
+	g.addColorStop(0.46, "#6f8fb5");
+	g.addColorStop(0.5, "#e5c9a3"); // the horizon
+	g.addColorStop(1, "#e5c9a3");
+	ctx.fillStyle = g;
+	ctx.fillRect(0, 0, 256, 128);
+	return sky.canvas;
 }
 
 const createGame = async () => {
@@ -116,14 +94,6 @@ const createGame = async () => {
 		if (torndown) {
 			return;
 		}
-		// The sky is a screen-space backdrop, so it has to be drawn BEFORE
-		// the meshes. Under `Camera3d` the world sorts on depth, and this
-		// camera looks along +Z — so "behind everything" is the largest
-		// depth, not the smallest. A negative z here reads as *nearest* and
-		// paints the whole forest over, which looks exactly like nothing
-		// rendering at all.
-		app.world.addChild(new SkyBackdrop(), 100000);
-
 		// the loader turned the instanced node into an InstancedMesh — find it
 		// so the slider can drive `visibleInstanceCount`
 		const trees = app.world.getChildByName("Trees")[0] as
@@ -131,6 +101,8 @@ const createGame = async () => {
 			| undefined;
 
 		const camera = app.viewport as InstanceType<typeof Camera3dClass>;
+		// the sky all round, behind everything the camera draws
+		camera.setSky({ panorama: bakeSky() });
 		// the ground runs to ±12 000 px at this scale, so the far plane has
 		// to reach past the diagonal or the tree line is clipped mid-scene
 		camera.setClipPlanes(SCALE, 70000);

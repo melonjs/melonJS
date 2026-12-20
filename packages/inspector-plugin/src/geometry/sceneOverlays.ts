@@ -14,7 +14,7 @@ import {
 } from "./screenBounds.ts";
 
 /** the overlays drawn over the whole scene, by name */
-export type OverlayName = "bounds" | "shapes" | "velocity";
+export type OverlayName = "bounds" | "shapes" | "velocity" | "lights";
 
 /** a line on the screen through several points, closed back on itself or not */
 export interface ScreenLine {
@@ -70,24 +70,44 @@ function hasBody(target: Renderable): boolean {
 	return (target as unknown as { body?: unknown }).body !== undefined;
 }
 
-// every renderable under a container that is not one itself, up to a limit
-function leaves(world: Container, visit: (target: Renderable) => void): void {
+/**
+ * Every renderable under a container that is not one itself (and every one
+ * with a body of its own), up to a limit: a scene too big to draw over whole
+ * is drawn over in part.
+ * @param world - the container
+ * @param visit - called for each
+ * @param only - which to visit, and count toward the limit; all of them by
+ * default
+ * @param limit - how many at most
+ */
+export function leaves<T extends Renderable = Renderable>(
+	world: Container,
+	visit: (target: T) => void,
+	only: (target: Renderable) => target is T = (
+		_target: Renderable,
+	): _target is T => true,
+	limit = MAX_ITEMS,
+): void {
 	let count = 0;
+	const take = (target: Renderable): void => {
+		if (only(target)) {
+			count++;
+			visit(target);
+		}
+	};
 	const walk = (container: Container): void => {
 		for (const child of container.getChildren()) {
-			if (count >= MAX_ITEMS) {
+			if (count >= limit) {
 				return;
 			}
 			if (child instanceof Container) {
 				// a container can have a body of its own (a model, a hero)
 				if (hasBody(child)) {
-					count++;
-					visit(child);
+					take(child);
 				}
 				walk(child);
 			} else {
-				count++;
-				visit(child);
+				take(child);
 			}
 		}
 	};
@@ -98,9 +118,15 @@ function leaves(world: Container, visit: (target: Renderable) => void): void {
  * How a point of the world is put on the screen by a camera of either kind:
  * `null` for a point a 3D camera has behind it.
  */
-type Projector = (x: number, y: number, z: number) => ScreenPoint | null;
+export type Projector = (x: number, y: number, z: number) => ScreenPoint | null;
 
-function projector(camera: Camera2d, world: Container): Projector {
+/**
+ * The projector of a camera, of either kind.
+ * @param camera - the camera
+ * @param world - the root container, whose own position 2D bounds include
+ * @returns the projector
+ */
+export function projector(camera: Camera2d, world: Container): Projector {
 	if (camera instanceof Camera3d) {
 		return (x, y, z) => {
 			const at = camera.worldToScreen(deep.set(x, y, z), flat);

@@ -17,7 +17,7 @@ import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 import {
 	Application,
 	Camera3d as Camera3dClass,
-	type CanvasRenderer,
+	CanvasRenderTarget,
 	loader,
 	Mesh,
 	plugin,
@@ -25,7 +25,6 @@ import {
 	Sprite3d,
 	TextureAtlas,
 	video,
-	type WebGLRenderer,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
 
@@ -95,41 +94,23 @@ function bakeGrid() {
 	return c;
 }
 
+/**
+ * A night sky, darkest overhead.
+ * As a panorama for `Camera3d#setSky`: its top row straight up, its middle
+ * the horizon, its bottom straight down. A gradient changes only from top to
+ * bottom, so it needs no more detail across than that.
+ * @returns the panorama
+ */
 function bakeSky() {
-	const c = document.createElement("canvas");
-	c.width = 1;
-	c.height = 256;
-	const ctx = c.getContext("2d");
-	if (ctx) {
-		const g = ctx.createLinearGradient(0, 0, 0, 256);
-		g.addColorStop(0, "#10131f");
-		g.addColorStop(1, "#27314a");
-		ctx.fillStyle = g;
-		ctx.fillRect(0, 0, 1, 256);
-	}
-	return c;
-}
-
-class SkyBackdrop extends Renderable {
-	private sky = bakeSky();
-	constructor() {
-		super(0, 0, 1, 1);
-		this.floating = true;
-		this.anchorPoint.set(0, 0);
-	}
-	override draw(renderer: CanvasRenderer | WebGLRenderer) {
-		renderer.drawImage(
-			this.sky,
-			0,
-			0,
-			1,
-			256,
-			0,
-			0,
-			renderer.width,
-			renderer.height,
-		);
-	}
+	const sky = new CanvasRenderTarget(256, 128, { context: "2d" });
+	const ctx = sky.context as CanvasRenderingContext2D;
+	const g = ctx.createLinearGradient(0, 0, 0, 128);
+	g.addColorStop(0, "#10131f");
+	g.addColorStop(0.5, "#1b2235"); // the horizon
+	g.addColorStop(1, "#27314a");
+	ctx.fillStyle = g;
+	ctx.fillRect(0, 0, 256, 128);
+	return sky.canvas;
 }
 
 const createGame = async () => {
@@ -159,8 +140,6 @@ const createGame = async () => {
 	plugin.register(DebugPanelPlugin, "debugPanel");
 
 	let domCleanup: (() => void) | null = null;
-
-	app.world.addChild(new SkyBackdrop(), -10000);
 
 	// ── floor grid (a horizontal quad, for spatial reference) ───────────────
 	const G = 600; // floor half-size
@@ -256,6 +235,8 @@ const createGame = async () => {
 
 	// ── auto-orbiting / pitching / dollying camera ──────────────────────────
 	const camera = app.viewport as InstanceType<typeof Camera3dClass>;
+	// the sky all round, which turns and tilts with the orbit
+	camera.setSky({ panorama: bakeSky() });
 	camera.fov = (55 * Math.PI) / 180;
 	camera.setClipPlanes(8, 6000);
 	// frame mid-body — ≈ the pre-anchoring framing (was GY * 0.6 with

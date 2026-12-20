@@ -17,6 +17,9 @@ import {
 	remapIndex,
 } from "../../gpu/meshchunk.ts";
 import {
+	meshMetallic,
+	meshNormalMapY,
+	meshRoughness,
 	meshSamplerRepeat,
 	meshUVMappingInto,
 	meshUVTransformInto,
@@ -226,6 +229,17 @@ export default class MeshBatcher extends MaterialBatcher {
 		// same pair for the normal map (MTL `map_bump`)
 		this.currentNormalMapUnit = -1;
 		this.currentHasNormalMap = -1;
+		// and the sign its green is read with (`meshNormalMapY`); 0 is never
+		// a real value, so the first lit draw always pushes it
+		this.currentNormalMapY = 0;
+		// the sky (Camera3d#setSky): the unit its panorama is bound on, and
+		// the last `uSky` / `uMetalRough` pushed (NaN never equals itself)
+		this.currentSkyUnit = -1;
+		this.currentSky = new Float32Array(4).fill(Number.NaN);
+		this.currentMetalRough = new Float32Array(2).fill(Number.NaN);
+		// and the metallic-roughness map's unit and flag, as the normal map's
+		this.currentMetalRoughUnit = -1;
+		this.currentHasMetalRough = -1;
 
 		// last `uEyePosition` pushed. NaN never equals itself, so the first
 		// camera position of a pass always sets it whatever it is
@@ -287,22 +301,10 @@ export default class MeshBatcher extends MaterialBatcher {
 		// tint and silently suppress the very first set.
 		this.currentTintValue = undefined;
 
-		// GL textures already upgraded to trilinear minification (mesh
-		// textures sample their mip chain — see applyMeshMaterial). WeakSet:
-		// entries die with their GL texture objects.
-		this.trilinearTextures = new WeakSet();
-
-		// 4× anisotropic filtering rides the same upgrade (oblique surfaces
-		// keep detail plain trilinear blurs away). Resolved per init — a
-		// context restore re-runs this against the fresh context.
-		const gl = this.gl;
-		this.anisotropicExt = gl.getExtension("EXT_texture_filter_anisotropic");
-		this.maxAnisotropy = this.anisotropicExt
-			? Math.min(
-					4,
-					gl.getParameter(this.anisotropicExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT),
-				)
-			: 0;
+		// per GL texture: whether it carries a mip chain for mesh draws to
+		// sample (see ensureTrilinear). Weak: entries die with their GL
+		// texture objects.
+		this.trilinearTextures = new WeakMap();
 
 		// arm the (renderer-owned) lazy depth clear for the first mesh pass
 		renderer._meshDepthDirty = true;
@@ -429,6 +431,12 @@ export default class MeshBatcher extends MaterialBatcher {
 			this.currentHasAlphaMap = -1;
 			this.currentNormalMapUnit = -1;
 			this.currentHasNormalMap = -1;
+			this.currentNormalMapY = 0;
+			this.currentSkyUnit = -1;
+			this.currentSky.fill(Number.NaN);
+			this.currentMetalRough.fill(Number.NaN);
+			this.currentMetalRoughUnit = -1;
+			this.currentHasMetalRough = -1;
 			this.currentUVTransform.fill(Number.NaN);
 			this.currentUVMapping.fill(Number.NaN);
 		}
@@ -2057,6 +2065,115 @@ export default class MeshBatcher extends MaterialBatcher {
 	}
 
 	/**
+	 * Bind one of a mesh's other maps (its opacity, normal or
+	 * metallic-roughness map, or the camera's sky) on a unit of its own, then
+	 * put the diffuse texture's binding back for the draw. With no map, the
+	 * diffuse unit stands in, and nothing is bound or moved.
+	 * @param {TextureAtlas|undefined} map - the map, if any
+	 * @param {number} diffuseUnit - the unit the mesh's own texture is on
+	 * @param {string} repeat - the wrap it is sampled with
+	 * @param {boolean} [mipmaps=true] - sample it through its mips
+	 * @returns {number} the unit for the map's sampler uniform
+	 * @ignore
+	 * @internal
+	 */
+	bindMapUnit(map, diffuseUnit, repeat, mipmaps = true) {
+		if (map === undefined) {
+			return diffuseUnit;
+		}
+		const mapUnit = this.uploadTexture(
+			map,
+			undefined,
+			undefined,
+			false,
+			true,
+			repeat,
+		);
+		if (mipmaps) {
+			this.ensureTrilinear(map, mapUnit, repeat);
+		}
+		// uploading moved the active sampler: restore the diffuse binding
+		// before the draw reads it (skipped with no map, so an ordinary mesh
+		// pays no extra sampler traffic)
+		this.bindSamplerUnit(diffuseUnit);
+		return mapUnit;
+	}
+
+	/**
+	 * Mesh textures sample their mip chain, with trilinear minification and
+	 * anisotropic filtering, so a distant textured surface does not shimmer:
+	 * `createTexture2D` generates the chain for every plain image upload.
+	 *
+	 * The sampling is set on the UNIT, by binding a mip sampler object over
+	 * the one {@link MaterialBatcher#uploadTexture} binds: a bound sampler
+	 * overrides the texture's own parameters, and the upload's samples a mip
+	 * chain only under the global `"linear-mipmap"` filter, which is about 2D
+	 * sprites. Setting the texture's own parameters, as this once did, was
+	 * overridden by that sampler and never reached a draw.
+	 *
+	 * Only over a chain that exists: a `TextureResource` (rendered into) or a
+	 * compressed texture that carries a single level would sample black
+	 * through a mip sampler, so the level count is read once per GL texture.
+	 * A texture set to `"nearest"` opts out (crisp pixel-art models keep hard
+	 * minification).
+	 * @param {TextureAtlas} texture - the texture bound on `unit`
+	 * @param {number} unit - the texture unit it landed on
+	 * @param {string} [wrap] - the wrap it was uploaded with (as
+	 * `uploadTexture` took it), which the mip sampler keeps
+	 * @ignore
+	 * @internal
+	 */
+	ensureTrilinear(texture, unit, wrap) {
+		const gl = this.gl;
+		const glFilter =
+			typeof texture.filter !== "undefined"
+				? texture.filter
+				: this.renderer._glTextureFilter();
+		// the filter can be a GL enum (this backend's Mesh) or the string
+		// form (an atlas first configured under a non-GL renderer)
+		if (glFilter !== gl.LINEAR && glFilter !== "linear") {
+			return;
+		}
+		const glTexture = this.boundTextures[unit];
+		if (typeof glTexture === "undefined") {
+			return;
+		}
+		let hasChain = this.trilinearTextures.get(glTexture);
+		if (hasChain === undefined) {
+			const source =
+				typeof texture.getTexture === "function" ? texture.getTexture() : null;
+			if (source !== null && typeof source.upload === "function") {
+				// TextureResource-backed: it owns its upload and carries no chain
+				hasChain = false;
+			} else {
+				// uploads/bind tracking can skip real GL calls — force the
+				// binding so the query reads the right texture
+				gl.activeTexture(gl.TEXTURE0 + unit);
+				gl.bindTexture(gl.TEXTURE_2D, glTexture);
+				// 0 for a mutable texture (a compressed one uploaded level by
+				// level), which is then left on the upload's own sampler
+				hasChain =
+					gl.getTexParameter(gl.TEXTURE_2D, gl.TEXTURE_IMMUTABLE_LEVELS) > 1;
+			}
+			this.trilinearTextures.set(glTexture, hasChain);
+		}
+		if (!hasChain) {
+			return;
+		}
+		// the cache's mip sampler, anisotropic already (and shared with the
+		// sprites drawn under "linear-mipmap")
+		const samplers = this.renderer.samplerCache;
+		samplers.bind(
+			unit,
+			samplers.get(
+				gl.LINEAR,
+				typeof wrap === "string" ? wrap : (texture.repeat ?? "no-repeat"),
+				true,
+			),
+		);
+	}
+
+	/**
 	 * Bind a mesh's material state: its texture (honouring the mesh's own
 	 * `textureRepeat` wrap override) and the guarded `uAlphaCutoff` /
 	 * `uEmissive` uniforms.
@@ -2095,58 +2212,7 @@ export default class MeshBatcher extends MaterialBatcher {
 		);
 		this.bindSamplerUnit(unit);
 
-		// Mesh textures sample their mip chain: `createTexture2D` already
-		// runs `generateMipmap` for every plain image upload, but the min
-		// filter stays LINEAR so the chain went unused — upgrade to
-		// trilinear once per GL texture. `textureFilter: "nearest"` opts
-		// out (crisp pixel-art models keep hard minification), and a sprite
-		// sharing the exact (source, wrap) unit sees the same
-		// last-writer-wins caveat as the `textureFilter` setting.
-		const gl = this.gl;
-		const glFilter =
-			typeof texture.filter !== "undefined"
-				? texture.filter
-				: this.renderer._glTextureFilter();
-		// the filter can be a GL enum (this backend's Mesh) or the string
-		// form (an atlas first configured under a non-GL renderer)
-		if (glFilter === gl.LINEAR || glFilter === "linear") {
-			const glTexture = this.boundTextures[unit];
-			const source =
-				typeof texture.getTexture === "function" ? texture.getTexture() : null;
-			// TextureResource-backed sources own their upload and carry no
-			// generated chain — a mipmap min filter over their single level
-			// is mipmap-incomplete under ES3 (samples opaque black), so they
-			// stay on plain LINEAR. Videos re-upload every frame, which
-			// resets MIN_FILTER back to LINEAR — re-apply the upgrade per
-			// draw for them instead of trusting the once-per-texture set.
-			const resourceOwned =
-				source !== null && typeof source.upload === "function";
-			const isVideo =
-				source !== null && typeof source.videoWidth !== "undefined";
-			if (
-				typeof glTexture !== "undefined" &&
-				!resourceOwned &&
-				(isVideo || !this.trilinearTextures.has(glTexture))
-			) {
-				// uploads/bind tracking can skip real GL calls — force the
-				// binding so the parameter lands on the right texture
-				gl.activeTexture(gl.TEXTURE0 + unit);
-				gl.bindTexture(gl.TEXTURE_2D, glTexture);
-				gl.texParameteri(
-					gl.TEXTURE_2D,
-					gl.TEXTURE_MIN_FILTER,
-					gl.LINEAR_MIPMAP_LINEAR,
-				);
-				if (this.maxAnisotropy > 1) {
-					gl.texParameterf(
-						gl.TEXTURE_2D,
-						this.anisotropicExt.TEXTURE_MAX_ANISOTROPY_EXT,
-						this.maxAnisotropy,
-					);
-				}
-				this.trilinearTextures.add(glTexture);
-			}
-		}
+		this.ensureTrilinear(texture, unit, repeat);
 
 		// Per-texel opacity map (MTL `map_d`), on its own texture unit. Bound
 		// before the cutout uniform below because it feeds it: the map scales
@@ -2155,17 +2221,7 @@ export default class MeshBatcher extends MaterialBatcher {
 			const alphaMap = mesh.alphaMap;
 			// with no map the sampler points at the diffuse unit as filler and
 			// the weight is 0, so nothing samples an unbound texture unit
-			const alphaUnit =
-				alphaMap !== undefined
-					? this.uploadTexture(
-							alphaMap,
-							undefined,
-							undefined,
-							false,
-							true,
-							repeat,
-						)
-					: unit;
+			const alphaUnit = this.bindMapUnit(alphaMap, unit, repeat, false);
 			// change-guarded like every other per-mesh uniform here: an
 			// unguarded pair costs two GL uniform calls on EVERY mesh draw,
 			// and the overwhelmingly common case is "no alpha map, again"
@@ -2179,13 +2235,6 @@ export default class MeshBatcher extends MaterialBatcher {
 				this.currentAlphaMapUnit = alphaUnit;
 				this.currentHasAlphaMap = hasAlphaMap;
 			}
-			if (alphaMap !== undefined) {
-				// uploading the alpha map moved the active sampler — put the
-				// diffuse binding back before the draw reads it. Skipped when
-				// there is no map: nothing moved, and re-setting `uSampler`
-				// would double the sampler traffic of every ordinary mesh.
-				this.bindSamplerUnit(unit);
-			}
 		}
 
 		// Tangent-space normal map (MTL `map_bump`), on its own unit. Same
@@ -2193,17 +2242,9 @@ export default class MeshBatcher extends MaterialBatcher {
 		// a sampler that points nowhere is undefined behaviour, so with no map
 		// it points at the diffuse unit and the flag switches it off.
 		if (this.currentShader.uniforms.uHasNormalMap !== undefined) {
-			const normalUnit =
-				normalMap !== undefined
-					? this.uploadTexture(
-							normalMap,
-							undefined,
-							undefined,
-							false,
-							true,
-							repeat,
-						)
-					: unit;
+			// through its mips, as the diffuse texture: sampled at level 0
+			// from afar, a bumpy surface sparkles
+			const normalUnit = this.bindMapUnit(normalMap, unit, repeat);
 			const hasNormalMap = normalMap !== undefined ? 1 : 0;
 			if (
 				normalUnit !== this.currentNormalMapUnit ||
@@ -2214,10 +2255,73 @@ export default class MeshBatcher extends MaterialBatcher {
 				this.currentNormalMapUnit = normalUnit;
 				this.currentHasNormalMap = hasNormalMap;
 			}
-			if (normalMap !== undefined) {
-				// uploading moved the active sampler — restore the diffuse
-				// binding before the draw reads it, as the alpha map does
-				this.bindSamplerUnit(unit);
+			// OpenGL-style (-1) unless the mesh reads its map DirectX-style.
+			// Pushed with or without a map: GLSL leaves an unset uniform at 0,
+			// which would flatten the green of the next map bound
+			const normalMapY = meshNormalMapY(mesh);
+			if (normalMapY !== this.currentNormalMapY) {
+				this.currentShader.setUniform("uNormalMapY", normalMapY);
+				this.currentNormalMapY = normalMapY;
+			}
+		}
+
+		// The metallic-roughness map (glTF `metallicRoughnessTexture`), on its
+		// own unit, as the normal map: with none the sampler points at the
+		// diffuse unit as filler and the flag weighs it out.
+		if (this.currentShader.uniforms.uHasMetalRoughMap !== undefined) {
+			const metalRoughMap = mesh.metallicRoughnessMap;
+			const metalRoughUnit = this.bindMapUnit(metalRoughMap, unit, repeat);
+			const hasMetalRough = metalRoughMap !== undefined ? 1 : 0;
+			if (
+				metalRoughUnit !== this.currentMetalRoughUnit ||
+				hasMetalRough !== this.currentHasMetalRough
+			) {
+				this.currentShader.setUniform("uMetalRoughMap", metalRoughUnit);
+				this.currentShader.setUniform("uHasMetalRoughMap", hasMetalRough);
+				this.currentMetalRoughUnit = metalRoughUnit;
+				this.currentHasMetalRough = hasMetalRough;
+			}
+		}
+
+		// The camera's sky (Camera3d#setSky) and what the surface makes of it
+		// (Mesh#metallic / #roughness). With no sky the sampler points at the
+		// diffuse unit as filler and the intensity is 0, so nothing reads it.
+		if (this.currentShader.uniforms.uSky !== undefined) {
+			const sky = this.renderer._sky3d;
+			// mipmapped (roughness reads a smaller level), wrapping round
+			// across, where the longitude meets itself, but not over the top:
+			// the zenith would blur into the ground at the bottom
+			const skyUnit = this.bindMapUnit(sky?.texture, unit, "repeat-x");
+			if (skyUnit !== this.currentSkyUnit) {
+				this.currentShader.setUniform("uSkyMap", skyUnit);
+				this.currentSkyUnit = skyUnit;
+			}
+			// compared as the 32-bit floats the guards keep: 0.8 or π held
+			// as a double never equals its float, and was sent every draw
+			const state = this.currentSky;
+			const intensity = Math.fround(sky ? sky.intensity : 0);
+			const rotation = Math.fround(sky ? sky.rotation : 0);
+			const maxLod = sky ? sky.maxLod : 0;
+			const backdrop = sky && mesh._skyBackdrop === true ? 1 : 0;
+			if (
+				state[0] !== intensity ||
+				state[1] !== rotation ||
+				state[2] !== maxLod ||
+				state[3] !== backdrop
+			) {
+				state[0] = intensity;
+				state[1] = rotation;
+				state[2] = maxLod;
+				state[3] = backdrop;
+				this.currentShader.setUniform("uSky", state);
+			}
+			const surface = this.currentMetalRough;
+			const metallic = Math.fround(meshMetallic(mesh));
+			const roughness = Math.fround(meshRoughness(mesh));
+			if (surface[0] !== metallic || surface[1] !== roughness) {
+				surface[0] = metallic;
+				surface[1] = roughness;
+				this.currentShader.setUniform("uMetalRough", surface);
 			}
 		}
 

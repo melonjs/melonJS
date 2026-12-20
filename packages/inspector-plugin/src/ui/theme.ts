@@ -734,6 +734,11 @@ button.mji-tab:hover { color: var(--mji-text); }
 	stroke-dasharray: 4 3;
 }
 .mji-gamecamera circle { fill: #fff; stroke: rgba(0, 0, 0, 0.6); stroke-width: 1; }
+.mji-lightreach path { fill: none; stroke: #f6d267; stroke-width: 1; opacity: 0.9; }
+.mji-light line { stroke-width: 1.5; stroke-linecap: round; }
+.mji-light .mji-light-aim, .mji-light .mji-gizmo-sun-ray { stroke-width: 2; }
+.mji-light-disc { stroke: rgba(0, 0, 0, 0.7); stroke-width: 1.5; }
+.mji-light-ring { fill: none; stroke: #fff; stroke-width: 1.5; }
 .mji-gameframe {
 	position: absolute;
 	border: 1px dashed rgba(255, 255, 255, 0.75);

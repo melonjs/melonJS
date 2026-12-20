@@ -1,4 +1,5 @@
 import { type Application, type Renderable, state, timer } from "melonjs";
+import { allSuns, type Sun } from "../../geometry/lightGizmos.ts";
 import type { Orientation } from "../../geometry/orientation.ts";
 import { countScene } from "../../geometry/sceneOverlays.ts";
 import type { FrameMeter } from "../../perf/frameMeter.ts";
@@ -34,15 +35,19 @@ export interface BarsSources {
 	toggleKey: string;
 }
 
+// whether two states hold the same values, key by key
+function sameValues(before: object, next: object): boolean {
+	const old = before as Record<string, unknown>;
+	return Object.entries(next).every(([key, value]) =>
+		Object.is(old[key], value),
+	);
+}
+
 // Give a cell a state only when one of its values is another: a bar whose
 // state is the same is not drawn again.
 function setIfChanged<T extends object>(cell: Cell<T>, next: T): void {
-	const before = cell.value as Record<string, unknown>;
-	for (const [key, value] of Object.entries(next)) {
-		if (!Object.is(before[key], value)) {
-			cell.set(next);
-			return;
-		}
+	if (!sameValues(cell.value, next)) {
+		cell.set(next);
 	}
 }
 
@@ -61,6 +66,8 @@ export class BarsModel {
 	readonly status: Cell<StatusBarState>;
 	/** where the world's axes point in the view, or `null` in 2D */
 	readonly orientation = new Cell<Orientation | null>(null);
+	/** the directional lights the gizmo shows, while the lights are drawn */
+	readonly suns = new Cell<Sun[]>([]);
 	private readonly sources: BarsSources;
 
 	/** @param sources - what to read */
@@ -78,7 +85,23 @@ export class BarsModel {
 			setIfChanged(this.viewBar, this.viewBarState());
 			setIfChanged(this.status, this.statusState());
 			this.orientation.set(this.sources.camera.view?.orientation() ?? null);
+			this.updateSuns();
 		});
+	}
+
+	// a day and night cycle turns them: read each time, told only on a change
+	private updateSuns(): void {
+		const { app, selection, settings } = this.sources;
+		const suns = settings.overlays.lights
+			? allSuns(app.world, selection.target)
+			: [];
+		const before = this.suns.value;
+		if (
+			suns.length !== before.length ||
+			suns.some((sun, i) => !sameValues(before[i], sun))
+		) {
+			this.suns.set(suns);
+		}
 	}
 
 	private toolbarState(): ToolbarState {

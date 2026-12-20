@@ -1,5 +1,11 @@
 import { type Application, Camera2d, type Renderable } from "melonjs";
 import {
+	allLightIcons,
+	isLight,
+	lightIcon,
+	lightReach,
+} from "../../geometry/lightGizmos.ts";
+import {
 	allBounds,
 	allShapes,
 	allVelocities,
@@ -31,8 +37,8 @@ export interface OverlayState {
 /**
  * Works out what is drawn over the game, from the scene as it is now, and
  * hands it to the layer that draws it: the outline of the selection and its
- * collision shapes, the overlays over the whole scene, and the game's own
- * view once the inspector's has moved away from it.
+ * collision shapes (a light's reach), the overlays over the whole scene, and
+ * the game's own view once the inspector's has moved away from it.
  */
 export class OverlayPainter {
 	private readonly app: Application;
@@ -63,6 +69,7 @@ export class OverlayPainter {
 		);
 		layer.showAllShapes(shown("shapes") ? allShapes(world, camera) : []);
 		layer.showVelocities(shown("velocity") ? allVelocities(world, camera) : []);
+		this.paintLights(state);
 		layer.showGameFrame(state.showing ? this.gameFrame(state.view) : null);
 		layer.showGameCamera(
 			state.showing ? (state.view?.gameCamera() ?? null) : null,
@@ -79,8 +86,35 @@ export class OverlayPainter {
 			layer.showShapes([]);
 			return;
 		}
+		// a light has no size to outline: its icon and its reach show it
+		if (isLight(target)) {
+			layer.show(null);
+			layer.showShapes([]);
+			return;
+		}
 		layer.showShapes(shapeLines(target, camera, world));
 		layer.show(screenBoundsOf(target, camera, world), labelOf(target));
+	}
+
+	// An icon where each light stands, with the overlay; the selected light's
+	// alone without it, as its collision shapes are, and how far it reaches.
+	private paintLights(state: OverlayState): void {
+		const { world, viewport: camera } = this.app;
+		const layer = this.layer;
+		const target = state.selected;
+		const light =
+			state.showing && state.outline && isLight(target) ? target : null;
+		if (!state.showing) {
+			layer.showLights([], null);
+		} else if (state.overlays.lights) {
+			layer.showLights(allLightIcons(world, camera), target);
+		} else {
+			const icon = light === null ? null : lightIcon(light, camera, world);
+			layer.showLights(icon === null ? [] : [icon], target);
+		}
+		layer.showLightReach(
+			light === null ? [] : lightReach(light, camera, world),
+		);
 	}
 
 	// The frame of the game's own view, once the inspector's has moved away

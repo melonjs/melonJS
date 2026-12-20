@@ -17,6 +17,7 @@
 		"@melonjs/debug-plugin": "workspace:*",
 		"@melonjs/gamepad-plugin": "workspace:*",
 		"@melonjs/gltf-compression-plugin": "workspace:*",
+		"@melonjs/inspector-plugin": "workspace:*",
 		"@melonjs/matter-adapter": "workspace:*",
 		"@melonjs/pathfinding-plugin": "workspace:*",
 		"@melonjs/planck-adapter": "workspace:*",
