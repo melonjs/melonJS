@@ -14,8 +14,8 @@ import type {
 	ScreenPoint,
 	ScreenRect,
 } from "../geometry/screenBounds.ts";
-import { formatNumber } from "../util/format.ts";
-import type { ViewControl } from "./viewControl.ts";
+import { formatNumber, thousandths } from "../util/format.ts";
+import type { ViewControl, ViewPlace } from "./viewControl.ts";
 
 /** radians turned for each screen pixel dragged */
 const ORBIT_SPEED = 0.005;
@@ -86,6 +86,23 @@ export class OrbitView implements ViewControl {
 		return this.camera.projection === "orthographic"
 			? `${String(Math.round(this.camera.zoom * 100))}%`
 			: `${formatNumber(Math.round(this.distance * 10) / 10)} away`;
+	}
+
+	place(): ViewPlace {
+		const camera = this.camera;
+		camera.getForward(forward);
+		return {
+			at: {
+				x: thousandths(camera.pos.x),
+				y: thousandths(camera.pos.y),
+				z: thousandths(camera.depth),
+			},
+			looking: {
+				x: thousandths(forward.x),
+				y: thousandths(forward.y),
+				z: thousandths(forward.z),
+			},
+		};
 	}
 
 	orientation(): Orientation {

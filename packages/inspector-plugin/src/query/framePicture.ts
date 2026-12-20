@@ -78,7 +78,7 @@ export async function framePicture(app: Application): Promise<string> {
 	const { width, height } = canvas;
 	app.repaint();
 	app.draw();
-	renderer.flush?.();
+	renderer.flush();
 	if (renderer instanceof WebGPURenderer) {
 		const device = renderer.device;
 		if (device === undefined) {

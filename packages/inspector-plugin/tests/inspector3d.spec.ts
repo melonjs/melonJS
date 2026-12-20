@@ -312,6 +312,23 @@ describe("inspector under a Camera3d", () => {
 		expect(camera.depth).toBeCloseTo(-600, 0);
 	});
 
+	it("says where the view stands and which way it looks, after a move from the query", () => {
+		const query = inspector.query;
+		// from the negative end of y: above, y being down, looking down (the
+		// view stops just short of straight down)
+		const above = query.view({ along: "-y" });
+		expect(above?.at.y).toBeLessThan(-500);
+		expect(above?.looking?.x).toBeCloseTo(0, 2);
+		expect(above?.looking?.y).toBeGreaterThan(0.99);
+		expect(Math.abs(above?.looking?.z ?? 1)).toBeLessThan(0.1);
+		// from the positive end of x, looking back toward -x
+		const side = query.view({ along: "x" });
+		expect(side?.at.x).toBeCloseTo(camera.pos.x, 3);
+		expect(side?.at.z).toBeCloseTo(camera.depth, 3);
+		expect(side?.looking?.x).toBeCloseTo(-1, 3);
+		expect(side?.readout).toMatch(/away$/);
+	});
+
 	it("draws the game's own camera once the view has left it", () => {
 		inspector.open();
 		const marker = (): number =>

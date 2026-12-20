@@ -4,8 +4,9 @@
 
 ### Added
 - Query: each node says where it is on the screen (`screen`) and why it is not drawn (`notDrawn`), and `overview().loading` says the loading screen is still up
-- Query: `trace()` reads values of a node frame after frame; `collisions()`, `collides()` and `ray()` say what a body touches, why two bodies collide or not, and what stands between two nodes; `view()`, `overlays()` and `closeInspector()` open and move the inspector's view; `picture()` gives the frame as the renderer draws it; `set()` changes one value
+- Query: `trace()` reads values of a node frame after frame; `collisions()`, `collides()` and `ray()` say what a body touches, why two bodies collide or not, and what stands between two nodes; `view()`, `overlays()` and `closeInspector()` open and move the inspector's view, `view()` saying where it stands and which way it looks; `picture()` gives the frame as the renderer draws it; `set()` changes one value
 - MCP server: `screenshot` of a node or an area, enlarged, and kept for `compare_screenshots`; `read_pixels`, `trace_values`, `check_collisions`, `cast_ray`, `move_view` and `close_inspector`; `open_game` takes a `seed`, `click_game` a node, and `console_messages` gives each message's stack and, with `level`, the game's logs; `set_value` with `--allow-edits`
+- Profiler: draw calls and triangles are counted on WebGPU as on WebGL, and for the time of a `monitor()` with the inspector closed
 - Lights, as a 3D editor shows them: an icon where each `Light3d` and `Light2d` stands, in its colour, a spot's pointing where it shines; a directional light as a sun on the orientation gizmo, where its light comes from. Selected, a point light shows its range as a sphere, a spot its cone, a 2D light its radius. A click on an icon selects its light. On by default, from the Overlays menu, `L`, `overlays: { lights }` or `toggleOverlay("lights")`. The Scene dock and the query give each 3D light's type (point, spot, directional or ambient) as its detail
 
 ### Fixed

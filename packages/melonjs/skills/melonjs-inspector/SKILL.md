@@ -68,13 +68,13 @@ const report = await page.evaluate((id) => $inspector.inspect(id), enemies[0].id
 | `collisions(id)` | the node's body: `collisionType` and `collisionMask` as bits and by name, and the bodies whose boxes overlap it now, each with `canCollide`. `null`: no body |
 | `collides(a, b)` | whether two bodies can collide, `why` not (the bit, in words), and whether they overlap now |
 | `ray(from, to)` | what the physics meets first between the middles of two nodes, `reaches` when that is the second one, and where; the first one is not met. `null`: no raycasts in this physics |
-| `view({ node, along, closer, reset })`, `overlays({...})`, `closeInspector()` | open the inspector's view (the game paused, its camera lent), move it onto a node, along an axis (3D), closer or further, show the overlays (`bounds`, `shapes`, `velocity`, `lights`); close it to give both back |
+| `view({ node, along, closer, reset })`, `overlays({...})`, `closeInspector()` | open the inspector's view (the game paused, its camera lent), move it onto a node, along an axis (3D), closer or further, show the overlays (`bounds`, `shapes`, `velocity`, `lights`); close it to give both back. `view()` gives `{ readout, at, looking }`: where the view stands in world units and, in 3D, which way it looks (`y` grows downward) |
 | `picture()` | the frame as the renderer draws it, a PNG in base64: its own pixels, without overlays. Measure colours on this, not on the canvas as the page shows it, which is scaled and smoothed |
 | `set(id, path, value)` | changes one plain value the node has (number, string or boolean, the kind it holds), by dotted path: `{ set, before, after, error }`. To try a fix before writing it |
 | `events({ filter, limit })` | the engine's events since the plugin was registered, the latest last |
 | `assets()` | what is loaded, by kind, with about what each takes in memory |
 | `performance()` | one reading: fps, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and the cost of each class while `inspector.recordCosts(true)` is on |
-| `monitor({ seconds, costs })` | a promise of a report over that time: fps, the time of a frame (least, most, average, `p95`), `slowFrames`, draw calls, the heap's growth, asset memory and pools at both ends, and `samples` along the way. `startMonitoring()` / `stopMonitoring()` for a stretch a script ends itself |
+| `monitor({ seconds, costs })` | a promise of a report over that time: fps, the time of a frame (least, most, average, `p95`), `slowFrames`, draw calls and triangles (counted while it runs, on WebGL and WebGPU), the heap's growth, asset memory and pools at both ends, and `samples` along the way. `startMonitoring()` / `stopMonitoring()` for a stretch a script ends itself |
 
 A node is `{ id, name, class, detail, kind, children, drawn, notDrawn, screen }`.
 `id` is given by the query and stays the same for as long as the node lives,
@@ -144,7 +144,7 @@ Each row names where a person looks, and what to ask for the same.
 | the game is slow | the Profiler (`P`): update against draw time. Then Record: what each class costs | `await monitor({ seconds: 5, costs: true })`: `frameMs.p95`, `slowFrames`, then `costs` |
 | a change made it slower, or not | the same run before and after | `monitor()` twice: compare `fps`, `frameMs.average` and `p95` |
 | memory keeps growing | the profiler's memory graph: a line that only climbs | `monitor({ seconds: 30 })`: `heap.growthPerSecond`, and `assets` at both ends |
-| too many draw calls | the status bar's draw calls, climbing with the number of sprites: they are not batching (several images, not one atlas) | `performance().drawCalls` (WebGL, inspector open) |
+| too many draw calls | the status bar's draw calls, climbing with the number of sprites: they are not batching (several images, not one atlas) | `monitor({ seconds })`, its `drawCalls` and `triangles` (WebGL and WebGPU), or `performance().drawCalls` with the inspector open |
 | too much memory, or a level not freed | the Assets tab: the total, by kind, and the graph stepping at each load and unload | `assets()` before and after |
 | something lasts one frame: a flicker, a collision's response, the first frame of an animation | pause, then **Step** in the toolbar (or `N`): one frame at a time, the docks read again after each | `step(1, { pause: true })`, `inspect(id)`, `step()`, `inspect(id)` |
 | a script reads a different value on each run | it waited some milliseconds, a different number of frames each time, or the game draws random numbers | `step(n, { pause: true })` runs exactly `n` frames; through the MCP server, `open_game` with a `seed` too |

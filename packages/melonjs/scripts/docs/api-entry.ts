@@ -68,6 +68,7 @@ export {
 	type QueryTrace,
 	type QueryTree,
 	type QueryValue,
+	type QueryView,
 	type InspectorProperty,
 	type OverlayName,
 	registerClassNames,

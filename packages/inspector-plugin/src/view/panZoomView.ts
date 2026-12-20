@@ -7,7 +7,8 @@ import {
 	type Vector3d,
 } from "melonjs";
 import type { ScreenRect } from "../geometry/screenBounds.ts";
-import type { ViewControl } from "./viewControl.ts";
+import { thousandths } from "../util/format.ts";
+import type { ViewControl, ViewPlace } from "./viewControl.ts";
 
 /** the furthest out and the closest in the view goes */
 const MIN_ZOOM = 0.05;
@@ -50,6 +51,14 @@ export class PanZoomView implements ViewControl {
 
 	get readout(): string {
 		return `${String(Math.round(this.camera.zoom * 100))}%`;
+	}
+
+	place(): ViewPlace {
+		const shown = this.camera.worldView;
+		return {
+			at: { x: thousandths(shown.centerX), y: thousandths(shown.centerY) },
+			looking: null,
+		};
 	}
 
 	gameCamera(): null {

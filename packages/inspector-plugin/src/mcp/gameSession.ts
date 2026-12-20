@@ -83,10 +83,10 @@ function framesOf(stack: string | undefined): string[] {
 // a console call's arguments as the console writes them: `%s`, `%d`, `%o`
 // filled in, `%c` and its style dropped
 function consoleText(values: string[]): string {
-	const [first, ...rest] = values;
-	if (first === undefined) {
+	if (values.length === 0) {
 		return "";
 	}
+	const [first, ...rest] = values;
 	let next = 0;
 	const text = first.replace(/%[sdifoOc%]/g, (token) => {
 		if (token === "%%") {

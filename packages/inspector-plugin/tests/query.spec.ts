@@ -408,7 +408,8 @@ describe("the query API", () => {
 			expect(sent(clear)).toEqual(clear);
 		} finally {
 			for (const box of [wall, ghost, player, goal]) {
-				if (box.ancestor !== undefined) {
+				// one the test did not get to add is not in the world
+				if (app.world.getChildren().includes(box)) {
 					app.world.removeChildNow(box);
 				}
 			}
@@ -428,6 +429,13 @@ describe("the query API", () => {
 			// framed: the crate is in the middle of the screen now
 			const screen = query.find({ name: "crate" })[0].screen;
 			expect((screen?.x ?? 0) + (screen?.width ?? 0) / 2).toBeCloseTo(160, -1);
+			// and the view stands over its middle, in world units, looking
+			// the one way a 2D view looks
+			const middle = crate.getBounds();
+			expect(view?.at.x).toBeCloseTo(middle.centerX, -1);
+			expect(view?.at.y).toBeCloseTo(middle.centerY, -1);
+			expect(view?.at.z).toBeUndefined();
+			expect(view?.looking).toBeNull();
 			expect(query.overlays({ bounds: true })).toMatchObject({ bounds: true });
 			expect(query.overlays({ bounds: false })).toMatchObject({
 				bounds: false,
@@ -618,6 +626,28 @@ describe("the query API", () => {
 		// and off again after it, with nothing left wrapped
 		expect(query.performance().recordingCosts).toBe(false);
 		expect(Object.hasOwn(hero, "update")).toBe(false);
+	});
+
+	it("counts the draw calls while it monitors, the inspector closed, and stops after", async () => {
+		expect(inspector.isOpen).toBe(false);
+		const { gl } = app.renderer as unknown as { gl: WebGL2RenderingContext };
+		const running = query.monitor({ seconds: 0.15 });
+		expect(Object.hasOwn(gl, "drawElements")).toBe(true);
+		for (let frame = 0; frame < 4; frame++) {
+			app.world.update(16);
+			app.repaint();
+			app.draw();
+		}
+		const report = await running;
+		expect(report.drawCalls?.max).toBeGreaterThan(0);
+		// not counted after it, the inspector being closed
+		expect(Object.hasOwn(gl, "drawElements")).toBe(false);
+		// while the inspector is open, it counts before, during and after
+		inspector.open();
+		await query.monitor({ seconds: 0.05 });
+		expect(Object.hasOwn(gl, "drawElements")).toBe(true);
+		inspector.close();
+		expect(Object.hasOwn(gl, "drawElements")).toBe(false);
 	});
 
 	it("leaves a recording of costs the game started as it was", () => {

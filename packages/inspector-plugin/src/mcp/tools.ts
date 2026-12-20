@@ -350,7 +350,7 @@ export const TOOLS: Tool[] = [
 	asks(
 		"monitor_game",
 		"Monitor performance and memory",
-		"Follow the game for some seconds and report what was measured: frames a second, the time of a frame (least, most, average, 95th percentile), how many frames missed a sixtieth of a second, the heap's growth, the assets' memory and the pools at both ends, and readings along the way. With `costs`, also what each class of object cost a frame in update and draw, the dearest first. The game must be running. The call takes as long as it monitors. Run it before and after a change to compare.",
+		"Follow the game for some seconds and report what was measured: frames a second, the time of a frame (least, most, average, 95th percentile), how many frames missed a sixtieth of a second, the draw calls and triangles a frame asked of the graphics card (WebGL and WebGPU: whether batching and instancing work), the heap's growth, the assets' memory and the pools at both ends, and readings along the way. With `costs`, also what each class of object cost a frame in update and draw, the dearest first. The game must be running. The call takes as long as it monitors. Run it before and after a change to compare.",
 		"monitor",
 		{
 			seconds: z
@@ -549,7 +549,7 @@ export const TOOLS: Tool[] = [
 		name: "move_view",
 		title: "Look from elsewhere",
 		description:
-			"Open the inspector's view and move it: onto a node, whole, in the middle; along a world axis (3D); closer or further. Opening it pauses the game and lends its camera to the inspector, until close_inspector. `overlays` draws over the game every bounding box, every body's collision shapes, an arrow on every moving body, or the lights. Then take a screenshot: it is that view. Use it to look at something the game's camera does not show well.",
+			"Open the inspector's view and move it: onto a node, whole, in the middle; along a world axis (3D); closer or further. Opening it pauses the game and lends its camera to the inspector, until close_inspector. `overlays` draws over the game every bounding box, every body's collision shapes, an arrow on every moving body, or the lights. It answers where the view stands (`at`, in world units) and, in 3D, which way it looks (`looking`, of length 1; `y` grows downward, so 0, 1, 0 looks straight down). Then take a screenshot: it is that view. Use it to look at something the game's camera does not show well.",
 		input: {
 			node: id.optional().describe("Bring this node to the middle, whole."),
 			along: z
@@ -581,7 +581,11 @@ export const TOOLS: Tool[] = [
 		run: async (session, given) => {
 			const { overlays, ...move } = given;
 			const view = found(
-				(await session.ask("view", move)) as { readout: string } | null,
+				(await session.ask("view", move)) as {
+					readout: string;
+					at: { x: number; y: number; z?: number };
+					looking: { x: number; y: number; z: number } | null;
+				} | null,
 				`No node ${String(given.node)} in the scene.`,
 			);
 			const shown =

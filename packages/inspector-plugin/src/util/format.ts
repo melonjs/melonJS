@@ -77,6 +77,15 @@ export function isSimple(value: unknown): boolean {
 }
 
 /**
+ * A number to three decimals at most: short enough to read and to send.
+ * @param value - the number
+ * @returns it, rounded
+ */
+export function thousandths(value: number): number {
+	return Math.round(value * 1000) / 1000;
+}
+
+/**
  * A number as short as it can be read: three decimals at most, none it does
  * not need.
  * @param value - the number
@@ -85,7 +94,7 @@ export function formatNumber(value: number): string {
 	if (!Number.isFinite(value)) {
 		return String(value);
 	}
-	return String(Math.round(value * 1000) / 1000);
+	return String(thousandths(value));
 }
 
 /**

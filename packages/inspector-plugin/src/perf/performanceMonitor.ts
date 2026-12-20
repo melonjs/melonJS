@@ -1,3 +1,4 @@
+import { thousandths } from "../util/format.ts";
 import type { FrameSample } from "./frameMeter.ts";
 
 /** the least, the most and the mean of a figure over a monitoring */
@@ -82,9 +83,6 @@ const FRAME_BUDGET = 1000 / 60;
 /** how many readings a monitoring keeps: the first ones are kept, the rest thinned */
 const MOST_SAMPLES = 240;
 
-// a figure short enough to read and to send: a thousandth is plenty
-const tidy = (value: number): number => Math.round(value * 1000) / 1000;
-
 function spread(values: number[]): Spread {
 	if (values.length === 0) {
 		return { min: 0, max: 0, average: 0 };
@@ -97,7 +95,11 @@ function spread(values: number[]): Spread {
 		max = Math.max(max, value);
 		sum += value;
 	}
-	return { min: tidy(min), max: tidy(max), average: tidy(sum / values.length) };
+	return {
+		min: thousandths(min),
+		max: thousandths(max),
+		average: thousandths(sum / values.length),
+	};
 }
 
 /**
@@ -198,7 +200,7 @@ export class PerformanceMonitor {
 		const report: MonitorReport = {
 			duration,
 			frames: totals.length,
-			fps: duration > 0 ? tidy((totals.length * 1000) / duration) : 0,
+			fps: duration > 0 ? thousandths((totals.length * 1000) / duration) : 0,
 			updateMs: spread(this.updates),
 			drawMs: spread(this.draws),
 			frameMs: {
@@ -206,7 +208,7 @@ export class PerformanceMonitor {
 				p95:
 					sorted.length === 0
 						? 0
-						: tidy(
+						: thousandths(
 								sorted[
 									Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))
 								],
@@ -263,7 +265,9 @@ export class PerformanceMonitor {
 			at: Math.round(this.now() - this.started),
 			frames: this.sinceFrames,
 			frameMs:
-				this.sinceFrames === 0 ? 0 : tidy(this.sinceTime / this.sinceFrames),
+				this.sinceFrames === 0
+					? 0
+					: thousandths(this.sinceTime / this.sinceFrames),
 			...readings,
 		});
 		this.sinceFrames = 0;

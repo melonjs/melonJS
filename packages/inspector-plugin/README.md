@@ -45,7 +45,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **reload on change**: the page is loaded again when one of the files it loaded changes on the server (a script, a map, an image, a model), and the inspector comes back as it was: open, with the same selection, overlays and profiler
 - **a profiler** in a panel under the viewport, from the status bar or `P`, to understand how a game runs:
   - **frame times**: a graph of what each frame's update and draw took, against the 60 frames a second line, with how many frames were slow
-  - **draw calls and triangles**: what each frame asks of the graphics card (WebGL), the number that tells whether batching is working
+  - **draw calls and triangles**: what each frame asks of the graphics card (WebGL and WebGPU), the number that tells whether batching is working
   - **memory**: a graph of what the page holds where the browser tells (Chromium ones), and of what the loaded assets take where it does not (Safari, Firefox), with the pooled objects
   - **cost by class**: press Record, and the `update` and the `draw` of every object are timed and summed by class, the dearest first, each with its own time and not its children's. A click on a class lists its instances in the Scene panel
 - **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn, and the draw calls of the last frame
@@ -201,7 +201,7 @@ The profiler answers the three questions a slow game raises.
 
 **Is it the game's logic, or its drawing?** The frame graph stacks each frame's update (blue) on its draw (orange). The dashed line is a sixtieth of a second: a frame over it is counted slow.
 
-**Is it asking too much of the graphics card?** The engine batches what it draws, so what matters is not how many things are drawn but how many times the card is asked: the draw calls. A number that climbs with the number of sprites means they are not batching, usually because they come from different images rather than one atlas. Counted on WebGL, by listening in on the context while the inspector is open; a Canvas renderer has none, and WebGPU is not counted yet.
+**Is it asking too much of the graphics card?** The engine batches what it draws, so what matters is not how many things are drawn but how many times the card is asked: the draw calls. A number that climbs with the number of sprites means they are not batching, usually because they come from different images rather than one atlas. Counted on WebGL and WebGPU, by listening in on the renderer while the inspector is open and while a monitoring runs; a Canvas renderer has none.
 
 **Which objects is it?** Press Record in the profiler. Every object's `update` and `draw` are timed and summed by class, each class with its own time (what a container spends in its children is theirs). Recording slows the game a little, so it is something to turn on to look and off again, and the page's clock is coarse (a tenth of a millisecond in most browsers), so a figure is an average over many calls: good for telling what is expensive from what is not. `inspector.recordCosts(true)` does the same from code.
 
@@ -234,14 +234,14 @@ $inspector.inspect(id);                         // every section of one node, as
 | `collisions(id)` | a node's body: its `collisionType` and `collisionMask`, as bit masks and by the names of `collision.types`, and the bodies whose boxes overlap it now, each with whether the two masks let them collide. `null` for a node with no body |
 | `collides(a, b)` | whether two nodes' bodies can collide (each one's mask holds a type of the other), `why` not, in words naming the bit, and whether their bounds overlap now |
 | `ray(from, to)` | casts a ray through the physics from the middle of one node to the middle of another: what it meets first (`hit`), whether that is the node it was cast to (`reaches`), and where. The node it starts from is not met. `null` when the physics casts no rays |
-| `view({ node, along, closer, reset })` | opens the inspector's view (the game paused, its camera lent) and moves it: `node` to the middle, whole; `along` a world axis (`"x"`, `"-y"`...) in 3D; `closer` notches, negative for further; `reset` back to the game's view first |
+| `view({ node, along, closer, reset })` | opens the inspector's view (the game paused, its camera lent) and moves it: `node` to the middle, whole; `along` a world axis (`"x"`, `"-y"`...) in 3D; `closer` notches, negative for further; `reset` back to the game's view first. Gives `{ readout, at, looking }`: how far in it is, where it stands in world units (in 3D the camera's eye, in 2D the middle of what it shows) and, in 3D, which way it looks, of length 1 (`y` grows downward, so `0, 1, 0` is straight down) |
 | `overlays({ bounds, shapes, velocity, lights })` | shows (`true`) or hides (`false`) the overlays drawn over the game while the view is open; gives which are shown |
 | `closeInspector()` | closes the view: the camera goes back to the game, which runs again unless it was paused before |
 | `picture()` | the frame as the renderer draws it, a PNG in base64: its own pixels, at its own size, without the overlays. What a colour is measured on |
 | `set(id, path, value)` | changes one value of a node, as an assignment in its code would: a property it has already, to a number, a string or a boolean, the kind it holds. `{ set, before, after, error }`, as `runAction` gives `{ ran, error }` |
 | `events({ filter, limit })` | the engine's events, the latest last |
 | `assets()` | what is loaded, by kind, with about what each takes in memory |
-| `performance()` | one reading: frame rate, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and what each class costs while `recordCosts(true)` is on |
+| `performance()` | one reading: frame rate, update and draw time, objects and how many are drawn, draw calls (while the inspector is open), heap, asset memory, and what each class costs while `recordCosts(true)` is on |
 | `monitor({ seconds, interval, costs })` | a stretch of time, as a promise: see below |
 | `startMonitoring()` / `stopMonitoring()` | the same, for a stretch that ends on something happening rather than on a clock |
 
@@ -258,7 +258,7 @@ run.heap?.growthPerSecond;   // bytes a second: climbing all along a long run is
 run.assets;                  // what the loaded assets took, at the start and at the end
 ```
 
-The report has every frame's update and draw time summed up (least, most, average), the slow frames counted, draw calls and triangles where they are counted, the heap where the browser tells it (start, end, least, most, growth), the assets' memory and the pools at both ends, and `samples`: what was read at each interval, in order, for a graph or to see when a figure moved. With `costs: true` it also records what each class costs over that time, and turns the recording off again after.
+The report has every frame's update and draw time summed up (least, most, average), the slow frames counted, draw calls and triangles (counted for the time of the monitoring, on WebGL and WebGPU), the heap where the browser tells it (start, end, least, most, growth), the assets' memory and the pools at both ends, and `samples`: what was read at each interval, in order, for a graph or to see when a figure moved. With `costs: true` it also records what each class costs over that time, and turns the recording off again after.
 
 **A frame at a time.** `step()` is the engine's `state.step()` (melonJS 20.21): each frame is updated and drawn as a frame of the running game is, one logic step long whatever the time it takes, and the call returns once they are done. A script that pauses the game and steps it gets the same game on every run, where waiting some milliseconds lets a different number of frames go by:
 
@@ -332,7 +332,7 @@ Then start the game's dev server and ask: "open the game at http://localhost:517
 | `game_assets` | what is loaded, by kind, with about what each takes in memory |
 | `game_actions` | the debug actions of the game (see [Actions](#actions)), those it added and those written in the Actions tab: their labels, groups and origin |
 | `game_performance` | one reading: frame rate, update and draw time, objects, heap, asset memory |
-| `monitor_game` | follows the game for some seconds: frame times (average, 95th percentile, slow frames), heap growth, asset memory, and optionally what each class costs |
+| `monitor_game` | follows the game for some seconds: frame times (average, 95th percentile, slow frames), draw calls and triangles, heap growth, asset memory, and optionally what each class costs |
 | `press_keys` | holds keys down for a time, as a player does |
 | `click_game` | clicks the game at a point of its screen, or in the middle of the part of a node on the screen |
 | `run_action` | runs one of those actions by its label, and says whether it ran or what it threw |
@@ -340,7 +340,7 @@ Then start the game's dev server and ask: "open the game at http://localhost:517
 | `trace_values` | runs the game an exact number of frames and reads values of one node after each, by their paths (`pos.y`, `body.vel.y`): a jump, a landing, a flag that flips |
 | `check_collisions` | a node's body: what it collides as and with what, and what overlaps it now; with `with`, whether two nodes can collide and which bit stops them |
 | `cast_ray` | what stands first between two nodes, through the physics, and where |
-| `move_view` | opens the inspector's view and moves it onto a node, along an axis, closer or further, with the overlays asked for (bounds, shapes, velocity, lights); the game is paused |
+| `move_view` | opens the inspector's view and moves it onto a node, along an axis, closer or further, with the overlays asked for (bounds, shapes, velocity, lights), and says where it stands and which way it looks; the game is paused |
 | `close_inspector` | closes the view: the camera back to the game, which runs again unless it was paused before |
 | `set_value` | only with `--allow-edits`: changes one value of a node (a number, a string or a boolean it holds), to try a fix before writing it |
 | `wait` | lets the game run before the next call |

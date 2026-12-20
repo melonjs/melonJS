@@ -31,6 +31,7 @@ export {
 	type QueryRow,
 	type QueryTrace,
 	type QueryTree,
+	type QueryView,
 } from "./query/inspectorQuery.ts";
 export type { QuerySetOutcome, QueryValue } from "./query/paths.ts";
 export type { QueryBodyMasks } from "./query/physicsProbe.ts";

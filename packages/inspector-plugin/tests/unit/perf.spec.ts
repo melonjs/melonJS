@@ -238,6 +238,87 @@ describe("DrawCounter", () => {
 		expect(counter.counting).toBe(false);
 		expect(counter.take()).toBeNull();
 	});
+
+	describe("on WebGPU", () => {
+		// a device as the engine's WebGPU renderer uses it: an encoder a
+		// frame, render passes, pipelines labelled by the engine's cache
+		function gpu() {
+			const drawn: string[] = [];
+			const pass = () => ({
+				setPipeline: (_pipeline: unknown) => undefined,
+				draw: (count: number) => drawn.push(`draw ${String(count)}`),
+				drawIndexed: (count: number) => drawn.push(`indexed ${String(count)}`),
+				drawIndirect: () => drawn.push("indirect"),
+				drawIndexedIndirect: () => drawn.push("indexed indirect"),
+			});
+			const ownCreate = () => ({ beginRenderPass: pass });
+			const device = { createCommandEncoder: ownCreate };
+			return { device, drawn, ownCreate };
+		}
+		const pipeline = (topology: string) => ({
+			label: `melonJS quad|${topology}|normal|1|none|bgra8unorm|1`,
+		});
+		type Device = ReturnType<typeof gpu>["device"];
+		const passOf = (device: Device) =>
+			device.createCommandEncoder().beginRenderPass();
+
+		it("counts the draw calls of each render pass and the triangles they draw", () => {
+			const { device, drawn } = gpu();
+			const counter = new DrawCounter();
+			counter.install({ device });
+			expect(counter.counting).toBe(true);
+			const pass = passOf(device);
+			// two quads, indexed
+			pass.setPipeline(pipeline("triangle-list"));
+			pass.drawIndexed(12);
+			// a mesh of 12 triangles, drawn 10 times over
+			(pass.drawIndexed as (count: number, instances: number) => void)(36, 10);
+			// lines draw no triangles; a strip of 4 draws 2
+			pass.setPipeline(pipeline("line-list"));
+			pass.draw(8);
+			pass.setPipeline(pipeline("triangle-strip"));
+			pass.draw(4);
+			// a pipeline without the engine's label draws triangle lists
+			pass.setPipeline({ label: "" });
+			pass.draw(3);
+			// counts on the card: a call, its triangles unknown
+			pass.drawIndirect();
+			expect(counter.take()).toEqual({
+				calls: 6,
+				triangles: 4 + 120 + 0 + 2 + 1 + 0,
+			});
+			// every call still reaches the pass
+			expect(drawn).toEqual([
+				"indexed 12",
+				"indexed 36",
+				"draw 8",
+				"draw 4",
+				"draw 3",
+				"indirect",
+			]);
+			// the next frame, another encoder and pass, from nothing
+			passOf(device).draw(6);
+			expect(counter.take()).toEqual({ calls: 1, triangles: 2 });
+			counter.remove();
+		});
+
+		it("gives the device its own function back, and counts no pass after", () => {
+			const { device, ownCreate } = gpu();
+			const counter = new DrawCounter();
+			counter.install({ device });
+			const pass = passOf(device);
+			expect(device.createCommandEncoder).not.toBe(ownCreate);
+			counter.remove();
+			expect(device.createCommandEncoder).toBe(ownCreate);
+			expect(counter.counting).toBe(false);
+			// begun while counting, drawn after it stopped
+			counter.install({ device });
+			counter.take();
+			pass.draw(3);
+			expect(counter.take()).toEqual({ calls: 0, triangles: 0 });
+			counter.remove();
+		});
+	});
 });
 
 describe("the memory a page uses", () => {

@@ -26,7 +26,11 @@ import { FrameMeter, heapBytes } from "./perf/frameMeter.ts";
 import { ProfilerData } from "./perf/profilerData.ts";
 import { defaultGroups } from "./properties/sections.ts";
 import { WatchList } from "./properties/watchList.ts";
-import { InspectorQuery, type ViewMove } from "./query/inspectorQuery.ts";
+import {
+	InspectorQuery,
+	type QueryView,
+	type ViewMove,
+} from "./query/inspectorQuery.ts";
 import { bookmarkStorage } from "./reload/bookmarkStore.ts";
 import { popoutStorage } from "./reload/popoutStore.ts";
 import { ReloadWatch } from "./reload/reloadWatch.ts";
@@ -381,6 +385,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			}),
 			recordCosts: (record) => {
 				this.recordCosts(record);
+			},
+			countDraws: (count) => {
+				this.meter.countDraws(count, "monitor");
 			},
 			frame: () => this.meter.last,
 			pick: (x, y) => this.pick(x, y),
@@ -998,10 +1005,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * Move the view, the inspector open: what the query's `view()` asks.
 	 * @param move - how: back to the game's view first, then onto a
 	 * renderable, along an axis, closer or further
-	 * @returns how far in the view is now, as the toolbar writes it
+	 * @returns how far in the view is now, as the toolbar writes it, where
+	 * it stands and which way it looks
 	 * @ignore
 	 */
-	moveView(move: ViewMove): string {
+	moveView(move: ViewMove): QueryView {
 		this.camera.move((view) => {
 			if (move.reset === true) {
 				view.reset();
@@ -1017,7 +1025,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				view.step(notches > 0);
 			}
 		});
-		return this.camera.view?.readout ?? "";
+		const view = this.camera.view;
+		return view === null
+			? { readout: "", at: { x: 0, y: 0 }, looking: null }
+			: { readout: view.readout, ...view.place() };
 	}
 
 	/** Back to the view the game had when the inspector opened. */
