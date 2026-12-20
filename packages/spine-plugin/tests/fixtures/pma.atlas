@@ -1,0 +1,6 @@
+pma.png
+size: 8, 8
+filter: Linear, Linear
+pma: true
+box
+bounds: 0, 0, 8, 8

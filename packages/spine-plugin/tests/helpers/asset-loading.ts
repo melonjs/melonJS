@@ -197,6 +197,22 @@ export const assetLoadingTests = (
 			expect(frame(app)(160, 60)).not.toEqual(BLACK);
 		});
 
+		it("a premultiplied atlas page is drawn at its own strength", async () => {
+			// `pma.png` is white at half strength, stored as the atlas says:
+			// its colors already multiplied by its alpha
+			await loader.preload(
+				[asset("pma.atlas", `${HERE}pma.atlas`)],
+				undefined,
+				false,
+			);
+			add(20, "pma.atlas", "box.json");
+			// over black, half of white: multiplied by its alpha a second
+			// time, it came out at a quarter
+			const [grey] = frame(app)(40, 100);
+			expect(grey).toBeGreaterThan(122);
+			expect(grey).toBeLessThan(134);
+		});
+
 		describe("as data URIs", () => {
 			it("a skeleton loads, its atlas listed first", async () => {
 				await loader.preload(
