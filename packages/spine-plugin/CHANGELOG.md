@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.1.0 - _unreleased_
+## 4.1.0 - _2026-12-20_
 
 ### Added
 - Spine runtime 4.3.14: the bundled runtimes are updated from 4.3.13, with its fixes to clipping with overlapping edges or duplicate points, to a crash with a slider on a one-frame animation and to linked meshes in several slots used with a slider
