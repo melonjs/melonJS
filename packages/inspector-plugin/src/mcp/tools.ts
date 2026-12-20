@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { GameSession } from "./gameSession.ts";
+import type { GameSession, PictureRect } from "./gameSession.ts";
 
 /** what a tool gives back: data to print, or a picture */
 export type ToolResult =
@@ -15,6 +15,8 @@ export interface Tool {
 	input: z.ZodRawShape;
 	/** true for a tool that only reads */
 	readOnly: boolean;
+	/** true for a tool offered only when the server allows edits (`--allow-edits`) */
+	edits?: boolean;
 	run: (
 		session: GameSession,
 		args: Record<string, unknown>,
@@ -47,6 +49,98 @@ function asks(
 	};
 }
 
+const rect = z
+	.object({
+		x: z.number(),
+		y: z.number(),
+		width: z.number().positive(),
+		height: z.number().positive(),
+	})
+	.describe(
+		"An area of the game's screen, in renderer pixels from its top left.",
+	);
+
+/**
+ * Where a node is on the game's screen: its `screen` rectangle.
+ * @param session - the open game
+ * @param node - the node's id
+ * @returns the rectangle, in renderer pixels
+ */
+async function screenOf(
+	session: GameSession,
+	node: string,
+): Promise<PictureRect> {
+	const found = (await session.ask("tree", { from: node, depth: 0 })) as {
+		screen: PictureRect | null;
+	} | null;
+	if (found === null) {
+		throw new Error(`No node ${node} in the scene: find it again.`);
+	}
+	if (found.screen === null) {
+		throw new Error(
+			`Node ${node} has no place on the screen: it has no size, or is behind the camera.`,
+		);
+	}
+	return found.screen;
+}
+
+/**
+ * The middle of a node on the game's screen.
+ * @param session - the open game
+ * @param node - the node's id
+ * @returns the point, in renderer pixels
+ */
+async function middleOf(
+	session: GameSession,
+	node: string,
+): Promise<{ x: number; y: number }> {
+	const screen = await screenOf(session, node);
+	return {
+		x: Math.round(screen.x + screen.width / 2),
+		y: Math.round(screen.y + screen.height / 2),
+	};
+}
+
+/**
+ * The area a tool is given: a node's rectangle with a margin round it, an
+ * area as it is, a point as an area of one pixel, or `undefined` for the
+ * whole screen.
+ * @param session - the open game
+ * @param given - the tool's arguments
+ * @param margin - the margin round a node, in renderer pixels
+ * @returns the area, in renderer pixels
+ */
+async function areaOf(
+	session: GameSession,
+	given: Record<string, unknown>,
+	margin: number,
+): Promise<PictureRect | undefined> {
+	if (typeof given.node === "string") {
+		const screen = await screenOf(session, given.node);
+		return {
+			x: screen.x - margin,
+			y: screen.y - margin,
+			width: screen.width + margin * 2,
+			height: screen.height + margin * 2,
+		};
+	}
+	if (typeof given.rect === "object" && given.rect !== null) {
+		return given.rect as PictureRect;
+	}
+	if (typeof given.x === "number" && typeof given.y === "number") {
+		return { x: given.x, y: given.y, width: 1, height: 1 };
+	}
+	return undefined;
+}
+
+// the answer of a query call that gives `null` for something not there
+function found<T>(value: T, missing: string): T {
+	if (value === null) {
+		throw new Error(missing);
+	}
+	return value;
+}
+
 /**
  * The tools, in the order a client lists them: open a game, look inside it,
  * measure it, then play it: keys, clicks, the actions the game added, and
@@ -57,7 +151,7 @@ export const TOOLS: Tool[] = [
 		name: "open_game",
 		title: "Open a game",
 		description:
-			"Open a melonJS game in a browser and connect to its inspector. Call this first, with the address the game is served at (its dev server, e.g. http://localhost:5173). The game must register @melonjs/inspector-plugin. Returns an overview: engine version, renderer, 2D or 3D, the level, what is in the scene, how fast it runs. Opening another game closes the one open.",
+			"Open a melonJS game in a browser and connect to its inspector. Call this first, with the address the game is served at (its dev server, e.g. http://localhost:5173). The game must register @melonjs/inspector-plugin. Returns an overview: engine version, renderer, 2D or 3D, the level, what is in the scene, how fast it runs. `loading: true` means the loading screen is still up: `wait` before reading the scene. Opening another game closes the one open.",
 		input: {
 			url: z.string().url().describe("Where the game is served."),
 			width: z
@@ -74,14 +168,30 @@ export const TOOLS: Tool[] = [
 				.max(4000)
 				.optional()
 				.describe("Window height in CSS pixels (800)."),
+			seed: z
+				.number()
+				.int()
+				.optional()
+				.describe(
+					"Draw Math.random from this seed: the game gets the same random numbers on every run. With step_frames rather than wait, two runs then go the same, and compare_screenshots shows only what a change of code changed.",
+				),
 		},
 		readOnly: false,
 		run: async (session, given) => {
-			await session.open(String(given.url), {
-				width: typeof given.width === "number" ? given.width : 1280,
-				height: typeof given.height === "number" ? given.height : 800,
-			});
-			return { data: await session.ask("overview") };
+			const seed = typeof given.seed === "number" ? given.seed : undefined;
+			await session.open(
+				String(given.url),
+				{
+					width: typeof given.width === "number" ? given.width : 1280,
+					height: typeof given.height === "number" ? given.height : 800,
+				},
+				{ seed },
+			);
+			const overview = (await session.ask("overview")) as Record<
+				string,
+				unknown
+			>;
+			return { data: seed === undefined ? overview : { ...overview, seed } };
 		},
 	},
 	asks(
@@ -93,7 +203,7 @@ export const TOOLS: Tool[] = [
 	asks(
 		"scene_tree",
 		"The scene as a tree",
-		"The scene from the world down, as nested nodes. Each node has an id, a name, a class, a detail that tells it from others of its class, how many children it has, and whether a camera draws it. Use depth 1 or 2 first on a large scene, then `from` a node's id to go deeper.",
+		"The scene from the world down, as nested nodes. Each node has an id, a name, a class, a detail that tells it from others of its class, how many children it has, whether a camera draws it and why not (`notDrawn`), and `screen`: where it is on the game's screen, in renderer pixels. Use depth 1 or 2 first on a large scene, then `from` a node's id to go deeper.",
 		"tree",
 		{
 			depth: z
@@ -118,7 +228,7 @@ export const TOOLS: Tool[] = [
 	asks(
 		"find_nodes",
 		"Find nodes",
-		"Find nodes anywhere in the scene by a part of their name, of their class, or of either and their detail (case does not matter). Every part given must match. An empty result means no such node is in the scene: it was never added, or was removed.",
+		"Find nodes anywhere in the scene by a part of their name, of their class, or of either and their detail (case does not matter). Every part given must match. Each node comes with `screen`, where it is on the game's screen, for click_game or a screenshot of it. An empty result means no such node is in the scene: it was never added, or was removed.",
 		"find",
 		{
 			name: z.string().optional().describe("A part of the node's name."),
@@ -246,15 +356,31 @@ export const TOOLS: Tool[] = [
 		name: "click_game",
 		title: "Click the game",
 		description:
-			"Click the game at a point of its screen, as a player does. Coordinates are in renderer pixels, from the top left of the game's screen. Use nodes_at first to know what is there.",
+			"Click the game as a player does: at a point of its screen, in renderer pixels from its top left, or in the middle of a node, by its id. Use nodes_at first to know what is at a point.",
 		input: {
-			x: z.number().describe("x on the game's screen, in renderer pixels."),
-			y: z.number().describe("y on the game's screen, in renderer pixels."),
+			x: z
+				.number()
+				.optional()
+				.describe("x on the game's screen, in renderer pixels."),
+			y: z
+				.number()
+				.optional()
+				.describe("y on the game's screen, in renderer pixels."),
+			node: id
+				.optional()
+				.describe("Click the middle of this node instead of a point."),
 		},
 		readOnly: false,
 		run: async (session, given) => {
-			await session.click(Number(given.x), Number(given.y));
-			return { data: { clicked: { x: given.x, y: given.y } } };
+			const point =
+				typeof given.node === "string"
+					? await middleOf(session, given.node)
+					: { x: Number(given.x), y: Number(given.y) };
+			if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+				throw new Error("Give a point (x and y) or a node to click.");
+			}
+			await session.click(point.x, point.y);
+			return { data: { clicked: point } };
 		},
 	},
 	{
@@ -307,6 +433,152 @@ export const TOOLS: Tool[] = [
 		},
 	},
 	{
+		name: "trace_values",
+		title: "Follow values frame by frame",
+		description:
+			"Run the game an exact number of frames, as step_frames does, and read values of one node after each: its position over a jump, its velocity as it lands, a flag that flips. Values are dotted paths on the node, as its code names them: `pos.y`, `body.vel.y`, `alpha`, `renderable.currentAnimation`. Frame 0 is the game as found. The game is paused first and stays paused. A value that is an object is written as the inspector writes it; one that is not there is null.",
+		input: {
+			id,
+			paths: z
+				.array(z.string().min(1))
+				.min(1)
+				.max(8)
+				.describe('The values to read: "pos.y", "body.vel.y".'),
+			frames: z
+				.number()
+				.int()
+				.min(1)
+				.max(600)
+				.optional()
+				.describe("How many frames to run (60)."),
+		},
+		readOnly: false,
+		run: async (session, given) => ({
+			data: found(
+				await session.ask(
+					"trace",
+					given.id,
+					given.paths,
+					typeof given.frames === "number" ? given.frames : 60,
+				),
+				`No node ${String(given.id)} in the scene.`,
+			),
+		}),
+	},
+	{
+		name: "check_collisions",
+		title: "Why something collides or not",
+		description:
+			"A node's physics body: what it collides as and with what (collisionType and collisionMask, as bit masks and by the names of collision.types), and the bodies whose boxes overlap it now, each marked whether the two masks let them collide. With `with`, about two nodes: whether they can collide, what bit stops them, and whether they overlap now. Use it when something passes through what it should hit, or hits what it should not.",
+		input: {
+			id,
+			with: id
+				.optional()
+				.describe("Another node: whether the two can collide."),
+		},
+		readOnly: true,
+		run: async (session, given) => ({
+			data: found(
+				typeof given.with === "string"
+					? await session.ask("collides", given.id, given.with)
+					: await session.ask("collisions", given.id),
+				"No such node, or it has no physics body.",
+			),
+		}),
+	},
+	{
+		name: "cast_ray",
+		title: "What stands between two nodes",
+		description:
+			"Cast a ray through the physics from the middle of one node to the middle of another, and say what it meets first, and where: whether anything stands between them (line of sight, a shot, a wall). `reaches` is true when what it meets first is the node it was cast to. The node it starts from is not met.",
+		input: {
+			from: id.describe("The node it starts from."),
+			to: id.describe("The node it goes to."),
+		},
+		readOnly: true,
+		run: async (session, given) => ({
+			data: found(
+				await session.ask("ray", given.from, given.to),
+				"No such node, or this game's physics casts no rays.",
+			),
+		}),
+	},
+	{
+		name: "move_view",
+		title: "Look from elsewhere",
+		description:
+			"Open the inspector's view and move it: onto a node, whole, in the middle; along a world axis (3D); closer or further. Opening it pauses the game and lends its camera to the inspector, until close_inspector. `overlays` draws over the game every bounding box, every body's collision shapes, an arrow on every moving body, or the lights. Then take a screenshot: it is that view. Use it to look at something the game's camera does not show well.",
+		input: {
+			node: id.optional().describe("Bring this node to the middle, whole."),
+			along: z
+				.enum(["x", "-x", "y", "-y", "z", "-z"])
+				.optional()
+				.describe("Look along a world axis, from that end of it (3D)."),
+			closer: z
+				.number()
+				.int()
+				.min(-20)
+				.max(20)
+				.optional()
+				.describe("Notches closer, or further when negative."),
+			reset: z
+				.boolean()
+				.optional()
+				.describe("Back to the game's own view first."),
+			overlays: z
+				.object({
+					bounds: z.boolean().optional(),
+					shapes: z.boolean().optional(),
+					velocity: z.boolean().optional(),
+					lights: z.boolean().optional(),
+				})
+				.optional()
+				.describe("Overlays to show (true) or hide (false)."),
+		},
+		readOnly: false,
+		run: async (session, given) => {
+			const { overlays, ...move } = given;
+			const view = found(
+				(await session.ask("view", move)) as { readout: string } | null,
+				`No node ${String(given.node)} in the scene.`,
+			);
+			const shown =
+				overlays === undefined
+					? undefined
+					: await session.ask("overlays", overlays);
+			return { data: { ...view, paused: true, overlays: shown ?? null } };
+		},
+	},
+	{
+		name: "close_inspector",
+		title: "Close the inspector's view",
+		description:
+			"Close the inspector's view: the game gets its camera back, and runs again unless it was paused before the view opened.",
+		input: {},
+		readOnly: false,
+		run: async (session) => ({
+			data: { closed: await session.ask("closeInspector") },
+		}),
+	},
+	{
+		name: "set_value",
+		title: "Change a value",
+		description:
+			"Change one value of a node, as an assignment in its code would: a property it has already, by its dotted path (`alpha`, `pos.x`, `shadowGroundY`, `body.gravityScale`), to a number, a string or a boolean, the kind it holds. For trying a fix before writing it in code. Returns whether it changed, the value before and after, and why not. Offered only when the server was started with --allow-edits.",
+		input: {
+			id,
+			path: z.string().min(1).describe('The property: "alpha", "pos.x".'),
+			value: z
+				.union([z.number(), z.string(), z.boolean()])
+				.describe("The new value."),
+		},
+		readOnly: false,
+		edits: true,
+		run: async (session, given) => ({
+			data: await session.ask("set", given.id, given.path, given.value),
+		}),
+	},
+	{
 		name: "wait",
 		title: "Let the game run",
 		description:
@@ -329,36 +601,133 @@ export const TOOLS: Tool[] = [
 		name: "screenshot",
 		title: "A picture of the game",
 		description:
-			"A picture of the game as it is drawn now. Use it to check what a player sees; use inspect_node and find_nodes to know why.",
-		input: {},
+			"A picture of the game as it is drawn now: the whole screen, a node with a margin round it, or an area, enlarged up to 8 times to see small things (each pixel a square). `keep` keeps the whole picture under a name for compare_screenshots. With the inspector's view open (move_view), the picture is that view, with its overlays. Use it to check what a player sees; read_pixels to measure a colour rather than judge it by eye; inspect_node and find_nodes to know why.",
+		input: {
+			node: id.optional().describe("Picture this node, with a margin."),
+			rect: rect.optional(),
+			margin: z
+				.number()
+				.int()
+				.min(0)
+				.max(400)
+				.optional()
+				.describe("The margin round a node, in renderer pixels (8)."),
+			scale: z
+				.number()
+				.int()
+				.min(1)
+				.max(8)
+				.optional()
+				.describe("How many times larger (1)."),
+			keep: z
+				.string()
+				.min(1)
+				.max(40)
+				.optional()
+				.describe("Keep the whole picture under this name."),
+		},
 		readOnly: true,
-		run: async (session) => ({
-			image: await session.screenshot(),
-			mimeType: "image/png",
-			note: "The game's canvas, as drawn now.",
+		run: async (session, given) => {
+			const area = await areaOf(
+				session,
+				given,
+				typeof given.margin === "number" ? given.margin : 8,
+			);
+			const scale = typeof given.scale === "number" ? given.scale : 1;
+			const keep = typeof given.keep === "string" ? given.keep : undefined;
+			return {
+				image: await session.screenshot({ rect: area, scale, keep }),
+				mimeType: "image/png",
+				note: `The game's canvas, as drawn now${area === undefined ? "" : `: x ${String(area.x)}, y ${String(area.y)}, ${String(area.width)} × ${String(area.height)} renderer pixels`}${scale === 1 ? "" : `, ${String(scale)} times larger`}${keep === undefined ? "" : `; kept as "${keep}"`}.`,
+			};
+		},
+	},
+	{
+		name: "read_pixels",
+		title: "Measure colours",
+		description:
+			"The colours of an area of the game as it is drawn now, as numbers: each channel's average, least and most, 0 to 255 (red, green, blue, alpha). A node's area, an area, or one point. Use it instead of judging a screenshot by eye: whether a shadow darkens the floor, a light reaches a wall, something is drawn at all.",
+		input: {
+			node: id.optional().describe("The area of this node."),
+			rect: rect.optional(),
+			x: z.number().optional().describe("x of one point, in renderer pixels."),
+			y: z.number().optional().describe("y of one point, in renderer pixels."),
+		},
+		readOnly: true,
+		run: async (session, given) => {
+			const area = await areaOf(session, given, 0);
+			if (area === undefined) {
+				throw new Error("Give a node, an area (rect), or a point (x and y).");
+			}
+			return { data: await session.pixels(area) };
+		},
+	},
+	{
+		name: "compare_screenshots",
+		title: "Compare two pictures",
+		description:
+			"How two pictures of the game differ, pixel by pixel: how many pixels changed, the rectangle round the changes (crop it with screenshot), and the largest difference. `before` is a picture kept by screenshot; `after` another, or the game as drawn now. Use it to know whether a change changed anything, and where: keep a picture, change something (a key, a step, set_value, new code and a reload), compare.",
+		input: {
+			before: z.string().min(1).describe("The name a picture was kept under."),
+			after: z
+				.string()
+				.min(1)
+				.optional()
+				.describe("Another kept picture (the game as drawn now)."),
+			rect: rect.optional(),
+			tolerance: z
+				.number()
+				.int()
+				.min(0)
+				.max(255)
+				.optional()
+				.describe(
+					"How much a channel may differ and still count as the same (8).",
+				),
+		},
+		readOnly: true,
+		run: async (session, given) => ({
+			data: await session.compare(
+				String(given.before),
+				typeof given.after === "string" ? given.after : undefined,
+				{
+					rect: given.rect as PictureRect | undefined,
+					tolerance: typeof given.tolerance === "number" ? given.tolerance : 8,
+				},
+			),
 		}),
 	},
 	{
 		name: "console_messages",
 		title: "What the page reported",
 		description:
-			"Errors, uncaught exceptions and warnings the page reported since the game was opened, the latest last, each with its time in milliseconds. Read it when something does not work: a failed asset, an exception in an update, an engine warning.",
+			"What the page reported since the game was opened, the latest last, each with its time in milliseconds and its stack: where it was said, the innermost call first. Errors and uncaught exceptions; with `level` `warnings` warnings too, with `all` what the game logged as well (console.log, info, debug). Read it when something does not work: a failed asset, an exception in an update, an engine warning, or the game's own logs.",
 		input: {
+			level: z
+				.enum(["errors", "warnings", "all"])
+				.optional()
+				.describe(
+					"errors: errors and exceptions (the default); warnings: those and warnings; all: everything, logs included.",
+				),
 			warnings: z
 				.boolean()
 				.optional()
-				.describe("Include warnings too (false: errors and exceptions only)."),
+				.describe("The same as level `warnings`."),
 		},
 		readOnly: true,
 		run: async (session, given) => {
 			if (!session.isOpen) {
 				await session.ask("overview");
 			}
+			const level =
+				given.level ?? (given.warnings === true ? "warnings" : "errors");
 			return {
 				data: session.said(
-					given.warnings === true
-						? ["error", "exception", "warning"]
-						: ["error", "exception"],
+					level === "all"
+						? ["error", "exception", "warning", "log"]
+						: level === "warnings"
+							? ["error", "exception", "warning"]
+							: ["error", "exception"],
 				),
 			};
 		},

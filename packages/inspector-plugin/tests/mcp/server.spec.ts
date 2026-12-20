@@ -45,9 +45,11 @@ describe("the MCP server", () => {
 
 	it("lists its tools, each described and with what it takes", async () => {
 		const { tools } = await client.listTools();
+		// what changes values is offered only to a server that allows it
 		expect(tools.map((tool) => tool.name)).toEqual(
-			TOOLS.map((tool) => tool.name),
+			TOOLS.filter((tool) => tool.edits !== true).map((tool) => tool.name),
 		);
+		expect(tools.map((tool) => tool.name)).not.toContain("set_value");
 		for (const tool of tools) {
 			expect(tool.description?.length ?? 0).toBeGreaterThan(40);
 			expect(tool.inputSchema.type).toBe("object");
@@ -114,6 +116,25 @@ describe("the MCP server", () => {
 			keys: ["ArrowLeft"],
 			clicks: [{ x: 100, y: 50 }],
 		});
+	});
+
+	it("clicks the middle of a node, by its id", async () => {
+		const { answer, data } = await call("click_game", { node: "n2" });
+		expect(answer.isError).toBeFalsy();
+		// the middle of its screen rectangle, 20, 30, 16 × 16
+		expect(data).toEqual({ clicked: { x: 28, y: 38 } });
+		await call("wait", { ms: 20 });
+		expect((await call("game_overview")).data).toMatchObject({
+			clicks: expect.arrayContaining([{ x: 28, y: 38 }]) as unknown,
+		});
+		// a node with no place on the screen, one that is gone, and nothing
+		expect((await call("click_game", { node: "n3" })).text).toContain(
+			"no place on the screen",
+		);
+		expect((await call("click_game", { node: "gone" })).text).toContain(
+			"No node gone",
+		);
+		expect((await call("click_game", {})).answer.isError).toBe(true);
 	});
 
 	it("lists the game's own actions, and runs one by its label", async () => {
@@ -186,6 +207,135 @@ describe("the MCP server", () => {
 		expect((await call("game_overview")).data).toMatchObject({ frame: 33 });
 	});
 
+	// the width and height a PNG says it has
+	const sizeOf = (base64: string) => {
+		const bytes = Buffer.from(base64, "base64");
+		return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+	};
+	const imageOf = (answer: Answer) =>
+		answer.content.find((part) => part.type === "image")?.data ?? "";
+
+	it("pictures a node or an area, in renderer pixels, enlarged when asked", async () => {
+		// the canvas is 320 × 200, shown at twice that size: the pictures are
+		// in renderer pixels all the same
+		expect(sizeOf(imageOf((await call("screenshot")).answer))).toEqual([
+			640, 400,
+		]);
+		const hero = await call("screenshot", { node: "n2", margin: 0 });
+		expect(sizeOf(imageOf(hero.answer))).toEqual([16, 16]);
+		expect(hero.text).toContain("x 20, y 30, 16 × 16");
+		const larger = await call("screenshot", { node: "n2", scale: 4 });
+		// a margin of 8 round it, four times larger
+		expect(sizeOf(imageOf(larger.answer))).toEqual([128, 128]);
+		const area = await call("screenshot", {
+			rect: { x: 300, y: 190, width: 50, height: 50 },
+		});
+		// cut to the screen
+		expect(sizeOf(imageOf(area.answer))).toEqual([20, 10]);
+		expect(
+			(
+				await call("screenshot", {
+					rect: { x: 400, y: 0, width: 10, height: 10 },
+				})
+			).text,
+		).toContain("off the screen");
+	});
+
+	it("measures colours, of a node or at a point", async () => {
+		expect((await call("read_pixels", { node: "n2" })).data).toEqual({
+			rect: { x: 20, y: 30, width: 16, height: 16 },
+			count: 256,
+			mean: [255, 0, 0, 255],
+			min: [255, 0, 0, 255],
+			max: [255, 0, 0, 255],
+		});
+		// #246 round the hero
+		expect((await call("read_pixels", { x: 5, y: 5 })).data).toMatchObject({
+			count: 1,
+			mean: [34, 68, 102, 255],
+		});
+		expect((await call("read_pixels", {})).answer.isError).toBe(true);
+	});
+
+	it("says what changed between two pictures, and where", async () => {
+		await call("screenshot", { keep: "before" });
+		expect(
+			(await call("compare_screenshots", { before: "before" })).data,
+		).toMatchObject({ changed: 0, rect: null, largest: 0 });
+		await session.ask("paint", 100, 100, 10, 10);
+		expect(
+			(await call("compare_screenshots", { before: "before" })).data,
+		).toMatchObject({
+			changed: 100,
+			total: 64000,
+			rect: { x: 100, y: 100, width: 10, height: 10 },
+		});
+		await call("screenshot", { keep: "after" });
+		expect(
+			(
+				await call("compare_screenshots", {
+					before: "before",
+					after: "after",
+					rect: { x: 0, y: 0, width: 50, height: 50 },
+				})
+			).data,
+		).toMatchObject({ changed: 0, total: 2500 });
+		expect(
+			(await call("compare_screenshots", { before: "never" })).text,
+		).toContain('No picture kept as "never"');
+	});
+
+	it("passes the new probes their arguments, and says when a node is not there", async () => {
+		expect(
+			(
+				await call("trace_values", {
+					id: "n2",
+					paths: ["pos.y", "body.vel.y"],
+					frames: 5,
+				})
+			).data,
+		).toMatchObject({ paths: ["pos.y", "body.vel.y"], ran: 5 });
+		expect(
+			(await call("trace_values", { id: "gone", paths: ["pos.y"] })).text,
+		).toContain("No node gone");
+		expect(
+			(await call("trace_values", { id: "n2", paths: [] })).answer.isError,
+		).toBe(true);
+		expect((await call("check_collisions", { id: "n2" })).data).toMatchObject({
+			body: { type: ["PLAYER_OBJECT"] },
+		});
+		expect(
+			(await call("check_collisions", { id: "n2", with: "n3" })).data,
+		).toMatchObject({ canCollide: false, asked: ["n2", "n3"] });
+		expect((await call("check_collisions", { id: "gone" })).text).toContain(
+			"no physics body",
+		);
+		expect(
+			(await call("cast_ray", { from: "n2", to: "n3" })).data,
+		).toMatchObject({ reaches: false, asked: ["n2", "n3"] });
+		expect((await call("cast_ray", { from: "gone", to: "n3" })).text).toContain(
+			"casts no rays",
+		);
+		expect(
+			(
+				await call("move_view", {
+					node: "n2",
+					closer: 2,
+					overlays: { bounds: true },
+				})
+			).data,
+		).toEqual({
+			readout: "100%",
+			asked: { node: "n2", closer: 2 },
+			paused: true,
+			overlays: { bounds: true, shapes: false, velocity: false, lights: false },
+		});
+		expect((await call("move_view", { node: "gone" })).text).toContain(
+			"No node gone",
+		);
+		expect((await call("close_inspector")).data).toEqual({ closed: true });
+	});
+
 	it("gives a picture as a picture", async () => {
 		const { answer } = await call("screenshot");
 		const image = answer.content.find((part) => part.type === "image");
@@ -198,7 +348,10 @@ describe("the MCP server", () => {
 	});
 
 	it("reports the page's errors, and its warnings when asked", async () => {
-		const errors = (await call("console_messages")).data as { kind: string }[];
+		const errors = (await call("console_messages")).data as {
+			kind: string;
+			stack: string[];
+		}[];
 		expect(errors.map((message) => message.kind)).toEqual([
 			"error",
 			"exception",
@@ -206,10 +359,102 @@ describe("the MCP server", () => {
 		const all = (await call("console_messages", { warnings: true }))
 			.data as unknown[];
 		expect(all).toHaveLength(3);
+		expect(
+			(await call("console_messages", { level: "warnings" })).data,
+		).toHaveLength(3);
+	});
+
+	it("gives where each message was said, and the game's logs when asked", async () => {
+		const [error, exception] = (await call("console_messages")).data as {
+			text: string;
+			stack: string[];
+		}[];
+		// the console call's own stack, from the page's own file
+		expect(error.text).toBe("a failed asset");
+		expect(error.stack.length).toBeGreaterThan(0);
+		expect(error.stack[0]).toContain("/game.html:");
+		// the page's own address is left out
+		expect(error.stack[0]).not.toContain("http://");
+		expect(exception.stack.length).toBeGreaterThan(0);
+		const everything = (await call("console_messages", { level: "all" }))
+			.data as { kind: string; text: string }[];
+		// a log written as the console writes it: %c and its style dropped
+		expect(everything.find((message) => message.kind === "log")?.text).toBe(
+			"melonJS ready 42",
+		);
+		expect(everything.map((message) => message.kind)).toEqual([
+			"log",
+			"warning",
+			"error",
+			"exception",
+		]);
+	});
+
+	it("draws the same random numbers from the same seed", async () => {
+		const first = await call("open_game", {
+			url: `${pages.url}/game.html`,
+			seed: 42,
+		});
+		expect(first.data).toMatchObject({ seed: 42 });
+		const a = await session.ask("random");
+		await call("open_game", { url: `${pages.url}/game.html`, seed: 42 });
+		expect(await session.ask("random")).toBe(a);
+		await call("open_game", { url: `${pages.url}/game.html`, seed: 7 });
+		expect(await session.ask("random")).not.toBe(a);
+		await call("open_game", { url: `${pages.url}/game.html` });
 	});
 
 	it("closes the game", async () => {
 		expect((await call("close_game")).data).toEqual({ closed: true });
 		expect((await call("game_overview")).answer.isError).toBe(true);
+	});
+});
+
+describe("the MCP server, allowed to edit", () => {
+	let pages: Awaited<ReturnType<typeof servePages>>;
+	let session: GameSession;
+	let client: Client;
+
+	beforeAll(async () => {
+		pages = await servePages();
+		session = new GameSession(browser);
+		const server = createServer(session, "0.0.0-test", { allowEdits: true });
+		const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+		await server.connect(serverSide);
+		client = new Client({ name: "test", version: "0" });
+		await client.connect(clientSide);
+	});
+	afterAll(async () => {
+		await client.close();
+		await session.close();
+		pages.close();
+	});
+
+	it("offers set_value, says so, and passes it its arguments", async () => {
+		const { tools } = await client.listTools();
+		const set = tools.find((tool) => tool.name === "set_value");
+		expect(set?.annotations?.readOnlyHint).toBe(false);
+		expect(client.getInstructions()).toContain("set_value");
+		await client.callTool({
+			name: "open_game",
+			arguments: { url: `${pages.url}/game.html` },
+		});
+		const answer = (await client.callTool({
+			name: "set_value",
+			arguments: { id: "n2", path: "alpha", value: 0.5 },
+		})) as Answer;
+		expect(JSON.parse(answer.content[0].text ?? "")).toEqual({
+			set: true,
+			before: 1,
+			after: 0.5,
+			error: null,
+			asked: ["n2", "alpha", 0.5],
+		});
+		// a value that is no number, string or boolean is refused before
+		const refused = (await client.callTool({
+			name: "set_value",
+			arguments: { id: "n2", path: "alpha", value: { x: 1 } },
+		})) as Answer;
+		expect(refused.isError).toBe(true);
 	});
 });

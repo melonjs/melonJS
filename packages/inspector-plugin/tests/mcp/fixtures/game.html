@@ -13,6 +13,9 @@
 			const context = canvas.getContext("2d");
 			context.fillStyle = "#246";
 			context.fillRect(0, 0, 320, 200);
+			// the hero, where its node says it is: 20, 30, 16 × 16
+			context.fillStyle = "#f00";
+			context.fillRect(20, 30, 16, 16);
 			const state = { keys: [], clicks: [], asked: [], coins: 0, frame: 0, paused: false };
 			// the game's own debug actions, as `inspector.addAction` keeps them
 			const actions = [
@@ -27,7 +30,8 @@
 					y: Math.round(((event.clientY - rect.top) * canvas.height) / rect.height),
 				});
 			});
-			const hero = { id: "n2", name: "hero", class: "Sprite", detail: "", kind: "2d", children: 0, drawn: true };
+			const hero = { id: "n2", name: "hero", class: "Sprite", detail: "", kind: "2d", children: 0, drawn: true, screen: { x: 20, y: 30, width: 16, height: 16 } };
+			const marker = { id: "n3", name: "marker", class: "Renderable", detail: "", kind: "2d", children: 0, drawn: false, screen: null };
 			window.$inspector = {
 				overview: () => ({ engine: "20.21.0", renderer: "WebGLRenderer", camera: "2d", screen: { width: 320, height: 200 }, keys: state.keys, clicks: state.clicks, coins: state.coins, frame: state.frame, paused: state.paused }),
 				actions: () => actions.map(({ label, group }) => ({ label, group, origin: "code" })),
@@ -43,7 +47,13 @@
 						return { ran: false, error: error.message };
 					}
 				},
-				tree: (options) => ({ id: "n1", name: "rootContainer", class: "World", children: 1, nodes: [hero], asked: options ?? null }),
+				tree: (options) => {
+					const from = options?.from;
+					if (from !== undefined) {
+						return [hero, marker].find((node) => node.id === from) ?? null;
+					}
+					return { id: "n1", name: "rootContainer", class: "World", children: 2, nodes: [hero, marker], asked: options ?? null };
+				},
 				find: (match) => (match?.name === "nobody" ? [] : [hero]),
 				inspect: (id) => (id === "n2" ? { node: hero, parent: null, sections: [{ title: "Node", rows: [{ label: "Name", value: "hero", raw: "hero" }] }] } : null),
 				at: (x, y) => (x < 100 ? [hero] : []),
@@ -55,6 +65,22 @@
 					return { frames: 6, fps: 60, costs: [], asked: options ?? null };
 				},
 				select: () => undefined,
+				// for the tests: paint the canvas, read the seeded random
+				paint: (x, y, width, height) => {
+					context.fillStyle = "#fff";
+					context.fillRect(x, y, width, height);
+					return true;
+				},
+				random: () => Math.random(),
+				picture: async () => canvas.toDataURL("image/png").split(",")[1],
+				trace: (id, paths, frames) => (id === "n2" ? { paths, frames: [{ frame: 0, values: paths.map(() => 1) }], ran: frames } : null),
+				collisions: (id) => (id === "n2" ? { node: hero, body: { collisionType: 1, collisionMask: 2, type: ["PLAYER_OBJECT"], mask: ["ENEMY_OBJECT"] }, touching: [] } : null),
+				collides: (a, b) => (a === "n2" ? { canCollide: false, why: "masks", overlapping: true, asked: [a, b] } : null),
+				ray: (from, to) => (from === "n2" ? { hit: null, reaches: false, point: null, fraction: null, asked: [from, to] } : null),
+				view: (move) => (move.node === "gone" ? null : { readout: "100%", asked: move }),
+				overlays: (show) => ({ bounds: show.bounds === true, shapes: false, velocity: false, lights: false }),
+				closeInspector: () => true,
+				set: (id, path, value) => ({ set: true, before: 1, after: value, error: null, asked: [id, path, value] }),
 				// as `state.step()` does: only a paused game is stepped
 				step: (frames = 1, options = {}) => {
 					state.asked.push({ step: frames, options });
@@ -71,6 +97,7 @@
 					return true;
 				},
 			};
+			console.log("%cmelonJS%c ready", "color: red", "", 42);
 			console.warn("a warning from the game");
 			console.error("a failed asset");
 			setTimeout(() => { throw new Error("an exception in an update"); }, 0);

@@ -55,7 +55,7 @@ const report = await page.evaluate((id) => $inspector.inspect(id), enemies[0].id
 
 | call | gives |
 |---|---|
-| `overview()` | where to start: engine version, renderer, `"2d"` or `"3d"`, screen size, paused or not, the level and its format, the cameras, the selection, and `performance()` |
+| `overview()` | where to start: engine version, renderer, `"2d"` or `"3d"`, screen size, paused or not, `loading` (wait while it is true: the scene is the loading screen's), the level and its format, the cameras, the selection, and `performance()` |
 | `tree({ depth, from, limit })` | the scene from the world down, `depth` levels of children (3); `from` an id starts lower |
 | `find({ name, class, text, limit })` | the nodes that match, anywhere in the scene: parts of a name or a class, in any case |
 | `inspect(id)` | everything about one node: every section of the Inspector dock with its rows, a sprite's `animations`, its `effects` with uniforms and GLSL/WGSL source. Without an id, the selection |
@@ -64,17 +64,28 @@ const report = await page.evaluate((id) => $inspector.inspect(id), enemies[0].id
 | `actions()` | the debug actions: each one's `label`, `group` and `origin` (`"code"`: added with `inspector.addAction`; `"user"`: written in the Actions tab) |
 | `runAction(label)` | runs one, as its button does: a promise of `{ ran, error }`. It changes the game, by running the game's own code |
 | `step(frames, { pause, resume })` | not a reading: runs the paused game `frames` whole frames (1) and leaves it paused, each one logic step long. `true` once they ran; `false` when the game is not paused. `pause: true` pauses a running game first, `resume: true` runs it again after |
+| `trace(id, paths, frames)` | not a reading: runs the game `frames` frames (60) as `step` does, paused first, and reads up to 8 values of the node after each, by dotted path (`"pos.y"`, `"body.vel.y"`): `{ paths, frames: [{ frame, values }], ran }` |
+| `collisions(id)` | the node's body: `collisionType` and `collisionMask` as bits and by name, and the bodies whose boxes overlap it now, each with `canCollide`. `null`: no body |
+| `collides(a, b)` | whether two bodies can collide, `why` not (the bit, in words), and whether they overlap now |
+| `ray(from, to)` | what the physics meets first between the middles of two nodes, `reaches` when that is the second one, and where; the first one is not met. `null`: no raycasts in this physics |
+| `view({ node, along, closer, reset })`, `overlays({...})`, `closeInspector()` | open the inspector's view (the game paused, its camera lent), move it onto a node, along an axis (3D), closer or further, show the overlays (`bounds`, `shapes`, `velocity`, `lights`); close it to give both back |
+| `picture()` | the frame as the renderer draws it, a PNG in base64: its own pixels, without overlays. Measure colours on this, not on the canvas as the page shows it, which is scaled and smoothed |
+| `set(id, path, value)` | changes one plain value the node has (number, string or boolean, the kind it holds), by dotted path: `{ set, before, after, error }`. To try a fix before writing it |
 | `events({ filter, limit })` | the engine's events since the plugin was registered, the latest last |
 | `assets()` | what is loaded, by kind, with about what each takes in memory |
 | `performance()` | one reading: fps, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and the cost of each class while `inspector.recordCosts(true)` is on |
 | `monitor({ seconds, costs })` | a promise of a report over that time: fps, the time of a frame (least, most, average, `p95`), `slowFrames`, draw calls, the heap's growth, asset memory and pools at both ends, and `samples` along the way. `startMonitoring()` / `stopMonitoring()` for a stretch a script ends itself |
 
-A node is `{ id, name, class, detail, kind, children, drawn }`. `id` is given
-by the query and stays the same for as long as the node lives, on this
-page: pass it back to `inspect`, `tree` or `select`. It means nothing after
-a reload. `detail` tells unnamed nodes apart (a
-Tiled class, what the body collides as, an id). `drawn` is false for what no
-camera shows now.
+A node is `{ id, name, class, detail, kind, children, drawn, notDrawn, screen }`.
+`id` is given by the query and stays the same for as long as the node lives,
+on this page: pass it back to `inspect`, `tree`, `select` and the rest. It
+means nothing after a reload. `detail` tells unnamed nodes apart (a Tiled
+class, what the body collides as, an id). `drawn` is false for what no camera
+shows now, and `notDrawn` says why: `"transparent"`, `"layer"`, `"off
+camera"`, or `"parent"` (a container it is in is not drawn). `screen` is
+where it is on the screen through the main camera, `{ x, y, width, height }`
+in renderer pixels, the units of `at` and of a click; not cut to the screen,
+and `null` for a camera.
 
 A row of a section is `{ label, value, raw }`: `value` as the dock writes it
 (`"40, 40, 2"`), `raw` the value itself when it is a number, a string or a
@@ -87,13 +98,17 @@ sorted on depth, the one drawn on top first.
 
 The package comes with an MCP server over this API, for an assistant that
 has no browser tool of its own, or would rather be given the calls as tools.
-It opens the game in a browser it drives and offers `open_game`,
-`game_overview`, `scene_tree`, `find_nodes`, `inspect_node`, `nodes_at`,
-`game_events`, `game_assets`, `game_actions`, `game_performance`,
-`monitor_game`, and to play the game `press_keys`, `click_game`,
-`run_action` (one of the game's own actions, by its label), `step_frames`
-(pauses the game and runs it an exact number of frames), `wait`,
-`screenshot` and `console_messages`.
+It opens the game in a browser it drives and offers `open_game` (with a
+`seed`, the same random numbers every run), `game_overview`, `scene_tree`,
+`find_nodes`, `inspect_node`, `nodes_at`, `game_events`, `game_assets`,
+`game_actions`, `game_performance`, `monitor_game`; to play the game
+`press_keys`, `click_game` (a point, or a node), `run_action` (one of the
+game's own actions, by its label), `step_frames`, `trace_values` and `wait`;
+to see, `screenshot` (a node or an area, enlarged, `keep` for later),
+`read_pixels`, `compare_screenshots`, `move_view` and `close_inspector`; for
+physics, `check_collisions` and `cast_ray`; and `console_messages` (with
+`level`, warnings or every log, each with its stack). `set_value` changes a
+value, only on a server started with `--allow-edits`.
 
 ```sh
 claude mcp add melonjs-inspector -- npx -y @melonjs/inspector-plugin
@@ -110,11 +125,13 @@ Each row names where a person looks, and what to ask for the same.
 
 | the problem | look at | ask |
 |---|---|---|
-| something is not drawn | its **Display** section: `Opacity` 0, `Visibility layer` 0, `In viewport` false, and the camera's **Camera** section (`Sees`) against its `Position` | `find` it, read `drawn`, then `inspect(id)` |
+| something is not drawn | its **Display** section: `Opacity` 0, `Visibility layer` 0, `In viewport` false, and the camera's **Camera** section (`Sees`) against its `Position` | `find` it, read `notDrawn`, then `inspect(id)` |
+| it is drawn, but not where its bounds say, or not at all there | the selection outline against what is drawn | `read_pixels` on its `screen`: the background's colour there means nothing is drawn where its bounds are (a `draw()` that ignores `this.pos`, say) |
 | it is not in the scene at all | the Scene dock's filter: no row means it was never added, or was removed | `find({ name })` returns `[]` |
 | it is in the wrong place, turned or stretched | **Transform**: `Position` is relative to its parent (named in **Node**), `World position` is where it ends up once its containers moved it; then `Anchor`, `Rotation`, `Scale` (negative for a mirror), `Skew`, `Flipped`, `Moved by transform` (a `translate()` on the transform, which `Position` does not show), the `Matrix` itself and `Bounds`. `F` brings it to the middle of the view | `inspect(id)`, section `Transform` |
 | which object is this on screen | click it; click again for the one under it | `at(x, y)` |
-| it does not collide | the Shapes overlay (`C`): no outline means no body. Then **Physics body**: `Type`, `Sensor`, `Collision type`, `Collision mask` | `inspect(id)`, section `Physics body`; no such section means no body |
+| it does not collide | the Shapes overlay (`C`): no outline means no body. Then **Physics body**: `Type`, `Sensor`, `Collision type`, `Collision mask` | `collides(a, b)`: `why` names the mask bit that keeps them apart; `collisions(id)` for what overlaps it now; `null` means no body |
+| something hits through a wall, or a shot or a sight line is blocked | the Shapes overlay along the way | `ray(from, to)`: `hit` and `reaches` |
 | a Tiled or LDtk property is not read | **Tiled object** or **LDtk entity** on the object: what the level says it has, also for an object a game's own class built. A missing row means the level does not have it; a row there and not on the object means the class did not read it | `inspect(id)`, those sections |
 | the wrong tile, or a tile's property | click the tile layer: **Tile under the click** gives its cell, ids, class and properties | `at(x, y)` then `inspect` |
 | an animation does not play | the **Animation** preview: the one marked is the one playing; **Sprite** has `Animation paused` | `inspect(id).animations` |
@@ -127,7 +144,11 @@ Each row names where a person looks, and what to ask for the same.
 | too many draw calls | the status bar's draw calls, climbing with the number of sprites: they are not batching (several images, not one atlas) | `performance().drawCalls` (WebGL, inspector open) |
 | too much memory, or a level not freed | the Assets tab: the total, by kind, and the graph stepping at each load and unload | `assets()` before and after |
 | something lasts one frame: a flicker, a collision's response, the first frame of an animation | pause, then **Step** in the toolbar (or `N`): one frame at a time, the docks read again after each | `step(1, { pause: true })`, `inspect(id)`, `step()`, `inspect(id)` |
-| a script reads a different value on each run | it waited some milliseconds, a different number of frames each time | `step(n, { pause: true })` runs exactly `n` frames |
+| a script reads a different value on each run | it waited some milliseconds, a different number of frames each time, or the game draws random numbers | `step(n, { pause: true })` runs exactly `n` frames; through the MCP server, `open_game` with a `seed` too |
+| a jump, a fall or a landing goes wrong | pause, then Step and read the values | `trace(id, ["pos.y", "body.vel.y", "body.falling"], 60)` |
+| did a change change anything on screen, and where | the same view before and after | through the MCP server, `screenshot` with `keep`, change, then `compare_screenshots`: `changed` and its `rect` |
+| a colour, a shadow or a light looks off | the view, by eye, which a scaled and smoothed canvas misleads | through the MCP server, `read_pixels` on the area: numbers |
+| a fix to try before writing it | change the value in code and reload | through an MCP server started with `--allow-edits`, `set_value`; or `set(id, path, value)` from a script |
 | a value that changes too fast to read | pin its row: it stays in the Watch panel whatever is selected | read it twice with `inspect` |
 | a value lost among fifty rows | the filter at the top of the Inspector dock: `health`, or `pos\|vel` for either | `inspect(id)`, then the rows whose `label` matches |
 | which object another one points at (`this.target`) | **Own fields**: the arrow beside the value selects it; `[` comes back | `inspect(id)`, section `Own fields` |

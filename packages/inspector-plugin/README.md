@@ -209,7 +209,9 @@ Memory is the last panel: what the page holds over time (a sawtooth is the garba
 
 ## From a script: the query API
 
-Everything the docks show is also given as plain data, for a test, a script or a coding assistant driving the page: `inspector.query`, which is `$inspector` in the page. It returns only numbers, strings, booleans, lists and records of those, so a result can be logged, compared or sent as it is. It reads the game and changes nothing in it, but for the two calls that say so: `runAction`, which runs an action the game itself added, and `step`, which runs the game for some frames. It works with the inspector closed.
+Everything the docks show is also given as plain data, for a test, a script or a coding assistant driving the page: `inspector.query`, which is `$inspector` in the page. It returns only numbers, strings, booleans, lists and records of those, so a result can be logged, compared or sent as it is. It reads the game and changes nothing in it, but for the calls that say so: `runAction`, which runs an action the game itself added; `step` and `trace`, which run the game for some frames; `view`, `overlays` and `closeInspector`, which open, move and close the inspector's view (the game paused while it is open); and `set`, which changes one value. It works with the inspector closed.
+
+Everything is named the same way throughout: a node by its `id`; a place on the screen in renderer pixels from its top left corner (`at`, a node's `screen`, a click); a value of a node by its dotted path on it, as its code names it (`pos.y`, `body.vel.y`, `alpha`).
 
 ```js
 $inspector.overview();                          // what is running: renderer, camera, level, performance
@@ -219,7 +221,7 @@ $inspector.inspect(id);                         // every section of one node, as
 
 | call | gives |
 |---|---|
-| `overview()` | the engine's version, the renderer, `"2d"` or `"3d"`, the screen's size, paused or not, the level and its format, the cameras, the selection, and `performance()` |
+| `overview()` | the engine's version, the renderer, `"2d"` or `"3d"`, the screen's size, paused or not, `loading` (the loading screen is up), the level and its format, the cameras, the selection, and `performance()` |
 | `tree({ depth, from, limit })` | the scene from the world down, `depth` levels of children (3 unless given), or from the node `from` names |
 | `find({ name, class, text, limit })` | the nodes whose name, class, or any of what names them holds the text, in any case |
 | `inspect(id)` | one node: each section of the Inspector dock with its rows, a sprite's `animations`, its shader `effects` with their uniforms and source. Without an id, the selection |
@@ -228,13 +230,22 @@ $inspector.inspect(id);                         // every section of one node, as
 | `actions()` | the actions of the Actions tab: each one's `label`, `group` and `origin`, `"code"` for one the game added with `addAction`, `"user"` for one written in the tab |
 | `runAction(label)` | runs one, as a click on its button does; a promise of `{ ran, error }`: whether it ran, and the error it threw when it did not |
 | `step(frames, { pause, resume })` | not a reading: runs the paused game for whole frames (1 unless given) and leaves it paused; `true` once they ran, `false` when the game is not paused or is loading. `pause: true` pauses a running game first, `resume: true` runs it again after |
+| `trace(id, paths, frames)` | not a reading: runs the game `frames` frames (60 unless given, at most 600) as `step` does, a running game paused first, and reads up to 8 values of one node after each: `{ paths, frames: [{ frame, values }], ran }`, frame 0 as found. A value that is an object is written as the dock writes it; one that is not there is `null` |
+| `collisions(id)` | a node's body: its `collisionType` and `collisionMask`, as bit masks and by the names of `collision.types`, and the bodies whose boxes overlap it now, each with whether the two masks let them collide. `null` for a node with no body |
+| `collides(a, b)` | whether two nodes' bodies can collide (each one's mask holds a type of the other), `why` not, in words naming the bit, and whether their bounds overlap now |
+| `ray(from, to)` | casts a ray through the physics from the middle of one node to the middle of another: what it meets first (`hit`), whether that is the node it was cast to (`reaches`), and where. The node it starts from is not met. `null` when the physics casts no rays |
+| `view({ node, along, closer, reset })` | opens the inspector's view (the game paused, its camera lent) and moves it: `node` to the middle, whole; `along` a world axis (`"x"`, `"-y"`...) in 3D; `closer` notches, negative for further; `reset` back to the game's view first |
+| `overlays({ bounds, shapes, velocity, lights })` | shows (`true`) or hides (`false`) the overlays drawn over the game while the view is open; gives which are shown |
+| `closeInspector()` | closes the view: the camera goes back to the game, which runs again unless it was paused before |
+| `picture()` | the frame as the renderer draws it, a PNG in base64: its own pixels, at its own size, without the overlays. What a colour is measured on |
+| `set(id, path, value)` | changes one value of a node, as an assignment in its code would: a property it has already, to a number, a string or a boolean, the kind it holds. `{ set, before, after, error }`, as `runAction` gives `{ ran, error }` |
 | `events({ filter, limit })` | the engine's events, the latest last |
 | `assets()` | what is loaded, by kind, with about what each takes in memory |
 | `performance()` | one reading: frame rate, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and what each class costs while `recordCosts(true)` is on |
 | `monitor({ seconds, interval, costs })` | a stretch of time, as a promise: see below |
 | `startMonitoring()` / `stopMonitoring()` | the same, for a stretch that ends on something happening rather than on a clock |
 
-A node is `{ id, name, class, detail, kind, children, drawn }`. Its `id` is given by the query and stays the same for as long as the node lives, on this page: it is what `inspect`, `tree` and `select` take. It means nothing after a reload. A row is `{ label, value, raw }`: the value as the dock writes it, and the value itself when it is a number, a string or a boolean. A game's own sections (see [Your own sections](#your-own-sections)) are in `inspect()` too.
+A node is `{ id, name, class, detail, kind, children, drawn, notDrawn, screen }`. Its `id` is given by the query and stays the same for as long as the node lives, on this page: it is what `inspect`, `tree`, `select` and the other calls take. `notDrawn` says why `drawn` is false: `"transparent"`, `"layer"` (its visibility layer is off), `"off camera"`, or `"parent"` (a container it is in is not drawn); `null` when drawn. `screen` is where it is on the screen, through the game's main camera, in renderer pixels: `{ x, y, width, height }`, whole, not cut to the screen, `null` for a camera or what has no size. It means nothing after a reload. A row is `{ label, value, raw }`: the value as the dock writes it, and the value itself when it is a number, a string or a boolean. A game's own sections (see [Your own sections](#your-own-sections)) are in `inspect()` too.
 
 **Monitoring.** `performance()` is one reading; `monitor()` follows the game for a while and says what it measured, as a figure to compare with the next run's:
 
@@ -311,9 +322,9 @@ Then start the game's dev server and ask: "open the game at http://localhost:517
 
 | tool | what it does |
 |---|---|
-| `open_game` | opens the game at an address and connects to its inspector; returns the overview. Call it first |
+| `open_game` | opens the game at an address and connects to its inspector; returns the overview (`loading: true` while the loading screen is up). Call it first. With `seed`, `Math.random` draws the same numbers on every run |
 | `game_overview` | engine version, renderer, 2D or 3D, the level and its format, the cameras, a performance reading |
-| `scene_tree` | the scene from the world down, as deep as asked, or from one node |
+| `scene_tree` | the scene from the world down, as deep as asked, or from one node; each node with why it is not drawn and where it is on the screen |
 | `find_nodes` | the nodes matching a part of a name or a class, anywhere in the scene |
 | `inspect_node` | everything about one node: transform, display, physics body, what its Tiled map or LDtk level says of it, animations, shader effects with their uniforms and source |
 | `nodes_at` | what is under a point of the game's screen, the one on top first |
@@ -323,22 +334,32 @@ Then start the game's dev server and ask: "open the game at http://localhost:517
 | `game_performance` | one reading: frame rate, update and draw time, objects, heap, asset memory |
 | `monitor_game` | follows the game for some seconds: frame times (average, 95th percentile, slow frames), heap growth, asset memory, and optionally what each class costs |
 | `press_keys` | holds keys down for a time, as a player does |
-| `click_game` | clicks the game at a point of its screen |
+| `click_game` | clicks the game at a point of its screen, or in the middle of a node |
 | `run_action` | runs one of those actions by its label, and says whether it ran or what it threw |
 | `step_frames` | pauses the game and runs it an exact number of frames (1 unless given, at most 600), to look at one frame at a time; `resume` lets it run again after |
+| `trace_values` | runs the game an exact number of frames and reads values of one node after each, by their paths (`pos.y`, `body.vel.y`): a jump, a landing, a flag that flips |
+| `check_collisions` | a node's body: what it collides as and with what, and what overlaps it now; with `with`, whether two nodes can collide and which bit stops them |
+| `cast_ray` | what stands first between two nodes, through the physics, and where |
+| `move_view` | opens the inspector's view and moves it onto a node, along an axis, closer or further, with the overlays asked for (bounds, shapes, velocity, lights); the game is paused |
+| `close_inspector` | closes the view: the camera back to the game, which runs again unless it was paused before |
+| `set_value` | only with `--allow-edits`: changes one value of a node (a number, a string or a boolean it holds), to try a fix before writing it |
 | `wait` | lets the game run before the next call |
-| `screenshot` | a picture of the game as drawn now |
-| `console_messages` | the errors, exceptions and warnings the page reported |
+| `screenshot` | a picture of the game as drawn now: the whole screen, a node or an area, enlarged up to 8 times; `keep` keeps the frame under a name for `compare_screenshots` |
+| `read_pixels` | the colours of a node's area, an area or a point, as numbers: each channel's average, least and most |
+| `compare_screenshots` | how many pixels changed between a kept frame and another or now, the rectangle round the changes, and the largest difference |
+| `console_messages` | the errors and exceptions the page reported, with `level` its warnings or everything it logged too, each with its stack |
 | `close_game` | closes the game and the browser |
 
-The tools that look are read-only: they change nothing in the game. `press_keys` and `click_game` are what a player could do, `step_frames` lets the game run its own frames, and `run_action` runs what the game's own developer put behind a button, in the game's code or in the Actions tab. There is no tool that runs code of the assistant's in the page, and none that writes an action.
+The tools that look are read-only: they change nothing in the game. `press_keys` and `click_game` are what a player could do, `step_frames` and `trace_values` let the game run its own frames, `move_view` lends the game's camera to the inspector while the game is paused (`close_inspector` gives it back), and `run_action` runs what the game's own developer put behind a button, in the game's code or in the Actions tab. `set_value`, which changes a value, is offered only to a server started with `--allow-edits`. There is no tool that runs code of the assistant's in the page, and none that writes an action.
+
+Colours are measured on the frame as the renderer draws it (the query's `picture()`): its own pixels, at its own size. `screenshot` shows the canvas as the page shows it, larger or smaller and smoothed, with the inspector's overlays when its view is open; `read_pixels` and `compare_screenshots` do not judge from that.
 
 Node ids come from `find_nodes`, `scene_tree` and `nodes_at`, and are good for as long as the game stays open.
 
 ### Options
 
 ```
-melonjs-inspector-mcp [--headed] [--browser <path>] [--channel <name>] [--browser-arg <arg>]...
+melonjs-inspector-mcp [--headed] [--browser <path>] [--channel <name>] [--browser-arg <arg>]... [--allow-edits]
 ```
 
 | option | |
@@ -347,6 +368,7 @@ melonjs-inspector-mcp [--headed] [--browser <path>] [--channel <name>] [--browse
 | `--browser <path>` | the browser's program; also `MELONJS_INSPECTOR_BROWSER` |
 | `--channel <name>` | an installed browser by name: `chrome`, `msedge` |
 | `--browser-arg <arg>` | one more argument for the browser's command line; may be repeated |
+| `--allow-edits` | offer `set_value`, which changes values in the game: for trying a fix before writing it |
 
 ### What to know
 
@@ -354,6 +376,7 @@ melonjs-inspector-mcp [--headed] [--browser <path>] [--channel <name>] [--browse
 - **A headless browser may have no GPU**, and then runs the game on a software renderer: correct, but slow. Frame rates measured there say how one run compares with another, not how the game runs for a player. `--headed`, on a machine with a display, uses the real one.
 - **The heap is only told by Chromium browsers**, which is what the server uses.
 - **It opens whatever address it is given.** It is meant for a game's own dev server.
+- **The same run twice** takes a `seed` (the game draws the same random numbers) and `step_frames` or `trace_values` rather than `wait` (the same number of frames, where waiting lets a different number go by). `compare_screenshots` then shows only what a change of code changed.
 
 ### From a script
 
@@ -363,10 +386,15 @@ The piece that drives the browser can be used without MCP, for a test or a scrip
 import { GameSession } from "@melonjs/inspector-plugin/mcp";
 
 const game = new GameSession();
-await game.open("http://localhost:5173");
+await game.open("http://localhost:5173", { width: 1280, height: 800 }, { seed: 1 });
 const [player] = await game.ask("find", { name: "player" });
 await game.press(["ArrowRight"], 500);
 const report = await game.ask("inspect", player.id);
+// a picture kept, a frame run, and what changed between the two
+await game.screenshot({ keep: "before" });
+await game.ask("step", 30, { pause: true });
+const changed = await game.compare("before");
+const colours = await game.pixels(player.screen);
 await game.close();
 ```
 
