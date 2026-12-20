@@ -1,9 +1,12 @@
 import {
 	Application,
+	Body,
 	Camera2d,
 	Container,
+	collision,
 	event,
 	loader,
+	Rect,
 	Renderable,
 	ShaderEffect,
 	Sprite,
@@ -115,6 +118,7 @@ describe("the query API", () => {
 		expect(overview.camera).toBe("2d");
 		expect(overview.screen).toEqual({ width: 320, height: 200 });
 		expect(overview.inspectorOpen).toBe(false);
+		expect(overview.loading).toBe(false);
 		expect(overview.level).toBeNull();
 		expect(overview.selection).toBeNull();
 		expect(overview.cameras).toHaveLength(1);
@@ -225,6 +229,223 @@ describe("the query API", () => {
 		expect(query.inspect(camera.id)?.sections.map((s) => s.title)).toContain(
 			"Camera",
 		);
+	});
+
+	it("puts each node on the screen, in the units a point of it is given in", () => {
+		const where = (name: string) => query.find({ name })[0].screen;
+		// a 40 × 40 box anchored at its top left corner
+		expect(where("crate")).toEqual({ x: 120, y: 100, width: 40, height: 40 });
+		// a 16 × 16 sprite anchored at its middle
+		expect(where("hero")).toEqual({ x: 32, y: 32, width: 16, height: 16 });
+		// the middle of a rectangle is what `at` finds there
+		const crateRect = where("crate");
+		expect(
+			query
+				.at(
+					(crateRect?.x ?? 0) + (crateRect?.width ?? 0) / 2,
+					(crateRect?.y ?? 0) + (crateRect?.height ?? 0) / 2,
+				)
+				.map((node) => node.name),
+		).toEqual(["crate"]);
+		// off the screen it keeps its place and its size, not cut to it
+		crate.pos.x = 400;
+		crate.updateBounds();
+		expect(where("crate")).toEqual({ x: 400, y: 100, width: 40, height: 40 });
+		// a camera is what the screen is seen through: no place on it
+		expect(query.overview().cameras[0].screen).toBeNull();
+		// the same in a tree, and plain data
+		const inTree = query.tree()?.nodes?.find((node) => node.name === "hero");
+		expect(inTree?.screen).toEqual(where("hero"));
+		expect(sent(inTree)).toEqual(inTree);
+	});
+
+	it("says why a node is not drawn", () => {
+		const reason = (name: string) => query.find({ name })[0].notDrawn;
+		expect(query.find({ name: "crate" })[0].drawn).toBe(true);
+		expect(reason("crate")).toBeNull();
+		crate.alpha = 0;
+		expect(reason("crate")).toBe("transparent");
+		expect(query.find({ name: "crate" })[0].drawn).toBe(false);
+		crate.alpha = 1;
+		crate.visibilityLayer = 0;
+		expect(reason("crate")).toBe("layer");
+		crate.visibilityLayer = 1;
+		// out of the camera's sight, once the world has culled it
+		crate.pos.x = 1000;
+		crate.updateBounds();
+		app.world.update(16);
+		expect(reason("crate")).toBe("off camera");
+		// what is in a container that is not drawn, whatever its own flags
+		group.alpha = 0;
+		expect(reason("barrel")).toBe("parent");
+		expect(reason("props")).toBe("transparent");
+		group.alpha = 1;
+		// a camera is not drawn, and needs no reason
+		expect(query.overview().cameras[0].notDrawn).toBeNull();
+		expect(query.overview().cameras[0].drawn).toBe(false);
+	});
+
+	it("follows values frame by frame, the game paused first", () => {
+		crate.alwaysUpdate = true;
+		crate.update = () => {
+			crate.pos.x += 2;
+			return true;
+		};
+		// a trace runs frames: the stage here is stopped
+		state.restart();
+		try {
+			const [crateNode] = query.find({ name: "crate" });
+			const trace = query.trace(
+				crateNode.id,
+				["pos.x", "anchorPoint", "no.such.thing"],
+				3,
+			);
+			expect(state.isPaused()).toBe(true);
+			expect(trace?.ran).toBe(3);
+			expect(trace?.paths).toEqual(["pos.x", "anchorPoint", "no.such.thing"]);
+			expect(trace?.frames.map((frame) => frame.values[0])).toEqual([
+				120, 122, 124, 126,
+			]);
+			// an object as the dock writes it; nothing there is null
+			expect(trace?.frames[0].values[1]).toBe("0, 0");
+			expect(trace?.frames[0].values[2]).toBeNull();
+			expect(sent(trace)).toEqual(trace);
+			expect(query.trace("no such id", ["pos.x"])).toBeNull();
+		} finally {
+			if (state.isPaused()) {
+				state.resume();
+			}
+			state.stop();
+		}
+	});
+
+	it("says what a body touches, why two bodies collide or not, and what stands between", () => {
+		const solid = (name: string, x: number, y: number, size: number) => {
+			const box = new Renderable(x, y, size, size);
+			box.name = name;
+			box.anchorPoint.set(0, 0);
+			box.body = new Body(box, new Rect(0, 0, size, size));
+			app.world.addChild(box);
+			return box;
+		};
+		const wall = solid("wall", 140, 20, 40);
+		wall.body.collisionType = collision.types.WORLD_SHAPE;
+		const ghost = solid("ghost", 150, 30, 20);
+		ghost.body.collisionType = collision.types.ENEMY_OBJECT;
+		// it goes through walls: its mask leaves them out
+		ghost.body.collisionMask = collision.types.PLAYER_OBJECT;
+		const player = solid("player", 20, 20, 20);
+		player.body.collisionType = collision.types.PLAYER_OBJECT;
+		const goal = solid("goal", 280, 20, 20);
+		goal.body.collisionType = collision.types.COLLECTABLE_OBJECT;
+		app.world.update(16);
+		const id = (name: string) => query.find({ name })[0].id;
+		try {
+			const touching = query.collisions(id("ghost"));
+			expect(touching?.body).toEqual({
+				collisionType: collision.types.ENEMY_OBJECT,
+				collisionMask: collision.types.PLAYER_OBJECT,
+				type: ["ENEMY_OBJECT"],
+				mask: ["PLAYER_OBJECT"],
+			});
+			expect(
+				touching?.touching.map((entry) => [entry.node.name, entry.canCollide]),
+			).toEqual([["wall", false]]);
+			const pair = query.collides(id("ghost"), id("wall"));
+			expect(pair?.canCollide).toBe(false);
+			expect(pair?.overlapping).toBe(true);
+			expect(pair?.why).toContain("first one's collisionMask");
+			expect(pair?.why).toContain("WORLD_SHAPE");
+			ghost.body.collisionMask = collision.types.ALL_OBJECT;
+			expect(query.collides(id("ghost"), id("wall"))).toMatchObject({
+				canCollide: true,
+				why: null,
+			});
+			expect(query.collides(id("player"), id("goal"))?.overlapping).toBe(false);
+			// no body, no answer
+			expect(query.collisions(id("hero"))).toBeNull();
+			expect(query.collides(id("hero"), id("wall"))).toBeNull();
+			// the wall stands between the player and the goal...
+			const blocked = query.ray(id("player"), id("goal"));
+			expect(blocked?.hit?.name).toBe("wall");
+			expect(blocked?.reaches).toBe(false);
+			expect(blocked?.point?.x).toBeCloseTo(140, 0);
+			// ...and once it is gone, the ray reaches it
+			app.world.removeChildNow(wall);
+			app.world.removeChildNow(ghost);
+			app.world.update(16);
+			const clear = query.ray(id("player"), id("goal"));
+			expect(clear?.hit?.name).toBe("goal");
+			expect(clear?.reaches).toBe(true);
+			expect(sent(clear)).toEqual(clear);
+		} finally {
+			for (const box of [wall, ghost, player, goal]) {
+				if (box.ancestor !== undefined) {
+					app.world.removeChildNow(box);
+				}
+			}
+		}
+	});
+
+	it("opens and moves the inspector's view, shows overlays, and closes it", () => {
+		// a running game, which the view pauses
+		state.restart();
+		try {
+			const [crateNode] = query.find({ name: "crate" });
+			const view = query.view({ node: crateNode.id, closer: 2 });
+			expect(view?.readout).toEqual(expect.any(String));
+			expect(inspector.isOpen).toBe(true);
+			expect(state.isPaused()).toBe(true);
+			expect(query.overview().inspectorOpen).toBe(true);
+			// framed: the crate is in the middle of the screen now
+			const screen = query.find({ name: "crate" })[0].screen;
+			expect((screen?.x ?? 0) + (screen?.width ?? 0) / 2).toBeCloseTo(160, -1);
+			expect(query.overlays({ bounds: true })).toMatchObject({ bounds: true });
+			expect(query.overlays({ bounds: false })).toMatchObject({
+				bounds: false,
+			});
+			expect(query.view({ node: "no such id" })).toBeNull();
+			expect(query.closeInspector()).toBe(true);
+			expect(inspector.isOpen).toBe(false);
+			// running again: it was running when the view opened
+			expect(state.isPaused()).toBe(false);
+			expect(query.closeInspector()).toBe(false);
+		} finally {
+			if (state.isPaused()) {
+				state.resume();
+			}
+			state.stop();
+		}
+	});
+
+	it("changes one plain value, and says why when it does not", () => {
+		const [crateNode] = query.find({ name: "crate" });
+		expect(query.set(crateNode.id, "alpha", 0.5)).toEqual({
+			set: true,
+			before: 1,
+			after: 0.5,
+			error: null,
+		});
+		expect(crate.alpha).toBe(0.5);
+		expect(query.set(crateNode.id, "pos.x", 30)).toMatchObject({
+			set: true,
+			after: 30,
+		});
+		expect(crate.pos.x).toBe(30);
+		// the kind it holds, a property it has, a plain value, a node there
+		expect(query.set(crateNode.id, "alpha", "high").error).toContain(
+			"give a number",
+		);
+		expect(query.set(crateNode.id, "nothing", 1).error).toContain("no nothing");
+		expect(query.set(crateNode.id, "pos", 1).error).toContain(
+			"only a number, a string or a boolean",
+		);
+		expect(query.set(crateNode.id, "alpha", Number.NaN).error).toContain(
+			"finite",
+		);
+		expect(query.set("no such id", "alpha", 1).set).toBe(false);
+		expect(crate.alpha).toBe(0.5);
+		crate.alpha = 1;
 	});
 
 	it("says what is under a point of the screen, and selects for the person looking", () => {

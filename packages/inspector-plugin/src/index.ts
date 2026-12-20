@@ -20,12 +20,20 @@ export { InspectorPlugin } from "./plugin.ts";
 export { type Watch, WatchList } from "./properties/watchList.ts";
 export {
 	InspectorQuery,
+	type NotDrawn,
+	type QueryCollides,
+	type QueryCollisions,
 	type QueryNode,
 	type QueryPerformance,
+	type QueryRay,
+	type QueryRect,
 	type QueryReport,
 	type QueryRow,
+	type QueryTrace,
 	type QueryTree,
 } from "./query/inspectorQuery.ts";
+export type { QuerySetOutcome, QueryValue } from "./query/paths.ts";
+export type { QueryBodyMasks } from "./query/physicsProbe.ts";
 export { FileWatcher, type FileWatcherOptions } from "./reload/fileWatcher.ts";
 export { Bookmarks } from "./scene/bookmarks.ts";
 export { pickAll } from "./scene/picking.ts";

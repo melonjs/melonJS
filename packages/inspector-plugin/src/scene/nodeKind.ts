@@ -114,6 +114,27 @@ function collisionName(type: number): string | undefined {
 }
 
 /**
+ * The collision types a bit mask holds, by their names in
+ * `collision.types`: one name for a mask of every type or of none, the
+ * name of each type in it otherwise.
+ * @param bits - a body's `collisionType` or `collisionMask`
+ * @returns the names
+ */
+export function collisionTypeNames(bits: number): string[] {
+	const whole = collisionName(bits);
+	if (whole !== undefined) {
+		return [whole];
+	}
+	const names: string[] = [];
+	for (let bit = 1; bit !== 0 && bit <= bits >>> 0; bit = (bit << 1) >>> 0) {
+		if ((bits & bit) !== 0) {
+			names.push(collisionName(bit) ?? `0x${bit.toString(16).toUpperCase()}`);
+		}
+	}
+	return names;
+}
+
+/**
  * What tells a renderable from others of its class, when its name does not:
  * the class and the id a Tiled object was given, and what its body collides
  * as. A level's collision shapes are twenty `Renderable`s without it.

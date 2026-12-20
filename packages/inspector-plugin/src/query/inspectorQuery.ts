@@ -1,5 +1,6 @@
 import {
 	type Application,
+	Camera2d,
 	Camera3d,
 	Container,
 	pool,
@@ -15,7 +16,9 @@ import type {
 } from "../actions/actionList.ts";
 import type { AssetCatalog } from "../assets/assetCatalog.ts";
 import type { EventLog, LoggedEvent } from "../events/eventLog.ts";
-import { countScene } from "../geometry/sceneOverlays.ts";
+import type { Axis } from "../geometry/orientation.ts";
+import { countScene, type OverlayName } from "../geometry/sceneOverlays.ts";
+import { screenBoundsOf } from "../geometry/screenBounds.ts";
 import { currentLevel, formatOf } from "../levels/currentLevel.ts";
 import type { CostRow } from "../perf/costRecorder.ts";
 import { type FrameSample, heapBytes } from "../perf/frameMeter.ts";
@@ -38,10 +41,39 @@ import type { Selection } from "../scene/selection.ts";
 import type { InspectorGroup } from "../types.ts";
 import { formatValue } from "../util/format.ts";
 import { asText, read } from "../util/read.ts";
+import { framePicture } from "./framePicture.ts";
+import {
+	type QuerySetOutcome,
+	type QueryValue,
+	readPath,
+	writePath,
+} from "./paths.ts";
+import {
+	bodyOf,
+	boundsOverlap,
+	castRay,
+	masksOf,
+	overlapping,
+	type QueryBodyMasks,
+	whyNotColliding,
+} from "./physicsProbe.ts";
+
+/**
+ * A rectangle on the game's screen, in renderer pixels from its top left
+ * corner, in whole pixels: the units of {@link InspectorQuery.at} and of a
+ * click on the game.
+ * @category Inspector
+ */
+export interface QueryRect {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
 
 /**
  * A node of the scene as a query names it: enough to tell it from its
- * neighbours and to ask for it again.
+ * neighbours, to ask for it again, and to find it on the screen.
  * @category Inspector
  */
 export interface QueryNode {
@@ -59,7 +91,29 @@ export interface QueryNode {
 	children: number;
 	/** whether a camera draws it now */
 	drawn: boolean;
+	/**
+	 * Why a camera does not draw it, when `drawn` is false: `"transparent"`,
+	 * its opacity is 0; `"layer"`, its visibility layer is off; `"off
+	 * camera"`, it is out of every camera's sight; `"parent"`, a container
+	 * it is in is not drawn, for one of those reasons. `null` when it is
+	 * drawn, and for a camera, which is no part of what is drawn.
+	 */
+	notDrawn: NotDrawn | null;
+	/**
+	 * Where its bounds are on the screen, through the game's main camera,
+	 * whole: not cut to the screen, so one half off it keeps its size, and
+	 * one off it altogether lies outside `overview().screen`. `null` for
+	 * what has no place there: a camera, a container of nothing, or, in 3D,
+	 * a box that reaches behind the camera.
+	 */
+	screen: QueryRect | null;
 }
+
+/**
+ * Why a node is not drawn: see {@link QueryNode.notDrawn}.
+ * @category Inspector
+ */
+export type NotDrawn = "transparent" | "layer" | "off camera" | "parent";
 
 /**
  * A node with the nodes inside it, as {@link InspectorQuery.tree} gives it.
@@ -139,6 +193,75 @@ export interface QueryPerformance {
 	costs: CostRow[];
 }
 
+/**
+ * A node's values frame after frame: {@link InspectorQuery.trace}.
+ * @category Inspector
+ */
+export interface QueryTrace {
+	/** the paths read, in the order of each frame's values */
+	paths: string[];
+	/** frame 0, as the call found the game, then one row per frame run */
+	frames: { frame: number; values: QueryValue[] }[];
+	/** how many frames ran: fewer than asked when the game began loading */
+	ran: number;
+}
+
+/**
+ * What a body touches and may collide with: {@link InspectorQuery.collisions}.
+ * @category Inspector
+ */
+export interface QueryCollisions {
+	node: QueryNode;
+	/** what it collides as, and with what */
+	body: QueryBodyMasks;
+	/** the bodies whose boxes overlap it now, and whether it may collide with each */
+	touching: { node: QueryNode; canCollide: boolean }[];
+}
+
+/**
+ * Whether two bodies may collide: {@link InspectorQuery.collides}.
+ * @category Inspector
+ */
+export interface QueryCollides {
+	/** whether their masks let them collide */
+	canCollide: boolean;
+	/** what stops them, in words; `null` when nothing does */
+	why: string | null;
+	/** whether their bounds overlap now */
+	overlapping: boolean;
+	/** what each collides as, and with what, the first one first */
+	bodies: [QueryBodyMasks, QueryBodyMasks];
+}
+
+/**
+ * What a ray met: {@link InspectorQuery.ray}.
+ * @category Inspector
+ */
+export interface QueryRay {
+	/** what it met first, or `null` for nothing */
+	hit: QueryNode | null;
+	/** whether what it met first is where it was cast to */
+	reaches: boolean;
+	/** where it met it, in world units; `null` for nothing */
+	point: { x: number; y: number; z?: number } | null;
+	/** how far along the ray: 0 at the middle of where it was cast from, 1 at the middle of where it goes */
+	fraction: number | null;
+}
+
+/** a move of the inspector's view, as the plugin carries it out */
+export interface ViewMove {
+	/** bring this renderable to the middle of the view */
+	target?: Renderable | undefined;
+	/** look along this world axis (3D) */
+	axis?: Axis | undefined;
+	/** from its positive end, or its negative one */
+	positive?: boolean | undefined;
+	/** notches closer, negative for further */
+	closer?: number | undefined;
+	/** back to the view the game had */
+	reset?: boolean | undefined;
+}
+
 /** what the query reads from: given by the plugin, which owns each */
 export interface QuerySources {
 	app: Application;
@@ -162,7 +285,27 @@ export interface QuerySources {
 	onActionRan: () => void;
 	/** run the paused game for some frames: whether they ran */
 	step: (frames: number) => boolean;
+	/** open the inspector: the game paused, its camera the inspector's */
+	open: () => void;
+	/** close the inspector: the game's camera given back, the game running again unless it was paused */
+	close: () => void;
+	/** move the inspector's view, the inspector open: how far in it is now */
+	moveView: (move: ViewMove) => string;
+	/** show or hide overlays: which are shown now */
+	overlays: (
+		show: Partial<Record<OverlayName, boolean>>,
+	) => Record<OverlayName, boolean>;
 }
+
+/** the axes `view()` looks along, by the end it looks from */
+const ALONG: Record<string, [Axis, boolean]> = {
+	x: ["x", true],
+	"-x": ["x", false],
+	y: ["y", true],
+	"-y": ["y", false],
+	z: ["z", true],
+	"-z": ["z", false],
+};
 
 /** how many nodes a tree or a search gives at most, unless asked otherwise */
 const MOST = 500;
@@ -184,10 +327,13 @@ const isContainer = (target: Renderable): target is Container =>
  * the inspector and look.
  *
  * Everything it returns is plain JSON: numbers, strings, booleans, lists and
- * records of those. It reads the game and changes nothing in it, but for
- * three calls: `select` moves the inspector's own selection, `runAction`
- * runs what the game itself added as an action, and `step` runs the game
- * for some frames. It works whether the inspector is open or closed.
+ * records of those. It reads the game and changes nothing in it, but for the
+ * calls that say so: `select` moves the inspector's own selection, `view`,
+ * `overlays` and `closeInspector` open, move and close the inspector's view
+ * (which pauses the game while it is open), `runAction` runs what the game
+ * itself added as an action, `step` and `trace` run the game for some
+ * frames, and `set` changes one value. It works whether the inspector is
+ * open or closed.
  * @example
  * const inspector = plugin.cache.inspector;
  * inspector.query.overview();                  // what is running
@@ -248,6 +394,7 @@ export class InspectorQuery {
 		camera: "2d" | "3d";
 		screen: { width: number; height: number };
 		paused: boolean;
+		loading: boolean;
 		inspectorOpen: boolean;
 		level: { name: string; format: string } | null;
 		cameras: QueryNode[];
@@ -264,6 +411,7 @@ export class InspectorQuery {
 			camera: app.viewport instanceof Camera3d ? "3d" : "2d",
 			screen: { width: app.renderer.width, height: app.renderer.height },
 			paused: state.isPaused(),
+			loading: state.isCurrent(state.LOADING),
 			inspectorOpen: this.sources.isOpen(),
 			level:
 				level === undefined || levelName === undefined
@@ -676,6 +824,232 @@ export class InspectorQuery {
 		return { ...this.monitoring.stop(), costs: rows };
 	}
 
+	/**
+	 * The game's frame as its renderer draws it, as a PNG: its own pixels, at
+	 * the renderer's size, without the inspector's overlays. A frame is
+	 * drawn for it, and read in the task that drew it: what a measurement of
+	 * colours is taken from, rather than the canvas as the page shows it,
+	 * larger or smaller and smoothed.
+	 * @returns the PNG, in base64
+	 */
+	async picture(): Promise<string> {
+		return framePicture(this.sources.app);
+	}
+
+	/**
+	 * Follow values of a node frame after frame: the paused game is run for
+	 * some frames, as `step` runs it, and each value is read after each one.
+	 * A running game is paused first, and stays paused. Not a reading: it
+	 * runs the game.
+	 * @param id - the node's id
+	 * @param paths - what to read, as dotted paths on the node: `"pos.y"`,
+	 * `"body.vel.y"`, `"alpha"`; at most 8
+	 * @param [frames] - how many frames to run (60), at most 600
+	 * @returns the values, frame 0 as the call found them; `null` when there
+	 * is no such node
+	 * @example
+	 * // a jump, frame by frame
+	 * $inspector.trace(player.id, ["pos.y", "body.vel.y"], 40);
+	 */
+	trace(id: string, paths: string[], frames = 60): QueryTrace | null {
+		const target = this.resolve(id);
+		if (target === null) {
+			return null;
+		}
+		const read8 = paths.slice(0, 8);
+		const count = Math.max(0, Math.min(600, Math.floor(frames)));
+		const values = () => read8.map((path) => readPath(target, path));
+		const trace: QueryTrace = {
+			paths: read8,
+			frames: [{ frame: 0, values: values() }],
+			ran: 0,
+		};
+		if (count > 0 && !state.isPaused()) {
+			state.pause();
+		}
+		for (let frame = 1; frame <= count; frame++) {
+			if (!this.sources.step(1)) {
+				break;
+			}
+			trace.ran = frame;
+			trace.frames.push({ frame, values: values() });
+		}
+		return trace;
+	}
+
+	/**
+	 * What a node's physics body collides as and with what, and the bodies
+	 * whose boxes overlap it now, by the physics' own region query: each
+	 * with whether the two masks let them collide.
+	 * @param id - the node's id
+	 * @returns the collisions, or `null` when there is no such node, or it
+	 * has no body
+	 */
+	collisions(id: string): QueryCollisions | null {
+		const target = this.resolve(id);
+		const body = target === null ? null : bodyOf(target);
+		if (target === null || body === null) {
+			return null;
+		}
+		return {
+			node: this.node(target),
+			body: masksOf(body),
+			touching: overlapping(this.sources.app, target).map((other) => {
+				const otherBody = bodyOf(other);
+				return {
+					node: this.node(other),
+					canCollide:
+						otherBody !== null && whyNotColliding(body, otherBody) === null,
+				};
+			}),
+		};
+	}
+
+	/**
+	 * Whether two nodes' bodies may collide, by the engine's rule (each
+	 * one's mask holds a type of the other), what stops them when they may
+	 * not, and whether their bounds overlap now.
+	 * @param a - one node's id
+	 * @param b - the other's
+	 * @returns the answer, or `null` when either is no node or has no body
+	 */
+	collides(a: string, b: string): QueryCollides | null {
+		const first = this.resolve(a);
+		const second = this.resolve(b);
+		const bodyA = first === null ? null : bodyOf(first);
+		const bodyB = second === null ? null : bodyOf(second);
+		if (first === null || second === null || bodyA === null || bodyB === null) {
+			return null;
+		}
+		const why = whyNotColliding(bodyA, bodyB);
+		return {
+			canCollide: why === null,
+			why,
+			overlapping: boundsOverlap(this.sources.app, first, second),
+			bodies: [masksOf(bodyA), masksOf(bodyB)],
+		};
+	}
+
+	/**
+	 * Cast a ray through the physics from the middle of one node to the
+	 * middle of another, and say what it meets first: whether anything
+	 * stands between them. The node it starts from is not met.
+	 * @param from - the id of the node it starts from
+	 * @param to - the id of the node it goes to
+	 * @returns what it met, or `null` when either is no node, or the physics
+	 * casts no rays
+	 */
+	ray(from: string, to: string): QueryRay | null {
+		const start = this.resolve(from);
+		const end = this.resolve(to);
+		if (start === null || end === null) {
+			return null;
+		}
+		const hit = castRay(this.sources.app, start, end);
+		if (hit === null) {
+			return null;
+		}
+		return {
+			hit: hit.renderable === null ? null : this.node(hit.renderable),
+			reaches: hit.renderable === end,
+			point: hit.point,
+			fraction: hit.fraction,
+		};
+	}
+
+	/**
+	 * Open the inspector's view, and move it: onto a node, along a world
+	 * axis, closer or further. Opening it pauses the game and lends its
+	 * camera to the inspector until `closeInspector()`, which gives both
+	 * back; a screenshot then shows the view, with the overlays shown.
+	 * @param [move] - how to move it; nothing, to open it as it is
+	 * @param [move.node] - the id of a node to bring to the middle, whole
+	 * @param [move.along] - look along a world axis, from its positive end
+	 * (`"x"`, `"y"`, `"z"`) or its negative one (`"-x"`, `"-y"`, `"-z"`); 3D
+	 * @param [move.closer] - notches closer, or further when negative
+	 * @param [move.reset] - back to the view the game had, before the rest
+	 * @returns how far in the view is, as the toolbar writes it; `null` when
+	 * `node` names no node
+	 */
+	view(
+		move: {
+			node?: string;
+			along?: "x" | "-x" | "y" | "-y" | "z" | "-z";
+			closer?: number;
+			reset?: boolean;
+		} = {},
+	): { readout: string } | null {
+		const target =
+			move.node === undefined ? undefined : this.resolve(move.node);
+		if (target === null) {
+			return null;
+		}
+		const along = move.along === undefined ? undefined : ALONG[move.along];
+		this.sources.open();
+		return {
+			readout: this.sources.moveView({
+				target,
+				axis: along?.[0],
+				positive: along?.[1],
+				closer: move.closer,
+				reset: move.reset,
+			}),
+		};
+	}
+
+	/**
+	 * Show or hide the overlays drawn over the game while the inspector is
+	 * open: every bounding box, every body's collision shapes, an arrow on
+	 * every moving body, the lights. What is not named stays as it is.
+	 * @param show - which to show (`true`) or hide (`false`)
+	 * @returns which are shown now
+	 */
+	overlays(
+		show: Partial<Record<OverlayName, boolean>>,
+	): Record<OverlayName, boolean> {
+		return this.sources.overlays(show);
+	}
+
+	/**
+	 * Close the inspector: the game's camera goes back to its own view, and
+	 * the game runs again unless it was paused when the inspector opened.
+	 * @returns whether it was open
+	 */
+	closeInspector(): boolean {
+		const open = this.sources.isOpen();
+		this.sources.close();
+		return open;
+	}
+
+	/**
+	 * Change one value of a node, as an assignment in the game's code does:
+	 * a property it has already, by its dotted path, to a value of the kind
+	 * it holds (a number, a string or a boolean). For trying a fix before
+	 * writing it. It changes the game.
+	 * @param id - the node's id
+	 * @param path - the property, as a dotted path on the node: `"alpha"`,
+	 * `"pos.x"`, `"shadowGroundY"`
+	 * @param value - the new value
+	 * @returns what became of it: whether it was changed, the value before
+	 * and after, and why not when it was not
+	 */
+	set(id: string, path: string, value: unknown): QuerySetOutcome {
+		const target = this.resolve(id);
+		if (target === null) {
+			return {
+				set: false,
+				before: null,
+				after: null,
+				error: `No node ${id} in the scene.`,
+			};
+		}
+		const outcome = writePath(target, path, value);
+		if (outcome.set) {
+			this.sources.onActionRan();
+		}
+		return outcome;
+	}
+
 	/** whether a monitoring is under way */
 	get isMonitoring(): boolean {
 		return this.monitoring.isRunning;
@@ -683,6 +1057,8 @@ export class InspectorQuery {
 
 	// a node as a query names it
 	private node(target: Renderable): QueryNode {
+		const camera = target instanceof Camera2d;
+		const notDrawn = camera ? null : this.notDrawnOf(target);
 		return {
 			id: this.idOf(target),
 			name: nameOf(target),
@@ -690,12 +1066,69 @@ export class InspectorQuery {
 			detail: detailOf(target),
 			kind: kindOf(target).tone,
 			children: isContainer(target) ? target.getChildren().length : 0,
-			// a camera is no part of what is drawn, and has neither flag
-			drawn:
-				target.getOpacity() > 0 &&
-				target.visibilityLayer !== 0 &&
-				(read(target, "inViewport") === true ||
-					read(target, "isFloating") === true),
+			// a camera is no part of what is drawn
+			drawn: !camera && notDrawn === null,
+			notDrawn,
+			screen: this.screenOf(target),
+		};
+	}
+
+	// why a renderable is not drawn, its containers first: `null` when it is
+	private notDrawnOf(target: Renderable): NotDrawn | null {
+		const world = this.sources.app.world;
+		for (
+			let parent = parentOf(target);
+			parent !== undefined && parent !== world;
+			parent = parentOf(parent)
+		) {
+			if (this.ownReason(parent) !== null) {
+				return "parent";
+			}
+		}
+		return this.ownReason(target);
+	}
+
+	// why a renderable is not drawn by its own flags, its containers aside
+	private ownReason(target: Renderable): NotDrawn | null {
+		if (target.getOpacity() <= 0) {
+			return "transparent";
+		}
+		if (target.visibilityLayer === 0) {
+			return "layer";
+		}
+		// the world is what the cameras look at, not something in their sight
+		if (
+			target !== this.sources.app.world &&
+			read(target, "inViewport") !== true &&
+			read(target, "isFloating") !== true
+		) {
+			return "off camera";
+		}
+		return null;
+	}
+
+	// a node's bounds on the screen, through the game's main camera, in
+	// whole pixels that cover it
+	private screenOf(target: Renderable): QueryRect | null {
+		// a camera is what the screen is seen through, not a part of it
+		if (target instanceof Camera2d) {
+			return null;
+		}
+		const { app } = this.sources;
+		const rect = screenBoundsOf(target, app.viewport, app.world);
+		if (
+			rect === null ||
+			!Number.isFinite(rect.x + rect.y + rect.width + rect.height)
+		) {
+			return null;
+		}
+		const x = Math.floor(rect.x);
+		const y = Math.floor(rect.y);
+		return {
+			x,
+			y,
+			width: Math.ceil(rect.x + rect.width) - x,
+			height: Math.ceil(rect.y + rect.height) - y,
 		};
 	}
 

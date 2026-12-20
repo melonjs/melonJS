@@ -26,7 +26,7 @@ import { FrameMeter, heapBytes } from "./perf/frameMeter.ts";
 import { ProfilerData } from "./perf/profilerData.ts";
 import { defaultGroups } from "./properties/sections.ts";
 import { WatchList } from "./properties/watchList.ts";
-import { InspectorQuery } from "./query/inspectorQuery.ts";
+import { InspectorQuery, type ViewMove } from "./query/inspectorQuery.ts";
 import { bookmarkStorage } from "./reload/bookmarkStore.ts";
 import { popoutStorage } from "./reload/popoutStore.ts";
 import { ReloadWatch } from "./reload/reloadWatch.ts";
@@ -388,6 +388,21 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			actions: this.actions,
 			onActionRan: this.onActionRan,
 			step: (frames) => this.step(frames),
+			open: () => {
+				this.open();
+			},
+			close: () => {
+				this.close();
+			},
+			moveView: (move) => this.moveView(move),
+			overlays: (show) => {
+				for (const [name, on] of Object.entries(show)) {
+					if (typeof on === "boolean") {
+						this.toggleOverlay(name as OverlayName, on);
+					}
+				}
+				return { ...this.settings.overlays };
+			},
 		});
 		this.queryHandle = new ConsoleHandle(
 			options.consoleHandle === false ? false : "$inspector",
@@ -977,6 +992,32 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.camera.move(() => {
 			view.frame(target);
 		});
+	}
+
+	/**
+	 * Move the view, the inspector open: what the query's `view()` asks.
+	 * @param move - how: back to the game's view first, then onto a
+	 * renderable, along an axis, closer or further
+	 * @returns how far in the view is now, as the toolbar writes it
+	 * @ignore
+	 */
+	moveView(move: ViewMove): string {
+		this.camera.move((view) => {
+			if (move.reset === true) {
+				view.reset();
+			}
+			if (move.target !== undefined) {
+				view.frame(move.target);
+			}
+			if (move.axis !== undefined) {
+				view.lookAlong(move.axis, move.positive !== false);
+			}
+			const notches = Math.trunc(move.closer ?? 0);
+			for (let i = 0; i < Math.min(Math.abs(notches), 20); i++) {
+				view.step(notches > 0);
+			}
+		});
+		return this.camera.view?.readout ?? "";
 	}
 
 	/** Back to the view the game had when the inspector opened. */

@@ -15,8 +15,11 @@ Options
   --browser <path>    the browser's program (or MELONJS_INSPECTOR_BROWSER)
   --channel <name>    an installed browser by name: chrome, msedge
   --browser-arg <a>   one more argument for the browser; may be repeated
+  --allow-edits       offer set_value, which changes values in the game
   --help              this text
 `;
+
+let allowEdits = false;
 
 function options(argv: string[]): BrowserOptions | null {
 	const browser: BrowserOptions = {
@@ -36,6 +39,8 @@ function options(argv: string[]): BrowserOptions | null {
 			browser.channel = argv[++i];
 		} else if (arg === "--browser-arg") {
 			browser.args?.push(argv[++i] ?? "");
+		} else if (arg === "--allow-edits") {
+			allowEdits = true;
 		} else {
 			process.stderr.write(`unknown option: ${arg}\n`);
 			return null;
@@ -50,7 +55,7 @@ if (browser === null) {
 	process.exit(0);
 }
 const session = new GameSession(browser);
-const server = createServer(session, packageJson.version);
+const server = createServer(session, packageJson.version, { allowEdits });
 const stop = (): void => {
 	void session.close().finally(() => process.exit(0));
 };
