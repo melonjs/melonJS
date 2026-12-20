@@ -6,13 +6,16 @@ import {
 	Vector2,
 } from "@esotericsoftware/spine-core";
 import * as spineWebGL from "@esotericsoftware/spine-webgl";
-import { Math, plugin, Renderable } from "melonjs";
+import { Math, Matrix3d, plugin, Renderable } from "melonjs";
 import { drawDebug } from "./debug.js";
-import { getManagedContext } from "./glContext.js";
+import { drawOutsideTheEngine, getManagedContext } from "./glContext.js";
 import SkeletonRenderer from "./SkeletonRenderer.js";
 import { SpinePlugin } from "./SpinePlugin.js";
 import WebGLSpineBatcher from "./WebGLSpineBatcher.js";
 import WebGPUSpineBatcher from "./WebGPUSpineBatcher.js";
+
+// the model-view-projection of Spine's debug renderer, reused every frame
+const debugMVP = new Matrix3d();
 
 // Spine 4.3 ships an official Y-down switch — every Spine integration that
 // targets a Y-down coordinate system does this.
@@ -156,6 +159,13 @@ export default class Spine extends Renderable {
 			this.skeletonRenderer = new this.runtime.SkeletonRenderer(
 				glContext,
 				true,
+			);
+
+			// the debug renderer is Spine's own, with its WebGL pipeline
+			this.shapesShader = this.runtime.Shader.newColored(glContext);
+			this.shapes = new this.runtime.ShapeRenderer(glContext);
+			this.skeletonDebugRenderer = new this.runtime.SkeletonDebugRenderer(
+				glContext,
 			);
 		} else if (this.isWebGPU) {
 			// the canvas runtime supplies the image-backed asset classes
@@ -482,24 +492,43 @@ export default class Spine extends Renderable {
 			this.skeletonRenderer.draw(renderer, this.skeleton);
 		}
 
-		// Debug rendering, with the renderer's own lines on every renderer.
-		// WebGL used Spine's debug renderer, which draws through a WebGL
-		// pipeline of its own: once it had run, no Spine object was drawn
-		// again, the engine's batchers not knowing their state was gone.
 		if (this.debugOutlines) {
-			drawDebug(renderer, this.skeleton);
+			if (this.isWebGL) {
+				// Spine's debug renderer, through the current transform, as
+				// the skeleton itself is drawn, so that it follows the camera
+				// and the parents
+				drawOutsideTheEngine(renderer.gl, () => {
+					this.shapesShader.bind();
+					this.shapesShader.setUniform4x4f(
+						this.runtime.Shader.MVP_MATRIX,
+						debugMVP
+							.copy(renderer.projectionMatrix)
+							.multiply(renderer.currentTransform)
+							.toArray(),
+					);
+					this.shapes.begin(this.shapesShader);
+					this.skeletonDebugRenderer.draw(this.shapes, this.skeleton);
+					this.shapes.end();
+				});
+			} else {
+				// the same outlines, with the renderer's own lines
+				drawDebug(renderer, this.skeleton);
+			}
 		}
 
 		color.a = alpha;
 	}
 
 	/**
+	 * Disposes of all rendering-related resources to free GPU memory.
 	 * Called automatically when the renderable is removed from the world.
-	 * A Spine object holds no rendering resource of its own to free.
 	 */
 	dispose() {
-		// nothing of its own to free: the batchers and the textures belong
-		// to the renderer and to the asset manager
+		if (this.isWebGL) {
+			this.shapes.dispose();
+			this.shapesShader.dispose();
+			this.skeletonDebugRenderer.dispose();
+		}
 	}
 
 	/**

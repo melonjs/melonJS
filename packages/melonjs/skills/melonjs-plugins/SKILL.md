@@ -150,7 +150,8 @@ asset manager's path prefix is used (`plugin.get(SpinePlugin).assetManager
 .setPrefix("hero/")` before `new Spine`), else the one loaded last.
 
 `spine.debugRendering = true` draws a skeleton's outlines over it (bones,
-attachments, clip polygons), the same on every renderer from 4.1.0.
+regions, meshes, bounding boxes, paths, clip polygons): Spine's debug
+renderer on WebGL, and from 4.1.0 the same outlines on Canvas and WebGPU.
 
 An asset may also be a base64 data URI (4.1.0 and later), for a game shipped
 as one file. Its `name` is then the file name, and each page image of the
