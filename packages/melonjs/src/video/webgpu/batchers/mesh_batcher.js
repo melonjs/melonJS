@@ -475,10 +475,18 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 	 * @param {Matrix3d} shadowMatrix - the group matrix flattened onto the ground
 	 * @param {number} tint - tint colour in UINT32 (argb) format
 	 * @param {object} quad - the shared shadow quad
+	 * @param {Float32Array} [params] - the values the blobs are built from
+	 * (see `InstancedMesh#_drawInstancedGroundShadow`)
 	 * @ignore
 	 * @internal
 	 */
-	drawInstancedShadow(mesh, shadowMatrix, tint, quad) {
+	drawInstancedShadow(
+		mesh,
+		shadowMatrix,
+		tint,
+		quad,
+		params = mesh._shadowParams,
+	) {
 		const count = mesh.visibleInstanceCount;
 		if (count === 0) {
 			return;
@@ -486,7 +494,8 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 		this.flush();
 		this.updatePassState();
 		this.applyMeshMaterial(quad);
-		this.setPlacementUniforms(shadowMatrix, tint, quad);
+		// what the set shares, from which each blob is built
+		this.setPlacementUniforms(shadowMatrix, tint, quad, params);
 
 		// Cull state is a PIPELINE axis here, and `meshState.cullMode` /
 		// `frontFace` are written only by `WebGPURenderer.drawMesh` — which this
@@ -887,10 +896,13 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 	 *   when its vertices are already positioned
 	 * @param {number} tint - tint colour in UINT32 (argb) format
 	 * @param {object} mesh - the mesh (alphaCutoff / emissive source)
+	 * @param {Float32Array} [shadow] - an instanced shadow's set values (see
+	 * `InstancedMesh#_drawInstancedGroundShadow`), written over the material
+	 * slots its module does not read
 	 * @ignore
 	 * @internal
 	 */
-	setPlacementUniforms(modelMatrix, tint, mesh) {
+	setPlacementUniforms(modelMatrix, tint, mesh, shadow) {
 		const renderer = this.renderer;
 		const device = this.device;
 		const scratch = UNIFORM_SCRATCH;
@@ -998,6 +1010,12 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 		scratch[73] = map[1];
 		scratch[74] = map[2];
 		scratch[75] = map[3];
+
+		// an instanced shadow's set values, over the four material slots
+		// (params, emissive, specular, eye) its module reads them from
+		if (shadow !== undefined) {
+			scratch.set(shadow, 36);
+		}
 
 		const region = renderer.effectUniformArena.alloc(
 			MESH_UNIFORM_SIZE,

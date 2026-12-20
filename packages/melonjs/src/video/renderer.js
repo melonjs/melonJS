@@ -726,7 +726,8 @@ export default class Renderer {
 	 * @param {number} tint - packed ARGB tint for the draw
 	 * @param {string} [blend] - blend mode for this entry alone
 	 * @param {object} [instanced] - the `InstancedMesh` whose instance buffer
-	 * supplies one draw per instance, for the instanced tier
+	 * supplies one draw per instance, for the instanced tier; the values its
+	 * shadows are built from (`_shadowParams`) are COPIED with the matrix
 	 * @ignore
 	 * @internal
 	 */
@@ -746,6 +747,7 @@ export default class Renderer {
 				blend: "normal",
 				key: 0,
 				instanced: null,
+				shadowParams: null,
 				shader: null,
 			};
 			pool[at] = entry;
@@ -763,6 +765,14 @@ export default class Renderer {
 		entry.tint = tint;
 		entry.blend = blend ?? "normal";
 		entry.instanced = instanced ?? null;
+		// the values an instanced set's blobs are built from, copied for the
+		// same reason the matrix is: the set writes them again when it next
+		// draws, which may be before this entry is
+		const params = instanced?._shadowParams;
+		if (params !== undefined) {
+			entry.shadowParams ??= new Float32Array(16);
+			entry.shadowParams.set(params);
+		}
 		// The custom shader hosted on this draw, for the same reason the blend
 		// mode is held here: both backends read it LIVE off the renderer, and
 		// by the time the replay runs the renderable's `postDraw` has restored
@@ -1032,7 +1042,12 @@ export default class Renderer {
 					this.customShader = entry.shader ?? undefined;
 					this.currentTransform.copy(entry.view);
 					if (entry.instanced !== null) {
-						this.drawInstancedShadow(entry.instanced, entry.matrix, entry.mesh);
+						this.drawInstancedShadow(
+							entry.instanced,
+							entry.matrix,
+							entry.mesh,
+							entry.shadowParams,
+						);
 					} else {
 						this.drawMesh(entry.mesh, entry.matrix);
 					}

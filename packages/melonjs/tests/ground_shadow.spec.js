@@ -13,8 +13,10 @@ import {
 	WebGPURenderer,
 } from "../src/index.js";
 import {
+	footprintAxes,
 	getShadowQuad,
 	releaseShadowQuads,
+	SHADOW_MIN_AXIS_RATIO,
 } from "../src/renderable/groundshadow.js";
 import Renderer from "../src/video/renderer.js";
 import {
@@ -47,6 +49,46 @@ describe("Ground shadows (#1515)", () => {
 		uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
 		indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
 		normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
+	};
+
+	// a box from two opposite corners, for casters with a footprint, a height
+	// and an origin anywhere in or out of them
+	const boxGeometry = (min, max) => {
+		const [x0, y0, z0] = min;
+		const [x1, y1, z1] = max;
+		return {
+			vertices: new Float32Array([
+				x0,
+				y0,
+				z0,
+				x1,
+				y0,
+				z0,
+				x1,
+				y1,
+				z0,
+				x0,
+				y1,
+				z0,
+				x0,
+				y0,
+				z1,
+				x1,
+				y0,
+				z1,
+				x1,
+				y1,
+				z1,
+				x0,
+				y1,
+				z1,
+			]),
+			uvs: new Float32Array(16),
+			indices: new Uint16Array([
+				0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1, 3, 2, 6, 3, 6, 7,
+				0, 3, 7, 0, 7, 4, 1, 5, 6, 1, 6, 2,
+			]),
+		};
 	};
 
 	beforeAll(async () => {
@@ -271,6 +313,260 @@ describe("Ground shadows (#1515)", () => {
 	});
 
 	// ── the blended state, at the moment it matters ─────────────────────
+
+	describe("footprintAxes (#1933)", () => {
+		const axes = (a, b, c) => {
+			return footprintAxes(
+				a[0],
+				a[1],
+				b[0],
+				b[1],
+				c[0],
+				c[1],
+				new Float64Array(4),
+			);
+		};
+		// the ellipse two axes span, as the 2×2 matrix u uT + v vT
+		const ellipseOf = (vectors) => {
+			let p = 0;
+			let q = 0;
+			let r = 0;
+			for (const [x, z] of vectors) {
+				p += x * x;
+				q += x * z;
+				r += z * z;
+			}
+			return [p, q, r];
+		};
+		const expectSameEllipse = (out, a, b, c) => {
+			const got = ellipseOf([
+				[out[0], out[1]],
+				[out[2], out[3]],
+			]);
+			const want = ellipseOf([a, b, c]);
+			for (let i = 0; i < 3; i++) {
+				expect(got[i]).toBeCloseTo(want[i], 9);
+			}
+			// and the two axes square to each other
+			expect(out[0] * out[2] + out[1] * out[3]).toBeCloseTo(0, 9);
+		};
+
+		it("takes an upright caster's two ground axes as they are", () => {
+			const a = [Math.cos(0.4) * 3, Math.sin(0.4) * 3];
+			const c = [-Math.sin(0.4) * 2, Math.cos(0.4) * 2];
+			expect(Array.from(axes(a, [0, 0], c))).toEqual([...a, ...c]);
+		});
+
+		it("is the shadow of the ellipsoid in the box, for a caster tipped any way", () => {
+			for (const [a, b, c] of [
+				// tipped a little, a little more, half way, and sheared
+				[
+					[3, 0],
+					[0.02, 0.05],
+					[0, 2],
+				],
+				[
+					[2, 0.5],
+					[1, -1],
+					[-0.4, 2],
+				],
+				[
+					[1, 0],
+					[0, 1.4],
+					[0, 1.4],
+				],
+				[
+					[2, 0],
+					[0, 0],
+					[0.5, 2],
+				],
+			]) {
+				expectSameEllipse(axes(a, b, c), a, b, c);
+			}
+		});
+
+		it("keeps the first axis along a, when the longest is along c", () => {
+			// slightly tipped, and deeper than it is wide: the eigenvectors
+			// come out longest first, which is c's way (and short of the
+			// share the shorter axis is held to, which would change it)
+			const a = [1, 0];
+			const b = [0.05, 0.02];
+			const c = [0, 1.8];
+			const out = axes(a, b, c);
+			expectSameEllipse(out, a, b, c);
+			expect(out[0]).toBeGreaterThan(0.9);
+			expect(Math.abs(out[1])).toBeLessThan(0.1);
+			expect(out[3]).toBeGreaterThan(1.7);
+		});
+
+		it("takes a's way for a round blob, so a turned square turns its blob", () => {
+			// not upright (b has length), and round: any axes would do
+			const out = axes([1, 0], [0, 1], [0, 0]);
+			expect(out[0]).toBeCloseTo(1, 12);
+			expect(out[1]).toBeCloseTo(0, 12);
+			expect(Math.abs(out[3])).toBeCloseTo(1, 12);
+		});
+
+		it("holds the shorter axis to a share of the longer", () => {
+			const out = axes([4, 0], [0, 0], [0, 1]);
+			expect(out[3]).toBeCloseTo(4 * SHADOW_MIN_AXIS_RATIO, 12);
+			// one with no length at all grows across the other
+			const flat = axes([0, 0], [0, 0], [0, 2]);
+			expect(Math.hypot(flat[0], flat[1])).toBeCloseTo(
+				2 * SHADOW_MIN_AXIS_RATIO,
+				12,
+			);
+			expect(flat[0] * flat[2] + flat[1] * flat[3]).toBeCloseTo(0, 12);
+		});
+
+		it("gives nothing, and no NaN, for a caster with no size", () => {
+			expect(Array.from(axes([0, 0], [0, 0], [0, 0]))).toEqual([0, 0, 0, 0]);
+		});
+	});
+
+	describe("the blob's place and shape (#1933)", () => {
+		// the blob as drawn: its quad's model matrix, columns 0 and 2 the
+		// two ground axes of a unit square, 12-14 its middle
+		const blobOf = (mesh) => {
+			drawOnce(mesh);
+			drawOnce(mesh);
+			return [...renderer._shadowQuads.unlit._modelMatrix.val];
+		};
+		// its half-extent along a ground direction
+		const reach = (m, dx, dz) => {
+			return (
+				(Math.abs(m[0] * dx + m[2] * dz) + Math.abs(m[8] * dx + m[10] * dz)) / 2
+			);
+		};
+		// on the floor, so no height fade changes the size between draws
+		const caster = (min, max) => {
+			return makeMesh({
+				...boxGeometry(min, max),
+				castGroundShadow: true,
+				shadowGroundY: 0,
+			});
+		};
+
+		it("sits under the middle of the model, wherever its origin is", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const centred = caster([-1, -1, -1], [1, 1, 1]);
+			// the same box with its origin at a corner of its base
+			const corner = caster([0, -1, 0], [2, 1, 2]);
+			const a = blobOf(centred);
+			const b = blobOf(corner);
+			const s = corner.meshScale;
+			// moved by the box's middle, one model unit along x and z...
+			expect(b[12] - a[12]).toBeCloseTo(s, 4);
+			expect(b[14] - a[14]).toBeCloseTo(s, 4);
+			expect(b[13]).toBeCloseTo(a[13], 6);
+			// ...and the size of that box, where it was once made wide enough
+			// to reach the far corner from the origin: twice as wide
+			for (const i of [0, 2, 8, 10]) {
+				expect(b[i]).toBeCloseTo(a[i], 4);
+			}
+			centred.destroy();
+			corner.destroy();
+		});
+
+		it("stays where shadowGroundPoint puts it", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const corner = caster([0, -1, 0], [2, 1, 2]);
+			corner.shadowGroundPoint = [5, 40, 7];
+			const m = blobOf(corner);
+			// a point is an instruction: no middle is added to it
+			expect(m[12]).toBeCloseTo(5, 5);
+			expect(m[14]).toBeCloseTo(7, 5);
+			corner.destroy();
+		});
+
+		it("lays a tipped caster's height along the ground", (ctx) => {
+			requireWebGL(ctx, renderer);
+			// twice as tall as it is wide (any taller, and lying down its
+			// width would be held to half its length)
+			const post = caster([-0.5, -1, -0.5], [0.5, 1, 0.5]);
+			const upright = blobOf(post);
+			expect(reach(upright, 1, 0)).toBeCloseTo(reach(upright, 0, 1), 4);
+			// knocked onto its side, along x
+			post.rotate(Math.PI / 2, new Vector3d(0, 0, 1));
+			const lying = blobOf(post);
+			expect(reach(lying, 1, 0)).toBeCloseTo(reach(upright, 1, 0) * 2, 3);
+			expect(reach(lying, 0, 1)).toBeCloseTo(reach(upright, 0, 1), 4);
+			post.destroy();
+		});
+
+		it.for([false, true])(
+			"lays a tipped caster's length along what is drawn, rightHanded %s",
+			(rightHanded, ctx) => {
+				requireWebGL(ctx, renderer);
+				const post = makeMesh({
+					...boxGeometry([-0.5, -1, -0.5], [0.5, 1, 0.5]),
+					castGroundShadow: true,
+					shadowGroundY: 0,
+					rightHanded,
+				});
+				// tipped over along z, then turned: its height lies on the
+				// ground, at an angle only the right handedness gets right
+				post.rotate(Math.PI / 2, new Vector3d(1, 0, 0));
+				post.rotate(0.5, new Vector3d(0, 1, 0));
+				const m = blobOf(post);
+				// the drawn height axis, on the ground
+				const g = post._modelMatrix.val;
+				const along = [g[4], g[6]];
+				const length = Math.hypot(...along);
+				// the blob's longer axis
+				const u = [m[0], m[2]];
+				const v = [m[8], m[10]];
+				const long = Math.hypot(...u) > Math.hypot(...v) ? u : v;
+				const cos =
+					(long[0] * along[0] + long[1] * along[1]) /
+					(Math.hypot(...long) * length);
+				expect(Math.abs(cos)).toBeCloseTo(1, 4);
+				post.destroy();
+			},
+		);
+
+		it("grows smoothly as the caster tips, between the two", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const post = caster([-0.25, -1, -0.25], [0.25, 1, 0.25]);
+			const upright = reach(blobOf(post), 1, 0);
+			post.rotate(Math.PI / 4, new Vector3d(0, 0, 1));
+			const half = reach(blobOf(post), 1, 0);
+			post.rotate(Math.PI / 4, new Vector3d(0, 0, 1));
+			const lying = reach(blobOf(post), 1, 0);
+			expect(half).toBeGreaterThan(upright * 1.5);
+			expect(half).toBeLessThan(lying * 0.9);
+			post.destroy();
+		});
+
+		it("does not jump as a caster starts to tip", (ctx) => {
+			requireWebGL(ctx, renderer);
+			// an upright caster takes its two ground axes as they are, and
+			// one tipped at all goes through the general case: a hair's tip
+			// has to give the same blob, axis for axis and sign for sign
+			const post = caster([-1, -0.5, -0.4], [1, 0.5, 0.4]);
+			post.rotate(0.3, new Vector3d(0, 1, 0));
+			const upright = blobOf(post);
+			post.rotate(1e-5, new Vector3d(0, 0, 1));
+			const tipped = blobOf(post);
+			for (const i of [0, 2, 8, 10, 12, 14]) {
+				expect(tipped[i]).toBeCloseTo(upright[i], 3);
+			}
+			post.destroy();
+		});
+
+		it("keeps a square caster's blob its size as it turns, and turns it", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const square = caster([-1, -0.5, -1], [1, 0.5, 1]);
+			const a = blobOf(square);
+			square.rotate(Math.PI / 4, new Vector3d(0, 1, 0));
+			const b = blobOf(square);
+			expect(Math.hypot(b[0], b[2])).toBeCloseTo(Math.hypot(a[0], a[2]), 4);
+			expect(Math.hypot(b[8], b[10])).toBeCloseTo(Math.hypot(a[8], a[10]), 4);
+			// its first axis along the caster's own x, now an eighth of a turn
+			expect(Math.abs(Math.atan2(b[2], b[0]))).toBeCloseTo(Math.PI / 4, 4);
+			square.destroy();
+		});
+	});
 
 	describe("the draw state each range is issued under", () => {
 		/**
@@ -1273,6 +1569,89 @@ describe("Ground shadows (#1515)", () => {
 	});
 
 	describe("InstancedMesh", () => {
+		/**
+		 * The instanced shadow vertex stage replayed on the CPU, step for step
+		 * with `mesh-shadow-instanced.vert` and its WGSL twin: where corner
+		 * `k` of instance `i`'s blob lands in the set's own (group-local)
+		 * space, from the values the set hands the shader (`_shadowParams`)
+		 * and the instance's record. The pixel cases at the end check the
+		 * shader against what these assert.
+		 */
+		const CORNERS = [
+			[-0.5, -0.5],
+			[0.5, -0.5],
+			[0.5, 0.5],
+			[-0.5, 0.5],
+		];
+		const blobCorner = (mesh, i, k) => {
+			const P = mesh._shadowParams;
+			const r = mesh.getInstance(i).val;
+			const a = [r[0] * P[0], r[2] * P[0]];
+			const b = [r[4] * P[1], r[6] * P[1]];
+			const c = [r[8] * P[2], r[10] * P[2]];
+			const p = a[0] * a[0] + b[0] * b[0] + c[0] * c[0];
+			const q = a[0] * a[1] + b[0] * b[1] + c[0] * c[1];
+			const rr = a[1] * a[1] + b[1] * b[1] + c[1] * c[1];
+			const angle =
+				Math.abs(q) + Math.abs(p - rr) > 0
+					? 0.5 * Math.atan2(2 * q, p - rr)
+					: 0;
+			const e1 = [Math.cos(angle), Math.sin(angle)];
+			const e2 = [-e1[1], e1[0]];
+			const eigen = (e) => {
+				return Math.sqrt(
+					Math.max(p * e[0] * e[0] + 2 * q * e[0] * e[1] + rr * e[1] * e[1], 0),
+				);
+			};
+			let l1 = eigen(e1);
+			let l2 = eigen(e2);
+			const least = 0.5 * Math.max(l1, l2);
+			l1 = Math.max(l1, least);
+			l2 = Math.max(l2, least);
+			const extent = 0.5 * (l1 + l2);
+			let strength = 1;
+			if (P[7] > 0 && extent > 0) {
+				const height = P[12] * r[12] + P[13] * r[13] + P[14] * r[14] + P[15];
+				strength = Math.min(Math.max(1 - (height * P[7]) / extent, 0), 1);
+			}
+			const [vx, vz] = CORNERS[k];
+			const size = P[3] * (0.5 + 0.5 * strength);
+			const gx = (e1[0] * l1 * vx + e2[0] * l2 * vz) * size;
+			const gz = (e1[1] * l1 * vx + e2[1] * l2 * vz) * size;
+			const wx = P[8] * gx + P[10] * gz;
+			const wz = P[9] * gx + P[11] * gz;
+			return [
+				r[12] + r[0] * P[4] + r[4] * P[5] + r[8] * P[6] + wx,
+				r[13] + r[1] * P[4] + r[5] * P[5] + r[9] * P[6],
+				r[14] + r[2] * P[4] + r[6] * P[5] + r[10] * P[6] + wz,
+				strength,
+			];
+		};
+		/** that corner through the matrix handed to the draw: world space */
+		const landed = (m, mesh, i, k) => {
+			const [x, y, z] = blobCorner(mesh, i, k);
+			return [
+				m[0] * x + m[4] * y + m[8] * z + m[12],
+				m[1] * x + m[5] * y + m[9] * z + m[13],
+				m[2] * x + m[6] * y + m[10] * z + m[14],
+			];
+		};
+		/** instance `i`'s blob, as two half-axes in the set's own space */
+		const blobAxes = (mesh, i = 0) => {
+			const c0 = blobCorner(mesh, i, 0);
+			const c1 = blobCorner(mesh, i, 1);
+			const c3 = blobCorner(mesh, i, 3);
+			return {
+				u: [(c1[0] - c0[0]) / 2, 0, (c1[2] - c0[2]) / 2],
+				v: [(c3[0] - c0[0]) / 2, 0, (c3[2] - c0[2]) / 2],
+			};
+		};
+		/** instance `i`'s blob, its half-extent along a ground direction */
+		const reachAlong = (mesh, dx, dz, i = 0) => {
+			const { u, v } = blobAxes(mesh, i);
+			return Math.abs(u[0] * dx + u[2] * dz) + Math.abs(v[0] * dx + v[2] * dz);
+		};
+
 		const makeInstanced = (count, settings = {}) => {
 			const mesh = new InstancedMesh(0, 0, {
 				...GEOMETRY,
@@ -1311,14 +1690,14 @@ describe("Ground shadows (#1515)", () => {
 		/**
 		 * `shadowGroundNormal` on a SET: one plane for all of it, tilted.
 		 *
-		 * The vertex stage builds `instancePos + (v.x, 0, v.z) * footprint`
-		 * and pushes the sum through ONE matrix, so the slope has to live in
-		 * that matrix's Y row as the plane's equation: a vertical projection.
-		 * The quad is baked pre-rotated into the plane so the projection
-		 * returns its true shape. Nothing about that is visible from a draw
-		 * count, so these replay exactly what the shader computes, from the
-		 * matrix handed to `drawInstancedShadow` and the baked quad, and check
-		 * where every blob vertex lands. The first case is the one the
+		 * The vertex stage builds each blob around its instance and pushes it
+		 * through ONE matrix, so the slope has to live in that matrix's Y row
+		 * as the plane's equation: a vertical projection. The blob is turned
+		 * into the plane first, so the projection returns its true shape.
+		 * Nothing about that is visible from a draw count, so these replay
+		 * what the shader computes, from the matrix handed to
+		 * `drawInstancedShadow` and the set's values, and check where every
+		 * blob vertex lands. The first case is the one the
 		 * example found: a row left as the group's keeps each instance's
 		 * height but drops the quad's tilt, and a row zeroed drops both.
 		 */
@@ -1354,20 +1733,6 @@ describe("Ground shadows (#1515)", () => {
 				} finally {
 					spy.mockRestore();
 				}
-			};
-			/** the vertex stage replayed: Y of the baked vertex DROPPED */
-			const landed = (m, mesh, i, k) => {
-				const record = mesh.getInstance(i).val;
-				const footprint = Math.hypot(record[0], record[1], record[2]);
-				const v = mesh._shadowQuad.originalVertices;
-				const x = record[12] + v[k * 3] * footprint;
-				const y = record[13];
-				const z = record[14] + v[k * 3 + 2] * footprint;
-				return [
-					m[0] * x + m[4] * y + m[8] * z + m[12],
-					m[1] * x + m[5] * y + m[9] * z + m[13],
-					m[2] * x + m[6] * y + m[10] * z + m[14],
-				];
 			};
 			const NORMAL = [Math.sin(0.6), -Math.cos(0.6), 0];
 
@@ -1461,33 +1826,16 @@ describe("Ground shadows (#1515)", () => {
 		 * This used to be refused outright, on the grounds that an anisotropic
 		 * scale reaches the GPU through the group matrix and would smear the
 		 * instance POSITIONS along with each blob. That is true of the MATRIX
-		 * and only of the matrix: the vertex stage builds
-		 * `uModelMatrix * (instancePos + quadOffset * footprint)`, so the
-		 * shared QUAD is the one thing the positions never pass through — the
-		 * same reason the slope's tilt is baked there. One stretch, one
-		 * direction, one quad for the whole set, which is all a set needs.
+		 * and only of the matrix: the vertex stage builds each blob around its
+		 * instance before that matrix, and the stretch rides there, with the
+		 * slope's tilt, after each instance's own turn. One stretch, one
+		 * direction for the whole set, which is all a set needs.
 		 *
 		 * So these check both halves: that the blob genuinely lengthens along
 		 * the light, and that nothing else in the scatter moved.
 		 */
 		describe("shadowStretch", () => {
 			const EAST = { shadowDirectionX: 1, shadowDirectionZ: 0 };
-
-			/** the quad's two ground axes, read back from its baked corners */
-			const quadAxes = (mesh) => {
-				const v = mesh._shadowQuad.originalVertices;
-				return {
-					u: [(v[3] - v[0]) / 2, (v[4] - v[1]) / 2, (v[5] - v[2]) / 2],
-					v: [(v[9] - v[0]) / 2, (v[10] - v[1]) / 2, (v[11] - v[2]) / 2],
-				};
-			};
-			/** the blob's half-extent along a ground direction */
-			const reachAlong = (mesh, dx, dz) => {
-				const { u, v } = quadAxes(mesh);
-				return (
-					Math.abs(u[0] * dx + u[2] * dz) + Math.abs(v[0] * dx + v[2] * dz)
-				);
-			};
 
 			it("lengthens the blob along the light and leaves its width alone", (ctx) => {
 				requireWebGL(ctx, renderer);
@@ -1604,7 +1952,7 @@ describe("Ground shadows (#1515)", () => {
 				mesh.destroy();
 			});
 
-			it("takes the direction from a light, and refreshes in place as it moves", (ctx) => {
+			it("takes the direction from a light, and follows it with no geometry rebuilt", (ctx) => {
 				requireWebGL(ctx, renderer);
 				const sun = { direction: { x: 1, y: 1, z: 0 } };
 				const mesh = makeInstanced(2, {
@@ -1613,7 +1961,7 @@ describe("Ground shadows (#1515)", () => {
 					shadowStretch: 2.5,
 				});
 				drawOnce(mesh);
-				const quad = mesh._shadowQuad;
+				const quad = renderer._shadowQuads.unlit;
 				const version = quad._geometryVersion;
 				expect(reachAlong(mesh, 1, 0)).toBeGreaterThan(reachAlong(mesh, 0, 1));
 				// the sun swings a quarter turn: the blob must follow it
@@ -1621,9 +1969,11 @@ describe("Ground shadows (#1515)", () => {
 				sun.direction.z = 1;
 				drawOnce(mesh);
 				expect(reachAlong(mesh, 0, 1)).toBeGreaterThan(reachAlong(mesh, 1, 0));
-				// ...and a sweeping sun must not allocate a mesh per frame
-				expect(mesh._shadowQuad).toBe(quad);
-				expect(quad._geometryVersion).toBeGreaterThan(version);
+				// ...and a sweeping sun rebuilds no geometry: the blobs are
+				// drawn from the one shared quad, the light reaching them in
+				// the set's values
+				expect(renderer._shadowQuads.unlit).toBe(quad);
+				expect(quad._geometryVersion).toBe(version);
 				mesh.destroy();
 			});
 
@@ -1676,17 +2026,9 @@ describe("Ground shadows (#1515)", () => {
 					drawOnce(mesh);
 					const m = spy.mock.calls[0][1].val;
 					const sx = -normal[0] / normal[1];
-					const q = mesh._shadowQuad.originalVertices;
 					for (let i = 0; i < 3; i++) {
-						const r = mesh.getInstance(i).val;
-						const footprint = Math.hypot(r[0], r[1], r[2]);
 						for (let k = 0; k < 4; k++) {
-							// the vertex stage, replayed: the quad's own Y is dropped
-							const x = r[12] + q[k * 3] * footprint;
-							const y = r[13];
-							const z = r[14] + q[k * 3 + 2] * footprint;
-							const wx = m[0] * x + m[4] * y + m[8] * z + m[12];
-							const wy = m[1] * x + m[5] * y + m[9] * z + m[13];
+							const [wx, wy] = landed(m, mesh, i, k);
 							expect(wy).toBeCloseTo(
 								40 + sx * (wx - m[12]) + lift / normal[1],
 								4,
@@ -1779,13 +2121,13 @@ describe("Ground shadows (#1515)", () => {
 				});
 				turned.rotate(Math.PI / 2, new Vector3d(0, 1, 0));
 				drawOnce(turned);
-				const { u, v } = quadAxes(turned);
+				const { u, v } = blobAxes(turned);
 				const lenU = Math.hypot(u[0], u[2]);
 				const lenV = Math.hypot(v[0], v[2]);
 				const plain = makeInstanced(2, { shadowGroundY: 0, ...EAST });
 				plain.rotate(Math.PI / 2, new Vector3d(0, 1, 0));
 				drawOnce(plain);
-				const flatAxes = quadAxes(plain);
+				const flatAxes = blobAxes(plain);
 				const flatU = Math.hypot(flatAxes.u[0], flatAxes.u[2]);
 				const flatV = Math.hypot(flatAxes.v[0], flatAxes.v[2]);
 				// the stretch landed on the OTHER local axis than it did
@@ -1850,15 +2192,9 @@ describe("Ground shadows (#1515)", () => {
 				expect(b[14]).toBeCloseTo(a[14], 5);
 
 				// and every blob vertex still lands on that one plane
-				const q = thrown._shadowQuad.originalVertices;
 				for (let i = 0; i < 3; i++) {
-					const r = thrown.getInstance(i).val;
-					const f = Math.hypot(r[0], r[1], r[2]);
 					for (let k = 0; k < 4; k++) {
-						const x = r[12] + q[k * 3] * f;
-						const z = r[14] + q[k * 3 + 2] * f;
-						const wx = b[0] * x + b[4] * r[13] + b[8] * z + b[12];
-						const wy = b[1] * x + b[5] * r[13] + b[9] * z + b[13];
+						const [wx, wy] = landed(b, thrown, i, k);
 						expect(wy).toBeCloseTo(b[13] + sx * (wx - b[12]), 3);
 					}
 				}
@@ -1890,24 +2226,27 @@ describe("Ground shadows (#1515)", () => {
 				asked.destroy();
 			});
 
-			it("ADVERSARIAL: flipping `lit` rebuilds the quad instead of editing it", (ctx) => {
+			it("ADVERSARIAL: flipping `lit` moves the blobs to the lit quad", (ctx) => {
 				requireWebGL(ctx, renderer);
-				// the in-place refresh is only safe while the quad still wants
-				// the same shader; `lit` decides which batcher draws it, so
-				// that one change has to make a new mesh
+				// `lit` decides which batcher draws the blobs, and the quad
+				// handed to the draw says which: the unlit one, then the lit
 				const mesh = makeInstanced(2, {
 					shadowGroundY: 0,
 					...EAST,
 					shadowStretch: 2,
 				});
-				drawOnce(mesh);
-				const first = mesh._shadowQuad;
-				expect(first.lit).toBe(false);
-				mesh.lit = true;
-				drawOnce(mesh);
-				expect(mesh._shadowQuad).not.toBe(first);
-				expect(mesh._shadowQuad.lit).toBe(true);
-				mesh.destroy();
+				const spy = vi.spyOn(renderer, "drawInstancedShadow");
+				try {
+					drawOnce(mesh);
+					expect(spy.mock.calls.at(-1)[2]).toBe(renderer._shadowQuads.unlit);
+					mesh.lit = true;
+					drawOnce(mesh);
+					expect(spy.mock.calls.at(-1)[2]).toBe(renderer._shadowQuads.lit);
+					expect(renderer._shadowQuads.lit.lit).toBe(true);
+				} finally {
+					spy.mockRestore();
+					mesh.destroy();
+				}
 			});
 
 			it("ADVERSARIAL: the stretch fade rides ON the caller's alpha", (ctx) => {
@@ -1943,6 +2282,233 @@ describe("Ground shadows (#1515)", () => {
 			});
 		});
 
+		describe("each blob from its own instance (#1933)", () => {
+			const at = (x, y = 0, z = 0) => {
+				return new Matrix3d().translate(x, y, z);
+			};
+			const makeSet = (min, max, placements, settings = {}) => {
+				const set = new InstancedMesh(0, 0, {
+					...boxGeometry(min, max),
+					width: 32,
+					normalize: false,
+					instanceCount: placements.length,
+					castGroundShadow: true,
+					...settings,
+				});
+				placements.forEach((placement, i) => {
+					set.setInstance(i, placement);
+				});
+				return set;
+			};
+			// the middle of instance `i`'s blob, in the set's own space
+			const middle = (set, i) => {
+				let x = 0;
+				let z = 0;
+				for (let k = 0; k < 4; k++) {
+					const c = blobCorner(set, i, k);
+					x += c[0] / 4;
+					z += c[2] / 4;
+				}
+				return [x, z];
+			};
+
+			it("turns with its instance", (ctx) => {
+				requireWebGL(ctx, renderer);
+				const turned = at(10).rotate(Math.PI / 2, new Vector3d(0, 1, 0));
+				const set = makeSet([-2, -0.5, -0.5], [2, 0.5, 0.5], [at(0), turned]);
+				drawOnce(set);
+				const along = reachAlong(set, 1, 0, 0);
+				const across = reachAlong(set, 0, 1, 0);
+				expect(along).toBeGreaterThan(across * 1.5);
+				// a quarter turn swaps them: each blob lies along its object
+				expect(reachAlong(set, 0, 1, 1)).toBeCloseTo(along, 4);
+				expect(reachAlong(set, 1, 0, 1)).toBeCloseTo(across, 4);
+				set.destroy();
+			});
+
+			it("is sized by its instance's own scale on each axis", (ctx) => {
+				requireWebGL(ctx, renderer);
+				const deep = at(10).scale(1, 1, 2);
+				const set = makeSet([-2, -0.5, -1.5], [2, 0.5, 1.5], [at(0), deep]);
+				drawOnce(set);
+				// twice as deep, and no wider: once sized by its x scale alone
+				expect(reachAlong(set, 0, 1, 1)).toBeCloseTo(
+					reachAlong(set, 0, 1, 0) * 2,
+					4,
+				);
+				expect(reachAlong(set, 1, 0, 1)).toBeCloseTo(
+					reachAlong(set, 1, 0, 0),
+					4,
+				);
+				set.destroy();
+			});
+
+			it("follows an instance tipped onto its side", (ctx) => {
+				requireWebGL(ctx, renderer);
+				const tipped = at(10).rotate(Math.PI / 2, new Vector3d(0, 0, 1));
+				const set = makeSet([-0.5, -2, -0.5], [0.5, 2, 0.5], [at(0), tipped]);
+				drawOnce(set);
+				expect(reachAlong(set, 1, 0, 0)).toBeCloseTo(
+					reachAlong(set, 0, 1, 0),
+					4,
+				);
+				// its height, four times its width, now along the ground
+				expect(reachAlong(set, 1, 0, 1)).toBeCloseTo(
+					reachAlong(set, 1, 0, 0) * 4,
+					3,
+				);
+				set.destroy();
+			});
+
+			it("pulls every blob along the same world light, after its own turn", (ctx) => {
+				requireWebGL(ctx, renderer);
+				const turned = at(10).rotate(Math.PI / 2, new Vector3d(0, 1, 0));
+				const build = (stretch) => {
+					return makeSet([-2, -0.5, -0.5], [2, 0.5, 0.5], [at(0), turned], {
+						shadowStretch: stretch,
+						shadowDirectionX: 1,
+						shadowDirectionZ: 0,
+					});
+				};
+				const plain = build(1);
+				const pulled = build(2);
+				drawOnce(plain);
+				drawOnce(pulled);
+				// twice as long along the light, x, whichever way each faces,
+				// and no deeper
+				for (const i of [0, 1]) {
+					expect(reachAlong(pulled, 1, 0, i)).toBeCloseTo(
+						reachAlong(plain, 1, 0, i) * 2,
+						4,
+					);
+					expect(reachAlong(pulled, 0, 1, i)).toBeCloseTo(
+						reachAlong(plain, 0, 1, i),
+						4,
+					);
+				}
+				plain.destroy();
+				pulled.destroy();
+			});
+
+			it("lays a turned, tipped instance on a slope at its true size", (ctx) => {
+				requireWebGL(ctx, renderer);
+				const normal = [Math.sin(0.6), -Math.cos(0.6), 0];
+				const placement = at(10, 5, 2)
+					.rotate(0.7, new Vector3d(0, 1, 0))
+					.rotate(0.9, new Vector3d(0, 0, 1));
+				const build = (settings) => {
+					return makeSet([-2, -0.5, -0.5], [2, 0.5, 0.5], [placement], {
+						shadowGroundY: 40,
+						...settings,
+					});
+				};
+				const level = build({});
+				const sloped = build({ shadowGroundNormal: normal });
+				const matrixOf = (set) => {
+					const spy = vi.spyOn(renderer, "drawInstancedShadow");
+					try {
+						drawOnce(set);
+						return [...spy.mock.calls[0][1].val];
+					} finally {
+						spy.mockRestore();
+					}
+				};
+				const flat = matrixOf(level);
+				const m = matrixOf(sloped);
+				const sx = -normal[0] / normal[1];
+				// every corner on the one plane...
+				const corners = [0, 1, 2, 3].map((k) => {
+					return landed(m, sloped, 0, k);
+				});
+				for (const [x, y] of corners) {
+					expect(y).toBeCloseTo(m[13] + sx * (x - m[12]), 3);
+				}
+				// ...and each edge as long as on level ground: turned onto the
+				// plane, not stretched onto it
+				for (const [k, j] of [
+					[0, 1],
+					[1, 2],
+				]) {
+					const a = landed(flat, level, 0, k);
+					const b = landed(flat, level, 0, j);
+					const span = (p, q) => {
+						return Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+					};
+					expect(span(corners[k], corners[j])).toBeCloseTo(span(a, b), 3);
+				}
+				level.destroy();
+				sloped.destroy();
+			});
+
+			it("sits under the middle of the model, wherever its origin is", (ctx) => {
+				requireWebGL(ctx, renderer);
+				// the origin at a corner of the base
+				const set = makeSet([0, -0.5, 0], [2, 0.5, 2], [at(10, 0, 5)]);
+				drawOnce(set);
+				const [x, z] = middle(set, 0);
+				expect(x).toBeCloseTo(11, 4);
+				expect(z).toBeCloseTo(6, 4);
+				// and the size of the box, not of its reach from the origin
+				expect(reachAlong(set, 1, 0, 0)).toBeCloseTo(1 * 1.2, 4);
+				set.destroy();
+			});
+
+			it("fades as its instance rises above a named floor, as a single mesh does", (ctx) => {
+				requireWebGL(ctx, renderer);
+				const FLOOR = 30;
+				const set = makeInstanced(3, { shadowGroundY: FLOOR });
+				drawOnce(set);
+				const g = set._modelMatrix.val;
+				// the blob's radius in world units: the prototype quad is half
+				// a unit long, its width held to half that
+				const extent = 0.375 * Math.hypot(g[0], g[1], g[2]);
+				// a single mesh's rule: gone at six radii up
+				const heights = [0, extent * 3, extent * 7];
+				const expected = [1, 0.5, 0];
+				heights.forEach((h, i) => {
+					// the local y whose world y is `h` above the floor (Y-down)
+					const y = (FLOOR - h - g[13] - g[1] * i * 8) / g[5];
+					set.setInstance(i, at(i * 8, y, 0));
+				});
+				drawOnce(set);
+				for (let i = 0; i < 3; i++) {
+					expect(blobCorner(set, i, 0)[3]).toBeCloseTo(expected[i], 4);
+				}
+				// and the same asset loose, at the middle height, the same: its
+				// origin's world y read off its own matrix, at two positions
+				const loose = makeMesh({
+					castGroundShadow: true,
+					shadowGroundY: FLOOR,
+				});
+				loose.pos.y = 0;
+				drawOnce(loose);
+				const y0 = loose._modelMatrix.val[13];
+				loose.pos.y = 10;
+				drawOnce(loose);
+				const perUnit = (loose._modelMatrix.val[13] - y0) / 10;
+				// on the floor, then three radii above it
+				loose.pos.y = (FLOOR - y0) / perUnit;
+				drawOnce(loose);
+				const onFloor = shadowAxes().x;
+				loose.pos.y = (FLOOR - heights[1] - y0) / perUnit;
+				drawOnce(loose);
+				// half strength draws the blob at three quarters of its size
+				expect(shadowAxes().x / onFloor).toBeCloseTo(0.75, 3);
+				loose.destroy();
+				set.destroy();
+			});
+
+			it("does not fade without a named floor, as a single mesh does not", (ctx) => {
+				requireWebGL(ctx, renderer);
+				const set = makeInstanced(2);
+				set.setInstance(1, at(8, -500, 0));
+				drawOnce(set);
+				expect(blobCorner(set, 0, 0)[3]).toBe(1);
+				expect(blobCorner(set, 1, 0)[3]).toBe(1);
+				set.destroy();
+			});
+		});
+
 		it("costs ONE extra draw, whatever the instance count", (ctx) => {
 			requireWebGL(ctx, renderer);
 			const gl = renderer.gl;
@@ -1969,30 +2535,24 @@ describe("Ground shadows (#1515)", () => {
 		});
 
 		it.for([0.5, 2, 1e-8])(
-			"scales instanced footprints by %s and refreshes retained geometry",
+			"scales instanced blobs by %s with no geometry rebuilt",
 			(scale, ctx) => {
 				requireWebGL(ctx, renderer);
 				const mesh = makeInstanced(2);
 				drawOnce(mesh);
-				const oldQuad = mesh._shadowQuad;
-				const before = oldQuad.originalVertices.slice();
-				const version = oldQuad._geometryVersion;
-				expect(Math.abs(before[0])).toBeGreaterThan(0);
+				const along = reachAlong(mesh, 1, 0);
+				const across = reachAlong(mesh, 0, 1);
+				const quad = renderer._shadowQuads.unlit;
+				const version = quad._geometryVersion;
+				expect(along).toBeGreaterThan(0);
 				mesh.shadowScale = scale;
 				drawOnce(mesh);
-				const resized = mesh._shadowQuad;
-				expect(resized.originalVertices).toHaveLength(before.length);
-				for (let i = 0; i < before.length; i++) {
-					expect(resized.originalVertices[i] / scale).toBeCloseTo(before[i], 5);
-				}
-				// Resized in PLACE, not rebuilt. Four corners moved, and a
-				// light that sweeps moves them every frame — allocating a mesh
-				// and its GPU buffers at that rate to write twelve floats is
-				// what the geometry version exists to avoid.
-				expect(resized).toBe(oldQuad);
-				expect(resized._geometryVersion).toBeGreaterThan(version);
-				drawOnce(mesh);
-				expect(mesh._shadowQuad).toBe(resized);
+				expect(reachAlong(mesh, 1, 0) / scale).toBeCloseTo(along, 5);
+				expect(reachAlong(mesh, 0, 1) / scale).toBeCloseTo(across, 5);
+				// the size reaches the shader in the set's values: the quad
+				// every blob is drawn from is the shared one, untouched
+				expect(renderer._shadowQuads.unlit).toBe(quad);
+				expect(quad._geometryVersion).toBe(version);
 				mesh.destroy();
 			},
 		);
@@ -2003,11 +2563,9 @@ describe("Ground shadows (#1515)", () => {
 			const normal = makeInstanced(2);
 			drawOnce(large);
 			drawOnce(normal);
-			expect(Math.abs(normal._shadowQuad.originalVertices[0])).toBeGreaterThan(
-				0,
-			);
-			expect(Math.abs(large._shadowQuad.originalVertices[0])).toBeCloseTo(
-				Math.abs(normal._shadowQuad.originalVertices[0]) * 2,
+			expect(reachAlong(normal, 1, 0)).toBeGreaterThan(0);
+			expect(reachAlong(large, 1, 0)).toBeCloseTo(
+				reachAlong(normal, 1, 0) * 2,
 				5,
 			);
 			large.destroy();
@@ -2099,9 +2657,9 @@ describe("Ground shadows (#1515)", () => {
 
 		it("REGRESSION: the blob is sized from the PROTOTYPE, not assumed 1 unit", (ctx) => {
 			requireWebGL(ctx, renderer);
-			// The instanced vertex stage scales the quad by each record's
-			// horizontal scale alone, so a unit quad silently assumes the
-			// prototype is exactly 1 unit across. glTF meshes load unnormalised
+			// The instanced vertex stage once scaled a unit quad by each
+			// record's horizontal scale alone, which silently assumed the
+			// prototype was exactly 1 unit across. glTF meshes load unnormalised
 			// and are not — a 3-unit-wide tree got a blob sized for a 1-unit
 			// one, and the same asset drew a different shadow instanced than
 			// standalone. Nothing about that is visible from a draw count.
@@ -2110,17 +2668,9 @@ describe("Ground shadows (#1515)", () => {
 				vertices: new Float32Array([-3, -1, -3, 3, -1, -3, 3, 1, 3, -3, 1, 3]),
 			});
 			drawOnce(wide);
-			const quad = wide._shadowQuad;
-			expect(quad).toBeDefined();
 			// half-extent 3, times the 1.2 contact spread
-			const halfX = Math.max(
-				...quad.originalVertices.filter((_, i) => {
-					return i % 3 === 0;
-				}),
-			);
-			expect(halfX).toBeCloseTo(3 * 1.2, 4);
-			// and it is NOT the shared unit quad
-			expect(quad).not.toBe(renderer._shadowQuads?.unlit);
+			expect(reachAlong(wide, 1, 0)).toBeCloseTo(3 * 1.2, 4);
+			expect(reachAlong(wide, 0, 1)).toBeCloseTo(3 * 1.2, 4);
 			wide.destroy();
 		});
 
@@ -2461,6 +3011,34 @@ describe("Ground shadows (#1515)", () => {
 			renderer.flushGroundShadows();
 			expect(renderer._transparentCount).toBe(0);
 			mesh.destroy();
+		});
+
+		it("each queued instanced entry keeps its OWN shadow values (#1933)", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const set = new InstancedMesh(0, 0, {
+				...GEOMETRY,
+				width: 32,
+				normalize: false,
+				instanceCount: 2,
+				castGroundShadow: true,
+			});
+			set.preDraw(renderer);
+			set.draw(renderer, camera);
+			set.postDraw(renderer);
+			const queued = Array.from(set._shadowParams);
+			// the set writes its values again before the queue drains: the
+			// matrix is copied for that reason, and so are these
+			set._shadowParams.fill(7);
+			const spy = vi.spyOn(renderer, "drawInstancedShadow");
+			try {
+				renderer.flushGroundShadows();
+				renderer.flush();
+				expect(spy).toHaveBeenCalledTimes(1);
+				expect(Array.from(spy.mock.calls[0][3])).toEqual(queued);
+			} finally {
+				spy.mockRestore();
+				set.destroy();
+			}
 		});
 
 		it("each queued entry keeps its OWN matrix and tint", (ctx) => {
@@ -2838,6 +3416,136 @@ describe("Ground shadows (#1515)", () => {
 			const after = renderScene(sprite)(64, 64);
 			sprite.destroy();
 			expect(after[0]).toBeLessThan(FLOOR_RGB - 10);
+		});
+
+		// the floor's colour at a world x/z: the view maps [-100, 100] onto
+		// the 128 px canvas on both axes, and a blob is symmetric about its
+		// middle, so which way screen y runs does not matter here
+		const groundAt = (sample, x, z) => {
+			return sample(
+				Math.round((x + 100) * 0.64),
+				Math.round((z + 100) * 0.64),
+			)[0];
+		};
+		// a thin upright panel, seen edge on from above: it hides nothing
+		const PANEL = [
+			[-30, -10, 0],
+			[30, 10, 0],
+		];
+		const scatter = (min, max, placements, settings = {}) => {
+			const set = new InstancedMesh(0, 0, {
+				...boxGeometry(min, max),
+				width: 1,
+				scale: 1,
+				normalize: false,
+				cullBackFaces: false,
+				instanceCount: placements.length,
+				castGroundShadow: true,
+				// no floor named: the blobs lie at the set's own base, above
+				// the floor, at full strength, with no height fade to judge
+				// a shape through
+				...settings,
+			});
+			placements.forEach((placement, i) => {
+				set.setInstance(i, placement);
+			});
+			return activate(set);
+		};
+
+		it("INSTANCED: a turned instance's blob lies along it (#1933)", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const straight = scatter(...PANEL, [new Matrix3d()]);
+			const along = renderScene(straight);
+			const a = [groundAt(along, 20, 6), groundAt(along, 6, 20)];
+			straight.destroy();
+			const turned = scatter(...PANEL, [
+				new Matrix3d().rotate(Math.PI / 2, new Vector3d(0, 1, 0)),
+			]);
+			const across = renderScene(turned);
+			const b = [groundAt(across, 20, 6), groundAt(across, 6, 20)];
+			turned.destroy();
+			// along x, then along z
+			expect(a[0]).toBeLessThan(FLOOR_RGB - 15);
+			expect(a[1]).toBe(FLOOR_RGB);
+			expect(b[0]).toBe(FLOOR_RGB);
+			expect(b[1]).toBeLessThan(FLOOR_RGB - 15);
+		});
+
+		it("INSTANCED: a tipped instance's blob lies along its height (#1933)", (ctx) => {
+			requireWebGL(ctx, renderer);
+			// tall and narrow, upright: a small blob
+			const tall = [
+				[-6, -30, 0],
+				[6, 30, 0],
+			];
+			const upright = renderScene(scatter(...tall, [new Matrix3d()]));
+			const a = groundAt(upright, 22, 3);
+			const lying = renderScene(
+				scatter(...tall, [
+					new Matrix3d().rotate(Math.PI / 2, new Vector3d(0, 0, 1)),
+				]),
+			);
+			const b = groundAt(lying, 22, 3);
+			expect(a).toBe(FLOOR_RGB);
+			expect(b).toBeLessThan(FLOOR_RGB - 15);
+		});
+
+		it.for([
+			["Mesh", Mesh],
+			["InstancedMesh", InstancedMesh],
+		])(
+			"a %s whose origin is at one end casts its blob under its middle (#1933)",
+			([_name, Type], ctx) => {
+				requireWebGL(ctx, renderer);
+				// a panel from x = 0 to 40: its middle is at 20
+				const prop = activate(
+					new Type(0, 0, {
+						...boxGeometry([0, -10, 0], [40, 10, 0]),
+						width: 1,
+						scale: 1,
+						normalize: false,
+						cullBackFaces: false,
+						castGroundShadow: true,
+						// no floor named: full strength, as above
+						instanceCount: 1,
+					}),
+				);
+				const at = renderScene(prop);
+				const near = groundAt(at, 25, 3);
+				const behind = groundAt(at, -25, 3);
+				prop.destroy();
+				expect(near).toBeLessThan(FLOOR_RGB - 15);
+				// once centred on the origin, and as wide as the far end
+				expect(behind).toBe(FLOOR_RGB);
+			},
+		);
+
+		it("INSTANCED: a blob fades as its instance rises (#1933)", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const set = scatter(...PANEL, [new Matrix3d(), new Matrix3d()], {
+				shadowGroundY: FLOOR_Y,
+			});
+			// the world y of a local point, read off the set's own matrix
+			renderScene(set);
+			const g = set._modelMatrix.val;
+			const localY = (worldY, x) => {
+				return (worldY - g[13] - g[1] * x) / g[5];
+			};
+			// one just above the floor, one past six blob radii above it
+			set.setInstance(
+				0,
+				new Matrix3d().translate(-50, localY(FLOOR_Y - 5, -50), 0),
+			);
+			set.setInstance(
+				1,
+				new Matrix3d().translate(50, localY(FLOOR_Y - 160, 50), 0),
+			);
+			const sample = renderScene(set);
+			const low = groundAt(sample, -40, 4);
+			const high = groundAt(sample, 60, 4);
+			set.destroy();
+			expect(low).toBeLessThan(FLOOR_RGB - 15);
+			expect(high).toBe(FLOOR_RGB);
 		});
 
 		it("no opt-in leaves the ground untouched", (ctx) => {

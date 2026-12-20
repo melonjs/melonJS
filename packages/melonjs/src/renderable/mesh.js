@@ -30,10 +30,12 @@ import { TextureAtlas } from "./../video/texture/atlas.js";
 import Texture2d from "./../video/texture/texture2d.ts";
 import {
 	clampShadowTilt,
+	footprintAxes,
 	getShadowQuad,
-	hasVerticalExtent,
 	resolveShadowStretch,
+	SHADOW_FADE_SPAN,
 	SHADOW_LIFT,
+	SHADOW_SPREAD,
 	stretchAlong,
 	tiltOntoPlane,
 } from "./groundshadow.js";
@@ -50,26 +52,10 @@ import Renderable from "./renderable.js";
  * @import { MeshHit, Ray3d } from "../geometries/ray3d.ts";
  */
 
-// How far above the ground an object rises before its shadow is gone, as a
-// multiple of the object's own horizontal extent. Tuned by eye: a character
-// roughly two of its own widths up has clearly left the floor.
-const SHADOW_FADE_SPAN = 6;
-
-// How thin a blob is allowed to get on its minor axis, as a fraction of its
-// major. A paper-thin caster — a `Sprite3d` billboard, a flat plate — projects
-// honestly to a hairline, which reads as a rendering fault rather than a
-// shadow; this keeps it an ellipse that is still clearly elongated along the
-// object.
-const SHADOW_MIN_AXIS_RATIO = 0.5;
-
-// How far the blob spreads past the caster's own footprint. A shadow sized to
-// exactly the footprint is invisible under anything with vertical sides — a
-// crate sitting flat on the floor covers its own shadow completely — and real
-// contact shadows spread a little anyway, because no light source is a point.
-const SHADOW_SPREAD = 1.2;
-
 /** scratch for the three vectors `tiltOntoPlane` turns per shadow */
 const _tilted = new Float64Array(3);
+/** scratch for a blob's two axes, from `footprintAxes` */
+const _footprint = new Float64Array(4);
 // the renderer's tint, kept aside while an outline draws in its own colour
 const _savedTint = new Color(255, 255, 255, 1);
 
@@ -1413,8 +1399,9 @@ export default class Mesh extends Renderable {
 		 * object's size, ground height and opacity. Values above `1` can reveal
 		 * the blob beneath a wide prop; values below `1` tighten it.
 		 * Non-positive or non-finite values hide the shadow. Can be changed live
-		 * on an {@link InstancedMesh} too: the set's shared quad is rewritten in
-		 * place rather than rebuilt, so animating it allocates nothing.
+		 * on an {@link InstancedMesh} too: it reaches the set's shadow shader
+		 * as a value, with no geometry touched, so animating it allocates
+		 * nothing.
 		 * @type {number}
 		 * @default 1
 		 * @example
@@ -1464,8 +1451,9 @@ export default class Mesh extends Renderable {
 		 * the blob is what {@link Mesh#shadowScale} is for.
 		 *
 		 * An {@link InstancedMesh} honours it too: one stretch along one
-		 * direction for the whole set, baked into the quad its blobs share
-		 * rather than into the matrix that also places them.
+		 * direction for the whole set, applied to each blob after its own
+		 * instance's turn rather than through the matrix that also places
+		 * them.
 		 * @type {number}
 		 * @default 1
 		 */
@@ -1532,10 +1520,10 @@ export default class Mesh extends Renderable {
 		}
 
 		/**
-		 * Cached horizontal half-extent used to size the shadow, resolved on
-		 * first shadowed draw. Cached because the alternative is a
-		 * `getBounds3d()` per frame per shadow, which re-bounds every source
-		 * vertex through the model matrix.
+		 * The model-space box the shadow is built from: its half-sizes and its
+		 * middle, resolved on the first shadowed draw. Cached because the
+		 * alternative is a `getBounds3d()` per frame per shadow, which
+		 * re-bounds every source vertex through the model matrix.
 		 * @ignore
 		 * @internal
 		 */
@@ -1544,8 +1532,28 @@ export default class Mesh extends Renderable {
 		 * @ignore
 		 * @internal
 		 */
+		this._shadowHalfY = -1;
+		/**
+		 * @ignore
+		 * @internal
+		 */
 		this._shadowHalfZ = -1;
-		// the geometry version the two above (and `_shadowHasHeight`) were
+		/**
+		 * @ignore
+		 * @internal
+		 */
+		this._shadowCentreX = 0;
+		/**
+		 * @ignore
+		 * @internal
+		 */
+		this._shadowCentreY = 0;
+		/**
+		 * @ignore
+		 * @internal
+		 */
+		this._shadowCentreZ = 0;
+		// the geometry version the box above (and `_shadowHasHeight`) was
 		// measured at; -1 means "never". Recomputed when the mesh signals a
 		// geometry change, so a deforming mesh — or a `Sprite3d` whose frame
 		// bake rewrites `originalVertices` every animation step — does not keep
@@ -2703,9 +2711,9 @@ export default class Mesh extends Renderable {
 		}
 		// Measured with the footprint and cached against the geometry version.
 		// This runs per mesh per FRAME on the application-default path — which
-		// is now the default — and `hasVerticalExtent` walks every vertex
-		// twice, so an uncached call makes a 100k-vertex ground plane pay 200k
-		// iterations a frame purely to answer "no".
+		// is now the default — and measuring walks every vertex, so an
+		// uncached call makes a 100k-vertex ground plane pay 100k iterations a
+		// frame purely to answer "no".
 		this._measureShadowFootprint();
 		return this._shadowHasHeight;
 	}
@@ -2721,26 +2729,33 @@ export default class Mesh extends Renderable {
 		if (this._shadowGeomVersion === version) {
 			return;
 		}
-		const src = this.originalVertices;
-		let hx = 0;
-		let hz = 0;
-		for (let i = 0; i < this.vertexCount; i++) {
-			const i3 = i * 3;
-			const x = Math.abs(src[i3]);
-			const z = Math.abs(src[i3 + 2]);
-			if (x > hx) {
-				hx = x;
-			}
-			if (z > hz) {
-				hz = z;
-			}
+		// the model-space box the mesh keeps anyway (picking tests rays
+		// against it), not a walk of its own: the blob is built from the box
+		// itself, under its middle, wherever the model's origin sits
+		this._updateLocalCenter();
+		const min = this._lmin;
+		const max = this._lmax;
+		if (Number.isFinite(min[0])) {
+			this._shadowHalfX = (max[0] - min[0]) * 0.5;
+			this._shadowHalfY = (max[1] - min[1]) * 0.5;
+			this._shadowHalfZ = (max[2] - min[2]) * 0.5;
+			this._shadowCentreX = this._lcx;
+			this._shadowCentreY = this._lcy;
+			this._shadowCentreZ = this._lcz;
+			// whether it stands up at all, what `hasVerticalExtent` answers:
+			// its height against its widest reach from the origin, so the
+			// answer does not depend on the units the model is authored in
+			const reach = Math.max(-min[0], max[0], -min[2], max[2]);
+			this._shadowHasHeight = max[1] - min[1] > reach * 1e-3;
+		} else {
+			this._shadowHalfX = 0;
+			this._shadowHalfY = 0;
+			this._shadowHalfZ = 0;
+			this._shadowCentreX = 0;
+			this._shadowCentreY = 0;
+			this._shadowCentreZ = 0;
+			this._shadowHasHeight = false;
 		}
-		// about the model ORIGIN, not the bounding box centre: the shadow is
-		// centred on where the object is placed, so an off-centre model needs
-		// the blob wide enough to still cover it
-		this._shadowHalfX = hx;
-		this._shadowHalfZ = hz;
-		this._shadowHasHeight = hasVerticalExtent(src, this.vertexCount);
 		this._shadowGeomVersion = version;
 	}
 
@@ -2767,8 +2782,12 @@ export default class Mesh extends Renderable {
 
 		this._measureShadowFootprint();
 
-		// The footprint axes: the model-space half-extents carried through the
-		// object's own rotation and scale, then flattened onto the ground.
+		// The footprint: the caster's box, its three half-axes carried through
+		// the object's own turn and scale and flattened onto the ground, and
+		// the shadow of the ellipsoid that fills it (see `footprintAxes`). An
+		// upright caster gives the ellipse of its two ground axes, turning as
+		// it turns: a thin upright panel gets a thin ellipse lying along the
+		// panel. One tipped over lays its height along the ground.
 		//
 		// Taken from `currentTransform` + `meshScale` rather than from the model
 		// matrix, and that distinction matters: a billboarded `Sprite3d` builds
@@ -2776,65 +2795,34 @@ export default class Mesh extends Renderable {
 		// make its blob spin as the camera orbits. `currentTransform` carries
 		// only what the object itself was turned by.
 		//
-		// Doing it as two axes rather than one radius is what gives a shadow
-		// that matches the object: a thin upright panel gets a thin ellipse
-		// lying along the panel — turning as the panel turns — instead of a disc
-		// that reads as perpendicular to it.
+		// `_composeModelMatrix` applies the axis bridge as a ROW scale,
+		// `diag(s, -s, ±s) · transform`, so it is the world **Z component of
+		// every column** that carries `zSign`, not one whole column. Folding it
+		// into one half-size instead mirrors the basis about world X, and a
+		// right-handed (glTF) caster's blob then turns the WRONG WAY: an
+		// elongated prop rotated θ gets an ellipse at −θ.
 		const c = this.currentTransform.val;
 		const s = this.meshScale;
 		const zSign = this.rightHanded ? -1 : 1;
 		const hx = this._shadowHalfX * s;
+		const hy = this._shadowHalfY * s;
 		const hz = this._shadowHalfZ * s;
-		// Columns 0 and 2 of the horizontal basis, Y dropped. `_composeModelMatrix`
-		// applies the axis bridge as a ROW scale — `diag(s, -s, ±s) · transform` —
-		// so it is the world **Z component of both columns** that carries `zSign`,
-		// not one whole column. Folding it into `hz` instead mirrors the basis
-		// about world X, and a right-handed (glTF) caster's blob then turns the
-		// WRONG WAY: an elongated prop rotated θ gets an ellipse at −θ.
-		let axX = c[0] * hx;
-		let axZ = c[2] * hx * zSign;
-		let azX = c[8] * hz;
-		let azZ = c[10] * hz * zSign;
-		let axLen = Math.hypot(axX, axZ);
-		let azLen = Math.hypot(azX, azZ);
-
-		// A paper-thin caster — a `Sprite3d` billboard, a flat plate — has no
-		// depth at all on one axis, and an honest projection of it is a
-		// hairline, which reads as a rendering fault rather than a shadow. Give
-		// the minor axis a floor relative to the major, so the blob stays a
-		// blob: still clearly elongated along the object, never degenerate.
-		const minor = axLen > azLen ? azLen : axLen;
-		const major = axLen > azLen ? axLen : azLen;
-		const least = major * SHADOW_MIN_AXIS_RATIO;
-		if (minor < least && major > 1e-6) {
-			if (axLen < least) {
-				if (axLen > 1e-6) {
-					const k = least / axLen;
-					axX *= k;
-					axZ *= k;
-				} else {
-					// nothing to scale up — grow along the perpendicular of the
-					// axis that DOES have length, in the ground plane
-					axX = (-azZ / azLen) * least;
-					axZ = (azX / azLen) * least;
-				}
-				axLen = least;
-			}
-			if (azLen < least) {
-				if (azLen > 1e-6) {
-					const k = least / azLen;
-					azX *= k;
-					azZ *= k;
-				} else {
-					azX = (-axZ / axLen) * least;
-					azZ = (axX / axLen) * least;
-				}
-				azLen = least;
-			}
-		}
+		footprintAxes(
+			c[0] * hx,
+			c[2] * hx * zSign,
+			c[4] * hy,
+			c[6] * hy * zSign,
+			c[8] * hz,
+			c[10] * hz * zSign,
+			_footprint,
+		);
+		let axX = _footprint[0];
+		let axZ = _footprint[1];
+		let azX = _footprint[2];
+		let azZ = _footprint[3];
 
 		// one scalar for the height fade and the lift — the blob's own size
-		const extent = (axLen + azLen) * 0.5;
+		const extent = (Math.hypot(axX, axZ) + Math.hypot(azX, azZ)) * 0.5;
 
 		// Where on the floor the blob lands, and how high above it the caster
 		// is.
@@ -2851,9 +2839,17 @@ export default class Mesh extends Renderable {
 		//  - `shadowGroundY`: a height, and the column supplies x and z.
 		//  - neither: the caster's own base, at full strength.
 		const at = this.shadowGroundPoint;
-		let anchorX = originX;
+		// under the middle of the model's box rather than under its origin,
+		// which a model may have anywhere: at a corner, or far off for a part
+		// placed by its vertices. Carried like the axes above, through the
+		// caster's own transform and not a billboard's turn to the camera, so
+		// a sprite's blob stays at its feet however the camera looks at it.
+		const cx = this._shadowCentreX * s;
+		const cy = this._shadowCentreY * s;
+		const cz = this._shadowCentreZ * s;
+		let anchorX = originX + c[0] * cx + c[4] * cy + c[8] * cz;
 		let groundY = this.shadowGroundY;
-		let anchorZ = originZ;
+		let anchorZ = originZ + (c[2] * cx + c[6] * cy + c[10] * cz) * zSign;
 		let strength = 1;
 		if (at !== undefined) {
 			anchorX = at.x;

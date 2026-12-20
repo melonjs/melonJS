@@ -3,6 +3,9 @@
 ## [20.22.0] (melonJS 2) - _unreleased_
 
 ### Fixed
+- 3D: a ground shadow sits under the middle of its model, not under its origin, which at a corner put the blob on that corner and twice as wide ([#1933](https://github.com/melonjs/melonJS/issues/1933))
+- 3D: an object tipped onto its side lays its shadow along its length, where the blob kept the footprint it had standing
+- 3D: each ground shadow of an `InstancedMesh` turns, scales and tips with its own instance and fades as it rises above `shadowGroundY`, as a single mesh's does, where every blob kept the set's axes and full strength
 - Tiled: a gid's 120° rotation flag (`0x10000000`) is cleared, so a layer holding one no longer warns of an overflow and a tile object carrying it no longer fails to find its tileset ([#1900](https://github.com/melonjs/melonJS/issues/1900)) (thanks @vtxe02023274)
 
 ## [20.21.0] (melonJS 2) - _2026-12-18_

@@ -297,6 +297,173 @@ export const SHADOW_MAX_TILT_COS = Math.cos((75 * Math.PI) / 180);
 export const SHADOW_LIFT = 0.01;
 
 /**
+ * How far past the caster's own footprint the blob spreads. A shadow sized to
+ * exactly the footprint is invisible under anything with vertical sides (a
+ * crate sitting flat on the floor covers its own shadow completely), and
+ * contact shadows spread a little anyway, because no light is a point.
+ * Shared by the per-object and the instanced tier.
+ * @ignore
+ * @internal
+ */
+export const SHADOW_SPREAD = 1.2;
+
+/**
+ * How thin a blob may get across, as a fraction of its length. A paper-thin
+ * caster (a `Sprite3d`, a flat plate) projects to a hairline, which reads as
+ * a rendering fault rather than a shadow; this keeps it an ellipse still
+ * clearly long along the object. Shared by the per-object and the instanced
+ * tier: the instanced shadow shaders (`mesh-shadow-instanced.vert` and
+ * `.wgsl`, "never thinner than half its length") write it as a literal, so
+ * a change here is a change there too.
+ * @ignore
+ * @internal
+ */
+export const SHADOW_MIN_AXIS_RATIO = 0.5;
+
+/**
+ * How far above its floor an object rises before its shadow is gone, as a
+ * multiple of the blob's own radius. Tuned by eye: a character roughly two of
+ * its own widths up has clearly left the floor. Shared by the per-object and
+ * the instanced tier.
+ * @ignore
+ * @internal
+ */
+export const SHADOW_FADE_SPAN = 6;
+
+/**
+ * The two axes of a blob, from the caster's bounding box.
+ *
+ * The caster is taken as the ellipsoid that fills its box, and the blob is
+ * that ellipsoid's shadow straight down. The box's three half-axes, carried
+ * through the caster's own turn and scale, are flattened onto the ground
+ * (`a`, `b` and `c`, given by their x and z), and the shadow is the ellipse
+ * `a aᵀ + b bᵀ + c cᵀ`: its axes are that 2×2 matrix's eigenvectors, as long
+ * as the square roots of its eigenvalues. An upright caster's height
+ * flattens to nothing and the blob is the one its two ground axes span; one
+ * tipped onto its side lays its height along the ground, and the blob
+ * follows.
+ *
+ * For an upright caster `a` and `c` already are the axes, and are taken as
+ * they are, so its blob is exactly the one it always had; otherwise the
+ * axes come out along `a` and `c` as near as they can. The shorter axis is
+ * then held to {@link SHADOW_MIN_AXIS_RATIO} of the longer.
+ *
+ * The instanced shadow shaders take the same steps for each instance.
+ * @param {number} ax - x of the box's first half-axis, on the ground
+ * @param {number} az - z of it
+ * @param {number} bx - x of the second (the height, when upright)
+ * @param {number} bz - z of it
+ * @param {number} cx - x of the third
+ * @param {number} cz - z of it
+ * @param {Float64Array} out - receives `[ux, uz, vx, vz]`, the two axes
+ * @returns {Float64Array} `out`
+ * @ignore
+ * @internal
+ */
+export function footprintAxes(ax, az, bx, bz, cx, cz, out) {
+	let ux = ax;
+	let uz = az;
+	let vx = cx;
+	let vz = cz;
+	let uLen = Math.hypot(ax, az);
+	let vLen = Math.hypot(cx, cz);
+	const span = uLen * uLen + vLen * vLen;
+	// An upright caster, its two ground axes square to each other, which is
+	// nearly every caster: they ARE the ellipse's axes, and the blob is the
+	// one they always gave, with no angle to find. The rest (a caster tipped
+	// over, or sheared) goes through the eigenvectors.
+	if (
+		bx * bx + bz * bz > 1e-12 * span ||
+		Math.abs(ax * cx + az * cz) > 1e-9 * span
+	) {
+		const p = ax * ax + bx * bx + cx * cx;
+		const q = ax * az + bx * bz + cx * cz;
+		const r = az * az + bz * bz + cz * cz;
+		let e1x;
+		let e1z;
+		let l1;
+		let l2;
+		if (Math.abs(p - r) + Math.abs(q) <= 1e-12 * (p + r)) {
+			// round: any two axes will do, so take `a`'s, which keeps a
+			// turned square caster's blob turned with it
+			e1x = uLen > 0 ? ax / uLen : 1;
+			e1z = uLen > 0 ? az / uLen : 0;
+			l1 = Math.sqrt(p);
+			l2 = l1;
+		} else {
+			const angle = 0.5 * Math.atan2(2 * q, p - r);
+			e1x = Math.cos(angle);
+			e1z = Math.sin(angle);
+			l1 = Math.sqrt(
+				Math.max(0, p * e1x * e1x + 2 * q * e1x * e1z + r * e1z * e1z),
+			);
+			l2 = Math.sqrt(
+				Math.max(0, p * e1z * e1z - 2 * q * e1x * e1z + r * e1x * e1x),
+			);
+			// the axis nearer `a` first
+			if (Math.abs(e1x * ax + e1z * az) < Math.abs(e1x * az - e1z * ax)) {
+				const swap = l1;
+				l1 = l2;
+				l2 = swap;
+				const x = e1x;
+				e1x = -e1z;
+				e1z = x;
+			}
+		}
+		if (e1x * ax + e1z * az < 0) {
+			e1x = -e1x;
+			e1z = -e1z;
+		}
+		let e2x = -e1z;
+		let e2z = e1x;
+		if (e2x * cx + e2z * cz < 0) {
+			e2x = -e2x;
+			e2z = -e2z;
+		}
+		ux = e1x * l1;
+		uz = e1z * l1;
+		vx = e2x * l2;
+		vz = e2z * l2;
+		uLen = l1;
+		vLen = l2;
+	}
+
+	// The shorter axis held to a fraction of the longer, so a paper-thin
+	// caster gets a blob, not a line
+	const minor = uLen > vLen ? vLen : uLen;
+	const major = uLen > vLen ? uLen : vLen;
+	const least = major * SHADOW_MIN_AXIS_RATIO;
+	if (minor < least && major > 1e-6) {
+		if (uLen < least) {
+			if (uLen > 1e-6) {
+				const k = least / uLen;
+				ux *= k;
+				uz *= k;
+			} else {
+				// nothing to scale up: grow across the axis that has length
+				ux = (-vz / vLen) * least;
+				uz = (vx / vLen) * least;
+			}
+		}
+		if (vLen < least) {
+			if (vLen > 1e-6) {
+				const k = least / vLen;
+				vx *= k;
+				vz *= k;
+			} else {
+				vx = (-uz / uLen) * least;
+				vz = (ux / uLen) * least;
+			}
+		}
+	}
+	out[0] = ux;
+	out[1] = uz;
+	out[2] = vx;
+	out[3] = vz;
+	return out;
+}
+
+/**
  * Clamp a floor normal to the tilt ceiling, keeping it unit length.
  *
  * Clamped toward up rather than refused: a game sliding a normal off a
@@ -325,7 +492,6 @@ export function clampShadowTilt(nx, ny, nz, out) {
 	out[2] = nz;
 }
 
-/** scratch for the vectors `tiltOntoPlane` turns */
 /**
  * Ceiling on `shadowStretch`, shared by both tiers.
  *
@@ -380,141 +546,6 @@ export function stretchAlong(vx, vz, dx, dz, gain, out) {
 	out[0] = vx + gain * dot * dx;
 	out[1] = vz + gain * dot * dz;
 	return out;
-}
-
-const _axis = new Float64Array(3);
-
-/**
- * The blob quad an `InstancedMesh` draws from — sized to the prototype's own
- * footprint (#1515).
- *
- * The shared quad is a unit square, and the instanced vertex stage scales it by
- * each record's horizontal scale alone. That silently assumes the prototype
- * geometry is exactly 1 unit across, which is true of almost nothing: glTF
- * meshes load with `normalize: false` and keep their authored size, so a tree
- * 3 units wide got a blob sized for a 1-unit tree. It also skipped the contact
- * spread and the minor-axis floor the per-object tier applies, so the SAME
- * asset drew a different shadow depending on whether it was instanced.
- *
- * Baking the extents into four vertices fixes it with no shader change and no
- * per-draw uniform: retained geometry is keyed per mesh object, so this uploads
- * once per `InstancedMesh` and is redrawn for free.
- * @param {object} mesh - the InstancedMesh casting the shadows
- * @param {Function} MeshClass - the `Mesh` constructor (avoids a circular import)
- * @param {number} halfX - model-space half-extent along X, spread applied
- * @param {number} halfZ - model-space half-extent along Z, spread applied
- * @param {number} version - the prototype's geometry version
- * @returns {object} the quad to draw this scatter's blobs from
- * @ignore
- * @internal
- */
-/**
- * Write the quad's four corners as `±u ±v` into a 12-float array.
- * @param {Float32Array} out - the vertex array to fill
- * @param {number} ux - x of the first axis
- * @param {number} uy - y of the first axis
- * @param {number} uz - z of the first axis
- * @param {number} vx - x of the second axis
- * @param {number} vy - y of the second axis
- * @param {number} vz - z of the second axis
- * @ignore
- * @internal
- */
-function writeQuadCorners(out, ux, uy, uz, vx, vy, vz) {
-	out[0] = -ux - vx;
-	out[1] = -uy - vy;
-	out[2] = -uz - vz;
-	out[3] = ux - vx;
-	out[4] = uy - vy;
-	out[5] = uz - vz;
-	out[6] = ux + vx;
-	out[7] = uy + vy;
-	out[8] = uz + vz;
-	out[9] = -ux + vx;
-	out[10] = -uy + vy;
-	out[11] = -uz + vz;
-}
-
-export function getInstancedShadowQuad(
-	mesh,
-	MeshClass,
-	axX,
-	axZ,
-	azX,
-	azZ,
-	version,
-	nx = 0,
-	ny = 1,
-	nz = 0,
-) {
-	const lit = mesh.lit === true;
-	const key = `${lit}:${version}:${axX}:${axZ}:${azX}:${azZ}:${nx}:${ny}:${nz}`;
-	let quad = mesh._shadowQuad;
-	if (quad !== undefined && quad._shadowKey === key) {
-		return quad;
-	}
-	// The tilt is BAKED into the four vertices rather than applied by the
-	// group matrix. The instanced shadow reaches the GPU as
-	// `uModelMatrix * (instancePosition + quadOffset)`, one matrix for the
-	// whole set, so a rotation put there would turn the instance POSITIONS
-	// too and slide the whole scatter. Baked here it rides on the offsets
-	// alone, and the matrix does the other half: its Y row is the plane's
-	// equation, a VERTICAL projection onto the plane, and a vector already
-	// in the plane projects onto itself. So the two compose, and the blob
-	// lands with the rotated quad's true shape rather than stretched by
-	// `1 / cos(tilt)` the way a flat quad projected vertically would be.
-	//
-	// That also makes the vertex stage dropping `aVertex.y` harmless: the
-	// projection reads only the vertex's own X and Z, which are exactly what
-	// survive. Nothing about the slope rides on the Y it throws away.
-	//
-	// `nx/ny/nz` is the plane's normal in GROUP-LOCAL space: the caller pulls
-	// the world normal back through the axis bridge, because these vertices
-	// are in the space the bridge starts from.
-	// The two axes arrive as ground-plane vectors rather than half-widths,
-	// because `shadowStretch` turns them: the stretched blob's axes are no
-	// longer along local X and local Z. Anything the whole set shares belongs
-	// here — the quad is the one thing in this path that is NOT multiplied
-	// into the instance positions.
-	tiltOntoPlane(-nx, -ny, -nz, axX, axZ, _axis);
-	const ux = _axis[0];
-	const uy = _axis[1];
-	const uz = _axis[2];
-	tiltOntoPlane(-nx, -ny, -nz, azX, azZ, _axis);
-	const vx = _axis[0];
-	const vy = _axis[1];
-	const vz = _axis[2];
-
-	// Only four corners moved. A sun that sweeps changes them every frame, and
-	// rebuilding a mesh and its GPU buffers at that rate to move twelve floats
-	// is the kind of cost that makes a feature not worth having — so when a
-	// quad is already here and still wants the same shader, the geometry is
-	// written in place and the version bumped, which is exactly what the
-	// retained path re-uploads on.
-	if (quad !== undefined && quad.lit === lit) {
-		writeQuadCorners(quad.originalVertices, ux, uy, uz, vx, vy, vz);
-		quad.needsUpdate = true;
-		quad._shadowKey = key;
-		return quad;
-	}
-	quad?.destroy();
-	const vertices = new Float32Array(12);
-	writeQuadCorners(vertices, ux, uy, uz, vx, vy, vz);
-	quad = new MeshClass(0, 0, {
-		vertices,
-		uvs: QUAD_UVS,
-		indices: QUAD_INDICES,
-		normals: QUAD_NORMALS,
-		texture: getShadowFalloff(),
-		width: 1,
-		normalize: false,
-		lit,
-		cullBackFaces: false,
-	});
-	quad._blendedDraw = true;
-	quad._shadowKey = key;
-	mesh._shadowQuad = quad;
-	return quad;
 }
 
 /**
