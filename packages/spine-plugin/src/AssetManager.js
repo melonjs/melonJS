@@ -50,8 +50,18 @@ export default class AssetManager {
 
 		// register the spine custom parser with the melonJS loader
 		loader.setParser("spine", (data, onload, onerror) => {
+			// the Spine asset manager reports a failure as (path, message),
+			// and the loader keeps what it is given first: the reason
+			const failed =
+				typeof onerror === "function"
+					? (_path, message) => {
+							this.quiet();
+							onerror(message);
+						}
+					: undefined;
+
 			if (data.src.startsWith("data:")) {
-				return this.loadDataURI(data, onload, onerror);
+				return this.loadDataURI(data, onload, failed, onerror);
 			}
 
 			const ext = utils.file.getExtension(data.src);
@@ -63,13 +73,13 @@ export default class AssetManager {
 
 			switch (ext) {
 				case "atlas":
-					this.loadTextureAtlas(filename, onload, onerror);
+					this.loadTextureAtlas(filename, onload, failed);
 					break;
 				case "json":
-					this.loadText(filename, onload, onerror);
+					this.loadText(filename, onload, failed);
 					break;
 				case "skel":
-					this.loadBinary(filename, onload, onerror);
+					this.loadBinary(filename, onload, failed);
 					break;
 				default:
 					if (onerror) {
@@ -88,14 +98,16 @@ export default class AssetManager {
 	 * Load an asset given to the preloader as a data URI. A data URI has no
 	 * file name, so the asset goes by its `name`, which has to be the file
 	 * name it would have: "hero.atlas", "hero.json", "hero.skel", and for a
-	 * page image of an atlas, the name the atlas gives it.
+	 * page image of an atlas (a `data:image/` URI), the name the atlas gives
+	 * it.
 	 * @param {object} data - the preload entry
 	 * @param {Function} [onload] - callback on successful load
-	 * @param {Function} [onerror] - callback on error
+	 * @param {Function} [failed] - the Spine asset manager's callback on error: (path, message)
+	 * @param {Function} [onerror] - the loader's callback on error: (reason)
 	 * @returns {number} 1 if a callback will follow, 0 if there is nothing to wait for
 	 * @ignore
 	 */
-	loadDataURI(data, onload, onerror) {
+	loadDataURI(data, onload, failed, onerror) {
 		const name = data.name;
 		const manager = this.spineAssetManager;
 
@@ -110,7 +122,7 @@ export default class AssetManager {
 		if (ext !== "atlas" && ext !== "json" && ext !== "skel") {
 			if (onerror) {
 				onerror(
-					`Spine plugin: a spine asset given as a data URI is named after its file ("hero.atlas", "hero.json", "hero.skel"), got "${name}"`,
+					`Spine plugin: a spine asset given as a data URI is named after its file ("hero.atlas", "hero.json", "hero.skel"), and a page image is a data:image/ URI, got "${name}"`,
 				);
 			}
 			return 0;
@@ -125,16 +137,35 @@ export default class AssetManager {
 				// is parsed as soon as it is asked for, and asks for its page
 				// images then, which may be listed after it.
 				queueMicrotask(() => {
-					manager.loadTextureAtlas(name, onload, onerror);
+					manager.loadTextureAtlas(name, onload, failed);
 				});
 				break;
 			case "json":
-				manager.loadText(name, onload, onerror);
+				manager.loadText(name, onload, failed);
 				break;
 			default:
-				manager.loadBinary(name, onload, onerror);
+				manager.loadBinary(name, onload, failed);
 		}
 		return 1;
+	}
+
+	/**
+	 * Take the failures the Spine asset manager is about to raise on its own.
+	 * It keeps a promise for each asset, which nothing waits on, and rejects
+	 * it right after calling the error callback: the failure the loader has
+	 * just been given would be reported a second time, as an unhandled
+	 * rejection.
+	 * @ignore
+	 */
+	quiet() {
+		// not part of the runtime's typed API: without it, the second report
+		// is back, and nothing else changes
+		const loading = this.spineAssetManager.cache?.assetsLoaded;
+		if (loading) {
+			for (const path in loading) {
+				loading[path]?.catch?.(() => {});
+			}
+		}
 	}
 
 	/**
@@ -150,7 +181,9 @@ export default class AssetManager {
 	}
 
 	/**
-	 * Set a default path prefix for assets location.
+	 * Set the path prefix of the assets loaded from here on, by loadAsset()
+	 * and the other load methods. It is also where require() looks first,
+	 * which is how to choose between two assets with the same file name.
 	 * @param {string} pathPrefix
 	 */
 	setPrefix(pathPrefix) {
@@ -227,14 +260,19 @@ export default class AssetManager {
 
 	/**
 	 * Get a loaded asset by its file name, whichever folder it was loaded
-	 * from. Of two assets with the same file name, it is the one loaded last.
+	 * from. Of two assets with the same file name, it is the one under the
+	 * current path prefix (see setPrefix()), else the one loaded last.
 	 * @param {string} path - the asset's file name (e.g. "alien.atlas")
 	 * @returns {*} the loaded asset (TextureAtlas, skeleton data, etc.)
 	 */
 	require(path) {
-		return this.spineAssetManager.require(
-			this.locations.get(path) ?? this.pathPrefix + path,
-		);
+		const manager = this.spineAssetManager;
+		const prefixed = this.pathPrefix + path;
+		if (manager.get(prefixed)) {
+			return manager.get(prefixed);
+		}
+		// throws, naming the location, when there is no such asset
+		return manager.require(this.locations.get(path) ?? prefixed);
 	}
 
 	/**
@@ -242,6 +280,5 @@ export default class AssetManager {
 	 */
 	dispose() {
 		this.spineAssetManager.dispose();
-		this.locations.clear();
 	}
 }

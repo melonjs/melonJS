@@ -25,7 +25,7 @@ A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration
 - **Animation queuing** — `setAnimation()`, `addAnimation()`, `setEmptyAnimation()`
 - **Debug rendering** for bones, regions, meshes, and clipping areas
 - **Auto-detection** of mesh attachments for optimized canvas rendering (fast path for region-only skeletons)
-- **Binary skeleton** (.skel) and JSON skeleton loading via melonJS preloader, from files or from data URIs
+- **Binary skeleton** (.skel) and JSON skeleton loading via melonJS preloader, from files or from base64 data URIs
 - **Integrated** with melonJS batcher system — no manual GL state management
 
 ## Installation
@@ -85,11 +85,11 @@ me.loader.preload(DataManifest, function() {
 ```
 >Note: use "spine" as a value for the `type` property to indicate which assets are actual Spine assets and to be loaded using the plugin
 
-A Spine object asks for its assets by file name (`atlasFile: "alien.atlas"`), whichever folder each was preloaded from.
+A Spine object asks for its assets by file name (`atlasFile: "alien.atlas"`), whichever folder each was preloaded from. When two folders hold the same file name, the asset used is the one under the asset manager's path prefix (`plugin.assetManager.setPrefix("hero/")` before creating the object), else the one loaded last.
 
 ### Assets as data URIs
 
-An asset can also be given as a data URI, for a game shipped as a single file. A data URI has no file name, so the `name` of the entry is the file name: `.atlas`, `.json` or `.skel`, and for a page image, the name the atlas gives it. Every page image of the atlas goes in the same preload, as a `"spine"` asset too.
+An asset can also be given as a base64 data URI, for a game shipped as a single file. A data URI has no file name, so the `name` of the entry is the file name: `.atlas`, `.json` or `.skel`, and for a page image (a `data:image/…` URI), the name the atlas gives it. Every page image of the atlas goes in the same preload, as a `"spine"` asset too.
 ```JavaScript
 me.loader.preload([
     { name: "alien.atlas",    type: "spine", src: "data:text/plain;base64,YWxpZW4ucG5n..." },

@@ -8,8 +8,10 @@
  * drawn side by side, and compared.
  *
  * - "ours" is a Spine object as the plugin draws it;
- * - "theirs" is one drawn from `SkeletonRendererCore` (see
- *   helpers/core-canvas-renderer.ts);
+ * - "theirs" is one drawn by the runtime's own canvas renderer
+ *   (spine-canvas, which draws what `SkeletonRendererCore` returns, triangle
+ *   by triangle: an image shows the seam between its two, which is why the
+ *   two pictures are compared by area and not pixel for pixel);
  * - for a polygon whose edges do not cross, the picture expected is also
  *   worked out here, and ours is held to it pixel for pixel, the pixels an
  *   edge runs through or by aside. A clip made of several pieces must not
@@ -24,11 +26,15 @@
  * 200..240, is past the clip's end slot.
  */
 
-import type { ClippingAttachment } from "@esotericsoftware/spine-core";
-import { Application, plugin, video } from "melonjs";
+import { SkeletonRenderer } from "@esotericsoftware/spine-canvas";
+import type {
+	ClippingAttachment,
+	Skeleton,
+} from "@esotericsoftware/spine-core";
+import { type Application, video } from "melonjs";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import Spine, { SpinePlugin } from "../src/index.js";
-import CoreCanvasRenderer from "./helpers/core-canvas-renderer.js";
+import Spine from "../src/index.js";
+import { boot } from "./helpers/stage.js";
 
 type Point = [number, number];
 
@@ -269,18 +275,10 @@ let spines: Spine[] = [];
 
 describe("Spine on Canvas: clipping, against the runtime's SkeletonClipping", () => {
 	beforeAll(async () => {
-		app = new Application(320, 440, {
-			parent: "screen",
-			renderer: video.CANVAS,
-		});
-		await app.init();
-		app.world.backgroundColor.setColor(0, 0, 0);
-		plugin.register(SpinePlugin, "SpinePlugin");
-		const assets = (plugin.get(SpinePlugin) as SpinePlugin).assetManager;
-		assets.setPrefix("/tests/fixtures/");
-		assets.loadAsset("box.atlas", "clip-region.json");
-		assets.loadAsset("box.atlas", "clip-mesh.json");
-		await assets.loadAll();
+		app = await boot(video.CANVAS, 320, 440, [
+			"clip-region.json",
+			"clip-mesh.json",
+		]);
 	});
 
 	afterEach(() => {
@@ -317,8 +315,16 @@ describe("Spine on Canvas: clipping, against the runtime's SkeletonClipping", ()
 			atlasFile: "box.atlas",
 			jsonFile,
 		});
-		(theirs as unknown as { skeletonRenderer: unknown }).skeletonRenderer =
-			new CoreCanvasRenderer();
+		// the runtime's renderer in place of the plugin's
+		const official = new SkeletonRenderer(
+			app.renderer.getContext() as CanvasRenderingContext2D,
+		);
+		official.triangleRendering = true;
+		(theirs as unknown as { skeletonRenderer: unknown }).skeletonRenderer = {
+			draw: (_renderer: unknown, skeleton: Skeleton) => {
+				official.draw(skeleton);
+			},
+		};
 		spines = [ours, theirs];
 		app.world.addChild(ours);
 		app.world.addChild(theirs);
@@ -456,5 +462,67 @@ describe("Spine on Canvas: clipping, against the runtime's SkeletonClipping", ()
 				}
 			});
 		}
+
+		// What the random polygons never are: these are the shapes the
+		// runtime's clipper has had fixes for.
+		it(`${attachments}: polygons with repeated, aligned or missing points`, () => {
+			const clips = pair(jsonFile);
+			for (const points of [
+				// a vertex twice
+				[
+					[50, -10],
+					[70, -10],
+					[70, -10],
+					[70, 50],
+					[50, 50],
+				],
+				// three vertices in a line
+				[
+					[50, -10],
+					[60, -10],
+					[70, -10],
+					[70, 50],
+					[50, 50],
+				],
+				// an edge gone over twice, out and back
+				[
+					[50, -10],
+					[70, -10],
+					[70, 50],
+					[85, 20],
+					[70, 50],
+					[50, 50],
+				],
+				// two edges on the same line
+				[
+					[50, 0],
+					[80, 0],
+					[60, 0],
+					[60, 40],
+					[50, 40],
+				],
+				// every vertex on one line
+				[
+					[50, 10],
+					[60, 20],
+					[70, 30],
+				],
+				// one point, and none
+				[[60, 20]],
+				[],
+			] as Point[][]) {
+				for (const [convex, inverse] of [
+					[false, false],
+					[true, false],
+					[false, true],
+				]) {
+					const [a, b] = drawn(clips, points, convex, inverse);
+					expect(
+						areaOff(lit(a), lit(b)),
+						`${JSON.stringify(points)} convex ${convex} inverse ${inverse}`,
+					).toBe(0);
+				}
+			}
+		});
 	}
 });

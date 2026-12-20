@@ -145,9 +145,14 @@ Register it after `await app.init()` like any plugin: its constructor builds
 an asset manager on the application's renderer, which does not exist before.
 
 `atlasFile` and `jsonFile` are file names, whichever folder each asset was
-preloaded from. An asset may also be a data URI (4.1.0 and later), for a game
-shipped as one file. Its `name` is then the file name, and each page image of
-the atlas goes in the same preload under the name the atlas gives it:
+preloaded from. When two folders hold the same file name, the one under the
+asset manager's path prefix is used (`plugin.get(SpinePlugin).assetManager
+.setPrefix("hero/")` before `new Spine`), else the one loaded last.
+
+An asset may also be a base64 data URI (4.1.0 and later), for a game shipped
+as one file. Its `name` is then the file name, and each page image of the
+atlas (a `data:image/…` URI) goes in the same preload under the name the atlas
+gives it:
 
 ```js
 await loader.preload([
@@ -424,8 +429,9 @@ or a `Stage` is simpler and easier to test.
 | a `mask` set on a Spine object only cuts its first slot (Canvas) | spine-plugin < 4.1.0 cleared the mask after every slot; upgrade |
 | `Asset not found: …` from `new Spine(...)`, or an atlas image fails to load from the wrong folder | spine-plugin < 4.1.0 with Spine assets preloaded from more than one folder; upgrade |
 | `unknown extension "data:…"` when preloading a Spine asset | spine-plugin < 4.1.0 took no data URI; upgrade |
-| `a spine asset given as a data URI is named after its file` | the entry's `name` lacks `.atlas`, `.json` or `.skel`; a data URI has no file name to read it from |
-| `Couldn't load image: hero.png` with the atlas given as a data URI | its page image is not in the same preload, as a `"spine"` data URI named as the atlas names it |
+| `a spine asset given as a data URI is named after its file` | the entry's `name` lacks `.atlas`, `.json` or `.skel` (or a page image is not a `data:image/…` URI); a data URI has no file name to read it from |
+| the preload rejects with the cause `Couldn't load texture hero.atlas page image: hero.png`, the atlas given as a data URI | its page image is not in the same preload, as a `"spine"` entry with a `data:image/…` URI, named as the atlas names it |
+| the wrong skeleton shows, two folders holding the same file names (`hero/skeleton.json`, `boss/skeleton.json`) | assets go by file name, and the last loaded wins; set the asset manager's path prefix to the folder wanted before `new Spine` |
 | a game paused from its menu is running again after the app comes back from the background | capacitor-plugin < 1.0.1 resumed on every return; upgrade |
 | touch controls miss the finger after browser zoom or a move to another screen | gamepad-plugin < 1.2.1; upgrade |
 

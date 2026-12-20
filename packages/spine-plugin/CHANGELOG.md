@@ -3,14 +3,14 @@
 ## 4.1.0 - _unreleased_
 
 ### Added
-- Spine assets can be given to the preloader as data URIs (base64, for a game shipped as one file): an atlas, a JSON or binary skeleton and the atlas's page images, each named after its file
+- Spine assets can be given to the preloader as base64 data URIs, for a game shipped as one file: an atlas, a JSON or binary skeleton and the atlas's page images, each named after its file
 
 ### Fixed
 - Skeletons preloaded from more than one folder load, and are found. The page images of an atlas were fetched, and every asset was looked up (`Asset not found`), in the folder of the Spine asset preloaded last
+- A Spine asset that fails to load rejects the preload with the reason, such as the page image of an atlas that is missing, where it gave the asset's path alone. The failure is reported once, where the Spine runtime raised it again as an unhandled rejection
 - Canvas: a clipping attachment cuts what it should. A clipped region attachment on a bone away from the root was not drawn at all, the clip polygon being set inside the region's own transform, and a mesh attachment was not clipped
 - Canvas: an inverse clipping attachment keeps what is outside its polygon, and a polygon marked convex clips to its convex hull, as on WebGL and WebGPU
 - Canvas: the `mask` of a Spine object holds for its whole skeleton, where it was cleared after the first slot
-- Canvas: an attachment whose sequence frame the atlas does not hold is skipped, where drawing it threw
 - Bundled Spine runtimes updated from 4.3.13 to 4.3.14, for its fixes: clipping with overlapping edges or duplicate points, a crash with a slider on a one-frame animation and linked meshes in several slots used with a slider
 
 ## 4.0.2 - _2026-11-14_

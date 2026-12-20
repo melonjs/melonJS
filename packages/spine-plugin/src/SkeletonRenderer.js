@@ -162,7 +162,6 @@ export default class SkeletonRenderer {
 			) {
 				const sequence = attachment.sequence;
 				const sequenceIndex = sequence.resolveIndex(slotPose);
-				// undefined for a sequence frame the atlas does not hold
 				const region = sequence.regions[sequenceIndex];
 				const slotColor = slotPose.color;
 				const attachmentColor = attachment.color;
@@ -178,7 +177,7 @@ export default class SkeletonRenderer {
 				// `color.a` is undefined and the canvas spec silently ignores
 				// an undefined globalAlpha assignment, so slot-alpha animation
 				// would never fade attachments under Canvas
-				if (region && color.alpha > 0) {
+				if (color.alpha > 0) {
 					const image = region.texture.getImage();
 
 					renderer.save();
