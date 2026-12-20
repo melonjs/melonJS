@@ -1,6 +1,6 @@
 {
 	"name": "@melonjs/inspector-plugin",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "melonJS scene inspector plugin",
 	"homepage": "https://www.npmjs.com/package/@melonjs/inspector-plugin",
 	"type": "module",

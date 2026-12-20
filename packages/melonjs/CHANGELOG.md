@@ -1,6 +1,6 @@
 # Changelog
 
-## [20.22.0] (melonJS 2) - _unreleased_
+## [20.22.0] (melonJS 2) - _2026-12-20_
 
 **Highlights:** a sky for 3D scenes, and surfaces that reflect it: `Camera3d#setSky` draws a panorama behind the scene, and metal and glossy surfaces reflect it.
 
