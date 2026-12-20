@@ -281,6 +281,17 @@ describe("Spine on Canvas: clipping attachments", () => {
 				expect(at(40, 200)).toEqual(WHITE);
 			});
 
+			it("a clip polygon of two vertices keeps nothing", () => {
+				const spine = add(jsonFile);
+				const clip = clipOf(spine);
+				clip.vertices = [50, -10, 70, 50];
+				clip.worldVerticesLength = 4;
+				const at = frame();
+				expect(at(KEPT[0], KEPT[1])).toEqual(BLACK);
+				expect(at(CUT[0], CUT[1])).toEqual(BLACK);
+				expect(at(AFTER[0], AFTER[1])).toEqual(WHITE);
+			});
+
 			it("the object's own mask holds for every slot", () => {
 				const spine = add(jsonFile);
 				// the top half of both boxes, local to the object

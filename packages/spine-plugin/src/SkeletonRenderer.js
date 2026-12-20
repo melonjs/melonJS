@@ -4,6 +4,7 @@ import {
 	RegionAttachment,
 } from "@esotericsoftware/spine-core";
 import { Color as MColor, Math as MMath } from "melonjs";
+import { clippingPolygons } from "./clipping.js";
 
 // World vertices are stored positions-only (stride 2). UVs come straight
 // from the spine sequence (`sequence.getUVs(index)`), passed to drawMesh
@@ -24,60 +25,64 @@ const DEBUG_CLIP_COLOR = "blue";
 // shared vertex buffer (positions only, stride 2), grown as needed
 let worldVertices = new Float32Array(2 * 1024);
 
-// the polygon of the clipping attachment being applied, grown as needed
-let clipVertices = new Float32Array(2 * 16);
+// the polygon of the clipping attachment being applied, as x, y pairs
+const clipVertices = [];
 
-// its convex hull, and the order its vertices are visited in to build it
-let hullVertices = new Float32Array(4 * 16);
-const hullOrder = [];
+// the two polygons regionOf() works between
+let regionIn = [];
+let regionOut = [];
 
 /**
- * The convex hull of a polygon (Andrew's monotone chain), written to
- * `hullVertices`.
- * @param {Float32Array} vertices - x, y pairs
- * @param {number} length - how many values of `vertices` to read
- * @returns {number} how many values of `hullVertices` the hull takes
+ * What one clipping polygon keeps, as the Spine runtime clips a triangle to
+ * it: the part on the inner side of each of its edges, taken clockwise. For
+ * a clockwise convex polygon that is the polygon itself. For anything else
+ * (what the runtime's triangulator makes of a polygon whose edges cross) it
+ * is less, or nothing, and Canvas then keeps what WebGL and WebGPU keep.
+ * @param {number[]} polygon - x, y pairs, the first repeated at the end
+ * @param {number} minX - the left of the area to work in, which holds the polygon
+ * @param {number} minY - its top
+ * @param {number} maxX - its right
+ * @param {number} maxY - its bottom
+ * @returns {number[]} the region as x, y pairs, empty when nothing is kept; good until the next call
  * @ignore
  */
-function convexHull(vertices, length) {
-	const count = length >> 1;
-	hullOrder.length = count;
-	for (let i = 0; i < count; i++) {
-		hullOrder[i] = i * 2;
-	}
-	// left to right, then bottom to top
-	hullOrder.sort((a, b) => {
-		return vertices[a] - vertices[b] || vertices[a + 1] - vertices[b + 1];
-	});
-	// each chain holds every vertex at most
-	if (hullVertices.length < length * 2) {
-		hullVertices = new Float32Array(length * 2);
-	}
-	const hull = hullVertices;
-	let size = 0;
-	// one chain along the vertices in order, the other on the way back
-	for (let pass = 0; pass < 2; pass++) {
-		const start = size;
-		for (let k = 0; k < count; k++) {
-			const p = hullOrder[pass === 0 ? k : count - 1 - k];
-			const x = vertices[p];
-			const y = vertices[p + 1];
-			// drop the last vertex while it does not turn the chain outwards
-			while (
-				size - start >= 4 &&
-				(hull[size - 2] - hull[size - 4]) * (y - hull[size - 3]) -
-					(hull[size - 1] - hull[size - 3]) * (x - hull[size - 4]) <=
-					0
-			) {
-				size -= 2;
+function regionOf(polygon, minX, minY, maxX, maxY) {
+	regionIn.length = 0;
+	regionIn.push(minX, minY, maxX, minY, maxX, maxY, minX, maxY);
+	const last = polygon.length - 4;
+	for (let i = 0; i <= last && regionIn.length > 0; i += 2) {
+		// cut what is left by the line of this edge, keeping its inner side
+		// (the same test, and the same side, as SkeletonClipping.clip():
+		// an edge of no length keeps nothing)
+		const edgeX = polygon[i];
+		const edgeY = polygon[i + 1];
+		const ex = edgeX - polygon[i + 2];
+		const ey = edgeY - polygon[i + 3];
+		regionOut.length = 0;
+		const count = regionIn.length;
+		let x1 = regionIn[count - 2];
+		let y1 = regionIn[count - 1];
+		let s1 = ey * (edgeX - x1) - ex * (edgeY - y1);
+		for (let v = 0; v < count; v += 2) {
+			const x2 = regionIn[v];
+			const y2 = regionIn[v + 1];
+			const s2 = ey * (edgeX - x2) - ex * (edgeY - y2);
+			if (s1 > 0 !== s2 > 0) {
+				const t = s1 / (s1 - s2);
+				regionOut.push(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
 			}
-			hull[size++] = x;
-			hull[size++] = y;
+			if (s2 > 0) {
+				regionOut.push(x2, y2);
+			}
+			x1 = x2;
+			y1 = y2;
+			s1 = s2;
 		}
-		// the last vertex of a chain is the first of the other
-		size -= 2;
+		const swap = regionIn;
+		regionIn = regionOut;
+		regionOut = swap;
 	}
-	return size;
+	return regionIn;
 }
 
 /**
@@ -242,10 +247,8 @@ export default class SkeletonRenderer {
 		if (this.clipping) {
 			return;
 		}
-		let length = attachment.worldVerticesLength;
-		if (clipVertices.length < length) {
-			clipVertices = new Float32Array(length);
-		}
+		const length = attachment.worldVerticesLength;
+		clipVertices.length = length;
 		attachment.computeWorldVertices(
 			skeleton,
 			slot,
@@ -255,13 +258,6 @@ export default class SkeletonRenderer {
 			0,
 			2,
 		);
-		// As the Spine runtimes clip: a polygon marked convex, and any
-		// inverse one, is its convex hull, whatever it has deformed to.
-		let vertices = clipVertices;
-		if (attachment.inverse || attachment.convex) {
-			length = convexHull(clipVertices, length);
-			vertices = hullVertices;
-		}
 
 		// The polygon is in the skeleton's space, which is the renderer's
 		// transform here, before any bone's. A clip path of its own on the
@@ -270,15 +266,47 @@ export default class SkeletonRenderer {
 		// the mask of the Spine object itself (`renderable.mask`).
 		const context = renderer.getContext();
 		renderer.save();
-		context.beginPath();
-		context.moveTo(vertices[0], vertices[1]);
-		for (let v = 2; v < length; v += 2) {
-			context.lineTo(vertices[v], vertices[v + 1]);
-		}
-		context.closePath();
-		if (this.debugRendering) {
+		if (this.debugRendering && length >= 6) {
+			// the outline of the attachment, as it is in Spine
+			context.beginPath();
+			context.moveTo(clipVertices[0], clipVertices[1]);
+			for (let v = 2; v < length; v += 2) {
+				context.lineTo(clipVertices[v], clipVertices[v + 1]);
+			}
+			context.closePath();
 			renderer.setColor(DEBUG_CLIP_COLOR);
 			context.stroke();
+		}
+
+		// The same polygons as the Spine runtime clips to on WebGL and
+		// WebGPU (see clipping.js), as one path: what any of them keeps is
+		// kept. Each region comes out of regionOf() the same way round, so
+		// two that overlap do not cancel out under the non-zero rule.
+		context.beginPath();
+		if (length >= 6) {
+			let minX = clipVertices[0];
+			let minY = clipVertices[1];
+			let maxX = minX;
+			let maxY = minY;
+			for (let v = 2; v < length; v += 2) {
+				minX = Math.min(minX, clipVertices[v]);
+				minY = Math.min(minY, clipVertices[v + 1]);
+				maxX = Math.max(maxX, clipVertices[v]);
+				maxY = Math.max(maxY, clipVertices[v + 1]);
+			}
+			const polygons = clippingPolygons(clipVertices, attachment);
+			for (let p = 0; p < polygons.length; p++) {
+				// what a polygon keeps lies within the bounds of the whole
+				const region = regionOf(polygons[p], minX, minY, maxX, maxY);
+				const n = region.length;
+				if (n >= 6) {
+					context.moveTo(region[0], region[1]);
+					for (let v = 2; v < n; v += 2) {
+						context.lineTo(region[v], region[v + 1]);
+					}
+					context.closePath();
+				}
+			}
 		}
 		if (attachment.inverse) {
 			// what is outside the polygon is kept: the polygon is a hole in
