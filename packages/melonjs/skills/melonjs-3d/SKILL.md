@@ -1423,16 +1423,14 @@ is read **every draw**, so all of them can be animated.
 | `shadowStretch` | yes | yes, one stretch for the set |
 | `shadowDirectionX` / `Z` | yes | yes |
 | `shadowLight` | yes | yes |
-| height fade as the caster rises | yes | **no** |
-| a different value per instance | n/a | **no**, and there is no plan for one |
-| the blob turns with the caster | yes, while it stays upright | **no**: every blob keeps the set's axes |
+| height fade as the caster rises | yes | yes, each instance by its own height |
+| the blob turns with the caster, tipped over too | yes | yes, each with its own instance |
+| a different setting per instance | n/a | **no**, and there is no plan for one |
 
-The last two "no"s are the same limitation seen twice: a set gets ONE shadow
-plane and ONE shared quad, so the instance's own height is dropped and nothing
-can vary between instances. Everything else is one value for the whole set,
-which is what a set means. A scatter over curved ground is therefore one set
-per flat facet, and a flying scatter wanting a height fade has to be
-per-object meshes.
+A set gets ONE shadow plane, and every setting above is one value for the
+whole set, which is what a set means. Each blob is still built from its own
+instance: turned, scaled and tipped as it is, and faded by its own height
+above the floor. A scatter over curved ground is one set per flat facet.
 
 `shadowGroundPoint` (20.9) is the one genuinely per-object setting, and the
 reason is structural rather than missing work: the instanced tier builds its
@@ -1444,23 +1442,17 @@ storing it, so a game cannot think it took.
 
 Apart from that one, if a claim that a setting "does not work on an
 `InstancedMesh`" is in your head, it is out of date: `shadowOffset` and
-`shadowStretch` both reached the instanced tier in 20.8.
+`shadowStretch` both reached the instanced tier in 20.8, and in 20.22 its
+blobs turn, tip and fade with each instance.
 
-Three limits of the blob's place and shape, on every tier unless said:
-
-- **It is centred on the caster's origin**, the point it is placed by, not
-  on the middle of its footprint, and made wide enough to cover the whole
-  model. A model whose origin sits at a corner gets its blob centred on that
-  corner, half of it on empty ground: move the origin under the middle of
-  the model's base in the modelling tool.
-- **Its shape follows an upright caster.** It is built from the caster's own
-  horizontal axes, so an object tipped onto its side (a crate knocked over
-  under `@melonjs/rapier3d-adapter`) keeps a blob sized from its old
-  footprint, and its height, now lying along the ground, casts nothing.
-- **In an `InstancedMesh` it does not turn with each instance**, and is sized
-  by the instance's x scale alone. A long object turned a quarter turn gets
-  its blob across it rather than along it: give a set near-square
-  footprints, or make long objects that turn per-object meshes.
+The blob's place and shape, on every tier (20.22): it is the shadow, straight
+down, of the ellipsoid that fills the caster's bounding box, placed under the
+middle of that box rather than under the model's origin. So a model whose
+origin sits at a corner still gets its blob underneath it, a long object's
+blob lies along it as it turns, and an object tipped onto its side (a crate
+knocked over under `@melonjs/rapier3d-adapter`) lays its height along the
+ground. `shadowGroundPoint` is the exception: the blob goes exactly where the
+point says.
 
 Ground shadows are **on by default** (the `castGroundShadow` application
 setting), and need a GPU backend and a `Camera3d`. As a blanket default they
@@ -1491,8 +1483,8 @@ two-component point (a `Vector2d`, a 2-element array) does not throw: its z
 silently becomes 0. The point is copied, so moving the vector you passed moves
 nothing; assign it again.
 
-The blob is an ellipse sized to the caster's own footprint and placed at the
-caster's x/z, or at `shadowGroundPoint` when one is set. So a tall or narrow object (a character, a tree, a pickup) shows
+The blob is an ellipse sized to the caster's own footprint and placed under
+the middle of it, or at `shadowGroundPoint` when one is set. So a tall or narrow object (a character, a tree, a pickup) shows
 its shadow clearly, while a wide, flat-bottomed one resting on the floor covers
 its own completely from a camera looking down at it. That is the shadow
 behaving correctly, not a bug.
@@ -1507,10 +1499,9 @@ The simplest fix is a bigger blob, so its edge shows past the object:
 mesh.shadowScale = 1.5;        // 1 is the default; 0 hides the shadow
 ```
 
-`shadowScale` works everywhere, `InstancedMesh` included. Changing it on a
-set rewrites the shared quad's four corners in place rather than rebuilding
-it, as does a `shadowLight` that moves, so an animated sun costs no
-allocation.
+`shadowScale` works everywhere, `InstancedMesh` included. On a set it reaches
+the shadow shader as a value, as does a `shadowLight` that moves, with no
+geometry touched, so an animated sun costs no allocation.
 
 Or, for the look of a sun that is not overhead, use the shape controls:
 
@@ -1574,10 +1565,10 @@ level case puts every blob at one height. A scatter over curved ground is
 therefore one set per flat facet, each with the facet's own plane, not one
 set with an averaged normal.
 
-All three compose on a set: the stretch turns the shared quad, the offset
-slides the whole set along the light, and both are carried onto the tilted
-plane rather than applied flat, so a bank's planting lies along its slope
-instead of hovering across it.
+All three compose on a set: the stretch pulls every blob along the same
+light after its own instance's turn, the offset slides the whole set along
+it, and both are carried onto the tilted plane rather than applied flat, so a
+bank's planting lies along its slope instead of hovering across it.
 
 Give blobs to the plants that stand apart. Dense low ground cover is better
 left without: a thousand blobs each as wide as its own fern sum to a darkened
@@ -2076,9 +2067,6 @@ if (!app.renderer.supportsDepthBuffer) {
 | a blob vanishes completely after setting `shadowGroundPoint` | the point is on the wrong side of the caster; the fade reads that as height and hides it |
 | `shadowGroundPoint` throws | it is the one shadow setting that rejects a bad value instead of clamping: all three components must be finite |
 | a scatter ignores `shadowGroundPoint` | `InstancedMesh` shares one plane across the set and warns; use one set per facet, or per-object meshes |
-| a blob sits to one side of its object, half of it on empty ground | the model's origin is not under its middle (a corner, say), and the blob is centred on the origin: move the origin in the modelling tool |
-| an object knocked onto its side keeps a small blob | the blob's shape follows an upright caster: its height, now along the ground, casts nothing |
-| in an `InstancedMesh`, a long object's blob lies across it | instanced blobs do not turn with each instance: near-square footprints, or per-object meshes for long objects that turn |
 | a mesh sits at the wrong depth after being added | `autoDepth` overwrote `pos.z` with the child index — pass `addChild(mesh, z)` |
 | a mesh sits half its size off | `anchorPoint` — only on the 2D-camera path; a `Camera3d` mesh pivots on its model origin |
 | a billboard tips over when the camera looks down | `"spherical"`, or a mistyped mode string falling through to it — use `true` / `"cylindrical"` |

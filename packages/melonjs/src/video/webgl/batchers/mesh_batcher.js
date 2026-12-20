@@ -49,6 +49,20 @@ import meshShadowInstancedVertex from "./../shaders/mesh-shadow-instanced.vert";
 import { injectDefines } from "../utils/string.js";
 import { MaterialBatcher } from "./material_batcher.js";
 
+// the instanced shadow's four uniforms, and a row of its values for each:
+// copied in per draw (`setUniform` keeps its own copy) rather than viewed
+const SHADOW_UNIFORMS = [
+	"uShadowSize",
+	"uShadowCentre",
+	"uShadowWarp",
+	"uShadowPlane",
+];
+const SHADOW_ROWS = [
+	new Float32Array(4),
+	new Float32Array(4),
+	new Float32Array(4),
+	new Float32Array(4),
+];
 /**
  * Scratch for inverting the view when the eye position is needed.
  *
@@ -1770,10 +1784,18 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * @param {Matrix3d} shadowMatrix - the group matrix, flattened onto the ground
 	 * @param {number} tint - tint colour in UINT32 (argb) format
 	 * @param {object} quad - the shared shadow quad mesh
+	 * @param {Float32Array} [params] - the values the blobs are built from
+	 * (see `InstancedMesh#_drawInstancedGroundShadow`)
 	 * @ignore
 	 * @internal
 	 */
-	drawInstancedShadow(mesh, shadowMatrix, tint, quad) {
+	drawInstancedShadow(
+		mesh,
+		shadowMatrix,
+		tint,
+		quad,
+		params = mesh._shadowParams,
+	) {
 		const gl = this.gl;
 		const count = mesh.visibleInstanceCount;
 		if (count === 0) {
@@ -1784,6 +1806,17 @@ export default class MeshBatcher extends MaterialBatcher {
 		this.updatePassState();
 		this.applyMeshMaterial(quad);
 		this.setPlacementUniforms(shadowMatrix, tint, quad);
+		// what the set shares, from which each blob is built, one vec4 each
+		if (params !== undefined) {
+			const shader = this.currentShader;
+			for (let i = 0; i < 4; i++) {
+				const row = SHADOW_ROWS[i];
+				for (let k = 0; k < 4; k++) {
+					row[k] = params[i * 4 + k];
+				}
+				shader.setUniform(SHADOW_UNIFORMS[i], row);
+			}
+		}
 
 		const quadGeometry = this.retainedGeometryFor(quad);
 		const state = this.instancedShadowStateFor(mesh, quadGeometry);

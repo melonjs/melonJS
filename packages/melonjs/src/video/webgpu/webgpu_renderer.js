@@ -2709,10 +2709,12 @@ export default class WebGPURenderer extends Renderer {
 	 * @param {InstancedMesh} mesh - the mesh casting the shadows
 	 * @param {Matrix3d} shadowMatrix - the group matrix flattened onto the ground
 	 * @param {object} quad - the shared shadow quad
+	 * @param {Float32Array} [params] - the values the blobs are built from,
+	 * the set's own unless a queued copy is replayed
 	 * @ignore
 	 * @internal
 	 */
-	drawInstancedShadow(mesh, shadowMatrix, quad) {
+	drawInstancedShadow(mesh, shadowMatrix, quad, params = mesh._shadowParams) {
 		const tint = this.currentTint.toUint32(this.getGlobalAlpha());
 		// held back for the transparent pass for the same reason a per-object
 		// decal is — see `Renderer#queueTransparent`
@@ -2721,7 +2723,13 @@ export default class WebGPURenderer extends Renderer {
 			return;
 		}
 		this.setBatcher(quad.lit === true ? "litMesh" : "mesh");
-		this.currentBatcher.drawInstancedShadow(mesh, shadowMatrix, tint, quad);
+		this.currentBatcher.drawInstancedShadow(
+			mesh,
+			shadowMatrix,
+			tint,
+			quad,
+			params,
+		);
 	}
 
 	drawMesh(mesh, modelMatrix) {

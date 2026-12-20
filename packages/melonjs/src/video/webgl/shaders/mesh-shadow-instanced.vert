@@ -14,22 +14,21 @@
 //   * the vertex layout can declare just the rows, leaving the buffer's
 //     stride and offsets untouched.
 //
-// The instance's rotation and vertical scale are DISCARDED: a blob lies flat
-// on the ground whichever way its tree is turned, and only the horizontal
-// footprint decides how wide it is. What survives is the translation and the
-// horizontal scale, both read straight out of the rows with no matrix built:
+// Each blob is built here from its own instance, the steps the per-object
+// tier takes on the CPU (`footprintAxes` in renderable/groundshadow.js): the
+// prototype's box, turned and scaled by the instance, flattened onto the
+// ground; the shadow of the ellipsoid filling it; the shorter axis held to
+// half the longer; a fade as the instance rises above a named floor; then the
+// set's stretch and tilt, and the whole moved under the middle of the model.
+// So a blob turns with its instance, follows one tipped over, and fades as it
+// rises, though the set shares one quad and one plane.
 //
-//   translation      = (aInstanceRow0.w, aInstanceRow1.w, aInstanceRow2.w)
-//   horizontal scale = length(vec3(aInstanceRow0.x, aInstanceRow1.x, aInstanceRow2.x))
-//
-// Flattening onto the ground plane is `uModelMatrix`'s job: the caller passes
-// the group matrix with its Y ROW replaced by the floor's plane equation (zero
-// on level ground, the slope's gradient otherwise) and its translation Y set
-// to the ground height, so whatever Y this stage produces is discarded and
-// every blob is projected onto the floor. That is also why `aVertex.y` is
-// dropped below without loss: on a slope the caller bakes the quad already
-// rotated into the plane, and a vertical projection of its footprint is the
-// rotated quad itself.
+// Flattening onto the ground is `uModelMatrix`'s job: the caller passes the
+// group matrix with its Y ROW replaced by the floor's plane equation (zero on
+// level ground, the slope's gradient otherwise) and its translation Y set to
+// the ground height, so whatever Y this stage produces is discarded and every
+// blob is projected onto the floor. The tilt in `uShadowWarp` turns a blob
+// into the plane first, and a vector in the plane projects onto itself.
 attribute vec3 aVertex;
 attribute vec2 aRegion;
 attribute vec4 aColor;
@@ -42,6 +41,15 @@ uniform mat4 uProjectionMatrix;
 uniform mat4 uViewMatrix;
 uniform mat4 uModelMatrix;
 uniform vec4 uTint;
+// what the set shares (see InstancedMesh#_drawInstancedGroundShadow):
+// the prototype's half-sizes, w = 2 x spread x shadowScale
+uniform vec4 uShadowSize;
+// the middle of the prototype's box, w = 1 / the fade span (0: no fade)
+uniform vec4 uShadowCentre;
+// the stretch then the tilt, a 2x2 matrix by columns
+uniform vec4 uShadowWarp;
+// a group-local point's height above the floor: dot(uShadowPlane, (p, 1))
+uniform vec4 uShadowPlane;
 
 varying vec2 vRegion;
 varying vec4 vColor;
@@ -51,15 +59,50 @@ varying vec3 vFogPos;  // view-space position, the fog measured from it per frag
 
 void main(void) {
     vec3 instancePos = vec3(aInstanceRow0.w, aInstanceRow1.w, aInstanceRow2.w);
-    // column 0 of the instance basis carries the X axis times its scale; a
-    // scatter is rotated about the vertical axis, so its length is the
-    // horizontal footprint whatever the rotation
-    float footprint = length(
-        vec3(aInstanceRow0.x, aInstanceRow1.x, aInstanceRow2.x));
+    vec3 axisX = vec3(aInstanceRow0.x, aInstanceRow1.x, aInstanceRow2.x);
+    vec3 axisY = vec3(aInstanceRow0.y, aInstanceRow1.y, aInstanceRow2.y);
+    vec3 axisZ = vec3(aInstanceRow0.z, aInstanceRow1.z, aInstanceRow2.z);
 
-    // the quad is a unit square in the ground plane (XZ); only its horizontal
-    // extent is scaled, and its own Y is irrelevant — uModelMatrix flattens it
-    vec3 local = instancePos + vec3(aVertex.x, 0.0, aVertex.z) * footprint;
+    // the box's three half-axes, turned and scaled by this instance, on the
+    // ground; the shadow of the ellipsoid filling the box is the ellipse
+    // a aT + b bT + c cT, whose axes are its eigenvectors
+    vec2 a = axisX.xz * uShadowSize.x;
+    vec2 b = axisY.xz * uShadowSize.y;
+    vec2 c = axisZ.xz * uShadowSize.z;
+    float p = a.x * a.x + b.x * b.x + c.x * c.x;
+    float q = a.x * a.y + b.x * b.y + c.x * c.y;
+    float r = a.y * a.y + b.y * b.y + c.y * c.y;
+    // atan(0, 0) is undefined in GLSL; a round blob takes any axes
+    float angle = 0.0;
+    if (abs(q) + abs(p - r) > 0.0) {
+        angle = 0.5 * atan(2.0 * q, p - r);
+    }
+    vec2 e1 = vec2(cos(angle), sin(angle));
+    vec2 e2 = vec2(-e1.y, e1.x);
+    float l1 = sqrt(max(p * e1.x * e1.x + 2.0 * q * e1.x * e1.y + r * e1.y * e1.y, 0.0));
+    float l2 = sqrt(max(p * e2.x * e2.x + 2.0 * q * e2.x * e2.y + r * e2.y * e2.y, 0.0));
+    // never thinner than half its length (SHADOW_MIN_AXIS_RATIO)
+    float least = 0.5 * max(l1, l2);
+    l1 = max(l1, least);
+    l2 = max(l2, least);
+
+    // the fade as the instance rises above the floor, measured from its
+    // origin in blob radii, as a single mesh's is
+    float extent = 0.5 * (l1 + l2);
+    float strength = 1.0;
+    if (uShadowCentre.w > 0.0 && extent > 0.0) {
+        float height = dot(uShadowPlane, vec4(instancePos, 1.0));
+        strength = clamp(1.0 - height * uShadowCentre.w / extent, 0.0, 1.0);
+    }
+
+    // this corner of the quad (a unit square, +-0.5), then the set's stretch
+    // and tilt, under the middle of the model
+    vec2 corner = (e1 * (l1 * aVertex.x) + e2 * (l2 * aVertex.z))
+        * (uShadowSize.w * (0.5 + 0.5 * strength));
+    corner = mat2(uShadowWarp.xy, uShadowWarp.zw) * corner;
+    vec3 centre = axisX * uShadowCentre.x + axisY * uShadowCentre.y
+        + axisZ * uShadowCentre.z;
+    vec3 local = instancePos + centre + vec3(corner.x, 0.0, corner.y);
 
     gl_Position = uProjectionMatrix * uViewMatrix * uModelMatrix
         * vec4(local, 1.0);
@@ -75,6 +118,6 @@ void main(void) {
 
     // tint first, then premultiply — matches the fragment shader's expectation
     vec4 tinted = aColor * uTint;
-    vColor = vec4(tinted.rgb * tinted.a, tinted.a);
+    vColor = vec4(tinted.rgb * tinted.a, tinted.a) * strength;
     vRegion = aRegion;
 }

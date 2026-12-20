@@ -3146,7 +3146,7 @@ export default class WebGLRenderer extends Renderer {
 		applyBlendState(gl, state);
 	}
 
-	drawInstancedShadow(mesh, shadowMatrix, quad) {
+	drawInstancedShadow(mesh, shadowMatrix, quad, params = mesh._shadowParams) {
 		const tint = this.currentTint.toUint32(this.getGlobalAlpha());
 		// held back for the transparent pass for the same reason a per-object
 		// decal is — see `queueTransparent`
@@ -3155,7 +3155,13 @@ export default class WebGLRenderer extends Renderer {
 			return;
 		}
 		this.setBatcher(quad.lit === true ? "litMesh" : "mesh");
-		this.currentBatcher.drawInstancedShadow(mesh, shadowMatrix, tint, quad);
+		this.currentBatcher.drawInstancedShadow(
+			mesh,
+			shadowMatrix,
+			tint,
+			quad,
+			params,
+		);
 	}
 
 	drawMesh(mesh, modelMatrix) {

@@ -14,17 +14,19 @@
 // requires a body that writes `vWorldPos` and `vNormal` — neither of which a
 // flat unlit blob has any use for.
 //
-// The instance's rotation and vertical scale are DISCARDED: a blob lies flat
-// however its tree is turned, and only the horizontal footprint sets its
-// width. Translation and horizontal scale come straight out of the record's
-// three rows with no matrix built. Flattening onto the ground is
-// `uMesh.model`'s job — the caller passes the group matrix with its Y ROW
-// replaced by the floor's plane equation (zero on level ground, the slope's
-// gradient otherwise) and its translation Y set to the ground height, so
-// every blob is projected onto the floor. That is also why `aVertex.y` is
-// dropped below without loss: on a slope the caller bakes the quad already
-// rotated into the plane, and a vertical projection of its footprint is the
-// rotated quad itself.
+// Each blob is built here from its own instance, the steps the per-object
+// tier takes on the CPU (`footprintAxes` in renderable/groundshadow.js): the
+// prototype's box, turned and scaled by the instance, flattened onto the
+// ground; the shadow of the ellipsoid filling it; the shorter axis held to
+// half the longer; a fade as the instance rises above a named floor; then the
+// set's stretch and tilt, and the whole moved under the middle of the model.
+//
+// Flattening onto the ground is `uMesh.model`'s job: the caller passes the
+// group matrix with its Y ROW replaced by the floor's plane equation (zero on
+// level ground, the slope's gradient otherwise) and its translation Y set to
+// the ground height, so every blob is projected onto the floor. The tilt in
+// `shadowWarp` turns a blob into the plane first, and a vector in the plane
+// projects onto itself.
 
 struct FrameUniforms {
 	projection : mat4x4<f32>,
@@ -39,10 +41,18 @@ struct MeshUniforms {
 	model : mat4x4<f32>,
 	view : mat4x4<f32>,
 	tint : vec4f,
-	params : vec4f,
-	emissive : vec4f,
-	specular : vec4f,
-	eye : vec4f,
+	// The four slots the mesh module fills with its material (params,
+	// emissive, specular, eye), which a blob has no use for: the batcher
+	// writes what the set shares there instead, for this draw only (see
+	// InstancedMesh#_drawInstancedGroundShadow).
+	// the prototype's half-sizes; w = 2 x spread x shadowScale
+	shadowSize : vec4f,
+	// the middle of the prototype's box; w = 1 / the fade span (0: no fade)
+	shadowCentre : vec4f,
+	// the stretch then the tilt, a 2x2 matrix by columns
+	shadowWarp : vec4f,
+	// a group-local point's height above the floor: dot(shadowPlane, (p, 1))
+	shadowPlane : vec4f,
 	// straight (unpremultiplied) fog colour (rgb; w reserved)
 	fogColor : vec4f,
 	// x = mode (0 off / 1 linear / 2 exp2), y = near, z = 1/(far - near),
@@ -140,22 +150,57 @@ fn vertex_main(
 	var out : VSOut;
 
 	let instancePos = vec3f(aInstanceRow0.w, aInstanceRow1.w, aInstanceRow2.w);
-	// column 0 of the instance basis is the X axis times its scale; a scatter
-	// is rotated about the vertical axis, so its length is the horizontal
-	// footprint whatever the rotation
-	let footprint = length(
-		vec3f(aInstanceRow0.x, aInstanceRow1.x, aInstanceRow2.x));
+	let axisX = vec3f(aInstanceRow0.x, aInstanceRow1.x, aInstanceRow2.x);
+	let axisY = vec3f(aInstanceRow0.y, aInstanceRow1.y, aInstanceRow2.y);
+	let axisZ = vec3f(aInstanceRow0.z, aInstanceRow1.z, aInstanceRow2.z);
 
-	// the quad is a unit square in the ground plane (XZ); its own Y is
-	// irrelevant, because uMesh.model flattens it onto the floor
-	let local = instancePos + vec3f(aVertex.x, 0.0, aVertex.z) * footprint;
+	// the box's three half-axes, turned and scaled by this instance, on the
+	// ground; the shadow of the ellipsoid filling the box is the ellipse
+	// a aT + b bT + c cT, whose axes are its eigenvectors
+	let a = axisX.xz * uMesh.shadowSize.x;
+	let b = axisY.xz * uMesh.shadowSize.y;
+	let c = axisZ.xz * uMesh.shadowSize.z;
+	let p = a.x * a.x + b.x * b.x + c.x * c.x;
+	let q = a.x * a.y + b.x * b.y + c.x * c.y;
+	let r = a.y * a.y + b.y * b.y + c.y * c.y;
+	// a round blob takes any axes (and atan2(0, 0) is best not asked)
+	var angle = 0.0;
+	if (abs(q) + abs(p - r) > 0.0) {
+		angle = 0.5 * atan2(2.0 * q, p - r);
+	}
+	let e1 = vec2f(cos(angle), sin(angle));
+	let e2 = vec2f(-e1.y, e1.x);
+	var l1 = sqrt(max(p * e1.x * e1.x + 2.0 * q * e1.x * e1.y + r * e1.y * e1.y, 0.0));
+	var l2 = sqrt(max(p * e2.x * e2.x + 2.0 * q * e2.x * e2.y + r * e2.y * e2.y, 0.0));
+	// never thinner than half its length (SHADOW_MIN_AXIS_RATIO)
+	let least = 0.5 * max(l1, l2);
+	l1 = max(l1, least);
+	l2 = max(l2, least);
+
+	// the fade as the instance rises above the floor, measured from its
+	// origin in blob radii, as a single mesh's is
+	let extent = 0.5 * (l1 + l2);
+	var strength = 1.0;
+	if (uMesh.shadowCentre.w > 0.0 && extent > 0.0) {
+		let height = dot(uMesh.shadowPlane, vec4f(instancePos, 1.0));
+		strength = clamp(1.0 - height * uMesh.shadowCentre.w / extent, 0.0, 1.0);
+	}
+
+	// this corner of the quad (a unit square, +-0.5), then the set's stretch
+	// and tilt, under the middle of the model
+	let warp = mat2x2f(uMesh.shadowWarp.xy, uMesh.shadowWarp.zw);
+	let corner = warp * ((e1 * (l1 * aVertex.x) + e2 * (l2 * aVertex.z))
+		* (uMesh.shadowSize.w * (0.5 + 0.5 * strength)));
+	let centre = axisX * uMesh.shadowCentre.x + axisY * uMesh.shadowCentre.y
+		+ axisZ * uMesh.shadowCentre.z;
+	let local = instancePos + centre + vec3f(corner.x, 0.0, corner.y);
 
 	let clip = uFrame.projection * uMesh.view * uMesh.model * vec4f(local, 1.0);
 	// WebGPU clip space is [0, w] in Z where GL is [-w, w]
 	out.position = vec4f(clip.xy, (clip.z + clip.w) * 0.5, clip.w);
 
 	let tinted = aColor * uMesh.tint;
-	out.vColor = vec4f(tinted.rgb * tinted.a, tinted.a);
+	out.vColor = vec4f(tinted.rgb * tinted.a, tinted.a) * strength;
 	// a blob fades with distance like the ground it lies on
 	if (enable_fog) {
 		let viewPos = uMesh.view * uMesh.model * vec4f(local, 1.0);

@@ -11,10 +11,12 @@ import {
 } from "../video/gpu/instancerecord.ts";
 import {
 	clampShadowTilt,
-	getInstancedShadowQuad,
+	footprintAxes,
+	getShadowQuad,
 	resolveShadowStretch,
+	SHADOW_FADE_SPAN,
 	SHADOW_LIFT,
-	stretchAlong,
+	SHADOW_SPREAD,
 	tiltOntoPlane,
 } from "./groundshadow.js";
 import Mesh from "./mesh.js";
@@ -44,8 +46,10 @@ const _THROW = new Float64Array(3);
 const _SHADOW_MATRIX = new Matrix3d();
 /** scratch for the clamped floor normal of an instanced shadow */
 const _shadowNormal = new Float64Array(3);
-/** scratch for one blob axis lengthened along the light */
-const _STRETCHED = new Float64Array(2);
+/** scratch for one column of the tilt onto the floor */
+const _TILTED = new Float64Array(3);
+/** scratch for the prototype's upright blob, for the set's lift */
+const _UPRIGHT = new Float64Array(4);
 const _instanceBounds = new AABB3d();
 // scratch for dirtyRange() — read synchronously and never retained
 const _dirtySpan = [0, 0];
@@ -805,50 +809,12 @@ export default class InstancedMesh extends Mesh {
 	}
 
 	/**
-	 * Release the instance records along with the mesh.
-	 * @ignore
-	 * @internal
-	 */
-	/**
-	 * Draw a ground shadow for every visible instance — one call for the whole
-	 * set, over the instance buffer the mesh itself just drew from (#1515).
-	 *
-	 * The group matrix is passed with its Y ROW replaced by the floor's
-	 * plane equation and its translation Y set to the ground, so whatever Y
-	 * the shadow vertex stage produces is projected onto the floor. That is
-	 * what lets the ground reach the shader without a new uniform, and it
-	 * is why a tilted floor costs no shader change either: a gradient in
-	 * that row is a slope, zero is level.
-	 *
-	 * One plane serves the whole set, level or tilted. Per-instance ground
-	 * height would have to ride the `instanceData` slot, which the built-in
-	 * shading already reads as emissive.
-	 * @param {WebGLRenderer} renderer - the active renderer
-	 * @ignore
-	 * @internal
-	 * @example
-	 * // A scatter's blobs share ONE plane, so a scatter over curved ground is
-	 * // one set per flat facet, each with that facet's own plane. Everything
-	 * // else is one value for the whole set, which is all a set can carry.
-	 * const bank = new InstancedMesh(0, 0, {
-	 *     ...fernGeometry,
-	 *     instanceCount: 60,
-	 *     castGroundShadow: true,
-	 *     shadowGroundY: planeHeightAtTheSetsOrigin,
-	 *     shadowGroundNormal: [facetNx, facetNy, 0],  // world up is (0,-1,0)
-	 *     shadowLight: sun,
-	 *     shadowOffset: 0.6,
-	 *     shadowStretch: 1.8,
-	 * });
-	 */
-	/**
 	 * Refused here, rather than accepted and quietly ignored.
 	 *
-	 * A set gets ONE plane and ONE shared quad, and this tier builds that
-	 * plane through the set's own origin so the translation's x and z drop
-	 * out of the intercept, which is then `groundY + lift / nY`. An
-	 * arbitrary point does not drop out, and that `nY` is why the tilt
-	 * ceiling cannot be lifted here either. Supporting it means a different
+	 * A set gets ONE plane, and this tier builds it through the set's own
+	 * origin so the translation's x and z drop out of the intercept, which
+	 * is then `groundY + lift / nY`. An arbitrary point does not drop out,
+	 * and that `nY` is why the tilt ceiling cannot be lifted here either. Supporting it means a different
 	 * derivation, not a different value.
 	 *
 	 * Inherited from {@link Mesh} it would have stored the point and handed
@@ -873,6 +839,40 @@ export default class InstancedMesh extends Mesh {
 		return undefined;
 	}
 
+	/**
+	 * Draw a ground shadow for every visible instance — one call for the whole
+	 * set, over the instance buffer the mesh itself just drew from (#1515).
+	 *
+	 * Each blob is built in the vertex stage from its own instance (#1933),
+	 * the way the per-object tier builds one: from the prototype's box turned
+	 * and scaled by the instance, so it turns with it and follows it tipped
+	 * over, under the middle of the model, fading as the instance rises above
+	 * a named floor. What the set shares reaches the shader beside it, in
+	 * `_shadowParams`.
+	 *
+	 * The group matrix is passed with its Y ROW replaced by the floor's
+	 * plane equation and its translation Y set to the ground, so whatever Y
+	 * the shadow vertex stage produces is projected onto the floor: a
+	 * gradient in that row is a slope, zero is level. One plane serves the
+	 * whole set, level or tilted.
+	 * @param {WebGLRenderer} renderer - the active renderer
+	 * @ignore
+	 * @internal
+	 * @example
+	 * // A scatter's blobs share ONE plane, so a scatter over curved ground is
+	 * // one set per flat facet, each with that facet's own plane. Everything
+	 * // else is one value for the whole set, which is all a set can carry.
+	 * const bank = new InstancedMesh(0, 0, {
+	 *     ...fernGeometry,
+	 *     instanceCount: 60,
+	 *     castGroundShadow: true,
+	 *     shadowGroundY: planeHeightAtTheSetsOrigin,
+	 *     shadowGroundNormal: [facetNx, facetNy, 0],  // world up is (0,-1,0)
+	 *     shadowLight: sun,
+	 *     shadowOffset: 0.6,
+	 *     shadowStretch: 1.8,
+	 * });
+	 */
 	_drawInstancedGroundShadow(renderer) {
 		// `shadowOffset`, `shadowStretch` and `shadowScale` all apply here, the
 		// same as on a per-object blob, so a scatter is lit by the same
@@ -881,13 +881,13 @@ export default class InstancedMesh extends Mesh {
 		// What a shared set cannot carry is a setting that differs PER
 		// INSTANCE — and none of those three do: one offset, one stretch, one
 		// scale for the whole set. The only real constraint is WHERE each one
-		// is applied. The vertex stage builds `uModelMatrix · (instancePos +
-		// quadOffset · footprint)`, so anything put in the matrix multiplies
+		// is applied. Everything the vertex stage builds around an instance
+		// goes through one matrix, so anything put in that matrix multiplies
 		// the instance POSITIONS too and smears the scatter instead of its
-		// blobs. The stretch therefore rides in the shared QUAD, which the
-		// positions never pass through, exactly as the slope's tilt already
-		// does; only the throw, a pure translation identical for every blob,
-		// belongs in the matrix.
+		// blobs. The stretch and the scale therefore ride with the slope's
+		// tilt in `_shadowParams`, applied to each blob in the stage; only the
+		// throw, a pure translation identical for every blob, belongs in the
+		// matrix.
 		//
 		// Still one plane for the whole set: see `shadowGroundNormal`.
 		const shadowScale = this.shadowScale;
@@ -898,21 +898,25 @@ export default class InstancedMesh extends Mesh {
 		) {
 			return;
 		}
-		// Sized from the PROTOTYPE's own footprint, with the same contact
-		// spread and minor-axis floor the per-object tier applies — otherwise
-		// the identical asset draws a different shadow instanced than it does
-		// standalone. The instanced vertex stage multiplies these by each
-		// record's horizontal scale.
+		// Each blob is built in the vertex stage, from its own instance's
+		// turn and scale and the prototype's box, the same steps the
+		// per-object tier takes (`footprintAxes`): it turns with its
+		// instance, follows one tipped over, sits under the middle of the
+		// model and fades as its instance rises. What the set shares is
+		// passed with it, in `_shadowParams`, four rows the batchers hand the
+		// shader as they are:
+		//
+		//   0: the prototype's half-sizes (x, y, z); w, the blob's size
+		//      factor, 2 × spread × shadowScale, on a quad of ±0.5
+		//   1: the middle of its box (x, y, z); w, 1 / the fade span, or 0
+		//      without a named floor, which is no fade
+		//   2: the stretch then the tilt, one 2×2 matrix by columns
+		//   3: the height of a group-local point above the floor, as a
+		//      dot product with (x, y, z, 1), in group-local units
 		this._measureShadowFootprint();
-		const spread = 1.2;
-		let hx = this._shadowHalfX * spread;
-		let hz = this._shadowHalfZ * spread;
-		const major = hx > hz ? hx : hz;
-		const least = major * 0.5;
-		if (major > 1e-6) {
-			hx = hx < least ? least : hx;
-			hz = hz < least ? least : hz;
-		}
+		const hx = this._shadowHalfX;
+		const hy = this._shadowHalfY;
+		const hz = this._shadowHalfZ;
 		// The plane the whole set lands on: through the set's origin at
 		// `shadowGroundY`, facing `shadowGroundNormal`. Level unless the game
 		// named BOTH, the same rule as the per-object tier: a normal without a
@@ -929,12 +933,12 @@ export default class InstancedMesh extends Mesh {
 			nZ = _shadowNormal[2];
 		}
 		const group = this._modelMatrix.val;
-		// The same normal pulled back into GROUP-LOCAL space for the bake,
-		// because that is the space the quad vertices live in. A normal
-		// crosses a matrix as `transpose(G) · n`, exact up to length for a
-		// rotation and a uniform scale, and the length is renormalized away.
-		// At the plain axis bridge `diag(s, -s, ±s)` that is the world normal
-		// with its y negated and its z carrying the handedness sign.
+		// The same normal pulled back into GROUP-LOCAL space, where the
+		// blobs are built. A normal crosses a matrix as `transpose(G) · n`,
+		// exact up to length for a rotation and a uniform scale, and the
+		// length is renormalized away. At the plain axis bridge
+		// `diag(s, -s, ±s)` that is the world normal with its y negated and
+		// its z carrying the handedness sign.
 		let lx = group[0] * nX + group[1] * nY + group[2] * nZ;
 		let ly = group[4] * nX + group[5] * nY + group[6] * nZ;
 		let lz = group[8] * nX + group[9] * nY + group[10] * nZ;
@@ -949,9 +953,9 @@ export default class InstancedMesh extends Mesh {
 			lz = 0;
 		}
 		// The ground direction the light travels, resolved ONCE: the stretch
-		// below turns the quad's axes along it and the throw further down
-		// slides the whole set along the same vector, so reading the light
-		// twice could only let the two disagree inside a frame.
+		// below turns the blobs along it and the throw further down slides
+		// the whole set along the same vector, so reading the light twice
+		// could only let the two disagree inside a frame.
 		let dirX = this.shadowDirectionX;
 		let dirZ = this.shadowDirectionZ;
 		const light = this.shadowLight;
@@ -969,21 +973,18 @@ export default class InstancedMesh extends Mesh {
 			dirZ = 0;
 		}
 
-		// The blob's two ground axes, in the GROUP-LOCAL space the quad's
-		// vertices live in: local X and local Z before any stretch.
-		let axX = hx * shadowScale;
-		let axZ = 0;
-		let azX = 0;
-		let azZ = hz * shadowScale;
+		// The stretch along the light, `I + (stretch - 1) · d ⊗ d`, in the
+		// group-local ground plane: the world direction pulled back through
+		// the axis bridge like the normal, its local y dropped, since the
+		// stretch happens IN the ground plane and the tilt comes after, as
+		// the per-object tier orders the two. Applied after each instance's
+		// own turn, so every blob is pulled along the same world light.
+		let s00 = 1;
+		let s01 = 0;
+		let s11 = 1;
 		const stretch = resolveShadowStretch(this.shadowStretch);
 		let stretchFade = 1;
 		if (stretch !== 1 && dirLen > 1e-6) {
-			// the same pull-back the normal takes, for the same reason: these
-			// axes are in the space the axis bridge starts from, so the world
-			// direction has to be brought back through it. Its local Y is
-			// dropped — the stretch happens IN the ground plane, and the tilt
-			// onto the slope is applied afterwards, exactly as the per-object
-			// tier orders the two.
 			let dlx = group[0] * dirX + group[2] * dirZ;
 			let dlz = group[8] * dirX + group[10] * dirZ;
 			const dlLen = Math.hypot(dlx, dlz);
@@ -991,30 +992,27 @@ export default class InstancedMesh extends Mesh {
 				dlx /= dlLen;
 				dlz /= dlLen;
 				const gain = stretch - 1;
-				stretchAlong(axX, axZ, dlx, dlz, gain, _STRETCHED);
-				axX = _STRETCHED[0];
-				axZ = _STRETCHED[1];
-				stretchAlong(azX, azZ, dlx, dlz, gain, _STRETCHED);
-				azX = _STRETCHED[0];
-				azZ = _STRETCHED[1];
+				s00 = 1 + gain * dlx * dlx;
+				s01 = gain * dlx * dlz;
+				s11 = 1 + gain * dlz * dlz;
 				// the same darkness spread over more ground is less of it
 				// anywhere, which is what lets an extreme value degrade into
 				// nothing rather than into a smear
 				stretchFade = 1 / Math.sqrt(stretch);
 			}
 		}
-		const quad = getInstancedShadowQuad(
-			this,
-			Mesh,
-			axX,
-			axZ,
-			azX,
-			azZ,
-			this._geometryVersion ?? 0,
-			lx,
-			ly,
-			lz,
-		);
+		// The tilt onto the plane, `tiltOntoPlane` as a 2×2 matrix: only its
+		// x and z are kept, because the matrix below projects every vertex
+		// straight down onto the plane, and a vector already in the plane
+		// projects onto itself, so the blob keeps the rotated shape rather
+		// than stretching by `1 / cos(tilt)`.
+		tiltOntoPlane(-lx, -ly, -lz, 1, 0, _TILTED);
+		const t00 = _TILTED[0];
+		const t10 = _TILTED[2];
+		tiltOntoPlane(-lx, -ly, -lz, 0, 1, _TILTED);
+		const t01 = _TILTED[0];
+		const t11 = _TILTED[2];
+
 		const out = _SHADOW_MATRIX.val;
 		for (let i = 0; i < 16; i++) {
 			out[i] = group[i];
@@ -1032,24 +1030,46 @@ export default class InstancedMesh extends Mesh {
 		// through those and sink half of them below the floor. Rewriting the
 		// row makes every output Y the plane's, whatever the rotation.
 		//
-		// This is a VERTICAL projection onto the plane, and the quad was baked
-		// pre-rotated into that plane for exactly this reason: a vertex
-		// already in the plane projects onto itself, so the blob keeps the
-		// rotated quad's true shape instead of stretching by `1 / cos(tilt)`.
-		// On level ground the gradient is zero and this is the flat case.
-		//
-		// ONE plane for the whole set, tilted or not. The instance's own
-		// height goes the way of everything else in the row: the vertex stage
-		// builds `instancePos + offset` and pushes the sum through this one
-		// matrix, so a row that passed a position's height through would
-		// multiply the offset by the same row, and no single row can both
-		// keep a height and slope an offset around it. A scatter over curved
-		// ground is one set per flat facet, not one set with a normal.
+		// ONE plane for the whole set, tilted or not: the vertex stage
+		// pushes every blob through this one matrix, so a scatter over
+		// curved ground is one set per flat facet, not one set with a normal.
 		const sx = -nX / nY;
 		const sz = -nZ / nY;
 		out[1] = sx * group[0] + sz * group[2];
 		out[5] = sx * group[4] + sz * group[6];
 		out[9] = sx * group[8] + sz * group[10];
+		const ground = groundY !== undefined ? groundY : this.getBounds3d().bottom;
+
+		// What the set shares, for the vertex stage
+		let params = this._shadowParams;
+		if (params === undefined) {
+			params = this._shadowParams = new Float32Array(16);
+		}
+		params[0] = hx;
+		params[1] = hy;
+		params[2] = hz;
+		params[3] = 2 * SHADOW_SPREAD * shadowScale;
+		params[4] = this._shadowCentreX;
+		params[5] = this._shadowCentreY;
+		params[6] = this._shadowCentreZ;
+		// the fade needs a floor the game named, as on a single mesh
+		params[7] = groundY !== undefined ? 1 / SHADOW_FADE_SPAN : 0;
+		params[8] = t00 * s00 + t01 * s01;
+		params[9] = t10 * s00 + t11 * s01;
+		params[10] = t00 * s01 + t01 * s11;
+		params[11] = t10 * s01 + t11 * s11;
+		// The height above the floor: the plane's y at a point less the
+		// point's own (the floor is the GREATER y in a Y-down space), divided
+		// by the group's scale, so it is in the same group-local units the
+		// blob's size is measured in. Its X scale stands for all three: a set
+		// scaled unevenly as a whole measures its height a little off, which
+		// a fade by eye does not show.
+		const unit = Math.hypot(group[0], group[1], group[2]) || 1;
+		params[12] = (out[1] - group[1]) / unit;
+		params[13] = (out[5] - group[5]) / unit;
+		params[14] = (out[9] - group[9]) / unit;
+		params[15] = (ground - group[13]) / unit;
+
 		// ...and put that plane at the ground, lifted a hair along its normal
 		// for the reason spelled out at `SHADOW_LIFT`: a coplanar blob is
 		// order-dependent. The plane passes through the set's ORIGIN, so the
@@ -1058,13 +1078,14 @@ export default class InstancedMesh extends Mesh {
 		// default normal that is `groundY - l`, off the floor in a Y-down
 		// space, where the floor is a GREATER Y than what stands on it.
 		//
-		// `l` is a fraction of the blob's own radius in world units, measured
-		// before the spread as the per-object tier measures it. A fixed
-		// fraction of `meshScale` instead left a set authored in world units
-		// at `scale: 1` a hundredth of a unit off the floor, which the depth
-		// buffer cannot hold apart from it: the blobs drew in stripes.
-		const radius = ((hx + hz) * 0.5 * this.meshScale) / spread;
-		const ground = groundY !== undefined ? groundY : this.getBounds3d().bottom;
+		// `l` is a fraction of the prototype's upright blob radius in world
+		// units, before the spread, as the per-object tier measures its own.
+		// A fixed fraction of `meshScale` instead left a set authored in world
+		// units at `scale: 1` a hundredth of a unit off the floor, which the
+		// depth buffer cannot hold apart from it: the blobs drew in stripes.
+		footprintAxes(hx, 0, 0, 0, 0, hz, _UPRIGHT);
+		const radius =
+			(Math.abs(_UPRIGHT[0]) + Math.abs(_UPRIGHT[3])) * 0.5 * this.meshScale;
 		out[13] = ground + (radius * SHADOW_LIFT) / nY;
 
 		// And the throw along the light, which the shared matrix CAN carry: it
@@ -1076,9 +1097,8 @@ export default class InstancedMesh extends Mesh {
 		// exactly as the per-object path does, or a horizontal slide would
 		// climb off a tilted floor.
 		//
-		// Measured in the blob's own radius like everywhere else, but the
-		// radius here is the SET's prototype footprint rather than one
-		// caster's: every instance shares the quad, so they share the unit.
+		// Measured in the blob's own radius like everywhere else, the
+		// prototype's here: every instance shares the one throw.
 		const throwRatio = this.shadowOffset;
 		if (
 			this.shadowGroundY !== undefined &&
@@ -1086,17 +1106,17 @@ export default class InstancedMesh extends Mesh {
 			throwRatio !== 0 &&
 			dirLen > 1e-6
 		) {
-			// `hx`/`hz` are MODEL units and already carry the spread; the
-			// drawn blob's world radius is those times the set's scale and
-			// `shadowScale`, which is the unit the ratio is in. Measured
-			// BEFORE the stretch, like the per-object tier: pulling the blob
-			// out must not also push it away from the feet it belongs to.
-			const reach = throwRatio * (hx + hz) * 0.5 * shadowScale * this.meshScale;
+			// the drawn blob's radius at full strength, spread and
+			// `shadowScale` in, measured BEFORE the stretch like the
+			// per-object tier: pulling the blob out must not also push it
+			// away from the feet it belongs to
+			const reach = throwRatio * radius * SHADOW_SPREAD * shadowScale;
 			tiltOntoPlane(nX, nY, nZ, dirX * reach, dirZ * reach, _THROW);
 			out[12] += _THROW[0];
 			out[13] += _THROW[1];
 			out[14] += _THROW[2];
 		}
+		const quad = getShadowQuad(renderer, this.lit === true, Mesh);
 
 		const tint = renderer.currentTint;
 		const savedR = tint.r;
@@ -1115,6 +1135,11 @@ export default class InstancedMesh extends Mesh {
 		}
 	}
 
+	/**
+	 * Release the instance records along with the mesh.
+	 * @ignore
+	 * @internal
+	 */
 	destroy() {
 		this.instanceBuffer = new Float32Array(0);
 		this._instanceCount = 0;
