@@ -431,7 +431,7 @@ or a `Stage` is simpler and easier to test.
 | a Spine object ignores `setOpacity()` / `alpha` | spine-plugin < 4.0.1; upgrade |
 | a part of a Spine skeleton under a clipping attachment is missing, or a mesh is not clipped (Canvas) | spine-plugin < 4.1.0 set the clip polygon inside the attachment's own transform, and never on a mesh; upgrade |
 | every Spine object vanishes on WebGL once `debugRendering` has been on, or `debugRendering` shows nothing on WebGPU | spine-plugin < 4.1.0; upgrade |
-| after `scale()`, a part of a Spine skeleton is the wrong size for the rest, on WebGL or WebGPU and not on Canvas | spine-plugin < 4.1.0 scaled the root bone, which a bone that does not inherit scale ignores; upgrade |
+| after `scale()` (WebGL, WebGPU), `rotate()` or a flip, a part of a Spine skeleton is the wrong size or the wrong way round for the rest | spine-plugin < 4.1.0 went through the root bone, which a bone that does not inherit scale, rotation or reflection ignores; upgrade |
 | a `mask` set on a Spine object only cuts its first slot (Canvas) | spine-plugin < 4.1.0 cleared the mask after every slot; upgrade |
 | `Asset not found: …` from `new Spine(...)`, or an atlas image fails to load from the wrong folder | spine-plugin < 4.1.0 with Spine assets preloaded from more than one folder; upgrade |
 | `unknown extension "data:…"` when preloading a Spine asset | spine-plugin < 4.1.0 took no data URI; upgrade |

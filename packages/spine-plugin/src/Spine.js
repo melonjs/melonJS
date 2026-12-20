@@ -6,7 +6,7 @@ import {
 	Vector2,
 } from "@esotericsoftware/spine-core";
 import * as spineWebGL from "@esotericsoftware/spine-webgl";
-import { Math, Matrix3d, plugin, Renderable } from "melonjs";
+import { Matrix3d, plugin, Renderable } from "melonjs";
 import { drawDebug } from "./debug.js";
 import { drawOutsideTheEngine, getManagedContext } from "./glContext.js";
 import SkeletonRenderer from "./SkeletonRenderer.js";
@@ -294,7 +294,10 @@ export default class Spine extends Renderable {
 	flipX(flip = true) {
 		if (this.isSpineFlipped.x !== flip) {
 			this.isSpineFlipped.x = flip;
-			this.root.pose.scaleX *= -1;
+			// The skeleton's own scale, and not the root bone's: a bone set
+			// not to inherit reflection ignores its parents', and was left
+			// unmirrored.
+			this.skeleton.scaleX = flip ? -1 : 1;
 			this.isDirty = true;
 		}
 		return this;
@@ -308,34 +311,27 @@ export default class Spine extends Renderable {
 	flipY(flip = true) {
 		if (this.isSpineFlipped.y !== flip) {
 			this.isSpineFlipped.y = flip;
-			this.root.pose.scaleY *= -1;
+			// (set, not multiplied: read back, the skeleton's vertical
+			// scale comes with the sign of its y axis, which points down)
+			this.skeleton.scaleY = flip ? -1 : 1;
 			this.isDirty = true;
 		}
 		return this;
 	}
 
 	/**
-	 * Rotate this Spine object by the specified angle (in radians).
-	 * Without `v`, it turns around its root bone, through the root bone
-	 * itself; with `v`, through its transform, as {@link Renderable#rotate}
-	 * does.
+	 * Rotate this Spine object by the specified angle (in radians), around
+	 * its position, or around `v` when it is given.
 	 * @param {number} angle - The angle to rotate (in radians)
 	 * @param {Vector2d|ObservableVector2d} [v] - an optional point to rotate around
 	 * @returns {Spine} Reference to this object for method chaining
 	 */
 	rotate(angle, v) {
-		// One or the other, never both: every backend draws through the
-		// transform, so turning the root bone AND the transform turned the
-		// object twice (it did on Canvas, the GPU paths used to drop the
-		// transform)
-		if (typeof v !== "undefined") {
-			return super.rotate(angle, v);
-		}
-		if (angle !== 0) {
-			this.skeleton.getRootBone().pose.rotation -= Math.radToDeg(angle);
-			this.isDirty = true;
-		}
-		return this;
+		// Through the object's transform, which every renderer draws through,
+		// and not through the root bone: a bone set not to inherit rotation
+		// ignores its parents', so what hung from one moved with the rest
+		// and did not turn.
+		return super.rotate(angle, v);
 	}
 
 	/**
@@ -804,7 +800,10 @@ export default class Spine extends Renderable {
 	setToSetupPose() {
 		this.skeleton.setupPose();
 		this.skeleton.updateWorldTransform(Physics.reset);
-		// reset flip flags
+		// reset the flips: they are the skeleton's, not a bone's, and the
+		// setup pose leaves them
+		this.skeleton.scaleX = 1;
+		this.skeleton.scaleY = 1;
 		this.isSpineFlipped.y = false;
 		this.isSpineFlipped.x = false;
 		// reset reference to current track entry
