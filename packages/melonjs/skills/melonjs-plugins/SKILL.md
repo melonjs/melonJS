@@ -407,6 +407,8 @@ or a `Stage` is simpler and easier to test.
 | physics behaves differently after adding an adapter | expected — units and force scales differ; re-tune |
 | a Spine object slides off screen when the camera moves, or ignores its container (WebGL / WebGPU) | spine-plugin < 4.0.1 drew without the camera's and the parents' transform; upgrade |
 | a Spine object ignores `setOpacity()` / `alpha` | spine-plugin < 4.0.1; upgrade |
+| a part of a Spine skeleton under a clipping attachment is missing, or a mesh is not clipped (Canvas) | spine-plugin < 4.0.3 set the clip polygon inside the attachment's own transform, and never on a mesh; upgrade |
+| a `mask` set on a Spine object only cuts its first slot (Canvas) | spine-plugin < 4.0.3 cleared the mask after every slot; upgrade |
 | a game paused from its menu is running again after the app comes back from the background | capacitor-plugin < 1.0.1 resumed on every return; upgrade |
 | touch controls miss the finger after browser zoom or a move to another screen | gamepad-plugin < 1.2.1; upgrade |
 

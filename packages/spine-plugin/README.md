@@ -17,7 +17,7 @@ A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration
 - **Spine physics** support — native Y-down handling via the official `Skeleton.yDown` runtime switch, including physics force direction vectors (`windX/Y`, `gravityX/Y`)
 - **Two-color tinting** (dark/light color) using Spine's official shader
 - **Blend modes** (Normal, Additive, Multiply, Screen) with premultiplied alpha support
-- **Clipping attachments** via melonJS masking (canvas) and Spine's SkeletonClipping (WebGL)
+- **Clipping attachments**, inverse ones included, via a clip path on the 2D context (Canvas) and Spine's SkeletonClipping (WebGL, WebGPU)
 - **Skin support** including mix-and-match skin combining via `setCombinedSkin()`
 - **Animation state events** (start, end, complete, event, interrupt, dispose)
 - **Skeleton introspection** — `findBone()`, `findSlot()`, `findConstraint()`, `getAnimationNames()`, `getSkinNames()`

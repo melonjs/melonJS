@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.0.3 - _unreleased_
+
+### Fixed
+- Canvas: a clipping attachment cuts what it should. A clipped region attachment on a bone away from the root was not drawn at all, the clip polygon being set inside the region's own transform, and a mesh attachment was not clipped
+- Canvas: an inverse clipping attachment keeps what is outside its polygon, and a polygon marked convex clips to its convex hull, as on WebGL and WebGPU
+- Canvas: the `mask` of a Spine object holds for its whole skeleton, where it was cleared after the first slot
+- Canvas: an attachment whose sequence frame the atlas does not hold is skipped, where drawing it threw
+- Bundled Spine runtimes updated from 4.3.13 to 4.3.14, for its fixes: clipping with overlapping edges or duplicate points, a crash with a slider on a one-frame animation and linked meshes in several slots used with a slider
+
 ## 4.0.2 - _2026-11-14_
 
 ### Fixed
