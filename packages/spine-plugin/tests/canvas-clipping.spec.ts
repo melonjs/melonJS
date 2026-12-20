@@ -79,7 +79,8 @@ const BELOW = [170, 110];
 const NOTCH = [170, 85];
 
 /**
- * The clipping attachment, which every skeleton of a file shares.
+ * The clipping attachment of a Spine object: its own, as each one reads the
+ * skeleton data afresh, so a test may change it.
  * @param spine - a Spine object made from one of the clip fixtures
  * @returns its clipping attachment
  */
@@ -91,16 +92,10 @@ const clipOf = (spine: Spine): ClippingAttachment => {
  * Give the clip a concave polygon: the whole of `box` but a notch cut down
  * from its top edge to its centre.
  * @param clip - the clipping attachment to change
- * @returns a function that puts the polygon back
  */
-const notch = (clip: ClippingAttachment): (() => void) => {
-	const { vertices, worldVerticesLength } = clip;
+const notch = (clip: ClippingAttachment): void => {
 	clip.vertices = [50, -10, 90, -10, 90, 50, 70, 20, 50, 50];
 	clip.worldVerticesLength = 10;
-	return () => {
-		clip.vertices = vertices;
-		clip.worldVerticesLength = worldVerticesLength;
-	};
 };
 
 const add = (jsonFile: string, x = 100, y = 120): Spine => {
@@ -179,27 +174,21 @@ describe("Spine on Canvas: clipping attachments", () => {
 			it("a clip with no end slot stops at the end of the skeleton", () => {
 				const spine = add(jsonFile);
 				const clip = clipOf(spine);
-				const endSlot = clip.endSlot;
-				// the attachment is shared by every skeleton of this file
 				clip.endSlot = null;
-				try {
-					// a second object, drawn after the first
-					add("box.json", 20, 220);
-					// twice: a clip left open would not start again
-					for (let i = 0; i < 2; i++) {
-						const left = unrestored();
-						const at = frame();
-						expect(left()).toEqual(0);
-						expect(at(KEPT[0], KEPT[1])).toEqual(WHITE);
-						expect(at(CUT[0], CUT[1])).toEqual(BLACK);
-						// `after` is now inside the clip range, and outside
-						// the polygon
-						expect(at(AFTER[0], AFTER[1])).toEqual(BLACK);
-						// the next object is not clipped by this one
-						expect(at(40, 200)).toEqual(WHITE);
-					}
-				} finally {
-					clip.endSlot = endSlot;
+				// a second object, drawn after the first
+				add("box.json", 20, 220);
+				// twice: a clip left open would not start again
+				for (let i = 0; i < 2; i++) {
+					const left = unrestored();
+					const at = frame();
+					expect(left()).toEqual(0);
+					expect(at(KEPT[0], KEPT[1])).toEqual(WHITE);
+					expect(at(CUT[0], CUT[1])).toEqual(BLACK);
+					// `after` is now inside the clip range, and outside
+					// the polygon
+					expect(at(AFTER[0], AFTER[1])).toEqual(BLACK);
+					// the next object is not clipped by this one
+					expect(at(40, 200)).toEqual(WHITE);
 				}
 			});
 
@@ -207,14 +196,10 @@ describe("Spine on Canvas: clipping attachments", () => {
 				const spine = add(jsonFile);
 				const clip = clipOf(spine);
 				clip.inverse = true;
-				try {
-					const at = frame();
-					expect(at(KEPT[0], KEPT[1])).toEqual(BLACK);
-					expect(at(CUT[0], CUT[1])).toEqual(WHITE);
-					expect(at(AFTER[0], AFTER[1])).toEqual(WHITE);
-				} finally {
-					clip.inverse = false;
-				}
+				const at = frame();
+				expect(at(KEPT[0], KEPT[1])).toEqual(BLACK);
+				expect(at(CUT[0], CUT[1])).toEqual(WHITE);
+				expect(at(AFTER[0], AFTER[1])).toEqual(WHITE);
 			});
 
 			it("an inverse clip covers the canvas under a moved parent", () => {
@@ -230,64 +215,44 @@ describe("Spine on Canvas: clipping attachments", () => {
 				app.world.addChild(parent);
 				const clip = clipOf(spine);
 				clip.inverse = true;
-				try {
-					const at = frame();
-					expect(at(200, 100)).toEqual(BLACK);
-					expect(at(225, 100)).toEqual(WHITE);
-				} finally {
-					clip.inverse = false;
-				}
+				const at = frame();
+				expect(at(200, 100)).toEqual(BLACK);
+				expect(at(225, 100)).toEqual(WHITE);
 			});
 
 			it("a concave polygon clips to its own shape", () => {
 				const spine = add(jsonFile);
-				const restore = notch(clipOf(spine));
-				try {
-					const at = frame();
-					expect(at(BELOW[0], BELOW[1])).toEqual(WHITE);
-					expect(at(NOTCH[0], NOTCH[1])).toEqual(BLACK);
-				} finally {
-					restore();
-				}
+				notch(clipOf(spine));
+				const at = frame();
+				expect(at(BELOW[0], BELOW[1])).toEqual(WHITE);
+				expect(at(NOTCH[0], NOTCH[1])).toEqual(BLACK);
 			});
 
 			it("a polygon marked convex clips to its convex hull", () => {
 				const spine = add(jsonFile);
 				const clip = clipOf(spine);
-				const restore = notch(clip);
+				notch(clip);
 				clip.convex = true;
-				try {
-					const at = frame();
-					expect(at(BELOW[0], BELOW[1])).toEqual(WHITE);
-					expect(at(NOTCH[0], NOTCH[1])).toEqual(WHITE);
-				} finally {
-					clip.convex = false;
-					restore();
-				}
+				const at = frame();
+				expect(at(BELOW[0], BELOW[1])).toEqual(WHITE);
+				expect(at(NOTCH[0], NOTCH[1])).toEqual(WHITE);
 			});
 
 			it("an inverse clip cuts out the convex hull of its polygon", () => {
 				const spine = add(jsonFile);
 				const clip = clipOf(spine);
-				const restore = notch(clip);
+				notch(clip);
 				clip.inverse = true;
-				try {
-					const at = frame();
-					expect(at(BELOW[0], BELOW[1])).toEqual(BLACK);
-					expect(at(NOTCH[0], NOTCH[1])).toEqual(BLACK);
-					expect(at(AFTER[0], AFTER[1])).toEqual(WHITE);
-				} finally {
-					clip.inverse = false;
-					restore();
-				}
+				const at = frame();
+				expect(at(BELOW[0], BELOW[1])).toEqual(BLACK);
+				expect(at(NOTCH[0], NOTCH[1])).toEqual(BLACK);
+				expect(at(AFTER[0], AFTER[1])).toEqual(WHITE);
 			});
 
 			it("a clip inside another is ignored, as the Spine runtimes do", () => {
 				const spine = add(jsonFile);
 				const clip = clipOf(spine);
-				const endSlot = clip.endSlot;
 				const box = spine.findSlot("box");
-				const attachment = box.pose.attachment;
 				// the first clip now runs over both slots, and the first of
 				// them holds a second clip: the left half of `after`
 				const inner = clip.copy() as ClippingAttachment;
@@ -295,20 +260,15 @@ describe("Spine on Canvas: clipping attachments", () => {
 				inner.endSlot = null;
 				clip.endSlot = spine.findSlot("after").data;
 				box.pose.attachment = inner;
-				try {
-					add("box.json", 20, 220);
-					const left = unrestored();
-					const at = frame();
-					expect(left()).toEqual(0);
-					// `after` is outside the first polygon, and stays cut
-					expect(at(210, 100)).toEqual(BLACK);
-					expect(at(AFTER[0] + 10, AFTER[1])).toEqual(BLACK);
-					// and the next object is not clipped
-					expect(at(40, 200)).toEqual(WHITE);
-				} finally {
-					clip.endSlot = endSlot;
-					box.pose.attachment = attachment;
-				}
+				add("box.json", 20, 220);
+				const left = unrestored();
+				const at = frame();
+				expect(left()).toEqual(0);
+				// `after` is outside the first polygon, and stays cut
+				expect(at(210, 100)).toEqual(BLACK);
+				expect(at(AFTER[0] + 10, AFTER[1])).toEqual(BLACK);
+				// and the next object is not clipped
+				expect(at(40, 200)).toEqual(WHITE);
 			});
 
 			it("is cut the same with the debug outlines on", () => {
@@ -367,15 +327,9 @@ describe("Spine on Canvas: clipping attachments", () => {
 				sequence: { regions: unknown[] };
 			}
 		).sequence.regions;
-		const region = regions[0];
-		// the attachment is shared by every skeleton of this file
 		regions[0] = undefined;
-		try {
-			const at = frame();
-			expect(at(KEPT[0], KEPT[1])).toEqual(WHITE);
-			expect(at(AFTER[0], AFTER[1])).toEqual(BLACK);
-		} finally {
-			regions[0] = region;
-		}
+		const at = frame();
+		expect(at(KEPT[0], KEPT[1])).toEqual(WHITE);
+		expect(at(AFTER[0], AFTER[1])).toEqual(BLACK);
 	});
 });
