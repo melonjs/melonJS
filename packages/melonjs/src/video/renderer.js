@@ -410,6 +410,8 @@ export default class Renderer {
 		 * @internal
 		 */
 		this._fog3d = null;
+		// the sky installed by the camera drawing (Camera3d#setSky), or null
+		this._sky3d = null;
 
 		/**
 		 * true while a tile layer draws its tiles one by one, between
@@ -1798,6 +1800,18 @@ export default class Renderer {
 	 */
 	setFog(fog) {
 		this._fog3d = fog ?? null;
+	}
+
+	/**
+	 * Install the sky the lit meshes reflect and the sky backdrop draws, for
+	 * the camera about to draw. Called by every camera as it starts, and
+	 * cleared by the frame, like the fog.
+	 * @param {object|null} sky - the camera's resolved sky, or null for none
+	 * @ignore
+	 * @internal
+	 */
+	setSky(sky) {
+		this._sky3d = sky ?? null;
 	}
 
 	/**

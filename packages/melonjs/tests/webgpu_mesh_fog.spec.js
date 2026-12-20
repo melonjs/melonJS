@@ -99,11 +99,12 @@ describe("WebGPU mesh distance fog (#1622)", () => {
 	};
 
 	describe("the uniform block", () => {
-		it("grew to 304 bytes, and the layout key moved with it", () => {
+		it("grew to 336 bytes, and the layout key moved with it", () => {
 			// 176 before #1575, 208 before fog, 240 before its height falloff,
-			// 256 before the UV transform and the texture projection
-			expect(MESH_UNIFORM_SIZE).toBe(304);
-			expect(renderer.pipelineCache.effectLayouts.has("mesh:u304")).toBe(true);
+			// 256 before the UV transform and the texture projection, 304
+			// before the sky and the surface's metallic and roughness
+			expect(MESH_UNIFORM_SIZE).toBe(336);
+			expect(renderer.pipelineCache.effectLayouts.has("mesh:u336")).toBe(true);
 		});
 
 		it("writes the fog colour at 52-54 and the params at 56-59", () => {

@@ -17,7 +17,7 @@ import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 import {
 	Application,
 	Camera3d as Camera3dClass,
-	type CanvasRenderer,
+	CanvasRenderTarget,
 	Color,
 	Light3d,
 	Mesh,
@@ -37,59 +37,49 @@ const SCALE = 18;
 // then ×SCALE. Applied inline in the camera path (kept allocation-free — no
 // intermediate arrays per frame).
 
-/** A night sky: gradient + stars + a soft moon, drawn screen-fixed. */
+// where the moon hangs, and so where its light comes from: a turn from +z
+// toward +x, and a height above the horizon (radians). Ahead of the opening
+// shot, and low enough for the flythrough, which never looks far up, to
+// sweep past it once a lap.
+const MOON_TURN = 0.77;
+const MOON_HEIGHT = 0.3;
+
+/**
+ * The night sky as a panorama for `Camera3d#setSky`: its top row straight up,
+ * its middle the horizon, its bottom straight down, and across it every way
+ * round. Stars thicken overhead, and the moon sits at its turn and height.
+ * @returns the panorama
+ */
 function bakeNightSky() {
-	const c = document.createElement("canvas");
-	c.width = 256;
-	c.height = 256;
-	const ctx = c.getContext("2d");
-	if (ctx) {
-		const g = ctx.createLinearGradient(0, 0, 0, 256);
-		g.addColorStop(0, "#04060f");
-		g.addColorStop(0.65, "#0a1230");
-		g.addColorStop(1, "#1d2c52"); // light-polluted horizon
-		ctx.fillStyle = g;
-		ctx.fillRect(0, 0, 256, 256);
-		// stars, denser toward the top
-		for (let i = 0; i < 260; i++) {
-			const y = Math.random() ** 1.8 * 256;
-			const x = Math.random() * 256;
-			ctx.fillStyle = `rgba(255,255,255,${0.35 + Math.random() * 0.6})`;
-			ctx.fillRect(x, y, Math.random() < 0.12 ? 2 : 1, 1);
-		}
-		// soft moon
-		const mg = ctx.createRadialGradient(198, 46, 4, 198, 46, 30);
-		mg.addColorStop(0, "rgba(245,247,255,0.95)");
-		mg.addColorStop(0.4, "rgba(210,222,255,0.45)");
-		mg.addColorStop(1, "rgba(210,222,255,0)");
-		ctx.fillStyle = mg;
-		ctx.fillRect(168, 16, 60, 60);
+	const W = 2048;
+	const H = 1024;
+	const sky = new CanvasRenderTarget(W, H, { context: "2d" });
+	const ctx = sky.context as CanvasRenderingContext2D;
+	const g = ctx.createLinearGradient(0, 0, 0, H);
+	g.addColorStop(0, "#04060f");
+	g.addColorStop(0.38, "#0a1230");
+	g.addColorStop(0.5, "#1d2c52"); // light-polluted horizon
+	g.addColorStop(0.54, "#0d1530"); // and the dark country below it
+	g.addColorStop(1, "#05080f");
+	ctx.fillStyle = g;
+	ctx.fillRect(0, 0, W, H);
+	// stars above the horizon, denser toward the top
+	for (let i = 0; i < 1400; i++) {
+		const y = Math.random() ** 1.6 * H * 0.48;
+		const x = Math.random() * W;
+		ctx.fillStyle = `rgba(255,255,255,${0.35 + Math.random() * 0.6})`;
+		ctx.fillRect(x, y, Math.random() < 0.12 ? 2 : 1, 1);
 	}
-	return c;
-}
-
-class SkyBackdrop extends Renderable {
-	private sky = bakeNightSky();
-
-	constructor() {
-		super(0, 0, 1, 1);
-		this.floating = true; // screen-space — ignore the perspective camera
-		this.anchorPoint.set(0, 0);
-	}
-
-	override draw(renderer: CanvasRenderer | WebGLRenderer) {
-		renderer.drawImage(
-			this.sky,
-			0,
-			0,
-			256,
-			256,
-			0,
-			0,
-			renderer.width,
-			renderer.height,
-		);
-	}
+	// a soft moon, where the panorama looks along its turn and height
+	const mx = (MOON_TURN / (Math.PI * 2) + 0.5) * W;
+	const my = (0.5 - MOON_HEIGHT / Math.PI) * H;
+	const mg = ctx.createRadialGradient(mx, my, 4, mx, my, 30);
+	mg.addColorStop(0, "rgba(245,247,255,0.95)");
+	mg.addColorStop(0.4, "rgba(210,222,255,0.45)");
+	mg.addColorStop(1, "rgba(210,222,255,0)");
+	ctx.fillStyle = mg;
+	ctx.fillRect(mx - 30, my - 30, 60, 60);
+	return sky.canvas;
 }
 
 const createGame = async () => {
@@ -209,10 +199,17 @@ const createGame = async () => {
 
 	// ── lighting: a dim cool moon + low blue ambient so the shells read as
 	// shadowed shapes while the emissive windows do the talking ─────────────
+	// it shines from the moon in the sky: down, and away from where it hangs
+	// (render space is Y-down)
+	const across = Math.cos(MOON_HEIGHT);
 	app.world.addChild(
 		new Light3d({
 			type: "directional",
-			direction: [0.5, 1, 0.3],
+			direction: [
+				-Math.sin(MOON_TURN) * across,
+				Math.sin(MOON_HEIGHT),
+				-Math.cos(MOON_TURN) * across,
+			],
 			color: "#9fb4ff",
 			intensity: 0.22,
 		}),
@@ -221,14 +218,13 @@ const createGame = async () => {
 		new Light3d({ type: "ambient", color: "#1a2444", intensity: 0.6 }),
 	);
 
-	// sky behind everything (Camera3d doesn't clear to backgroundColor)
-	app.world.addChild(new SkyBackdrop(), -10000);
-
 	// cinematic vignette (graceful no-op on Canvas)
 	app.viewport.addPostEffect(new VignetteEffect(app.renderer as WebGLRenderer));
 
 	// ── camera + looping flythrough ─────────────────────────────────────────
 	const camera = app.viewport as InstanceType<typeof Camera3dClass>;
+	// the sky all round, which the flythrough turns through
+	camera.setSky({ panorama: bakeNightSky() });
 	camera.fov = (55 * Math.PI) / 180;
 	camera.setClipPlanes(SCALE * 0.4, SCALE * 240);
 

@@ -794,7 +794,12 @@ class TextureMappingStage extends Stage {
 	}
 
 	override update(dt: number) {
-		this.#scene?.tick(dt);
+		// a stage's own update runs through a pause (a lost focus, or the
+		// inspector, whose view would snap back to this camera every frame):
+		// only the world's children stop by themselves
+		if (!state.isPaused()) {
+			this.#scene?.tick(dt);
+		}
 		return super.update(dt);
 	}
 

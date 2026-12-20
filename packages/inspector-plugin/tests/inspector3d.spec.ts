@@ -6,6 +6,7 @@ import {
 	Container,
 	event,
 	input,
+	Light3d,
 	Mesh,
 	Renderable,
 	Sphere,
@@ -365,6 +366,172 @@ describe("inspector under a Camera3d", () => {
 		expect(drawn("bounds")).toBeGreaterThanOrEqual(4);
 		app.world.removeChildNow(crate);
 		app.world.removeChildNow(ball);
+	});
+
+	describe("lights", () => {
+		const drawn = (layer: string): number =>
+			Number(
+				document.querySelector<HTMLElement>(`.mji-${layer}`)?.dataset.count ??
+					0,
+			);
+		const added: Light3d[] = [];
+		const add = (light: Light3d, name: string): Light3d => {
+			light.name = name;
+			app.world.addChild(light);
+			added.push(light);
+			return light;
+		};
+		afterEach(() => {
+			for (const light of added.splice(0)) {
+				app.world.removeChildNow(light);
+			}
+		});
+
+		it("draws an icon where each light stands, in its colour", () => {
+			add(
+				new Light3d({ type: "point", position: [0, 0, 0], color: "#ff8800" }),
+				"lamp",
+			);
+			// a sun stands nowhere, and an ambient light is everywhere
+			add(new Light3d({ type: "directional", direction: [0, 1, 0] }), "sun");
+			add(new Light3d({ type: "ambient" }), "fill");
+			inspector.open();
+			expect(drawn("lights")).toBe(1);
+			const disc = document.querySelector(".mji-lights .mji-light-disc");
+			expect(disc?.getAttribute("fill")?.toLowerCase()).toBe("#ff8800");
+			// the camera looks at the origin: the middle of the screen
+			expect(Number(disc?.getAttribute("cx"))).toBeCloseTo(WIDTH / 2, 0);
+			expect(Number(disc?.getAttribute("cy"))).toBeCloseTo(HEIGHT / 2, 0);
+			expect(document.querySelector(".mji-lights title")?.textContent).toBe(
+				"lamp",
+			);
+			// on by default, and off from the menu or the key
+			event.emit(event.KEYDOWN, undefined, input.KEY.L, true);
+			expect(drawn("lights")).toBe(0);
+			inspector.toggleOverlay("lights", true);
+			expect(drawn("lights")).toBe(1);
+		});
+
+		it("draws a selected point light's range as a sphere, and marks its icon", () => {
+			const lamp = add(
+				new Light3d({ type: "point", position: [0, 0, 0], range: 120 }),
+				"lamp",
+			);
+			inspector.open();
+			expect(drawn("lightreach")).toBe(0);
+			expect(document.querySelector(".mji-light-ring")).toBeNull();
+			inspector.select(lamp);
+			// three rings, and no box: a light has no size
+			expect(drawn("lightreach")).toBe(3);
+			expect(document.querySelector(".mji-light-ring")).not.toBeNull();
+			expect(document.querySelector<HTMLElement>(".mji-outline")?.hidden).toBe(
+				true,
+			);
+			// a ring of 120 around the middle of the screen, seen from 600 away
+			const d = document
+				.querySelector(".mji-lightreach path")
+				?.getAttribute("d");
+			const xs = [...(d ?? "").matchAll(/[ML]([-\d.]+) /g)].map((m) =>
+				Number(m[1]),
+			);
+			const half = (Math.max(...xs) - Math.min(...xs)) / 2;
+			expect(half).toBeGreaterThan(20);
+			expect(half).toBeLessThan(WIDTH / 2);
+			// the overlay off, the selected light's icon still shows, as its
+			// collision shapes would
+			inspector.toggleOverlay("lights", false);
+			expect(drawn("lights")).toBe(1);
+			inspector.select(null);
+			expect(drawn("lights")).toBe(0);
+			expect(drawn("lightreach")).toBe(0);
+		});
+
+		it("draws what the camera sees of a range it stands inside", () => {
+			// the camera is 100 behind the lamp, its range 400: two of the
+			// sphere's rings pass behind the camera
+			const lamp = add(
+				new Light3d({ type: "point", position: [0, 0, -500], range: 400 }),
+				"near",
+			);
+			inspector.open();
+			inspector.select(lamp);
+			// all three, the two cut to what is in front
+			expect(drawn("lightreach")).toBe(3);
+		});
+
+		it("draws a selected spot's cone, and ticks its icon where it shines", () => {
+			const spot = add(
+				new Light3d({
+					type: "spot",
+					position: [-100, 0, 0],
+					direction: [1, 0, 0],
+					range: 150,
+					innerConeAngle: 0.2,
+					outerConeAngle: 0.4,
+				}),
+				"spot",
+			);
+			inspector.open();
+			const aim = document.querySelector(".mji-light-aim");
+			// it shines toward +x: to the right of the screen
+			expect(Number(aim?.getAttribute("x2"))).toBeGreaterThan(
+				Number(aim?.getAttribute("x1")) + 10,
+			);
+			inspector.select(spot);
+			// the end of the cone, four lines from the light to it, the inner end
+			expect(drawn("lightreach")).toBe(1 + 4 + 1);
+		});
+
+		it("shows a directional light on the gizmo, where its light comes from", () => {
+			// shining down: y runs down the world
+			add(
+				new Light3d({
+					type: "directional",
+					direction: [0, 1, 0],
+					color: "#ffee00",
+				}),
+				"sun",
+			);
+			inspector.open();
+			const disc = (): Element | null =>
+				document.querySelector(".mji-gizmo-sun circle");
+			// seen from the front, its light comes from the top of the screen
+			expect(Number(disc()?.getAttribute("cy"))).toBeLessThan(-20);
+			expect(Math.abs(Number(disc()?.getAttribute("cx")))).toBeLessThan(1);
+			expect(disc()?.getAttribute("fill")?.toLowerCase()).toBe("#ffee00");
+			inspector.toggleOverlay("lights", false);
+			expect(disc()).toBeNull();
+		});
+
+		it("selects a light from a click on its icon, before the mesh behind it", () => {
+			// in front of the cube, a little to the right of its middle
+			const lamp = add(
+				new Light3d({ type: "point", position: [10, 0, -100] }),
+				"lamp",
+			);
+			// and one off to the side, over nothing
+			const side = add(
+				new Light3d({ type: "point", position: [120, 0, -100] }),
+				"side",
+			);
+			inspector.open();
+			const icon = (light: Light3d): { x: number; y: number } => {
+				const at = camera.worldToScreen(
+					point.set(light.position.x, light.position.y, light.position.z),
+				);
+				return { x: at?.x ?? NaN, y: at?.y ?? NaN };
+			};
+			expect(inspector.pick(WIDTH / 2, HEIGHT / 2)).toEqual([lamp, middle]);
+			const at = icon(side);
+			expect(inspector.pick(at.x, at.y)).toEqual([side]);
+			pointer("pointerdown", at.x, at.y);
+			pointer("pointerup", at.x, at.y);
+			expect(inspector.selection.target).toBe(side);
+			// not while the lights are not drawn
+			inspector.toggleOverlay("lights", false);
+			expect(inspector.pick(WIDTH / 2, HEIGHT / 2)).toEqual([middle]);
+			expect(inspector.pick(at.x, at.y)).toEqual([]);
+		});
 	});
 
 	it("turns the view on a drag of the gizmo", () => {

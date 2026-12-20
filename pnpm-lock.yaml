@@ -151,6 +151,9 @@ importers:
       '@melonjs/gltf-compression-plugin':
         specifier: workspace:*
         version: link:../gltf-compression-plugin
+      '@melonjs/inspector-plugin':
+        specifier: workspace:*
+        version: link:../inspector-plugin
       '@melonjs/matter-adapter':
         specifier: workspace:*
         version: link:../matter-adapter

@@ -1,10 +1,13 @@
+import type { Renderable } from "melonjs";
 import type { CanvasSpace } from "../../geometry/canvasSpace.ts";
+import type { LightIcon } from "../../geometry/lightGizmos.ts";
 import type { ScreenLine } from "../../geometry/sceneOverlays.ts";
 import type {
 	ScreenFrustum,
 	ScreenPoint,
 	ScreenRect,
 } from "../../geometry/screenBounds.ts";
+import { lightGlyph, svg } from "./lightGlyph.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -23,6 +26,10 @@ interface OverlayParts {
 	velocityPath: SVGPathElement;
 	shapesPath: SVGPathElement;
 	gameCamera: SVGGElement;
+	/** how far the selected light reaches */
+	lightReachPath: SVGPathElement;
+	/** an icon where each light stands */
+	lights: SVGGElement;
 }
 
 /**
@@ -76,6 +83,8 @@ export class SelectionOverlay {
 			velocityPath: find(".mji-velocity path") as SVGPathElement,
 			shapesPath: find(".mji-shapes path") as SVGPathElement,
 			gameCamera: find(".mji-gamecamera") as SVGGElement,
+			lightReachPath: find(".mji-lightreach path") as SVGPathElement,
+			lights: find(".mji-lights") as SVGGElement,
 		};
 	}
 
@@ -122,6 +131,67 @@ export class SelectionOverlay {
 	 */
 	showVelocities(lines: ScreenLine[]): void {
 		this.draw(this.parts?.velocityPath, lines);
+	}
+
+	/**
+	 * Draw how far the selected light reaches, or nothing.
+	 * @param lines - its sphere, cone or radius, in renderer pixels
+	 */
+	showLightReach(lines: ScreenLine[]): void {
+		this.draw(this.parts?.lightReachPath, lines);
+	}
+
+	/**
+	 * Draw an icon where each light stands, in its colour, or none: a disc
+	 * and its rays, a spot's with a tick where it shines, and a ring around
+	 * the selected one's. They keep their size on the screen whatever the
+	 * size of the canvas.
+	 * @param icons - the icons, in renderer pixels
+	 * @param selected - what is selected
+	 */
+	showLights(icons: LightIcon[], selected: Renderable | null): void {
+		const group = this.parts?.lights;
+		if (group === undefined) {
+			return;
+		}
+		group.dataset.count = String(icons.length);
+		if (icons.length === 0) {
+			group.replaceChildren();
+			return;
+		}
+		const scale = this.place();
+		// renderer pixels per screen pixel
+		const k = 1 / Math.max(scale.x, 0.01);
+		group.replaceChildren(
+			...icons.map((icon) => this.lightIcon(icon, icon.light === selected, k)),
+		);
+	}
+
+	private lightIcon(
+		icon: LightIcon,
+		selected: boolean,
+		k: number,
+	): SVGGElement {
+		const { x, y } = icon.at;
+		const under: SVGElement[] = [];
+		if (icon.aim !== null) {
+			const aim = svg("line", {
+				x1: x,
+				y1: y,
+				x2: x + (icon.aim.x - x) * k,
+				y2: y + (icon.aim.y - y) * k,
+				stroke: icon.color,
+			});
+			aim.classList.add("mji-light-aim");
+			under.push(aim);
+		}
+		return lightGlyph(x, y, {
+			color: icon.color,
+			title: icon.light.name || "Light",
+			selected,
+			scale: k,
+			under,
+		});
 	}
 
 	// One path for all the lines: a frame of a running game redraws it.

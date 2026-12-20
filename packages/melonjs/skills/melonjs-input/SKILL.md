@@ -472,6 +472,7 @@ input.triggerKeyEvent(input.KEY.LEFT, false);   // release
 | a drag stays stuck after a touch turned into a scroll or a pinch | it ends on `POINTERUP` alone: the browser sent a cancel, `event.POINTERCANCEL` |
 | clicks on a 3D mesh land in the wrong place or not at all (before 20.16) | meshes were hit-tested by their 2D bounds, which a perspective camera makes meaningless: update — they are hit-tested by the pointer's ray now |
 | a click on a mesh also reaches the floor or mesh behind it | the handler did not `return false` |
+| dragging a `UISlider` also turns a camera dragged from `app.viewport` | the viewport is asked before every region, UI included, so a widget's `return false` comes too late: skip presses inside the panel's bounds in the viewport's handler |
 | moving the mouse got slow under a `Camera3d` | a big mesh or `InstancedMesh` listens for `pointermove` / `pointerenter` / `pointerleave`: each move ray-tests all its triangles. Listen for presses only, or hover with `camera.pick` on a smaller set |
 | `pointer.hit3d` is `null` | not a mesh's event, a `pointerleave`, or read after the callback returned (the record is reused) |
 | pointer handler never fires | `isKinematic` left at its `true` default |

@@ -505,8 +505,9 @@ describe("rim light (WebGPU, mock device)", () => {
 			"../src/video/webgpu/batchers/mesh_batcher.js"
 		);
 		// the rim light did not grow the block; the UV transform did, later,
-		// with three vec4 past the fog height (see MESH_UNIFORM_SIZE)
-		expect(MESH_UNIFORM_SIZE).toBe(304);
+		// with three vec4 past the fog height, then the sky with two more
+		// (see MESH_UNIFORM_SIZE)
+		expect(MESH_UNIFORM_SIZE).toBe(336);
 		const renderer = createMockWebGPURenderer();
 		const batcher = new WebGPUMeshBatcher(renderer);
 		const lastBlock = () => {

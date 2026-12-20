@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import type { Sun } from "../../geometry/lightGizmos.ts";
 import type { Axis, Orientation } from "../../geometry/orientation.ts";
 import type { Cell } from "../../util/store.ts";
 import type { CameraHold } from "../../view/cameraHold.ts";
@@ -22,13 +23,15 @@ const DRAG = 2;
  * @param props - the gizmo
  * @param props.orientation - where the world's axes point in the view;
  * `null` for a view that has none (2D), which hides the gizmo
+ * @param props.suns - the directional lights, drawn where they shine from
  * @param props.camera - the view, which a click and a drag move
  */
 export function AxisGizmo(props: {
 	orientation: Cell<Orientation | null>;
+	suns: Cell<Sun[]>;
 	camera: CameraHold;
 }) {
-	const { orientation, camera } = props;
+	const { orientation, suns, camera } = props;
 	const element = useRef<HTMLDivElement>(null);
 	const drawing = useRef<SVGSVGElement>(null);
 
@@ -39,12 +42,17 @@ export function AxisGizmo(props: {
 				element.current.hidden = now === null;
 			}
 			if (now !== null && drawing.current !== null) {
-				drawGizmo(drawing.current, now);
+				drawGizmo(drawing.current, now, suns.value);
 			}
 		};
 		draw();
-		return orientation.subscribe(draw);
-	}, [orientation]);
+		const stopOrientation = orientation.subscribe(draw);
+		const stopSuns = suns.subscribe(draw);
+		return () => {
+			stopOrientation();
+			stopSuns();
+		};
+	}, [orientation, suns]);
 
 	useLayoutEffect(() => {
 		const node = element.current;

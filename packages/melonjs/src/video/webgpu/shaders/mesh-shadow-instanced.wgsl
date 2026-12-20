@@ -56,7 +56,8 @@ struct MeshUniforms {
 	// the rows of M, its 2x2 part LESS the identity, so all zeros is the
 	// identity
 	uvTransform : vec4f,
-	// xy = the UV offset; z, w reserved
+	// xy = the UV offset; z = the normal map's green sign, which only the
+	// lit shader reads; w reserved
 	uvOffset : vec4f,
 	// the texture projection (Mesh#uvMapping): x = mode (0 the mesh's own
 	// coordinates, 1 "object", 2 "world"), y = blend sharpness, z = 1 for an
@@ -64,6 +65,10 @@ struct MeshUniforms {
 	// the axis bridge gives z. Under a projection, uvTransform carries
 	// (scale x, scale y, cos, sin) and uvOffset.xy the offset after turning.
 	uvMapping : vec4f,
+	// Mesh#metallic / #roughness, and the camera's sky: read by the lit
+	// shader only (see mesh-lit.wgsl)
+	pbr : vec4f,
+	sky : vec4f,
 };
 
 @group(0) @binding(0) var<uniform> uFrame : FrameUniforms;

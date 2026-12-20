@@ -12,7 +12,7 @@ import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 import {
 	Application,
 	Camera3d as Camera3dClass,
-	type CanvasRenderer,
+	CanvasRenderTarget,
 	type GLTFModel,
 	input,
 	level,
@@ -20,10 +20,8 @@ import {
 	math,
 	type Pointer,
 	plugin,
-	Renderable,
 	state,
 	video,
-	type WebGLRenderer,
 } from "melonjs";
 import { createExampleComponent } from "../utils";
 
@@ -34,48 +32,24 @@ const base = `${import.meta.env.BASE_URL}assets/gltf/`;
 const SCALE = 200;
 
 /**
- * A screen-fixed sky gradient drawn behind the model. `Camera3d` doesn't clear
- * to the world `backgroundColor`, so we paint our own sky as a `floating`
- * (screen-space, perspective-exempt) renderable.
+ * A slate-blue sky, paler toward the horizon and below it.
+ * As a panorama for `Camera3d#setSky`: its top row straight up, its middle
+ * the horizon, its bottom straight down. A gradient changes only from top to
+ * bottom, so it needs no more detail across than that.
+ * @returns the panorama
  */
 function bakeSky() {
-	const c = document.createElement("canvas");
-	c.width = 1;
-	c.height = 512;
-	const ctx = c.getContext("2d");
-	if (ctx) {
-		const g = ctx.createLinearGradient(0, 0, 0, 512);
-		g.addColorStop(0, "#2b5876");
-		g.addColorStop(0.6, "#5b86a8");
-		g.addColorStop(1, "#c7dceb");
-		ctx.fillStyle = g;
-		ctx.fillRect(0, 0, 1, 512);
-	}
-	return c;
-}
-
-class SkyBackdrop extends Renderable {
-	private sky = bakeSky();
-
-	constructor() {
-		super(0, 0, 1, 1);
-		this.floating = true; // screen-space — ignore the perspective camera
-		this.anchorPoint.set(0, 0);
-	}
-
-	override draw(renderer: CanvasRenderer | WebGLRenderer) {
-		renderer.drawImage(
-			this.sky,
-			0,
-			0,
-			1,
-			512,
-			0,
-			0,
-			renderer.width,
-			renderer.height,
-		);
-	}
+	const sky = new CanvasRenderTarget(256, 128, { context: "2d" });
+	const ctx = sky.context as CanvasRenderingContext2D;
+	const g = ctx.createLinearGradient(0, 0, 0, 128);
+	g.addColorStop(0, "#2b5876");
+	g.addColorStop(0.38, "#2b5876");
+	g.addColorStop(0.5, "#5b86a8"); // the horizon
+	g.addColorStop(0.62, "#c7dceb");
+	g.addColorStop(1, "#c7dceb");
+	ctx.fillStyle = g;
+	ctx.fillRect(0, 0, 256, 128);
+	return sky.canvas;
 }
 
 const createGame = async () => {
@@ -111,8 +85,6 @@ const createGame = async () => {
 	// model has been instantiated into the world (runs from level.load's
 	// onLoaded, after the container reset + model creation)
 	const setupScene = () => {
-		app.world.addChild(new SkyBackdrop(), -10000);
-
 		const scene = loader.getGLTF("character");
 		// the animated asset loads as a single GLTFModel named after the asset
 		const model = app.world.getChildByName("character")[0] as GLTFModel;
@@ -130,6 +102,12 @@ const createGame = async () => {
 		const spanY = (max[1] - min[1]) * SCALE;
 
 		const camera = app.viewport as InstanceType<typeof Camera3dClass>;
+		// the sky all round, which turns and tilts with the view
+		camera.setSky({ panorama: bakeSky() });
+		// the model's material does not say how metallic it is, which glTF
+		// reads as a metal: it is cloth and skin, so it reflects the sky as
+		// paint does
+		model.setChildsProperty("metallic", 0, true);
 		camera.setClipPlanes(SCALE * 0.1, 8000);
 		// orbit state — drag to rotate around the character
 		let yaw = 0.5;

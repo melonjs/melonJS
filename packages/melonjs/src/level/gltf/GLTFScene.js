@@ -316,6 +316,8 @@ export default class GLTFScene {
 				indices: node.indices,
 				normals: node.normals,
 				texture: node.image,
+				// tangent-space normal map (glTF normalTexture), lit path only
+				normalMap: node.normalMap,
 				width: boxSize,
 				height: boxSize,
 				scale,
@@ -336,6 +338,10 @@ export default class GLTFScene {
 				// metallic/roughness factors (#1575)
 				specular: node.specular,
 				shininess: node.shininess,
+				// how it reflects a camera's sky (glTF metallic / roughness factors)
+				metallic: node.metallic,
+				roughness: node.roughness,
+				metallicRoughnessMap: node.metallicRoughnessMap,
 				// light this mesh (via the lit batcher) when the scene has lights —
 				// unless the material is KHR_materials_unlit (baked lighting, must
 				// not be shaded again)

@@ -1,6 +1,6 @@
 ---
 name: melonjs-3d-assets
-description: "Use this skill when loading 3D models into melonJS — glTF and GLB scenes, OBJ/MTL models, materials, imported lights, node animation, skinned characters, crossfades and attachments, ground shadows and GPU instancing. Covers level.load options including the async flag, the rightHanded conversion, and exactly what the loader does and does not support. Triggers on: glTF, gltf, glb, OBJ, MTL, 3D model, getGLTF, getOBJ, getMTL, GLTFModel, GLTFScene, level.load glb, rightHanded, lightIntensityScale, castGroundShadow, shadowGroundY, EXT_mesh_gpu_instancing, KHR_lights_punctual, KHR_texture_transform, KHR_mesh_quantization, gltfpack, quantized, Draco, meshopt, KTX2, Basis, alphaMode, doubleSided, map_d, map_bump, normalize, animationspeed, skinning, skinned mesh, skin, JOINTS_0, WEIGHTS_0, rigged character, Mixamo, crossfade, blend animations, reverseAnimation, setAnimationTime, play backwards, attach to bone, addChildToNode, getNodeTransform, getNodeNames, Blender export, 3D asset."
+description: "Use this skill when loading 3D models into melonJS — glTF and GLB scenes, OBJ/MTL models, materials, imported lights, node animation, skinned characters, crossfades and attachments, ground shadows and GPU instancing. Covers level.load options including the async flag, the rightHanded conversion, and exactly what the loader does and does not support. Triggers on: glTF, gltf, glb, OBJ, MTL, 3D model, getGLTF, getOBJ, getMTL, GLTFModel, GLTFScene, level.load glb, rightHanded, lightIntensityScale, castGroundShadow, shadowGroundY, EXT_mesh_gpu_instancing, KHR_lights_punctual, KHR_texture_transform, KHR_mesh_quantization, gltfpack, quantized, Draco, meshopt, KTX2, Basis, alphaMode, doubleSided, map_d, map_bump, normalTexture, normal map, normalize, animationspeed, skinning, skinned mesh, skin, JOINTS_0, WEIGHTS_0, rigged character, Mixamo, crossfade, blend animations, reverseAnimation, setAnimationTime, play backwards, attach to bone, addChildToNode, getNodeTransform, getNodeNames, Blender export, 3D asset."
 license: MIT
 ---
 
@@ -160,16 +160,30 @@ The importer covers a deliberate subset:
   (`texCoord` 1 or more) is drawn with the first, and the console says so
 - quantized vertex data (`KHR_mesh_quantization`, and the normalized
   accessors core glTF allows): see "Smaller files" below
+- `normalTexture`, the material's tangent-space normal map, as the mesh's
+  `normalMap` (it needs `lit: true` and a `Camera3d`, see `melonjs-3d`), read
+  OpenGL-style as the glTF specification requires. It is
+  drawn with the base colour's texture coordinates and transform, or with its
+  own transform when the material has no base colour texture; a normal map
+  moved differently from its base colour is said so in the console. Its
+  `scale` (the strength) is not read: anything but 1 is drawn at full
+  strength, and the console says so
+- `metallicFactor`, `roughnessFactor` and `metallicRoughnessTexture`, as the
+  mesh's `metallic`, `roughness` and `metallicRoughnessMap`: how each part
+  reflects a camera's sky (`Camera3d#setSky`, see `melonjs-3d`). A factor the
+  material does not state is 1, as the specification has it, so a material
+  with neither is a rough metal once a sky is set. They also tint the
+  approximated highlight the lights give, with or without a sky
 
 `alphaMode: "BLEND"` is read as opaque: the loader does not set `transparent`,
 because one loaded mesh can merge materials and the flag routes the whole mesh.
 Set `transparent: true` on the part yourself (see `melonjs-3d`).
 
-Not imported: **normal maps**, metallic/roughness *textures*, occlusion maps.
-Nothing errors — the material simply
-arrives without them, which reads as "flatter than the preview in my authoring
-tool". Bake what you need into the base colour. (OBJ/MTL does carry a normal
-map, see below.)
+Not imported: occlusion maps (the red channel of a `metallicRoughnessTexture`,
+where many files keep it, is not read either) and emissive textures. Nothing
+errors — the material simply arrives without them, which reads as "flatter
+than the preview in my authoring tool". Bake what you need into the base
+colour.
 
 **Compression is the exception that does error, until the plugin is
 registered.** Draco (`KHR_draco_mesh_compression`), meshopt
@@ -279,6 +293,12 @@ set, scale instead of normalising:
 // a 1000-lux sun lands at 1, a 500-lux fill lands at 0.5
 level.load("diorama", { scale: 50, lightIntensityScale: 0.001 });
 ```
+
+A point or spot light reaches as far as its glTF `range`, scaled with the
+scene: full strength at the lamp, nothing at `range`. Blender writes it from a
+light's **Custom Distance** (Light properties); without one the light falls
+back to `Light3d`'s default of 1000 world units, so every lamp lights the
+whole level evenly instead of in pools.
 
 Pass `lights: false` to leave the authored lights out. The meshes are then built
 **unlit**, so a `Light3d` of your own does not shade them either. To light a
@@ -552,7 +572,10 @@ MTL contributes `Kd` (diffuse tint), `d` / `Tr` (opacity), `Ke` (emissive),
 `Ks` + `Ns` (specular highlight), `map_Kd` (diffuse texture), `map_d`
 (per-texel opacity) and `map_bump` / `map_Bump` / `bump` / `norm`
 (tangent-space normal map — needs `lit: true`, and the tangent frame is derived
-per fragment, so the model needs no tangent attribute). Every normal-map
+per fragment, so the model needs no tangent attribute). The map is read
+OpenGL-style, green toward the top of the image, which is what Blender bakes;
+for a DirectX-style one set `normalMapInvertY: true` on the `Mesh` (see
+`melonjs-3d`). Every normal-map
 spelling is read as a normal map even though the format specifies `bump` and
 `map_bump` as height maps, because a normal map is what exporters actually
 write there. Specular *maps* (`map_Ks`) and the PBR extension's `map_Pr` /
@@ -814,7 +837,11 @@ need a prefix.
 | `Draco: …` or `Malformed buffer data` when a model loads | its Draco or meshopt data is damaged, or does not match its accessors: export or compress it again |
 | `Draco: the primitive does not decode` | the model's Draco data is damaged: export it again |
 | everything is blown out white | authored lux/candela intensities; use `lightIntensityScale` |
-| materials flatter than the authoring-tool preview | no normal or metallic/roughness *textures* are imported |
+| authored lamps light the whole level evenly, with no pools of light | they carry no `range`: set each light's Custom Distance in Blender before exporting |
+| materials flatter than the authoring-tool preview | occlusion and emissive *textures* are not imported; normal and metallic-roughness maps are, but only show on a `lit` mesh under a `Camera3d` (the second with a `setSky` sky) |
+| metals look like flat paint, with no shine (before 20.22) | glTF metallic and roughness were not read and there was no sky to reflect: update, and give the camera a `setSky` |
+| a glTF model's normal-mapped surfaces come out flat (before 20.22) | its `normalTexture` was not read: update |
+| the console says a model draws a normal map "at a strength of" something | `normalTexture.scale` is not read: the map is drawn at full strength; bake the strength into the map in the authoring tool |
 | a model run through gltfpack loads with no error, but its texture is smeared into streaks or its lighting is wrong (before 20.20) | its quantized vertex data and the texture transform mapping it back were not read: update |
 | after gltfpack, `addChildToNode` or `getNodeTransform` cannot find a node | gltfpack merged the static nodes, and their names with them: run it with `-kn` |
 | a tiled or offset texture authored in Blender draws untiled (before 20.20) | its `KHR_texture_transform` was not read: update |
@@ -854,6 +881,7 @@ need a prefix.
 | a prop casts no visible shadow | wide and flat-bottomed — the blob is under it; `shadowGroundY` haloes it rather than revealing it |
 | shadows only show on casters near the camera | `shadowGroundY` is on the wrong side — Y-down means the floor is a **greater** y, so a `pos.y - lift` puts the blob inside the caster and the depth test leaves only a hairline ring |
 | a shadow smeared across the whole floor | a ground plane cast its own blob — use the scene-wide opt-in |
+| an indoor level's floor (or water) is dark in big soft patches, whatever lights it | its walls, vault and other architecture each cast a blob the size of their footprint (ground shadows are on by default): `level.load(id, { castGroundShadow: false })` for a level, and blobs only for props |
 | `onLoaded` gets a string, not the scene | it is called with the level id; load into your own container instead |
 | scene renders flat and unlit | no `Camera3d` — the 2D-camera path is CPU-projected and unlit (with a `Camera3d` on Canvas you get a black canvas instead) |
 | scene renders in perspective but unlit | the asset carries no sun, point or spot light (or was loaded with `lights: false`), so its meshes are built unlit; author one in the asset and tune it at runtime by name |

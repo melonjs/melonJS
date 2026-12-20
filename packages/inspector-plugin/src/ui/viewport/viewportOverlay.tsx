@@ -4,7 +4,8 @@ import type { SelectionOverlay } from "./selectionOverlay.ts";
 /**
  * The layer over the game's canvas: the outline around the selection, the
  * frame of the game's own view, and the lines drawn in the game's own
- * pixels (bounding boxes, collision shapes, velocities, the game's camera).
+ * pixels (bounding boxes, collision shapes, velocities, the game's camera,
+ * the lights).
  *
  * It only lays the elements out. What they show changes at each frame of
  * the game, and is written into them by hand by the `SelectionOverlay` it
@@ -40,6 +41,10 @@ export function ViewportOverlay(props: { overlay: SelectionOverlay }) {
 				<g className="mji-shapes">
 					<path />
 				</g>
+				<g className="mji-lightreach">
+					<path />
+				</g>
+				<g className="mji-lights" />
 			</svg>
 			<div className="mji-outline" hidden>
 				<div className="mji-outline-label" />
