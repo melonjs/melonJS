@@ -149,6 +149,10 @@ preloaded from. When two folders hold the same file name, the one under the
 asset manager's path prefix is used (`plugin.get(SpinePlugin).assetManager
 .setPrefix("hero/")` before `new Spine`), else the one loaded last.
 
+`spine.debugRendering = true` draws a skeleton's outlines over it (bones,
+attachments, clip polygons), on every renderer from 4.1.0; before, not on
+WebGPU.
+
 An asset may also be a base64 data URI (4.1.0 and later), for a game shipped
 as one file. Its `name` is then the file name, and each page image of the
 atlas (a `data:image/…` URI) goes in the same preload under the name the atlas

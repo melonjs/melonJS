@@ -7,6 +7,7 @@ import {
 } from "@esotericsoftware/spine-core";
 import * as spineWebGL from "@esotericsoftware/spine-webgl";
 import { Math, Matrix3d, plugin, Renderable } from "melonjs";
+import { drawDebug } from "./debug.js";
 import { getManagedContext } from "./glContext.js";
 import SkeletonRenderer from "./SkeletonRenderer.js";
 import { SpinePlugin } from "./SpinePlugin.js";
@@ -137,6 +138,11 @@ export default class Spine extends Renderable {
 		this.isWebGL = renderer.type === "WebGL2";
 		/** @ignore */
 		this.isWebGPU = renderer.type === "WebGPU";
+		/**
+		 * debugRendering on WebGPU, which has no skeleton renderer to keep it
+		 * @ignore
+		 */
+		this.debugOutlines = false;
 
 		if (this.isWebGL) {
 			this.runtime = spineWebGL;
@@ -204,13 +210,15 @@ export default class Spine extends Renderable {
 	 * @type {boolean}
 	 */
 	get debugRendering() {
-		// no debug pipeline on the WebGPU path (yet) — reads as disabled
-		return this.skeletonRenderer?.debugRendering ?? false;
+		// the WebGPU path has no skeleton renderer to keep it
+		return this.skeletonRenderer?.debugRendering ?? this.debugOutlines;
 	}
 
 	set debugRendering(value) {
 		if (typeof this.skeletonRenderer !== "undefined") {
 			this.skeletonRenderer.debugRendering = value;
+		} else {
+			this.debugOutlines = value;
 		}
 	}
 
@@ -466,11 +474,15 @@ export default class Spine extends Renderable {
 		if (this.isWebGPU) {
 			// switch to the Spine batcher via melonJS batcher system, then
 			// run spine-core's neutral geometry pass straight into it —
-			// full two-color tinting, one indexed draw per batch. (Debug
-			// rendering is not available on this backend yet.)
+			// full two-color tinting, one indexed draw per batch.
 			renderer.setBatcher("spine");
 			this.spineBatcher.drawSkeleton(this.skeleton, this.premultipliedAlpha);
 			this.spineBatcher.flush();
+
+			// debug rendering, with the renderer's own lines
+			if (this.debugOutlines) {
+				drawDebug(renderer, this.skeleton);
+			}
 		} else if (this.isWebGL) {
 			// switch to the Spine batcher via melonJS batcher system
 			renderer.setBatcher("spine");

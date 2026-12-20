@@ -24,7 +24,7 @@ A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration
 - **Skeleton introspection** — `findBone()`, `findSlot()`, `findConstraint()`, `getAnimationNames()`, `getSkinNames()`
 - **Spine 4.3 Slider constraints** — full runtime support; all constraint classes (`Slider`/`SliderData`/`SliderTimeline`/`SliderMixTimeline`, plus `IkConstraint`, `TransformConstraint`, `PathConstraint`, `PhysicsConstraint`) re-exported for one-import `instanceof` narrowing of `findConstraint()` results
 - **Animation queuing** — `setAnimation()`, `addAnimation()`, `setEmptyAnimation()`
-- **Debug rendering** for bones, regions, meshes, and clipping areas (`spine.debugRendering = true`; on WebGL and Canvas, not yet on WebGPU)
+- **Debug rendering** for bones, regions, meshes, and clipping areas (`spine.debugRendering = true`), on every renderer; Canvas outlines the attachments only, not the bones
 - **Auto-detection** of mesh attachments for optimized canvas rendering (fast path for region-only skeletons)
 - **Binary skeleton** (.skel) and JSON skeleton loading via melonJS preloader, from files or from base64 data URIs
 - **Integrated** with melonJS batcher system — no manual GL state management

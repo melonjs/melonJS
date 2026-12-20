@@ -4,6 +4,7 @@
 
 ### Added
 - Spine runtime 4.3.14: the bundled runtimes are updated from 4.3.13, with its fixes to clipping with overlapping edges or duplicate points, to a crash with a slider on a one-frame animation and to linked meshes in several slots used with a slider
+- WebGPU: `debugRendering` draws the debug outlines, which this renderer did not have: the bones, the outline of each region, the triangles of each mesh and the polygon of each clipping attachment
 - Spine assets can be given to the preloader as base64 data URIs, for a game shipped as one file: an atlas, a JSON or binary skeleton and the atlas's page images, each named after its file
 
 ### Fixed
