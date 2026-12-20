@@ -84,6 +84,39 @@ async function screenOf(
 	return found.screen;
 }
 
+/** keys held down for the frames a tool runs */
+const heldKeys = z
+	.array(z.string().min(1))
+	.min(1)
+	.max(8)
+	.optional()
+	.describe(
+		'Keys held down for every frame it runs, as press_keys names them: ["ArrowRight"], ["Space"]; released after.',
+	);
+
+/**
+ * Run frames of the game with keys held down for all of them, as a player
+ * holds them: the game is paused before the keys go down, so that no frame
+ * of the running game takes a press first (a jump bound to fire once per
+ * press would be spent), then the keys are held while the frames run.
+ * @param session - the open game
+ * @param keys - the keys, or nothing for none
+ * @param run - what runs the frames
+ * @returns what it gave
+ */
+async function withKeys<T>(
+	session: GameSession,
+	keys: unknown,
+	run: () => Promise<T>,
+): Promise<T> {
+	if (!Array.isArray(keys) || keys.length === 0) {
+		return run();
+	}
+	// pauses the game, and runs no frame
+	await session.ask("step", 0, { pause: true });
+	return session.holding(keys as string[], run);
+}
+
 /**
  * The part of an area that is on the game's screen, in whole renderer
  * pixels. A node's `screen` is whole, not cut to the screen: one half off
@@ -445,7 +478,7 @@ export const TOOLS: Tool[] = [
 		name: "step_frames",
 		title: "Run the game frame by frame",
 		description:
-			"Run the game for an exact number of frames, then leave it paused: each frame is updated and drawn as a frame of the running game, one logic step long (a sixtieth of a second unless the game says otherwise). A running game is paused first. Use it to catch what lasts one frame (a collision, the first frame of an animation), or to drive the game the same way on every run where `wait` lets a different number of frames go by. It changes the game, by letting it run. Returns whether the frames ran: not while the game is loading. Pass `resume` to let the game run again afterwards; without it the game stays paused, and `wait`, `press_keys` and `monitor_game` see a game that does not move.",
+			"Run the game for an exact number of frames, then leave it paused: each frame is updated and drawn as a frame of the running game, one logic step long (a sixtieth of a second unless the game says otherwise). A running game is paused first. Use it to catch what lasts one frame (a collision, the first frame of an animation), or to drive the game the same way on every run where `wait` lets a different number of frames go by. With `keys`, they are held down for every frame, as a player holds them: a walk of exactly 30 frames. It changes the game, by letting it run. Returns whether the frames ran: not while the game is loading. Pass `resume` to let the game run again afterwards; without it the game stays paused, and `wait`, `press_keys` and `monitor_game` see a game that does not move.",
 		input: {
 			frames: z
 				.number()
@@ -460,15 +493,15 @@ export const TOOLS: Tool[] = [
 				.describe(
 					"Run the game again once the frames are done (false: it stays paused).",
 				),
+			keys: heldKeys,
 		},
 		readOnly: false,
 		run: async (session, given) => {
 			const frames = typeof given.frames === "number" ? given.frames : 1;
 			const resume = given.resume === true;
-			const stepped = await session.ask("step", frames, {
-				pause: true,
-				resume,
-			});
+			const stepped = await withKeys(session, given.keys, () =>
+				session.ask("step", frames, { pause: true, resume }),
+			);
 			return {
 				data: { stepped: stepped === true, frames, paused: !resume },
 			};
@@ -478,7 +511,7 @@ export const TOOLS: Tool[] = [
 		name: "trace_values",
 		title: "Follow values frame by frame",
 		description:
-			"Run the game an exact number of frames, as step_frames does, and read values of one node after each: its position over a jump, its velocity as it lands, a flag that flips. Values are dotted paths on the node, as its code names them: `pos.y`, `body.vel.y`, `alpha`, `renderable.currentAnimation`. Frame 0 is the game as found. The game is paused first and stays paused. A value that is an object is written as the inspector writes it; one that is not there is null.",
+			'Run the game an exact number of frames, as step_frames does, and read values of one node after each: its position over a jump, its velocity as it lands, a flag that flips. Values are dotted paths on the node, as its code names them: `pos.y`, `body.vel.y`, `alpha`, `renderable.currentAnimation`. Frame 0 is the game as found. The game is paused first and stays paused. With `keys`, they are held down for every frame: a jump traced from the frame it starts (`keys: ["Space"]`), a walk with the arrow held. A value that is an object is written as the inspector writes it; one that is not there is null.',
 		input: {
 			id,
 			paths: z
@@ -493,15 +526,18 @@ export const TOOLS: Tool[] = [
 				.max(600)
 				.optional()
 				.describe("How many frames to run (60)."),
+			keys: heldKeys,
 		},
 		readOnly: false,
 		run: async (session, given) => ({
 			data: found(
-				await session.ask(
-					"trace",
-					given.id,
-					given.paths,
-					typeof given.frames === "number" ? given.frames : 60,
+				await withKeys(session, given.keys, () =>
+					session.ask(
+						"trace",
+						given.id,
+						given.paths,
+						typeof given.frames === "number" ? given.frames : 60,
+					),
 				),
 				`No node ${String(given.id)} in the scene.`,
 			),

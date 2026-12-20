@@ -79,16 +79,17 @@ const report = await page.evaluate((id) => $inspector.inspect(id), enemies[0].id
 A node is `{ id, name, class, detail, kind, children, drawn, notDrawn, screen }`.
 `id` is given by the query and stays the same for as long as the node lives,
 on this page: pass it back to `inspect`, `tree`, `select` and the rest. It
-means nothing after a reload. `detail` tells unnamed nodes apart (a 3D
-light's type, a Tiled class, what the body collides as, an id). `drawn` is
-false for what no camera shows now, and `notDrawn` says why: `"transparent"`,
-`"layer"`, `"off camera"`, or `"parent"` (a container it is in is not
-drawn). `screen` is where it is on the screen through the main camera,
-`{ x, y, width, height }` in renderer pixels, the units of `at` and of a
-click; not cut to the screen, and `null` for a camera. In 3D, a floor or a
-wall the camera stands over or beside is measured from where the camera
-starts to draw, and can reach far past the screen's edges; the MCP tools
-click, crop and measure the part on the screen.
+means nothing after a reload. `detail` tells unnamed nodes apart (the
+words a text shows, a 3D light's type, a Tiled class, what the body collides
+as, an id). `drawn` is false for what no camera shows now, and `notDrawn`
+says why: `"transparent"`, `"layer"`, `"off camera"`, or `"parent"` (a
+container it is in is not drawn). `screen` is where it is on the screen
+through the main camera, `{ x, y, width, height }` in renderer pixels, the
+units of `at` and of a click; not cut to the screen, and `null` for a
+camera. In 3D, a floor or a wall the camera stands over or beside is
+measured from where the camera starts to draw, and can reach far past the
+screen's edges; the MCP tools click, crop and measure the part on the
+screen.
 
 A row of a section is `{ label, value, raw }`: `value` as the dock writes it
 (`"40, 40, 2"`), `raw` the value itself when it is a number, a string or a
@@ -148,7 +149,7 @@ Each row names where a person looks, and what to ask for the same.
 | too much memory, or a level not freed | the Assets tab: the total, by kind, and the graph stepping at each load and unload | `assets()` before and after |
 | something lasts one frame: a flicker, a collision's response, the first frame of an animation | pause, then **Step** in the toolbar (or `N`): one frame at a time, the docks read again after each | `step(1, { pause: true })`, `inspect(id)`, `step()`, `inspect(id)` |
 | a script reads a different value on each run | it waited some milliseconds, a different number of frames each time, or the game draws random numbers | `step(n, { pause: true })` runs exactly `n` frames; through the MCP server, `open_game` with a `seed` too |
-| a jump, a fall or a landing goes wrong | pause, then Step and read the values | `trace(id, ["pos.y", "body.vel.y", "body.falling"], 60)` |
+| a jump, a fall or a landing goes wrong | pause, then Step and read the values | `trace(id, ["pos.y", "body.vel.y", "body.falling"], 60)`; over MCP, `trace_values` with `keys: ["Space"]` holds the jump from its first frame |
 | did a change change anything on screen, and where | the same view before and after | through the MCP server, `screenshot` with `keep`, change, then `compare_screenshots`: `changed` and its `rect` |
 | a colour, a shadow or a light looks off | the view, by eye, which a scaled and smoothed canvas misleads | through the MCP server, `read_pixels` on the area: numbers |
 | a fix to try before writing it | change the value in code and reload | through an MCP server started with `--allow-edits`, `set_value`; or `set(id, path, value)` from a script |

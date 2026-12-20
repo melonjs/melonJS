@@ -671,9 +671,11 @@ export class InspectorQuery {
 	 * Run the paused game for whole frames, and leave it paused: each frame
 	 * updated and drawn as a frame of the running game is, one logic step
 	 * long, so that the same calls give the same game on every run. Not a
-	 * reading: with `runAction`, one of the two calls that change the game,
-	 * here by letting it run. It returns once the frames are done, and the
-	 * next call reads the game as they left it.
+	 * reading: it changes the game, by letting it run. It returns once the
+	 * frames are done, and the next call reads the game as they left it.
+	 * `step(0, { pause: true })` pauses the game and runs no frame: what to
+	 * do before holding keys down for the frames to come, so that no frame
+	 * of the running game takes the press first.
 	 * @param [frames] - how many frames to run (1)
 	 * @param [options] - what to do about a game that runs
 	 * @param [options.pause] - pause a running game first, rather than
@@ -682,7 +684,8 @@ export class InspectorQuery {
 	 * (false: it stays paused)
 	 * @returns true once the frames have run; false, and nothing run, when
 	 * the game is not paused (and `pause` was not asked for), is loading,
-	 * or `frames` is less than 1
+	 * or `frames` is less than 1 (the game is still paused when `pause` was
+	 * asked for)
 	 * @example
 	 * $inspector.step(1, { pause: true });   // stop the game, one frame on
 	 * $inspector.step(30);                   // thirty more

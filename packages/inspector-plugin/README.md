@@ -14,7 +14,7 @@ Both are examples of this repository as they are, the [platformer](https://githu
 
 Press a key and the game pauses between two docks, as in a scene editor: the tree of everything in the world on one side, the properties of whatever you click on the other. Move the view around the level, or orbit a 3D scene, without the game knowing. Close it and the game carries on where it was.
 
-- **Scene dock**: the world as a tree, as containers hold it, then the stage's cameras, with a filter by name, class or detail. A node without a name shows what tells it from the others: a 3D light's type, its Tiled class, what its body collides as, its Tiled id. Lines link each node to what holds it, and two buttons open the whole tree or close it again
+- **Scene dock**: the world as a tree, as containers hold it, then the stage's cameras, with a filter by name, class or detail. A node without a name shows what tells it from the others: the words a text shows, a 3D light's type, its Tiled class, what its body collides as, its Tiled id. Lines link each node to what holds it, and two buttons open the whole tree or close it again
 - **what each node has**, as small marks at the end of its row, so that the nodes worth opening are told from the others without selecting each: `B` a physics body, `fx` shader effects, `A` animations, `L` placed by the level (a Tiled object, an LDtk entity)
 - **bookmarks**: the star on a row keeps that node in a list under the tree, a click away however deep it is, and still there after a reload
 - **Assets panel**, behind a tab of the same dock: everything the game has loaded, by kind (images, maps, models, sounds, JSON...), with thumbnails and a filter. A click shows an asset larger with what is known of it: an image's size, a map's size in tiles and its layers, a model's meshes, what it takes in memory, where it was loaded from. At the top, what all of it takes in memory: the total, a bar by kind, and a graph over time, which steps up and down as levels are loaded and unloaded
@@ -336,8 +336,8 @@ Then start the game's dev server and ask: "open the game at http://localhost:517
 | `press_keys` | holds keys down for a time, as a player does |
 | `click_game` | clicks the game at a point of its screen, or in the middle of the part of a node on the screen |
 | `run_action` | runs one of those actions by its label, and says whether it ran or what it threw |
-| `step_frames` | pauses the game and runs it an exact number of frames (1 unless given, at most 600), to look at one frame at a time; `resume` lets it run again after |
-| `trace_values` | runs the game an exact number of frames and reads values of one node after each, by their paths (`pos.y`, `body.vel.y`): a jump, a landing, a flag that flips |
+| `step_frames` | pauses the game and runs it an exact number of frames (1 unless given, at most 600), to look at one frame at a time; `keys` are held down for every frame; `resume` lets it run again after |
+| `trace_values` | runs the game an exact number of frames and reads values of one node after each, by their paths (`pos.y`, `body.vel.y`): a jump, a landing, a flag that flips; `keys` are held down for every frame, so a jump is traced from the frame it starts |
 | `check_collisions` | a node's body: what it collides as and with what, and what overlaps it now; with `with`, whether two nodes can collide and which bit stops them |
 | `cast_ray` | what stands first between two nodes, through the physics, and where |
 | `move_view` | opens the inspector's view and moves it onto a node, along an axis, closer or further, with the overlays asked for (bounds, shapes, velocity, lights), and says where it stands and which way it looks; the game is paused |
@@ -347,7 +347,7 @@ Then start the game's dev server and ask: "open the game at http://localhost:517
 | `screenshot` | a picture of the game as drawn now: the whole screen, a node or an area, enlarged up to 8 times; `keep` keeps the frame under a name for `compare_screenshots` |
 | `read_pixels` | the colours of a node's area, an area or a point, as numbers: each channel's average, least and most |
 | `compare_screenshots` | how many pixels changed between a kept frame and another or now, the rectangle round the changes, and the largest difference |
-| `console_messages` | the errors and exceptions the page reported, with `level` its warnings or everything it logged too, each with its stack |
+| `console_messages` | the errors and exceptions the page reported, with `level` its warnings or everything it logged too, each with its stack, and the title of the console group it was said in (where the engine says what is deprecated) |
 | `close_game` | closes the game and the browser |
 
 The tools that look are read-only: they change nothing in the game. `press_keys` and `click_game` are what a player could do, `step_frames` and `trace_values` let the game run its own frames, `move_view` lends the game's camera to the inspector while the game is paused (`close_inspector` gives it back), and `run_action` runs what the game's own developer put behind a button, in the game's code or in the Actions tab. `set_value`, which changes a value, is offered only to a server started with `--allow-edits`. There is no tool that runs code of the assistant's in the page, and none that writes an action.

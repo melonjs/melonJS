@@ -13,6 +13,7 @@ import {
 	Sprite,
 	Stage,
 	state,
+	Text,
 	video,
 } from "melonjs";
 import {
@@ -210,6 +211,30 @@ describe("the query API", () => {
 		expect(plain?.animations).toBeUndefined();
 		expect(plain?.effects).toBeUndefined();
 		expect(query.inspect("no such id")).toBeNull();
+	});
+
+	it("tells unnamed texts apart by the words they show", () => {
+		const score = new Text(10, 10, { font: "Arial", size: 12, text: "0 / 20" });
+		const hint = new Text(10, 30, {
+			font: "Arial",
+			size: 12,
+			text: "arrows / WASD move, SPACE jump, twice",
+		});
+		app.world.addChild(score);
+		app.world.addChild(hint);
+		try {
+			const details = query.find({ class: "Text" }).map((node) => node.detail);
+			expect(details).toEqual(['"0 / 20"', '"arrows / WASD move, SPA…"']);
+			// and a search finds one by them
+			expect(query.find({ text: "wasd" }).map((node) => node.detail)).toEqual([
+				'"arrows / WASD move, SPA…"',
+			]);
+			score.setText("3 / 20");
+			expect(query.find({ class: "Text" })[0].detail).toBe('"3 / 20"');
+		} finally {
+			app.world.removeChildNow(score);
+			app.world.removeChildNow(hint);
+		}
 	});
 
 	it("lists a 2D light's intensity, and a game's own intensity or range", () => {
