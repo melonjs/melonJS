@@ -91,8 +91,10 @@ app.viewport.setBounds(0, 0, mapWidth, mapHeight);
 
 Symptom: `follow()` is called, looks right, and the view never moves. Note a
 canvas resize resets the default camera's bounds to `(0, 0, w, h)`, so re-apply
-them from a `CANVAS_ONRESIZE` handler if your game resizes. Loading a Tiled map
-sets them for you from the map size.
+them from a `VIEWPORT_ONRESIZE` handler if your game resizes: the camera emits
+it once the bounds are reset, and goes back where it was looking once the
+handlers have run, within the bounds they set. Loading a Tiled map does this
+for you from the map size.
 
 ## Camera effects
 
@@ -563,6 +565,7 @@ const data = await rt.toImageData(0, 0, w, h);
 | `follow()` set but the view never moves | viewport bounds still at renderer size |
 | `invalid target for me.Camera2d.follow` | passed `player.pos` — pass the renderable, a `Vector2d` or a `Vector3d` |
 | camera drag jumps around | using world (`gameWorldX`) instead of screen (`gameScreenX`) coordinates |
+| after a window resize, a camera that follows nothing jumps to the top left of the level | before 20.22 a resize reset the bounds and pulled the camera there before the level set them back: update; bounds of your own are re-applied on `VIEWPORT_ONRESIZE`, not `CANVAS_ONRESIZE`, which runs after the camera has gone back |
 | `colorMatrix` does nothing | it is a shader effect — inert on the Canvas renderer |
 | custom drawing appears at the origin | `draw()` not reading `this.pos` |
 | custom drawing offset by half its size | centred `anchorPoint` not zeroed |
