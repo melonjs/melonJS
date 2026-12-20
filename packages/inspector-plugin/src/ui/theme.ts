@@ -20,14 +20,19 @@ const CSS = `
 	--mji-bottom: 0px;
 	--mji-sheet-height: 0px;
 	--mji-tabs-bottom: 0px;
-	--mji-base: #2b303b;
-	--mji-dark: #1f232b;
-	--mji-raised: #394050;
-	--mji-line: #171a20;
-	--mji-text: #d0d4dc;
-	--mji-dim: #8b92a0;
-	--mji-accent: #5b9dee;
-	--mji-select: rgba(91, 157, 238, 0.28);
+	/* melonJS's colours: grays round its charcoal (#202020), and its red for
+	   what is picked, pressed or in focus, the name in the title too */
+	--mji-base: #2a2a2a;
+	--mji-dark: #202020;
+	--mji-raised: #3a3a3a;
+	--mji-line: #161616;
+	--mji-text: #d6d6d6;
+	--mji-dim: #929292;
+	--mji-brand: #d1655b;
+	--mji-accent: var(--mji-brand);
+	--mji-select: rgba(209, 101, 91, 0.3);
+	/* what failed, or records: a pure red, apart from the brand's */
+	--mji-error: #ff5252;
 	--mji-hover: rgba(255, 255, 255, 0.06);
 	--mji-guide: rgba(255, 255, 255, 0.14);
 	position: fixed;
@@ -55,7 +60,7 @@ const CSS = `
 	border-bottom: 1px solid var(--mji-line);
 }
 .mji-title { font-weight: 600; margin-right: 8px; white-space: nowrap; }
-.mji-title b { color: var(--mji-accent); font-weight: 600; }
+.mji-title b { color: var(--mji-brand); font-weight: 600; }
 .mji-spacer { flex: 1; }
 
 .mji-button {
@@ -193,7 +198,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 	cursor: pointer;
 }
 .mji-icon { flex: none; width: 16px; text-align: center; margin-right: 4px; }
-.mji-tone-node { color: #c8ccd4; }
+.mji-tone-node { color: #cccccc; }
 .mji-tone-2d { color: #8da5f3; }
 .mji-tone-3d { color: #fc7f7f; }
 .mji-tone-ui { color: #8eef97; }
@@ -266,7 +271,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 	flex: none;
 	margin-right: 7px;
 	border-radius: 2px;
-	background: repeating-conic-gradient(#3a4150 0% 25%, #2b303b 0% 50%) 50% / 8px 8px;
+	background: repeating-conic-gradient(#3a3a3a 0% 25%, #2a2a2a 0% 50%) 50% / 8px 8px;
 }
 .mji-asset-nothumb { background: var(--mji-raised); opacity: 0.5; }
 .mji-asset-name { flex: 0 0 auto; max-width: 70%; overflow: hidden; text-overflow: ellipsis; }
@@ -281,7 +286,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 	display: block;
 	margin-bottom: 6px;
 	border-radius: 3px;
-	background: repeating-conic-gradient(#3a4150 0% 25%, #2b303b 0% 50%) 50% / 14px 14px;
+	background: repeating-conic-gradient(#3a3a3a 0% 25%, #2a2a2a 0% 50%) 50% / 14px 14px;
 }
 .mji-asset-preview .mji-prop { padding-left: 0; }
 .mji-asset-preview .mji-prop-label { flex-basis: 34%; }
@@ -397,8 +402,8 @@ button.mji-tab:hover { color: var(--mji-text); }
 }
 .mji-button.mji-action-button:hover:not(:disabled) { border-color: var(--mji-accent); }
 .mji-action-mark { flex: none; width: 14px; text-align: center; }
-.mji-action-failed { color: #ff6b6b; }
-.mji-action-error { margin: 2px 20px 4px 2px; color: #ff6b6b; font-size: 11px; white-space: normal; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.mji-action-failed { color: var(--mji-error); }
+.mji-action-error { margin: 2px 20px 4px 2px; color: var(--mji-error); font-size: 11px; white-space: normal; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .mji-actions-user { margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--mji-line); }
 .mji-actions-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .mji-actions-title { margin: 4px 2px; color: var(--mji-dim); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
@@ -595,7 +600,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 	user-select: text;
 	tab-size: 2;
 }
-.mji-code-comment { color: #6b7385; font-style: italic; }
+.mji-code-comment { color: #777777; font-style: italic; }
 .mji-code-keyword { color: #c792ea; }
 .mji-code-type { color: #6cc7e6; }
 .mji-code-number { color: #f0a868; }
@@ -610,10 +615,10 @@ button.mji-tab:hover { color: var(--mji-text); }
 	height: 112px;
 	border-radius: 4px;
 	/* a checkerboard, to tell a clear pixel from a dark one */
-	background-color: #2a2f3a;
+	background-color: #2b2b2b;
 	background-image:
-		linear-gradient(45deg, #232732 25%, transparent 25%, transparent 75%, #232732 75%),
-		linear-gradient(45deg, #232732 25%, transparent 25%, transparent 75%, #232732 75%);
+		linear-gradient(45deg, #242424 25%, transparent 25%, transparent 75%, #242424 75%),
+		linear-gradient(45deg, #242424 25%, transparent 25%, transparent 75%, #242424 75%);
 	background-size: 16px 16px;
 	background-position: 0 0, 8px 8px;
 }
@@ -680,7 +685,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-graph-note { color: var(--mji-dim); }
 .mji-costs { flex: 0 1 30%; min-width: 230px; }
 .mji-record { height: 18px; font-size: 11px; padding: 0 6px; }
-.mji-record[aria-pressed="true"] { color: #ff6b6b; }
+.mji-record[aria-pressed="true"] { color: var(--mji-error); }
 .mji-cost-rows { flex: 1; min-height: 0; overflow: auto; font-size: 11px; }
 .mji-cost-hint { padding: 8px 2px; white-space: normal; }
 .mji-cost-row {
@@ -712,9 +717,9 @@ button.mji-tab:hover { color: var(--mji-text); }
 	pointer-events: auto;
 	cursor: grab;
 	touch-action: none;
-	background: rgba(43, 48, 59, 0.55);
+	background: rgba(42, 42, 42, 0.55);
 }
-.mji-gizmo:hover { background: rgba(57, 64, 80, 0.8); }
+.mji-gizmo:hover { background: rgba(58, 58, 58, 0.8); }
 .mji-gizmo:active { cursor: grabbing; }
 .mji-gizmo svg { display: block; }
 .mji-gizmo-end { cursor: pointer; }
@@ -758,7 +763,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 }
 .mji-outline {
 	position: absolute;
-	border: 1.5px solid #ff8a3d;
+	border: 1.5px solid var(--mji-brand);
 	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
 	border-radius: 1px;
 }
@@ -768,8 +773,8 @@ button.mji-tab:hover { color: var(--mji-text); }
 	bottom: 100%;
 	margin-bottom: 2px;
 	padding: 0 5px;
-	background: #ff8a3d;
-	color: #1b1208;
+	background: var(--mji-brand);
+	color: var(--mji-dark);
 	font-size: 11px;
 	font-weight: 600;
 	border-radius: 2px;

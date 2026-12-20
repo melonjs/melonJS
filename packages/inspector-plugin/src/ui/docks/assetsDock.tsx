@@ -26,7 +26,7 @@ const KIND_COLORS: Record<string, string> = {
 	json: "#f6d267",
 	binary: "#b58cf2",
 };
-const OTHER_COLOR = "#8b92a0";
+const OTHER_COLOR = "#929292";
 const HEADINGS = new Map(ASSET_KINDS);
 
 function sizeOf(picture: AssetPicture): { width: number; height: number } {

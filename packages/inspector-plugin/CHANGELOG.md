@@ -10,6 +10,9 @@
 - Lights, as a 3D editor shows them: an icon where each `Light3d` and `Light2d` stands, in its colour, a spot's pointing where it shines; a directional light as a sun on the orientation gizmo, where its light comes from. Selected, a point light shows its range as a sphere, a spot its cone, a 2D light its radius. A click on an icon selects its light. On by default, from the Overlays menu, `L`, `overlays: { lights }` or `toggleOverlay("lights")`. The Scene dock and the query give each 3D light's type (point, spot, directional or ambient) as its detail
 - Scene dock and query: a text without a name is told apart by the words it shows, given as its detail
 
+### Changed
+- Look: melonJS's own colours, grays round its charcoal and its red for what is selected, pressed or in focus and for its name in the title, where the inspector was blue
+
 ### Fixed
 - Overlays: a mesh the camera stands in or beside, such as a floor or a wall, is outlined when selected and has its box drawn by the bounds overlay, where both were left out
 - Inspector dock: a 3D light shows its Light section without the size, transform and display rows, which do not apply to it, and without its values listed again as fields of its own

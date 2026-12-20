@@ -116,7 +116,7 @@ export function drawGizmo(
 				"dominant-baseline": "central",
 				"font-size": 10,
 				"font-weight": 700,
-				fill: "#14171c",
+				fill: "#141414",
 			});
 			letter.textContent = end.axis.toUpperCase();
 			group.append(letter);
