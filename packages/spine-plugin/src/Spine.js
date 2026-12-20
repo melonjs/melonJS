@@ -345,17 +345,11 @@ export default class Spine extends Renderable {
 	 * @returns {Spine} Reference to this object for method chaining
 	 */
 	scale(x, y = x) {
-		if (this.isWebGL || this.isWebGPU) {
-			// GPU paths: scale through the root bone, as they always have,
-			// and through it only — they draw through currentTransform too,
-			// so scaling that as well would scale twice
-			this.root.pose.scaleX *= x;
-			this.root.pose.scaleY *= y;
-			this.isDirty = true;
-			return this;
-		}
-		// Canvas: scale through currentTransform only (applied by preDraw),
-		// which scales both region bone transforms and mesh world vertices uniformly
+		// Through the object's transform, which every renderer draws through,
+		// and not through the root bone: a bone set not to inherit scale
+		// ignores its parents', so what hung from one kept its size while
+		// the rest of the skeleton changed (the GPU renderers scaled the
+		// root bone, until 4.1.0).
 		return super.scale(x, y);
 	}
 

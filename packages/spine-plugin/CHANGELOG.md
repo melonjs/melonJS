@@ -8,6 +8,7 @@
 - Spine assets can be given to the preloader as base64 data URIs, for a game shipped as one file: an atlas, a JSON or binary skeleton and the atlas's page images, each named after its file
 
 ### Fixed
+- WebGL and WebGPU: `scale()` keeps the proportions of a skeleton. It scaled the root bone, which a bone set not to inherit scale ignores: scaled down, the rider of the example's raptor kept a full-size head. Every renderer now scales through the object's transform, as Canvas did
 - WebGL: with `debugRendering` on, no Spine object was drawn after the first frame, with or without outlines. Spine's debug renderer draws through a WebGL pipeline of its own, and left the engine's state changed
 - Skeletons preloaded from more than one folder load, and are found. The page images of an atlas were fetched, and every asset was looked up (`Asset not found`), in the folder of the Spine asset preloaded last
 - A Spine asset that fails to load rejects the preload with the reason, such as the page image of an atlas that is missing, where it gave the asset's path alone. The failure is reported once, where the Spine runtime raised it again as an unhandled rejection
