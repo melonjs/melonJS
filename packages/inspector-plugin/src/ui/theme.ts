@@ -27,9 +27,13 @@ const CSS = `
 	--mji-raised: #3a3a3a;
 	--mji-line: #161616;
 	--mji-text: #d6d6d6;
-	--mji-dim: #929292;
+	--mji-dim: #a5a5a5;
 	--mji-brand: #d1655b;
 	--mji-accent: var(--mji-brand);
+	/* the brand's red and green as text, light enough to read at 4.5:1 or
+	   more on the panels: red for links and what is on, green for running */
+	--mji-accent-text: #e27b71;
+	--mji-on-text: #80bf47;
 	--mji-select: rgba(209, 101, 91, 0.3);
 	/* what failed, or records: a pure red, apart from the brand's */
 	--mji-error: #ff5252;
@@ -59,7 +63,8 @@ const CSS = `
 	padding: 0 8px;
 	border-bottom: 1px solid var(--mji-line);
 }
-.mji-title { font-weight: 600; margin-right: 8px; white-space: nowrap; }
+.mji-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; margin-right: 8px; white-space: nowrap; }
+.mji-logo { flex: none; width: 16px; height: 16px; }
 .mji-title b { color: var(--mji-brand); font-weight: 600; }
 .mji-spacer { flex: 1; }
 
@@ -77,11 +82,11 @@ const CSS = `
 .mji-button:hover:not(:disabled) { background: var(--mji-raised); }
 .mji-button:disabled { color: var(--mji-dim); opacity: 0.5; cursor: default; }
 .mji-button.mji-run { min-width: 74px; background: var(--mji-dark); border-color: var(--mji-line); }
-.mji-button.mji-run[aria-pressed="true"] { color: var(--mji-accent); }
+.mji-button.mji-run[aria-pressed="true"] { color: var(--mji-on-text); }
 .mji-button.mji-step { background: var(--mji-dark); border-color: var(--mji-line); }
 /* who the pointer belongs to: lit while a click on the game selects */
 .mji-button.mji-pick { background: var(--mji-dark); border-color: var(--mji-line); color: var(--mji-dim); }
-.mji-button.mji-pick[aria-pressed="true"] { color: var(--mji-accent); border-color: var(--mji-accent); }
+.mji-button.mji-pick[aria-pressed="true"] { color: var(--mji-accent-text); border-color: var(--mji-accent); }
 .mji-button.mji-icon-button { flex: none; padding: 0 5px; min-width: 24px; color: var(--mji-dim); }
 .mji-button.mji-icon-button:hover { color: var(--mji-text); }
 
@@ -200,7 +205,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-icon { flex: none; width: 16px; text-align: center; margin-right: 4px; }
 .mji-tone-node { color: #cccccc; }
 .mji-tone-2d { color: #8da5f3; }
-.mji-tone-3d { color: #fc7f7f; }
+.mji-tone-3d { color: #b58cf2; }
 .mji-tone-ui { color: #8eef97; }
 .mji-tone-light { color: #f6d267; }
 .mji-name { flex: 0 0 auto; max-width: 72%; overflow: hidden; text-overflow: ellipsis; }
@@ -247,7 +252,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-bookmark-name { flex: 0 0 auto; max-width: 72%; overflow: hidden; text-overflow: ellipsis; }
 .mji-bookmark-remove { flex: none; padding: 0 4px; color: var(--mji-dim); font-size: 11px; }
 .mji-bookmark-remove:hover { color: var(--mji-text); }
-.mji-hidden-node .mji-eye { color: var(--mji-accent); }
+.mji-hidden-node .mji-eye { color: var(--mji-accent-text); }
 .mji-hidden-node .mji-name, .mji-hidden-node .mji-icon { opacity: 0.45; }
 .mji-more { color: var(--mji-dim); font-style: italic; }
 .mji-asset-memory { flex: none; padding: 8px 8px 2px; }
@@ -364,7 +369,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 }
 .mji-prop:hover .mji-pin, .mji-pin.mji-pinned { visibility: visible; }
 .mji-pin:hover { color: var(--mji-text); }
-.mji-pin.mji-pinned { color: var(--mji-accent); }
+.mji-pin.mji-pinned { color: var(--mji-accent-text); }
 .mji-watch { flex: none; max-height: 45%; overflow: auto; padding-bottom: 4px; border-bottom: 1px solid var(--mji-line); }
 .mji-watch-title { margin-top: 4px; }
 .mji-watch-clear { font-weight: 400; font-size: 11px; color: var(--mji-dim); padding: 0 4px; }
@@ -378,11 +383,11 @@ button.mji-tab:hover { color: var(--mji-text); }
 /* a value that leads somewhere: the parts of a path, the arrow to a node,
    the mark that opens an object */
 .mji-crumbs { display: flex; flex-wrap: wrap; white-space: normal; }
-.mji-crumb { color: var(--mji-accent); cursor: pointer; }
+.mji-crumb { color: var(--mji-accent-text); cursor: pointer; }
 .mji-crumb:hover { text-decoration: underline; }
 .mji-crumb-sep { color: var(--mji-dim); padding: 0 4px; }
 .mji-jump, .mji-expand { flex: none; color: var(--mji-dim); cursor: pointer; user-select: none; -webkit-user-select: none; }
-.mji-jump { margin-left: auto; padding: 0 2px; color: var(--mji-accent); }
+.mji-jump { margin-left: auto; padding: 0 2px; color: var(--mji-accent-text); }
 .mji-jump:hover, .mji-expand:hover { color: var(--mji-text); }
 .mji-inner { margin: 0 4px 2px 20px; border-left: 1px solid var(--mji-guide); }
 .mji-inner-row { min-height: 20px; padding-left: 8px; }
@@ -407,7 +412,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-actions-user { margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--mji-line); }
 .mji-actions-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .mji-actions-title { margin: 4px 2px; color: var(--mji-dim); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-.mji-button.mji-actions-new { color: var(--mji-accent); }
+.mji-button.mji-actions-new { color: var(--mji-accent-text); }
 .mji-action-form { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; padding: 6px; background: var(--mji-base); border: 1px solid var(--mji-line); border-radius: 4px; }
 .mji-field {
 	font: inherit;
@@ -444,7 +449,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 	-webkit-user-select: text;
 }
 .mji-swatch { flex: none; width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--mji-line); }
-.mji-true { color: #8eef97; }
+.mji-true { color: var(--mji-on-text); }
 .mji-false { color: var(--mji-dim); }
 
 .mji-viewbar {
@@ -514,7 +519,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-status-button { height: 20px; font-size: 11px; }
 .mji-status-watch { overflow: hidden; text-overflow: ellipsis; }
 .mji-status-notice { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #e0b050; }
-.mji-status-button[aria-pressed="true"] { color: var(--mji-accent); }
+.mji-status-button[aria-pressed="true"] { color: var(--mji-accent-text); }
 .mji-profiler {
 	position: absolute;
 	left: var(--mji-scene-width);
@@ -559,7 +564,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 }
 .mji-event:hover { background: rgba(255, 255, 255, 0.05); }
 .mji-event-time { flex: none; width: 70px; text-align: right; color: var(--mji-dim); }
-.mji-event-name { flex: none; min-width: 150px; color: var(--mji-accent); }
+.mji-event-name { flex: none; min-width: 150px; color: var(--mji-accent-text); }
 .mji-event-detail { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .mji-event-count { flex: none; color: var(--mji-dim); }
 .mji-shader { margin: 2px 4px; }
@@ -697,7 +702,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 	text-overflow: ellipsis;
 }
 .mji-anim-controls { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
-.mji-anim-controls .mji-button[aria-pressed="true"] { color: var(--mji-accent); }
+.mji-anim-controls .mji-button[aria-pressed="true"] { color: var(--mji-accent-text); }
 .mji-anim-scrub { flex: 1; min-width: 0; accent-color: var(--mji-accent); }
 .mji-graph {
 	flex: 1;

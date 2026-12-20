@@ -12,7 +12,7 @@
 - Actions tab: an action's JavaScript is written in a field of code, coloured as it is typed as a shader's source is, where Tab indents and Enter keeps the indent
 
 ### Changed
-- Look: melonJS's own colours, grays round its charcoal and its red for what is selected, pressed or in focus and for its name in the title, where the inspector was blue
+- Look: melonJS's own mark and colours, where the inspector was blue: its logo beside the name in the title, grays round its charcoal, its red for what is selected, pressed or in focus, and its green for a game that runs; text in either is light enough to read at 4.5:1 or more, and 3D nodes are violet, so that red means what is selected
 
 ### Fixed
 - Overlays: a mesh the camera stands in or beside, such as a floor or a wall, is outlined when selected and has its box drawn by the bounds overlay, where both were left out

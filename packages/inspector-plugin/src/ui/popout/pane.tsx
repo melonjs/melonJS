@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { InspectorPane } from "../../types.ts";
 import { Button } from "../widgets/button.tsx";
 import { useRead } from "../widgets/hooks.ts";
+import { LogoMark } from "../widgets/logoMark.tsx";
 import { PANE_TITLES } from "./panes.ts";
 import type { Popouts } from "./popouts.ts";
 
@@ -32,6 +33,7 @@ export function Pane(props: {
 		<>
 			<div className="mji-popout-bar">
 				<span className="mji-title">
+					<LogoMark />
 					<b>melonJS</b> {PANE_TITLES[name]}
 				</span>
 				<span className="mji-spacer" />

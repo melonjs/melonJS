@@ -4,6 +4,7 @@ import type { InspectorCommands } from "../commands.ts";
 import type { DockLayout } from "../docks/dockLayout.ts";
 import { Button } from "../widgets/button.tsx";
 import { useCell } from "../widgets/hooks.ts";
+import { LogoMark } from "../widgets/logoMark.tsx";
 
 /** what the toolbar shows */
 export interface ToolbarState {
@@ -60,6 +61,7 @@ export function Toolbar(props: {
 	return (
 		<div className="mji-toolbar">
 			<span className="mji-title">
+				<LogoMark />
 				<b>melonJS</b> Inspector
 			</span>
 			<Button
