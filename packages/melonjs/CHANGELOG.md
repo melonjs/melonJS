@@ -2,6 +2,8 @@
 
 ## [20.22.0] (melonJS 2) - _unreleased_
 
+**Highlights:** a sky for 3D scenes, and surfaces that reflect it: `Camera3d#setSky` draws a panorama behind the scene, and metal and glossy surfaces reflect it.
+
 ### Added
 - glTF: a material's normal map (`normalTexture`) reaches its mesh, as an MTL `map_bump` does, so normal-mapped models keep their relief
 - Mesh: `normalMapInvertY` reads a DirectX-style normal map, whose green channel points toward the bottom of the image
