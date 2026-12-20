@@ -79,13 +79,16 @@ const report = await page.evaluate((id) => $inspector.inspect(id), enemies[0].id
 A node is `{ id, name, class, detail, kind, children, drawn, notDrawn, screen }`.
 `id` is given by the query and stays the same for as long as the node lives,
 on this page: pass it back to `inspect`, `tree`, `select` and the rest. It
-means nothing after a reload. `detail` tells unnamed nodes apart (a Tiled
-class, what the body collides as, an id). `drawn` is false for what no camera
-shows now, and `notDrawn` says why: `"transparent"`, `"layer"`, `"off
-camera"`, or `"parent"` (a container it is in is not drawn). `screen` is
-where it is on the screen through the main camera, `{ x, y, width, height }`
-in renderer pixels, the units of `at` and of a click; not cut to the screen,
-and `null` for a camera.
+means nothing after a reload. `detail` tells unnamed nodes apart (a 3D
+light's type, a Tiled class, what the body collides as, an id). `drawn` is
+false for what no camera shows now, and `notDrawn` says why: `"transparent"`,
+`"layer"`, `"off camera"`, or `"parent"` (a container it is in is not
+drawn). `screen` is where it is on the screen through the main camera,
+`{ x, y, width, height }` in renderer pixels, the units of `at` and of a
+click; not cut to the screen, and `null` for a camera. In 3D, a floor or a
+wall the camera stands over or beside is measured from where the camera
+starts to draw, and can reach far past the screen's edges; the MCP tools
+click, crop and measure the part on the screen.
 
 A row of a section is `{ label, value, raw }`: `value` as the dock writes it
 (`"40, 40, 2"`), `raw` the value itself when it is a number, a string or a

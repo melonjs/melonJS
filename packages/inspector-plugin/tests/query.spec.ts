@@ -5,6 +5,7 @@ import {
 	Container,
 	collision,
 	event,
+	Light2d,
 	loader,
 	Rect,
 	Renderable,
@@ -209,6 +210,33 @@ describe("the query API", () => {
 		expect(plain?.animations).toBeUndefined();
 		expect(plain?.effects).toBeUndefined();
 		expect(query.inspect("no such id")).toBeNull();
+	});
+
+	it("lists a 2D light's intensity, and a game's own intensity or range", () => {
+		const glow = new Light2d(60, 60, 40, 40, "#ffcc88", 0.8);
+		glow.name = "glow";
+		const beacon = new Renderable(0, 0, 8, 8);
+		beacon.name = "beacon";
+		Object.assign(beacon, { intensity: 3, range: 120 });
+		app.world.addChild(glow);
+		app.world.addChild(beacon);
+		try {
+			const own = (name: string) =>
+				query
+					.inspect(query.find({ name })[0].id)
+					?.sections.find((section) => section.title === "Own fields")
+					?.rows.map((row) => [row.label, row.raw]);
+			expect(own("glow")).toContainEqual(["intensity", 0.8]);
+			expect(own("beacon")).toEqual(
+				expect.arrayContaining([
+					["intensity", 3],
+					["range", 120],
+				]),
+			);
+		} finally {
+			app.world.removeChildNow(glow);
+			app.world.removeChildNow(beacon);
+		}
 	});
 
 	it("gives each node an id of its own, the world and a camera too", () => {

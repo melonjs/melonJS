@@ -85,7 +85,37 @@ async function screenOf(
 }
 
 /**
- * The middle of a node on the game's screen.
+ * The part of an area that is on the game's screen, in whole renderer
+ * pixels. A node's `screen` is whole, not cut to the screen: one half off
+ * it keeps its size, and a floor the camera stands over reaches far past it.
+ * What is clicked, cropped and measured is the part a player sees.
+ * @param session - the open game
+ * @param area - the area, in renderer pixels
+ * @param what - what the area is, for the error: "That area", "Node n5"
+ * @returns the part on the screen
+ */
+async function onScreen(
+	session: GameSession,
+	area: PictureRect,
+	what: string,
+): Promise<PictureRect> {
+	const { screen } = (await session.ask("overview")) as {
+		screen: { width: number; height: number };
+	};
+	const x = Math.max(0, Math.floor(area.x));
+	const y = Math.max(0, Math.floor(area.y));
+	const right = Math.min(screen.width, Math.ceil(area.x + area.width));
+	const bottom = Math.min(screen.height, Math.ceil(area.y + area.height));
+	if (right <= x || bottom <= y) {
+		throw new Error(
+			`${what} is off the screen, which is ${String(screen.width)} × ${String(screen.height)}.`,
+		);
+	}
+	return { x, y, width: right - x, height: bottom - y };
+}
+
+/**
+ * The middle of the part of a node on the game's screen.
  * @param session - the open game
  * @param node - the node's id
  * @returns the point, in renderer pixels
@@ -94,17 +124,21 @@ async function middleOf(
 	session: GameSession,
 	node: string,
 ): Promise<{ x: number; y: number }> {
-	const screen = await screenOf(session, node);
+	const seen = await onScreen(
+		session,
+		await screenOf(session, node),
+		`Node ${node}`,
+	);
 	return {
-		x: Math.round(screen.x + screen.width / 2),
-		y: Math.round(screen.y + screen.height / 2),
+		x: Math.floor(seen.x + seen.width / 2),
+		y: Math.floor(seen.y + seen.height / 2),
 	};
 }
 
 /**
- * The area a tool is given: a node's rectangle with a margin round it, an
- * area as it is, a point as an area of one pixel, or `undefined` for the
- * whole screen.
+ * The area a tool is given, cut to the screen: a node's rectangle with a
+ * margin round it, an area, a point as an area of one pixel, or `undefined`
+ * for the whole screen.
  * @param session - the open game
  * @param given - the tool's arguments
  * @param margin - the margin round a node, in renderer pixels
@@ -117,18 +151,26 @@ async function areaOf(
 ): Promise<PictureRect | undefined> {
 	if (typeof given.node === "string") {
 		const screen = await screenOf(session, given.node);
-		return {
-			x: screen.x - margin,
-			y: screen.y - margin,
-			width: screen.width + margin * 2,
-			height: screen.height + margin * 2,
-		};
+		return onScreen(
+			session,
+			{
+				x: screen.x - margin,
+				y: screen.y - margin,
+				width: screen.width + margin * 2,
+				height: screen.height + margin * 2,
+			},
+			`Node ${given.node}`,
+		);
 	}
 	if (typeof given.rect === "object" && given.rect !== null) {
-		return given.rect as PictureRect;
+		return onScreen(session, given.rect as PictureRect, "That area");
 	}
 	if (typeof given.x === "number" && typeof given.y === "number") {
-		return { x: given.x, y: given.y, width: 1, height: 1 };
+		return onScreen(
+			session,
+			{ x: given.x, y: given.y, width: 1, height: 1 },
+			"That point",
+		);
 	}
 	return undefined;
 }
@@ -356,7 +398,7 @@ export const TOOLS: Tool[] = [
 		name: "click_game",
 		title: "Click the game",
 		description:
-			"Click the game as a player does: at a point of its screen, in renderer pixels from its top left, or in the middle of a node, by its id. Use nodes_at first to know what is at a point.",
+			"Click the game as a player does: at a point of its screen, in renderer pixels from its top left, or in the middle of what a player sees of a node, by its id. Use nodes_at first to know what is at a point.",
 		input: {
 			x: z
 				.number()

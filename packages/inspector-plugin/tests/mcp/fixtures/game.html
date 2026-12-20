@@ -32,6 +32,9 @@
 			});
 			const hero = { id: "n2", name: "hero", class: "Sprite", detail: "", kind: "2d", children: 0, drawn: true, screen: { x: 20, y: 30, width: 16, height: 16 } };
 			const marker = { id: "n3", name: "marker", class: "Renderable", detail: "", kind: "2d", children: 0, drawn: false, screen: null };
+			// a floor reaching past the screen's edges, as a 3D one the camera stands over does, and a node off it
+			const floor = { id: "n4", name: "floor", class: "Mesh", detail: "", kind: "3d", children: 0, drawn: true, screen: { x: -400, y: 150, width: 900, height: 300 } };
+			const away = { id: "n5", name: "away", class: "Sprite", detail: "", kind: "2d", children: 0, drawn: false, screen: { x: 400, y: 0, width: 10, height: 10 } };
 			window.$inspector = {
 				overview: () => ({ engine: "20.21.0", renderer: "WebGLRenderer", camera: "2d", screen: { width: 320, height: 200 }, keys: state.keys, clicks: state.clicks, coins: state.coins, frame: state.frame, paused: state.paused }),
 				actions: () => actions.map(({ label, group }) => ({ label, group, origin: "code" })),
@@ -50,7 +53,7 @@
 				tree: (options) => {
 					const from = options?.from;
 					if (from !== undefined) {
-						return [hero, marker].find((node) => node.id === from) ?? null;
+						return [hero, marker, floor, away].find((node) => node.id === from) ?? null;
 					}
 					return { id: "n1", name: "rootContainer", class: "World", children: 2, nodes: [hero, marker], asked: options ?? null };
 				},

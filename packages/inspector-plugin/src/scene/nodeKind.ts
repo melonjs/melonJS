@@ -136,14 +136,18 @@ export function collisionTypeNames(bits: number): string[] {
 
 /**
  * What tells a renderable from others of its class, when its name does not:
- * the class and the id a Tiled object was given, and what its body collides
- * as. A level's collision shapes are twenty `Renderable`s without it.
+ * the type of a 3D light, the class and the id a Tiled object was given, and
+ * what its body collides as. A level's collision shapes are twenty
+ * `Renderable`s without it, and its lights a dozen `Light3d`s.
  * @param target - the renderable
  * @returns the details in a few words, or an empty string
  */
 export function detailOf(target: Renderable): string {
 	const fields = target as unknown as Record<string, unknown>;
 	const parts: string[] = [];
+	if (target instanceof Light3d) {
+		parts.push(target.type);
+	}
 	if (typeof fields.class === "string" && fields.class !== "") {
 		parts.push(fields.class);
 	}

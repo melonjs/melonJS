@@ -127,6 +127,13 @@ describe("the MCP server", () => {
 		expect((await call("game_overview")).data).toMatchObject({
 			clicks: expect.arrayContaining([{ x: 28, y: 38 }]) as unknown,
 		});
+		// one half off the screen: the middle of the part on it
+		expect((await call("click_game", { node: "n4" })).data).toEqual({
+			clicked: { x: 160, y: 175 },
+		});
+		expect((await call("click_game", { node: "n5" })).text).toContain(
+			"Node n5 is off the screen, which is 320 × 200.",
+		);
 		// a node with no place on the screen, one that is gone, and nothing
 		expect((await call("click_game", { node: "n3" })).text).toContain(
 			"no place on the screen",
@@ -230,8 +237,13 @@ describe("the MCP server", () => {
 		const area = await call("screenshot", {
 			rect: { x: 300, y: 190, width: 50, height: 50 },
 		});
-		// cut to the screen
+		// cut to the screen, and the note gives the area taken
 		expect(sizeOf(imageOf(area.answer))).toEqual([20, 10]);
+		expect(area.text).toContain("x 300, y 190, 20 × 10");
+		// a node reaching past the screen's edges: the part on it
+		const floor = await call("screenshot", { node: "n4", margin: 0 });
+		expect(sizeOf(imageOf(floor.answer))).toEqual([320, 50]);
+		expect(floor.text).toContain("x 0, y 150, 320 × 50");
 		expect(
 			(
 				await call("screenshot", {

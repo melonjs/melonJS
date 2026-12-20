@@ -29,9 +29,18 @@ export interface ScreenFrustum {
 }
 
 const corner = new Vector2d();
-const corner3d = new Vector3d();
+const corners = Array.from({ length: 8 }, () => new Vector3d());
+// how far in front of the near plane each corner is: negative behind it
+const ahead = new Float64Array(8);
+const crossing = new Vector3d();
+const eye = new Vector3d();
+const forward = new Vector3d();
 
-// the box around a renderable's 3D box, as a `Camera3d` projects its corners
+// The box around the part of a renderable's 3D box a `Camera3d` draws: the
+// box is cut at the camera's near plane, as the renderer cuts what it draws,
+// and its corners in front and the points where its edges cross the plane
+// are projected. A floor or a wall the camera stands over or beside is cut
+// that way; a box wholly behind the plane has no place on the screen.
 function projectedBounds(
 	target: Renderable,
 	camera: Camera3d,
@@ -40,24 +49,59 @@ function projectedBounds(
 	if (box === null) {
 		return null;
 	}
-	let minX = Infinity;
-	let minY = Infinity;
-	let maxX = -Infinity;
-	let maxY = -Infinity;
+	camera.getForward(forward);
+	eye.set(camera.pos.x, camera.pos.y, camera.depth);
+	const near = camera.frustum.near;
 	for (let i = 0; i < 8; i++) {
-		corner3d.set(
+		const point = corners[i].set(
 			(i & 1) === 0 ? box.minX : box.maxX,
 			(i & 2) === 0 ? box.minY : box.maxY,
 			(i & 4) === 0 ? box.minZ : box.maxZ,
 		);
-		// a corner behind the camera has no place on the screen
-		if (camera.worldToScreen(corner3d, corner) === null) {
-			return null;
+		ahead[i] =
+			(point.x - eye.x) * forward.x +
+			(point.y - eye.y) * forward.y +
+			(point.z - eye.z) * forward.z -
+			near;
+	}
+	let minX = Infinity;
+	let minY = Infinity;
+	let maxX = -Infinity;
+	let maxY = -Infinity;
+	const take = (point: Vector3d): void => {
+		if (camera.worldToScreen(point, corner) !== null) {
+			minX = Math.min(minX, corner.x);
+			minY = Math.min(minY, corner.y);
+			maxX = Math.max(maxX, corner.x);
+			maxY = Math.max(maxY, corner.y);
 		}
-		minX = Math.min(minX, corner.x);
-		minY = Math.min(minY, corner.y);
-		maxX = Math.max(maxX, corner.x);
-		maxY = Math.max(maxY, corner.y);
+	};
+	for (let i = 0; i < 8; i++) {
+		if (ahead[i] >= 0) {
+			take(corners[i]);
+		}
+	}
+	// the twelve edges, each joining two corners one axis apart
+	for (const axis of [1, 2, 4]) {
+		for (let i = 0; i < 8; i++) {
+			const j = i | axis;
+			if (i === j || ahead[i] >= 0 === ahead[j] >= 0) {
+				continue;
+			}
+			const t = ahead[i] / (ahead[i] - ahead[j]);
+			const a = corners[i];
+			const b = corners[j];
+			take(
+				crossing.set(
+					a.x + (b.x - a.x) * t,
+					a.y + (b.y - a.y) * t,
+					a.z + (b.z - a.z) * t,
+				),
+			);
+		}
+	}
+	if (minX > maxX) {
+		return null;
 	}
 	return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
@@ -69,7 +113,8 @@ function projectedBounds(
  * @param world - the root container, whose own position bounds include
  * @returns the rectangle, or `null` when there is none to show: bounds
  * without a size (a container of nothing), or, under a `Camera3d`, a box
- * that reaches behind the camera
+ * wholly behind the camera. A 3D box the camera is inside of, or beside,
+ * is cut where the camera starts to draw.
  */
 export function screenBoundsOf(
 	target: Renderable,

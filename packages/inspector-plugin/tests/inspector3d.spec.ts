@@ -25,6 +25,7 @@ import {
 	it,
 } from "vitest";
 import { page } from "vitest/browser";
+import { screenBoundsOf } from "../src/geometry/screenBounds.ts";
 import { InspectorPlugin } from "../src/index.ts";
 import { dragAt, pointerAt, wheelAt } from "./helpers/input.ts";
 import { cleanUp } from "./helpers/lifecycle.ts";
@@ -532,6 +533,38 @@ describe("inspector under a Camera3d", () => {
 			expect(inspector.pick(WIDTH / 2, HEIGHT / 2)).toEqual([middle]);
 			expect(inspector.pick(at.x, at.y)).toEqual([]);
 		});
+
+		it("tells lights apart by their type, and shows a light's values in its Light section alone", () => {
+			add(
+				new Light3d({ type: "spot", position: [0, -100, 0], range: 400 }),
+				"lamp",
+			);
+			// as a level adds its fill: without a name
+			add(new Light3d({ type: "ambient", intensity: 0.4 }), "");
+			const query = inspector.query;
+			const lights = query.find({ class: "Light3d" });
+			expect(lights.map((light) => [light.name, light.detail])).toEqual([
+				["lamp", "spot"],
+				["", "ambient"],
+			]);
+			const report = query.inspect(lights[0].id);
+			const titles = report?.sections.map((section) => section.title) ?? [];
+			// no size, no transform, nothing drawn: none of those rows
+			expect(titles).toContain("Light");
+			expect(titles).not.toContain("Transform");
+			expect(titles).not.toContain("Display");
+			const labels = (title: string): string[] =>
+				report?.sections
+					.find((section) => section.title === title)
+					?.rows.map((row) => row.label) ?? [];
+			expect(labels("Light")).toEqual(
+				expect.arrayContaining(["Type", "Color", "Placed at", "Range"]),
+			);
+			// and not again as fields of its own
+			for (const key of ["direction", "position", "color", "range"]) {
+				expect(labels("Own fields")).not.toContain(key);
+			}
+		});
 	});
 
 	it("turns the view on a drag of the gizmo", () => {
@@ -685,5 +718,39 @@ describe("inspector under a Camera3d", () => {
 		expect(row?.querySelector(".mji-prop-value")?.textContent).toBe(
 			"250, -50, -50  →  350, 50, 50",
 		);
+	});
+
+	it("puts on the screen the part of a box in front of the camera, a floor it stands over", () => {
+		// the camera stands at z -600, 100 above a floor running from
+		// behind it to z 400 (y down: the floor's top is at y 100)
+		const ground = cube("ground", 0, 1100, -600, 1000);
+		const behind = cube("behind", 0, 0, -1200);
+		app.world.addChild(ground);
+		app.world.addChild(behind);
+		try {
+			const onScreen = screenBoundsOf(ground, camera, app.world);
+			expect(onScreen).not.toBeNull();
+			const rect = onScreen ?? { x: 0, y: 0, width: 0, height: 0 };
+			// the lower half of the screen: from just below the horizon, at
+			// the floor's far edge, to past the bottom, from side to side
+			expect(rect.y).toBeGreaterThan(HEIGHT / 2);
+			expect(rect.y).toBeLessThan(HEIGHT);
+			expect(rect.y + rect.height).toBeGreaterThan(HEIGHT);
+			expect(rect.x).toBeLessThan(0);
+			expect(rect.x + rect.width).toBeGreaterThan(WIDTH);
+			// a box all in front keeps its corners: the cube ahead, in the
+			// middle of the screen
+			const ahead = screenBoundsOf(middle, camera, app.world);
+			expect((ahead?.x ?? 0) + (ahead?.width ?? 0) / 2).toBeCloseTo(
+				WIDTH / 2,
+				3,
+			);
+			expect(ahead?.x).toBeGreaterThan(0);
+			// and one wholly behind the camera has no place on the screen
+			expect(screenBoundsOf(behind, camera, app.world)).toBeNull();
+		} finally {
+			app.world.removeChildNow(ground);
+			app.world.removeChildNow(behind);
+		}
 	});
 });

@@ -102,9 +102,12 @@ export interface QueryNode {
 	/**
 	 * Where its bounds are on the screen, through the game's main camera,
 	 * whole: not cut to the screen, so one half off it keeps its size, and
-	 * one off it altogether lies outside `overview().screen`. `null` for
-	 * what has no place there: a camera, a container of nothing, or, in 3D,
-	 * a box that reaches behind the camera.
+	 * one off it altogether lies outside `overview().screen`. In 3D, a box
+	 * the camera stands in or beside (a floor, a wall, water) is cut where
+	 * the camera starts to draw, and only the part in front is measured: it
+	 * can reach far past the screen's edges.
+	 * `null` for what has no place there: a camera, a container of nothing,
+	 * or, in 3D, a box wholly behind the camera.
 	 */
 	screen: QueryRect | null;
 }

@@ -1,4 +1,11 @@
-import { Camera2d, Camera3d, Container, GLTFModel, Renderable } from "melonjs";
+import {
+	Camera2d,
+	Camera3d,
+	Container,
+	GLTFModel,
+	Light3d,
+	Renderable,
+} from "melonjs";
 import { gltfGroups } from "../levels/gltf.ts";
 import { ldtkGroups } from "../levels/ldtk.ts";
 import { levelGroup } from "../levels/levelInfo.ts";
@@ -242,10 +249,6 @@ const HIDDEN_FIELDS = new Set([
 	"castGroundShadow",
 	"textureRepeat",
 	"instanceLayout",
-	"intensity",
-	"range",
-	"innerConeAngle",
-	"outerConeAngle",
 	"crossfade",
 	// an LDtk wall's and entity's
 	"intGridValue",
@@ -257,6 +260,18 @@ const HIDDEN_FIELDS = new Set([
 	"isVideo",
 	"animationspeed",
 	"animationpause",
+]);
+
+// a 3D light's values, which its Light section shows: a 2D light's, or a
+// game's own `intensity` or `range`, are listed as fields
+const LIGHT3D_FIELDS = new Set([
+	"direction",
+	"position",
+	"color",
+	"intensity",
+	"range",
+	"innerConeAngle",
+	"outerConeAngle",
 ]);
 
 /** the title of the section listing a renderable's own fields */
@@ -285,8 +300,14 @@ function ownFields(target: Renderable): InspectorProperty[] {
 	}
 	const properties: InspectorProperty[] = [];
 	const engine = engineFields();
+	const light = target instanceof Light3d;
 	for (const key of Object.keys(target)) {
-		if (key.startsWith("_") || HIDDEN_FIELDS.has(key) || engine.has(key)) {
+		if (
+			key.startsWith("_") ||
+			HIDDEN_FIELDS.has(key) ||
+			engine.has(key) ||
+			(light && LIGHT3D_FIELDS.has(key))
+		) {
 			continue;
 		}
 		const value = read(target, key);
@@ -337,8 +358,16 @@ export function defaultGroups(context: PickContext): InspectorGroup[] {
 		{ title: "Node", properties: () => NODE },
 		// the game's own values first: what its developer came to read
 		{ title: OWN_FIELDS, properties: ownFields },
-		{ title: "Transform", properties: () => TRANSFORM },
-		{ title: "Display", properties: () => DISPLAY },
+		// a 3D light has no size, no transform and nothing drawn: its Light
+		// section says where it is and how it shines
+		{
+			title: "Transform",
+			properties: (target) => (target instanceof Light3d ? [] : TRANSFORM),
+		},
+		{
+			title: "Display",
+			properties: (target) => (target instanceof Light3d ? [] : DISPLAY),
+		},
 		{ title: "Effects", properties: effectRows },
 		{
 			title: "Camera",
