@@ -88,6 +88,51 @@ const CSS = `
 .mji-button.mji-pick { background: var(--mji-dark); border-color: var(--mji-line); color: var(--mji-dim); }
 .mji-button.mji-pick[aria-pressed="true"] { color: var(--mji-accent-text); border-color: var(--mji-accent); }
 .mji-button.mji-icon-button { flex: none; padding: 0 5px; min-width: 24px; color: var(--mji-dim); }
+/* what the keyboard is on: a ring in the brand's red, on what is reached
+   with Tab (fields mark their own by their border) */
+.mji :is(button, a, summary, select, [role="tab"], [role="treeitem"], [role="option"], [tabindex]):focus-visible {
+	outline: 2px solid var(--mji-accent);
+	outline-offset: 1px;
+}
+.mji-shortcuts {
+	position: absolute;
+	top: ${String(TOOLBAR_HEIGHT + 12)}px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 20;
+	width: min(440px, calc(100vw - 32px));
+	max-height: calc(100vh - ${String(TOOLBAR_HEIGHT + 24)}px);
+	overflow: auto;
+	padding: 10px 12px 12px;
+	background: var(--mji-dark);
+	border: 1px solid var(--mji-line);
+	border-radius: 6px;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.mji-shortcuts-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.mji-shortcuts-title { font-weight: 600; }
+.mji-shortcuts-list { margin: 0; display: grid; gap: 3px; }
+.mji-shortcut { display: grid; grid-template-columns: 128px 1fr; gap: 10px; align-items: baseline; }
+.mji-shortcut dt { display: flex; flex-wrap: wrap; gap: 3px; margin: 0; }
+.mji-shortcut dd { margin: 0; color: var(--mji-dim); }
+.mji-shortcut kbd {
+	min-width: 18px;
+	padding: 0 5px;
+	text-align: center;
+	font-family: inherit;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 18px;
+	color: var(--mji-text);
+	background: var(--mji-raised);
+	border: 1px solid var(--mji-line);
+	border-bottom-width: 2px;
+	border-radius: 4px;
+}
+.mji-shortcuts-foot { margin-top: 8px; color: var(--mji-dim); font-size: 11px; }
+.mji-action-undo { display: flex; align-items: center; gap: 8px; margin: 6px 2px 0; color: var(--mji-dim); font-size: 11px; }
+.mji-action-undo-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mji-button.mji-action-undo-button { color: var(--mji-accent-text); }
 .mji-button.mji-icon-button:hover { color: var(--mji-text); }
 
 .mji-dock {
@@ -197,8 +242,13 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-row.mji-faded .mji-name { color: var(--mji-dim); }
 .mji-twisty {
 	flex: none;
-	width: 16px;
-	text-align: center;
+	/* 20 pixels across at least, and the row's height: a target as a
+	   desktop wants it */
+	width: 20px;
+	align-self: stretch;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	color: var(--mji-dim);
 	cursor: pointer;
 }
@@ -220,7 +270,7 @@ button.mji-tab:hover { color: var(--mji-text); }
 	border: 1px solid var(--mji-guide);
 	border-radius: 3px;
 	color: var(--mji-dim);
-	font-size: 9px;
+	font-size: 10px;
 	line-height: 12px;
 	font-weight: 600;
 }
@@ -228,7 +278,10 @@ button.mji-tab:hover { color: var(--mji-text); }
 	flex: none;
 	display: flex;
 	align-items: center;
-	padding-left: 6px;
+	justify-content: center;
+	align-self: stretch;
+	min-width: 20px;
+	padding-left: 2px;
 	color: var(--mji-dim);
 	cursor: pointer;
 	visibility: hidden;

@@ -70,7 +70,7 @@ import { OverlayPainter } from "./ui/viewport/overlayPainter.ts";
 import { SelectionOverlay } from "./ui/viewport/selectionOverlay.ts";
 import { Workspace } from "./ui/workspace.ts";
 import { registerClassNames } from "./util/classNames.ts";
-import { batch, Signal } from "./util/store.ts";
+import { batch, Cell, Signal } from "./util/store.ts";
 import { CameraHold } from "./view/cameraHold.ts";
 import { ViewSettings } from "./view/viewSettings.ts";
 
@@ -213,6 +213,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly desk: PopoutDesk;
 	/** what the bars and the gizmo show, worked out from everything else */
 	private readonly bars: BarsModel;
+	/** whether the list of keys shows: `?`, or the toolbar's button */
+	private readonly shortcuts = new Cell(false);
 	/** tells that the scene was read again */
 	private readonly tick = new Signal();
 	/** what is drawn over the game, and what works it out */
@@ -317,8 +319,14 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			},
 			// while the game runs, the keyboard is the game's
 			isActive: () => this.opened && this.camera.view !== null,
+			// Escape puts the list of keys away first, then lets go of the
+			// selection
 			onDeselect: () => {
-				this.selection.set(null);
+				if (this.shortcuts.value) {
+					this.toggleShortcuts(false);
+				} else {
+					this.selection.set(null);
+				}
 			},
 			onFrame: () => {
 				this.frameSelection();
@@ -361,6 +369,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				this.camera.move((view) => {
 					view.drag(dx, dy, secondary);
 				});
+			},
+			onShortcuts: () => {
+				this.toggleShortcuts();
 			},
 		});
 
@@ -585,6 +596,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			inspector: this.inspectorDock,
 			actions: this.actionRunner,
 			userActions: this.userActions,
+			shortcuts: this.shortcuts,
 			profiler: this.profiler,
 			events: this.events,
 			tick: this.tick,
@@ -648,6 +660,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.opened = false;
 		clearInterval(this.timer);
 		this.timer = undefined;
+		this.shortcuts.set(false);
 		// its windows close with it, and open again with it
 		this.popouts.hide();
 		this.workspace.hide();
@@ -813,6 +826,16 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 */
 	isHidden(target: Renderable): boolean {
 		return this.visibility.isHidden(target);
+	}
+
+	/**
+	 * Show the list of the inspector's keys over the view, or put it away:
+	 * the toolbar's `?` button, and the `?` key. Escape puts it away too.
+	 * @param [show] - true to show it, false to put it away; the other way
+	 * round when left out
+	 */
+	toggleShortcuts(show?: boolean): void {
+		this.shortcuts.set(show ?? !this.shortcuts.value);
 	}
 
 	/**

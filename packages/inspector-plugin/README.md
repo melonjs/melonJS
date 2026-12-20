@@ -125,7 +125,8 @@ With a second screen, the game can have the first to itself. Six panes move out,
 | `B`, `C`, `V`, `L` | draw every bounding box, every collision shape, every velocity, the lights | the same |
 | `O` | outline the selection, or stop | the same |
 | `[` / `]`, or the toolbar's arrows | back to what was selected before, and forward again | the same |
-| `Esc` | clear the selection | the same |
+| `Esc` | clear the selection (or put the list of keys away) | the same |
+| `?`, or the toolbar's `?` | list these keys over the view | the same |
 | double click on a row of the Scene dock | select it and centre the view on it | the same |
 
 In a 3D scene a click finds meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), and a floor that set `pickable` to false too: that flag keeps a mesh from the game's own picking, not from the inspector.
@@ -134,7 +135,7 @@ With **Pick** off in the toolbar, none of the rows about the pointer apply: clic
 
 While the game runs, the keyboard is the game's: of all these keys, only the one that opens and closes the inspector is read.
 
-A key typed in a field is not a shortcut: in a filter of the inspector, where `Enter` or `Esc` gives the keyboard back, or in a field of the game's own page.
+What the keyboard is on (reached with Tab) is ringed in red. A key typed in a field is not a shortcut: in a filter of the inspector, where `Enter` or `Esc` gives the keyboard back, or in a field of the game's own page.
 
 ## Options
 
@@ -177,7 +178,7 @@ inspector.pick(x, y);                // what is under a point of the screen, fro
 inspector.registerClassNames({ PlayerEntity });   // for a minified build
 inspector.watch(player, "health");   // keep a value in view: see "Watching values"
 inspector.addAction("Give 100 coins", () => { game.coins += 100; });   // see "Actions"
-inspector.userActions.entries;       // the actions written in the Actions tab: set(action), remove(label)
+inspector.userActions.entries;       // the actions written in the Actions tab: set(action), remove(label), undoRemove()
 inspector.bookmarks.add(player);     // and remove(player), has(player), entries, clear()
 inspector.togglePick(false);         // the pointer is the game's; togglePick(true) takes it back
 inspector.isPicking;
@@ -443,7 +444,7 @@ inspector.select(inspector.app.world.getChildByName("player")[0]);
 ```
 
 - The snippet is the body of a function given two names: **`$me`**, the selected renderable (`undefined` when nothing is selected), and **`inspector`**, the plugin. It sees the page's globals as any script does, and nothing of the game's modules: what a game wants its snippets to reach, it puts within reach (`inspector.app`, a global of its own).
-- They are listed under **Written here**, after the game's own, each with a button to change it (✎) and one to delete it (✕). The game's own have neither: they are changed in the game's code.
+- They are listed under **Written here**, after the game's own, each with a button to change it (✎) and one to delete it (✕); a deleted one can be put back with **Undo** for ten seconds. The game's own have neither: they are changed in the game's code.
 - A snippet that throws is a failed action like any other: marked, with its error, and the game's loop never sees the error. One that cannot be read as JavaScript is not saved, and the form says what is wrong with it.
 - They are kept in the browser's local storage, for each page, and are back after a reload, and the next day. `restore: false` keeps none.
 - **The game's own wins**: when the game registers an action under the label of one written here, the game's is the one listed and run, and the form says so. The one written here is kept, greyed, and runs again if the game's is removed.

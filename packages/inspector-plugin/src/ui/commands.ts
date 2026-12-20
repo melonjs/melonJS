@@ -28,6 +28,8 @@ export interface InspectorCommands {
 	toggleOverlay: (name: OverlayName, show?: boolean) => void;
 	/** outline the selection over the game, or stop */
 	toggleOutline: (show?: boolean) => void;
+	/** show the list of the inspector's keys, or put it away */
+	toggleShortcuts: (show?: boolean) => void;
 	/** measure what each class costs a frame, or stop */
 	recordCosts: (record: boolean) => void;
 }

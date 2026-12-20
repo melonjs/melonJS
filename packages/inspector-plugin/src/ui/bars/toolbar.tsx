@@ -50,13 +50,16 @@ function togglePause(): void {
  * @param props.state - what to show
  * @param props.commands - what its buttons ask of the inspector
  * @param props.layout - where the docks are, which two of its buttons change
+ * @param props.shortcuts - whether the list of keys shows, which its `?` button toggles
  */
 export function Toolbar(props: {
 	state: Cell<ToolbarState>;
 	commands: InspectorCommands;
 	layout: DockLayout;
+	shortcuts: Cell<boolean>;
 }) {
 	const state = useCell(props.state);
+	const shortcutsShown = useCell(props.shortcuts);
 	const { commands, layout } = props;
 	return (
 		<div className="mji-toolbar">
@@ -164,6 +167,17 @@ export function Toolbar(props: {
 				}}
 			>
 				Inspector ◨
+			</Button>
+			<Button
+				className="mji-icon-button mji-wide-only"
+				title="Keyboard shortcuts (?)"
+				label="Keyboard shortcuts"
+				pressed={shortcutsShown}
+				onClick={() => {
+					commands.toggleShortcuts();
+				}}
+			>
+				?
 			</Button>
 			<Button
 				title={`Close the inspector (${state.toggleKey})`}

@@ -9,10 +9,12 @@
 - Profiler: draw calls and triangles are counted on WebGPU as on WebGL, and for the time of a `monitor()` with the inspector closed
 - Lights, as a 3D editor shows them: an icon where each `Light3d` and `Light2d` stands, in its colour, a spot's pointing where it shines; a directional light as a sun on the orientation gizmo, where its light comes from. Selected, a point light shows its range as a sphere, a spot its cone, a 2D light its radius. A click on an icon selects its light. On by default, from the Overlays menu, `L`, `overlays: { lights }` or `toggleOverlay("lights")`. The Scene dock and the query give each 3D light's type (point, spot, directional or ambient) as its detail
 - Scene dock and query: a text without a name is told apart by the words it shows, given as its detail
+- Keys: `?`, or the toolbar's `?` button, lists the inspector's keys over the view; Escape puts the list away
+- Actions tab: a deleted action can be put back with Undo, for ten seconds, where it was in the list (`userActions.undoRemove()`)
 - Actions tab: an action's JavaScript is written in a field of code, coloured as it is typed as a shader's source is, where Tab indents and Enter keeps the indent
 
 ### Changed
-- Look: melonJS's own mark and colours, where the inspector was blue: its logo beside the name in the title, grays round its charcoal, its red for what is selected, pressed or in focus, and its green for a game that runs; text in either is light enough to read at 4.5:1 or more, and 3D nodes are violet, so that red means what is selected
+- Look: melonJS's own mark and colours, where the inspector was blue: its logo beside the name in the title, grays round its charcoal, its red for what is selected, pressed or in focus, and its green for a game that runs; text in either is light enough to read at 4.5:1 or more, and 3D nodes are violet, so that red means what is selected. A red ring shows what the keyboard is on, the Scene dock's arrows, eyes and stars are targets of 20 pixels at least, and its badges' letters are larger
 
 ### Fixed
 - Overlays: a mesh the camera stands in or beside, such as a floor or a wall, is outlined when selected and has its box drawn by the bounds overlay, where both were left out
