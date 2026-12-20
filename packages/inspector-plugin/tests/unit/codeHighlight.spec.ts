@@ -1,17 +1,19 @@
 import { describe, expect, it } from "vitest";
-import type { ShaderLanguage } from "../../src/properties/shaders.ts";
-import { highlightShader } from "../../src/ui/docks/sections/shaderHighlight.ts";
+import {
+	type CodeLanguage,
+	highlightCode,
+} from "../../src/ui/widgets/codeHighlight.ts";
 
 // each colored word with what it was colored as, in the order of the code
-function colored(source: string, language: ShaderLanguage): string[] {
-	return highlightShader(source, language)
+function colored(source: string, language: CodeLanguage): string[] {
+	return highlightCode(source, language)
 		.filter((token) => token.kind !== null)
 		.map((token) => `${String(token.kind)}:${token.text}`);
 }
 
 // the code back, as text
-function text(source: string, language: ShaderLanguage): string {
-	return highlightShader(source, language)
+function text(source: string, language: CodeLanguage): string {
+	return highlightCode(source, language)
 		.map((token) => token.text)
 		.join("");
 }
@@ -93,5 +95,42 @@ fn apply(color: vec4f, uv: vec2f) -> vec4f {
 		// the first stopped
 		expect(colored("return", "glsl")).toEqual(["keyword:return"]);
 		expect(colored("return", "glsl")).toEqual(["keyword:return"]);
+	});
+
+	it("tells an action's JavaScript apart: strings, the names it is given, functions", () => {
+		const action = `// a hundred coins, and the selection lifted
+const coins = game.coins + 1_000;
+$me.pos.y -= 0x10;
+inspector.select(null);
+console.log(\`given \${coins}\`, 'done', "twice");`;
+		const words = colored(action, "javascript");
+		expect(text(action, "javascript")).toBe(action);
+		expect(words).toContain(
+			"comment:// a hundred coins, and the selection lifted",
+		);
+		expect(words).toContain("keyword:const");
+		expect(words).toContain("number:1_000");
+		expect(words).toContain("number:0x10");
+		// what an action is given: the selection and the plugin
+		expect(words).toContain("engine:$me");
+		expect(words).toContain("engine:inspector");
+		expect(words).toContain("function:select");
+		expect(words).toContain("keyword:null");
+		expect(words).toContain("type:console");
+		expect(words).toContain("function:log");
+		expect(words).toContain("string:'done'");
+		expect(words).toContain('string:"twice"');
+		expect(words).toContain("string:`given ${coins}`");
+		// a name of the author's own is left as it is
+		expect(words.some((word) => word.endsWith(":coins"))).toBe(false);
+	});
+
+	it("colors a string not closed yet to the end of its line only, as it is typed", () => {
+		const typing = `const a = "unfinished\nconst b = 2;`;
+		const words = colored(typing, "javascript");
+		expect(words).toContain('string:"unfinished');
+		expect(words).toContain("keyword:const");
+		expect(words).toContain("number:2");
+		expect(text(typing, "javascript")).toBe(typing);
 	});
 });

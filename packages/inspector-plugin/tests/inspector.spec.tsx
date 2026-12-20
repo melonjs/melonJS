@@ -484,7 +484,7 @@ describe.each([
 				frame();
 				expect(
 					document.querySelector(".mji-graph-legend")?.textContent,
-				).toMatch(/\d+ draw calls\d+ triangles/);
+				).toMatch(/[\d,]+ draw calls[\d,]+ triangles/);
 			} else {
 				expect(cell?.hidden).toBe(true);
 			}
@@ -1507,7 +1507,7 @@ describe.each([
 			// once the heap is told, the graph is the heap's and the warning goes
 			data.addMemory(8 * 1048576, 3);
 			expect(panel.element.querySelector(".mji-graph-warning")).toBeNull();
-			expect(panel.element.textContent).toContain("heap 8 MB");
+			expect(panel.element.textContent).toContain("heap 8.0 MB");
 			panel.unmount();
 		});
 

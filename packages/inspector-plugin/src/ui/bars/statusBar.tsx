@@ -1,9 +1,9 @@
-import type { ReactNode } from "react";
-import { rounded } from "../../util/format.ts";
+import { count, fixed } from "../../util/format.ts";
 import type { Cell } from "../../util/store.ts";
 import type { InspectorCommands } from "../commands.ts";
 import { Button } from "../widgets/button.tsx";
 import { classes } from "../widgets/classes.ts";
+import { Figure } from "../widgets/figure.tsx";
 import { useCell } from "../widgets/hooks.ts";
 
 /** what the status bar shows */
@@ -33,13 +33,15 @@ export interface StatusBarState {
 	notice: string;
 }
 
-// a figure and what it counts; `wide` for what a narrow screen has no room for
-function Figure(props: {
+// a figure and what it counts, the figure in a room of its own so that the
+// words after it stay still; `wide` for what a narrow screen has no room for
+function Reading(props: {
 	label: string;
 	title: string;
+	text: string;
+	chars: number;
 	wide?: boolean;
 	hidden?: boolean;
-	children: ReactNode;
 }) {
 	return (
 		<span
@@ -47,7 +49,9 @@ function Figure(props: {
 			title={props.title}
 			hidden={props.hidden}
 		>
-			<b>{props.children}</b>
+			<b>
+				<Figure text={props.text} chars={props.chars} />
+			</b>
 			{` ${props.label}`}
 		</span>
 	);
@@ -68,29 +72,46 @@ export function StatusBar(props: {
 	const state = useCell(props.state);
 	return (
 		<div className="mji-status">
-			<Figure label="fps" title="Frames drawn in the last second">
-				{String(Math.round(state.fps))}
-			</Figure>
-			<Figure label="ms update" title="How long the last update took">
-				{rounded(state.updateTime, 1)}
-			</Figure>
-			<Figure label="ms draw" title="How long the last draw took">
-				{rounded(state.drawTime, 1)}
-			</Figure>
-			<Figure label="objects" title="Renderables in the world" wide>
-				{String(state.objects)}
-			</Figure>
-			<Figure label="drawn" title="Renderables a camera shows" wide>
-				{String(state.drawn)}
-			</Figure>
-			<Figure
+			<Reading
+				label="fps"
+				title="Frames drawn in the last second"
+				text={count(state.fps)}
+				chars={3}
+			/>
+			<Reading
+				label="ms update"
+				title="How long the last update took"
+				text={fixed(state.updateTime, 1)}
+				chars={4}
+			/>
+			<Reading
+				label="ms draw"
+				title="How long the last draw took"
+				text={fixed(state.drawTime, 1)}
+				chars={4}
+			/>
+			<Reading
+				label="objects"
+				title="Renderables in the world"
+				text={count(state.objects)}
+				chars={5}
+				wide
+			/>
+			<Reading
+				label="drawn"
+				title="Renderables a camera shows"
+				text={count(state.drawn)}
+				chars={5}
+				wide
+			/>
+			<Reading
 				label="draw calls"
 				title="How many times the last frame asked the graphics card to draw: fewer is better, and batching is what keeps it low"
+				text={state.drawCalls === null ? "" : count(state.drawCalls)}
+				chars={4}
 				wide
 				hidden={state.drawCalls === null}
-			>
-				{state.drawCalls === null ? "" : String(state.drawCalls)}
-			</Figure>
+			/>
 			<span className="mji-spacer" />
 			<span
 				className="mji-status-item mji-status-notice"

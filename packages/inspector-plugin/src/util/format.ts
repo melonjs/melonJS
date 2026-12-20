@@ -98,6 +98,29 @@ export function formatNumber(value: number): string {
 }
 
 /**
+ * A figure that changes while it is watched, always as wide: so many
+ * decimals, kept when they are zeros (`0.40`, not `0.4`), so that its digits
+ * stay where they are from one reading to the next.
+ * @param value - the number
+ * @param decimals - how many decimals, always
+ * @returns it, written
+ */
+export function fixed(value: number, decimals: number): string {
+	return Number.isFinite(value) ? value.toFixed(decimals) : "–";
+}
+
+/**
+ * A count, whole, its thousands apart: `12,480`.
+ * @param value - the number
+ * @returns it, written
+ */
+export function count(value: number): string {
+	return Number.isFinite(value)
+		? Math.round(value).toLocaleString("en-US")
+		: "–";
+}
+
+/**
  * A number rounded to so many decimals, as short as it can be read.
  * @param value - the number
  * @param decimals - how many decimals to keep at most

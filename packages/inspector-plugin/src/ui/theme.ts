@@ -607,6 +607,48 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-code-function { color: #e5c76b; }
 .mji-code-engine { color: #8eef97; }
 .mji-code-directive { color: #e58aa0; }
+.mji-code-string { color: #ce9178; }
+/* a field of code: the code drawn in its colors under a field whose own
+   text is clear, both of one font, line, padding and scrollbar room, so they
+   wrap a long line at the same place and stay aligned */
+.mji-code-field { position: relative; }
+.mji-code-field-shown, .mji-code-field-input {
+	margin: 0;
+	box-sizing: border-box;
+	padding: 5px 7px;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	font: 11px/15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	letter-spacing: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	tab-size: 2;
+	scrollbar-gutter: stable;
+}
+.mji-code-field-shown {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+	color: var(--mji-text);
+	background: var(--mji-dark);
+}
+.mji-code-field-input {
+	position: relative;
+	display: block;
+	width: 100%;
+	min-height: 104px;
+	resize: vertical;
+	overflow: hidden auto;
+	color: transparent;
+	caret-color: var(--mji-text);
+	background: transparent;
+	border-color: var(--mji-line);
+	outline: none;
+}
+.mji-code-field-input:focus { border-color: var(--mji-accent); }
+.mji-code-field-input::placeholder { color: var(--mji-dim); }
+.mji-code-field-input::selection { color: transparent; background: var(--mji-select); }
 .mji-anim { margin: 4px 4px 2px; }
 .mji-anim-stage {
 	display: flex;
@@ -683,6 +725,8 @@ button.mji-tab:hover { color: var(--mji-text); }
 }
 .mji-graph-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
 .mji-graph-note { color: var(--mji-dim); }
+/* a figure that changes in place: the words after it stay still */
+.mji-figure { display: inline-block; text-align: right; font-variant-numeric: tabular-nums; }
 .mji-costs { flex: 0 1 30%; min-width: 230px; }
 .mji-record { height: 18px; font-size: 11px; padding: 0 6px; }
 .mji-record[aria-pressed="true"] { color: var(--mji-error); }

@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import type { UserAction, UserActions } from "../../actions/userActions.ts";
 import { Button } from "../widgets/button.tsx";
+import { CodeField } from "../widgets/codeField.tsx";
 import { useLocal, useStore } from "../widgets/hooks.ts";
 import { TextField } from "../widgets/textField.tsx";
 
@@ -63,16 +64,16 @@ export function ActionForm(props: {
 				field={group}
 				initial={editing?.group ?? ""}
 			/>
-			<TextField
+			<CodeField
 				label="JavaScript"
 				field={code}
 				initial={editing?.code ?? ""}
-				multiline
+				language="javascript"
 			/>
 			<div className="mji-action-hint">
 				The body of a function: <code>$me</code> is the selected node (or
-				undefined), <code>inspector</code> the plugin. Kept by this browser, for
-				this page.
+				undefined), <code>inspector</code> the plugin. Tab indents, Escape
+				leaves the field. Kept by this browser, for this page.
 			</div>
 			{user.isShadowed(label.trim()) && (
 				<div className="mji-action-note" role="status">

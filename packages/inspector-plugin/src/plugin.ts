@@ -991,7 +991,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 
 	/** Centre the view on the selection. Does nothing when it has no size. */
 	frameSelection(): void {
-		const target = this.selection.target;
+		const target = this.liveSelection();
 		const view = this.camera.view;
 		if (target === null || view === null) {
 			return;
@@ -1107,6 +1107,18 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly isAlive = (target: Renderable): boolean =>
 		isInScene(target, this.app.world);
 
+	// The selection, while it is still part of the game. One the game took
+	// out of the world (an enemy stomped on, a coin picked up) is let go of
+	// before anything reads it: destroyed, it has given back its bounds.
+	private liveSelection(): Renderable | null {
+		const target = this.selection.target;
+		if (target !== null && !this.isAlive(target)) {
+			this.selection.set(null);
+			return null;
+		}
+		return target;
+	}
+
 	// The pointer on the game is the inspector's while it is open and picks;
 	// otherwise the game's own.
 	private givePointer(): void {
@@ -1155,10 +1167,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				},
 			});
 			// a selection that left the world is no longer one
-			const target = this.selection.target;
-			if (target !== null && !this.isAlive(target)) {
-				this.selection.set(null);
-			}
+			this.liveSelection();
 			this.bookmarks.sync();
 			// a window closed without a word: its pane is back in its dock
 			this.popouts.sweep();
@@ -1224,7 +1233,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			showing: this.opened,
 			overlays: this.settings.overlays,
 			view: this.camera.view,
-			selected: this.selection.target,
+			// painted on every frame drawn, which may be the first since the
+			// game destroyed what was selected
+			selected: this.liveSelection(),
 			outline: this.settings.outline,
 		});
 	}

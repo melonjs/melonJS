@@ -2,6 +2,7 @@ import { memo, type ReactNode } from "react";
 import type { UserActions } from "../../actions/userActions.ts";
 import { Button } from "../widgets/button.tsx";
 import { classes } from "../widgets/classes.ts";
+import { CodeText } from "../widgets/codeText.tsx";
 import { useLocal, useStore } from "../widgets/hooks.ts";
 import { ActionForm } from "./actionForm.tsx";
 import type { ActionRunner } from "./actionRunner.ts";
@@ -203,9 +204,12 @@ export const ActionsPanel = memo(function ActionsPanel(props: {
 							No action yet. A game adds buttons of its own here, to reach a
 							state without playing up to it:
 							<code className="mji-actions-sample">
-								{
-									'inspector.addAction("Give 100 coins", () => { game.coins += 100; });'
-								}
+								<CodeText
+									source={
+										'inspector.addAction("Give 100 coins", () => { game.coins += 100; });'
+									}
+									language="javascript"
+								/>
 							</code>
 						</div>
 					)}

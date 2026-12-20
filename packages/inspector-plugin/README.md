@@ -432,7 +432,7 @@ The list itself is `inspector.actions` (`entries`, `get`, `add`, `remove`, `run`
 
 ### Written in the tab
 
-An action does not have to be in the game's code. **+ New action**, at the bottom of the tab, opens a form: a name, a heading to list it under (optional), and a few lines of JavaScript.
+An action does not have to be in the game's code. **+ New action**, at the bottom of the tab, opens a form: a name, a heading to list it under (optional), and a few lines of JavaScript, coloured as they are typed. Tab indents and Enter keeps the indent, as in an editor; Escape leaves the field.
 
 ```js
 // "Full health", with a renderable selected

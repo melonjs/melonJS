@@ -5,9 +5,10 @@ import {
 	type ProfilerData,
 	type Ring,
 } from "../../perf/profilerData.ts";
-import { formatBytes, rounded } from "../../util/format.ts";
+import { count, fixed, formatBytes, rounded } from "../../util/format.ts";
 import type { Store } from "../../util/store.ts";
 import { Button } from "../widgets/button.tsx";
+import { Figure } from "../widgets/figure.tsx";
 import { useRead, useStore } from "../widgets/hooks.ts";
 import { prepareSurface } from "../widgets/surface.ts";
 
@@ -126,12 +127,29 @@ function plot(
 }
 
 // a legend entry: a square of the graph's color, and what it is
-function Key(props: { color: string; text: string }) {
+function Key(props: { color: string; children: ReactNode }) {
 	return (
 		<span className="mji-graph-key">
 			<i style={{ background: props.color }} />
-			{props.text}
+			{props.children}
 		</span>
+	);
+}
+
+// a figure of a legend and what it is: the figure in a room of its own, so
+// that the words after it stay still while it changes
+function Note(props: {
+	before?: string;
+	text: string;
+	chars: number;
+	after?: string;
+}) {
+	return (
+		<>
+			{props.before === undefined ? "" : `${props.before} `}
+			<Figure text={props.text} chars={props.chars} />
+			{props.after === undefined ? "" : ` ${props.after}`}
+		</>
 	);
 }
 
@@ -176,37 +194,47 @@ function Graph(props: {
 // What the frames took, in words. Read at each frame, while it shows.
 function FrameLegend(props: { data: ProfilerData }) {
 	const { data } = props;
+	// the figures written, in one string: drawn again when one changes
 	const text = useRead(data.frames, () => {
 		// the frames that took longer than a sixtieth of a second
 		let slow = 0;
 		for (let i = 0; i < data.updates.length; i++) {
 			slow += data.updates.at(i) + data.draws.at(i) > BUDGET ? 1 : 0;
 		}
-		const notes = [
-			`update ${rounded(data.updates.mean(), 2)} ms`,
-			`draw ${rounded(data.draws.mean(), 2)} ms`,
-			`peak ${rounded(peakOf(data), 1)} ms`,
-			`${String(slow)} slow`,
-		];
-		if (data.drawn !== null) {
-			notes.push(
-				`${String(data.drawn.calls)} draw calls`,
-				`${String(data.drawn.triangles)} triangles`,
-			);
-		}
-		return notes.join("\n");
+		return [
+			fixed(data.updates.mean(), 2),
+			fixed(data.draws.mean(), 2),
+			fixed(peakOf(data), 1),
+			count(slow),
+			data.drawn === null ? "" : count(data.drawn.calls),
+			data.drawn === null ? "" : count(data.drawn.triangles),
+		].join("\n");
 	});
-	const [update, draw, ...notes] = text.split("\n");
+	const [update, draw, peak, slow, calls, triangles] = text.split("\n");
 	return (
 		<>
-			<Key color={UPDATE} text={update} />
-			<Key color={DRAW} text={draw} />
-			{notes.map((note, index) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: the notes are always the same, in the same order
-				<span key={index} className="mji-graph-note">
-					{note}
-				</span>
-			))}
+			<Key color={UPDATE}>
+				<Note before="update" text={update} chars={4} after="ms" />
+			</Key>
+			<Key color={DRAW}>
+				<Note before="draw" text={draw} chars={4} after="ms" />
+			</Key>
+			<span className="mji-graph-note">
+				<Note before="peak" text={peak} chars={4} after="ms" />
+			</span>
+			<span className="mji-graph-note">
+				<Note text={slow} chars={2} after="slow" />
+			</span>
+			{calls !== "" && (
+				<>
+					<span className="mji-graph-note">
+						<Note text={calls} chars={3} after="draw calls" />
+					</span>
+					<span className="mji-graph-note">
+						<Note text={triangles} chars={6} after="triangles" />
+					</span>
+				</>
+			)}
 		</>
 	);
 }
@@ -215,14 +243,18 @@ function FrameLegend(props: { data: ProfilerData }) {
 function MemoryLegend(props: { data: ProfilerData }) {
 	const { data } = props;
 	useStore(data);
-	const assets = `assets about ${formatBytes(data.assetBytes)}`;
+	const assets = (
+		<Note before="assets about" text={formatBytes(data.assetBytes)} chars={8} />
+	);
 	const pooled = (
-		<span className="mji-graph-note">{`${String(data.pooled)} pooled`}</span>
+		<span className="mji-graph-note">
+			<Note text={count(data.pooled)} chars={3} after="pooled" />
+		</span>
 	);
 	if (!data.heapKnown) {
 		return (
 			<>
-				<Key color={ASSETS} text={assets} />
+				<Key color={ASSETS}>{assets}</Key>
 				<span
 					className="mji-graph-warning"
 					title="Only Chromium browsers (Chrome, Edge) report what a page holds in memory. This graph shows an estimate of what the loaded assets take instead: it leaves out the game's own objects, and cannot show a leak."
@@ -236,8 +268,17 @@ function MemoryLegend(props: { data: ProfilerData }) {
 	const now = data.heap.at(data.heap.length - 1);
 	return (
 		<>
-			<Key color={HEAP} text={`heap ${rounded(now, 1)} MB`} />
-			<span className="mji-graph-note">{`peak ${rounded(data.heap.max(), 1)} MB`}</span>
+			<Key color={HEAP}>
+				<Note before="heap" text={fixed(now, 1)} chars={5} after="MB" />
+			</Key>
+			<span className="mji-graph-note">
+				<Note
+					before="peak"
+					text={fixed(data.heap.max(), 1)}
+					chars={5}
+					after="MB"
+				/>
+			</span>
 			{pooled}
 			<span className="mji-graph-note">{assets}</span>
 		</>

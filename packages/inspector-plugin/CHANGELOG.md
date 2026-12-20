@@ -9,6 +9,7 @@
 - Profiler: draw calls and triangles are counted on WebGPU as on WebGL, and for the time of a `monitor()` with the inspector closed
 - Lights, as a 3D editor shows them: an icon where each `Light3d` and `Light2d` stands, in its colour, a spot's pointing where it shines; a directional light as a sun on the orientation gizmo, where its light comes from. Selected, a point light shows its range as a sphere, a spot its cone, a 2D light its radius. A click on an icon selects its light. On by default, from the Overlays menu, `L`, `overlays: { lights }` or `toggleOverlay("lights")`. The Scene dock and the query give each 3D light's type (point, spot, directional or ambient) as its detail
 - Scene dock and query: a text without a name is told apart by the words it shows, given as its detail
+- Actions tab: an action's JavaScript is written in a field of code, coloured as it is typed as a shader's source is, where Tab indents and Enter keeps the indent
 
 ### Changed
 - Look: melonJS's own colours, grays round its charcoal and its red for what is selected, pressed or in focus and for its name in the title, where the inspector was blue
@@ -17,6 +18,8 @@
 - Overlays: a mesh the camera stands in or beside, such as a floor or a wall, is outlined when selected and has its box drawn by the bounds overlay, where both were left out
 - Inspector dock: a 3D light shows its Light section without the size, transform and display rows, which do not apply to it, and without its values listed again as fields of its own
 - Inspector dock: a 2D light's intensity, and a game's own `intensity` or `range` field, are listed, where they were hidden
+- Inspector: a selected node the game destroys while it runs under the open inspector, such as an enemy stomped on, is let go of, where the next frame threw
+- Profiler and status bar: their figures keep their place as they change, in fixed decimals and a room of their own, where the words after them moved
 - MCP server: a console message inside a console group gives the group's title, which holds the message of the engine's deprecation warnings, where the stack alone was given
 
 ## [0.1.0] - _2026-12-18_
