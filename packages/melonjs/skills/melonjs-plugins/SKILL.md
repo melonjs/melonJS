@@ -144,6 +144,19 @@ const hero = new Spine(100, 100, { atlasFile: "hero.atlas", jsonFile: "hero.json
 Register it after `await app.init()` like any plugin: its constructor builds
 an asset manager on the application's renderer, which does not exist before.
 
+`atlasFile` and `jsonFile` are file names, whichever folder each asset was
+preloaded from. An asset may also be a data URI (4.1.0 and later), for a game
+shipped as one file. Its `name` is then the file name, and each page image of
+the atlas goes in the same preload under the name the atlas gives it:
+
+```js
+await loader.preload([
+    { name: "hero.atlas", type: "spine", src: "data:text/plain;base64,…" },
+    { name: "hero.json", type: "spine", src: "data:application/json;base64,…" },
+    { name: "hero.png", type: "spine", src: "data:image/png;base64,…" },
+]);
+```
+
 ### `@melonjs/gamepad-plugin`
 
 On-screen touch controls, reported as a gamepad: one or two sticks and any
@@ -407,8 +420,12 @@ or a `Stage` is simpler and easier to test.
 | physics behaves differently after adding an adapter | expected — units and force scales differ; re-tune |
 | a Spine object slides off screen when the camera moves, or ignores its container (WebGL / WebGPU) | spine-plugin < 4.0.1 drew without the camera's and the parents' transform; upgrade |
 | a Spine object ignores `setOpacity()` / `alpha` | spine-plugin < 4.0.1; upgrade |
-| a part of a Spine skeleton under a clipping attachment is missing, or a mesh is not clipped (Canvas) | spine-plugin < 4.0.3 set the clip polygon inside the attachment's own transform, and never on a mesh; upgrade |
-| a `mask` set on a Spine object only cuts its first slot (Canvas) | spine-plugin < 4.0.3 cleared the mask after every slot; upgrade |
+| a part of a Spine skeleton under a clipping attachment is missing, or a mesh is not clipped (Canvas) | spine-plugin < 4.1.0 set the clip polygon inside the attachment's own transform, and never on a mesh; upgrade |
+| a `mask` set on a Spine object only cuts its first slot (Canvas) | spine-plugin < 4.1.0 cleared the mask after every slot; upgrade |
+| `Asset not found: …` from `new Spine(...)`, or an atlas image fails to load from the wrong folder | spine-plugin < 4.1.0 with Spine assets preloaded from more than one folder; upgrade |
+| `unknown extension "data:…"` when preloading a Spine asset | spine-plugin < 4.1.0 took no data URI; upgrade |
+| `a spine asset given as a data URI is named after its file` | the entry's `name` lacks `.atlas`, `.json` or `.skel`; a data URI has no file name to read it from |
+| `Couldn't load image: hero.png` with the atlas given as a data URI | its page image is not in the same preload, as a `"spine"` data URI named as the atlas names it |
 | a game paused from its menu is running again after the app comes back from the background | capacitor-plugin < 1.0.1 resumed on every return; upgrade |
 | touch controls miss the finger after browser zoom or a move to another screen | gamepad-plugin < 1.2.1; upgrade |
 

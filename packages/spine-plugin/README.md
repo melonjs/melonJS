@@ -25,7 +25,7 @@ A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration
 - **Animation queuing** — `setAnimation()`, `addAnimation()`, `setEmptyAnimation()`
 - **Debug rendering** for bones, regions, meshes, and clipping areas
 - **Auto-detection** of mesh attachments for optimized canvas rendering (fast path for region-only skeletons)
-- **Binary skeleton** (.skel) and JSON skeleton loading via melonJS preloader
+- **Binary skeleton** (.skel) and JSON skeleton loading via melonJS preloader, from files or from data URIs
 - **Integrated** with melonJS batcher system — no manual GL state management
 
 ## Installation
@@ -84,6 +84,22 @@ me.loader.preload(DataManifest, function() {
 });
 ```
 >Note: use "spine" as a value for the `type` property to indicate which assets are actual Spine assets and to be loaded using the plugin
+
+A Spine object asks for its assets by file name (`atlasFile: "alien.atlas"`), whichever folder each was preloaded from.
+
+### Assets as data URIs
+
+An asset can also be given as a data URI, for a game shipped as a single file. A data URI has no file name, so the `name` of the entry is the file name: `.atlas`, `.json` or `.skel`, and for a page image, the name the atlas gives it. Every page image of the atlas goes in the same preload, as a `"spine"` asset too.
+```JavaScript
+me.loader.preload([
+    { name: "alien.atlas",    type: "spine", src: "data:text/plain;base64,YWxpZW4ucG5n..." },
+    { name: "alien-ess.json", type: "spine", src: "data:application/json;base64,eyJza2VsZXRvbiI6..." },
+    // the page named in alien.atlas
+    { name: "alien.png",      type: "spine", src: "data:image/png;base64,iVBORw0KGgo..." },
+], function () {
+    const spineAlien = new Spine(100, 100, { atlasFile: "alien.atlas", jsonFile: "alien-ess.json" });
+});
+```
 
 ## API
 -------------------------------------------------------------------------------

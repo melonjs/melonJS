@@ -1,8 +1,12 @@
 # Changelog
 
-## 4.0.3 - _unreleased_
+## 4.1.0 - _unreleased_
+
+### Added
+- Spine assets can be given to the preloader as data URIs (base64, for a game shipped as one file): an atlas, a JSON or binary skeleton and the atlas's page images, each named after its file
 
 ### Fixed
+- Skeletons preloaded from more than one folder load, and are found. The page images of an atlas were fetched, and every asset was looked up (`Asset not found`), in the folder of the Spine asset preloaded last
 - Canvas: a clipping attachment cuts what it should. A clipped region attachment on a bone away from the root was not drawn at all, the clip polygon being set inside the region's own transform, and a mesh attachment was not clipped
 - Canvas: an inverse clipping attachment keeps what is outside its polygon, and a polygon marked convex clips to its convex hull, as on WebGL and WebGPU
 - Canvas: the `mask` of a Spine object holds for its whole skeleton, where it was cleared after the first slot
