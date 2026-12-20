@@ -1,6 +1,6 @@
 # melonJS Spine Plugin
 
-A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration for the [melonJS](http://www.melonjs.org) game engine, using the official [@esotericsoftware/spine-webgl](https://www.npmjs.com/package/@esotericsoftware/spine-webgl) and [@esotericsoftware/spine-canvas](https://www.npmjs.com/package/@esotericsoftware/spine-canvas) runtimes.
+A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration for the [melonJS](http://www.melonjs.org) game engine, on its WebGPU, WebGL and Canvas renderers, using the official [@esotericsoftware/spine-webgl](https://www.npmjs.com/package/@esotericsoftware/spine-webgl), [@esotericsoftware/spine-canvas](https://www.npmjs.com/package/@esotericsoftware/spine-canvas) and [@esotericsoftware/spine-core](https://www.npmjs.com/package/@esotericsoftware/spine-core) runtimes.
 
 ![melonjs-spine-gif](https://github.com/melonjs/spine-plugin/assets/4033090/dc259c8e-def6-419e-83a9-cda374715686)
 
@@ -8,11 +8,12 @@ A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration
 [![NPM Package](https://img.shields.io/npm/v/@melonjs/spine-plugin)](https://www.npmjs.com/package/@melonjs/spine-plugin)
 [![Spine Runtime](https://img.shields.io/badge/spine--runtime-4.3-orange)](http://esotericsoftware.com/spine-runtimes)
 
-[Live Example](https://melonjs.github.io/melonJS/examples/spine/) — 15 official Spine characters including spineboy, raptor, owl, dragon, and more
+[Live Example](https://melonjs.github.io/melonJS/examples/spine/) — 18 official Spine characters including spineboy, raptor, owl, dragon, and more
 
 ## Features
 -------------------------------------------------------------------------------
-- **WebGL rendering** via custom `SpineBatcher` extending melonJS `Batcher` with two-color tinting and indexed drawing
+- **WebGPU rendering** via `WebGPUSpineBatcher`, with two-color tinting, one indexed draw per texture and blend mode
+- **WebGL rendering** via `WebGLSpineBatcher`, a melonJS batcher with two-color tinting and indexed drawing
 - **Canvas rendering** with full mesh, clipping, tinting, and blend mode support
 - **Spine physics** support — native Y-down handling via the official `Skeleton.yDown` runtime switch, including physics force direction vectors (`windX/Y`, `gravityX/Y`)
 - **Two-color tinting** (dark/light color) using Spine's official shader
@@ -23,7 +24,7 @@ A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration
 - **Skeleton introspection** — `findBone()`, `findSlot()`, `findConstraint()`, `getAnimationNames()`, `getSkinNames()`
 - **Spine 4.3 Slider constraints** — full runtime support; all constraint classes (`Slider`/`SliderData`/`SliderTimeline`/`SliderMixTimeline`, plus `IkConstraint`, `TransformConstraint`, `PathConstraint`, `PhysicsConstraint`) re-exported for one-import `instanceof` narrowing of `findConstraint()` results
 - **Animation queuing** — `setAnimation()`, `addAnimation()`, `setEmptyAnimation()`
-- **Debug rendering** for bones, regions, meshes, and clipping areas
+- **Debug rendering** for bones, regions, meshes, and clipping areas (`spine.debugRendering = true`; on WebGL and Canvas, not yet on WebGPU)
 - **Auto-detection** of mesh attachments for optimized canvas rendering (fast path for region-only skeletons)
 - **Binary skeleton** (.skel) and JSON skeleton loading via melonJS preloader, from files or from base64 data URIs
 - **Integrated** with melonJS batcher system — no manual GL state management
@@ -175,6 +176,7 @@ See the [diamond example](https://melonjs.github.io/melonJS/examples/spine/) for
 
 | @melonjs/spine-plugin | melonJS | spine-runtime |
 |---|---|---|
+| v4.x.x | v20.0.0 (or higher) | v4.3.x |
 | v3.x.x | v19.7.1 (or higher) | v4.3.x |
 | v2.2.x | v18.3.0 (or higher) | v4.2.x |
 | v2.1.x | v18.3.0 (or higher) | v4.2.x |
