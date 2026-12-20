@@ -144,6 +144,28 @@ const hero = new Spine(100, 100, { atlasFile: "hero.atlas", jsonFile: "hero.json
 Register it after `await app.init()` like any plugin: its constructor builds
 an asset manager on the application's renderer, which does not exist before.
 
+`atlasFile` and `jsonFile` are file names, whichever folder each asset was
+preloaded from. When two folders hold the same file name, the one under the
+asset manager's path prefix is used (`plugin.get(SpinePlugin).assetManager
+.setPrefix("hero/")` before `new Spine`), else the one loaded last.
+
+`spine.debugRendering = true` draws a skeleton's outlines over it (bones,
+regions, meshes, bounding boxes, paths, clip polygons): Spine's debug
+renderer on WebGL, and from 4.1.0 the same outlines on Canvas and WebGPU.
+
+An asset may also be a base64 data URI (4.1.0 and later), for a game shipped
+as one file. Its `name` is then the file name, and each page image of the
+atlas (a `data:image/…` URI) goes in the same preload under the name the atlas
+gives it:
+
+```js
+await loader.preload([
+    { name: "hero.atlas", type: "spine", src: "data:text/plain;base64,…" },
+    { name: "hero.json", type: "spine", src: "data:application/json;base64,…" },
+    { name: "hero.png", type: "spine", src: "data:image/png;base64,…" },
+]);
+```
+
 ### `@melonjs/gamepad-plugin`
 
 On-screen touch controls, reported as a gamepad: one or two sticks and any
@@ -407,6 +429,17 @@ or a `Stage` is simpler and easier to test.
 | physics behaves differently after adding an adapter | expected — units and force scales differ; re-tune |
 | a Spine object slides off screen when the camera moves, or ignores its container (WebGL / WebGPU) | spine-plugin < 4.0.1 drew without the camera's and the parents' transform; upgrade |
 | a Spine object ignores `setOpacity()` / `alpha` | spine-plugin < 4.0.1; upgrade |
+| a part of a Spine skeleton under a clipping attachment is missing, or a mesh is not clipped (Canvas) | spine-plugin < 4.1.0 set the clip polygon inside the attachment's own transform, and never on a mesh; upgrade |
+| every Spine object vanishes on WebGL once `debugRendering` has been on, or `debugRendering` shows nothing on WebGPU | spine-plugin < 4.1.0; upgrade |
+| after `scale()` (WebGL, WebGPU), `rotate()` or a flip, a part of a Spine skeleton is the wrong size or the wrong way round for the rest | spine-plugin < 4.1.0 went through the root bone, which a bone that does not inherit scale, rotation or reflection ignores; upgrade |
+| the half-transparent parts of a Spine skeleton are darker and fainter on WebGPU than on WebGL | spine-plugin < 4.1.0 multiplied an atlas page exported with premultiplied alpha (`pma: true`) by its alpha a second time; upgrade |
+| the half-transparent parts of a Spine skeleton are darker and fainter on Canvas than on WebGL | its atlas is exported with premultiplied alpha (`pma: true`), which a 2D canvas cannot draw as it is (the Spine runtime's canvas renderer has the same limit); for a game that may run on Canvas, export the atlas without premultiplied alpha |
+| a `mask` set on a Spine object only cuts its first slot (Canvas) | spine-plugin < 4.1.0 cleared the mask after every slot; upgrade |
+| `Asset not found: …` from `new Spine(...)`, or an atlas image fails to load from the wrong folder | spine-plugin < 4.1.0 with Spine assets preloaded from more than one folder; upgrade |
+| `unknown extension "data:…"` when preloading a Spine asset | spine-plugin < 4.1.0 took no data URI; upgrade |
+| `a spine asset given as a data URI is named after its file` | the entry's `name` lacks `.atlas`, `.json` or `.skel` (or a page image is not a `data:image/…` URI); a data URI has no file name to read it from |
+| the preload rejects with the cause `Couldn't load texture hero.atlas page image: hero.png`, the atlas given as a data URI | its page image is not in the same preload, as a `"spine"` entry with a `data:image/…` URI, named as the atlas names it |
+| the wrong skeleton shows, two folders holding the same file names (`hero/skeleton.json`, `boss/skeleton.json`) | assets go by file name, and the last loaded wins; set the asset manager's path prefix to the folder wanted before `new Spine` |
 | a game paused from its menu is running again after the app comes back from the background | capacitor-plugin < 1.0.1 resumed on every return; upgrade |
 | touch controls miss the finger after browser zoom or a move to another screen | gamepad-plugin < 1.2.1; upgrade |
 

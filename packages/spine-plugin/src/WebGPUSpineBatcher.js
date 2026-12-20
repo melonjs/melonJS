@@ -179,9 +179,13 @@ export default class WebGPUSpineBatcher extends WebGPUBatcher {
 				},
 				image,
 			);
-			// the store uploads premultiplied unless told otherwise — spine
-			// atlases declare their own pma per page
-			wrapper.premultipliedAlpha = premultipliedAlpha;
+			// Every page is premultiplied on the GPU, as the Spine WebGL
+			// runtime has them: the store multiplies the colors of a page
+			// by its alpha as it uploads it, unless told not to, and a page
+			// the atlas declares premultiplied already is. Multiplied a
+			// second time, whatever is translucent came out darker: glass,
+			// clouds, soft edges.
+			wrapper.premultipliedAlpha = !premultipliedAlpha;
 			this.pageWrappers.set(texture, wrapper);
 		}
 		return this.renderer.textureStore.getBinding(wrapper);
@@ -196,10 +200,8 @@ export default class WebGPUSpineBatcher extends WebGPUBatcher {
 	drawSkeleton(skeleton, premultipliedAlpha) {
 		const renderer = this.renderer;
 		for (
-			let command = this.skeletonRendererCore.render(
-				skeleton,
-				premultipliedAlpha,
-			);
+			// colors premultiplied, as the pages are (see materialFor)
+			let command = this.skeletonRendererCore.render(skeleton, true);
 			command;
 			command = command.next
 		) {
@@ -220,10 +222,7 @@ export default class WebGPUSpineBatcher extends WebGPUBatcher {
 
 			// blend is pipeline state — the renderer flushes pending
 			// vertices itself when the mode actually changes
-			renderer.setBlendMode(
-				SPINE_BLEND_MODES[command.blendMode],
-				premultipliedAlpha,
-			);
+			renderer.setBlendMode(SPINE_BLEND_MODES[command.blendMode], true);
 
 			// a material change (or overflow) draws what is queued first
 			const material = this.materialFor(command.texture, premultipliedAlpha);

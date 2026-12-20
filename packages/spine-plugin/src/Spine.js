@@ -6,12 +6,16 @@ import {
 	Vector2,
 } from "@esotericsoftware/spine-core";
 import * as spineWebGL from "@esotericsoftware/spine-webgl";
-import { Math, Matrix3d, plugin, Renderable } from "melonjs";
-import { getManagedContext } from "./glContext.js";
+import { Matrix3d, plugin, Renderable } from "melonjs";
+import { drawDebug } from "./debug.js";
+import { drawOutsideTheEngine, getManagedContext } from "./glContext.js";
 import SkeletonRenderer from "./SkeletonRenderer.js";
 import { SpinePlugin } from "./SpinePlugin.js";
 import WebGLSpineBatcher from "./WebGLSpineBatcher.js";
 import WebGPUSpineBatcher from "./WebGPUSpineBatcher.js";
+
+// the model-view-projection of Spine's debug renderer, reused every frame
+const debugMVP = new Matrix3d();
 
 // Spine 4.3 ships an official Y-down switch — every Spine integration that
 // targets a Y-down coordinate system does this.
@@ -21,9 +25,6 @@ Skeleton.yDown = true;
 
 // a temporary array used for skeleton.getBounds();
 const tempArray = [];
-
-// the debug overlay's model-view-projection, reused every frame
-const debugMVP = new Matrix3d();
 
 /**
  * Union of the five concrete constraint classes Spine 4.3 exposes via
@@ -137,6 +138,11 @@ export default class Spine extends Renderable {
 		this.isWebGL = renderer.type === "WebGL2";
 		/** @ignore */
 		this.isWebGPU = renderer.type === "WebGPU";
+		/**
+		 * whether the debug outlines are drawn, see debugRendering
+		 * @ignore
+		 */
+		this.debugOutlines = false;
 
 		if (this.isWebGL) {
 			this.runtime = spineWebGL;
@@ -155,7 +161,7 @@ export default class Spine extends Renderable {
 				true,
 			);
 
-			// debug renderer still uses Spine's own GL pipeline
+			// the debug renderer is Spine's own, with its WebGL pipeline
 			this.shapesShader = this.runtime.Shader.newColored(glContext);
 			this.shapes = new this.runtime.ShapeRenderer(glContext);
 			this.skeletonDebugRenderer = new this.runtime.SkeletonDebugRenderer(
@@ -204,14 +210,11 @@ export default class Spine extends Renderable {
 	 * @type {boolean}
 	 */
 	get debugRendering() {
-		// no debug pipeline on the WebGPU path (yet) — reads as disabled
-		return this.skeletonRenderer?.debugRendering ?? false;
+		return this.debugOutlines;
 	}
 
 	set debugRendering(value) {
-		if (typeof this.skeletonRenderer !== "undefined") {
-			this.skeletonRenderer.debugRendering = value;
-		}
+		this.debugOutlines = value;
 	}
 
 	/**
@@ -291,7 +294,10 @@ export default class Spine extends Renderable {
 	flipX(flip = true) {
 		if (this.isSpineFlipped.x !== flip) {
 			this.isSpineFlipped.x = flip;
-			this.root.pose.scaleX *= -1;
+			// The skeleton's own scale, and not the root bone's: a bone set
+			// not to inherit reflection ignores its parents', and was left
+			// unmirrored.
+			this.skeleton.scaleX = flip ? -1 : 1;
 			this.isDirty = true;
 		}
 		return this;
@@ -305,34 +311,27 @@ export default class Spine extends Renderable {
 	flipY(flip = true) {
 		if (this.isSpineFlipped.y !== flip) {
 			this.isSpineFlipped.y = flip;
-			this.root.pose.scaleY *= -1;
+			// (set, not multiplied: read back, the skeleton's vertical
+			// scale comes with the sign of its y axis, which points down)
+			this.skeleton.scaleY = flip ? -1 : 1;
 			this.isDirty = true;
 		}
 		return this;
 	}
 
 	/**
-	 * Rotate this Spine object by the specified angle (in radians).
-	 * Without `v`, it turns around its root bone, through the root bone
-	 * itself; with `v`, through its transform, as {@link Renderable#rotate}
-	 * does.
+	 * Rotate this Spine object by the specified angle (in radians), around
+	 * its position, or around `v` when it is given.
 	 * @param {number} angle - The angle to rotate (in radians)
 	 * @param {Vector2d|ObservableVector2d} [v] - an optional point to rotate around
 	 * @returns {Spine} Reference to this object for method chaining
 	 */
 	rotate(angle, v) {
-		// One or the other, never both: every backend draws through the
-		// transform, so turning the root bone AND the transform turned the
-		// object twice (it did on Canvas, the GPU paths used to drop the
-		// transform)
-		if (typeof v !== "undefined") {
-			return super.rotate(angle, v);
-		}
-		if (angle !== 0) {
-			this.skeleton.getRootBone().pose.rotation -= Math.radToDeg(angle);
-			this.isDirty = true;
-		}
-		return this;
+		// Through the object's transform, which every renderer draws through,
+		// and not through the root bone: a bone set not to inherit rotation
+		// ignores its parents', so what hung from one moved with the rest
+		// and did not turn.
+		return super.rotate(angle, v);
 	}
 
 	/**
@@ -342,17 +341,11 @@ export default class Spine extends Renderable {
 	 * @returns {Spine} Reference to this object for method chaining
 	 */
 	scale(x, y = x) {
-		if (this.isWebGL || this.isWebGPU) {
-			// GPU paths: scale through the root bone, as they always have,
-			// and through it only — they draw through currentTransform too,
-			// so scaling that as well would scale twice
-			this.root.pose.scaleX *= x;
-			this.root.pose.scaleY *= y;
-			this.isDirty = true;
-			return this;
-		}
-		// Canvas: scale through currentTransform only (applied by preDraw),
-		// which scales both region bone transforms and mesh world vertices uniformly
+		// Through the object's transform, which every renderer draws through,
+		// and not through the root bone: a bone set not to inherit scale
+		// ignores its parents', so what hung from one kept its size while
+		// the rest of the skeleton changed (the GPU renderers scaled the
+		// root bone, until 4.1.0).
 		return super.scale(x, y);
 	}
 
@@ -466,8 +459,7 @@ export default class Spine extends Renderable {
 		if (this.isWebGPU) {
 			// switch to the Spine batcher via melonJS batcher system, then
 			// run spine-core's neutral geometry pass straight into it —
-			// full two-color tinting, one indexed draw per batch. (Debug
-			// rendering is not available on this backend yet.)
+			// full two-color tinting, one indexed draw per batch.
 			renderer.setBatcher("spine");
 			this.spineBatcher.drawSkeleton(this.skeleton, this.premultipliedAlpha);
 			this.spineBatcher.flush();
@@ -486,28 +478,32 @@ export default class Spine extends Renderable {
 
 			// flush remaining spine vertices
 			this.spineBatcher.flush();
-
-			// debug rendering uses Spine's own GL pipeline
-			if (this.skeletonRenderer.debugRendering) {
-				this.shapesShader.bind();
-				// through the current transform, as the skeleton itself is
-				// drawn, so the overlay follows the camera and the parents
-				this.shapesShader.setUniform4x4f(
-					this.runtime.Shader.MVP_MATRIX,
-					debugMVP
-						.copy(renderer.projectionMatrix)
-						.multiply(renderer.currentTransform)
-						.toArray(),
-				);
-				this.shapes.begin(this.shapesShader);
-				this.skeletonDebugRenderer.draw(this.shapes, this.skeleton);
-				this.shapes.end();
-			}
-
-			// no manual cleanup needed — melonJS's setBatcher() automatically
-			// rebinds the shared vertex buffer when switching batchers
 		} else {
 			this.skeletonRenderer.draw(renderer, this.skeleton);
+		}
+
+		if (this.debugOutlines) {
+			if (this.isWebGL) {
+				// Spine's debug renderer, through the current transform, as
+				// the skeleton itself is drawn, so that it follows the camera
+				// and the parents
+				drawOutsideTheEngine(renderer.gl, () => {
+					this.shapesShader.bind();
+					this.shapesShader.setUniform4x4f(
+						this.runtime.Shader.MVP_MATRIX,
+						debugMVP
+							.copy(renderer.projectionMatrix)
+							.multiply(renderer.currentTransform)
+							.toArray(),
+					);
+					this.shapes.begin(this.shapesShader);
+					this.skeletonDebugRenderer.draw(this.shapes, this.skeleton);
+					this.shapes.end();
+				});
+			} else {
+				// the same outlines, with the renderer's own lines
+				drawDebug(renderer, this.skeleton);
+			}
 		}
 
 		color.a = alpha;
@@ -804,7 +800,10 @@ export default class Spine extends Renderable {
 	setToSetupPose() {
 		this.skeleton.setupPose();
 		this.skeleton.updateWorldTransform(Physics.reset);
-		// reset flip flags
+		// reset the flips: they are the skeleton's, not a bone's, and the
+		// setup pose leaves them
+		this.skeleton.scaleX = 1;
+		this.skeleton.scaleY = 1;
 		this.isSpineFlipped.y = false;
 		this.isSpineFlipped.x = false;
 		// reset reference to current track entry

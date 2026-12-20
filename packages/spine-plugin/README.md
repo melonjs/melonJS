@@ -1,6 +1,6 @@
 # melonJS Spine Plugin
 
-A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration for the [melonJS](http://www.melonjs.org) game engine, using the official [@esotericsoftware/spine-webgl](https://www.npmjs.com/package/@esotericsoftware/spine-webgl) and [@esotericsoftware/spine-canvas](https://www.npmjs.com/package/@esotericsoftware/spine-canvas) runtimes.
+A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration for the [melonJS](http://www.melonjs.org) game engine, on its WebGPU, WebGL and Canvas renderers, using the official [@esotericsoftware/spine-webgl](https://www.npmjs.com/package/@esotericsoftware/spine-webgl), [@esotericsoftware/spine-canvas](https://www.npmjs.com/package/@esotericsoftware/spine-canvas) and [@esotericsoftware/spine-core](https://www.npmjs.com/package/@esotericsoftware/spine-core) runtimes.
 
 ![melonjs-spine-gif](https://github.com/melonjs/spine-plugin/assets/4033090/dc259c8e-def6-419e-83a9-cda374715686)
 
@@ -8,24 +8,25 @@ A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration
 [![NPM Package](https://img.shields.io/npm/v/@melonjs/spine-plugin)](https://www.npmjs.com/package/@melonjs/spine-plugin)
 [![Spine Runtime](https://img.shields.io/badge/spine--runtime-4.3-orange)](http://esotericsoftware.com/spine-runtimes)
 
-[Live Example](https://melonjs.github.io/melonJS/examples/spine/) — 15 official Spine characters including spineboy, raptor, owl, dragon, and more
+[Live Example](https://melonjs.github.io/melonJS/examples/spine/) — 18 official Spine characters including spineboy, raptor, owl, dragon, and more
 
 ## Features
 -------------------------------------------------------------------------------
-- **WebGL rendering** via custom `SpineBatcher` extending melonJS `Batcher` with two-color tinting and indexed drawing
-- **Canvas rendering** with full mesh, clipping, tinting, and blend mode support
+- **WebGPU rendering** via `WebGPUSpineBatcher`, with two-color tinting, one indexed draw per texture and blend mode
+- **WebGL rendering** via `WebGLSpineBatcher`, a melonJS batcher with two-color tinting and indexed drawing
+- **Canvas rendering** with full mesh, clipping, tinting, and blend mode support. Export the atlas without premultiplied alpha for a game that may run on Canvas: a 2D canvas draws the half-transparent parts of a premultiplied page darker, as it does with the Spine runtime's own canvas renderer
 - **Spine physics** support — native Y-down handling via the official `Skeleton.yDown` runtime switch, including physics force direction vectors (`windX/Y`, `gravityX/Y`)
-- **Two-color tinting** (dark/light color) using Spine's official shader
-- **Blend modes** (Normal, Additive, Multiply, Screen) with premultiplied alpha support
-- **Clipping attachments** via melonJS masking (canvas) and Spine's SkeletonClipping (WebGL)
+- **Two-color tinting** (dark/light color) using Spine's official shader, on WebGL and WebGPU
+- **Blend modes** (Normal, Additive, Multiply, Screen), with premultiplied alpha on WebGL and WebGPU
+- **Clipping attachments**, inverse ones included, via a clip path on the 2D context (Canvas) and Spine's SkeletonClipping (WebGL, WebGPU)
 - **Skin support** including mix-and-match skin combining via `setCombinedSkin()`
 - **Animation state events** (start, end, complete, event, interrupt, dispose)
 - **Skeleton introspection** — `findBone()`, `findSlot()`, `findConstraint()`, `getAnimationNames()`, `getSkinNames()`
 - **Spine 4.3 Slider constraints** — full runtime support; all constraint classes (`Slider`/`SliderData`/`SliderTimeline`/`SliderMixTimeline`, plus `IkConstraint`, `TransformConstraint`, `PathConstraint`, `PhysicsConstraint`) re-exported for one-import `instanceof` narrowing of `findConstraint()` results
 - **Animation queuing** — `setAnimation()`, `addAnimation()`, `setEmptyAnimation()`
-- **Debug rendering** for bones, regions, meshes, and clipping areas
+- **Debug rendering** (`spine.debugRendering = true`) for bones, regions, meshes, bounding boxes, paths and clipping areas: Spine's own debug renderer on WebGL, and the same outlines on Canvas and WebGPU
 - **Auto-detection** of mesh attachments for optimized canvas rendering (fast path for region-only skeletons)
-- **Binary skeleton** (.skel) and JSON skeleton loading via melonJS preloader
+- **Binary skeleton** (.skel) and JSON skeleton loading via melonJS preloader, from files or from base64 data URIs
 - **Integrated** with melonJS batcher system — no manual GL state management
 
 ## Installation
@@ -84,6 +85,22 @@ me.loader.preload(DataManifest, function() {
 });
 ```
 >Note: use "spine" as a value for the `type` property to indicate which assets are actual Spine assets and to be loaded using the plugin
+
+A Spine object asks for its assets by file name (`atlasFile: "alien.atlas"`), whichever folder each was preloaded from. When two folders hold the same file name, the asset used is the one under the asset manager's path prefix (`plugin.assetManager.setPrefix("hero/")` before creating the object), else the one loaded last.
+
+### Assets as data URIs
+
+An asset can also be given as a base64 data URI, for a game shipped as a single file. A data URI has no file name, so the `name` of the entry is the file name: `.atlas`, `.json` or `.skel`, and for a page image (a `data:image/…` URI), the name the atlas gives it. Every page image of the atlas goes in the same preload, as a `"spine"` asset too.
+```JavaScript
+me.loader.preload([
+    { name: "alien.atlas",    type: "spine", src: "data:text/plain;base64,YWxpZW4ucG5n..." },
+    { name: "alien-ess.json", type: "spine", src: "data:application/json;base64,eyJza2VsZXRvbiI6..." },
+    // the page named in alien.atlas
+    { name: "alien.png",      type: "spine", src: "data:image/png;base64,iVBORw0KGgo..." },
+], function () {
+    const spineAlien = new Spine(100, 100, { atlasFile: "alien.atlas", jsonFile: "alien-ess.json" });
+});
+```
 
 ## API
 -------------------------------------------------------------------------------
@@ -159,6 +176,7 @@ See the [diamond example](https://melonjs.github.io/melonJS/examples/spine/) for
 
 | @melonjs/spine-plugin | melonJS | spine-runtime |
 |---|---|---|
+| v4.x.x | v20.0.0 (or higher) | v4.3.x |
 | v3.x.x | v19.7.1 (or higher) | v4.3.x |
 | v2.2.x | v18.3.0 (or higher) | v4.2.x |
 | v2.1.x | v18.3.0 (or higher) | v4.2.x |

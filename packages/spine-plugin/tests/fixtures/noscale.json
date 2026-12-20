@@ -1,0 +1,59 @@
+{
+	"skeleton": {
+		"hash": "noscale",
+		"spine": "4.3.00",
+		"x": 0,
+		"y": 0,
+		"width": 40,
+		"height": 40
+	},
+	"bones": [
+		{
+			"name": "root"
+		},
+		{
+			"name": "own-scale",
+			"parent": "root",
+			"x": 60,
+			"inherit": "noScale"
+		}
+	],
+	"slots": [
+		{
+			"name": "box",
+			"bone": "root",
+			"attachment": "box"
+		},
+		{
+			"name": "second",
+			"bone": "own-scale",
+			"attachment": "box"
+		}
+	],
+	"skins": [
+		{
+			"name": "default",
+			"attachments": {
+				"box": {
+					"box": {
+						"x": 20,
+						"y": 20,
+						"width": 40,
+						"height": 40
+					}
+				},
+				"second": {
+					"box": {
+						"x": 20,
+						"y": 20,
+						"width": 40,
+						"height": 40
+					}
+				}
+			}
+		}
+	],
+	"animations": {
+		"idle": {}
+	}
+}

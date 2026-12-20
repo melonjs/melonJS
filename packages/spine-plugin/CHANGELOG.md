@@ -1,5 +1,22 @@
 # Changelog
 
+## 4.1.0 - _2026-12-20_
+
+### Added
+- Spine runtime 4.3.14: the bundled runtimes are updated from 4.3.13, with its fixes to clipping with overlapping edges or duplicate points, to a crash with a slider on a one-frame animation and to linked meshes in several slots used with a slider
+- `debugRendering` works on WebGPU, and shows the same on every renderer: what the Spine runtime's debug renderer draws, which WebGL uses. Canvas and WebGPU draw it with the engine's lines: the bones and their origins, the outline of each region, the triangles and the hull of each mesh, the bounding boxes, the paths and the clipping polygons, in the same colors. Canvas showed regions, meshes and clipping polygons only, in colors of its own
+- Spine assets can be given to the preloader as base64 data URIs, for a game shipped as one file: an atlas, a JSON or binary skeleton and the atlas's page images, each named after its file
+
+### Fixed
+- `scale()` on WebGL and WebGPU, and `rotate()`, `flipX()` and `flipY()` on every renderer, change the whole skeleton. They went through the root bone, which a bone set not to inherit scale, rotation or reflection ignores: scaled down, the rider of the example's raptor kept a full-size head, and a part on such a bone moved with a turned or flipped skeleton without turning or flipping itself. Scaling and turning now go through the object's transform, and the flips through the skeleton's own scale
+- WebGPU: a skeleton exported with premultiplied alpha is drawn at its full strength, as on WebGL. Its half-transparent parts were multiplied by their alpha a second time and came out darker and fainter: the glass and the snow of the example's snow globe, the rain of its cloud pot
+- WebGL: with `debugRendering` on, no Spine object was drawn after the first frame, with or without outlines. Spine's debug renderer draws through a WebGL pipeline of its own, and left the engine's state changed
+- Skeletons preloaded from more than one folder load, and are found. The page images of an atlas were fetched, and every asset was looked up (`Asset not found`), in the folder of the Spine asset preloaded last
+- A Spine asset that fails to load rejects the preload with the reason, such as the page image of an atlas that is missing, where it gave the asset's path alone. The failure is reported once, where the Spine runtime raised it again as an unhandled rejection
+- Canvas: a clipping attachment cuts what it should. A clipped region attachment on a bone away from the root was not drawn at all, the clip polygon being set inside the region's own transform, and a mesh attachment was not clipped
+- Canvas: an inverse clipping attachment keeps what is outside its polygon, and a polygon marked convex clips to its convex hull, as on WebGL and WebGPU
+- Canvas: the `mask` of a Spine object holds for its whole skeleton, where it was cleared after the first slot
+
 ## 4.0.2 - _2026-11-14_
 
 ### Fixed

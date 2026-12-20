@@ -25,3 +25,49 @@ export function getManagedContext(canvas) {
 	}
 	return context;
 }
+
+/**
+ * Draw with a WebGL pipeline that is not the engine's, and leave the
+ * engine's as it was.
+ *
+ * Spine's shape renderer binds a program of its own, points the vertex
+ * attributes at its own buffer and disables them again, and turns blending
+ * off when it is done. The engine's batchers keep their attributes in a
+ * vertex array each and take the program and the blend function for what
+ * they last set: after Spine's debug renderer had drawn one frame on the
+ * Spine batcher's vertex array, nothing drew through it again.
+ *
+ * The vertex array and the blending are what the tests can show broken. The
+ * program, the array buffer and the blend function are put back with them:
+ * the engine sets each again before it next draws, on the paths the tests
+ * take, and is not known to on every other.
+ * @param {WebGL2RenderingContext} gl - the engine's WebGL context
+ * @param {Function} draw - what to draw with the other pipeline
+ * @ignore
+ */
+export function drawOutsideTheEngine(gl, draw) {
+	const vertexArray = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+	const arrayBuffer = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+	const program = gl.getParameter(gl.CURRENT_PROGRAM);
+	const blend = gl.isEnabled(gl.BLEND);
+	const srcRGB = gl.getParameter(gl.BLEND_SRC_RGB);
+	const dstRGB = gl.getParameter(gl.BLEND_DST_RGB);
+	const srcAlpha = gl.getParameter(gl.BLEND_SRC_ALPHA);
+	const dstAlpha = gl.getParameter(gl.BLEND_DST_ALPHA);
+
+	// on the default vertex array, not on a batcher's
+	gl.bindVertexArray(null);
+	try {
+		draw();
+	} finally {
+		gl.bindVertexArray(vertexArray);
+		gl.bindBuffer(gl.ARRAY_BUFFER, arrayBuffer);
+		gl.useProgram(program);
+		if (blend) {
+			gl.enable(gl.BLEND);
+		} else {
+			gl.disable(gl.BLEND);
+		}
+		gl.blendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha);
+	}
+}
