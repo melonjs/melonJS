@@ -1,8 +1,12 @@
 /**
- * The debug outlines drawn with the renderer's own lines (src/debug.js), on
- * one renderer. They are what `debugRendering` shows on WebGPU, which the
- * tests do not run on: `canvas-debug.spec.ts` and `webgl-debug.spec.ts` draw
- * them over a Spine object on the two renderers they do have.
+ * `debugRendering`, on one renderer: the outlines drawn over a skeleton with
+ * the renderer's own lines (src/debug.js), the same on Canvas, WebGL and
+ * WebGPU. The tests do not run on WebGPU: `canvas-debug.spec.ts` and
+ * `webgl-debug.spec.ts` run these on the two renderers they have.
+ *
+ * Bug pinned here: on WebGL the outlines were Spine's debug renderer's,
+ * drawn through a WebGL pipeline of its own. Once it had drawn a frame, no
+ * Spine object was drawn again, with or without the outlines.
  *
  * The skeletons are those of the clipping tests: for an object at 100, 120,
  * `box` covers 150..190 by 80..120 on screen (its left half kept by the
@@ -12,7 +16,6 @@
 
 import { type Application, video } from "melonjs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { drawDebug } from "../../src/debug.js";
 import Spine from "../../src/index.js";
 import {
 	BLACK,
@@ -86,13 +89,7 @@ export const debugOverlayTests = (
 			const spine = new Spine(100, 120, { atlasFile: "box.atlas", jsonFile });
 			// a bone to see: from `box` to the right, past its right edge
 			spine.findBone("clipped").data.length = 60;
-			if (outlined) {
-				const draw = spine.draw.bind(spine);
-				spine.draw = (target) => {
-					draw(target);
-					drawDebug(target, spine.skeleton);
-				};
-			}
+			spine.debugRendering = outlined;
 			spines.push(spine);
 			app.world.addChild(spine);
 			return spine;
@@ -117,6 +114,43 @@ export const debugOverlayTests = (
 				app.world.removeChildNow(spine);
 			}
 			spines = [];
+		});
+
+		it("is off until it is turned on, and reads back", () => {
+			const spine = add("clip-region.json", false);
+			expect(spine.debugRendering).toBe(false);
+			spine.debugRendering = true;
+			expect(spine.debugRendering).toBe(true);
+		});
+
+		it("the skeleton is still drawn on the frames that follow, and so is the next object", () => {
+			add("clip-region.json");
+			const next = new Spine(20, 220, {
+				atlasFile: "box.atlas",
+				jsonFile: "box.json",
+			});
+			spines.push(next);
+			app.world.addChild(next);
+			for (let i = 0; i < 3; i++) {
+				const at = frame(app);
+				expect(at(160, 100), `frame ${i}`).toEqual(WHITE);
+				expect(at(230, 110), `frame ${i}`).toEqual(WHITE);
+				expect(at(40, 200), `frame ${i}`).toEqual(WHITE);
+			}
+		});
+
+		it("the outlines follow the camera", () => {
+			add("clip-region.json");
+			app.viewport.setBounds(0, 0, 2000, 2000);
+			app.viewport.moveTo(30, 20);
+			try {
+				const at = frame(app);
+				expect(near(at, 130, 50, isBlue)).toBe(true);
+				expect(near(at, 210, 80, isGreen)).toBe(true);
+				expect(at(130, 80)).toEqual(WHITE);
+			} finally {
+				app.viewport.moveTo(0, 0);
+			}
 		});
 
 		for (const [kind, jsonFile] of [

@@ -17,11 +17,6 @@ import { clippingPolygons } from "./clipping.js";
  */
 const BLEND_MODES = ["normal", "additive", "multiply", "screen"];
 
-// debug rendering colors
-const DEBUG_REGION_COLOR = "green";
-const DEBUG_MESH_COLOR = "yellow";
-const DEBUG_CLIP_COLOR = "blue";
-
 // shared vertex buffer (positions only, stride 2), grown as needed
 let worldVertices = new Float32Array(2 * 1024);
 
@@ -103,13 +98,6 @@ export default class SkeletonRenderer {
 	 * @default false
 	 */
 	triangleRendering = false;
-
-	/**
-	 * Whether to render debug outlines for regions, meshes, and clips
-	 * @type {boolean}
-	 * @default false
-	 */
-	debugRendering = false;
 
 	/**
 	 * Whether textures use premultiplied alpha
@@ -196,7 +184,6 @@ export default class SkeletonRenderer {
 							attachment,
 							slotPose,
 							region,
-							this.debugRendering,
 						);
 					} else {
 						if (worldVertices.length < attachment.worldVerticesLength) {
@@ -265,18 +252,6 @@ export default class SkeletonRenderer {
 		// the mask of the Spine object itself (`renderable.mask`).
 		const context = renderer.getContext();
 		renderer.save();
-		if (this.debugRendering && length >= 6) {
-			// the outline of the attachment, as it is in Spine
-			context.beginPath();
-			context.moveTo(clipVertices[0], clipVertices[1]);
-			for (let v = 2; v < length; v += 2) {
-				context.lineTo(clipVertices[v], clipVertices[v + 1]);
-			}
-			context.closePath();
-			renderer.setColor(DEBUG_CLIP_COLOR);
-			context.stroke();
-		}
-
 		// The same polygons as the Spine runtime clips to on WebGL and
 		// WebGPU (see clipping.js), as one path: what any of them keeps is
 		// kept. Each region comes out of regionOf() the same way round, so
@@ -349,10 +324,9 @@ export default class SkeletonRenderer {
 	 * @param {RegionAttachment} attachment
 	 * @param {SlotPose} slotPose - the slot's applied pose (resolves sequence offsets)
 	 * @param {TextureRegion} region
-	 * @param {boolean} debug - whether to draw debug outline
 	 * @ignore
 	 */
-	drawRegion(renderer, image, bone, attachment, slotPose, region, debug) {
+	drawRegion(renderer, image, bone, attachment, slotPose, region) {
 		const atlasScale = attachment.width / region.originalWidth;
 		const bonePose = bone.appliedPose;
 		const offsets = attachment.getOffsets(slotPose);
@@ -406,11 +380,6 @@ export default class SkeletonRenderer {
 			w,
 			h,
 		);
-
-		if (debug) {
-			renderer.setColor(DEBUG_REGION_COLOR);
-			renderer.strokeRect(0, 0, w, h);
-		}
 	}
 
 	/**
@@ -494,11 +463,5 @@ export default class SkeletonRenderer {
 		context.transform(a, b, c, d, e, f);
 		renderer.drawImage(img, 0, 0);
 		context.restore();
-
-		if (this.debugRendering) {
-			// the path is kept by restore(), in the coordinates it was made in
-			renderer.setColor(DEBUG_MESH_COLOR);
-			context.stroke();
-		}
 	}
 }

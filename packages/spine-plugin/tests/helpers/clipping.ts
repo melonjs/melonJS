@@ -384,37 +384,6 @@ export const clippingTests = (
 					expect(at(AFTER[0], 90)).toEqual(WHITE);
 					expect(at(AFTER[0], 110)).toEqual(BLACK);
 				});
-
-				// the outlines are the canvas skeleton renderer's own: WebGL
-				// draws Spine's
-				it.runIf(onCanvas)(
-					"draws the debug outlines, and is cut the same",
-					() => {
-						const spine = add(jsonFile);
-						spine.debugRendering = true;
-						add("box.json", 20, 220);
-						const at = frame(app);
-						expect(at(KEPT[0] + 3, KEPT[1] + 7)).toEqual(WHITE);
-						expect(at(CUT[0] + 3, CUT[1] + 7)).toEqual(BLACK);
-						expect(at(40, 200)).toEqual(WHITE);
-						// the clip polygon in blue: its top edge is above the boxes
-						const [clipR, , clipB] = at(160, 70);
-						expect(clipB).toBeGreaterThan(60);
-						expect(clipR).toBeLessThan(30);
-						if (kind === "region") {
-							// the outline of a region in green, along its left edge
-							const [r, g, b] = at(201, 100);
-							expect(g).toBeGreaterThan(r + 60);
-							expect(g).toBeGreaterThan(b + 60);
-						} else {
-							// the triangles of a mesh in yellow: the edge its two
-							// share runs through the centre
-							const [r, g, b] = at(219, 100);
-							expect(r).toBeGreaterThan(b + 40);
-							expect(g).toBeGreaterThan(b + 40);
-						}
-					},
-				);
 			});
 		}
 

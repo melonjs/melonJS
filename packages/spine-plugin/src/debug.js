@@ -51,9 +51,8 @@ function strokeOutline(renderer, length) {
  * Draw the debug outlines of a skeleton over it: its bones, and the outline
  * of each region, the triangles of each mesh and the polygon of each
  * clipping attachment, in the draw order. Drawn with the renderer's own
- * lines, so on any renderer; it is what the WebGPU renderer shows for
- * `debugRendering`, where WebGL uses Spine's debug renderer and Canvas
- * strokes the outlines as it draws.
+ * lines, so on any renderer: it is what `debugRendering` shows on WebGPU
+ * and on Canvas, where WebGL uses Spine's own debug renderer.
  * @param {Renderer} renderer - a melonJS renderer
  * @param {Skeleton} skeleton - the Spine skeleton, posed for this frame
  * @ignore

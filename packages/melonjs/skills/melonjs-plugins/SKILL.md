@@ -150,8 +150,7 @@ asset manager's path prefix is used (`plugin.get(SpinePlugin).assetManager
 .setPrefix("hero/")` before `new Spine`), else the one loaded last.
 
 `spine.debugRendering = true` draws a skeleton's outlines over it (bones,
-attachments, clip polygons), on every renderer from 4.1.0; before, not on
-WebGPU.
+attachments, clip polygons), the same on every renderer from 4.1.0.
 
 An asset may also be a base64 data URI (4.1.0 and later), for a game shipped
 as one file. Its `name` is then the file name, and each page image of the
@@ -430,6 +429,7 @@ or a `Stage` is simpler and easier to test.
 | a Spine object slides off screen when the camera moves, or ignores its container (WebGL / WebGPU) | spine-plugin < 4.0.1 drew without the camera's and the parents' transform; upgrade |
 | a Spine object ignores `setOpacity()` / `alpha` | spine-plugin < 4.0.1; upgrade |
 | a part of a Spine skeleton under a clipping attachment is missing, or a mesh is not clipped (Canvas) | spine-plugin < 4.1.0 set the clip polygon inside the attachment's own transform, and never on a mesh; upgrade |
+| every Spine object vanishes on WebGL once `debugRendering` has been on, or `debugRendering` shows nothing on WebGPU | spine-plugin < 4.1.0; upgrade |
 | a `mask` set on a Spine object only cuts its first slot (Canvas) | spine-plugin < 4.1.0 cleared the mask after every slot; upgrade |
 | `Asset not found: …` from `new Spine(...)`, or an atlas image fails to load from the wrong folder | spine-plugin < 4.1.0 with Spine assets preloaded from more than one folder; upgrade |
 | `unknown extension "data:…"` when preloading a Spine asset | spine-plugin < 4.1.0 took no data URI; upgrade |

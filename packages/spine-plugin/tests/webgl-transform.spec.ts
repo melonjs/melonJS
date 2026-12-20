@@ -248,38 +248,6 @@ describe("Spine on WebGL: camera, parent transforms and opacity", () => {
 		});
 	}
 
-	it("the debug overlay follows the camera too", () => {
-		app.world.addChild(spine);
-		spine.debugRendering = true;
-		let mvp: number[] = [];
-		const shader = spine.shapesShader as NonNullable<Spine["shapesShader"]>;
-		const set = shader.setUniform4x4f;
-		shader.setUniform4x4f = function (name: string, value: ArrayLike<number>) {
-			mvp = Array.from(value);
-			set.call(this, name, value);
-		};
-		try {
-			app.viewport.moveTo(30, 20);
-			frame();
-		} finally {
-			delete (shader as { setUniform4x4f?: unknown }).setUniform4x4f;
-			spine.debugRendering = false;
-		}
-		expect(mvp.length).toEqual(16);
-		// the world point (100, 120) lands where the projection puts the
-		// view point (70, 100)
-		const p = app.renderer.projectionMatrix.val;
-		const m = mvp;
-		expect(m[0] * 100 + m[4] * 120 + m[12]).toBeCloseTo(
-			p[0] * 70 + p[4] * 100 + p[12],
-			5,
-		);
-		expect(m[1] * 100 + m[5] * 120 + m[13]).toBeCloseTo(
-			p[1] * 70 + p[5] * 100 + p[13],
-			5,
-		);
-	});
-
 	// opacity. Each vertex carries spine's light color, whose
 	// alpha is what the shader multiplies the texel by
 	const flushedAlphas = (): number[] => {

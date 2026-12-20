@@ -6,7 +6,7 @@ import {
 	Vector2,
 } from "@esotericsoftware/spine-core";
 import * as spineWebGL from "@esotericsoftware/spine-webgl";
-import { Math, Matrix3d, plugin, Renderable } from "melonjs";
+import { Math, plugin, Renderable } from "melonjs";
 import { drawDebug } from "./debug.js";
 import { getManagedContext } from "./glContext.js";
 import SkeletonRenderer from "./SkeletonRenderer.js";
@@ -22,9 +22,6 @@ Skeleton.yDown = true;
 
 // a temporary array used for skeleton.getBounds();
 const tempArray = [];
-
-// the debug overlay's model-view-projection, reused every frame
-const debugMVP = new Matrix3d();
 
 /**
  * Union of the five concrete constraint classes Spine 4.3 exposes via
@@ -139,7 +136,7 @@ export default class Spine extends Renderable {
 		/** @ignore */
 		this.isWebGPU = renderer.type === "WebGPU";
 		/**
-		 * debugRendering on WebGPU, which has no skeleton renderer to keep it
+		 * whether the debug outlines are drawn, see debugRendering
 		 * @ignore
 		 */
 		this.debugOutlines = false;
@@ -159,13 +156,6 @@ export default class Spine extends Renderable {
 			this.skeletonRenderer = new this.runtime.SkeletonRenderer(
 				glContext,
 				true,
-			);
-
-			// debug renderer still uses Spine's own GL pipeline
-			this.shapesShader = this.runtime.Shader.newColored(glContext);
-			this.shapes = new this.runtime.ShapeRenderer(glContext);
-			this.skeletonDebugRenderer = new this.runtime.SkeletonDebugRenderer(
-				glContext,
 			);
 		} else if (this.isWebGPU) {
 			// the canvas runtime supplies the image-backed asset classes
@@ -210,16 +200,11 @@ export default class Spine extends Renderable {
 	 * @type {boolean}
 	 */
 	get debugRendering() {
-		// the WebGPU path has no skeleton renderer to keep it
-		return this.skeletonRenderer?.debugRendering ?? this.debugOutlines;
+		return this.debugOutlines;
 	}
 
 	set debugRendering(value) {
-		if (typeof this.skeletonRenderer !== "undefined") {
-			this.skeletonRenderer.debugRendering = value;
-		} else {
-			this.debugOutlines = value;
-		}
+		this.debugOutlines = value;
 	}
 
 	/**
@@ -478,11 +463,6 @@ export default class Spine extends Renderable {
 			renderer.setBatcher("spine");
 			this.spineBatcher.drawSkeleton(this.skeleton, this.premultipliedAlpha);
 			this.spineBatcher.flush();
-
-			// debug rendering, with the renderer's own lines
-			if (this.debugOutlines) {
-				drawDebug(renderer, this.skeleton);
-			}
 		} else if (this.isWebGL) {
 			// switch to the Spine batcher via melonJS batcher system
 			renderer.setBatcher("spine");
@@ -498,43 +478,28 @@ export default class Spine extends Renderable {
 
 			// flush remaining spine vertices
 			this.spineBatcher.flush();
-
-			// debug rendering uses Spine's own GL pipeline
-			if (this.skeletonRenderer.debugRendering) {
-				this.shapesShader.bind();
-				// through the current transform, as the skeleton itself is
-				// drawn, so the overlay follows the camera and the parents
-				this.shapesShader.setUniform4x4f(
-					this.runtime.Shader.MVP_MATRIX,
-					debugMVP
-						.copy(renderer.projectionMatrix)
-						.multiply(renderer.currentTransform)
-						.toArray(),
-				);
-				this.shapes.begin(this.shapesShader);
-				this.skeletonDebugRenderer.draw(this.shapes, this.skeleton);
-				this.shapes.end();
-			}
-
-			// no manual cleanup needed — melonJS's setBatcher() automatically
-			// rebinds the shared vertex buffer when switching batchers
 		} else {
 			this.skeletonRenderer.draw(renderer, this.skeleton);
+		}
+
+		// Debug rendering, with the renderer's own lines on every renderer.
+		// WebGL used Spine's debug renderer, which draws through a WebGL
+		// pipeline of its own: once it had run, no Spine object was drawn
+		// again, the engine's batchers not knowing their state was gone.
+		if (this.debugOutlines) {
+			drawDebug(renderer, this.skeleton);
 		}
 
 		color.a = alpha;
 	}
 
 	/**
-	 * Disposes of all rendering-related resources to free GPU memory.
 	 * Called automatically when the renderable is removed from the world.
+	 * A Spine object holds no rendering resource of its own to free.
 	 */
 	dispose() {
-		if (this.isWebGL) {
-			this.shapes.dispose();
-			this.shapesShader.dispose();
-			this.skeletonDebugRenderer.dispose();
-		}
+		// nothing of its own to free: the batchers and the textures belong
+		// to the renderer and to the asset manager
 	}
 
 	/**
