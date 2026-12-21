@@ -398,8 +398,8 @@ runs in its WebView unchanged; `@melonjs/capacitor-plugin` adds the native
 lifecycle: the game pauses when the app goes to the background and resumes when
 it comes back (but stays paused if the player had paused it, from 1.0.1), the
 hardware back button reaches the current stage (`bindStageBack`), and
-orientation lock and the splash screen are one call each. The boilerplate's
-Vite build writes to `dist/`, Capacitor's default `webDir`. See
+orientation lock and the splash screen are one call each. The create-melonjs
+template's Vite build writes to `dist/`, Capacitor's default `webDir`. See
 `melonjs-plugins` for its options. **Cordova** also works and is documented,
 but is the older route.
 

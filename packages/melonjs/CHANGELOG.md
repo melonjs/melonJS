@@ -24,6 +24,7 @@
 - 3D: each ground shadow of an `InstancedMesh` turns, scales and tips with its own instance and fades as it rises above `shadowGroundY`, as a single mesh's does, where every blob kept the set's axes and full strength
 - Camera2d: a window resize keeps the camera where it was looking in the level, where a camera that follows nothing (a paused game, one placed by code, the inspector's view) jumped to the top left corner
 - Tiled: a gid's 120° rotation flag (`0x10000000`) is cleared, so a layer holding one no longer warns of an overflow and a tile object carrying it no longer fails to find its tileset ([#1900](https://github.com/melonjs/melonJS/issues/1900)) (thanks @vtxe02023274)
+- Pool: `pool.register()`, `pool.pull()` and `pool.push()` are marked deprecated in the types as well, as their warning says, so an editor strikes them through and a linter reports them
 
 ## [20.21.0] (melonJS 2) - _2026-12-18_
 

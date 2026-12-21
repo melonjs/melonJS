@@ -248,4 +248,35 @@ export default tseslint.config(
 			"@typescript-eslint/no-non-null-assertion": "off",
 		},
 	},
+	{
+		// the project scaffolder: a Node program
+		name: "eslint/create-melonjs",
+		files: ["packages/create-melonjs/{bin,lib,test}/**/*.js"],
+		languageOptions: {
+			globals: {
+				...globals.node,
+			},
+		},
+	},
+	{
+		// its tests also run functions in the browser, through Playwright
+		name: "eslint/create-melonjs-tests",
+		files: ["packages/create-melonjs/test/**/*.js"],
+		languageOptions: {
+			globals: {
+				...globals.browser,
+			},
+		},
+	},
+	{
+		// The game template is linted against the workspace's melonJS, so a
+		// deprecated call in it fails here. Its Electron and Vite files import
+		// what only a scaffolded game installs: test/template.js builds and
+		// runs those.
+		name: "eslint/create-melonjs-template",
+		ignores: [
+			"packages/create-melonjs/template/*.config.ts",
+			"packages/create-melonjs/template/src/electron/**",
+		],
+	},
 );

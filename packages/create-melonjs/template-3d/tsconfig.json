@@ -1,0 +1,10 @@
+// Not part of a game: create-melonjs lays the files of template-3d/ over
+// those of template/, all but this one. It type-checks and lints them as the
+// game they make: a file missing here is read from template/src.
+{
+	"extends": "../template/tsconfig.json",
+	"compilerOptions": {
+		"rootDirs": ["src", "../template/src"]
+	},
+	"include": ["src"]
+}

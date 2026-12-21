@@ -13,6 +13,12 @@ license: MIT
 
 ## Run it in a headless browser
 
+An assistant with the create-melonjs MCP server has this done for it:
+`run_game` serves the game and opens it in a browser, and the inspector's tools
+it then offers read the console (`console_messages`), drive the keys and the
+pointer, and take the screenshot. What follows is the same by hand, for a
+script or a test.
+
 A scaffolded project is a Vite project: `npm run dev` serves it and prints the
 address. Open that address with a browser automation library and collect what
 the page says. With Playwright:

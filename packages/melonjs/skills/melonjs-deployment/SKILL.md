@@ -1,6 +1,6 @@
 ---
 name: melonjs-deployment
-description: "Use this skill when packaging, shipping or scaffolding a melonJS game — starting a project with create-melonjs, building for the web, browser support and transpiling, and bundle size. For running inside a game portal, a native app, a mini-game runtime or with no DOM, use melonjs-platforms. Triggers on: create-melonjs, scaffold, new project, build, deploy, publish, browser support, transpile, ES2022, bundle size, tree-shaking."
+description: "Use this skill when packaging, shipping or scaffolding a melonJS game — starting a project with create-melonjs, building for the web, browser support and transpiling, and bundle size. For running inside a game portal, a native app, a mini-game runtime or with no DOM, use melonjs-platforms. Triggers on: create-melonjs, scaffold, new project, add plugin, build, deploy, publish, browser support, transpile, ES2022, bundle size, tree-shaking."
 license: MIT
 ---
 
@@ -14,12 +14,37 @@ Start from the template rather than assembling a build by hand:
 npm create melonjs@latest my-game
 ```
 
-The project name is required — without it the command prints its usage and
-exits — and it names a new directory: an existing one is refused. It downloads
-the melonJS TypeScript boilerplate (Vite, TypeScript and the debug plugin
-already wired in), which saves you the top-level-await and asset-path issues
-that a hand-rolled config usually hits first. Then `npm install` and
-`npm run dev` in that directory.
+It makes the game in a new folder (an existing one must be empty) from the
+template that ships with the command: TypeScript, Vite, the latest melonJS, the
+inspector registered in development, relative asset paths so the build works
+from any folder, and an optional Electron build. That saves the top-level-await
+and asset-path issues a hand-rolled config usually hits first. It installs the
+dependencies and creates a git repository unless told not to; then
+`npm run dev` in that folder.
+
+It asks whether the game is 2D or 3D. A 3D game starts with `cameraClass:
+Camera3d`, a sun and an ambient `Light3d`, a floor, and a cube loaded from a
+`.glb`, turning over its ground shadow (read `melonjs-3d` before changing it).
+
+Without a terminal (a script, a coding assistant) it asks nothing: name the
+folder, and pass the options after `--`, as
+`npm create melonjs@latest my-game -- --3d --no-git` (2D unless `--3d`).
+
+In an existing game, `npm create melonjs@latest add <plugin...>` installs
+melonJS plugins at their latest version (`inspector`, `debug`, `gamepad`,
+`tiled-inflate`, `spine`, `gltf-compression`, `pathfinding`, the physics
+adapters, `capacitor`) and registers them in the entry file where that is
+safe, after `await app.init()` and before the assets load; for the others it
+prints the lines to write. `--list` lists them.
+
+For a coding assistant, `create-melonjs mcp` is an MCP server
+(`claude mcp add melonjs -- npx -y create-melonjs@latest mcp`): it creates a
+game (2D or 3D) and adds plugins, searches and reads these guides, reads the
+examples and looks up the API of the melonJS the game installed, and
+`check_game` reports what melonJS runs without reporting, deprecated calls
+included. `run_game` runs the game on its dev server and opens it with the
+inspector's MCP server, whose tools (`melonjs-inspector`) it then offers too:
+the assistant runs and looks at the game it wrote, with one server to set up.
 
 ## Adding melonJS to an existing project
 
