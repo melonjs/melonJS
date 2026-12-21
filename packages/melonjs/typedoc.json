@@ -4,6 +4,7 @@
 	"tsconfig": "tsconfig.doc.json",
 	"readme": "../../DOC_README.md",
 	"name": "melonJS",
+	"hostedBaseUrl": "https://melonjs.github.io/melonJS/",
 	"hideGenerator": true,
 	"categorizeByGroup": false,
 	"navigation": {
