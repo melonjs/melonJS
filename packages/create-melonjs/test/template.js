@@ -160,7 +160,8 @@ async function devServer(game, port) {
 			"--host",
 			"127.0.0.1",
 		],
-		{ cwd: game },
+		// its address unstyled, to be read: CI asks for colours
+		{ cwd: game, env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" } },
 	);
 	const gone = new Promise((done) => {
 		vite.once("close", done);
