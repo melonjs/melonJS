@@ -24,10 +24,10 @@
 		}
 	},
 	"dependencies": {
-		"melonjs": "^20.21.0"
+		"melonjs": "^20.22.0"
 	},
 	"devDependencies": {
-		"@melonjs/inspector-plugin": "^0.1.0",
+		"@melonjs/inspector-plugin": "^0.2.0",
 		"electron": "^45.8.2",
 		"electron-builder": "^26.18.0",
 		"typescript": "^7.1.2",

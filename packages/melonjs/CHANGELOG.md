@@ -1,6 +1,6 @@
 # Changelog
 
-## [20.22.0] (melonJS 2) - _2026-12-20_
+## [20.22.0] (melonJS 2) - _2026-12-22_
 
 **Highlights:** a sky for 3D scenes, and surfaces that reflect it: `Camera3d#setSky` draws a panorama behind the scene, and metal and glossy surfaces reflect it.
 
@@ -10,9 +10,6 @@
 - Camera3d: `setSky({ panorama, intensity, rotation, background })` draws an equirectangular panorama behind the scene, and lit meshes reflect it; `background: false` keeps it for reflections only, for an indoor scene
 - Mesh: `metallic`, `roughness` and `metallicRoughnessMap` decide how a surface reflects the sky; the glTF and MTL loaders fill them
 - Audio: `audio.getBackend()` says whether the game's sounds play through Web Audio or HTML5 Audio, or `"none"`, without creating the audio context
-
-### Changed
-- Console: the header starts with the melonJS logo, drawn in block characters as `npm create melonjs` draws it, with the version and the address beside it; a browser driven by a script and a console without styles get the version line as before
 
 ### Fixed
 - Application: `consoleHeader: false` leaves out the version line too, which printed whatever the setting
