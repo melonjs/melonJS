@@ -14,7 +14,7 @@ melonJS 2
 
 A modern & fully featured HTML5 game engine
 -------------------------------------------------------------------------------
-[melonJS](https://melonjs.org/) is an open-source 2D & 3D game engine designed for indie developers — perspective and orthogonal cameras, GPU-accelerated tilemap rendering, post-processing effects, custom shaders, 3D mesh support, polygon-accurate physics, modern Tiled workflows, and high performance. Runs on WebGPU, WebGL 2 or Canvas2D with automatic fallback. The whole engine is ~300 KB minzipped of vanilla JS/TS, with no dependencies and no toolchain lock-in. Built with modern class syntax and bundled with [esbuild](https://esbuild.github.io).
+[melonJS](https://melonjs.org/) is an open-source 2D & 3D game engine designed for indie developers — perspective and orthogonal cameras, GPU-accelerated tilemap rendering, 25 stackable shader effects, custom shaders, 3D mesh support with automatic GPU instancing, polygon-accurate physics, modern Tiled workflows, and high performance. Runs on WebGPU, WebGL 2 or Canvas2D with automatic fallback. The whole engine is ~370 KB minzipped of vanilla JS/TS, with no dependencies and no toolchain lock-in. Built with modern class syntax and bundled with [esbuild](https://esbuild.github.io).
 
 [melonJS](https://melonjs.org/) is licensed under the [MIT License](LICENSE.md) and actively maintained by the team at AltByte in Singapore.
 
@@ -32,6 +32,8 @@ melonJS is designed so you can **focus on making games, not on graphics plumbing
 - **Scenes, loaded in one call** — `level.load(name)` brings an authored scene straight into your world. [Tiled](https://www.mapeditor.org) is a first-class citizen for **2D** — orthogonal, isometric, hexagonal & staggered maps, all four rendered on the GPU (a whole tile layer in a single draw, on WebGPU and WebGL 2), animated tilesets, collision shapes, object properties, compressed formats — and **glTF / GLB** is the equivalent for **3D scenes**: author in Blender (or any DCC tool), export a `.glb`, and the whole scene — meshes, materials, cameras, lights, and node animation — loads under a `Camera3d`, no per-mesh wiring. Animated models play back through the same animation API as a 2D `Sprite`.
 
 - **Batteries included, hackable by design** — Get started in minutes with minimal setup. When you need to go deeper: modern class-based architecture, a plugin system for engine extensions, and a clean architecture that's easy to extend without fighting the framework.
+
+- **Built for coding assistants** — 28 agent skills ship inside the package and install in one command, and the [inspector plugin](https://github.com/melonjs/melonJS/tree/master/packages/inspector-plugin) pauses a running game into a scene tree and properties view, for you, or for an assistant through its MCP server. See [Building with AI agents](#building-with-ai-agents).
 
 About melonJS
 -------------------------------------------------------------------------------
@@ -57,7 +59,7 @@ Graphics
 - 3D mesh rendering with OBJ/MTL model loading, multi-material support, hardware depth testing, and perspective projection via `Camera3d` — retained-mode geometry, uploaded to the GPU once and re-drawn from there, so moving, rotating, scaling or re-tinting a mesh costs no vertex upload and no per-vertex CPU work at all. 3D is built for the GPU backends; the Canvas fallback still draws a mesh under a 2D camera, as a last resort
 - Mipmapped and anisotropically-filtered mesh textures on both GPU backends, so distant and grazing-angle geometry stops shimmering (opt out per mesh with `textureFilter: "nearest"` for crisp pixel-art models)
 - Crisp or smooth, application-wide: `textureFilter` (`"nearest"`, `"linear"`, or `"linear-mipmap"`, which mipmaps sprites, text and tile layers too), and integer scaling with letterboxing (`scaleRounding: "integer"`) for pixel art
-- 3D mesh materials: tangent-space normal maps, specular, emissive, alpha cutout, per-vertex colors, toon (cel) shading and inked outlines, and a back-to-front transparent pass for glass and additive glows; GPU instancing draws one mesh many times in one call (`InstancedMesh`, and glTF `EXT_mesh_gpu_instancing`); textures tiled, scrolled, turned or flipped at draw time (`uvScale`, `uvOffset`, `uvRotation`), or projected along the world's axes (`uvMapping: "world"`), so blockouts and terrain need no texture coordinates
+- 3D mesh materials: tangent-space normal maps, specular, emissive, alpha cutout, per-vertex colors, toon (cel) shading and inked outlines, and a back-to-front transparent pass for glass and additive glows; GPU instancing draws one mesh many times in one call (`InstancedMesh`, and glTF `EXT_mesh_gpu_instancing`), and automatic instancing, on by default, draws the opaque meshes that share a model and a material as one instanced draw, with nothing to change in the scene (`autoInstancing`); textures tiled, scrolled, turned or flipped at draw time (`uvScale`, `uvOffset`, `uvRotation`), or projected along the world's axes (`uvMapping: "world"`), so blockouts and terrain need no texture coordinates
 - Lighting, in 2D and 3D:
     - **2D** — `Light2d` as a first-class `Renderable` (multiple dynamic lights, radial-gradient falloff, adjustable edge `softness`, illumination-only mode, procedural rendering via `drawLight`), plus optional per-pixel normal-map shading and specular highlights (`shininess`) on sprites for 3D-looking dynamic lights
     - **3D** — `Light3d` directional, point, spot and ambient lights, added to the world like `Light2d` (half-Lambert diffuse + ambient fill, quadratic falloff and cone angles on the punctual types, runtime-manipulable for day/night), auto-loaded from a glTF scene's authored suns and lamps
@@ -182,7 +184,7 @@ melonJS is supporting the below tools and frameworks natively or through our off
 [![Spine](https://github.com/melonjs/melonJS/assets/4033090/7a8d81b8-bc80-47bd-80dc-d9a054c78c96 "Spine")](http://esotericsoftware.com)
 [![aseprite](https://github.com/melonjs/melonJS/assets/4033090/65d19fef-2eba-461a-b925-cc2ad3bb270c "aseprite")](https://www.aseprite.org)
 
-Tools integration and usage with melonJS is documented in our [Wiki](https://github.com/melonjs/melonJS/wiki#third-party-tools-usage).
+Tools integration and usage with melonJS is documented in our [Wiki](https://github.com/melonjs/melonJS/wiki#third-party-tools).
 
 Getting Started
 -------------------------------------------------------------------------------
@@ -198,7 +200,7 @@ This scaffolds a ready-to-run project with TypeScript, Vite, and the debug plugi
 
 You can also start from the [boilerplate](https://github.com/melonjs/typescript-boilerplate) directly, or follow the step-by-step [Platformer Tutorial](https://melonjs.org/tutorial/).
 
-For more details, check the wiki [Details & Usage](https://github.com/melonjs/melonJS/wiki#details--usage) guide.
+For more details, check the wiki's [Core Concepts](https://github.com/melonjs/melonJS/wiki#core-concepts).
 
 Examples
 -------------------------------------------------------------------------------
@@ -223,6 +225,7 @@ Examples
 * [Ground Shadows](https://melonjs.github.io/melonJS/examples/ground-shadows/) ([source](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/groundShadows)) — every blob-shadow setting side by side under an orbiting sun, including blobs lying on a slope and a 70-instance scatter that costs one extra draw
 * [Jungle Rabbit](https://melonjs.github.io/melonJS/examples/jungle-rabbit/) ([source](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/jungleRabbit)) — a low-poly river endless runner: Blender-modelled props through `InstancedMesh`, a rigged paddling boat, a procedural valley and shadows laid on its banks
 * [glTF Scene](https://melonjs.github.io/melonJS/examples/gltf/) ([source](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/gltf)) — a Blender-authored, lit 3D scene loaded with `level.load`
+* [Automatic Instancing](https://melonjs.github.io/melonJS/examples/automatic-instancing/) ([source](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/autoInstancing)) — ten thousand models, one draw call for each kind, with nothing set up to get there
 * [glTF Animated Model](https://melonjs.github.io/melonJS/examples/gltf-character/) ([source](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/gltf)) — a rigged character (Kenney Blocky Characters) with node animation, driven by the Sprite-aligned `setCurrentAnimation` / `play` / `pause` / `stop` API
 * [Toon Shading](https://melonjs.github.io/melonJS/examples/toon/) ([source](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/toon)) — cel shading in flat bands and inked outlines, on Kenney's character and Cube Pets
 * [Isometric 3D](https://melonjs.github.io/melonJS/examples/isometric-3d/) ([source](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/isometric3d)) — an isometric tactics board (Kenney assets): an orthographic `Camera3d`, tiles picked from one `InstancedMesh`, a hero walking the path `@melonjs/pathfinding-plugin` finds
@@ -231,6 +234,7 @@ Examples
 * [Trail](https://melonjs.github.io/melonJS/examples/trail/) ([source](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/trail))
 * [Shader Effects](https://melonjs.github.io/melonJS/examples/shader-effects/) ([source](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/shaderEffects))
 * [Spine](https://melonjs.github.io/melonJS/examples/spine/) ([source](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/spine))
+* [Sprite Benchmark](https://melonjs.github.io/melonJS/examples/benchmark/) ([source](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/benchmark)) — thousands of animated sprites, to measure how many a device draws at full speed
 
 Browse all examples [here](https://melonjs.github.io/melonJS/examples/)
 
@@ -279,7 +283,7 @@ melonJS provides a plugin system allowing to extend the engine capabilities.
 
 Here is the list of official plugins maintained by the melonJS team:
 - [debug-plugin](https://github.com/melonjs/melonJS/tree/master/packages/debug-plugin) - a debug panel for inspecting game objects
-- [inspector-plugin](https://github.com/melonjs/melonJS/tree/master/packages/inspector-plugin) - a read-only editor view of a running game: the scene tree, the properties of whatever is clicked, and a view to pan and zoom while the game is paused It also gives the same as data to a script, and to a coding assistant through an [MCP](https://modelcontextprotocol.io) server that comes with it
+- [inspector-plugin](https://github.com/melonjs/melonJS/tree/master/packages/inspector-plugin) - a read-only editor view of a running game: the scene tree, the properties of whatever is clicked, and a view to pan and zoom while the game is paused. It also gives the same as data to a script, and to a coding assistant through an [MCP](https://modelcontextprotocol.io) server that comes with it
 - [tiled-inflate-plugin](https://github.com/melonjs/melonJS/tree/master/packages/tiled-inflate-plugin) - enable loading and parsing of zlib, gzip and zstd compressed [Tiled](https://www.mapeditor.org/) maps
 - [gltf-compression-plugin](https://github.com/melonjs/melonJS/tree/master/packages/gltf-compression-plugin) - load glTF models compressed with Draco or meshopt, and KTX2 textures in Basis Universal, each decoder downloaded only when a model needs it
 - [spine-plugin](https://github.com/melonjs/melonJS/tree/master/packages/spine-plugin) - [Spine](http://esotericsoftware.com) runtime integration to render Spine skeletal animations, with a dedicated batcher on each renderer (WebGPU, WebGL and Canvas)
@@ -437,6 +441,12 @@ puzzle, a shooter) into the skills to read and the example to start from, and
 maps the usual engine vocabulary to the names used here. A last one,
 `melonjs-testing`, is how an agent checks its own work: run the game in a
 headless browser, read the console, drive the controls, look at a frame.
+
+To let an assistant look at the game itself while it runs, the
+[inspector plugin](https://github.com/melonjs/melonJS/tree/master/packages/inspector-plugin#for-a-coding-assistant-the-mcp-server)
+comes with an MCP server: it opens the game in a browser and gives the
+assistant the scene tree, values frame after frame, collisions, exact pixels,
+screenshots and the console.
 
 For anything the skills do not cover, the complete API is indexed for agents at
 [llms.txt](https://melonjs.github.io/melonJS/llms.txt) — every exported class,

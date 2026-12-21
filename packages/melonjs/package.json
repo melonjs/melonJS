@@ -1,7 +1,7 @@
 {
 	"name": "melonjs",
 	"version": "20.22.0",
-	"description": "A modern & fully featured HTML5 game engine (2D & 3D) for JavaScript/TypeScript, with WebGL/WebGPU rendering, built-in physics, Tiled map & glTF support and WebAudio.",
+	"description": "A modern & fully featured HTML5 game engine (2D & 3D) for JavaScript/TypeScript, with WebGPU/WebGL 2 rendering, 25 stackable shader effects, automatic GPU instancing, built-in physics, Tiled, LDtk & glTF scenes, WebAudio, and agent skills for AI coding assistants.",
 	"homepage": "https://www.melonjs.org/",
 	"type": "module",
 	"sideEffects": [
@@ -28,7 +28,14 @@
 		"tiled",
 		"tilemap",
 		"gltf",
-		"glb"
+		"glb",
+		"ldtk",
+		"shaders",
+		"post-processing",
+		"instancing",
+		"particles",
+		"agent-skills",
+		"mcp"
 	],
 	"repository": {
 		"type": "git",
