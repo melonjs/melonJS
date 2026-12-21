@@ -77,11 +77,16 @@ its position or its state after driving it.
 A clean start prints, as plain `log` lines:
 
 ```
-melonJS 2 (v20.17.0) | http://melonjs.org
+melonJS 2 (v20.22.0) | https://melonjs.org
 WebGL2 renderer (ANGLE (…)) | Web Audio | pixel ratio 1 | desktop | landscape
 resolution: requested 800x600 (SDR), got 800x600 (SDR)
 physics: builtin
 ```
+
+That first line is what a browser driven by a script gets (Playwright,
+Puppeteer: `navigator.webdriver`), and Safari: a person's Chrome, Edge or
+Firefox shows the melonJS logo there instead, an image with the version under
+it. `consoleHeader: false` leaves out the whole header, that line included.
 
 The second line names the renderer the run got: `WebGPU`, `WebGL2` or
 `CANVAS`. Read it every time: the same code draws differently on each (see

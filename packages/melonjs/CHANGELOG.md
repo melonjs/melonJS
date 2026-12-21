@@ -11,7 +11,11 @@
 - Mesh: `metallic`, `roughness` and `metallicRoughnessMap` decide how a surface reflects the sky; the glTF and MTL loaders fill them
 - Audio: `audio.getBackend()` says whether the game's sounds play through Web Audio or HTML5 Audio, or `"none"`, without creating the audio context
 
+### Changed
+- Console: the header starts with the melonJS logo, drawn as an image with the version and the address under it; Safari, a browser driven by a script and a console without styles get the version line as before
+
 ### Fixed
+- Application: `consoleHeader: false` leaves out the version line too, which printed whatever the setting
 - Mesh: a normal map is read OpenGL-style, green toward the top of the image, as glTF and sprite normal maps are, where WebGL read it upside down; a map made for the old reading needs `normalMapInvertY`
 - WebGPU: a mesh's normal map leans the surface as on WebGL, where its bumps were drawn as dents
 - WebGL: a mesh's texture is sampled through its mipmaps, as on WebGPU, so distant textured surfaces no longer shimmer
