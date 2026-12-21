@@ -1,10 +1,11 @@
-import { appleVendor } from "../system/platform.ts";
 import { version } from "../version.ts";
 
 /**
  * The melonJS logo, at the start of the console header: the mark (the green
  * ring and the red m) and the wordmark, in pixels, as `npm create melonjs`
- * draws it in a terminal.
+ * draws it in a terminal. A character shows two pixels, one above the other,
+ * with the half-block characters, and each run of one colour is styled with
+ * `%c`.
  */
 
 type RGB = readonly [number, number, number];
@@ -12,26 +13,20 @@ type Pixels = (RGB | null)[][];
 
 const GREEN: RGB = [107, 168, 49];
 const RED: RGB = [209, 101, 91];
-const WHITE: RGB = [240, 240, 240];
-
-/**
- * the tile the logo is drawn on, the brand's dark: the white wordmark shows
- * on a light console too, whatever theme the console and the page each have
- */
-const TILE = "#202020";
-
-/** the tile's margin around the logo, in pixels of the logo */
-const MARGIN = 2;
+/** the wordmark: light on a dark console, dark on a light one */
+const LIGHT: RGB = [240, 240, 240];
+const DARK: RGB = [32, 32, 32];
 
 /** the mark is this many pixels square */
 const SIZE = 24;
 
 /**
- * how large a pixel of the logo is drawn, in CSS pixels: wider than tall,
- * as the half-block characters of a terminal draw it
+ * every part of the message: lines a character high, with no gap between
+ * them. Menlo first: its block characters fill the line, where the default
+ * fixed-width font of a browser often leaves a seam between two lines.
  */
-const PIXEL_WIDTH = 7;
-const PIXEL_HEIGHT = 6;
+const BASE =
+	"font-family:Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:12px;line-height:1";
 
 /** the address, after the version */
 const SITE = "https://melonjs.org";
@@ -121,7 +116,7 @@ function drawWord(ink: RGB): Pixels {
 }
 
 /**
- * A colour, as SVG and CSS take it.
+ * A colour, as CSS takes it.
  * @param rgb - the colour
  * @returns it
  */
@@ -130,18 +125,17 @@ function css(rgb: RGB): string {
 }
 
 /**
- * The logo as a console message: the pixels drawn as an SVG image, the
- * background of a box the size of it, and the version and the address under
- * it, as text. An image, rather than block characters: those are drawn by
- * the console's font, and most fonts leave a seam between two lines, or draw
- * them wider than the other characters.
+ * The logo as a console message: the format, with a `%c` before each run of
+ * one style, and the styles. The wordmark sits beside the mark, and the
+ * version and the address under the wordmark.
+ * @param dark - whether the console is dark, which the wordmark is drawn light on
  * @returns what to pass to `console.log`: the format, then the styles
  * @ignore
  * @internal
  */
-export function logoMessage(): string[] {
+export function logoMessage(dark: boolean): string[] {
 	const mark = drawMark();
-	const word = drawWord(WHITE);
+	const word = drawWord(dark ? LIGHT : DARK);
 	// the wordmark three columns right of the mark, from its ninth row
 	const pixels: Pixels = mark.map((row, y) => {
 		return [
@@ -150,53 +144,69 @@ export function logoMessage(): string[] {
 			...(word[y - 8] ?? []),
 		];
 	});
-	const width = Math.max(...pixels.map((row) => row.length)) + 2 * MARGIN;
-	const height = pixels.length + 2 * MARGIN;
+	// the line of characters the version is on
+	const caption = 9;
 
-	// the tile, then one rectangle for each run of a colour along a row
-	let rects = `<rect width="${width}" height="${height}" rx="1" fill="${TILE}"/>`;
-	pixels.forEach((row, y) => {
-		for (let x = 0; x < row.length; ) {
-			const color = row[x];
-			let run = 1;
-			while (x + run < row.length && row[x + run] === color) {
-				run++;
-			}
-			if (color !== null) {
-				rects += `<rect x="${x + MARGIN}" y="${y + MARGIN}" width="${run}" height="1" fill="${css(color)}"/>`;
-			}
-			x += run;
+	let format = "";
+	const styles: string[] = [];
+	let last = "";
+	const add = (style: string, text: string) => {
+		if (style !== last) {
+			format += "%c";
+			styles.push(style);
+			last = style;
 		}
-	});
-	const w = width * PIXEL_WIDTH;
-	const h = height * PIXEL_HEIGHT;
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${w}" height="${h}" preserveAspectRatio="none" shape-rendering="crispEdges">${rects}</svg>`;
-	// a box the size of the image, from the padding around a space too
-	// small to see (a console style takes no width, height or display)
-	const image = [
-		"font-size:1px",
-		`padding:${h / 2}px ${w / 2}px`,
-		`background:url("data:image/svg+xml,${encodeURIComponent(svg)}") no-repeat left top / ${w}px ${h}px`,
-		"color:transparent",
-	].join(";");
-	// the version under the wordmark, where it starts
-	const caption = `color:#929292;padding-left:${(MARGIN + WORD_AT) * PIXEL_WIDTH}px`;
-	return [`%c %c\nv${version} | ${SITE}`, image, caption];
+		format += text;
+	};
+	for (let y = 0; y < pixels.length; y += 2) {
+		const top = pixels[y];
+		const bottom = pixels[y + 1];
+		// up to the last pixel of the line: no trailing spaces
+		let end = top.length;
+		while (end > 0 && top[end - 1] === null && bottom[end - 1] === null) {
+			end--;
+		}
+		for (let x = 0; x < end; x++) {
+			const up = top[x];
+			const down = bottom[x];
+			if (up === null && down === null) {
+				add(BASE, " ");
+			} else if (up !== null && up === down) {
+				add(`${BASE};color:${css(up)}`, "█");
+			} else if (up !== null) {
+				add(
+					`${BASE};color:${css(up)}${down === null ? "" : `;background:${css(down)}`}`,
+					"▀",
+				);
+			} else if (down !== null) {
+				add(`${BASE};color:${css(down)}`, "▄");
+			}
+		}
+		if (y / 2 === caption) {
+			// under the wordmark, where it starts
+			add(BASE, " ".repeat(WORD_AT - end));
+			add(`${BASE};color:#929292`, `v${version} | ${SITE}`);
+		}
+		if (y + 2 < pixels.length) {
+			add(BASE, "\n");
+		}
+	}
+	return [format, ...styles];
 }
 
 /**
  * What the console header starts with: the logo, or the version and the
  * address on one line.
  * @param styled - whether the console draws the logo: false where it takes no
- * styles (Node.js, nx.js, a worker), where it takes no image in a line
- * (Safari), and where a script drives the browser (Playwright, Puppeteer,
- * `navigator.webdriver`) and reads the console as text
+ * styles (Node.js, nx.js, a worker), and where a script drives the browser
+ * (Playwright, Puppeteer, `navigator.webdriver`) and reads the console as text
+ * @param [dark] - whether the console is dark, which the wordmark is drawn light on
  * @returns what to pass to `console.log`
  * @ignore
  * @internal
  */
-export function bannerArgs(styled: boolean): string[] {
-	return styled ? logoMessage() : [`melonJS 2 (v${version}) | ${SITE}`];
+export function bannerArgs(styled: boolean, dark = true): string[] {
+	return styled ? logoMessage(dark) : [`melonJS 2 (v${version}) | ${SITE}`];
 }
 
 /** whether the banner has been shown on this page */
@@ -215,7 +225,11 @@ export function consoleLogo(): void {
 	shown = true;
 	const styled =
 		typeof globalThis.document !== "undefined" &&
-		!globalThis.navigator.webdriver &&
-		!appleVendor;
-	console.log(...bannerArgs(styled));
+		!globalThis.navigator.webdriver;
+	console.log(
+		...bannerArgs(
+			styled,
+			styled && globalThis.matchMedia("(prefers-color-scheme: dark)").matches,
+		),
+	);
 }

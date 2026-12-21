@@ -84,9 +84,9 @@ physics: builtin
 ```
 
 That first line is what a browser driven by a script gets (Playwright,
-Puppeteer: `navigator.webdriver`), and Safari: a person's Chrome, Edge or
-Firefox shows the melonJS logo there instead, an image with the version under
-it. `consoleHeader: false` leaves out the whole header, that line included.
+Puppeteer: `navigator.webdriver`): a person's browser shows the melonJS logo
+there instead, drawn in block characters, with the version beside it.
+`consoleHeader: false` leaves out the whole header, that line included.
 
 The second line names the renderer the run got: `WebGPU`, `WebGL2` or
 `CANVAS`. Read it every time: the same code draws differently on each (see

@@ -12,7 +12,7 @@
 - Audio: `audio.getBackend()` says whether the game's sounds play through Web Audio or HTML5 Audio, or `"none"`, without creating the audio context
 
 ### Changed
-- Console: the header starts with the melonJS logo, drawn as an image with the version and the address under it; Safari, a browser driven by a script and a console without styles get the version line as before
+- Console: the header starts with the melonJS logo, drawn in block characters as `npm create melonjs` draws it, with the version and the address beside it; a browser driven by a script and a console without styles get the version line as before
 
 ### Fixed
 - Application: `consoleHeader: false` leaves out the version line too, which printed whatever the setting
