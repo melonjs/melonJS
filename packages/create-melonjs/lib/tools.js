@@ -114,7 +114,7 @@ export async function latestVersion(name) {
 		process.env.npm_config_registry ?? "https://registry.npmjs.org/"
 	).replace(/\/?$/, "/");
 	const response = await fetch(
-		`${registry}${name.replace("/", "%2f")}/latest`,
+		`${registry}${name.replaceAll("/", "%2f")}/latest`,
 		{
 			headers: { accept: "application/json" },
 			signal: AbortSignal.timeout(8000),

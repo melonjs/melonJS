@@ -340,7 +340,7 @@ describe("the MCP server", () => {
 		});
 		assert.match(
 			found.text,
-			new RegExp(`melonJS ${pkg.version.replace(/\./g, "\\.")} \\(installed`),
+			new RegExp(`melonJS ${RegExp.escape(pkg.version)} \\(installed`),
 		);
 		assert.match(found.text, /## melonjs-sprites-and-animation/);
 
@@ -596,9 +596,7 @@ describe("the MCP server", () => {
 		assert.equal(listed.isError, false);
 		assert.match(
 			listed.text,
-			new RegExp(
-				`^The examples of melonJS ${installed.replace(/\./g, "\\.")}, \\d+:`,
-			),
+			new RegExp(`^The examples of melonJS ${RegExp.escape(installed)}, \\d+:`),
 		);
 		// games first
 		// under a heading for each kind and dimension, which their tags do not repeat

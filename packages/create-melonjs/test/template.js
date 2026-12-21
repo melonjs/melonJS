@@ -141,6 +141,64 @@ async function serve(root) {
 }
 
 /**
+ * Start a game's dev server, as `npm run dev` does.
+ * @param {string} game - the game's folder
+ * @param {number} port - the port to serve it on
+ * @returns {Promise<{ url: string, stop: () => Promise<void> }>} where it
+ * serves the game, and how to stop it
+ */
+async function devServer(game, port) {
+	// Vite itself: killing npx would leave it running, and with it its lock
+	// on the project, and this script
+	const vite = spawn(
+		process.execPath,
+		[
+			join(game, "node_modules", "vite", "bin", "vite.js"),
+			"--port",
+			String(port),
+			"--strictPort",
+			"--host",
+			"127.0.0.1",
+		],
+		{ cwd: game },
+	);
+	const gone = new Promise((done) => {
+		vite.once("close", done);
+	});
+	const stop = async () => {
+		vite.kill();
+		await gone;
+	};
+	let output = "";
+	try {
+		await new Promise((ready, fail) => {
+			const timer = setTimeout(
+				() => fail(new Error(`vite did not start:\n${output}`)),
+				30000,
+			);
+			vite.stdout.on("data", (data) => {
+				output += String(data);
+				if (output.includes(`:${String(port)}/`)) {
+					clearTimeout(timer);
+					ready(undefined);
+				}
+			});
+			vite.stderr.on("data", (data) => {
+				output += String(data);
+			});
+			vite.once("close", (code) => {
+				clearTimeout(timer);
+				fail(new Error(`vite stopped (${String(code)}):\n${output}`));
+			});
+		});
+	} catch (error) {
+		await stop();
+		throw error;
+	}
+	return { url: `http://127.0.0.1:${String(port)}/`, stop };
+}
+
+/**
  * Run a game on Vite's dev server, and report what went wrong on its page.
  * @param {string} game - the game's folder
  * @param {number} port - the port to serve it on
@@ -148,27 +206,11 @@ async function serve(root) {
  * @returns {Promise<string[]>} what went wrong
  */
 async function onDevServer(game, port, check) {
-	const vite = spawn(
-		process.platform === "win32" ? "npx.cmd" : "npx",
-		["vite", "--port", String(port), "--strictPort", "--host", "127.0.0.1"],
-		{ cwd: game, shell },
-	);
+	const server = await devServer(game, port);
 	try {
-		await new Promise((ready, fail) => {
-			const timer = setTimeout(
-				() => fail(new Error("vite did not start")),
-				30000,
-			);
-			vite.stdout.on("data", (data) => {
-				if (String(data).includes(String(port))) {
-					clearTimeout(timer);
-					ready(undefined);
-				}
-			});
-		});
-		return await visit(`http://127.0.0.1:${String(port)}/`, check);
+		return await visit(server.url, check);
 	} finally {
-		vite.kill();
+		await server.stop();
 	}
 }
 
@@ -366,6 +408,7 @@ try {
 	try {
 		const ran = await mcp.call("run_game", { project: "space-game-3d" });
 		assert.ok(!ran.isError, ran.text);
+		assert.match(ran.text, /, on its dev server:/, ran.text);
 		assert.match(ran.text, /"camera": "3d"/, ran.text);
 		const cube = await mcp.call("find_nodes", { class: "Cube" });
 		assert.match(cube.text, /"drawn": true/, cube.text);
@@ -373,6 +416,27 @@ try {
 			(await mcp.call("stop_game")).text,
 			/is closed, and its dev server is stopped/,
 		);
+
+		// the user's own dev server running: Vite runs one a project, so
+		// run_game uses it, and stop_game leaves it running
+		const own = await devServer(game3d, 5181);
+		try {
+			const shared = await mcp.call("run_game", { project: "space-game-3d" });
+			assert.ok(!shared.isError, shared.text);
+			assert.match(
+				shared.text,
+				/^The game runs at http:\/\/127\.0\.0\.1:5181\/, on the dev server that ran already/,
+				shared.text,
+			);
+			assert.match(shared.text, /"camera": "3d"/, shared.text);
+			assert.match(
+				(await mcp.call("stop_game")).text,
+				/is closed, and its dev server, which ran before, still runs/,
+			);
+			assert.ok((await fetch(own.url)).ok, "the user's dev server");
+		} finally {
+			await own.stop();
+		}
 	} finally {
 		await mcp.close();
 	}

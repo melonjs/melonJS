@@ -83,7 +83,7 @@ For any other MCP client, as its configuration writes it:
 
 Its tools work in the folder the server starts in (`--project <folder>` sets another), and each takes a `project` of its own.
 
-It runs the game too: `run_game` starts the game's dev server, and opens the game with the [inspector's MCP server](https://github.com/melonjs/melonJS/tree/master/packages/inspector-plugin#for-a-coding-assistant-the-mcp-server), from the inspector the game installed, in a browser of its own. The inspector's tools then come with this server: the scene tree, the values of any object, screenshots, the console, keys to press, frames to step. There is nothing more to set up, and the game's own version of the inspector answers. An assistant can then write the game, run it and look at it, and the user plays it at the address `run_game` gives. The browser is Playwright's Chromium (`npx playwright install chromium`) or Google Chrome.
+It runs the game too: `run_game` starts the game's dev server, or uses the one `npm run dev` runs already, and opens the game with the [inspector's MCP server](https://github.com/melonjs/melonJS/tree/master/packages/inspector-plugin#for-a-coding-assistant-the-mcp-server), from the inspector the game installed, in a browser of its own. The inspector's tools then come with this server: the scene tree, the values of any object, screenshots, the console, keys to press, frames to step. There is nothing more to set up, and the game's own version of the inspector answers. An assistant can then write the game, run it and look at it, and the user plays it at the address `run_game` gives. The browser is Playwright's Chromium (`npx playwright install chromium`) or Google Chrome.
 
 | Tool | |
 | --- | --- |
@@ -95,7 +95,7 @@ It runs the game too: `run_game` starts the game's dev server, and opens the gam
 | `lookup_api` | a class, function or member: its signature, its documentation, whether it is deprecated. `Sprite.addPostEffect` is found on its parent class, `loader.preload` in its namespace, `pool.register` on the pool |
 | `check_game` | the game's code, checked for what melonJS runs without reporting: a missing `await app.init()`, renderables built before it, asset paths from the server's root, an audio `src` naming a file, `audio.init()` after the preload, `this.z`, pointer events on a kinematic object, and anything deprecated. A line with `melonjs-check-ignore` on it or above it is left out |
 | `run_game` | runs the game on its dev server and opens it with its inspector, whose tools come with this server; `headed` shows the browser's window, `seed` gives the game the same random numbers on every run, `url` opens a game served already |
-| `stop_game` | closes the game, and stops its dev server |
+| `stop_game` | closes the game, and stops the dev server `run_game` started (one that ran already keeps running) |
 | `inspect_game` | one of the inspector's tools by its name, for a client that does not list them once the game runs (Claude Code lists them) |
 
 The guides and the API are read from the melonJS the game has installed, so they are those of its version, and need no network. Without melonJS installed, the guides are those of the latest version on npm. The examples are not in the npm package: they are read from GitHub, at the tag of that version.

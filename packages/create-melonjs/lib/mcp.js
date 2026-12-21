@@ -273,7 +273,7 @@ Before writing its code, ${guide}; check_game({ project: ${JSON.stringify(game)}
 			for (const { section, excerpt } of results) {
 				lines.push(
 					`## ${section.skill}: ${section.heading.replace(/^#+\s*/, "")}`,
-					`read_doc({ skill: "${section.skill}", section: "${section.heading.replace(/^#+\s*/, "").replace(/"/g, '\\"')}" })`,
+					`read_doc({ skill: ${JSON.stringify(section.skill)}, section: ${JSON.stringify(section.heading.replace(/^#+\s*/, ""))} })`,
 					`> ${excerpt}`,
 					"",
 				);
@@ -492,7 +492,7 @@ Before writing its code, ${guide}; check_game({ project: ${JSON.stringify(game)}
 	{
 		name: "run_game",
 		description:
-			"Run a melonJS game and open it with its inspector, to see it work: starts the game's dev server (Vite), then opens the game in a browser driven by the inspector's MCP server, from the @melonjs/inspector-plugin the game installed (every game create_game makes has it). The inspector's tools then come with this server: game_overview, scene_tree, find_nodes, inspect_node, screenshot, press_keys, click_game, step_frames, trace_values, console_messages... The dev server reloads the game when its files change. Returns the game's address, which the user can open to play it, and an overview of the game running. Run the game and look at it before saying it works.",
+			"Run a melonJS game and open it with its inspector, to see it work: starts the game's dev server (Vite), or uses the one the user runs already, then opens the game in a browser driven by the inspector's MCP server, from the @melonjs/inspector-plugin the game installed (every game create_game makes has it). The inspector's tools then come with this server: game_overview, scene_tree, find_nodes, inspect_node, screenshot, press_keys, click_game, step_frames, trace_values, console_messages... The dev server reloads the game when its files change. Returns the game's address, which the user can open to play it, and an overview of the game running. Run the game and look at it before saying it works.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -532,7 +532,7 @@ Before writing its code, ${guide}; check_game({ project: ${JSON.stringify(game)}
 			const runner = runnerOf(server);
 			const number = (value) =>
 				typeof value === "number" && Number.isFinite(value) ? value : undefined;
-			const { url, served, overview } = await runner.run(dir, {
+			const { url, served, theirs, overview } = await runner.run(dir, {
 				url:
 					typeof args.url === "string" && args.url !== ""
 						? args.url
@@ -545,7 +545,7 @@ Before writing its code, ${guide}; check_game({ project: ${JSON.stringify(game)}
 			const names = runner.tools.map((tool) => tool.name);
 			return [
 				served
-					? `The game runs at ${url}, on its dev server: the user can open it in a browser to play it. It reloads by itself when its files change.`
+					? `The game runs at ${url}, on ${theirs ? "the dev server that ran already, the user's own, which stop_game leaves running" : "its dev server"}: the user can open it in a browser to play it. It reloads by itself when its files change.`
 					: `The game at ${url} is open.`,
 				`Its inspector is open on it, in a browser of its own${args.headed === true ? ", shown" : ""}. Its tools look inside the game and play it: ${names.join(", ")}. A client that does not list them reaches each with inspect_game({ tool, arguments }). stop_game stops the game.`,
 				"",
@@ -607,7 +607,7 @@ Before writing its code, ${guide}; check_game({ project: ${JSON.stringify(game)}
 	{
 		name: "stop_game",
 		description:
-			"Stop the game run_game runs: close its browser, and stop its dev server.",
+			"Stop the game run_game runs: close its browser, and stop the dev server run_game started (one the user ran already keeps running).",
 		inputSchema: { type: "object", properties: {} },
 		annotations: {
 			title: "Stop the melonJS game",

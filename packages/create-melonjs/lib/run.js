@@ -15,6 +15,13 @@ const LOAD_TIMEOUT = 15000;
 /** the inspector's tools that run_game and stop_game stand for */
 const COVERED = new Set(["open_game", "close_game"]);
 
+/**
+ * What Vite says, from 8.4.5, when a dev server of the same project runs
+ * already, and where that one serves the game
+ */
+const RUNNING =
+	/Found another Vite dev process for this project at (https?:\/\/\S+) \(PID/;
+
 /** the protocol version asked of the inspector's server */
 const PROTOCOL = "2025-06-18";
 
@@ -280,7 +287,11 @@ export class Runner {
 		this.allowEdits = allowEdits;
 		/** @type {InspectorServer | null} */
 		this.inspector = null;
-		/** @type {{ dir: string, url: string, child: import("node:child_process").ChildProcess, gone: boolean } | null} */
+		/**
+		 * the game's dev server: one started for it, or one that ran already,
+		 * whose `child` is null
+		 * @type {{ dir: string, url: string, child: import("node:child_process").ChildProcess | null, gone: boolean } | null}
+		 */
 		this.devServer = null;
 		/** @type {{ dir: string, url: string } | null} the game open in the inspector */
 		this.game = null;
@@ -364,12 +375,19 @@ export class Runner {
 	}
 
 	/**
-	 * The game's dev server, started unless it runs already.
+	 * The game's dev server, started unless it runs already: the one started
+	 * before, or one that ran before run_game, the user's own, which Vite
+	 * does not start a second of.
 	 * @param {string} dir - the game's folder
 	 * @returns {Promise<string>} where it serves the game
 	 */
 	async serve(dir) {
-		if (this.devServer?.dir === dir && !this.devServer.gone) {
+		// one that ran before is looked for again: it may have stopped since
+		if (
+			this.devServer?.dir === dir &&
+			this.devServer.child !== null &&
+			!this.devServer.gone
+		) {
 			return this.devServer.url;
 		}
 		this.stopServer();
@@ -413,9 +431,16 @@ export class Runner {
 				clearTimeout(timer);
 				fail(error);
 			});
-			child.on("exit", (code) => {
-				server.gone = true;
+			// once its output is read whole, which "exit" may come before
+			child.on("close", (code) => {
 				clearTimeout(timer);
+				const running = RUNNING.exec(output);
+				if (running !== null) {
+					server.child = null;
+					ok(running[1]);
+					return;
+				}
+				server.gone = true;
 				fail(
 					new Error(
 						`the dev server stopped (exit code ${String(code)}):\n${output.trim()}`,
@@ -433,7 +458,7 @@ export class Runner {
 	/** Stop the dev server, if one runs. */
 	stopServer() {
 		if (this.devServer !== null) {
-			this.devServer.child.kill();
+			this.devServer.child?.kill();
 			this.devServer = null;
 		}
 	}
@@ -442,7 +467,9 @@ export class Runner {
 	 * Run a game, and open it with its inspector.
 	 * @param {string} dir - the game's folder
 	 * @param {RunOptions} options - how
-	 * @returns {Promise<{ url: string, served: boolean, overview: string }>}
+	 * @returns {Promise<{ url: string, served: boolean, theirs: boolean, overview: string }>}
+	 * where the game is, whether on its dev server, whether that one ran
+	 * before, and the game running
 	 */
 	async run(dir, options) {
 		// what is missing is said before anything starts
@@ -482,7 +509,8 @@ export class Runner {
 			}
 			overview = textOf(again);
 		}
-		return { url, served, overview };
+		const theirs = served && this.devServer?.child === null;
+		return { url, served, theirs, overview };
 	}
 
 	/**
@@ -520,7 +548,11 @@ export class Runner {
 		}
 		this.game = null;
 		if (this.devServer !== null) {
-			stopped.push(`its dev server is stopped`);
+			stopped.push(
+				this.devServer.child === null
+					? "its dev server, which ran before, still runs"
+					: "its dev server is stopped",
+			);
 			this.stopServer();
 		}
 		return stopped;

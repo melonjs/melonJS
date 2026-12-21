@@ -9,8 +9,16 @@ import { after, before, describe, it } from "node:test";
 import { answer } from "../lib/mcp.js";
 import { Runner } from "../lib/run.js";
 
-/** a Vite: serves a page, and says where as Vite does */
-const VITE = `const { createServer } = require("node:http");
+/**
+ * a Vite: serves a page, and says where as Vite does; or, where a dev server
+ * runs already (its address in running.txt), says so as Vite 8.4.5 does
+ */
+const VITE = `const { existsSync, readFileSync } = require("node:fs");
+if (existsSync("running.txt")) {
+	console.error("error when starting dev server:\\n  Plugin: vite:command-lock\\n  Error: Found another Vite dev process for this project at " + readFileSync("running.txt", "utf8") + " (PID 4242).\\n  Pass --bypass-lock to bypass this check.");
+	process.exit(1);
+}
+const { createServer } = require("node:http");
 const server = createServer((request, response) => response.end("the game"));
 server.listen(0, "127.0.0.1", () => {
 	console.log("\\n  VITE ready\\n\\n  ➜  Local:   http://127.0.0.1:" + server.address().port + "/\\n");
@@ -251,6 +259,37 @@ describe("running a game", () => {
 		// with the same tools: nothing to say
 		assert.equal(server.changed, 1);
 		await call(server, "stop_game");
+	});
+
+	it("uses the dev server the user runs already, and leaves it running", async () => {
+		const server = makeServer(work);
+		servers.push(server);
+		const busy = makeGame(join(work, "busy"), {});
+		writeFileSync(join(busy, "running.txt"), "http://localhost:5173/");
+		const ran = await call(server, "run_game", { project: "busy" });
+		assert.ok(!ran.isError, ran.text);
+		assert.match(
+			ran.text,
+			/^The game runs at http:\/\/localhost:5173\/, on the dev server that ran already, the user's own, which stop_game leaves running:/,
+		);
+		assert.match(ran.text, /"url":"http:\/\/localhost:5173\/"/);
+		assert.equal(server.runner.devServer?.child, null);
+		assert.equal(
+			(await call(server, "stop_game")).text,
+			"The game at http://localhost:5173/ is closed, and its dev server, which ran before, still runs.",
+		);
+
+		// stopped since: run_game starts one of its own
+		rmSync(join(busy, "running.txt"));
+		const own = await call(server, "run_game", { project: "busy" });
+		assert.match(
+			own.text,
+			/^The game runs at http:\/\/127\.0\.0\.1:\d+\/, on its dev server:/,
+		);
+		assert.match(
+			(await call(server, "stop_game")).text,
+			/is closed, and its dev server is stopped\.$/,
+		);
 	});
 
 	it("opens a game served already, without a dev server", async () => {

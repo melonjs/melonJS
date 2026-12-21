@@ -16,7 +16,7 @@ const linesOf = (format) => {
 /** the banner calls among what console.log was given */
 const banners = (spy) => {
 	return spy.mock.calls.filter((args) => {
-		return String(args[0]).includes("https://melonjs.org");
+		return String(args[0]).includes(`v${version}`);
 	});
 };
 
