@@ -6,8 +6,8 @@
  *
  * The backend implementation itself lives in `./backend/`.
  *
- * Not part of the public `me.audio.*` API — the two getters
- * `getAudioContext` / `getMasterGain` are re-exported from `audio.ts`
+ * Not part of the public `me.audio.*` API — the getters `getAudioContext`,
+ * `getMasterGain` and `getBackend` are re-exported from `audio.ts`
  * for end users; everything else (the `state` object, `soundLoadError`)
  * is internal.
  */
@@ -199,6 +199,41 @@ export function getMasterGain(): GainNode | null {
 	// `usingWebAudio` to false between the two steps).
 	if (!getAudioContext()) return null;
 	return audioEngine.masterGain ?? null;
+}
+
+/**
+ * Which of the browser's two ways of playing sound the game's sounds go
+ * through: `"webaudio"`, an `AudioContext`, the usual one; `"html5"`,
+ * `<audio>` elements, the fallback where the browser has no Web Audio or
+ * refuses a context; or `"none"` where it plays no audio at all.
+ *
+ * It only reads: unlike {@link getAudioContext}, it never creates the
+ * context, so a tool can ask without changing the game. Before the first
+ * sound has made the context, it is the one the engine will use. A clip
+ * loaded with `stream: true` plays through an `<audio>` element whichever
+ * this is.
+ * @returns how the game's sounds are played
+ * @category Audio
+ * @example
+ * if (me.audio.getBackend() === "html5") {
+ *     // no AudioContext: tone, noise and getMasterGain have nothing to work with
+ * }
+ */
+export function getBackend(): "webaudio" | "html5" | "none" {
+	if (audioEngine.noAudio) {
+		return "none";
+	}
+	if (audioEngine.ctx !== null) {
+		return "webaudio";
+	}
+	// no context yet: what the engine will find when it makes one
+	if (
+		audioEngine.usingWebAudio &&
+		typeof globalThis.AudioContext !== "undefined"
+	) {
+		return "webaudio";
+	}
+	return typeof globalThis.Audio !== "undefined" ? "html5" : "none";
 }
 
 // ---------------------------------------------------------------------

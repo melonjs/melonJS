@@ -1,6 +1,6 @@
 ---
 name: melonjs-audio
-description: "Use this skill for sound and music in melonJS — loading audio, playing effects, background tracks, audio sprites, volume and muting, spatial audio, procedural tone/noise generation, and effects such as reverb or a compressor on the whole mix. Covers the mandatory audio.init format list, the directory-not-file src convention, playTrack versus play, the fixed listener and pixel-scale distances of positional sound, and browser autoplay unlocking. Triggers on: audio, sound, audio.init, audio.play, playTrack, stopTrack, audio.load, sfx, music, volume, mute, fade, rate, pitch, sprite audio, stereo, panner, position, listener, refDistance, reverb, echo, delay, compressor, distortion, filter, audio effect, audio.tone, audio.noise, getAudioContext, getMasterGain, hasAudio, hasFormat, autoplay, no sound, sound stopped working, context suspended, silent after idle, clips silent but tones play."
+description: "Use this skill for sound and music in melonJS — loading audio, playing effects, background tracks, audio sprites, volume and muting, spatial audio, procedural tone/noise generation, and effects such as reverb or a compressor on the whole mix. Covers the mandatory audio.init format list, the directory-not-file src convention, playTrack versus play, the fixed listener and pixel-scale distances of positional sound, and browser autoplay unlocking. Triggers on: audio, sound, audio.init, audio.play, playTrack, stopTrack, audio.load, sfx, music, volume, mute, fade, rate, pitch, sprite audio, stereo, panner, position, listener, refDistance, reverb, echo, delay, compressor, distortion, filter, audio effect, audio.tone, audio.noise, getAudioContext, getMasterGain, getBackend, hasAudio, hasFormat, autoplay, no sound, sound stopped working, context suspended, silent after idle, clips silent but tones play."
 license: MIT
 ---
 
@@ -35,6 +35,10 @@ await loader.preload([
 `audio.hasAudio()` says whether the browser can play audio at all, and
 `audio.hasFormat("ogg")` whether it can play one codec — useful for choosing
 the `init` list or hiding a sound toggle on a device with no audio.
+`audio.getBackend()` says how the sounds are played: `"webaudio"` (an
+`AudioContext`), `"html5"` (`<audio>` elements, the fallback where the browser
+refuses a context: no `tone`, `noise`, effects or master gain there), or
+`"none"`. It never creates the context, which `getAudioContext()` does.
 
 Order matters — melonJS tries the listed formats left to right, so put the
 preferred one first. Two formats (`"webm,mp3"` or `"mp3,ogg"`) is the usual

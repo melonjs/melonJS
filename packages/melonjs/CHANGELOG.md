@@ -9,6 +9,7 @@
 - Mesh: `normalMapInvertY` reads a DirectX-style normal map, whose green channel points toward the bottom of the image
 - Camera3d: `setSky({ panorama, intensity, rotation, background })` draws an equirectangular panorama behind the scene, and lit meshes reflect it; `background: false` keeps it for reflections only, for an indoor scene
 - Mesh: `metallic`, `roughness` and `metallicRoughnessMap` decide how a surface reflects the sky; the glTF and MTL loaders fill them
+- Audio: `audio.getBackend()` says whether the game's sounds play through Web Audio or HTML5 Audio, or `"none"`, without creating the audio context
 
 ### Fixed
 - Mesh: a normal map is read OpenGL-style, green toward the top of the image, as glTF and sprite normal maps are, where WebGL read it upside down; a map made for the old reading needs `normalMapInvertY`

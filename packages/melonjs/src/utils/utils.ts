@@ -53,7 +53,7 @@ export function checkVersion(v1: string, v2: string) {
  * [quadtree=false] draw the broadphase's boxes in the debug panel (if enabled)
  * [webgl=false] force the renderer to WebGL
  * [canvas=false] force the renderer to Canvas
- * [webgpu=false] force the renderer to WebGPU (opt-in only; never selected by `video.AUTO`)
+ * [webgpu=false] force the renderer to WebGPU (`video.AUTO` tries it first, and falls back to WebGL 2 then Canvas)
  * [debug=false] display the debug panel (if preloaded)
  * [debugToggleKey="s"] show/hide the debug panel (if preloaded)
  * @example

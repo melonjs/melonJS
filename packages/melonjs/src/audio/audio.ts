@@ -62,6 +62,7 @@ export {
 // Public re-exports from the split modules.
 export {
 	getAudioContext,
+	getBackend,
 	getMasterGain,
 	setStopOnAudioError,
 	stopOnAudioError,
