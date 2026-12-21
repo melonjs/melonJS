@@ -550,6 +550,24 @@ button.mji-tab:hover { color: var(--mji-text); }
 .mji-menu-label { flex: 1; }
 .mji-menu-hint { color: var(--mji-dim); font-size: 11px; }
 .mji-menu-line { height: 1px; margin: 4px 2px; background: var(--mji-line); }
+/* a menu over the status bar, its right edge on its button's */
+.mji-menu-up { top: auto; bottom: calc(100% + 4px); left: auto; right: 0; }
+.mji-menu-title { padding: 2px 6px 4px; color: var(--mji-dim); font-size: 11px; }
+.mji-menu-note { padding: 4px 6px 2px; color: var(--mji-dim); font-size: 11px; white-space: normal; }
+button.mji-menu-item {
+	width: 100%;
+	border: none;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+}
+button.mji-menu-item:disabled { cursor: default; }
+button.mji-menu-item:disabled:hover { background: none; }
+button.mji-menu-item:disabled:not([aria-checked="true"]) { color: var(--mji-dim); }
+/* one that cannot be had: its name faded, the word that says why kept legible */
+button.mji-menu-item:disabled:not([aria-checked="true"]) .mji-menu-label { opacity: 0.5; }
+.mji-menu-check { flex: none; width: 12px; color: var(--mji-accent-text); }
 
 .mji-status {
 	position: absolute;
@@ -567,9 +585,12 @@ button.mji-tab:hover { color: var(--mji-text); }
 	color: var(--mji-dim);
 	font-size: 11px;
 	white-space: nowrap;
-	overflow: hidden;
+	/* clipped across, not upward, where its renderer menu opens */
+	overflow-x: clip;
+	overflow-y: visible;
 }
 .mji-status-button { height: 20px; font-size: 11px; }
+.mji-status-held { color: #e0b050; }
 .mji-status-watch { overflow: hidden; text-overflow: ellipsis; }
 .mji-status-notice { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #e0b050; }
 .mji-status-button[aria-pressed="true"] { color: var(--mji-accent-text); }

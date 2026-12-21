@@ -48,7 +48,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
   - **draw calls and triangles**: what each frame asks of the graphics card (WebGL and WebGPU), the number that tells whether batching is working
   - **memory**: a graph of what the page holds where the browser tells (Chromium ones), and of what the loaded assets take where it does not (Safari, Firefox), with the pooled objects
   - **cost by class**: press Record, and the `update` and the `draw` of every object are timed and summed by class, the dearest first, each with its own time and not its children's. A click on a class lists its instances in the Scene panel
-- **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn, and the draw calls of the last frame
+- **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn, the draw calls of the last frame, the renderer (WebGPU, WebGL 2 or Canvas) and what the sounds play through (Web Audio or HTML5 Audio, with "suspended" while the browser holds them back until a click). A click on the renderer lists the others, to load the page again on one of them: see [Another renderer](#another-renderer)
 - works on the WebGPU, WebGL and Canvas renderers, and draws nothing into the game's frame
 - it reads the game and leaves it as it was: the camera, the pause, the pointer and whatever was hidden are given back when it closes. The exception is an action the game itself added, which does what the game wrote it to do
 
@@ -174,6 +174,7 @@ inspector.selection.onChange((target) => {});
 inspector.selectionBack();           // what was selected before; selectionForward() to come back
 
 inspector.step();                    // one frame of the paused game; step(30) for thirty
+inspector.reloadOn("webgpu");        // the page again on another renderer ("webgl", "canvas"); null for the game's choice
 inspector.pick(x, y);                // what is under a point of the screen, front to back
 inspector.registerClassNames({ PlayerEntity });   // for a minified build
 inspector.watch(player, "health");   // keep a value in view: see "Watching values"
@@ -207,6 +208,10 @@ The profiler answers the three questions a slow game raises.
 **Which objects is it?** Press Record in the profiler. Every object's `update` and `draw` are timed and summed by class, each class with its own time (what a container spends in its children is theirs). Recording slows the game a little, so it is something to turn on to look and off again, and the page's clock is coarse (a tenth of a millisecond in most browsers), so a figure is an average over many calls: good for telling what is expensive from what is not. `inspector.recordCosts(true)` does the same from code.
 
 Memory is the last panel: what the page holds over time (a sawtooth is the garbage collector, a line that only climbs is a leak), and what the loaded assets take, which the Assets panel breaks down kind by kind and asset by asset.
+
+### Another renderer
+
+The status bar names the renderer drawing the game. A click on it lists the others, to see whether a slow frame or a wrong colour is the game's or one renderer's: the page is loaded again with `#webgpu`, `#webgl` or `#canvas` in its address, the flags the engine reads at start, its other flags kept. The game starts over, paused, and the inspector opens as it was, even where the game was running. Where the address already asks for one, the menu also offers the game's own choice, which takes the flag out. A renderer this browser cannot give is listed but not offered (no WebGPU adapter, no WebGL 2), and Canvas is not offered to a game with a 3D camera, which it does not draw. `inspector.reloadOn("webgpu")` does the same from code.
 
 ## From a script: the query API
 

@@ -168,6 +168,30 @@ describe("inspector under a Camera3d", () => {
 		cleanUp(inspector);
 	});
 
+	it("does not offer Canvas, which draws no 3D camera, and says why", async () => {
+		inspector.open();
+		const button = Array.from(
+			document.querySelectorAll<HTMLButtonElement>(".mji-status-button"),
+		).find((node) => node.textContent.startsWith("WebGL 2"));
+		button?.click();
+		const canvas = (): HTMLButtonElement | undefined =>
+			Array.from(
+				document.querySelectorAll<HTMLButtonElement>(
+					".mji-menu-up .mji-menu-item",
+				),
+			).find((item) => item.textContent.includes("Canvas"));
+		for (let tries = 0; canvas() === undefined && tries < 50; tries++) {
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		}
+		expect(canvas()?.disabled).toBe(true);
+		expect(canvas()?.querySelector(".mji-menu-hint")?.textContent).toBe(
+			"no 3D",
+		);
+		expect(canvas()?.title).toBe(
+			"Canvas does not draw a 3D camera: this game needs WebGL 2 or WebGPU",
+		);
+	});
+
 	it("selects the mesh under a click, and a HUD before a mesh", () => {
 		inspector.open();
 		pointer("pointerdown", 160, 100);

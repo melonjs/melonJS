@@ -11,6 +11,7 @@ export {
 } from "./actions/userActions.ts";
 export { EventLog, type LoggedEvent } from "./events/eventLog.ts";
 export type { OverlayName } from "./geometry/sceneOverlays.ts";
+export type { RendererName } from "./perf/backends.ts";
 export type {
 	MonitorReport,
 	MonitorSample,

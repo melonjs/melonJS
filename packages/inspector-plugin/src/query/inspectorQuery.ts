@@ -1,5 +1,6 @@
 import {
 	type Application,
+	audio,
 	Camera2d,
 	Camera3d,
 	Container,
@@ -406,13 +407,15 @@ export class InspectorQuery {
 	}
 
 	/**
-	 * What is running: the engine, the renderer, the camera, the level, how
-	 * much is in the scene and how fast it goes. The place to start.
+	 * What is running: the engine, the renderer, what the sounds play
+	 * through (`"webaudio"`, `"html5"` or `"none"`), the camera, the level,
+	 * how much is in the scene and how fast it goes. The place to start.
 	 * @returns the overview
 	 */
 	overview(): {
 		engine: string;
 		renderer: string;
+		audio: "webaudio" | "html5" | "none";
 		camera: "2d" | "3d";
 		screen: { width: number; height: number };
 		paused: boolean;
@@ -430,6 +433,7 @@ export class InspectorQuery {
 		return {
 			engine: version,
 			renderer: classOf(app.renderer as unknown as Renderable),
+			audio: audio.getBackend(),
 			camera: app.viewport instanceof Camera3d ? "3d" : "2d",
 			screen: { width: app.renderer.width, height: app.renderer.height },
 			paused: state.isPaused(),

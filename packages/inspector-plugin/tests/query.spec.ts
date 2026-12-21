@@ -117,6 +117,8 @@ describe("the query API", () => {
 		expect(inspector.isOpen).toBe(false);
 		const overview = query.overview();
 		expect(overview.renderer).toMatch(/WebGLRenderer$/);
+		// Chromium plays sounds through Web Audio
+		expect(overview.audio).toBe("webaudio");
 		expect(overview.camera).toBe("2d");
 		expect(overview.screen).toEqual({ width: 320, height: 200 });
 		expect(overview.inspectorOpen).toBe(false);

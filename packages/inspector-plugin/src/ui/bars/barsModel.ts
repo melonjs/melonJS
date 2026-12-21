@@ -1,7 +1,22 @@
-import { type Application, type Renderable, state, timer } from "melonjs";
+import {
+	type Application,
+	audio,
+	type Renderable,
+	state,
+	timer,
+} from "melonjs";
 import { allSuns, type Sun } from "../../geometry/lightGizmos.ts";
 import type { Orientation } from "../../geometry/orientation.ts";
 import { countScene } from "../../geometry/sceneOverlays.ts";
+import {
+	addressRenderer,
+	audioState,
+	cannotUse,
+	RENDERERS,
+	type RendererChoice,
+	rendererLabel,
+	rendererOf,
+} from "../../perf/backends.ts";
 import type { FrameMeter } from "../../perf/frameMeter.ts";
 import type { Selection } from "../../scene/selection.ts";
 import type { SelectionHistory } from "../../scene/selectionHistory.ts";
@@ -142,6 +157,29 @@ export class BarsModel {
 			eventsShowing: panels.isShowing("events"),
 			watching: this.sources.watching(),
 			notice: this.sources.notice(),
+			renderer: rendererLabel(app),
+			forced: addressRenderer(globalThis.location.hash),
+			audio: audio.getBackend(),
+			audioState: audioState(),
 		};
+	}
+
+	/**
+	 * The renderers the page can be loaded again on, each with why it
+	 * cannot be where it cannot. Asked when the menu opens: whether the
+	 * browser gives a WebGPU adapter is only known by asking it for one.
+	 * @returns the renderers, in the order the menu lists them
+	 */
+	async renderers(): Promise<RendererChoice[]> {
+		const { app } = this.sources;
+		const current = rendererOf(app);
+		return Promise.all(
+			RENDERERS.map(async ({ name, label }) => ({
+				name,
+				label,
+				current: name === current,
+				unavailable: await cannotUse(name, app),
+			})),
+		);
 	}
 }

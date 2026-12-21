@@ -218,7 +218,11 @@ export function Inspector(props: { ui: InspectorUi }) {
 				commands={ui.commands}
 			/>
 			<BottomStrip ui={ui} />
-			<StatusBar state={ui.bars.status} commands={ui.commands} />
+			<StatusBar
+				state={ui.bars.status}
+				commands={ui.commands}
+				renderers={() => ui.bars.renderers()}
+			/>
 			<ViewBar
 				state={ui.bars.viewBar}
 				commands={ui.commands}

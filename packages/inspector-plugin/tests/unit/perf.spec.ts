@@ -1,5 +1,6 @@
 import { Container, Renderable } from "melonjs";
 import { describe, expect, it } from "vitest";
+import { addressFor, addressRenderer } from "../../src/perf/backends.ts";
 import { CostRecorder } from "../../src/perf/costRecorder.ts";
 import { DrawCounter } from "../../src/perf/drawCounter.ts";
 import { heapBytes } from "../../src/perf/frameMeter.ts";
@@ -329,5 +330,45 @@ describe("the memory a page uses", () => {
 			expect(bytes).toBeGreaterThan(0);
 		}
 		expect(["number", "undefined"]).toContain(typeof bytes);
+	});
+});
+
+describe("the renderer the page's address asks for", () => {
+	it("is set in a page's address that had no flag", () => {
+		expect(addressFor("", "webgpu")).toBe("#webgpu");
+		expect(addressFor("#", "canvas")).toBe("#canvas");
+	});
+
+	it("replaces the one there, the other flags kept", () => {
+		expect(addressFor("#debug&webgl", "webgpu")).toBe("#debug&webgpu");
+		expect(addressFor("#webgl2&nocache", "canvas")).toBe("#nocache&canvas");
+		expect(addressFor("#canvas&mytag=value", "webgl")).toBe(
+			"#mytag=value&webgl",
+		);
+	});
+
+	it("keeps a route before the flags", () => {
+		expect(addressFor("#/level", "webgpu")).toBe("#/level?webgpu");
+		expect(addressFor("#/level?webgl&debug", "webgpu")).toBe(
+			"#/level?debug&webgpu",
+		);
+	});
+
+	it("is taken out for the game's own choice", () => {
+		expect(addressFor("#webgpu", null)).toBe("");
+		expect(addressFor("#debug&webgl", null)).toBe("#debug");
+		expect(addressFor("#/level?canvas", null)).toBe("#/level");
+	});
+
+	it("is read as the engine reads it", () => {
+		expect(addressRenderer("")).toBeNull();
+		expect(addressRenderer("#debug")).toBeNull();
+		expect(addressRenderer("#webgpu")).toBe("webgpu");
+		expect(addressRenderer("#/level?debug&webgl2")).toBe("webgl");
+		// WebGL before Canvas before WebGPU
+		expect(addressRenderer("#webgpu&canvas")).toBe("canvas");
+		expect(addressRenderer("#canvas&webgl")).toBe("webgl");
+		// only a bare flag counts
+		expect(addressRenderer("#webgl=false")).toBeNull();
 	});
 });

@@ -70,6 +70,7 @@ export {
 	type QueryValue,
 	type QueryView,
 	type InspectorProperty,
+	type RendererName,
 	type OverlayName,
 	registerClassNames,
 	Selection,

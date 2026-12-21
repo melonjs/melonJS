@@ -272,7 +272,7 @@ export const TOOLS: Tool[] = [
 	asks(
 		"game_overview",
 		"Overview of the game",
-		"What is running now: engine version, renderer, 2D or 3D camera, screen size, paused or not, the loaded level and its format, the cameras, the inspector's selection, and a performance reading. The place to start, and to check the state after an action.",
+		"What is running now: engine version, renderer, audio backend (webaudio, html5 or none), 2D or 3D camera, screen size, paused or not, the loaded level and its format, the cameras, the inspector's selection, and a performance reading. The place to start, and to check the state after an action.",
 		"overview",
 	),
 	asks(

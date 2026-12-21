@@ -12,6 +12,7 @@
 - Keys: `?`, or the toolbar's `?` button, lists the inspector's keys over the view; Escape puts the list away
 - Actions tab: a deleted action can be put back with Undo, for ten seconds, where it was in the list (`userActions.undoRemove()`)
 - Actions tab: an action's JavaScript is written in a field of code, coloured as it is typed as a shader's source is, where Tab indents and Enter keeps the indent
+- Status bar: the renderer (WebGPU, WebGL 2 or Canvas) and what the sounds play through (Web Audio or HTML5 Audio, and whether the browser holds them back); a click on the renderer loads the page again on another (`reloadOn()`), and `overview().audio` gives the audio backend
 
 ### Changed
 - Look: melonJS's own mark and colours, where the inspector was blue: its logo beside the name in the title, grays round its charcoal, its red for what is selected, pressed or in focus, and its green for a game that runs; text in either is light enough to read at 4.5:1 or more, and 3D nodes are violet, so that red means what is selected. A red ring shows what the keyboard is on, the Scene dock's arrows, eyes and stars are targets of 20 pixels at least, and its badges' letters are larger
@@ -20,6 +21,7 @@
 - Overlays: a mesh the camera stands in or beside, such as a floor or a wall, is outlined when selected and has its box drawn by the bounds overlay, where both were left out
 - Inspector dock: a 3D light shows its Light section without the size, transform and display rows, which do not apply to it, and without its values listed again as fields of its own
 - Inspector dock: a 2D light's intensity, and a game's own `intensity` or `range` field, are listed, where they were hidden
+- Inspector: open on a loading screen, or reopened by a reload before the game's own loading screen, it lets the game load and pauses it once it shows, where the game ran on, or stayed on its loading screen
 - Inspector: a selected node the game destroys while it runs under the open inspector, such as an enemy stomped on, is let go of, where the next frame threw
 - Profiler and status bar: their figures keep their place as they change, in fixed decimals and a room of their own, where the words after them moved
 - MCP server: a console message inside a console group gives the group's title, which holds the message of the engine's deprecation warnings, where the stack alone was given

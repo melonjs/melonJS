@@ -1,10 +1,9 @@
-import { useLayoutEffect, useRef } from "react";
 import type { OverlayName } from "../../geometry/sceneOverlays.ts";
 import type { Cell } from "../../util/store.ts";
 import type { CameraHold } from "../../view/cameraHold.ts";
 import type { InspectorCommands } from "../commands.ts";
 import { Button } from "../widgets/button.tsx";
-import { useCell, useLocal } from "../widgets/hooks.ts";
+import { useCell, useMenu } from "../widgets/hooks.ts";
 
 /** what the viewport header shows */
 export interface ViewBarState {
@@ -75,30 +74,7 @@ export function ViewBar(props: {
 			view.step(closer);
 		});
 	};
-	const [menuOpen, setMenuOpen] = useLocal(false);
-	const anchor = useRef<HTMLDivElement>(null);
-
-	// A click anywhere else closes the menu. Heard on the window, where a
-	// click on the game is heard too: it goes no further than that.
-	const close = useRef(setMenuOpen);
-	close.current = setMenuOpen;
-	useLayoutEffect(() => {
-		if (!menuOpen) {
-			return undefined;
-		}
-		const onOutside = (event: PointerEvent): void => {
-			if (
-				event.target instanceof Node &&
-				anchor.current?.contains(event.target) !== true
-			) {
-				close.current(false);
-			}
-		};
-		globalThis.addEventListener("pointerdown", onOutside, true);
-		return () => {
-			globalThis.removeEventListener("pointerdown", onOutside, true);
-		};
-	}, [menuOpen]);
+	const [menuOpen, setMenuOpen, anchor] = useMenu();
 
 	// the button says how many are on, so a closed menu still tells; the
 	// outline and the lights are not counted: they are on unless turned off
