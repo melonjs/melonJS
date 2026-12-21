@@ -248,7 +248,17 @@ async function mcpSession(cwd) {
 	const child = spawn(
 		process.execPath,
 		[join(HERE, "bin", "create-melonjs.js"), "mcp"],
-		{ cwd, stdio: ["pipe", "pipe", "inherit"] },
+		{
+			cwd,
+			stdio: ["pipe", "pipe", "inherit"],
+			// the browser of this workspace's Playwright, which the pages above
+			// ran in: the inspector the game installed comes with the newest
+			// Playwright, whose browser CI's image may not have yet
+			env: {
+				...process.env,
+				MELONJS_INSPECTOR_BROWSER: chromium.executablePath(),
+			},
+		},
 	);
 	const pending = new Map();
 	let buffer = "";
