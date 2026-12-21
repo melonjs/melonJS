@@ -32,6 +32,8 @@ const count = (tag: string) => data.filter((d) => d.tags.includes(tag)).length;
 const parts = (text: string) =>
 	text.split("`").map((part, i) => ({ part, code: i % 2 === 1 }));
 const title = "melonJS Examples · HTML5 Game Engine Demos and Games";
+// what the gallery's picture shows, for its link previews and its structured data
+const previewAlt = "Screenshots of games made with melonJS";
 // about 155 characters: what a search result shows
 const description = `${examples.length} examples of melonJS, the open source HTML5 game engine: 2D and 3D games, physics, Tiled and LDtk maps, lighting and shaders, with their code.`;
 ---
@@ -53,8 +55,11 @@ const description = `${examples.length} examples of melonJS, the open source HTM
 			description={description}
 			url={SITE_URL}
 			image={GALLERY_PREVIEW}
-			imageAlt="Screenshots of games made with melonJS"
-			jsonLd={galleryJsonLd(title, description)}
+			imageAlt={previewAlt}
+			jsonLd={galleryJsonLd(title, description, {
+				image: GALLERY_PREVIEW,
+				caption: previewAlt,
+			})}
 		/>
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

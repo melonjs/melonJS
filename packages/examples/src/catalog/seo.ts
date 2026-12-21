@@ -142,22 +142,42 @@ export const exampleJsonLd = (e: Example, github: string) => {
 	};
 };
 
-/** the gallery: a collection page listing every example */
-export const galleryJsonLd = (name: string, description: string) => ({
-	"@context": "https://schema.org",
-	"@type": "CollectionPage",
-	name,
-	description,
-	url: SITE_URL,
-	publisher,
-	mainEntity: {
-		"@type": "ItemList",
-		numberOfItems: examples.length,
-		itemListElement: examples.map((e, i) => ({
-			"@type": "ListItem",
-			position: i + 1,
-			url: pageUrl(e),
-			name: e.title,
-		})),
-	},
-});
+/**
+ * the gallery: a collection page listing every example, with its picture
+ * (the 1200×630 one its link previews show) and each example's, so that a
+ * parser of the page finds them as the sitemap gives them
+ */
+export const galleryJsonLd = (
+	name: string,
+	description: string,
+	preview: { image: string; caption: string },
+) => {
+	const picture = {
+		"@type": "ImageObject",
+		url: absolute(preview.image),
+		width: 1200,
+		height: 630,
+		caption: preview.caption,
+	};
+	return {
+		"@context": "https://schema.org",
+		"@type": "CollectionPage",
+		name,
+		description,
+		url: SITE_URL,
+		image: picture,
+		primaryImageOfPage: picture,
+		publisher,
+		mainEntity: {
+			"@type": "ItemList",
+			numberOfItems: examples.length,
+			itemListElement: examples.map((e, i) => ({
+				"@type": "ListItem",
+				position: i + 1,
+				url: pageUrl(e),
+				name: e.title,
+				image: absolute(e.preview),
+			})),
+		},
+	};
+};
