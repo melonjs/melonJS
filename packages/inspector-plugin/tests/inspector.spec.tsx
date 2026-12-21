@@ -25,6 +25,7 @@ import {
 	expect,
 	it,
 	onTestFinished,
+	vi,
 } from "vitest";
 import { page } from "vitest/browser";
 import { InspectorPlugin, pickAll } from "../src/index.ts";
@@ -131,6 +132,37 @@ describe.each([
 		it("is closed until asked, and adds nothing visible", () => {
 			expect(inspector.isOpen).toBe(false);
 			expect(document.querySelector<HTMLElement>(".mji")?.hidden).toBe(true);
+		});
+
+		it("shows a button over the game's bottom-left corner while closed, which opens it", () => {
+			cleanUp(inspector);
+			inspector = new InspectorPlugin({ button: true }, app);
+			const button = document.querySelector<HTMLButtonElement>(".mji-launch");
+			expect(button?.hidden).toBe(false);
+			expect(button?.textContent).toBe("Inspector(I)");
+			const canvas = app.renderer.getCanvas().getBoundingClientRect();
+			const box = button?.getBoundingClientRect();
+			expect(box?.left).toBeCloseTo(Math.max(canvas.left, 0) + 12, 0);
+			expect(box?.bottom).toBeCloseTo(
+				Math.min(canvas.bottom, globalThis.innerHeight) - 12,
+				0,
+			);
+			button?.click();
+			expect(inspector.isOpen).toBe(true);
+			expect(button?.hidden).toBe(true);
+			inspector.close();
+			expect(button?.hidden).toBe(false);
+			inspector.destroy();
+			expect(document.querySelector(".mji-launch")).toBeNull();
+		});
+
+		it("shows no button when told not to, nor where a script drives the browser", () => {
+			// these tests are such a browser
+			expect(globalThis.navigator.webdriver).toBe(true);
+			expect(document.querySelector(".mji-launch")).toBeNull();
+			cleanUp(inspector);
+			inspector = new InspectorPlugin({ button: false }, app);
+			expect(document.querySelector(".mji-launch")).toBeNull();
 		});
 
 		it("opens on its key, pauses the game, and closes on the same key", () => {
@@ -459,6 +491,77 @@ describe.each([
 		const recordButton = (): HTMLElement | null =>
 			document.querySelector<HTMLElement>(".mji-record");
 
+		it("names the renderer and what the sounds play through, and offers the other renderers", async () => {
+			const label = renderer === video.WEBGL ? "WebGL 2" : "Canvas";
+			inspector.open();
+			frame();
+			await wait(300);
+			const button = Array.from(
+				document.querySelectorAll<HTMLButtonElement>(".mji-status-button"),
+			).find((node) => node.textContent.startsWith(label));
+			expect(button?.textContent).toBe(`${label} ▴`);
+			// Chromium has Web Audio; the test page loaded no sound, so no
+			// context was made, and none is made to say so
+			expect(document.querySelector(".mji-status")?.textContent).toContain(
+				"Web Audio",
+			);
+
+			const reloads: (string | null)[] = [];
+			const reloadOn = vi
+				.spyOn(inspector, "reloadOn")
+				.mockImplementation((to) => {
+					reloads.push(to);
+				});
+			onTestFinished(() => {
+				reloadOn.mockRestore();
+			});
+			button?.click();
+			const items = (): HTMLButtonElement[] =>
+				Array.from(
+					document.querySelectorAll<HTMLButtonElement>(
+						".mji-menu-up .mji-menu-item",
+					),
+				);
+			for (let tries = 0; items().length === 0 && tries < 50; tries++) {
+				await wait(20);
+			}
+			expect(
+				items().map(
+					(item) => item.querySelector(".mji-menu-label")?.textContent,
+				),
+			).toEqual(["WebGPU", "WebGL 2", "Canvas"]);
+			const current = items().filter(
+				(item) => item.getAttribute("aria-checked") === "true",
+			);
+			expect(current.map((item) => item.textContent)).toEqual([
+				`✓${label}#${renderer === video.WEBGL ? "webgl" : "canvas"}`,
+			]);
+			expect(current[0].disabled).toBe(true);
+
+			// above the status bar, and not cut off by it
+			const menu = document.querySelector(".mji-menu-up");
+			const bar = document.querySelector(".mji-status");
+			const box = menu?.getBoundingClientRect();
+			expect(box?.bottom).toBeLessThanOrEqual(
+				bar?.getBoundingClientRect().top ?? 0,
+			);
+			const seen = document.elementFromPoint(
+				(box?.left ?? 0) + 20,
+				(box?.top ?? 0) + 10,
+			);
+			expect(menu?.contains(seen)).toBe(true);
+
+			// a 2D game can be drawn by either: the other one reloads the page on it
+			const other = renderer === video.WEBGL ? "canvas" : "webgl";
+			const choice = items().find((item) =>
+				item.textContent.endsWith(`#${other}`),
+			);
+			expect(choice?.disabled).toBe(false);
+			choice?.click();
+			expect(reloads).toEqual([other]);
+			expect(menu?.hasAttribute("hidden")).toBe(true);
+		});
+
 		it("counts the draw calls of a frame on WebGL, and has none to count on Canvas", async () => {
 			// something that is drawn: a renderable draws nothing by itself
 			const image = document.createElement("canvas");
@@ -484,7 +587,7 @@ describe.each([
 				frame();
 				expect(
 					document.querySelector(".mji-graph-legend")?.textContent,
-				).toMatch(/\d+ draw calls\d+ triangles/);
+				).toMatch(/[\d,]+ draw calls[\d,]+ triangles/);
 			} else {
 				expect(cell?.hidden).toBe(true);
 			}
@@ -1373,7 +1476,9 @@ describe.each([
 				document.querySelector(".mji-bounds path")?.getAttribute("d") ?? "";
 			expect(drawn("bounds")).toBe(0);
 			// the menu opens from its button, and closes on a click elsewhere
-			const menu = document.querySelector<HTMLElement>(".mji-menu");
+			const menu = document.querySelector<HTMLElement>(
+				".mji-viewbar .mji-menu",
+			);
 			const button = Array.from(
 				document.querySelectorAll<HTMLElement>(".mji-viewbar .mji-button"),
 			).find((node) => node.textContent.includes("Overlays"));
@@ -1507,7 +1612,7 @@ describe.each([
 			// once the heap is told, the graph is the heap's and the warning goes
 			data.addMemory(8 * 1048576, 3);
 			expect(panel.element.querySelector(".mji-graph-warning")).toBeNull();
-			expect(panel.element.textContent).toContain("heap 8 MB");
+			expect(panel.element.textContent).toContain("heap 8.0 MB");
 			panel.unmount();
 		});
 

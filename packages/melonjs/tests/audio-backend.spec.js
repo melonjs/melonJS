@@ -607,6 +607,44 @@ describe("audio backend", () => {
 		});
 	});
 
+	describe("getBackend()", () => {
+		// the fields it reads, put back after each test: the engine is shared
+		let saved;
+		beforeEach(() => {
+			saved = {
+				ctx: audioEngine.ctx,
+				usingWebAudio: audioEngine.usingWebAudio,
+				noAudio: audioEngine.noAudio,
+			};
+		});
+		afterEach(() => {
+			Object.assign(audioEngine, saved);
+		});
+
+		it("says Web Audio where the browser has it, as Chromium does", () => {
+			expect(audio.getBackend()).toBe("webaudio");
+		});
+
+		it("never creates the context it reports on", () => {
+			// a game that has loaded no sound has none yet: asking must not make one
+			audioEngine.ctx = null;
+			expect(audio.getBackend()).toBe("webaudio");
+			expect(audioEngine.ctx).toBeNull();
+		});
+
+		it("says HTML5 Audio once the engine has fallen back to it", () => {
+			// a browser that refused the context: ensureContext turned Web Audio off
+			audioEngine.ctx = null;
+			audioEngine.usingWebAudio = false;
+			expect(audio.getBackend()).toBe("html5");
+		});
+
+		it("says none where the browser plays no audio", () => {
+			audioEngine.noAudio = true;
+			expect(audio.getBackend()).toBe("none");
+		});
+	});
+
 	describe("network loading path", () => {
 		// Every other audio test uses a `data:` URL, which takes the base64 branch
 		// and never touches the network code. These load a real file so the fetch

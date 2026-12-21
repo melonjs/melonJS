@@ -84,8 +84,71 @@ async function screenOf(
 	return found.screen;
 }
 
+/** keys held down for the frames a tool runs */
+const heldKeys = z
+	.array(z.string().min(1))
+	.min(1)
+	.max(8)
+	.optional()
+	.describe(
+		'Keys held down for every frame it runs, as press_keys names them: ["ArrowRight"], ["Space"]; released after.',
+	);
+
 /**
- * The middle of a node on the game's screen.
+ * Run frames of the game with keys held down for all of them, as a player
+ * holds them: the game is paused before the keys go down, so that no frame
+ * of the running game takes a press first (a jump bound to fire once per
+ * press would be spent), then the keys are held while the frames run.
+ * @param session - the open game
+ * @param keys - the keys, or nothing for none
+ * @param run - what runs the frames
+ * @returns what it gave
+ */
+async function withKeys<T>(
+	session: GameSession,
+	keys: unknown,
+	run: () => Promise<T>,
+): Promise<T> {
+	if (!Array.isArray(keys) || keys.length === 0) {
+		return run();
+	}
+	// pauses the game, and runs no frame
+	await session.ask("step", 0, { pause: true });
+	return session.holding(keys as string[], run);
+}
+
+/**
+ * The part of an area that is on the game's screen, in whole renderer
+ * pixels. A node's `screen` is whole, not cut to the screen: one half off
+ * it keeps its size, and a floor the camera stands over reaches far past it.
+ * What is clicked, cropped and measured is the part a player sees.
+ * @param session - the open game
+ * @param area - the area, in renderer pixels
+ * @param what - what the area is, for the error: "That area", "Node n5"
+ * @returns the part on the screen
+ */
+async function onScreen(
+	session: GameSession,
+	area: PictureRect,
+	what: string,
+): Promise<PictureRect> {
+	const { screen } = (await session.ask("overview")) as {
+		screen: { width: number; height: number };
+	};
+	const x = Math.max(0, Math.floor(area.x));
+	const y = Math.max(0, Math.floor(area.y));
+	const right = Math.min(screen.width, Math.ceil(area.x + area.width));
+	const bottom = Math.min(screen.height, Math.ceil(area.y + area.height));
+	if (right <= x || bottom <= y) {
+		throw new Error(
+			`${what} is off the screen, which is ${String(screen.width)} × ${String(screen.height)}.`,
+		);
+	}
+	return { x, y, width: right - x, height: bottom - y };
+}
+
+/**
+ * The middle of the part of a node on the game's screen.
  * @param session - the open game
  * @param node - the node's id
  * @returns the point, in renderer pixels
@@ -94,17 +157,21 @@ async function middleOf(
 	session: GameSession,
 	node: string,
 ): Promise<{ x: number; y: number }> {
-	const screen = await screenOf(session, node);
+	const seen = await onScreen(
+		session,
+		await screenOf(session, node),
+		`Node ${node}`,
+	);
 	return {
-		x: Math.round(screen.x + screen.width / 2),
-		y: Math.round(screen.y + screen.height / 2),
+		x: Math.floor(seen.x + seen.width / 2),
+		y: Math.floor(seen.y + seen.height / 2),
 	};
 }
 
 /**
- * The area a tool is given: a node's rectangle with a margin round it, an
- * area as it is, a point as an area of one pixel, or `undefined` for the
- * whole screen.
+ * The area a tool is given, cut to the screen: a node's rectangle with a
+ * margin round it, an area, a point as an area of one pixel, or `undefined`
+ * for the whole screen.
  * @param session - the open game
  * @param given - the tool's arguments
  * @param margin - the margin round a node, in renderer pixels
@@ -117,18 +184,26 @@ async function areaOf(
 ): Promise<PictureRect | undefined> {
 	if (typeof given.node === "string") {
 		const screen = await screenOf(session, given.node);
-		return {
-			x: screen.x - margin,
-			y: screen.y - margin,
-			width: screen.width + margin * 2,
-			height: screen.height + margin * 2,
-		};
+		return onScreen(
+			session,
+			{
+				x: screen.x - margin,
+				y: screen.y - margin,
+				width: screen.width + margin * 2,
+				height: screen.height + margin * 2,
+			},
+			`Node ${given.node}`,
+		);
 	}
 	if (typeof given.rect === "object" && given.rect !== null) {
-		return given.rect as PictureRect;
+		return onScreen(session, given.rect as PictureRect, "That area");
 	}
 	if (typeof given.x === "number" && typeof given.y === "number") {
-		return { x: given.x, y: given.y, width: 1, height: 1 };
+		return onScreen(
+			session,
+			{ x: given.x, y: given.y, width: 1, height: 1 },
+			"That point",
+		);
 	}
 	return undefined;
 }
@@ -197,7 +272,7 @@ export const TOOLS: Tool[] = [
 	asks(
 		"game_overview",
 		"Overview of the game",
-		"What is running now: engine version, renderer, 2D or 3D camera, screen size, paused or not, the loaded level and its format, the cameras, the inspector's selection, and a performance reading. The place to start, and to check the state after an action.",
+		"What is running now: engine version, renderer, audio backend (webaudio, html5 or none), 2D or 3D camera, screen size, paused or not, the loaded level and its format, the cameras, the inspector's selection, and a performance reading. The place to start, and to check the state after an action.",
 		"overview",
 	),
 	asks(
@@ -308,7 +383,7 @@ export const TOOLS: Tool[] = [
 	asks(
 		"monitor_game",
 		"Monitor performance and memory",
-		"Follow the game for some seconds and report what was measured: frames a second, the time of a frame (least, most, average, 95th percentile), how many frames missed a sixtieth of a second, the heap's growth, the assets' memory and the pools at both ends, and readings along the way. With `costs`, also what each class of object cost a frame in update and draw, the dearest first. The game must be running. The call takes as long as it monitors. Run it before and after a change to compare.",
+		"Follow the game for some seconds and report what was measured: frames a second, the time of a frame (least, most, average, 95th percentile), how many frames missed a sixtieth of a second, the draw calls and triangles a frame asked of the graphics card (WebGL and WebGPU: whether batching and instancing work), the heap's growth, the assets' memory and the pools at both ends, and readings along the way. With `costs`, also what each class of object cost a frame in update and draw, the dearest first. The game must be running. The call takes as long as it monitors. Run it before and after a change to compare.",
 		"monitor",
 		{
 			seconds: z
@@ -356,7 +431,7 @@ export const TOOLS: Tool[] = [
 		name: "click_game",
 		title: "Click the game",
 		description:
-			"Click the game as a player does: at a point of its screen, in renderer pixels from its top left, or in the middle of a node, by its id. Use nodes_at first to know what is at a point.",
+			"Click the game as a player does: at a point of its screen, in renderer pixels from its top left, or in the middle of what a player sees of a node, by its id. Use nodes_at first to know what is at a point.",
 		input: {
 			x: z
 				.number()
@@ -403,7 +478,7 @@ export const TOOLS: Tool[] = [
 		name: "step_frames",
 		title: "Run the game frame by frame",
 		description:
-			"Run the game for an exact number of frames, then leave it paused: each frame is updated and drawn as a frame of the running game, one logic step long (a sixtieth of a second unless the game says otherwise). A running game is paused first. Use it to catch what lasts one frame (a collision, the first frame of an animation), or to drive the game the same way on every run where `wait` lets a different number of frames go by. It changes the game, by letting it run. Returns whether the frames ran: not while the game is loading. Pass `resume` to let the game run again afterwards; without it the game stays paused, and `wait`, `press_keys` and `monitor_game` see a game that does not move.",
+			"Run the game for an exact number of frames, then leave it paused: each frame is updated and drawn as a frame of the running game, one logic step long (a sixtieth of a second unless the game says otherwise). A running game is paused first. Use it to catch what lasts one frame (a collision, the first frame of an animation), or to drive the game the same way on every run where `wait` lets a different number of frames go by. With `keys`, they are held down for every frame, as a player holds them: a walk of exactly 30 frames. It changes the game, by letting it run. Returns whether the frames ran: not while the game is loading. Pass `resume` to let the game run again afterwards; without it the game stays paused, and `wait`, `press_keys` and `monitor_game` see a game that does not move.",
 		input: {
 			frames: z
 				.number()
@@ -418,15 +493,15 @@ export const TOOLS: Tool[] = [
 				.describe(
 					"Run the game again once the frames are done (false: it stays paused).",
 				),
+			keys: heldKeys,
 		},
 		readOnly: false,
 		run: async (session, given) => {
 			const frames = typeof given.frames === "number" ? given.frames : 1;
 			const resume = given.resume === true;
-			const stepped = await session.ask("step", frames, {
-				pause: true,
-				resume,
-			});
+			const stepped = await withKeys(session, given.keys, () =>
+				session.ask("step", frames, { pause: true, resume }),
+			);
 			return {
 				data: { stepped: stepped === true, frames, paused: !resume },
 			};
@@ -436,7 +511,7 @@ export const TOOLS: Tool[] = [
 		name: "trace_values",
 		title: "Follow values frame by frame",
 		description:
-			"Run the game an exact number of frames, as step_frames does, and read values of one node after each: its position over a jump, its velocity as it lands, a flag that flips. Values are dotted paths on the node, as its code names them: `pos.y`, `body.vel.y`, `alpha`, `renderable.currentAnimation`. Frame 0 is the game as found. The game is paused first and stays paused. A value that is an object is written as the inspector writes it; one that is not there is null.",
+			'Run the game an exact number of frames, as step_frames does, and read values of one node after each: its position over a jump, its velocity as it lands, a flag that flips. Values are dotted paths on the node, as its code names them: `pos.y`, `body.vel.y`, `alpha`, `renderable.currentAnimation`. Frame 0 is the game as found. The game is paused first and stays paused. With `keys`, they are held down for every frame: a jump traced from the frame it starts (`keys: ["Space"]`), a walk with the arrow held. A value that is an object is written as the inspector writes it; one that is not there is null.',
 		input: {
 			id,
 			paths: z
@@ -451,15 +526,18 @@ export const TOOLS: Tool[] = [
 				.max(600)
 				.optional()
 				.describe("How many frames to run (60)."),
+			keys: heldKeys,
 		},
 		readOnly: false,
 		run: async (session, given) => ({
 			data: found(
-				await session.ask(
-					"trace",
-					given.id,
-					given.paths,
-					typeof given.frames === "number" ? given.frames : 60,
+				await withKeys(session, given.keys, () =>
+					session.ask(
+						"trace",
+						given.id,
+						given.paths,
+						typeof given.frames === "number" ? given.frames : 60,
+					),
 				),
 				`No node ${String(given.id)} in the scene.`,
 			),
@@ -507,7 +585,7 @@ export const TOOLS: Tool[] = [
 		name: "move_view",
 		title: "Look from elsewhere",
 		description:
-			"Open the inspector's view and move it: onto a node, whole, in the middle; along a world axis (3D); closer or further. Opening it pauses the game and lends its camera to the inspector, until close_inspector. `overlays` draws over the game every bounding box, every body's collision shapes, an arrow on every moving body, or the lights. Then take a screenshot: it is that view. Use it to look at something the game's camera does not show well.",
+			"Open the inspector's view and move it: onto a node, whole, in the middle; along a world axis (3D); closer or further. Opening it pauses the game and lends its camera to the inspector, until close_inspector. `overlays` draws over the game every bounding box, every body's collision shapes, an arrow on every moving body, or the lights. It answers where the view stands (`at`, in world units) and, in 3D, which way it looks (`looking`, of length 1; `y` grows downward, so 0, 1, 0 looks straight down). Then take a screenshot: it is that view. Use it to look at something the game's camera does not show well.",
 		input: {
 			node: id.optional().describe("Bring this node to the middle, whole."),
 			along: z
@@ -539,7 +617,11 @@ export const TOOLS: Tool[] = [
 		run: async (session, given) => {
 			const { overlays, ...move } = given;
 			const view = found(
-				(await session.ask("view", move)) as { readout: string } | null,
+				(await session.ask("view", move)) as {
+					readout: string;
+					at: { x: number; y: number; z?: number };
+					looking: { x: number; y: number; z: number } | null;
+				} | null,
 				`No node ${String(given.node)} in the scene.`,
 			);
 			const shown =

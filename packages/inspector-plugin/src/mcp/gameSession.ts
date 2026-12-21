@@ -83,10 +83,10 @@ function framesOf(stack: string | undefined): string[] {
 // a console call's arguments as the console writes them: `%s`, `%d`, `%o`
 // filled in, `%c` and its style dropped
 function consoleText(values: string[]): string {
-	const [first, ...rest] = values;
-	if (first === undefined) {
+	if (values.length === 0) {
 		return "";
 	}
+	const [first, ...rest] = values;
 	let next = 0;
 	const text = first.replace(/%[sdifoOc%]/g, (token) => {
 		if (token === "%%") {
@@ -123,6 +123,8 @@ export class GameSession {
 	private page: Page | null = null;
 	/** what the page said, in the order it said it, logs among the rest */
 	private messages: PageMessage[] = [];
+	/** the titles of the console groups open now, the outermost first */
+	private groups: string[] = [];
 	private readonly pictures = new Map<string, string>();
 	private opened = 0;
 	private address = "";
@@ -163,6 +165,7 @@ export class GameSession {
 		this.page = page;
 		this.address = url;
 		this.messages = [];
+		this.groups = [];
 		this.pictures.clear();
 		this.opened = Date.now();
 		if (options.seed !== undefined) {
@@ -239,13 +242,32 @@ export class GameSession {
 	 */
 	async press(keys: string[], holdMs: number): Promise<void> {
 		const page = this.current();
+		await this.holding(keys, () => page.waitForTimeout(holdMs));
+	}
+
+	/**
+	 * Hold keys down while something runs, as a player holds them through
+	 * the frames played: all down before it, released after it, whatever
+	 * becomes of it.
+	 * @param keys - the keys, as Playwright names them: `"ArrowRight"`, `"Space"`, `"a"`
+	 * @param run - what runs while they are held
+	 * @returns what it gave
+	 */
+	async holding<T>(keys: string[], run: () => Promise<T>): Promise<T> {
+		if (keys.length === 0) {
+			return run();
+		}
+		const page = this.current();
 		await this.focus();
 		for (const key of keys) {
 			await page.keyboard.down(key);
 		}
-		await page.waitForTimeout(holdMs);
-		for (const key of [...keys].reverse()) {
-			await page.keyboard.up(key);
+		try {
+			return await run();
+		} finally {
+			for (const key of [...keys].reverse()) {
+				await page.keyboard.up(key);
+			}
 		}
 	}
 
@@ -387,6 +409,29 @@ export class GameSession {
 		}
 	}
 
+	// A console call, of a type as the browser names it. A group's title is
+	// a message of its own, and is said again with each message in it: the
+	// engine says what is deprecated in a group's title, and its stack in a
+	// warning inside it.
+	private heard(type: string, text: string, frames: string[] = []): void {
+		if (type === "endGroup") {
+			this.groups.pop();
+			return;
+		}
+		const said =
+			this.groups.length === 0 ? text : `${this.groups.join(": ")}: ${text}`;
+		const kind =
+			type === "error" || type === "assert"
+				? "error"
+				: type === "warning"
+					? "warning"
+					: "log";
+		this.note(kind, said, frames);
+		if (type === "startGroup" || type === "startGroupCollapsed") {
+			this.groups.push(text);
+		}
+	}
+
 	// What the page says on its console, with where it said it: the browser's
 	// own protocol gives each console call its stack, which a console event
 	// does not. A browser without it says the text alone.
@@ -394,12 +439,6 @@ export class GameSession {
 		try {
 			const protocol = await page.context().newCDPSession(page);
 			protocol.on("Runtime.consoleAPICalled", (call) => {
-				const kind =
-					call.type === "error" || call.type === "assert"
-						? "error"
-						: call.type === "warning"
-							? "warning"
-							: "log";
 				const text = consoleText(
 					call.args.map((arg) =>
 						arg.value !== undefined
@@ -411,16 +450,12 @@ export class GameSession {
 					(frame) =>
 						`${frame.functionName === "" ? "(anonymous)" : frame.functionName} (${frame.url}:${String(frame.lineNumber + 1)}:${String(frame.columnNumber + 1)})`,
 				);
-				this.note(kind, text, frames);
+				this.heard(call.type, text, frames);
 			});
 			await protocol.send("Runtime.enable");
 		} catch {
 			page.on("console", (message) => {
-				const type = message.type();
-				this.note(
-					type === "error" ? "error" : type === "warning" ? "warning" : "log",
-					message.text(),
-				);
+				this.heard(message.type(), message.text());
 			});
 		}
 	}

@@ -20,13 +20,13 @@ const PREVIEW_HEIGHT = 132;
 /** the color each kind of asset is drawn in, in the memory bar */
 const KIND_COLORS: Record<string, string> = {
 	image: "#5b9dee",
-	gltf: "#fc7f7f",
+	gltf: "#b58cf2",
 	obj: "#f0a03c",
 	tmx: "#8eef97",
 	json: "#f6d267",
-	binary: "#b58cf2",
+	binary: "#6cc7e6",
 };
-const OTHER_COLOR = "#8b92a0";
+const OTHER_COLOR = "#929292";
 const HEADINGS = new Map(ASSET_KINDS);
 
 function sizeOf(picture: AssetPicture): { width: number; height: number } {

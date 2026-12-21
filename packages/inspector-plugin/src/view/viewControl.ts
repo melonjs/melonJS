@@ -9,6 +9,17 @@ import type { ScreenFrustum, ScreenRect } from "../geometry/screenBounds.ts";
 import { OrbitView } from "./orbitView.ts";
 import { PanZoomView } from "./panZoomView.ts";
 
+/** where a view stands and which way it looks, in world units */
+export interface ViewPlace {
+	/** in 3D, the camera's eye; in 2D, the middle of what it shows */
+	at: { x: number; y: number; z?: number };
+	/**
+	 * in 3D, the way it looks, of length 1 (`y` grows downward, as on the
+	 * screen); `null` in 2D, which looks one way only
+	 */
+	looking: { x: number; y: number; z: number } | null;
+}
+
 /**
  * Moves the game's own camera while the inspector is open, and puts it back
  * as it was. One kind for each kind of camera: a 2D view slides and zooms,
@@ -17,6 +28,11 @@ import { PanZoomView } from "./panZoomView.ts";
 export interface ViewControl {
 	/** how far in the view is, as the toolbar prints it */
 	readonly readout: string;
+	/**
+	 * Where the view stands and which way it looks.
+	 * @returns the place, in world units
+	 */
+	place: () => ViewPlace;
 	/**
 	 * Where the world's three axes point in the view, for an orientation
 	 * gizmo.

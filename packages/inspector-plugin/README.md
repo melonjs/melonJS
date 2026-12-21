@@ -14,7 +14,7 @@ Both are examples of this repository as they are, the [platformer](https://githu
 
 Press a key and the game pauses between two docks, as in a scene editor: the tree of everything in the world on one side, the properties of whatever you click on the other. Move the view around the level, or orbit a 3D scene, without the game knowing. Close it and the game carries on where it was.
 
-- **Scene dock**: the world as a tree, as containers hold it, then the stage's cameras, with a filter by name, class or detail. A node without a name shows what tells it from the others: its Tiled class, what its body collides as, its Tiled id. Lines link each node to what holds it, and two buttons open the whole tree or close it again
+- **Scene dock**: the world as a tree, as containers hold it, then the stage's cameras, with a filter by name, class or detail. A node without a name shows what tells it from the others: the words a text shows, a 3D light's type, its Tiled class, what its body collides as, its Tiled id. Lines link each node to what holds it, and two buttons open the whole tree or close it again
 - **what each node has**, as small marks at the end of its row, so that the nodes worth opening are told from the others without selecting each: `B` a physics body, `fx` shader effects, `A` animations, `L` placed by the level (a Tiled object, an LDtk entity)
 - **bookmarks**: the star on a row keeps that node in a list under the tree, a click away however deep it is, and still there after a reload
 - **Assets panel**, behind a tab of the same dock: everything the game has loaded, by kind (images, maps, models, sounds, JSON...), with thumbnails and a filter. A click shows an asset larger with what is known of it: an image's size, a map's size in tiles and its layers, a model's meshes, what it takes in memory, where it was loaded from. At the top, what all of it takes in memory: the total, a bar by kind, and a graph over time, which steps up and down as levels are loaded and unloaded
@@ -45,10 +45,10 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **reload on change**: the page is loaded again when one of the files it loaded changes on the server (a script, a map, an image, a model), and the inspector comes back as it was: open, with the same selection, overlays and profiler
 - **a profiler** in a panel under the viewport, from the status bar or `P`, to understand how a game runs:
   - **frame times**: a graph of what each frame's update and draw took, against the 60 frames a second line, with how many frames were slow
-  - **draw calls and triangles**: what each frame asks of the graphics card (WebGL), the number that tells whether batching is working
+  - **draw calls and triangles**: what each frame asks of the graphics card (WebGL and WebGPU), the number that tells whether batching is working
   - **memory**: a graph of what the page holds where the browser tells (Chromium ones), and of what the loaded assets take where it does not (Safari, Firefox), with the pooled objects
   - **cost by class**: press Record, and the `update` and the `draw` of every object are timed and summed by class, the dearest first, each with its own time and not its children's. A click on a class lists its instances in the Scene panel
-- **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn, and the draw calls of the last frame
+- **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn, the draw calls of the last frame, the renderer (WebGPU, WebGL 2 or Canvas) and what the sounds play through (Web Audio or HTML5 Audio, with "suspended" while the browser holds them back until a click). A click on the renderer lists the others, to load the page again on one of them: see [Another renderer](#another-renderer)
 - works on the WebGPU, WebGL and Canvas renderers, and draws nothing into the game's frame
 - it reads the game and leaves it as it was: the camera, the pause, the pointer and whatever was hidden are given back when it closes. The exception is an action the game itself added, which does what the game wrote it to do
 
@@ -75,7 +75,7 @@ await app.init();
 plugin.register(InspectorPlugin, "inspector");
 ```
 
-Press `I` to open it, and `I` again to close it.
+Press `I` to open it, and `I` again to close it, or click the **Inspector** button in the game's bottom-left corner, the way in on a phone or a tablet. The button is left out with `button: false`, for a game that opens the inspector itself, and in a browser a script drives (`navigator.webdriver`: a test, a screenshot tool, the MCP server), where `button: true` shows it all the same.
 
 Keep it out of a production build:
 
@@ -125,7 +125,8 @@ With a second screen, the game can have the first to itself. Six panes move out,
 | `B`, `C`, `V`, `L` | draw every bounding box, every collision shape, every velocity, the lights | the same |
 | `O` | outline the selection, or stop | the same |
 | `[` / `]`, or the toolbar's arrows | back to what was selected before, and forward again | the same |
-| `Esc` | clear the selection | the same |
+| `Esc` | clear the selection (or put the list of keys away) | the same |
+| `?`, or the toolbar's `?` | list these keys over the view | the same |
 | double click on a row of the Scene dock | select it and centre the view on it | the same |
 
 In a 3D scene a click finds meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), and a floor that set `pickable` to false too: that flag keeps a mesh from the game's own picking, not from the inspector.
@@ -134,7 +135,7 @@ With **Pick** off in the toolbar, none of the rows about the pointer apply: clic
 
 While the game runs, the keyboard is the game's: of all these keys, only the one that opens and closes the inspector is read.
 
-A key typed in a field is not a shortcut: in a filter of the inspector, where `Enter` or `Esc` gives the keyboard back, or in a field of the game's own page.
+What the keyboard is on (reached with Tab) is ringed in red. A key typed in a field is not a shortcut: in a filter of the inspector, where `Enter` or `Esc` gives the keyboard back, or in a field of the game's own page.
 
 ## Options
 
@@ -143,6 +144,7 @@ plugin.register(InspectorPlugin, "inspector", {
     toggleKey: input.KEY.F2,   // the key that opens and closes it (default: I)
     pause: false,              // keep the game running when it opens (default: true)
     open: true,                // open as soon as it is registered (default: false)
+    button: false,             // no button in the game's corner to open it (default: true)
     profiler: true,               // open with the profiler showing (default: false)
     events: true,                 // open with the Events panel showing (default: false)
     consoleHandle: "$me",         // the selection's name in the console, or false (default: "$me")
@@ -173,11 +175,12 @@ inspector.selection.onChange((target) => {});
 inspector.selectionBack();           // what was selected before; selectionForward() to come back
 
 inspector.step();                    // one frame of the paused game; step(30) for thirty
+inspector.reloadOn("webgpu");        // the page again on another renderer ("webgl", "canvas"); null for the game's choice
 inspector.pick(x, y);                // what is under a point of the screen, front to back
 inspector.registerClassNames({ PlayerEntity });   // for a minified build
 inspector.watch(player, "health");   // keep a value in view: see "Watching values"
 inspector.addAction("Give 100 coins", () => { game.coins += 100; });   // see "Actions"
-inspector.userActions.entries;       // the actions written in the Actions tab: set(action), remove(label)
+inspector.userActions.entries;       // the actions written in the Actions tab: set(action), remove(label), undoRemove()
 inspector.bookmarks.add(player);     // and remove(player), has(player), entries, clear()
 inspector.togglePick(false);         // the pointer is the game's; togglePick(true) takes it back
 inspector.isPicking;
@@ -201,11 +204,15 @@ The profiler answers the three questions a slow game raises.
 
 **Is it the game's logic, or its drawing?** The frame graph stacks each frame's update (blue) on its draw (orange). The dashed line is a sixtieth of a second: a frame over it is counted slow.
 
-**Is it asking too much of the graphics card?** The engine batches what it draws, so what matters is not how many things are drawn but how many times the card is asked: the draw calls. A number that climbs with the number of sprites means they are not batching, usually because they come from different images rather than one atlas. Counted on WebGL, by listening in on the context while the inspector is open; a Canvas renderer has none, and WebGPU is not counted yet.
+**Is it asking too much of the graphics card?** The engine batches what it draws, so what matters is not how many things are drawn but how many times the card is asked: the draw calls. A number that climbs with the number of sprites means they are not batching, usually because they come from different images rather than one atlas. Counted on WebGL and WebGPU, by listening in on the renderer while the inspector is open and while a monitoring runs; a Canvas renderer has none.
 
 **Which objects is it?** Press Record in the profiler. Every object's `update` and `draw` are timed and summed by class, each class with its own time (what a container spends in its children is theirs). Recording slows the game a little, so it is something to turn on to look and off again, and the page's clock is coarse (a tenth of a millisecond in most browsers), so a figure is an average over many calls: good for telling what is expensive from what is not. `inspector.recordCosts(true)` does the same from code.
 
 Memory is the last panel: what the page holds over time (a sawtooth is the garbage collector, a line that only climbs is a leak), and what the loaded assets take, which the Assets panel breaks down kind by kind and asset by asset.
+
+### Another renderer
+
+The status bar names the renderer drawing the game. A click on it lists the others, to see whether a slow frame or a wrong colour is the game's or one renderer's: the page is loaded again with `#webgpu`, `#webgl` or `#canvas` in its address, the flags the engine reads at start, its other flags kept. The game starts over, paused, and the inspector opens as it was, even where the game was running. Where the address already asks for one, the menu also offers the game's own choice, which takes the flag out. A renderer this browser cannot give is listed but not offered (no WebGPU adapter, no WebGL 2), and Canvas is not offered to a game with a 3D camera, which it does not draw. `inspector.reloadOn("webgpu")` does the same from code.
 
 ## From a script: the query API
 
@@ -234,18 +241,18 @@ $inspector.inspect(id);                         // every section of one node, as
 | `collisions(id)` | a node's body: its `collisionType` and `collisionMask`, as bit masks and by the names of `collision.types`, and the bodies whose boxes overlap it now, each with whether the two masks let them collide. `null` for a node with no body |
 | `collides(a, b)` | whether two nodes' bodies can collide (each one's mask holds a type of the other), `why` not, in words naming the bit, and whether their bounds overlap now |
 | `ray(from, to)` | casts a ray through the physics from the middle of one node to the middle of another: what it meets first (`hit`), whether that is the node it was cast to (`reaches`), and where. The node it starts from is not met. `null` when the physics casts no rays |
-| `view({ node, along, closer, reset })` | opens the inspector's view (the game paused, its camera lent) and moves it: `node` to the middle, whole; `along` a world axis (`"x"`, `"-y"`...) in 3D; `closer` notches, negative for further; `reset` back to the game's view first |
+| `view({ node, along, closer, reset })` | opens the inspector's view (the game paused, its camera lent) and moves it: `node` to the middle, whole; `along` a world axis (`"x"`, `"-y"`...) in 3D; `closer` notches, negative for further; `reset` back to the game's view first. Gives `{ readout, at, looking }`: how far in it is, where it stands in world units (in 3D the camera's eye, in 2D the middle of what it shows) and, in 3D, which way it looks, of length 1 (`y` grows downward, so `0, 1, 0` is straight down) |
 | `overlays({ bounds, shapes, velocity, lights })` | shows (`true`) or hides (`false`) the overlays drawn over the game while the view is open; gives which are shown |
 | `closeInspector()` | closes the view: the camera goes back to the game, which runs again unless it was paused before |
 | `picture()` | the frame as the renderer draws it, a PNG in base64: its own pixels, at its own size, without the overlays. What a colour is measured on |
 | `set(id, path, value)` | changes one value of a node, as an assignment in its code would: a property it has already, to a number, a string or a boolean, the kind it holds. `{ set, before, after, error }`, as `runAction` gives `{ ran, error }` |
 | `events({ filter, limit })` | the engine's events, the latest last |
 | `assets()` | what is loaded, by kind, with about what each takes in memory |
-| `performance()` | one reading: frame rate, update and draw time, objects and how many are drawn, draw calls, heap, asset memory, and what each class costs while `recordCosts(true)` is on |
+| `performance()` | one reading: frame rate, update and draw time, objects and how many are drawn, draw calls (while the inspector is open), heap, asset memory, and what each class costs while `recordCosts(true)` is on |
 | `monitor({ seconds, interval, costs })` | a stretch of time, as a promise: see below |
 | `startMonitoring()` / `stopMonitoring()` | the same, for a stretch that ends on something happening rather than on a clock |
 
-A node is `{ id, name, class, detail, kind, children, drawn, notDrawn, screen }`. Its `id` is given by the query and stays the same for as long as the node lives, on this page: it is what `inspect`, `tree`, `select` and the other calls take. `notDrawn` says why `drawn` is false: `"transparent"`, `"layer"` (its visibility layer is off), `"off camera"`, or `"parent"` (a container it is in is not drawn); `null` when drawn. `screen` is where it is on the screen, through the game's main camera, in renderer pixels: `{ x, y, width, height }`, whole, not cut to the screen, `null` for a camera or what has no size. It means nothing after a reload. A row is `{ label, value, raw }`: the value as the dock writes it, and the value itself when it is a number, a string or a boolean. A game's own sections (see [Your own sections](#your-own-sections)) are in `inspect()` too.
+A node is `{ id, name, class, detail, kind, children, drawn, notDrawn, screen }`. Its `id` is given by the query and stays the same for as long as the node lives, on this page: it is what `inspect`, `tree`, `select` and the other calls take. `notDrawn` says why `drawn` is false: `"transparent"`, `"layer"` (its visibility layer is off), `"off camera"`, or `"parent"` (a container it is in is not drawn); `null` when drawn. `screen` is where it is on the screen, through the game's main camera, in renderer pixels: `{ x, y, width, height }`, whole, not cut to the screen, `null` for a camera or what has no size. In 3D, a box the camera stands in or beside (a floor, a wall, water) is measured from where the camera starts to draw, and can reach far past the screen's edges; one wholly behind the camera is `null`. The MCP tools click, crop and measure the part of a node that is on the screen. It means nothing after a reload. A row is `{ label, value, raw }`: the value as the dock writes it, and the value itself when it is a number, a string or a boolean. A game's own sections (see [Your own sections](#your-own-sections)) are in `inspect()` too.
 
 **Monitoring.** `performance()` is one reading; `monitor()` follows the game for a while and says what it measured, as a figure to compare with the next run's:
 
@@ -258,7 +265,7 @@ run.heap?.growthPerSecond;   // bytes a second: climbing all along a long run is
 run.assets;                  // what the loaded assets took, at the start and at the end
 ```
 
-The report has every frame's update and draw time summed up (least, most, average), the slow frames counted, draw calls and triangles where they are counted, the heap where the browser tells it (start, end, least, most, growth), the assets' memory and the pools at both ends, and `samples`: what was read at each interval, in order, for a graph or to see when a figure moved. With `costs: true` it also records what each class costs over that time, and turns the recording off again after.
+The report has every frame's update and draw time summed up (least, most, average), the slow frames counted, draw calls and triangles (counted for the time of the monitoring, on WebGL and WebGPU), the heap where the browser tells it (start, end, least, most, growth), the assets' memory and the pools at both ends, and `samples`: what was read at each interval, in order, for a graph or to see when a figure moved. With `costs: true` it also records what each class costs over that time, and turns the recording off again after.
 
 **A frame at a time.** `step()` is the engine's `state.step()` (melonJS 20.21): each frame is updated and drawn as a frame of the running game is, one logic step long whatever the time it takes, and the call returns once they are done. A script that pauses the game and steps it gets the same game on every run, where waiting some milliseconds lets a different number of frames go by:
 
@@ -332,22 +339,22 @@ Then start the game's dev server and ask: "open the game at http://localhost:517
 | `game_assets` | what is loaded, by kind, with about what each takes in memory |
 | `game_actions` | the debug actions of the game (see [Actions](#actions)), those it added and those written in the Actions tab: their labels, groups and origin |
 | `game_performance` | one reading: frame rate, update and draw time, objects, heap, asset memory |
-| `monitor_game` | follows the game for some seconds: frame times (average, 95th percentile, slow frames), heap growth, asset memory, and optionally what each class costs |
+| `monitor_game` | follows the game for some seconds: frame times (average, 95th percentile, slow frames), draw calls and triangles, heap growth, asset memory, and optionally what each class costs |
 | `press_keys` | holds keys down for a time, as a player does |
-| `click_game` | clicks the game at a point of its screen, or in the middle of a node |
+| `click_game` | clicks the game at a point of its screen, or in the middle of the part of a node on the screen |
 | `run_action` | runs one of those actions by its label, and says whether it ran or what it threw |
-| `step_frames` | pauses the game and runs it an exact number of frames (1 unless given, at most 600), to look at one frame at a time; `resume` lets it run again after |
-| `trace_values` | runs the game an exact number of frames and reads values of one node after each, by their paths (`pos.y`, `body.vel.y`): a jump, a landing, a flag that flips |
+| `step_frames` | pauses the game and runs it an exact number of frames (1 unless given, at most 600), to look at one frame at a time; `keys` are held down for every frame; `resume` lets it run again after |
+| `trace_values` | runs the game an exact number of frames and reads values of one node after each, by their paths (`pos.y`, `body.vel.y`): a jump, a landing, a flag that flips; `keys` are held down for every frame, so a jump is traced from the frame it starts |
 | `check_collisions` | a node's body: what it collides as and with what, and what overlaps it now; with `with`, whether two nodes can collide and which bit stops them |
 | `cast_ray` | what stands first between two nodes, through the physics, and where |
-| `move_view` | opens the inspector's view and moves it onto a node, along an axis, closer or further, with the overlays asked for (bounds, shapes, velocity, lights); the game is paused |
+| `move_view` | opens the inspector's view and moves it onto a node, along an axis, closer or further, with the overlays asked for (bounds, shapes, velocity, lights), and says where it stands and which way it looks; the game is paused |
 | `close_inspector` | closes the view: the camera back to the game, which runs again unless it was paused before |
 | `set_value` | only with `--allow-edits`: changes one value of a node (a number, a string or a boolean it holds), to try a fix before writing it |
 | `wait` | lets the game run before the next call |
 | `screenshot` | a picture of the game as drawn now: the whole screen, a node or an area, enlarged up to 8 times; `keep` keeps the frame under a name for `compare_screenshots` |
 | `read_pixels` | the colours of a node's area, an area or a point, as numbers: each channel's average, least and most |
 | `compare_screenshots` | how many pixels changed between a kept frame and another or now, the rectangle round the changes, and the largest difference |
-| `console_messages` | the errors and exceptions the page reported, with `level` its warnings or everything it logged too, each with its stack |
+| `console_messages` | the errors and exceptions the page reported, with `level` its warnings or everything it logged too, each with its stack, and the title of the console group it was said in (where the engine says what is deprecated) |
 | `close_game` | closes the game and the browser |
 
 The tools that look are read-only: they change nothing in the game. `press_keys` and `click_game` are what a player could do, `step_frames` and `trace_values` let the game run its own frames, `move_view` lends the game's camera to the inspector while the game is paused (`close_inspector` gives it back), and `run_action` runs what the game's own developer put behind a button, in the game's code or in the Actions tab. `set_value`, which changes a value, is offered only to a server started with `--allow-edits`. There is no tool that runs code of the assistant's in the page, and none that writes an action.
@@ -432,7 +439,7 @@ The list itself is `inspector.actions` (`entries`, `get`, `add`, `remove`, `run`
 
 ### Written in the tab
 
-An action does not have to be in the game's code. **+ New action**, at the bottom of the tab, opens a form: a name, a heading to list it under (optional), and a few lines of JavaScript.
+An action does not have to be in the game's code. **+ New action**, at the bottom of the tab, opens a form: a name, a heading to list it under (optional), and a few lines of JavaScript, coloured as they are typed. Tab indents and Enter keeps the indent, as in an editor; Escape leaves the field.
 
 ```js
 // "Full health", with a renderable selected
@@ -443,7 +450,7 @@ inspector.select(inspector.app.world.getChildByName("player")[0]);
 ```
 
 - The snippet is the body of a function given two names: **`$me`**, the selected renderable (`undefined` when nothing is selected), and **`inspector`**, the plugin. It sees the page's globals as any script does, and nothing of the game's modules: what a game wants its snippets to reach, it puts within reach (`inspector.app`, a global of its own).
-- They are listed under **Written here**, after the game's own, each with a button to change it (✎) and one to delete it (✕). The game's own have neither: they are changed in the game's code.
+- They are listed under **Written here**, after the game's own, each with a button to change it (✎) and one to delete it (✕); a deleted one can be put back with **Undo** for ten seconds. The game's own have neither: they are changed in the game's code.
 - A snippet that throws is a failed action like any other: marked, with its error, and the game's loop never sees the error. One that cannot be read as JavaScript is not saved, and the form says what is wrong with it.
 - They are kept in the browser's local storage, for each page, and are back after a reload, and the next day. `restore: false` keeps none.
 - **The game's own wins**: when the game registers an action under the label of one written here, the game's is the one listed and run, and the form says so. The one written here is kept, greyed, and runs again if the game's is removed.

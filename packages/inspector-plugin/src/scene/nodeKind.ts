@@ -16,6 +16,7 @@ import {
 	UIBaseElement,
 } from "melonjs";
 import { className } from "../util/format.ts";
+import { read } from "../util/read.ts";
 
 /** the family a renderable belongs to, which colors its icon */
 export type NodeTone = "node" | "2d" | "3d" | "ui" | "light";
@@ -134,16 +135,49 @@ export function collisionTypeNames(bits: number): string[] {
 	return names;
 }
 
+/** how much of a text its detail gives */
+const TEXT_DETAIL = 24;
+
+// The words a text shows, quoted, and cut short: its lines, which the
+// engine keeps for itself, joined.
+function wordsOf(target: Renderable): string {
+	const lines: unknown = read(target, "_text");
+	if (!Array.isArray(lines)) {
+		return "";
+	}
+	const words = lines
+		.filter((line): line is string => typeof line === "string")
+		.join(" ")
+		.trim();
+	if (words === "") {
+		return "";
+	}
+	return words.length > TEXT_DETAIL
+		? `"${words.slice(0, TEXT_DETAIL - 1)}…"`
+		: `"${words}"`;
+}
+
 /**
  * What tells a renderable from others of its class, when its name does not:
- * the class and the id a Tiled object was given, and what its body collides
- * as. A level's collision shapes are twenty `Renderable`s without it.
+ * the words a text shows, the type of a 3D light, the class and the id a
+ * Tiled object was given, and what its body collides as. A level's
+ * collision shapes are twenty `Renderable`s without it, its lights a dozen
+ * `Light3d`s, and a HUD's labels as many `Text`s.
  * @param target - the renderable
  * @returns the details in a few words, or an empty string
  */
 export function detailOf(target: Renderable): string {
 	const fields = target as unknown as Record<string, unknown>;
 	const parts: string[] = [];
+	if (target instanceof Text || target instanceof BitmapText) {
+		const words = wordsOf(target);
+		if (words !== "") {
+			parts.push(words);
+		}
+	}
+	if (target instanceof Light3d) {
+		parts.push(target.type);
+	}
 	if (typeof fields.class === "string" && fields.class !== "") {
 		parts.push(fields.class);
 	}

@@ -203,6 +203,26 @@ describe("getting around a scene", () => {
 			app.world.removeChildNow(gem);
 		});
 
+		it("lets go of the selection the game destroys while it runs under the open inspector", () => {
+			const slime = box(new Renderable(120, 150, 20, 20), "stomped");
+			app.world.addChild(slime, 3);
+			inspector.open();
+			inspector.select(slime);
+			// stomped on: taken out of the world, and destroyed with its bounds
+			app.world.removeChildNow(slime);
+			// the next frame drawn paints the outline of what is selected
+			expect(() => {
+				app.world.update(16);
+				app.repaint();
+				app.draw();
+			}).not.toThrow();
+			expect(inspector.selection.target).toBeNull();
+			// and framing the selection, which is none now, does nothing
+			expect(() => {
+				inspector.frameSelection();
+			}).not.toThrow();
+		});
+
 		it("comes back to the selection that Escape cleared", () => {
 			inspector.open();
 			inspector.select(hero);

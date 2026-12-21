@@ -400,7 +400,8 @@ const createGame = async () => {
 	plugin.register(DebugPanelPlugin, "debugPanel");
 	// before the preload: it learns where each asset came from by seeing it
 	// load
-	plugin.register(InspectorPlugin, "inspector");
+	// its own button, in the panel, opens it: none in the corner
+	plugin.register(InspectorPlugin, "inspector", { button: false });
 
 	loader.preload(
 		[

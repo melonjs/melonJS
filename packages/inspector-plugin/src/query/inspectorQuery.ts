@@ -1,5 +1,6 @@
 import {
 	type Application,
+	audio,
 	Camera2d,
 	Camera3d,
 	Container,
@@ -39,7 +40,7 @@ import {
 import { stageCameras } from "../scene/sceneTree.ts";
 import type { Selection } from "../scene/selection.ts";
 import type { InspectorGroup } from "../types.ts";
-import { formatValue } from "../util/format.ts";
+import { formatValue, thousandths } from "../util/format.ts";
 import { asText, read } from "../util/read.ts";
 import { framePicture } from "./framePicture.ts";
 import {
@@ -102,9 +103,12 @@ export interface QueryNode {
 	/**
 	 * Where its bounds are on the screen, through the game's main camera,
 	 * whole: not cut to the screen, so one half off it keeps its size, and
-	 * one off it altogether lies outside `overview().screen`. `null` for
-	 * what has no place there: a camera, a container of nothing, or, in 3D,
-	 * a box that reaches behind the camera.
+	 * one off it altogether lies outside `overview().screen`. In 3D, a box
+	 * the camera stands in or beside (a floor, a wall, water) is cut where
+	 * the camera starts to draw, and only the part in front is measured: it
+	 * can reach far past the screen's edges.
+	 * `null` for what has no place there: a camera, a container of nothing,
+	 * or, in 3D, a box wholly behind the camera.
 	 */
 	screen: QueryRect | null;
 }
@@ -248,6 +252,22 @@ export interface QueryRay {
 	fraction: number | null;
 }
 
+/**
+ * The inspector's view after a move: {@link InspectorQuery.view}.
+ * @category Inspector
+ */
+export interface QueryView {
+	/** how far in it is, as the toolbar writes it: `"240 away"`, `"150%"` */
+	readout: string;
+	/** where it stands, in world units: in 3D, the camera's eye; in 2D, the middle of what it shows */
+	at: { x: number; y: number; z?: number };
+	/**
+	 * which way it looks, in 3D, of length 1: `y` grows downward, as on the
+	 * screen, so `{ x: 0, y: 1, z: 0 }` looks straight down; `null` in 2D
+	 */
+	looking: { x: number; y: number; z: number } | null;
+}
+
 /** a move of the inspector's view, as the plugin carries it out */
 export interface ViewMove {
 	/** bring this renderable to the middle of the view */
@@ -273,6 +293,8 @@ export interface QuerySources {
 	costs: () => { recording: boolean; rows: CostRow[] };
 	/** start recording what each class costs, or stop */
 	recordCosts: (record: boolean) => void;
+	/** count the draw calls of each frame for a monitoring, or stop */
+	countDraws: (count: boolean) => void;
 	/** the last frame measured */
 	frame: () => FrameSample;
 	/** the renderables under a point of the game's screen, front to back */
@@ -290,7 +312,7 @@ export interface QuerySources {
 	/** close the inspector: the game's camera given back, the game running again unless it was paused */
 	close: () => void;
 	/** move the inspector's view, the inspector open: how far in it is now */
-	moveView: (move: ViewMove) => string;
+	moveView: (move: ViewMove) => QueryView;
 	/** show or hide overlays: which are shown now */
 	overlays: (
 		show: Partial<Record<OverlayName, boolean>>,
@@ -313,8 +335,8 @@ const MOST = 500;
 // a row of costs as it is sent: a thousandth of a millisecond is plenty
 const shortRow = (row: CostRow): CostRow => ({
 	...row,
-	update: Math.round(row.update * 1000) / 1000,
-	draw: Math.round(row.draw * 1000) / 1000,
+	update: thousandths(row.update),
+	draw: thousandths(row.draw),
 });
 
 const isContainer = (target: Renderable): target is Container =>
@@ -376,6 +398,7 @@ export class InspectorQuery {
 	 * @ignore
 	 */
 	destroy(): void {
+		this.sources.countDraws(false);
 		if (this.monitoringCosts) {
 			this.sources.recordCosts(false);
 			this.monitoringCosts = false;
@@ -384,13 +407,15 @@ export class InspectorQuery {
 	}
 
 	/**
-	 * What is running: the engine, the renderer, the camera, the level, how
-	 * much is in the scene and how fast it goes. The place to start.
+	 * What is running: the engine, the renderer, what the sounds play
+	 * through (`"webaudio"`, `"html5"` or `"none"`), the camera, the level,
+	 * how much is in the scene and how fast it goes. The place to start.
 	 * @returns the overview
 	 */
 	overview(): {
 		engine: string;
 		renderer: string;
+		audio: "webaudio" | "html5" | "none";
 		camera: "2d" | "3d";
 		screen: { width: number; height: number };
 		paused: boolean;
@@ -408,6 +433,7 @@ export class InspectorQuery {
 		return {
 			engine: version,
 			renderer: classOf(app.renderer as unknown as Renderable),
+			audio: audio.getBackend(),
 			camera: app.viewport instanceof Camera3d ? "3d" : "2d",
 			screen: { width: app.renderer.width, height: app.renderer.height },
 			paused: state.isPaused(),
@@ -649,9 +675,11 @@ export class InspectorQuery {
 	 * Run the paused game for whole frames, and leave it paused: each frame
 	 * updated and drawn as a frame of the running game is, one logic step
 	 * long, so that the same calls give the same game on every run. Not a
-	 * reading: with `runAction`, one of the two calls that change the game,
-	 * here by letting it run. It returns once the frames are done, and the
-	 * next call reads the game as they left it.
+	 * reading: it changes the game, by letting it run. It returns once the
+	 * frames are done, and the next call reads the game as they left it.
+	 * `step(0, { pause: true })` pauses the game and runs no frame: what to
+	 * do before holding keys down for the frames to come, so that no frame
+	 * of the running game takes the press first.
 	 * @param [frames] - how many frames to run (1)
 	 * @param [options] - what to do about a game that runs
 	 * @param [options.pause] - pause a running game first, rather than
@@ -660,7 +688,8 @@ export class InspectorQuery {
 	 * (false: it stays paused)
 	 * @returns true once the frames have run; false, and nothing run, when
 	 * the game is not paused (and `pause` was not asked for), is loading,
-	 * or `frames` is less than 1
+	 * or `frames` is less than 1 (the game is still paused when `pause` was
+	 * asked for)
 	 * @example
 	 * $inspector.step(1, { pause: true });   // stop the game, one frame on
 	 * $inspector.step(30);                   // thirty more
@@ -802,6 +831,7 @@ export class InspectorQuery {
 	 * @param [options.costs] - also record what each class costs, which slows the game a little (false)
 	 */
 	startMonitoring(options: { interval?: number; costs?: boolean } = {}): void {
+		this.sources.countDraws(true);
 		if (options.costs === true && !this.sources.costs().recording) {
 			this.sources.recordCosts(true);
 			this.monitoringCosts = true;
@@ -817,6 +847,7 @@ export class InspectorQuery {
 	stopMonitoring(): MonitorReport & { costs: CostRow[] } {
 		const costs = this.sources.costs();
 		const rows = costs.recording ? costs.rows.map(shortRow) : [];
+		this.sources.countDraws(false);
 		if (this.monitoringCosts) {
 			this.sources.recordCosts(false);
 			this.monitoringCosts = false;
@@ -968,8 +999,8 @@ export class InspectorQuery {
 	 * (`"x"`, `"y"`, `"z"`) or its negative one (`"-x"`, `"-y"`, `"-z"`); 3D
 	 * @param [move.closer] - notches closer, or further when negative
 	 * @param [move.reset] - back to the view the game had, before the rest
-	 * @returns how far in the view is, as the toolbar writes it; `null` when
-	 * `node` names no node
+	 * @returns how far in the view is, where it stands and which way it
+	 * looks; `null` when `node` names no node
 	 */
 	view(
 		move: {
@@ -978,7 +1009,7 @@ export class InspectorQuery {
 			closer?: number;
 			reset?: boolean;
 		} = {},
-	): { readout: string } | null {
+	): QueryView | null {
 		const target =
 			move.node === undefined ? undefined : this.resolve(move.node);
 		if (target === null) {
@@ -986,15 +1017,13 @@ export class InspectorQuery {
 		}
 		const along = move.along === undefined ? undefined : ALONG[move.along];
 		this.sources.open();
-		return {
-			readout: this.sources.moveView({
-				target,
-				axis: along?.[0],
-				positive: along?.[1],
-				closer: move.closer,
-				reset: move.reset,
-			}),
-		};
+		return this.sources.moveView({
+			target,
+			axis: along?.[0],
+			positive: along?.[1],
+			closer: move.closer,
+			reset: move.reset,
+		});
 	}
 
 	/**

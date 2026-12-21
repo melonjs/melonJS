@@ -8,7 +8,16 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { Application, audio, Camera3d, loader, state, video } from "melonjs";
+import { InspectorPlugin } from "@melonjs/inspector-plugin";
+import {
+	Application,
+	audio,
+	Camera3d,
+	loader,
+	plugin,
+	state,
+	video,
+} from "melonjs";
 import { platformerAssets } from "./assets/manifest";
 import { PlayStage } from "./game/PlayStage";
 import { addTouchControls } from "./input/touch";
@@ -60,6 +69,11 @@ export const createGame = async () => {
 
 	// a stick and a jump button on touch screens, as one more gamepad
 	addTouchControls();
+
+	// the inspector, opened with the I key: the scene as a tree, each piece's
+	// values, the lights. Registered before the preload, it learns where each
+	// asset came from by seeing it load
+	plugin.register(InspectorPlugin, "inspector");
 
 	// the formats shipped, before any sound is preloaded
 	audio.init("ogg,mp3");

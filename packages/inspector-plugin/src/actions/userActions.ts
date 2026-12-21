@@ -76,6 +76,8 @@ export class UserActions extends Store {
 	private readonly inspector: unknown;
 	private readonly storage: UserActionStorage | undefined;
 	private readonly kept: UserAction[];
+	/** the last one let go of, and where it was: what `undoRemove()` puts back */
+	private removed: { action: UserAction; at: number } | null = null;
 	/** what each was put in the list as, by label: how its own are told */
 	private readonly runs = new Map<string, () => unknown>();
 	private readonly stopListening: () => void;
@@ -181,8 +183,31 @@ export class UserActions extends Store {
 		if (index === -1) {
 			return false;
 		}
+		this.removed = { action: { ...this.kept[index] }, at: index };
 		this.kept.splice(index, 1);
 		this.forget(label);
+		this.settle();
+		return true;
+	}
+
+	/** the label of the action `undoRemove()` would put back, or `null` */
+	get lastRemoved(): string | null {
+		return this.removed?.action.label ?? null;
+	}
+
+	/**
+	 * Put back the last action let go of, where it was in the list: a
+	 * deletion undone.
+	 * @returns whether it was put back: not when there is none, or one of
+	 * the same name was written since
+	 */
+	undoRemove(): boolean {
+		const removed = this.removed;
+		if (removed === null || this.indexOf(removed.action.label) !== -1) {
+			return false;
+		}
+		this.removed = null;
+		this.kept.splice(Math.min(removed.at, this.kept.length), 0, removed.action);
 		this.settle();
 		return true;
 	}

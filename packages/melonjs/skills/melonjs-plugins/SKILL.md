@@ -146,8 +146,12 @@ an asset manager on the application's renderer, which does not exist before.
 
 `atlasFile` and `jsonFile` are file names, whichever folder each asset was
 preloaded from. When two folders hold the same file name, the one under the
-asset manager's path prefix is used (`plugin.get(SpinePlugin).assetManager
-.setPrefix("hero/")` before `new Spine`), else the one loaded last.
+asset manager's path prefix is used, else the one loaded last. Set the prefix
+before `new Spine`:
+
+```js
+plugin.get(SpinePlugin).assetManager.setPrefix("hero/");
+```
 
 `spine.debugRendering = true` draws a skeleton's outlines over it (bones,
 regions, meshes, bounding boxes, paths, clip polygons): Spine's debug

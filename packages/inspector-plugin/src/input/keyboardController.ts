@@ -36,6 +36,50 @@ export interface KeyboardActions {
 	onStep: (closer: boolean) => void;
 	/** an arrow: a drag of the view, the other kind with Shift */
 	onDrag: (dx: number, dy: number, secondary: boolean) => void;
+	/** ?: the list of these keys, or put it away */
+	onShortcuts: () => void;
+}
+
+/** a key of the inspector, and what it does: a line of its list of keys */
+export interface Shortcut {
+	/** the keys, as a keyboard prints them */
+	keys: string[];
+	/** what they do */
+	does: string;
+}
+
+/**
+ * The inspector's keys, as the `?` key lists them: what the controller
+ * below reads, in the same order. A key added there is added here.
+ * @param toggleKey - the key that opens and closes, as a keyboard prints it
+ * @returns the keys, and what each does
+ */
+export function shortcutList(toggleKey: string): Shortcut[] {
+	return [
+		{ keys: [toggleKey], does: "open or close the inspector" },
+		{ keys: ["?"], does: "this list of keys" },
+		{ keys: ["Esc"], does: "select nothing (or put this list away)" },
+		{ keys: ["[", "]"], does: "back and forward through what was selected" },
+		{ keys: ["F"], does: "bring the selection to the middle of the view" },
+		{ keys: ["Home"], does: "back to the view the game had" },
+		{ keys: ["+", "−"], does: "closer, further" },
+		{
+			keys: ["←", "→", "↑", "↓"],
+			does: "move the view (turn it in 3D); with Shift, slide it",
+		},
+		{ keys: ["N"], does: "the next frame of the paused game, while held" },
+		{ keys: ["B"], does: "draw every bounding box" },
+		{ keys: ["C"], does: "draw every collision shape" },
+		{ keys: ["V"], does: "draw how each body moves" },
+		{ keys: ["L"], does: "draw the lights" },
+		{ keys: ["O"], does: "outline the selection" },
+		{
+			keys: ["H"],
+			does: "hide the selection, or show it again; with Shift, show all",
+		},
+		{ keys: ["P"], does: "the profiler" },
+		{ keys: ["E"], does: "the engine's events" },
+	];
 }
 
 /**
@@ -245,6 +289,12 @@ export class KeyboardController {
 				break;
 			case KEY.CLOSE_BRACKET:
 				actions.onHistory(false);
+				break;
+			// ?, as Shift and the key it is on
+			case KEY.FORWAND_SLASH:
+				if (this.shiftHeld) {
+					actions.onShortcuts();
+				}
 				break;
 			default:
 				break;

@@ -1,7 +1,7 @@
 import { Fragment } from "react";
+import { CodeText } from "../../widgets/codeText.tsx";
 import { useStore } from "../../widgets/hooks.ts";
 import { twisty } from "../../widgets/twisty.ts";
-import { highlightShader } from "./shaderHighlight.ts";
 import {
 	SHADER_LANGUAGES,
 	type ShaderModel,
@@ -55,16 +55,7 @@ export function ShaderSource(props: { model: ShaderModel; hidden: boolean }) {
 							</button>
 							{opened && (
 								<pre className="mji-shader-code">
-									{highlightShader(text, language).map((token, at) =>
-										token.kind === null ? (
-											token.text
-										) : (
-											// biome-ignore lint/suspicious/noArrayIndexKey: a word of the code has no name but its place
-											<span key={at} className={`mji-code-${token.kind}`}>
-												{token.text}
-											</span>
-										),
-									)}
+									<CodeText source={text} language={language} />
 								</pre>
 							)}
 						</Fragment>

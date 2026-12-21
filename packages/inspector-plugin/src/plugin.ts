@@ -21,12 +21,17 @@ import type { OverlayName } from "./geometry/sceneOverlays.ts";
 import { KeyboardController, keyName } from "./input/keyboardController.ts";
 import { PointerController } from "./input/pointerController.ts";
 import type { PickContext } from "./levels/tileLayers.ts";
+import { addressFor, type RendererName } from "./perf/backends.ts";
 import { CostRecorder, type CostRow } from "./perf/costRecorder.ts";
 import { FrameMeter, heapBytes } from "./perf/frameMeter.ts";
 import { ProfilerData } from "./perf/profilerData.ts";
 import { defaultGroups } from "./properties/sections.ts";
 import { WatchList } from "./properties/watchList.ts";
-import { InspectorQuery, type ViewMove } from "./query/inspectorQuery.ts";
+import {
+	InspectorQuery,
+	type QueryView,
+	type ViewMove,
+} from "./query/inspectorQuery.ts";
 import { bookmarkStorage } from "./reload/bookmarkStore.ts";
 import { popoutStorage } from "./reload/popoutStore.ts";
 import { ReloadWatch } from "./reload/reloadWatch.ts";
@@ -58,6 +63,7 @@ import {
 	shaderSection,
 } from "./ui/docks/sections/sections.ts";
 import { Inspector, type InspectorUi } from "./ui/inspector.tsx";
+import { Launcher } from "./ui/launcher.ts";
 import { BottomPanels } from "./ui/panels/bottomPanels.ts";
 import { PopoutDesk } from "./ui/popout/popoutDesk.ts";
 import { Popouts } from "./ui/popout/popouts.ts";
@@ -66,12 +72,18 @@ import { OverlayPainter } from "./ui/viewport/overlayPainter.ts";
 import { SelectionOverlay } from "./ui/viewport/selectionOverlay.ts";
 import { Workspace } from "./ui/workspace.ts";
 import { registerClassNames } from "./util/classNames.ts";
-import { batch, Signal } from "./util/store.ts";
+import { batch, Cell, Signal } from "./util/store.ts";
 import { CameraHold } from "./view/cameraHold.ts";
 import { ViewSettings } from "./view/viewSettings.ts";
 
 /** how often the docks read the scene again, in milliseconds */
 const REFRESH_INTERVAL = 250;
+
+/**
+ * the longest a pause asked for on the loading screen waits, once it is
+ * down, for the game's cameras to finish their effects, in milliseconds
+ */
+const SETTLE_TIME = 1000;
 /** the section a value watched from code is filed under */
 const WATCHED = "Watched";
 
@@ -191,6 +203,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly keyboard: KeyboardController;
 	/** where everything is on the page */
 	private readonly workspace: Workspace;
+	/** the button that opens it while it is closed, or `null` for none */
+	private readonly launcher: Launcher | null;
 	/** what the game has loaded */
 	private readonly assets: AssetCatalog;
 	/** what each dock last read of the scene, for what draws it */
@@ -209,6 +223,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly desk: PopoutDesk;
 	/** what the bars and the gizmo show, worked out from everything else */
 	private readonly bars: BarsModel;
+	/** whether the list of keys shows: `?`, or the toolbar's button */
+	private readonly shortcuts = new Cell(false);
 	/** tells that the scene was read again */
 	private readonly tick = new Signal();
 	/** what is drawn over the game, and what works it out */
@@ -236,6 +252,14 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private destroyed = false;
 	/** whether the game was already paused when the inspector opened */
 	private wasPaused = false;
+	/**
+	 * a pause asked for while the loading screen was up, where the engine
+	 * pauses nothing, or one taken back for a loading screen to load: made
+	 * once it is down
+	 */
+	private pauseWhenLoaded = false;
+	/** a pause that waits, after loading, for the cameras' effects to end */
+	private settling: (() => void) | undefined;
 	private timer: ReturnType<typeof setInterval> | undefined;
 
 	/**
@@ -313,8 +337,14 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			},
 			// while the game runs, the keyboard is the game's
 			isActive: () => this.opened && this.camera.view !== null,
+			// Escape puts the list of keys away first, then lets go of the
+			// selection
 			onDeselect: () => {
-				this.selection.set(null);
+				if (this.shortcuts.value) {
+					this.toggleShortcuts(false);
+				} else {
+					this.selection.set(null);
+				}
 			},
 			onFrame: () => {
 				this.frameSelection();
@@ -358,6 +388,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 					view.drag(dx, dy, secondary);
 				});
 			},
+			onShortcuts: () => {
+				this.toggleShortcuts();
+			},
 		});
 
 		this.events.start();
@@ -381,6 +414,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			}),
 			recordCosts: (record) => {
 				this.recordCosts(record);
+			},
+			countDraws: (count) => {
+				this.meter.countDraws(count, "monitor");
 			},
 			frame: () => this.meter.last,
 			pick: (x, y) => this.pick(x, y),
@@ -446,6 +482,17 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			canvas: this.space.canvas,
 			panelHeight: (compact) => this.panels.height(compact),
 		});
+		// shown unless asked not to, or where a script drives the browser
+		this.launcher =
+			(options.button ?? !globalThis.navigator.webdriver)
+				? new Launcher({
+						canvas: this.space.canvas,
+						keyName: keyName(this.toggleKey),
+						onOpen: () => {
+							this.open();
+						},
+					})
+				: null;
 
 		this.popouts = new Popouts({
 			wanted: saved?.popouts ?? [],
@@ -578,6 +625,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			inspector: this.inspectorDock,
 			actions: this.actionRunner,
 			userActions: this.userActions,
+			shortcuts: this.shortcuts,
 			profiler: this.profiler,
 			events: this.events,
 			tick: this.tick,
@@ -594,10 +642,14 @@ export class InspectorPlugin extends plugin.BasePlugin {
 
 		if (saved?.open ?? options.open === true) {
 			this.open();
-			// it was left running: run again
+			// as it was left: running, or paused (where opening does not pause)
 			if (saved?.paused === false && state.isPaused()) {
 				state.resume();
+			} else if (saved?.paused === true && !state.isPaused()) {
+				this.pauseGame();
 			}
+		} else {
+			this.launcher?.show();
 		}
 	}
 
@@ -612,9 +664,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			return;
 		}
 		this.opened = true;
+		this.launcher?.hide();
 		this.wasPaused = state.isPaused();
 		if (this.pauseOnOpen && !this.wasPaused) {
-			state.pause();
+			this.pauseGame();
 		}
 		this.takeCamera();
 		this.meter.countDraws(true);
@@ -639,8 +692,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			return;
 		}
 		this.opened = false;
+		this.pauseWhenLoaded = false;
+		this.stopSettling();
 		clearInterval(this.timer);
 		this.timer = undefined;
+		this.shortcuts.set(false);
 		// its windows close with it, and open again with it
 		this.popouts.hide();
 		this.workspace.hide();
@@ -654,6 +710,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			state.resume();
 		}
 		this.app.repaint();
+		this.launcher?.show();
 		this.persist();
 	}
 
@@ -806,6 +863,39 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 */
 	isHidden(target: Renderable): boolean {
 		return this.visibility.isHidden(target);
+	}
+
+	/**
+	 * Show the list of the inspector's keys over the view, or put it away:
+	 * the toolbar's `?` button, and the `?` key. Escape puts it away too.
+	 * @param [show] - true to show it, false to put it away; the other way
+	 * round when left out
+	 */
+	toggleShortcuts(show?: boolean): void {
+		this.shortcuts.set(show ?? !this.shortcuts.value);
+	}
+
+	/**
+	 * Load the page again on another renderer: the flag the engine reads at
+	 * start (`#webgpu`, `#webgl`, `#canvas`) is set in the page's address,
+	 * the other flags kept, or taken out with `null` for the game to choose
+	 * again. The status bar's renderer menu. The game starts over, paused,
+	 * and the inspector opens as it was, unless `restore` is off.
+	 * @param renderer - the renderer to start on, or `null` for the game's choice
+	 * @example
+	 * inspector.reloadOn("webgpu");   // the page again, with #webgpu
+	 */
+	reloadOn(renderer: RendererName | null): void {
+		const address = new URL(globalThis.location.href);
+		address.hash = addressFor(address.hash, renderer);
+		// it comes back paused, to be looked at before it plays
+		if (!state.isPaused()) {
+			this.pauseGame();
+		}
+		this.persist();
+		// in place, without a hash change a router of the page would act on
+		globalThis.history.replaceState(globalThis.history.state, "", address);
+		globalThis.location.reload();
 	}
 
 	/**
@@ -984,7 +1074,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 
 	/** Centre the view on the selection. Does nothing when it has no size. */
 	frameSelection(): void {
-		const target = this.selection.target;
+		const target = this.liveSelection();
 		const view = this.camera.view;
 		if (target === null || view === null) {
 			return;
@@ -998,10 +1088,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * Move the view, the inspector open: what the query's `view()` asks.
 	 * @param move - how: back to the game's view first, then onto a
 	 * renderable, along an axis, closer or further
-	 * @returns how far in the view is now, as the toolbar writes it
+	 * @returns how far in the view is now, as the toolbar writes it, where
+	 * it stands and which way it looks
 	 * @ignore
 	 */
-	moveView(move: ViewMove): string {
+	moveView(move: ViewMove): QueryView {
 		this.camera.move((view) => {
 			if (move.reset === true) {
 				view.reset();
@@ -1017,7 +1108,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				view.step(notches > 0);
 			}
 		});
-		return this.camera.view?.readout ?? "";
+		const view = this.camera.view;
+		return view === null
+			? { readout: "", at: { x: 0, y: 0 }, looking: null }
+			: { readout: view.readout, ...view.place() };
 	}
 
 	/** Back to the view the game had when the inspector opened. */
@@ -1033,6 +1127,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			return;
 		}
 		this.close();
+		this.launcher?.destroy();
 		// also what was hidden, or recorded, from code while it was closed
 		this.visibility.showAll();
 		this.costs.stop();
@@ -1096,6 +1191,18 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly isAlive = (target: Renderable): boolean =>
 		isInScene(target, this.app.world);
 
+	// The selection, while it is still part of the game. One the game took
+	// out of the world (an enemy stomped on, a coin picked up) is let go of
+	// before anything reads it: destroyed, it has given back its bounds.
+	private liveSelection(): Renderable | null {
+		const target = this.selection.target;
+		if (target !== null && !this.isAlive(target)) {
+			this.selection.set(null);
+			return null;
+		}
+		return target;
+	}
+
 	// The pointer on the game is the inspector's while it is open and picks;
 	// otherwise the game's own.
 	private givePointer(): void {
@@ -1144,10 +1251,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				},
 			});
 			// a selection that left the world is no longer one
-			const target = this.selection.target;
-			if (target !== null && !this.isAlive(target)) {
-				this.selection.set(null);
-			}
+			this.liveSelection();
 			this.bookmarks.sync();
 			// a window closed without a word: its pane is back in its dock
 			this.popouts.sweep();
@@ -1188,7 +1292,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.session.save(
 			{
 				open: this.opened,
-				paused: state.isPaused(),
+				paused:
+					state.isPaused() ||
+					this.pauseWhenLoaded ||
+					this.settling !== undefined,
 				profiler: this.panels.isShowing("profiler"),
 				events: this.panels.isShowing("events"),
 				overlays: this.settings.overlays,
@@ -1213,7 +1320,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			showing: this.opened,
 			overlays: this.settings.overlays,
 			view: this.camera.view,
-			selected: this.selection.target,
+			// painted on every frame drawn, which may be the first since the
+			// game destroyed what was selected
+			selected: this.liveSelection(),
 			outline: this.settings.outline,
 		});
 	}
@@ -1264,12 +1373,65 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	};
 
 	/** another stage: its camera is the one to move now */
+	// Pause once the game shows itself: its cameras' effects over, such as
+	// a transition's cover coming down, or a second at most. Paused on the
+	// first frame, it would be paused behind them.
+	private pauseWhenShown(): void {
+		this.stopSettling();
+		const since = globalThis.performance.now();
+		const check = (): void => {
+			const covered = [this.app.viewport, ...stageCameras()].some(
+				(camera) => camera.cameraEffects.length > 0,
+			);
+			if (covered && globalThis.performance.now() - since < SETTLE_TIME) {
+				return;
+			}
+			this.stopSettling();
+			if (this.opened && !state.isPaused()) {
+				state.pause();
+			}
+		};
+		this.settling = check;
+		event.on(event.GAME_AFTER_DRAW, check);
+	}
+
+	// a pause that waits no longer
+	private stopSettling(): void {
+		if (this.settling !== undefined) {
+			event.off(event.GAME_AFTER_DRAW, this.settling);
+			this.settling = undefined;
+		}
+	}
+
+	// Pause the game, or, while the loading screen is up, where the engine
+	// pauses nothing, as soon as it is down.
+	private pauseGame(): void {
+		if (state.isCurrent(state.LOADING)) {
+			this.pauseWhenLoaded = true;
+		} else {
+			state.pause();
+		}
+	}
+
 	private readonly onStateChange = (): void => {
 		this.sceneChanged();
 		if (this.opened) {
 			this.camera.abandon();
 			this.takeCamera();
 			this.refresh();
+		}
+		// once the view is on the new stage's camera
+		if (state.isCurrent(state.LOADING)) {
+			// A paused loading screen loads nothing: it runs until it is done.
+			// The game asks for it on the next turn of the event loop, so an
+			// inspector reopened after a reload had paused it before.
+			if (this.opened && state.isPaused()) {
+				state.resume();
+				this.pauseWhenLoaded = true;
+			}
+		} else if (this.pauseWhenLoaded) {
+			this.pauseWhenLoaded = false;
+			this.pauseWhenShown();
 		}
 	};
 }

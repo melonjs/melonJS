@@ -1,9 +1,10 @@
 import type { UserActions } from "../actions/userActions.ts";
 import type { EventLog } from "../events/eventLog.ts";
 import type { ProfilerData } from "../perf/profilerData.ts";
-import type { Store } from "../util/store.ts";
+import type { Cell, Store } from "../util/store.ts";
 import type { CameraHold } from "../view/cameraHold.ts";
 import type { BarsModel } from "./bars/barsModel.ts";
+import { ShortcutsSheet } from "./bars/shortcutsSheet.tsx";
 import { StatusBar } from "./bars/statusBar.tsx";
 import { Toolbar } from "./bars/toolbar.tsx";
 import { ViewBar } from "./bars/viewBar.tsx";
@@ -56,6 +57,8 @@ export interface InspectorUi {
 	actions: ActionRunner;
 	/** the actions written in the Actions tab */
 	userActions: UserActions;
+	/** whether the list of the inspector's keys shows */
+	shortcuts: Cell<boolean>;
 	/** the frame times, the memory and the costs */
 	profiler: ProfilerData;
 	/** the engine's events */
@@ -207,9 +210,19 @@ export function Inspector(props: { ui: InspectorUi }) {
 				state={ui.bars.toolbar}
 				commands={ui.commands}
 				layout={ui.layout}
+				shortcuts={ui.shortcuts}
+			/>
+			<ShortcutsSheet
+				shown={ui.shortcuts}
+				toolbar={ui.bars.toolbar}
+				commands={ui.commands}
 			/>
 			<BottomStrip ui={ui} />
-			<StatusBar state={ui.bars.status} commands={ui.commands} />
+			<StatusBar
+				state={ui.bars.status}
+				commands={ui.commands}
+				renderers={() => ui.bars.renderers()}
+			/>
 			<ViewBar
 				state={ui.bars.viewBar}
 				commands={ui.commands}

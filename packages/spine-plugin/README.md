@@ -86,7 +86,7 @@ me.loader.preload(DataManifest, function() {
 ```
 >Note: use "spine" as a value for the `type` property to indicate which assets are actual Spine assets and to be loaded using the plugin
 
-A Spine object asks for its assets by file name (`atlasFile: "alien.atlas"`), whichever folder each was preloaded from. When two folders hold the same file name, the asset used is the one under the asset manager's path prefix (`plugin.assetManager.setPrefix("hero/")` before creating the object), else the one loaded last.
+A Spine object asks for its assets by file name (`atlasFile: "alien.atlas"`), whichever folder each was preloaded from. When two folders hold the same file name, the asset used is the one under the asset manager's path prefix (`me.plugin.get(SpinePlugin).assetManager.setPrefix("hero/")` before creating the object), else the one loaded last.
 
 ### Assets as data URIs
 

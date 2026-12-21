@@ -5,6 +5,7 @@ import {
 	type KeyboardActions,
 	KeyboardController,
 	keyName,
+	shortcutList,
 } from "../../src/input/keyboardController.ts";
 import { keyDown, keyUp } from "../helpers/input.ts";
 
@@ -35,6 +36,7 @@ describe("KeyboardController", () => {
 				said.push(
 					`drag ${String(dx)} ${String(dy)}${secondary ? " other" : ""}`,
 				),
+			onShortcuts: () => said.push("shortcuts"),
 		};
 		keyboard = new KeyboardController(KEY.F2, actions);
 	});
@@ -99,6 +101,43 @@ describe("KeyboardController", () => {
 		keyUp(KEY.SHIFT);
 		keyDown(KEY.LEFT);
 		expect(said).toEqual(["drag 40 0 other", "show all", "drag 40 0"]);
+	});
+
+	it("lists its keys on ?, which is Shift and the slash key", () => {
+		keyDown(KEY.FORWAND_SLASH);
+		keyUp(KEY.FORWAND_SLASH);
+		// the slash alone is no shortcut
+		expect(said).toEqual([]);
+		keyDown(KEY.SHIFT);
+		keyDown(KEY.FORWAND_SLASH);
+		keyUp(KEY.FORWAND_SLASH);
+		keyUp(KEY.SHIFT);
+		expect(said).toEqual(["shortcuts"]);
+	});
+
+	it("has a line for each key it reads, and the key that opens it", () => {
+		const keys = shortcutList("F2").flatMap((shortcut) => shortcut.keys);
+		for (const key of [
+			"F2",
+			"?",
+			"Esc",
+			"[",
+			"]",
+			"F",
+			"Home",
+			"+",
+			"N",
+			"B",
+			"C",
+			"V",
+			"L",
+			"O",
+			"H",
+			"P",
+			"E",
+		]) {
+			expect(keys).toContain(key);
+		}
 	});
 
 	it("repeats a key of the view while it is held, and no other", () => {

@@ -25,6 +25,7 @@ import {
 	it,
 } from "vitest";
 import { page } from "vitest/browser";
+import { screenBoundsOf } from "../src/geometry/screenBounds.ts";
 import { InspectorPlugin } from "../src/index.ts";
 import { dragAt, pointerAt, wheelAt } from "./helpers/input.ts";
 import { cleanUp } from "./helpers/lifecycle.ts";
@@ -165,6 +166,30 @@ describe("inspector under a Camera3d", () => {
 	});
 	afterEach(() => {
 		cleanUp(inspector);
+	});
+
+	it("does not offer Canvas, which draws no 3D camera, and says why", async () => {
+		inspector.open();
+		const button = Array.from(
+			document.querySelectorAll<HTMLButtonElement>(".mji-status-button"),
+		).find((node) => node.textContent.startsWith("WebGL 2"));
+		button?.click();
+		const canvas = (): HTMLButtonElement | undefined =>
+			Array.from(
+				document.querySelectorAll<HTMLButtonElement>(
+					".mji-menu-up .mji-menu-item",
+				),
+			).find((item) => item.textContent.includes("Canvas"));
+		for (let tries = 0; canvas() === undefined && tries < 50; tries++) {
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		}
+		expect(canvas()?.disabled).toBe(true);
+		expect(canvas()?.querySelector(".mji-menu-hint")?.textContent).toBe(
+			"no 3D",
+		);
+		expect(canvas()?.title).toBe(
+			"Canvas does not draw a 3D camera: this game needs WebGL 2 or WebGPU",
+		);
 	});
 
 	it("selects the mesh under a click, and a HUD before a mesh", () => {
@@ -309,6 +334,23 @@ describe("inspector under a Camera3d", () => {
 		clickAxis("z", false);
 		expect(camera.yaw).toBe(0);
 		expect(camera.depth).toBeCloseTo(-600, 0);
+	});
+
+	it("says where the view stands and which way it looks, after a move from the query", () => {
+		const query = inspector.query;
+		// from the negative end of y: above, y being down, looking down (the
+		// view stops just short of straight down)
+		const above = query.view({ along: "-y" });
+		expect(above?.at.y).toBeLessThan(-500);
+		expect(above?.looking?.x).toBeCloseTo(0, 2);
+		expect(above?.looking?.y).toBeGreaterThan(0.99);
+		expect(Math.abs(above?.looking?.z ?? 1)).toBeLessThan(0.1);
+		// from the positive end of x, looking back toward -x
+		const side = query.view({ along: "x" });
+		expect(side?.at.x).toBeCloseTo(camera.pos.x, 3);
+		expect(side?.at.z).toBeCloseTo(camera.depth, 3);
+		expect(side?.looking?.x).toBeCloseTo(-1, 3);
+		expect(side?.readout).toMatch(/away$/);
 	});
 
 	it("draws the game's own camera once the view has left it", () => {
@@ -532,6 +574,38 @@ describe("inspector under a Camera3d", () => {
 			expect(inspector.pick(WIDTH / 2, HEIGHT / 2)).toEqual([middle]);
 			expect(inspector.pick(at.x, at.y)).toEqual([]);
 		});
+
+		it("tells lights apart by their type, and shows a light's values in its Light section alone", () => {
+			add(
+				new Light3d({ type: "spot", position: [0, -100, 0], range: 400 }),
+				"lamp",
+			);
+			// as a level adds its fill: without a name
+			add(new Light3d({ type: "ambient", intensity: 0.4 }), "");
+			const query = inspector.query;
+			const lights = query.find({ class: "Light3d" });
+			expect(lights.map((light) => [light.name, light.detail])).toEqual([
+				["lamp", "spot"],
+				["", "ambient"],
+			]);
+			const report = query.inspect(lights[0].id);
+			const titles = report?.sections.map((section) => section.title) ?? [];
+			// no size, no transform, nothing drawn: none of those rows
+			expect(titles).toContain("Light");
+			expect(titles).not.toContain("Transform");
+			expect(titles).not.toContain("Display");
+			const labels = (title: string): string[] =>
+				report?.sections
+					.find((section) => section.title === title)
+					?.rows.map((row) => row.label) ?? [];
+			expect(labels("Light")).toEqual(
+				expect.arrayContaining(["Type", "Color", "Placed at", "Range"]),
+			);
+			// and not again as fields of its own
+			for (const key of ["direction", "position", "color", "range"]) {
+				expect(labels("Own fields")).not.toContain(key);
+			}
+		});
 	});
 
 	it("turns the view on a drag of the gizmo", () => {
@@ -685,5 +759,39 @@ describe("inspector under a Camera3d", () => {
 		expect(row?.querySelector(".mji-prop-value")?.textContent).toBe(
 			"250, -50, -50  →  350, 50, 50",
 		);
+	});
+
+	it("puts on the screen the part of a box in front of the camera, a floor it stands over", () => {
+		// the camera stands at z -600, 100 above a floor running from
+		// behind it to z 400 (y down: the floor's top is at y 100)
+		const ground = cube("ground", 0, 1100, -600, 1000);
+		const behind = cube("behind", 0, 0, -1200);
+		app.world.addChild(ground);
+		app.world.addChild(behind);
+		try {
+			const onScreen = screenBoundsOf(ground, camera, app.world);
+			expect(onScreen).not.toBeNull();
+			const rect = onScreen ?? { x: 0, y: 0, width: 0, height: 0 };
+			// the lower half of the screen: from just below the horizon, at
+			// the floor's far edge, to past the bottom, from side to side
+			expect(rect.y).toBeGreaterThan(HEIGHT / 2);
+			expect(rect.y).toBeLessThan(HEIGHT);
+			expect(rect.y + rect.height).toBeGreaterThan(HEIGHT);
+			expect(rect.x).toBeLessThan(0);
+			expect(rect.x + rect.width).toBeGreaterThan(WIDTH);
+			// a box all in front keeps its corners: the cube ahead, in the
+			// middle of the screen
+			const ahead = screenBoundsOf(middle, camera, app.world);
+			expect((ahead?.x ?? 0) + (ahead?.width ?? 0) / 2).toBeCloseTo(
+				WIDTH / 2,
+				3,
+			);
+			expect(ahead?.x).toBeGreaterThan(0);
+			// and one wholly behind the camera has no place on the screen
+			expect(screenBoundsOf(behind, camera, app.world)).toBeNull();
+		} finally {
+			app.world.removeChildNow(ground);
+			app.world.removeChildNow(behind);
+		}
 	});
 });

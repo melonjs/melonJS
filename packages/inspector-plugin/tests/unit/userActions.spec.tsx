@@ -187,6 +187,37 @@ describe("UserActions", () => {
 		expect(storage.kept).toEqual([]);
 	});
 
+	it("puts back the action last let go of, where it was, once", () => {
+		user.set({ label: "A", group: "", code: "" });
+		user.set({ label: "Heal", group: "Cheats", code: "$me.health = 9;" });
+		user.set({ label: "B", group: "", code: "" });
+		expect(user.lastRemoved).toBeNull();
+		user.remove("Heal");
+		expect(user.lastRemoved).toBe("Heal");
+		expect(user.undoRemove()).toBe(true);
+		expect(user.entries.map((action) => action.label)).toEqual([
+			"A",
+			"Heal",
+			"B",
+		]);
+		expect(user.get("Heal")).toEqual({
+			label: "Heal",
+			group: "Cheats",
+			code: "$me.health = 9;",
+		});
+		expect(storage.kept.map((action) => action.label)).toEqual([
+			"A",
+			"Heal",
+			"B",
+		]);
+		// once only, and not over one written since under its name
+		expect(user.undoRemove()).toBe(false);
+		user.remove("B");
+		user.set({ label: "B", group: "", code: "1" });
+		expect(user.undoRemove()).toBe(false);
+		expect(user.get("B")?.code).toBe("1");
+	});
+
 	it("gives way to an action the game registered under the same label", async () => {
 		let coins = 0;
 		user.set({
@@ -483,6 +514,20 @@ describe("ActionsPanel, with actions written in it", () => {
 		findButton('[aria-label="Delete Cure"]').click();
 		expect(button("Cure")).toBeUndefined();
 		expect(user.entries.map((action) => action.label)).toEqual(["Other"]);
+	});
+
+	it("puts a deleted action back on Undo", () => {
+		user.set({ label: "Heal", group: "", code: "" });
+		user.set({ label: "Other", group: "", code: "" });
+		findButton('[aria-label="Delete Heal"]').click();
+		expect(button("Heal")).toBeUndefined();
+		expect(find(".mji-action-undo").textContent).toContain('Deleted "Heal".');
+		button("Undo")?.click();
+		expect(user.entries.map((action) => action.label)).toEqual([
+			"Heal",
+			"Other",
+		]);
+		expect(find(".mji-action-undo")).toBeNull();
 	});
 
 	it("says in the form that the game's own action of that name wins", () => {

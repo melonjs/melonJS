@@ -127,6 +127,13 @@ describe("the MCP server", () => {
 		expect((await call("game_overview")).data).toMatchObject({
 			clicks: expect.arrayContaining([{ x: 28, y: 38 }]) as unknown,
 		});
+		// one half off the screen: the middle of the part on it
+		expect((await call("click_game", { node: "n4" })).data).toEqual({
+			clicked: { x: 160, y: 175 },
+		});
+		expect((await call("click_game", { node: "n5" })).text).toContain(
+			"Node n5 is off the screen, which is 320 × 200.",
+		);
 		// a node with no place on the screen, one that is gone, and nothing
 		expect((await call("click_game", { node: "n3" })).text).toContain(
 			"no place on the screen",
@@ -200,11 +207,55 @@ describe("the MCP server", () => {
 		});
 	});
 
+	it("holds keys down for the frames it runs, the game paused before they go down", async () => {
+		const asked = async () =>
+			((await call("game_overview")).data as { asked: unknown[] }).asked;
+		const before = (await asked()).length;
+		expect(
+			(await call("step_frames", { frames: 3, keys: ["ArrowRight", "x"] }))
+				.data,
+		).toMatchObject({ stepped: true, frames: 3 });
+		// paused, no frame run, then the frames with both keys down
+		expect((await asked()).slice(before)).toEqual([
+			{ step: 0, options: { pause: true }, held: [] },
+			{
+				step: 3,
+				options: { pause: true, resume: false },
+				held: ["ArrowRight", "x"],
+			},
+		]);
+		// and up again after
+		expect((await call("game_overview")).data).toMatchObject({ held: [] });
+		// a trace holds them too
+		expect(
+			(
+				await call("trace_values", {
+					id: "n2",
+					paths: ["pos.y"],
+					frames: 5,
+					keys: ["ArrowLeft"],
+				})
+			).data,
+		).toMatchObject({ held: ["ArrowLeft"], paused: true });
+		expect((await call("game_overview")).data).toMatchObject({ held: [] });
+		// released even when the node is not there
+		expect(
+			(
+				await call("trace_values", {
+					id: "gone",
+					paths: ["pos.y"],
+					keys: ["ArrowLeft"],
+				})
+			).text,
+		).toContain("No node gone");
+		expect((await call("game_overview")).data).toMatchObject({ held: [] });
+	});
+
 	it("refuses a number of frames that makes no sense", async () => {
 		for (const frames of [0, -1, 1.5, 601, "many"]) {
 			expect((await call("step_frames", { frames })).answer.isError).toBe(true);
 		}
-		expect((await call("game_overview")).data).toMatchObject({ frame: 33 });
+		expect((await call("game_overview")).data).toMatchObject({ frame: 36 });
 	});
 
 	// the width and height a PNG says it has
@@ -230,8 +281,13 @@ describe("the MCP server", () => {
 		const area = await call("screenshot", {
 			rect: { x: 300, y: 190, width: 50, height: 50 },
 		});
-		// cut to the screen
+		// cut to the screen, and the note gives the area taken
 		expect(sizeOf(imageOf(area.answer))).toEqual([20, 10]);
+		expect(area.text).toContain("x 300, y 190, 20 × 10");
+		// a node reaching past the screen's edges: the part on it
+		const floor = await call("screenshot", { node: "n4", margin: 0 });
+		expect(sizeOf(imageOf(floor.answer))).toEqual([320, 50]);
+		expect(floor.text).toContain("x 0, y 150, 320 × 50");
 		expect(
 			(
 				await call("screenshot", {
@@ -388,6 +444,31 @@ describe("the MCP server", () => {
 			"error",
 			"exception",
 		]);
+	});
+
+	it("says a message in a console group with the group's title: the engine's deprecations", async () => {
+		await session.ask("deprecate");
+		const warnings = (
+			(await call("console_messages", { level: "warnings" })).data as {
+				kind: string;
+				text: string;
+			}[]
+		).filter((message) => message.kind === "warning");
+		expect(warnings.slice(-2).map((message) => message.text)).toEqual([
+			"melonJS: old() is deprecated since version 10.4.4, please use new(): Error\n    at warning",
+			// the group closed: a message after it is its own
+			"after the group",
+		]);
+		// the title is a log of its own too
+		const logs = (
+			(await call("console_messages", { level: "all" })).data as {
+				kind: string;
+				text: string;
+			}[]
+		).filter((message) => message.kind === "log");
+		expect(logs.at(-1)?.text).toBe(
+			"melonJS: old() is deprecated since version 10.4.4, please use new()",
+		);
 	});
 
 	it("draws the same random numbers from the same seed", async () => {

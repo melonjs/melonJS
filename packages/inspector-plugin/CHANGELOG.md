@@ -1,12 +1,31 @@
 # Changelog
 
-## [0.2.0] - _unreleased_
+## [0.2.0] - _2026-12-20_
 
 ### Added
 - Query: each node says where it is on the screen (`screen`) and why it is not drawn (`notDrawn`), and `overview().loading` says the loading screen is still up
-- Query: `trace()` reads values of a node frame after frame; `collisions()`, `collides()` and `ray()` say what a body touches, why two bodies collide or not, and what stands between two nodes; `view()`, `overlays()` and `closeInspector()` open and move the inspector's view; `picture()` gives the frame as the renderer draws it; `set()` changes one value
-- MCP server: `screenshot` of a node or an area, enlarged, and kept for `compare_screenshots`; `read_pixels`, `trace_values`, `check_collisions`, `cast_ray`, `move_view` and `close_inspector`; `open_game` takes a `seed`, `click_game` a node, and `console_messages` gives each message's stack and, with `level`, the game's logs; `set_value` with `--allow-edits`
-- Lights, as a 3D editor shows them: an icon where each `Light3d` and `Light2d` stands, in its colour, a spot's pointing where it shines; a directional light as a sun on the orientation gizmo, where its light comes from. Selected, a point light shows its range as a sphere, a spot its cone, a 2D light its radius. A click on an icon selects its light. On by default, from the Overlays menu, `L`, `overlays: { lights }` or `toggleOverlay("lights")`
+- Query: `trace()` reads values of a node frame after frame; `collisions()`, `collides()` and `ray()` say what a body touches, why two bodies collide or not, and what stands between two nodes; `view()`, `overlays()` and `closeInspector()` open and move the inspector's view, `view()` saying where it stands and which way it looks; `picture()` gives the frame as the renderer draws it; `set()` changes one value
+- MCP server: `screenshot` of a node or an area, enlarged, and kept for `compare_screenshots`; `read_pixels`, `trace_values`, `check_collisions`, `cast_ray`, `move_view` and `close_inspector`; `open_game` takes a `seed`, `click_game` a node, and `console_messages` gives each message's stack and, with `level`, the game's logs; `step_frames` and `trace_values` hold `keys` down for the frames they run; `set_value` with `--allow-edits`
+- Profiler: draw calls and triangles are counted on WebGPU as on WebGL, and for the time of a `monitor()` with the inspector closed
+- Lights, as a 3D editor shows them: an icon where each `Light3d` and `Light2d` stands, in its colour, a spot's pointing where it shines; a directional light as a sun on the orientation gizmo, where its light comes from. Selected, a point light shows its range as a sphere, a spot its cone, a 2D light its radius. A click on an icon selects its light. On by default, from the Overlays menu, `L`, `overlays: { lights }` or `toggleOverlay("lights")`. The Scene dock and the query give each 3D light's type (point, spot, directional or ambient) as its detail
+- Scene dock and query: a text without a name is told apart by the words it shows, given as its detail
+- Keys: `?`, or the toolbar's `?` button, lists the inspector's keys over the view; Escape puts the list away
+- Actions tab: a deleted action can be put back with Undo, for ten seconds, where it was in the list (`userActions.undoRemove()`)
+- Actions tab: an action's JavaScript is written in a field of code, coloured as it is typed as a shader's source is, where Tab indents and Enter keeps the indent
+- Status bar: the renderer (WebGPU, WebGL 2 or Canvas) and what the sounds play through (Web Audio or HTML5 Audio, and whether the browser holds them back); a click on the renderer loads the page again on another (`reloadOn()`), and `overview().audio` gives the audio backend
+
+### Changed
+- A button in the game's bottom-left corner opens the inspector while it is closed, the way in on a phone or a tablet; `button: false` leaves it out, as does a browser a script drives (`navigator.webdriver`)
+- Look: melonJS's own mark and colours, where the inspector was blue: its logo beside the name in the title, grays round its charcoal, its red for what is selected, pressed or in focus, and its green for a game that runs; text in either is light enough to read at 4.5:1 or more, and 3D nodes are violet, so that red means what is selected. A red ring shows what the keyboard is on, the Scene dock's arrows, eyes and stars are targets of 20 pixels at least, and its badges' letters are larger
+
+### Fixed
+- Overlays: a mesh the camera stands in or beside, such as a floor or a wall, is outlined when selected and has its box drawn by the bounds overlay, where both were left out
+- Inspector dock: a 3D light shows its Light section without the size, transform and display rows, which do not apply to it, and without its values listed again as fields of its own
+- Inspector dock: a 2D light's intensity, and a game's own `intensity` or `range` field, are listed, where they were hidden
+- Inspector: open on a loading screen, or reopened by a reload before the game's own loading screen, it lets the game load and pauses it once it shows, where the game ran on, or stayed on its loading screen
+- Inspector: a selected node the game destroys while it runs under the open inspector, such as an enemy stomped on, is let go of, where the next frame threw
+- Profiler and status bar: their figures keep their place as they change, in fixed decimals and a room of their own, where the words after them moved
+- MCP server: a console message inside a console group gives the group's title, which holds the message of the engine's deprecation warnings, where the stack alone was given
 
 ## [0.1.0] - _2026-12-18_
 

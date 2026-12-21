@@ -687,6 +687,12 @@ export default class Camera2d extends Renderable {
 			return this;
 		}
 
+		// where it looks now: the bounds are reset to the new size below,
+		// which pulls the camera to the top left corner, before a level sets
+		// its own bounds back (on VIEWPORT_ONRESIZE)
+		const x = this.pos.x;
+		const y = this.pos.y;
+
 		// parent constructor, resize camera rect
 		super.resize(w, h);
 
@@ -704,6 +710,12 @@ export default class Camera2d extends Renderable {
 
 		// publish the viewport resize event
 		emit(VIEWPORT_ONRESIZE, this.width, this.height);
+
+		// back where it looked, within the bounds as they are now: a camera
+		// that follows nothing (a paused game, one placed by code) would
+		// otherwise be left in the corner; one that follows is moved on to
+		// its target by its next update, as before
+		this.moveTo(x, y);
 
 		return this;
 	}

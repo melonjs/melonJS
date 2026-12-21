@@ -1,10 +1,14 @@
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useEffect } from "react";
 import type { UserActions } from "../../actions/userActions.ts";
 import { Button } from "../widgets/button.tsx";
 import { classes } from "../widgets/classes.ts";
+import { CodeText } from "../widgets/codeText.tsx";
 import { useLocal, useStore } from "../widgets/hooks.ts";
 import { ActionForm } from "./actionForm.tsx";
 import type { ActionRunner } from "./actionRunner.ts";
+
+/** how long a deleted action can be put back, in milliseconds */
+const UNDO_TIME = 10000;
 
 /** what a row of the panel is drawn from */
 interface Listed {
@@ -102,9 +106,23 @@ function UserSection(props: { runner: ActionRunner; user: UserActions }) {
 	// the label of the one being changed, an empty string for a new one,
 	// `null` while the form is put away
 	const [editing, setEditing] = useLocal<string | null>(null);
+	// the label of one just deleted, while its deletion can be undone
+	const [deleted, setDeleted] = useLocal<string | null>(null);
 	const close = (): void => {
 		setEditing(null);
 	};
+	// a deletion can be undone for a while, then the line goes
+	useEffect(() => {
+		if (deleted === null) {
+			return undefined;
+		}
+		const timer = setTimeout(() => {
+			setDeleted(null);
+		}, UNDO_TIME);
+		return () => {
+			clearTimeout(timer);
+		};
+	}, [deleted, setDeleted]);
 	return (
 		<div className="mji-actions-user">
 			<div className="mji-actions-head">
@@ -159,7 +177,9 @@ function UserSection(props: { runner: ActionRunner; user: UserActions }) {
 								if (editing === action.label) {
 									close();
 								}
-								user.remove(action.label);
+								if (user.remove(action.label)) {
+									setDeleted(action.label);
+								}
 							}}
 						>
 							✕
@@ -167,6 +187,21 @@ function UserSection(props: { runner: ActionRunner; user: UserActions }) {
 					</ActionRow>
 				)}
 			/>
+			{deleted !== null && user.lastRemoved === deleted && (
+				<div className="mji-action-undo" role="status">
+					<span className="mji-action-undo-text">{`Deleted "${deleted}".`}</span>
+					<Button
+						className="mji-action-undo-button"
+						title="Put it back where it was"
+						onClick={() => {
+							user.undoRemove();
+							setDeleted(null);
+						}}
+					>
+						Undo
+					</Button>
+				</div>
+			)}
 		</div>
 	);
 }
@@ -203,9 +238,12 @@ export const ActionsPanel = memo(function ActionsPanel(props: {
 							No action yet. A game adds buttons of its own here, to reach a
 							state without playing up to it:
 							<code className="mji-actions-sample">
-								{
-									'inspector.addAction("Give 100 coins", () => { game.coins += 100; });'
-								}
+								<CodeText
+									source={
+										'inspector.addAction("Give 100 coins", () => { game.coins += 100; });'
+									}
+									language="javascript"
+								/>
 							</code>
 						</div>
 					)}

@@ -6,6 +6,7 @@ import {
 	CameraEffect,
 	ColorMatrix,
 	Ellipse,
+	event,
 	FadeEffect,
 	MaskEffect,
 	Polygon,
@@ -327,6 +328,31 @@ describe("Camera2d", () => {
 			camera.resize(640, 480);
 			expect(camera.bounds.width).toEqual(640);
 			expect(camera.bounds.height).toEqual(480);
+		});
+
+		it("keeps where a camera that follows nothing looks, the level setting its bounds back", () => {
+			const { camera } = setup();
+			camera.resize(800, 600);
+			// what a level does: its bounds again after each resize
+			const level = () => {
+				camera.setBounds(0, 0, 1890, 1050);
+			};
+			event.on(event.VIEWPORT_ONRESIZE, level);
+			try {
+				level();
+				camera.moveTo(300, 450);
+				// a wider window: the same place, not the top left corner
+				camera.resize(1100, 600);
+				expect([camera.pos.x, camera.pos.y]).toEqual([300, 450]);
+				// within the bounds as they are now: 300 + 1800 passes 1890
+				camera.resize(1800, 600);
+				expect([camera.pos.x, camera.pos.y]).toEqual([90, 450]);
+			} finally {
+				event.off(event.VIEWPORT_ONRESIZE, level);
+			}
+			// and without a level, within the new size, as before
+			camera.resize(640, 480);
+			expect([camera.pos.x, camera.pos.y]).toEqual([0, 0]);
 		});
 	});
 

@@ -1,4 +1,5 @@
 import type { OverlayName } from "../geometry/sceneOverlays.ts";
+import type { RendererName } from "../perf/backends.ts";
 
 /**
  * What the inspector's controls ask of it: the calls a button, a menu or a
@@ -28,6 +29,10 @@ export interface InspectorCommands {
 	toggleOverlay: (name: OverlayName, show?: boolean) => void;
 	/** outline the selection over the game, or stop */
 	toggleOutline: (show?: boolean) => void;
+	/** show the list of the inspector's keys, or put it away */
+	toggleShortcuts: (show?: boolean) => void;
+	/** load the page again on another renderer, or on the game's own choice */
+	reloadOn: (renderer: RendererName | null) => void;
 	/** measure what each class costs a frame, or stop */
 	recordCosts: (record: boolean) => void;
 }

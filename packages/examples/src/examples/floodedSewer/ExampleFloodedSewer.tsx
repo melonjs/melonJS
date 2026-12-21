@@ -42,7 +42,6 @@
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
-import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 import { InspectorPlugin } from "@melonjs/inspector-plugin";
 import {
 	Application,
@@ -647,10 +646,10 @@ const createGame = async () => {
 		throw err;
 	}
 
-	plugin.register(DebugPanelPlugin, "debugPanel");
 	// before the preload: it learns where each asset came from by seeing it
 	// load
-	plugin.register(InspectorPlugin, "inspector");
+	// its own button, in the panel, opens it: none in the corner
+	plugin.register(InspectorPlugin, "inspector", { button: false });
 
 	loader.preload(
 		[

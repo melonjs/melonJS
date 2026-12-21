@@ -1,4 +1,9 @@
-import { useRef, useSyncExternalStore } from "react";
+import {
+	type RefObject,
+	useLayoutEffect,
+	useRef,
+	useSyncExternalStore,
+} from "react";
 import { Cell, type Store } from "../../util/store.ts";
 
 /**
@@ -52,4 +57,40 @@ export function useLocal<T>(initial: T): [T, (value: T) => void] {
 			cell.set(value);
 		},
 	];
+}
+
+/**
+ * A menu's state: whether it is open, what opens and closes it, and the
+ * element that holds its button and itself. A press anywhere outside that
+ * closes it. Heard on the window, where a press on the game is heard too:
+ * it goes no further than that.
+ * @returns whether it is open, what sets that, and the element to hold it
+ */
+export function useMenu(): [
+	boolean,
+	(open: boolean) => void,
+	RefObject<HTMLDivElement | null>,
+] {
+	const [open, setOpen] = useLocal(false);
+	const anchor = useRef<HTMLDivElement>(null);
+	const close = useRef(setOpen);
+	close.current = setOpen;
+	useLayoutEffect(() => {
+		if (!open) {
+			return undefined;
+		}
+		const onOutside = (event: PointerEvent): void => {
+			if (
+				event.target instanceof Node &&
+				anchor.current?.contains(event.target) !== true
+			) {
+				close.current(false);
+			}
+		};
+		globalThis.addEventListener("pointerdown", onOutside, true);
+		return () => {
+			globalThis.removeEventListener("pointerdown", onOutside, true);
+		};
+	}, [open]);
+	return [open, setOpen, anchor];
 }
