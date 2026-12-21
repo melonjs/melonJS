@@ -16,7 +16,7 @@ This downloads the [melonJS TypeScript boilerplate](https://github.com/melonjs/t
 - [melonJS](https://github.com/melonjs/melonJS) — lightweight HTML5 game engine
 - [TypeScript](https://www.typescriptlang.org) — type-safe JavaScript (also works with plain JS)
 - [Vite](https://vitejs.dev) — fast dev server and bundler
-- [Debug plugin](https://github.com/melonjs/debug-plugin) — auto-loaded in development mode
+- [Debug plugin](https://github.com/melonjs/melonJS/tree/master/packages/debug-plugin) — auto-loaded in development mode
 
 ## Links
 
