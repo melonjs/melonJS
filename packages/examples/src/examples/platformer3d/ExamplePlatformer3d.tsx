@@ -68,14 +68,12 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 import { plugin } from "melonjs";
 import { createExampleComponent } from "../utils";
 import { createGame } from "./createGame";
 
 export const ExamplePlatformer3d = createExampleComponent(async () => {
 	const app = await createGame();
-	plugin.register(DebugPanelPlugin, "debugPanel");
 	// in development, let a test harness read the game's state
 	if (import.meta.env.DEV) {
 		Object.assign(globalThis, { app, plugin });

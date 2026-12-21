@@ -7,11 +7,13 @@ import { InspectorPlugin } from "../src/index.ts";
  * for a screen without a keyboard.
  *
  * The games on these pages are the examples of `packages/examples`, as they
- * are: nothing of them is copied here, and nothing in them knows of the
- * inspector.
+ * are: nothing of them is copied here. One that registers the inspector
+ * itself, as the 3D platformer does, keeps its own.
  */
 export function attachInspector(): void {
-	plugin.register(InspectorPlugin, "inspector");
+	if (plugin.cache.inspector === undefined) {
+		plugin.register(InspectorPlugin, "inspector");
+	}
 	const inspector = plugin.cache.inspector as InstanceType<
 		typeof InspectorPlugin
 	>;
