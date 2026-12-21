@@ -72,6 +72,11 @@ and renders sprites and meshes with perspective projection. `Camera3d` extends
 `Camera2d`, so follow, fade, shake and post effects all still work (follow with
 a difference, see the camera traps).
 
+A new game made with `npm create melonjs@latest my-game -- --3d` starts this
+way: the opt-in, the refusal of the Canvas fallback (see "Requires a GPU
+backend"), a sun and an ambient light, a floor, and a glTF cube turning over
+its ground shadow.
+
 ### Keep the camera, do not fish it back out
 
 `app.viewport` is the **active stage's** default camera, so it is typed

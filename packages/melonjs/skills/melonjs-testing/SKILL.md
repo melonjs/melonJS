@@ -13,6 +13,12 @@ license: MIT
 
 ## Run it in a headless browser
 
+An assistant with the create-melonjs MCP server has this done for it:
+`run_game` serves the game and opens it in a browser, and the inspector's tools
+it then offers read the console (`console_messages`), drive the keys and the
+pointer, and take the screenshot. What follows is the same by hand, for a
+script or a test.
+
 A scaffolded project is a Vite project: `npm run dev` serves it and prints the
 address. Open that address with a browser automation library and collect what
 the page says. With Playwright:
@@ -71,11 +77,16 @@ its position or its state after driving it.
 A clean start prints, as plain `log` lines:
 
 ```
-melonJS 2 (v20.17.0) | http://melonjs.org
+melonJS 2 (v20.22.0) | https://melonjs.org
 WebGL2 renderer (ANGLE (…)) | Web Audio | pixel ratio 1 | desktop | landscape
 resolution: requested 800x600 (SDR), got 800x600 (SDR)
 physics: builtin
 ```
+
+That first line is what a browser driven by a script gets (Playwright,
+Puppeteer: `navigator.webdriver`): a person's browser shows the melonJS logo
+there instead, drawn in block characters, with the version beside it.
+`consoleHeader: false` leaves out the whole header, that line included.
 
 The second line names the renderer the run got: `WebGPU`, `WebGL2` or
 `CANVAS`. Read it every time: the same code draws differently on each (see

@@ -1,0 +1,5 @@
+{
+	"extends": "./template/tsconfig.json",
+	"include": ["template/src"],
+	"exclude": ["template/src/electron"]
+}

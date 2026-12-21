@@ -11,7 +11,11 @@
 - Mesh: `metallic`, `roughness` and `metallicRoughnessMap` decide how a surface reflects the sky; the glTF and MTL loaders fill them
 - Audio: `audio.getBackend()` says whether the game's sounds play through Web Audio or HTML5 Audio, or `"none"`, without creating the audio context
 
+### Changed
+- Console: the header starts with the melonJS logo, drawn in block characters as `npm create melonjs` draws it, with the version and the address beside it; a browser driven by a script and a console without styles get the version line as before
+
 ### Fixed
+- Application: `consoleHeader: false` leaves out the version line too, which printed whatever the setting
 - Mesh: a normal map is read OpenGL-style, green toward the top of the image, as glTF and sprite normal maps are, where WebGL read it upside down; a map made for the old reading needs `normalMapInvertY`
 - WebGPU: a mesh's normal map leans the surface as on WebGL, where its bumps were drawn as dents
 - WebGL: a mesh's texture is sampled through its mipmaps, as on WebGPU, so distant textured surfaces no longer shimmer
@@ -24,6 +28,7 @@
 - 3D: each ground shadow of an `InstancedMesh` turns, scales and tips with its own instance and fades as it rises above `shadowGroundY`, as a single mesh's does, where every blob kept the set's axes and full strength
 - Camera2d: a window resize keeps the camera where it was looking in the level, where a camera that follows nothing (a paused game, one placed by code, the inspector's view) jumped to the top left corner
 - Tiled: a gid's 120° rotation flag (`0x10000000`) is cleared, so a layer holding one no longer warns of an overflow and a tile object carrying it no longer fails to find its tileset ([#1900](https://github.com/melonjs/melonJS/issues/1900)) (thanks @vtxe02023274)
+- Pool: `pool.register()`, `pool.pull()` and `pool.push()` are marked deprecated in the types as well, as their warning says, so an editor strikes them through and a linter reports them
 
 ## [20.21.0] (melonJS 2) - _2026-12-18_
 

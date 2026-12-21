@@ -1,0 +1,38 @@
+{
+	"name": "melonjs-game",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"main": "dist-electron/main.js",
+	"scripts": {
+		"dev": "vite dev",
+		"build": "tsc && vite build",
+		"preview": "vite preview",
+		"electron:dev": "vite dev --config vite.electron.config.ts",
+		"electron:build": "tsc && vite build --config vite.electron.config.ts",
+		"electron:dist": "npm run electron:build && electron-builder"
+	},
+	"build": {
+		"appId": "com.example.melonjs-game",
+		"productName": "melonJS Game",
+		"files": [
+			"dist/**/*",
+			"dist-electron/**/*"
+		],
+		"directories": {
+			"output": "release"
+		}
+	},
+	"dependencies": {
+		"melonjs": "^20.21.0"
+	},
+	"devDependencies": {
+		"@melonjs/inspector-plugin": "^0.1.0",
+		"electron": "^45.8.2",
+		"electron-builder": "^26.18.0",
+		"typescript": "^7.1.2",
+		"vite": "^8.4.4",
+		"vite-plugin-electron": "^1.2.0",
+		"vite-plugin-static-copy": "^4.1.1"
+	}
+}

@@ -107,6 +107,8 @@ class ObjectPool {
 	 * // this also registers "cherrysprite" as a Tiled object factory, so any object
 	 * // with class or name "cherrysprite" in a Tiled map will create a Cherry instance
 	 * me.pool.register("cherrysprite", Cherry, true);
+	 * @deprecated since 18.0.0, use {@link getPool} / `createPool` to pool
+	 * instances, or {@link registerObjectClass} to let a Tiled map name a class
 	 */
 	register(className, classObj, recycling = false) {
 		warnDeprecated("register");
@@ -155,6 +157,8 @@ class ObjectPool {
 	 * // function will ensure the object can then be reallocated later
 	 * app.world.removeChild(enemy);
 	 * app.world.removeChild(bullet);
+	 * @deprecated since 18.0.0, use {@link getPool} / `createPool` to pool
+	 * instances, or {@link registerObjectClass} to let a Tiled map name a class
 	 */
 	pull(name, ...args) {
 		warnDeprecated("pull");
@@ -212,6 +216,8 @@ class ObjectPool {
 	 * @param {boolean} [throwOnError=false] - throw an exception instead of returning false
 	 * @throws when the object cannot be recycled AND `throwOnError` is true
 	 * @returns {boolean} true if the object was successfully recycled in the object pool
+	 * @deprecated since 18.0.0, use {@link getPool} / `createPool` to pool
+	 * instances, or {@link registerObjectClass} to let a Tiled map name a class
 	 */
 	push(obj, throwOnError = false) {
 		warnDeprecated("push");

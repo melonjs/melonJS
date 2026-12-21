@@ -17,6 +17,29 @@ export default defineConfig({
 		}),
 	],
 	vite: {
+		plugins: [
+			// A running game cannot be swapped for new code. When a file an
+			// example runs changes, its own or a workspace package's build (the
+			// engine, a plugin), the page loads again. Left to React's Fast
+			// Refresh, which cannot refresh an example (`createExampleComponent`
+			// returns no named component), Vite re-ran the example in the page
+			// it was running in: a second game, a plugin registered twice, and
+			// then a reload anyway.
+			{
+				name: "examples:reload-on-change",
+				hotUpdate({ file }) {
+					if (
+						this.environment.name === "client" &&
+						(file.includes("/src/examples/") ||
+							/\/packages\/[^/]+\/build\//.test(file))
+					) {
+						this.environment.hot.send({ type: "full-reload" });
+						return [];
+					}
+					return undefined;
+				},
+			},
+		],
 		assetsInclude: [
 			"**/*.tmx",
 			"**/*.tmj",

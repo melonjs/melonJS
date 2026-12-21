@@ -1,7 +1,7 @@
 {
 	"name": "create-melonjs",
 	"version": "1.0.1",
-	"description": "Create a new melonJS game project",
+	"description": "Create a new melonJS game, and add melonJS plugins to it",
 	"type": "module",
 	"license": "MIT",
 	"author": "Olivier Biot (AltByte Pte Ltd)",
@@ -10,22 +10,40 @@
 		"url": "git+https://github.com/melonjs/melonJS.git",
 		"directory": "packages/create-melonjs"
 	},
+	"homepage": "https://github.com/melonjs/melonJS/tree/master/packages/create-melonjs#readme",
 	"bin": {
 		"create-melonjs": "bin/create-melonjs.js"
 	},
 	"files": [
-		"bin/"
+		"bin/",
+		"lib/",
+		"template/",
+		"template-3d/",
+		"!template-3d/tsconfig.json",
+		"CHANGELOG.md"
 	],
 	"engines": {
-		"node": ">=24.0.0"
+		"node": ">=22.12.0"
+	},
+	"scripts": {
+		"test": "node --test test/*.test.js",
+		"test:template": "node test/template.js",
+		"test:types": "tsc --project tsconfig.template.json && tsc --project template-3d/tsconfig.json"
+	},
+	"devDependencies": {
+		"@melonjs/inspector-plugin": "workspace:*",
+		"melonjs": "workspace:*",
+		"typescript": "^6.0.2",
+		"vite": "8.3.8"
 	},
 	"keywords": [
 		"melonjs",
 		"game",
 		"create",
 		"scaffold",
-		"boilerplate",
+		"template",
 		"html5",
-		"game-engine"
+		"game-engine",
+		"plugins"
 	]
 }

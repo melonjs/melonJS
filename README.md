@@ -191,14 +191,15 @@ Getting Started
 
 The fastest way to create a new game:
 
-    npm create melonjs my-game
+    npm create melonjs@latest my-game
     cd my-game
-    npm install
     npm run dev
 
-This scaffolds a ready-to-run project with TypeScript, Vite, and the debug plugin. It also works with plain JavaScript — just rename `.ts` files to `.js`.
+![create-melonjs in a terminal: the melonJS logo, four questions, and a new game ready to run](https://github.com/melonjs/melonJS/raw/master/packages/create-melonjs/create-melonjs.gif)
 
-You can also start from the [boilerplate](https://github.com/melonjs/typescript-boilerplate) directly, or follow the step-by-step [Platformer Tutorial](https://melonjs.org/tutorial/).
+This makes a ready-to-run game, 2D or 3D, with the latest melonJS, TypeScript and Vite, the [inspector](https://github.com/melonjs/melonJS/tree/master/packages/inspector-plugin) in development (press `I` in the game), and an optional desktop build with Electron. Its production build works from any folder, so it goes as it is to itch.io or GitHub Pages. Plugins are one command away: `npm create melonjs@latest add` installs and registers them (see [create-melonjs](https://github.com/melonjs/melonJS/tree/master/packages/create-melonjs)).
+
+You can also follow the step-by-step [Platformer Tutorial](https://melonjs.org/tutorial/).
 
 For more details, check the wiki's [Core Concepts](https://github.com/melonjs/melonJS/wiki#core-concepts).
 
@@ -290,6 +291,8 @@ Here is the list of official plugins maintained by the melonJS team:
 - [gamepad-plugin](https://github.com/melonjs/melonJS/tree/master/packages/gamepad-plugin) - on-screen touch controls (sticks and buttons) reported as a gamepad, so the same bindings cover a real pad and a touch screen
 - [pathfinding-plugin](https://github.com/melonjs/melonJS/tree/master/packages/pathfinding-plugin) - A* pathfinding on a grid built from a Tiled layer or a level's collision shapes, with costs, diagonals, smoothing and a debug overlay
 - [capacitor-plugin](https://github.com/melonjs/melonJS/tree/master/packages/capacitor-plugin) - bridges [Capacitor](https://capacitorjs.com/)'s native lifecycle (pause/resume, hardware back-button, orientation lock, splash) for melonJS games wrapped as iOS / Android apps
+
+In a game, one command installs any of them, and the physics adapters below, at the latest version, and registers it where it can be done safely: `npm create melonjs@latest add spine` (`--list` lists them).
 
 If you wish to develop your own plugin, we also provide a [plugin template](https://github.com/melonjs/plugin-template) to help you get started.
 
@@ -442,11 +445,19 @@ maps the usual engine vocabulary to the names used here. A last one,
 `melonjs-testing`, is how an agent checks its own work: run the game in a
 headless browser, read the console, drive the controls, look at a frame.
 
-To let an assistant look at the game itself while it runs, the
-[inspector plugin](https://github.com/melonjs/melonJS/tree/master/packages/inspector-plugin#for-a-coding-assistant-the-mcp-server)
-comes with an MCP server: it opens the game in a browser and gives the
-assistant the scene tree, values frame after frame, collisions, exact pixels,
-screenshots and the console.
+An MCP server gives an assistant tools of its own. The one in
+[create-melonjs](https://github.com/melonjs/melonJS/tree/master/packages/create-melonjs#for-a-coding-assistant-the-mcp-server)
+creates a game, 2D or 3D, adds plugins, searches and reads the skills, the
+examples and the API of the melonJS version the game installed, and checks the
+game for the mistakes melonJS does not report, deprecated calls included. It
+runs the game too, with the
+[inspector plugin's](https://github.com/melonjs/melonJS/tree/master/packages/inspector-plugin#for-a-coding-assistant-the-mcp-server)
+own MCP server, whose tools it then offers: the scene tree, values frame after
+frame, collisions, exact pixels, screenshots and the console:
+
+```
+claude mcp add melonjs -- npx -y create-melonjs@latest mcp
+```
 
 For anything the skills do not cover, the complete API is indexed for agents at
 [llms.txt](https://melonjs.github.io/melonJS/llms.txt) — every exported class,

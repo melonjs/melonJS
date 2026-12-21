@@ -34,6 +34,10 @@ if (import.meta.env.DEV) {
 }
 ```
 
+A game made with `npm create melonjs` has it so already. In another Vite
+game, `npm create melonjs@latest add inspector` installs it and writes that
+block, before the assets load.
+
 `I` opens and closes it (`toggleKey` changes the key), and so does the
 **Inspector** button it puts in the game's bottom-left corner, the way in on a
 phone; `button: false` leaves the button out, for a game with its own (it is
@@ -120,6 +124,13 @@ value, only on a server started with `--allow-edits`.
 ```sh
 claude mcp add melonjs-inspector -- npx -y @melonjs/inspector-plugin
 ```
+
+The create-melonjs MCP server (`melonjs-deployment`) runs this one for a
+game: its `run_game` starts the game's dev server (or uses the one
+`npm run dev` runs already, which `stop_game` leaves running), opens the game
+with the inspector the game installed, and offers these tools as its own
+(`open_game` and `close_game` are its `run_game` and `stop_game`). With that
+server set up, this one needs no setup of its own.
 
 It runs the game in its own browser, not the tab a person has open, and a
 headless browser without a GPU renders in software: frame rates there

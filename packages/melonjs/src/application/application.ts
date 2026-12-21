@@ -45,6 +45,7 @@ import WebGLRenderer from "../video/webgl/webgl_renderer.js";
 import WebGPURenderer from "../video/webgpu/webgpu_renderer.js";
 import { defaultApplicationSettings } from "./defaultApplicationSettings.ts";
 import { consoleHeader, consolePhysics } from "./header.ts";
+import { consoleLogo } from "./logo.ts";
 import { onresize } from "./resize.ts";
 import { ScaleMethods } from "./scaleMethods.ts";
 import type {
@@ -442,6 +443,11 @@ export default class Application {
 			...defaultApplicationSettings,
 			...(options || {}),
 		};
+
+		// the logo and the version, first in the console, once a page
+		if (merged.consoleHeader) {
+			consoleLogo();
+		}
 
 		const autoScale =
 			merged.scale === "auto" ||

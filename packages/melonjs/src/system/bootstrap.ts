@@ -13,7 +13,6 @@ import BitmapText from "../renderable/text/bitmaptext.js";
 import Text from "../renderable/text/text.js";
 import Trigger from "../renderable/trigger.js";
 import { getUriFragment } from "../utils/utils.ts";
-import { version } from "../version.ts";
 import { initVisibilityEvents } from "./device.js";
 import { BOOT, DOM_READY, emit } from "./event.ts";
 
@@ -34,9 +33,6 @@ export function boot() {
 	if (initialized) {
 		return;
 	}
-
-	// output melonJS version in the console
-	console.log(`melonJS 2 (v${version}) | http://melonjs.org`);
 
 	// The built-in classes are registered as Tiled object factories, and
 	// ONLY there. They used to be registered in the legacy object pool as
