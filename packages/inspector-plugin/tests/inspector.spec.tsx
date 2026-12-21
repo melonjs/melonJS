@@ -134,6 +134,37 @@ describe.each([
 			expect(document.querySelector<HTMLElement>(".mji")?.hidden).toBe(true);
 		});
 
+		it("shows a button over the game's bottom-left corner while closed, which opens it", () => {
+			cleanUp(inspector);
+			inspector = new InspectorPlugin({ button: true }, app);
+			const button = document.querySelector<HTMLButtonElement>(".mji-launch");
+			expect(button?.hidden).toBe(false);
+			expect(button?.textContent).toBe("Inspector(I)");
+			const canvas = app.renderer.getCanvas().getBoundingClientRect();
+			const box = button?.getBoundingClientRect();
+			expect(box?.left).toBeCloseTo(Math.max(canvas.left, 0) + 12, 0);
+			expect(box?.bottom).toBeCloseTo(
+				Math.min(canvas.bottom, globalThis.innerHeight) - 12,
+				0,
+			);
+			button?.click();
+			expect(inspector.isOpen).toBe(true);
+			expect(button?.hidden).toBe(true);
+			inspector.close();
+			expect(button?.hidden).toBe(false);
+			inspector.destroy();
+			expect(document.querySelector(".mji-launch")).toBeNull();
+		});
+
+		it("shows no button when told not to, nor where a script drives the browser", () => {
+			// these tests are such a browser
+			expect(globalThis.navigator.webdriver).toBe(true);
+			expect(document.querySelector(".mji-launch")).toBeNull();
+			cleanUp(inspector);
+			inspector = new InspectorPlugin({ button: false }, app);
+			expect(document.querySelector(".mji-launch")).toBeNull();
+		});
+
 		it("opens on its key, pauses the game, and closes on the same key", () => {
 			key(input.KEY.I);
 			expect(inspector.isOpen).toBe(true);

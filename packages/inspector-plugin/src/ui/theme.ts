@@ -569,6 +569,40 @@ button.mji-menu-item:disabled:not([aria-checked="true"]) { color: var(--mji-dim)
 button.mji-menu-item:disabled:not([aria-checked="true"]) .mji-menu-label { opacity: 0.5; }
 .mji-menu-check { flex: none; width: 12px; color: var(--mji-accent-text); }
 
+/* the button that opens the inspector, over the game's corner while it is
+   closed: outside .mji, so its colours are its own */
+.mji-launch {
+	position: fixed;
+	z-index: 2147483000;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	height: 30px;
+	margin: 0;
+	padding: 0 12px 0 10px;
+	font: 600 12px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	color: #d6d6d6;
+	background: #202020;
+	border: 1px solid #161616;
+	border-radius: 999px;
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+	cursor: pointer;
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: manipulation;
+}
+.mji-launch[hidden] { display: none; }
+.mji-launch::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #5b9dee; }
+.mji-launch b { color: #5b9dee; font-weight: 700; }
+.mji-launch-key { color: #a5a5a5; }
+.mji-launch:hover { border-color: #5b9dee; }
+.mji-launch:focus-visible { outline: 2px solid #5b9dee; outline-offset: 2px; }
+/* a finger has no key to press, and wants a larger target */
+@media (hover: none) {
+	.mji-launch { height: 40px; padding: 0 16px 0 14px; font-size: 14px; }
+	.mji-launch-key { display: none; }
+}
+
 .mji-status {
 	position: absolute;
 	left: var(--mji-scene-width);

@@ -77,6 +77,16 @@ export interface InspectorPluginOptions {
 	 */
 	open?: boolean;
 	/**
+	 * Show a button in the game's bottom-left corner while the inspector is
+	 * closed, which opens it: the way in on a phone or a tablet, where there
+	 * is no key to press. `false` for a game that opens it itself. Left out,
+	 * it is shown, except in a browser driven by automation
+	 * (`navigator.webdriver`: a test, a screenshot tool, the MCP server),
+	 * where `true` shows it all the same.
+	 * @default true
+	 */
+	button?: boolean;
+	/**
 	 * What is drawn over the whole scene while the inspector is open: every
 	 * bounding box (`bounds`), every body's collision shapes (`shapes`), an
 	 * arrow on every moving body (`velocity`), an icon where each light

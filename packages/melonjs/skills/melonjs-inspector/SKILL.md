@@ -34,8 +34,11 @@ if (import.meta.env.DEV) {
 }
 ```
 
-`I` opens and closes it (`toggleKey` changes the key). Opening it pauses the
-game; `pause: false` keeps it running.
+`I` opens and closes it (`toggleKey` changes the key), and so does the
+**Inspector** button it puts in the game's bottom-left corner, the way in on a
+phone; `button: false` leaves the button out, for a game with its own (it is
+also left out where a script drives the browser). Opening it pauses the game;
+`pause: false` keeps it running.
 
 ## Ask the running game: the query API
 

@@ -63,6 +63,7 @@ import {
 	shaderSection,
 } from "./ui/docks/sections/sections.ts";
 import { Inspector, type InspectorUi } from "./ui/inspector.tsx";
+import { Launcher } from "./ui/launcher.ts";
 import { BottomPanels } from "./ui/panels/bottomPanels.ts";
 import { PopoutDesk } from "./ui/popout/popoutDesk.ts";
 import { Popouts } from "./ui/popout/popouts.ts";
@@ -202,6 +203,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	private readonly keyboard: KeyboardController;
 	/** where everything is on the page */
 	private readonly workspace: Workspace;
+	/** the button that opens it while it is closed, or `null` for none */
+	private readonly launcher: Launcher | null;
 	/** what the game has loaded */
 	private readonly assets: AssetCatalog;
 	/** what each dock last read of the scene, for what draws it */
@@ -479,6 +482,17 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			canvas: this.space.canvas,
 			panelHeight: (compact) => this.panels.height(compact),
 		});
+		// shown unless asked not to, or where a script drives the browser
+		this.launcher =
+			(options.button ?? !globalThis.navigator.webdriver)
+				? new Launcher({
+						canvas: this.space.canvas,
+						keyName: keyName(this.toggleKey),
+						onOpen: () => {
+							this.open();
+						},
+					})
+				: null;
 
 		this.popouts = new Popouts({
 			wanted: saved?.popouts ?? [],
@@ -634,6 +648,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			} else if (saved?.paused === true && !state.isPaused()) {
 				this.pauseGame();
 			}
+		} else {
+			this.launcher?.show();
 		}
 	}
 
@@ -648,6 +664,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			return;
 		}
 		this.opened = true;
+		this.launcher?.hide();
 		this.wasPaused = state.isPaused();
 		if (this.pauseOnOpen && !this.wasPaused) {
 			this.pauseGame();
@@ -693,6 +710,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			state.resume();
 		}
 		this.app.repaint();
+		this.launcher?.show();
 		this.persist();
 	}
 
@@ -1109,6 +1127,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			return;
 		}
 		this.close();
+		this.launcher?.destroy();
 		// also what was hidden, or recorded, from code while it was closed
 		this.visibility.showAll();
 		this.costs.stop();

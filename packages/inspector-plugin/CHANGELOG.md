@@ -15,6 +15,7 @@
 - Status bar: the renderer (WebGPU, WebGL 2 or Canvas) and what the sounds play through (Web Audio or HTML5 Audio, and whether the browser holds them back); a click on the renderer loads the page again on another (`reloadOn()`), and `overview().audio` gives the audio backend
 
 ### Changed
+- A button in the game's bottom-left corner opens the inspector while it is closed, the way in on a phone or a tablet; `button: false` leaves it out, as does a browser a script drives (`navigator.webdriver`)
 - Look: melonJS's own mark and colours, where the inspector was blue: its logo beside the name in the title, grays round its charcoal, its red for what is selected, pressed or in focus, and its green for a game that runs; text in either is light enough to read at 4.5:1 or more, and 3D nodes are violet, so that red means what is selected. A red ring shows what the keyboard is on, the Scene dock's arrows, eyes and stars are targets of 20 pixels at least, and its badges' letters are larger
 
 ### Fixed

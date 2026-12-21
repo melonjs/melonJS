@@ -75,7 +75,7 @@ await app.init();
 plugin.register(InspectorPlugin, "inspector");
 ```
 
-Press `I` to open it, and `I` again to close it.
+Press `I` to open it, and `I` again to close it, or click the **Inspector** button in the game's bottom-left corner, the way in on a phone or a tablet. The button is left out with `button: false`, for a game that opens the inspector itself, and in a browser a script drives (`navigator.webdriver`: a test, a screenshot tool, the MCP server), where `button: true` shows it all the same.
 
 Keep it out of a production build:
 
@@ -144,6 +144,7 @@ plugin.register(InspectorPlugin, "inspector", {
     toggleKey: input.KEY.F2,   // the key that opens and closes it (default: I)
     pause: false,              // keep the game running when it opens (default: true)
     open: true,                // open as soon as it is registered (default: false)
+    button: false,             // no button in the game's corner to open it (default: true)
     profiler: true,               // open with the profiler showing (default: false)
     events: true,                 // open with the Events panel showing (default: false)
     consoleHandle: "$me",         // the selection's name in the console, or false (default: "$me")
