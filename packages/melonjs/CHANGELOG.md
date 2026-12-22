@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.24.0] (melonJS 2) - _unreleased_
+
+### Fixed
+- Tween: a relative target (`to({ x: "+100" })`) with `yoyo` no longer turns the property into a string on the way back: it returns to its start and repeats the same distance
+
 ## [20.23.0] (melonJS 2) - _2026-12-22_
 
 ### Added
