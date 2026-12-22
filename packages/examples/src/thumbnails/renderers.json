@@ -39,6 +39,7 @@
 	"normal-map": ["WebGPU", "WebGL", "Canvas"],
 	"particle-editor": ["WebGPU", "WebGL", "Canvas"],
 	"particle-reference-space": ["WebGPU", "WebGL", "Canvas"],
+	"pet-parade": ["WebGPU", "WebGL"],
 	"physics-shapes": ["WebGPU", "WebGL", "Canvas"],
 	"picking": ["WebGPU", "WebGL"],
 	"platformer": ["WebGPU", "WebGL", "Canvas"],

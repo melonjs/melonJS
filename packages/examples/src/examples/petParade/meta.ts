@@ -23,6 +23,12 @@ export default {
 	added: "2026-12-22",
 	thumbnail: {
 		wait: 3000,
-		steps: [{ key: "ArrowUp", hold: 1500 }, { wait: 500 }],
+		// by the panda, the bunny and the fox, which fall into line
+		steps: [
+			{ key: "ArrowDown", hold: 1350 },
+			{ key: "ArrowRight", hold: 1400 },
+			{ key: "ArrowUp", hold: 2700 },
+			{ key: "ArrowLeft", hold: 2100 },
+		],
 	},
 } satisfies ExampleMeta;
