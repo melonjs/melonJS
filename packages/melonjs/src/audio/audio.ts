@@ -84,8 +84,10 @@ export type {
  * For maximum browser coverage, list at least two formats — typically
  * webm first then mp3. Webm has near-universal modern coverage with
  * great compression / quality balance; mp3 covers older browsers.
- * Order matters: melonJS picks the first compatible format from the
- * list, so put the preferred one first.
+ * Order matters: melonJS picks the first format of the list that the
+ * browser says it plays, so put the preferred one first. It is the only one
+ * tried: a file that is missing, or that does not decode, is not replaced by
+ * the next format's.
  * @param format - Comma-separated audio formats to prioritize.
  *   One or more of: `"mp3"`, `"mpeg"`, `"opus"`, `"ogg"`, `"oga"`,
  *   `"wav"`, `"aac"`, `"caf"`, `"m4a"`, `"m4b"`, `"mp4"`, `"weba"`,
@@ -105,9 +107,11 @@ export function init(format: string = "mp3"): boolean {
 }
 
 /**
- * Check whether the given audio codec is supported by the browser.
- * @param codec - The audio format to check.
- * @returns `true` when the format is supported.
+ * Check whether the browser says it plays an audio format. It answers for the
+ * format, not for a given file: an `"m4a"` holds AAC, which browsers play, or
+ * Apple Lossless (ALAC), which most do not.
+ * @param codec - The audio format to check, as listed in {@link audio.init}.
+ * @returns `true` when the browser says it plays the format.
  * @category Audio
  */
 export function hasFormat(codec: string): boolean {

@@ -241,14 +241,7 @@ describe("TextureAtlas UV lookup without coordinate regions", () => {
 		const renderer = {
 			type: "WebGPU",
 			currentBatcher: { flush() {} },
-			textureStore: { getBinding() {} },
 			cache: {
-				has() {
-					return true;
-				},
-				get() {
-					return {};
-				},
 				sizeChanged(image) {
 					told.push(image);
 				},

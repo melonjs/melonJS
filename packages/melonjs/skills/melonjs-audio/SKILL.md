@@ -27,7 +27,7 @@ await loader.preload([
    when no audio backend is available, so it is worth checking. The format
    list defaults to `"mp3"`.
 2. **`src` is a prefix, not a file.** The loader appends the asset `name` plus
-   each configured extension and uses the first that loads — so
+   the first configured extension the browser says it plays — so
    `data/sfx/` + `cling` + `mp3` → `data/sfx/cling.mp3`. Passing a full filename
    gives you a 404. A `data:audio/...` URL is the one exception: it is used
    verbatim, prefix and extension skipped.
@@ -40,9 +40,13 @@ the `init` list or hiding a sound toggle on a device with no audio.
 refuses a context: no `tone`, `noise`, effects or master gain there), or
 `"none"`. It never creates the context, which `getAudioContext()` does.
 
-Order matters — melonJS tries the listed formats left to right, so put the
-preferred one first. Two formats (`"webm,mp3"` or `"mp3,ogg"`) is the usual
-belt-and-braces for codec coverage. Accepted tokens: `mp3`, `mpeg`, `opus`,
+Order matters — melonJS takes the first listed format the browser says it
+plays, so put the preferred one first. Two formats (`"webm,mp3"` or
+`"mp3,ogg"`) is the usual belt-and-braces for codec coverage. **It covers the
+codec, not the file**: ship every clip in every format listed, since one that
+is missing or does not decode fails, and the next format is not tried. An
+`.m4a` is the usual surprise: it holds AAC, or Apple Lossless (ALAC), which
+Chrome does not decode though `hasFormat("m4a")` is `true`. Export AAC. Accepted tokens: `mp3`, `mpeg`, `opus`,
 `ogg`, `oga`, `wav`, `aac`, `caf`, `m4a`, `m4b`, `mp4`, `weba`, `webm`, `dolby`,
 `flac`.
 
@@ -551,6 +555,8 @@ either way — blank screen, empty console.
 | `stereo` / `position` do nothing | the clip was loaded with `stream: true` or `preload: false` — spatial is WebAudio-only |
 | a `preload: false` clip never plays, and `audio.state()` stays `"unloaded"` | melonJS before 20.12.0 never fetched such a clip; preload it, or update |
 | one format works, another does not | that codec is not in the `audio.init()` list |
+| some `.m4a` clips fail with `Decoding audio data failed`, others play | they hold Apple Lossless (ALAC), not AAC: export them again as AAC |
+| a missing or broken `.webm` fails the preload though the `.mp3` is there | the format is chosen by what the browser plays, not by what loads: ship each clip in every listed format |
 | audio on another origin behind a login fails, or the preload hangs | `loader.setOptions({ withCredentials: true })` — the same switch every asset type uses. Audio on the game's own origin needs nothing (before 20.13 it needed it too) |
 | a streamed clip ignores `withCredentials` | `stream: true` plays through an `<audio>` element; preload it buffered instead |
 | `audio.tone(440, {...})` does nothing / errors | `tone` takes a single options object with a required `duration` |

@@ -1,5 +1,28 @@
 # Changelog
 
+## [20.23.0] (melonJS 2) - _2026-12-22_
+
+### Added
+- Gamepad: `bindGamepad("any", ...)` binds every gamepad at once, one plugged in later included
+- GLTFModel, Mesh, InstancedMesh: take the name of a loaded glTF, `new GLTFModel("hero")`; a mesh's `node` picks one part of it
+- Input: `input.getAxis()` and `input.getVector()` read opposite actions as a number or a direction, as far as a stick is pushed, and no faster diagonally
+- Input: `input.isKeyJustPressed(action)` is true for one update per press, without repeating while the key is held
+- Math: `math.lerpAngle(from, to, weight)` goes from one angle to another the shorter way round
+- Mesh, GLTFModel: `lookAt(target, up)` and `yaw` turn a model to face a target or a direction, as they do a `Camera3d`
+- ParticleEmitter: `image` takes the name of a loaded image, as a `Sprite` does
+
+### Fixed
+- CanvasRenderTarget: a canvas painted again shows its new pixels in a mesh, a sky, a normal map or a `ShaderEffect`, after `invalidate()` or a new `setSky()` / `setTexture()`
+- Gamepad: a button unbound while held lets go of its key, and one held on two gamepads is released by each on its own
+- GLTFModel: `getWorldTransform()` of one of its parts no longer counts the model's position twice
+- Mesh, InstancedMesh: a model that falls below its shadow's floor no longer leaves the shadow hanging in the air
+- NoiseTexture2d: an `animated` texture no longer stays on its first frame in a `ShaderEffect`, or as an image on WebGPU
+- ParticleEmitter: with `referenceSpace` set to `"world"` or a container, live particles keep their depth when the emitter moves
+- Renderable: `lookAt()` faces its target each time it is called, inside a turned or scaled container too. A second call used to add to the first
+- Renderable, Container: turned or scaled in depth in a 3D scene, they stay in place instead of swinging out of view
+- Text: a tinted text shows its new words on the Canvas renderer
+- TypeScript: `loader.getImage()` can return an `ImageBitmap`, `image` settings take one, and `ParticleEmitterSettings` can be used as a type
+
 ## [20.22.0] (melonJS 2) - _2026-12-22_
 
 **Highlights:** a sky for 3D scenes, and surfaces that reflect it: `Camera3d#setSky` draws a panorama behind the scene, and metal and glossy surfaces reflect it.

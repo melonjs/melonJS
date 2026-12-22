@@ -7,7 +7,7 @@ import {
 	has,
 	on,
 } from "../system/event.ts";
-import { getBindingKey, triggerKeyEvent } from "./keyboard.ts";
+import { getBindingKey, POLLED_SOURCE, triggerKeyEvent } from "./keyboard.ts";
 
 interface GamepadMapping {
 	axes: number[];
@@ -21,13 +21,35 @@ interface ButtonBinding {
 	value: number;
 	pressed: boolean;
 	threshold?: number | undefined;
-	/** the source the key was pressed with, to release it with the same */
-	trigger?: number | undefined;
+	/** the source the key is pressed and let go with, its own */
+	source: number;
+	/** whether it comes from a binding made for `"any"` slot */
+	shared: boolean;
+	/** whether only a virtual pad presses it */
+	touch: boolean;
 }
 
-interface GamepadBindings {
+/**
+ * What a slot's buttons and axes are bound to. An axis has two halves, by the
+ * sign of the side they watch: one bound to no key has a `keyCode` of 0.
+ * @ignore
+ * @internal
+ */
+export interface SlotBindings {
 	axes: Record<string, Record<number, ButtonBinding>>;
 	buttons: Record<string, ButtonBinding>;
+	/** where each bound axis was at the last poll */
+	sticks: Record<string, { value: number; touch: boolean }>;
+	/** whether the game bound this slot itself, by its number */
+	own: boolean;
+}
+
+/** what a binding is made of, whatever the slot */
+interface Binding {
+	type: "buttons" | "axes";
+	code: number;
+	threshold?: number | undefined;
+	keyCode: number;
 }
 
 // Analog deadzone
@@ -102,7 +124,10 @@ function addMapping(id: string, mapping: Partial<GamepadMapping>): void {
 }
 
 // binding list
-const bindings: Record<string, GamepadBindings | undefined> = {};
+const bindings: Record<string, SlotBindings | undefined> = {};
+
+// the bindings made for "any" slot: each slot with a pad has its own copy
+let sharedBindings: Binding[] = [];
 
 // mapping list
 const remap: Map<string, GamepadMapping> = new Map();
@@ -256,9 +281,229 @@ function readAxis(
  * @internal
  */
 function release(binding: ButtonBinding): void {
-	triggerKeyEvent(binding.keyCode, false, binding.trigger);
+	triggerKeyEvent(binding.keyCode, false, binding.source);
 	binding.value = 0;
 	binding.pressed = false;
+}
+
+// The side of an axis a binding watches: -1 for left and up, or 1
+function sideOf(threshold: number | undefined): -1 | 1 {
+	return Math.sign(threshold ?? 0) === -1 ? -1 : 1;
+}
+
+// The source a slot's button or axis presses its key with. No two are the
+// same, so each lets go of its own press only: the same button of two pads, or
+// a button and an axis that have the same number.
+function sourceOf(index: string, type: Binding["type"], code: number): number {
+	return (
+		POLLED_SOURCE * (1 + Number(index) * 2 + (type === "axes" ? 1 : 0)) + code
+	);
+}
+
+// The binding of a slot that a button, or one side of an axis, has: undefined
+// when it has none
+function find(slot: SlotBindings, binding: Binding): ButtonBinding | undefined {
+	const { type, code, threshold } = binding;
+	if (type === "buttons") {
+		return slot.buttons[code];
+	}
+	const axis = slot.axes[code] as SlotBindings["axes"][string] | undefined;
+	const half = axis?.[sideOf(threshold)];
+	return half !== undefined && half.keyCode !== 0 ? half : undefined;
+}
+
+// Put a binding in a slot, in place of the one there
+function put(index: string, binding: Binding, shared: boolean): void {
+	const slot = bindings[index]!;
+	const { type, code, threshold, keyCode } = binding;
+	remove(slot, binding);
+	const made: ButtonBinding = {
+		keyCode,
+		value: 0,
+		pressed: false,
+		threshold,
+		source: sourceOf(index, type, code),
+		shared,
+		touch: false,
+	};
+	if (type === "buttons") {
+		slot.buttons[code] = made;
+		return;
+	}
+	const side = sideOf(threshold);
+	const axis = (slot.axes[code] ??= {});
+	axis[side] = made;
+	// the other side always exists, bound to nothing
+	axis[-side] ??= { ...made, keyCode: 0, threshold: -side };
+}
+
+// Take a binding out of a slot. What it holds is let go of first, or it would
+// stay pressed for good.
+function remove(slot: SlotBindings, binding: Binding): void {
+	const { type, code, threshold } = binding;
+	const found = find(slot, binding);
+	if (found === undefined) {
+		return;
+	}
+	if (found.pressed) {
+		release(found);
+	}
+	// deleted rather than overwritten with an empty object: a binding left
+	// behind with no keycode still answers the poll, which made an unbound
+	// button go on marking its pad as the active one
+	if (type === "buttons") {
+		delete slot.buttons[code];
+		return;
+	}
+	const side = sideOf(threshold);
+	const axis = slot.axes[code];
+	if (axis[-side].keyCode === 0) {
+		delete slot.axes[code];
+		delete slot.sticks[code];
+	} else {
+		axis[side] = { ...found, keyCode: 0, threshold: side };
+	}
+}
+
+// Give a slot the bindings of `"any"` it has none of its own for
+function inherit(index: string): void {
+	const slot = bindings[index]!;
+	for (const binding of sharedBindings) {
+		if (find(slot, binding) === undefined) {
+			put(index, binding, true);
+		}
+	}
+}
+
+// The bindings of a slot, made on first use with those of `"any"`
+function slotBindings(index: string): SlotBindings {
+	let slot = bindings[index];
+	if (slot === undefined) {
+		slot = { axes: {}, buttons: {}, sticks: {}, own: false };
+		bindings[index] = slot;
+		inherit(index);
+	}
+	return slot;
+}
+
+// The two sides of an axis, or the button, a code stands for
+function sidesOf(
+	type: Binding["type"],
+	code: number,
+): Pick<Binding, "type" | "code" | "threshold">[] {
+	return type === "buttons"
+		? [{ type, code }]
+		: [
+				{ type, code, threshold: -1 },
+				{ type, code, threshold: 1 },
+			];
+}
+
+// Whether two bindings are for the same button, or side of an axis
+function sameControl(a: Omit<Binding, "keyCode">, b: Omit<Binding, "keyCode">) {
+	return (
+		a.type === b.type &&
+		a.code === b.code &&
+		(a.type === "buttons" || sideOf(a.threshold) === sideOf(b.threshold))
+	);
+}
+
+// Drop a binding of `"any"`, and the copies the slots have of it
+function dropShared(control: Omit<Binding, "keyCode">): void {
+	sharedBindings = sharedBindings.filter((binding) => {
+		return !sameControl(binding, control);
+	});
+	const binding = { ...control, keyCode: 0 };
+	for (const slot of gamepadBindings()) {
+		if (find(slot, binding)?.shared) {
+			remove(slot, binding);
+		}
+	}
+}
+
+/**
+ * What every slot is bound to, for `getAxis` and `getVector`
+ * @ignore
+ * @internal
+ */
+export function gamepadBindings(): SlotBindings[] {
+	return Object.values(bindings) as SlotBindings[];
+}
+
+/**
+ * How far a slot's stick pushes two opposite actions, among the axes bound to
+ * them: the one pushed the furthest.
+ * @param slot - the slot
+ * @param negative - the action that counts for less than 0
+ * @param positive - the action that counts for more
+ * @returns how far it is pushed, from -1 to 1, before any deadzone; the push
+ * its binding presses at; and whether an on-screen stick moved it. Undefined
+ * when no axis is bound to either action.
+ * @ignore
+ * @internal
+ */
+export function stickPush(
+	slot: SlotBindings,
+	negative: string,
+	positive: string,
+): { push: number; deadzone: number; touch: boolean } | undefined {
+	let furthest: ReturnType<typeof stickPush>;
+	for (const code in slot.axes) {
+		const stick = slot.sticks[code] ?? { value: 0, touch: false };
+		for (const side of [-1, 1]) {
+			const half = slot.axes[code][side];
+			const action = half.keyCode === 0 ? "" : getBindingKey(half.keyCode);
+			if (action !== negative && action !== positive) {
+				continue;
+			}
+			const push = Math.max(stick.value * side, 0);
+			if (furthest === undefined || push > Math.abs(furthest.push)) {
+				furthest = {
+					push: action === positive ? push : -push,
+					deadzone: deadzone + Math.abs(half.threshold ?? 0),
+					touch: stick.touch,
+				};
+			}
+		}
+	}
+	return furthest;
+}
+
+/**
+ * How far a slot's buttons push an action: 1 for a button, or as far as an
+ * analog trigger is pulled past the deadzone.
+ * @param slot - the slot
+ * @param action - the action
+ * @param touchMoved - an on-screen stick is moved: the D-pad it presses as
+ * well then says nothing more
+ * @returns from 0 to 1
+ * @ignore
+ * @internal
+ */
+export function buttonPush(
+	slot: SlotBindings,
+	action: string,
+	touchMoved: boolean,
+): number {
+	let push = 0;
+	for (const code in slot.buttons) {
+		const { pressed, touch, keyCode, value } = slot.buttons[code];
+		if (
+			!pressed ||
+			(touch && touchMoved) ||
+			getBindingKey(keyCode) !== action
+		) {
+			continue;
+		}
+		push = Math.max(
+			push,
+			// a pad may report a pressed button without a value
+			value > 0 && value < 1
+				? Math.max((value - deadzone) / (1 - deadzone), 0)
+				: 1,
+		);
+	}
+	return push;
 }
 
 /**
@@ -283,6 +528,7 @@ function releaseAll(index: string): void {
 			}
 		}
 	}
+	binding.sticks = {};
 }
 
 /**
@@ -344,6 +590,16 @@ function hasGamepadApi(): boolean {
 const updateGamepads = function (): void {
 	const gamepads = browserGamepads();
 
+	// a pad in a slot of its own has the bindings of any slot
+	if (sharedBindings.length > 0) {
+		const slots = Math.max(gamepads.length, virtualGamepads.length);
+		for (let i = 0; i < slots; i++) {
+			if (gamepads[i] || virtualGamepads[i]) {
+				slotBindings(String(i));
+			}
+		}
+	}
+
 	// Trigger button bindings
 	Object.keys(bindings).forEach((index) => {
 		const gamepad = gamepads[index as any] ?? null;
@@ -370,7 +626,11 @@ const updateGamepads = function (): void {
 
 		// Iterate all buttons that have active bindings
 		Object.keys(binding.buttons).forEach((button) => {
-			const last = binding.buttons[button];
+			// a key's listener may unbind the ones after it
+			const last = binding.buttons[button] as ButtonBinding | undefined;
+			if (last === undefined) {
+				return;
+			}
 
 			const fromPad = gamepad ? readButton(gamepad, mapping, +button) : null;
 			const fromVirtual = virtual ? virtual.buttons[+button] || RELEASED : null;
@@ -388,11 +648,6 @@ const updateGamepads = function (): void {
 
 			emit(GAMEPAD_UPDATE, index, "buttons", +button, current);
 
-			// the trigger id: the raw index on a remapped real pad, the
-			// standard one otherwise
-			const mapped_button =
-				mapping && fromPad ? mapping.buttons[+button] : +button;
-
 			// Edge detection
 			if (!last.pressed && current.pressed) {
 				// No guard on the keycode here, unlike the axes path below: a
@@ -403,8 +658,7 @@ const updateGamepads = function (): void {
 				// creates the other.
 				lastActiveIndex = Number(index);
 				lastActiveId = id;
-				last.trigger = mapped_button + 256;
-				triggerKeyEvent(last.keyCode, true, last.trigger);
+				triggerKeyEvent(last.keyCode, true, last.source);
 			} else if (last.pressed && !current.pressed) {
 				release(last);
 			}
@@ -412,11 +666,17 @@ const updateGamepads = function (): void {
 			// Update last button state
 			last.value = current.value;
 			last.pressed = current.pressed;
+			last.touch = fromVirtual?.pressed === true && !fromPad?.pressed;
 		});
 
 		// Iterate all axes that have active bindings
 		Object.keys(binding.axes).forEach((axis) => {
-			const last = binding.axes[axis];
+			const last = binding.axes[axis] as
+				| (typeof binding.axes)[string]
+				| undefined;
+			if (last === undefined) {
+				return;
+			}
 
 			const fromPad = gamepad ? readAxis(gamepad, mapping, +axis) : undefined;
 			const fromVirtual = virtual ? virtual.axes[+axis] : undefined;
@@ -433,8 +693,10 @@ const updateGamepads = function (): void {
 				return;
 			}
 
-			const mapped_axis =
-				mapping && fromPad !== undefined ? mapping.axes[+axis] : +axis;
+			binding.sticks[axis] = {
+				value,
+				touch: value !== 0 && value === fromVirtual,
+			};
 
 			// normalize value into a [-1, 1] range value (treat 0 as positive)
 			let range: number = Math.sign(value) || 1;
@@ -459,8 +721,7 @@ const updateGamepads = function (): void {
 
 				lastActiveIndex = Number(index);
 				lastActiveId = id;
-				last[range].trigger = mapped_axis + 256;
-				triggerKeyEvent(last[range].keyCode, true, last[range].trigger);
+				triggerKeyEvent(last[range].keyCode, true, last[range].source);
 			} else if ((last[range].pressed || last[-range].pressed) && !pressed) {
 				range = last[range].pressed ? range : -range;
 				release(last[range]);
@@ -564,7 +825,13 @@ export const GAMEPAD = {
 
 /**
  * Associate a gamepad event to a keycode
- * @param index - Gamepad index
+ *
+ * A gamepad's slot is the order it was plugged in, so the player's is not
+ * always 0. Bind `"any"` for a game one person plays: whichever pad is used
+ * answers, and so does one plugged in later, or on-screen controls. Bind the
+ * slots by number to tell several players apart. A slot's own binding of a
+ * button, or of one side of an axis, replaces the one made for any slot.
+ * @param index - Gamepad index, or `"any"` for every slot
  * @param button - Button/Axis definition
  * @param button.type - "buttons" or "axes"
  * @param button.code - button or axis code id
@@ -583,16 +850,17 @@ export const GAMEPAD = {
  * // enable the keyboard
  * me.input.bindKey(me.input.KEY.X, "shoot");
  * ...
- * // map the lower face button on the first gamepad to the X key
- * me.input.bindGamepad(0, {type:"buttons", code: me.input.GAMEPAD.BUTTONS.FACE_1}, me.input.KEY.X);
- * // map the left half of the stick to LEFT, firing at 0.6 of full travel
- * // (0.1 deadzone + 0.5 threshold), and the right half to RIGHT
+ * // map the lower face button of any gamepad to the X key
+ * me.input.bindGamepad("any", {type:"buttons", code: me.input.GAMEPAD.BUTTONS.FACE_1}, me.input.KEY.X);
+ * // map the left half of the first gamepad's stick to LEFT, firing at 0.6 of
+ * // full travel (0.1 deadzone + 0.5 threshold), and the right half to RIGHT
  * me.input.bindGamepad(0, {type:"axes", code: me.input.GAMEPAD.AXES.LX, threshold: -0.5}, me.input.KEY.LEFT);
  * me.input.bindGamepad(0, {type:"axes", code: me.input.GAMEPAD.AXES.LX, threshold: 0.5}, me.input.KEY.RIGHT);
+ * @see {@link input.getVector} to read how far a stick bound this way leans
  * @category Input
  */
 export function bindGamepad(
-	index: number,
+	index: number | "any",
 	button: { type: "buttons" | "axes"; code: number; threshold?: number },
 	keyCode: number,
 ): void {
@@ -607,45 +875,17 @@ export function bindGamepad(
 		on(GAME_BEFORE_UPDATE, updateGamepads);
 	}
 
-	// Allocate bindings if not defined
-	if (!bindings[index]) {
-		bindings[index] = {
-			axes: {},
-			buttons: {},
-		};
-	}
-
-	const mapping: ButtonBinding = {
-		keyCode: keyCode,
-		value: 0,
-		pressed: false,
-		threshold: button.threshold, // can be undefined
-	};
-	const binding = bindings[index][button.type] as any;
-
-	// Map the gamepad button or axis to the keycode
-	if (button.type === "buttons") {
-		// buttons are defined by a `gamePadButton` object
-		binding[button.code] = mapping;
-	} else if (button.type === "axes") {
-		// normalize threshold into a value that can represent both side of the axis
-		const range = Math.sign(button.threshold!) || 1;
-		// axes are defined using two objects; one for negative and one for positive
-		if (!binding[button.code]) {
-			binding[button.code] = {};
+	const { type, code, threshold } = button;
+	const binding: Binding = { type, code, threshold, keyCode };
+	if (index === "any") {
+		dropShared(binding);
+		sharedBindings.push(binding);
+		for (const slot in bindings) {
+			inherit(slot);
 		}
-		const axes = binding[button.code];
-		axes[range] = mapping;
-
-		// Ensure the opposite axis exists
-		if (!axes[-range]) {
-			axes[-range] = {
-				keyCode: 0,
-				value: 0,
-				pressed: false,
-				threshold: -range,
-			};
-		}
+	} else {
+		slotBindings(String(index)).own = true;
+		put(String(index), binding, false);
 	}
 }
 
@@ -657,26 +897,40 @@ export function bindGamepad(
  * `GAMEPAD.AXES.LX` and `GAMEPAD.BUTTONS.FACE_1` are both 0. Without it an
  * axis could not be unbound at all, and asking for one by its code removed
  * whatever button happened to share the number.
- * @param index - Gamepad index
+ *
+ * `"any"` removes what was bound with `"any"`, and leaves the bindings a slot
+ * has of its own; a slot's number removes its own, and the one made for any
+ * slot answers there again. A button held as it is unbound is let go of.
+ * @param index - Gamepad index, or `"any"`
  * @param button - (See {@link input.GAMEPAD})
  * @param type - which table the binding is in, `"buttons"` by default
+ * @throws {Error} if nothing was ever bound to that slot by its number
  * @example
  * me.input.unbindGamepad(0, me.input.GAMEPAD.BUTTONS.FACE_1);
- * me.input.unbindGamepad(0, me.input.GAMEPAD.AXES.LX, "axes");
+ * me.input.unbindGamepad("any", me.input.GAMEPAD.AXES.LX, "axes");
  * @category Input
  */
 export function unbindGamepad(
-	index: number,
+	index: number | "any",
 	button: number,
 	type: "buttons" | "axes" = "buttons",
 ): void {
-	if (!bindings[index]) {
+	const controls = sidesOf(type, button);
+	if (index === "any") {
+		controls.forEach(dropShared);
+		return;
+	}
+	const slot = bindings[index];
+	if (!slot?.own) {
 		throw new Error(`no bindings for gamepad ${index}`);
 	}
-	// deleted rather than overwritten with an empty object: a binding left
-	// behind with no keycode still answers the poll, which made an unbound
-	// button go on marking its pad as the active one
-	delete bindings[index][type][button];
+	for (const control of controls) {
+		const binding = { ...control, keyCode: 0 };
+		if (find(slot, binding)?.shared === false) {
+			remove(slot, binding);
+		}
+	}
+	inherit(String(index));
 }
 
 /**

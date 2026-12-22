@@ -218,6 +218,34 @@ export function lerp(a: number, b: number, t: number): number {
 }
 
 /**
+ * Linear interpolation between two angles, the shorter way round: from 350° to
+ * 10° it goes through 0°, not back through 180°.
+ *
+ * Both angles can be any number of turns away. The result is measured from
+ * `from`, so it can leave the -PI to PI range; turning something with it needs
+ * no wrapping.
+ *
+ * As {@link lerp}, not for a fixed share of the way per frame: take the share
+ * from {@link damp}, as below, to turn at the same pace at any frame rate.
+ * @param from - the angle at `weight = 0`, in radians
+ * @param to - the angle at `weight = 1`, in radians, give or take whole turns
+ * @param weight - how much of the way to turn (typically `0..1`, but not clamped)
+ * @returns the angle in between, in radians
+ * @example
+ * math.lerpAngle(math.degToRad(350), math.degToRad(10), 0.5);  // 2 * PI: 360°
+ * @example
+ * // turn a model smoothly toward the way it walks
+ * const share = math.damp(0, 1, 14, dt / 1000);
+ * hero.yaw = math.lerpAngle(hero.yaw, Math.atan2(moveX, moveZ), share);
+ */
+export function lerpAngle(from: number, to: number, weight: number): number {
+	const turn = (to - from) % TAU;
+	// the same turn, brought between -PI and PI
+	const shorter = ((2 * turn) % TAU) - turn;
+	return from + shorter * weight;
+}
+
+/**
  * Frame-rate-independent exponential damping toward a target.
  *
  * After total elapsed time `t_total` (in seconds), the result

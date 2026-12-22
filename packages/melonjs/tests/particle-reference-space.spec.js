@@ -786,6 +786,93 @@ describe("particle referenceSpace", () => {
 
 			expect(particle.getAbsolutePosition().z).toBeCloseTo(900);
 		});
+
+		const depths = (emitter) => {
+			return emitter.getChildren().map((particle) => {
+				return Math.round(particle.getAbsolutePosition().z);
+			});
+		};
+
+		it('leaves "world" particles at their depth when the emitter moves', () => {
+			const emitter = pointEmitter(100, 100, {
+				referenceSpace: "world",
+				totalParticles: 8,
+			});
+			app.world.addChild(emitter, 900);
+			spawn(emitter, 1);
+			// `pos.set(x, y)` is how a game moves one, and it puts z back to 0
+			emitter.pos.set(300, 50);
+			emitter.depth = 400;
+			// the new one starts where the emitter is, the first stays behind
+			spawn(emitter, 1);
+			expect(depths(emitter)).toEqual([900, 400]);
+			// and with no burst between, by the update alone
+			emitter.depth = -50;
+			emitter.update(16);
+			expect(depths(emitter)).toEqual([900, 400]);
+			expect(emitter.getChildren()[0].pos.x).toBeCloseTo(100);
+		});
+
+		it("draws them there, moved after the update too", () => {
+			const emitter = pointEmitter(100, 100, { referenceSpace: "world" });
+			app.world.addChild(emitter, 900);
+			spawn(emitter, 1);
+			emitter.depth = 400;
+			const { renderer } = app;
+			renderer.save();
+			emitter.preDraw(renderer);
+			emitter.draw(renderer, app.viewport);
+			emitter.postDraw(renderer);
+			renderer.restore();
+			expect(depths(emitter)).toEqual([900]);
+		});
+
+		it('takes "local" particles along', () => {
+			const emitter = pointEmitter(100, 100);
+			app.world.addChild(emitter, 900);
+			spawn(emitter, 1);
+			emitter.depth = 400;
+			emitter.update(16);
+			expect(depths(emitter)).toEqual([400]);
+		});
+
+		it("keeps them with the container they are measured from", () => {
+			const carriage = new Container(0, 0, 800, 600);
+			carriage.anchorPoint.set(0, 0);
+			app.world.addChild(carriage, 100);
+			const emitter = pointEmitter(100, 100, { referenceSpace: carriage });
+			app.world.addChild(emitter, 500);
+			spawn(emitter, 1);
+			// the emitter leaves them behind
+			emitter.depth = 700;
+			emitter.update(16);
+			expect(depths(emitter)).toEqual([500]);
+			// and the carriage takes them along
+			carriage.depth = 160;
+			emitter.update(16);
+			expect(depths(emitter)).toEqual([560]);
+		});
+
+		it("does not move them when the reference space changes", () => {
+			const emitter = pointEmitter(100, 100, { referenceSpace: "world" });
+			app.world.addChild(emitter, 900);
+			spawn(emitter, 1);
+			emitter.depth = 400;
+			emitter.referenceSpace = "local";
+			expect(depths(emitter)).toEqual([900]);
+			// local now: they go with it
+			emitter.depth = 300;
+			emitter.update(16);
+			expect(depths(emitter)).toEqual([800]);
+			emitter.referenceSpace = "world";
+			emitter.depth = 0;
+			emitter.update(16);
+			expect(depths(emitter)).toEqual([800]);
+			// and through reset(), the same
+			emitter.depth = 250;
+			emitter.reset({ ...emitter.settings, referenceSpace: "local" });
+			expect(depths(emitter)).toEqual([800]);
+		});
 	});
 
 	// ------------------------------------------------------------------

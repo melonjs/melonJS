@@ -296,6 +296,55 @@ describe("Ground shadows (#1515)", () => {
 			mesh.destroy();
 		});
 
+		it("is gone once the object is wholly under its floor", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const gl = renderer.gl;
+			const mesh = makeMesh({
+				...boxGeometry([-1, -1, -1], [1, 1, 1]),
+				castGroundShadow: true,
+			});
+			mesh.pos.set(0, 0, 100);
+			drawOnce(mesh);
+			const { top, bottom } = mesh.getBounds3d();
+			const draws = (groundY) => {
+				mesh.shadowGroundY = groundY;
+				const spy = vi.spyOn(gl, "drawElements");
+				drawOnce(mesh);
+				const count = spy.mock.calls.length;
+				spy.mockRestore();
+				return count;
+			};
+			// Y is down: a floor of a smaller Y is a higher one
+			expect(draws(bottom)).toBe(2);
+			// sunk into it, all but its top
+			expect(draws(top + 1)).toBe(2);
+			// all the way through: the object's own draw only
+			expect(draws(top - 1)).toBe(1);
+			// and along the normal of a floor named by a point
+			mesh.shadowGroundNormal = [1, 0, 0];
+			mesh.shadowGroundPoint = [bottom - 1, 0, 100];
+			expect(draws(undefined)).toBe(2);
+			mesh.shadowGroundPoint = [bottom + 1, 0, 100];
+			expect(draws(undefined)).toBe(1);
+			mesh.destroy();
+		});
+
+		it("stays under a flat object lying on its floor", (ctx) => {
+			requireWebGL(ctx, renderer);
+			const gl = renderer.gl;
+			const mesh = makeMesh({
+				...boxGeometry([-1, 0, -1], [1, 0, 1]),
+				castGroundShadow: true,
+				shadowGroundY: 33.3,
+			});
+			mesh.pos.set(0, 33.3, 100);
+			const spy = vi.spyOn(gl, "drawElements");
+			drawOnce(mesh);
+			expect(spy).toHaveBeenCalledTimes(2);
+			spy.mockRestore();
+			mesh.destroy();
+		});
+
 		it("shrinks as the object rises", (ctx) => {
 			requireWebGL(ctx, renderer);
 			const mesh = makeMesh({ castGroundShadow: true });

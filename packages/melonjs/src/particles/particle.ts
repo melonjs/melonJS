@@ -1,3 +1,4 @@
+import { getImage } from "../loader/loader.js";
 import type { Color } from "../math/color.ts";
 import { randomFloat } from "../math/math.ts";
 import type { Matrix3d } from "../math/matrix3d.ts";
@@ -12,6 +13,7 @@ import CanvasRenderer from "../video/canvas/canvas_renderer.js";
 import Renderer from "../video/renderer.js";
 import WebGLRenderer from "../video/webgl/webgl_renderer.js";
 import ParticleEmitter from "./emitter.ts";
+import type { ParticleEmitterSettings } from "./settings.ts";
 
 /**
  * Scratch for mapping a spawn point into the emitter's reference frame.
@@ -21,13 +23,43 @@ import ParticleEmitter from "./emitter.ts";
  */
 const _spawn = new Vector2d();
 
+/** an image a particle can draw */
+type ParticleImage = Exclude<
+	NonNullable<ParticleEmitterSettings["image"]>,
+	string
+>;
+
+/**
+ * The image an emitter's settings ask for. A name is looked up once: the
+ * image takes its place in the settings.
+ * @param settings - the emitter's settings
+ * @returns the image, or `undefined` for the built-in square
+ * @throws {Error} if no image is loaded under the name
+ * @ignore
+ * @internal
+ */
+export function particleImage(
+	settings: ParticleEmitterSettings,
+): ParticleImage | undefined {
+	const { image } = settings;
+	if (typeof image !== "string") {
+		return image;
+	}
+	const loaded = getImage(image);
+	if (loaded === null) {
+		throw new Error(`ParticleEmitter: '${image}' image not found!`);
+	}
+	settings.image = loaded;
+	return loaded;
+}
+
 /**
  * Scratch for {@link particleLook}, consumed at once by the particle spawning.
  * @ignore
  * @internal
  */
 const _look = {
-	image: undefined as unknown as HTMLCanvasElement | HTMLImageElement,
+	image: undefined as unknown as ParticleImage,
 	builtin: false,
 	width: 0,
 	height: 0,
@@ -52,7 +84,7 @@ const _look = {
  */
 function particleLook(emitter: ParticleEmitter) {
 	const settings = emitter.settings;
-	const own = settings.image;
+	const own = particleImage(settings);
 	const builtin = own === undefined;
 	const image = builtin ? (Renderer.getWhitePixel() as HTMLCanvasElement) : own;
 	// a whole number of pixels, as the canvas the square used to be
@@ -90,7 +122,7 @@ export default class Particle extends Renderable {
 	velZ: number;
 	/** whether this particle has any Z motion at all; see {@link Particle#velZ} */
 	moves3d: boolean;
-	image: HTMLCanvasElement | HTMLImageElement;
+	image: Exclude<NonNullable<ParticleEmitterSettings["image"]>, string>;
 	life: number;
 	startLife: number;
 	startScale: number;
@@ -725,7 +757,8 @@ export default class Particle extends Renderable {
 		}
 		const frame = this._frames?.[this._frameIndex];
 		renderer.drawImage(
-			this.image,
+			// a compressed texture is one a GPU renderer loaded, and draws
+			this.image as ImageBitmap,
 			frame?.[0] ?? 0,
 			frame?.[1] ?? 0,
 			w,

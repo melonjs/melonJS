@@ -1,3 +1,4 @@
+import type { CompressedImage } from "../loader/parsers/compressed_textures/compressed_image.js";
 import type Container from "../renderable/container.js";
 import type ParticleEmitter from "./emitter.ts";
 
@@ -38,14 +39,24 @@ export interface ParticleEmitterSettings {
 	depth: number;
 
 	/**
-	 * Image used for particles texture. Without one, particles are white
-	 * squares of {@link textureSize} pixels, colored by `tint`: every such
-	 * emitter draws the renderer's one shared white pixel, stretched, so none
-	 * makes a texture of its own.
+	 * Image used for particles texture: an image, or the name it was loaded
+	 * under, which the emitter replaces with the image. Without one, particles
+	 * are white squares of {@link textureSize} pixels, colored by `tint`: every
+	 * such emitter draws the renderer's one shared white pixel, stretched, so
+	 * none makes a texture of its own.
 	 * @default undefined
+	 * @example
+	 * new ParticleEmitter(x, y, { image: "spark", tint: "#ffd84a" });
 	 * @see {@link textureSize}
 	 */
-	image: HTMLCanvasElement | HTMLImageElement | undefined;
+	image:
+		| HTMLImageElement
+		| HTMLCanvasElement
+		| OffscreenCanvas
+		| ImageBitmap
+		| CompressedImage
+		| string
+		| undefined;
 
 	/**
 	 * Width of one sprite-sheet frame in pixels. Defaults to the image width.
@@ -350,7 +361,8 @@ export interface ParticleEmitterSettings {
 	 * particle's stored position never named a place in the level — it meant
 	 * "this far from my emitter". With `"world"` the position is a place, so
 	 * the emitter moves away and leaves the particles behind; only newly
-	 * emitted ones appear at the new location. Passing a `Container` measures
+	 * emitted ones appear at the new location. That holds for its depth too,
+	 * under a {@link Camera3d}. Passing a `Container` measures
 	 * from that instead, for the case where the right frame is neither: snow
 	 * drifting inside a moving carriage travels with the carriage without
 	 * being welded to the vent that emits it.
@@ -428,10 +440,11 @@ export interface ParticleEmitterSettings {
 }
 
 /**
- * Default values for every {@link ParticleEmitterSettings} field.
+ * Default values for every {@link ParticleEmitterSettings} field. Named as
+ * their type is, so that importing one name from the package gives both.
  * @category Particles
  */
-const defaultParticleEmitterSettings: ParticleEmitterSettings = {
+export const ParticleEmitterSettings: ParticleEmitterSettings = {
 	width: 1,
 	height: 1,
 	depth: 0,
@@ -476,4 +489,4 @@ const defaultParticleEmitterSettings: ParticleEmitterSettings = {
 	onComplete: undefined,
 };
 
-export default defaultParticleEmitterSettings;
+export default ParticleEmitterSettings;

@@ -227,13 +227,19 @@ export function buildEffectGPU(renderer, effect, realization) {
 }
 
 /**
- * upload a static setTexture source into a resident effect-owned texture
+ * upload a static setTexture source into a resident effect-owned texture,
+ * again when it is set again or its content changed (its `version` moved)
  * @ignore
  * @internal
  */
 function residentTexture(renderer, gpu, name, entry) {
 	let resident = gpu.residentTextures.get(name);
-	if (typeof resident === "undefined" || resident.image !== entry.image) {
+	const version = entry.image.version ?? 0;
+	if (
+		typeof resident === "undefined" ||
+		resident.entry !== entry ||
+		resident.version !== version
+	) {
 		if (typeof resident !== "undefined") {
 			renderer.retireTexture(resident.texture);
 		}
@@ -255,7 +261,7 @@ function residentTexture(renderer, gpu, name, entry) {
 			{ texture, premultipliedAlpha: false },
 			[width, height],
 		);
-		resident = { image: entry.image, texture, view: texture.createView() };
+		resident = { entry, version, texture, view: texture.createView() };
 		gpu.residentTextures.set(name, resident);
 	}
 	return resident;
@@ -334,10 +340,15 @@ export function prepareEffectBinding(renderer, effect) {
 	].join("|");
 	let stale = gpu.bindGroup === null || gpu.bindKey !== bindKey;
 	// a live extra texture (frame capture passed via setTexture) re-keys on
-	// its own generation
+	// its own generation, a static one on its content's version
 	if (!stale) {
-		for (const entry of effect._extraTextures.values()) {
-			if (entry.live && entry.image.generation !== entry.boundGeneration) {
+		for (const [name, entry] of effect._extraTextures) {
+			if (
+				entry.live
+					? entry.image.generation !== entry.boundGeneration
+					: gpu.residentTextures.get(name)?.version !==
+						(entry.image.version ?? 0)
+			) {
 				stale = true;
 				break;
 			}

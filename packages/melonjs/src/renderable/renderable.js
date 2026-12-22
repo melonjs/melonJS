@@ -8,6 +8,7 @@ import { ObservableVector3d } from "../math/observableVector3d.ts";
 import { vector3dPool } from "../math/vector3d.ts";
 import { boundsPool } from "./../physics/bounds.ts";
 import Body from "./../physics/builtin/body.js";
+import { targetPlace } from "./facing.ts";
 
 /**
  * additional import for TypeScript
@@ -53,6 +54,36 @@ const _chain = [];
  * @internal
  */
 const _level = new Matrix3d();
+
+/**
+ * @ignore
+ * @internal
+ */
+const _pivoted = new Matrix3d();
+
+/**
+ * A transform made to turn and scale about a depth rather than about depth 0,
+ * as the `translate()` calls around it do for x and y. In a 3D scene what is
+ * drawn under it stands at that depth: a sprite turned about the vertical would
+ * swing around the world's origin otherwise.
+ * @param {Matrix3d} transform - the transform, left as it is
+ * @param {number} depth - the depth to pivot at, 0 in a 2D scene
+ * @returns {Matrix3d} the transform itself when it leaves depth alone, as every
+ * 2D one does, or else a matrix reused by the next call
+ * @ignore
+ * @internal
+ */
+function aboutDepth(transform, depth) {
+	const m = transform.val;
+	if (depth === 0 || (m[8] === 0 && m[9] === 0 && m[10] === 1)) {
+		return transform;
+	}
+	const pivoted = _pivoted.copy(transform).val;
+	pivoted[12] -= m[8] * depth;
+	pivoted[13] -= m[9] * depth;
+	pivoted[14] += depth - m[10] * depth;
+	return _pivoted;
+}
 
 /**
  * A base class for renderable objects.
@@ -1051,22 +1082,43 @@ export default class Renderable extends Rect {
 	}
 
 	/**
-	 * Rotate this renderable towards the given target.
-	 * @param {Renderable|Vector2d|Vector3d} target - the renderable or position to look at
-	 * @returns {Renderable} Reference to this object for method chaining
+	 * Turn this renderable to face a target: its right side, the way an angle
+	 * of 0 points, ends up toward it, whichever way it was turned before. Its
+	 * scale is kept. It faces the target once: call it again when either moves.
+	 *
+	 * A model in a 3D scene faces a target with its front instead, see
+	 * {@link Mesh#lookAt} and {@link GLTFModel#lookAt}.
+	 * @param {Renderable|Vector2d|Vector3d} target - what to look at: a renderable, or a position in the world
+	 * @returns {this} Reference to this object for method chaining
+	 * @see {@link Renderable#angleTo} for the angle alone
+	 * @example
+	 * // a turret, drawn pointing right, that follows the player
+	 * update(dt) {
+	 *     this.lookAt(player);
+	 *     return true;
+	 * }
 	 */
 	lookAt(target) {
-		let position;
+		const place = targetPlace(this, target);
+		const m = this.currentTransform.val;
+		const angle =
+			Math.atan2(place.y - this.pos.y, place.x - this.pos.x) -
+			Math.atan2(m[1], m[0]);
 
-		if (target instanceof Renderable) {
-			position = target.pos;
-		} else {
-			position = target;
+		if (angle !== 0 && Number.isFinite(angle)) {
+			// turned after its scale, which `rotate()` would do before: a
+			// stretched renderable would come out slanted
+			const cos = Math.cos(angle);
+			const sin = Math.sin(angle);
+			for (let i = 0; i < 12; i += 4) {
+				const x = m[i];
+				const y = m[i + 1];
+				m[i] = x * cos - y * sin;
+				m[i + 1] = x * sin + y * cos;
+			}
+			this.updateBounds();
+			this.isDirty = true;
 		}
-
-		const angle = this.angleTo(position);
-
-		this.rotate(angle);
 
 		return this;
 	}
@@ -1439,10 +1491,18 @@ export default class Renderable extends Rect {
 			renderer.beginPostEffect(this);
 		}
 
+		// forward depth to the renderer — pushed into the WebGL vertex
+		// stream as the `z` component by the batchers. No visible effect
+		// under the default ortho projection; required for perspective
+		// (Camera3d) to scale and parallax this renderable by distance.
+		renderer.setDepth(this.depth);
+
 		if (this.autoTransform === true && !this.currentTransform.isIdentity()) {
 			// apply the renderable transformation matrix
 			renderer.translate(this.pos.x, this.pos.y);
-			renderer.transform(this.currentTransform);
+			renderer.transform(
+				aboutDepth(this.currentTransform, renderer.currentDepth ?? 0),
+			);
 			renderer.translate(-this.pos.x, -this.pos.y);
 		}
 
@@ -1483,12 +1543,6 @@ export default class Renderable extends Rect {
 			this.tint,
 			this.getOpacity() * (renderer.currentTint?.alpha ?? 1),
 		);
-
-		// forward depth to the renderer — pushed into the WebGL vertex
-		// stream as the `z` component by the batchers. No visible effect
-		// under the default ortho projection; required for perspective
-		// (Camera3d) to scale and parallax this renderable by distance.
-		renderer.setDepth(this.depth);
 
 		// apply blending if different from "normal"
 		if (this.blendMode !== renderer.getBlendMode()) {

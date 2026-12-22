@@ -4,7 +4,7 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { math, type ParticleEmitter } from "melonjs";
+import { math, type ParticleEmitterSettings } from "melonjs";
 import {
 	ANGLES,
 	DEFAULT_EFFECT,
@@ -16,9 +16,7 @@ import {
 import type { Mode, Motion, Preset } from "./presets";
 
 /** what the emitter's constructor and `reset()` take */
-export type EmitterSettings = NonNullable<
-	ConstructorParameters<typeof ParticleEmitter>[2]
->;
+export type EmitterSettings = Partial<ParticleEmitterSettings>;
 
 /** how a sprite sheet is cut into frames */
 export interface SpriteFrames {

@@ -40,6 +40,18 @@ new Text(x, y, { font: "Display", lineWidth: 1, lineHeight: 1.45, text: "" });
 hud.setText("SCORE 100");
 ```
 
+`setText()` measures and redraws the label each time, the same words included
+(that is how a changed colour or outline shows), then uploads it. For a clock
+or a score set every frame, call it only when the words change:
+
+```js
+const text = `${Math.ceil(timeLeft)}s`;
+if (text !== this.shown) {
+    this.shown = text;
+    clock.setText(text);
+}
+```
+
 If you have a label carrying a leading `\n` to buy headroom, that workaround is
 now dead weight — drop it, and take the line height back off the position you
 shifted it by.
@@ -1138,7 +1150,7 @@ event.on(event.KEYDOWN, (action, keyCode, edge) => {
 ```
 
 One subscription on `KEYDOWN` covers every screen, where polling
-`isKeyPressed` would need a copy in each menu that is up.
+`isKeyJustPressed` would need a copy in each menu that is up.
 
 **It fullscreens the canvas's PARENT**, not the canvas, so a DOM HUD or
 overlay inside that container goes with it. Pass an element to override.

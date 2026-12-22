@@ -38,6 +38,7 @@ export function setPreventDefault(value: boolean) {
 	preventDefault = value;
 }
 
+export * from "./axis.ts";
 export * from "./gamepad.ts";
 export * from "./key.ts";
 export * from "./keyboard.ts";

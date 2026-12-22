@@ -200,6 +200,28 @@ describe("WebGPUTextureStore", () => {
 		expect(uploads).toHaveLength(2);
 	});
 
+	it("a source whose version moved re-uploads once, with nothing forcing it", () => {
+		// how a canvas painted again, a new video frame and an animated
+		// texture announce themselves (`CanvasRenderTarget#invalidate`)
+		const source = makeSource(16, 16);
+		const atlas = makeAtlas(source);
+		store.getBinding(atlas);
+
+		renderer.frameId = 2;
+		source.version = 1;
+		store.getBinding(atlas);
+		store.getBinding(atlas);
+		expect(uploads).toHaveLength(2);
+		// in place, on a later frame
+		expect(createdTextures).toHaveLength(1);
+
+		// and in a texture of its own when already drawn this frame
+		source.version = 2;
+		store.getBinding(atlas);
+		expect(uploads).toHaveLength(3);
+		expect(createdTextures).toHaveLength(2);
+	});
+
 	it("replaced textures retire while a frame is recording, destroy otherwise", () => {
 		const atlas = makeAtlas(makeSource(16, 16));
 		store.getBinding(atlas);
