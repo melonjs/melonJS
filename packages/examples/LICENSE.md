@@ -275,6 +275,13 @@ licensed under **Creative Commons Attribution-NoDerivatives 3.0**
 (<http://creativecommons.org/licenses/by-nd/3.0/>). The archive's own
 `license.txt` and `readme.txt` ship alongside it, as that license requires.
 
+### `petParade` example
+
+The typeface `font/Fredoka.woff2` is **Fredoka**, by The Fredoka Project Authors
+(<https://github.com/hafontia/Fredoka-One>), under the **SIL Open Font License
+1.1**: its text ships alongside as `font/OFL.txt`. The models are Kenney's, see
+below.
+
 ### `jungleRabbit` example
 
 The 3D models in `public/assets/jungleRabbit/` — boat, carrot, log, rock, palm,
