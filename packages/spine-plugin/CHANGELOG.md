@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.1.1 - _2026-12-22_
+
+### Fixed
+- Spine runtime 4.3.15: the bundled runtimes are updated from 4.3.14, with its fix to mixing one animation into another, which held some values wrong with a mix duration of 0, could leave some unmixed when a mix duration was shortened during the mix, and missed edge cases of delays, the end of a track and rotations
+
 ## 4.1.0 - _2026-12-20_
 
 ### Added

@@ -521,14 +521,14 @@ importers:
   packages/spine-plugin:
     dependencies:
       '@esotericsoftware/spine-canvas':
-        specifier: ^4.3.14
-        version: 4.3.14
+        specifier: ^4.3.15
+        version: 4.3.15
       '@esotericsoftware/spine-core':
-        specifier: ^4.3.14
-        version: 4.3.14
+        specifier: ^4.3.15
+        version: 4.3.15
       '@esotericsoftware/spine-webgl':
-        specifier: ^4.3.14
-        version: 4.3.14
+        specifier: ^4.3.15
+        version: 4.3.15
     devDependencies:
       concurrently:
         specifier: ^9.2.1
@@ -555,8 +555,8 @@ importers:
   packages/tiled-inflate-plugin:
     dependencies:
       fflate:
-        specifier: ^0.8.3
-        version: 0.8.3
+        specifier: ^0.8.4
+        version: 0.8.4
       fzstd:
         specifier: ^0.1.1
         version: 0.1.1
@@ -1100,14 +1100,14 @@ packages:
     resolution: {integrity: sha512-+CNAzxglkrpNf/kKywqQfk74QjtceuOE7Qm+AF8miRvPF/wmmK5+OJOgVh3AVTT3RP2mH3+FOaxlE5v72owk0A==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@esotericsoftware/spine-canvas@4.3.14':
-    resolution: {integrity: sha512-KD2A4oedX3GrJx+octmZ4voAslJp2F1sWoD1TK2ZA+dxdvaDJtZPtDe6PH4/6qNaVahQBhRLFLOiiid8g+dIqA==}
+  '@esotericsoftware/spine-canvas@4.3.15':
+    resolution: {integrity: sha512-v1E2riPxH8phd8nsOPz9jqlSLq9bhc5Z6jOsIERROHELmlehdAIZYqTyH3aIZOjBTPAR71j7DMm6UXpdKSZmag==}
 
-  '@esotericsoftware/spine-core@4.3.14':
-    resolution: {integrity: sha512-Pfw/6FAegl5qJtbe5Tz9dapIIItNmrLaGx6UTuZxbuB6n8+oGPPk77kwMxuDBMcht7MfLNrU3O665hfByH97+A==}
+  '@esotericsoftware/spine-core@4.3.15':
+    resolution: {integrity: sha512-auZmF3Lf8KJfDgNS/9mChMrTgQzF/Ojfj7UT+AL2jsTlDD2I6yeckKROWx0QaUfqIYdW7/flM5UXL4+aT+oN3Q==}
 
-  '@esotericsoftware/spine-webgl@4.3.14':
-    resolution: {integrity: sha512-xGck4jhy8gxcGK9Jvo07Nml2YrrsgJs7I22Th0wGdnfsxKYbFtWWO1Dc0j8sYHjhjoBl1bLqGB5o66uVG/OUJA==}
+  '@esotericsoftware/spine-webgl@4.3.15':
+    resolution: {integrity: sha512-WbcalkTk2eNcmBFrzvFLwjzuqOWkfJ8qdSIps3PcxQLNKTlsRKlNsRyu/YMRRFGatMoO33TzyF+V27gj7x8jvw==}
 
   '@gerrit0/mini-shiki@3.23.0':
     resolution: {integrity: sha512-bEMORlG0cqdjVyCEuU0cDQbORWX+kYCeo0kV1lbxF5bt4r7SID2l9bqsxJEM0zndaxpOUT7riCyIVEuqq/Ynxg==}
@@ -2383,8 +2383,8 @@ packages:
       picomatch:
         optional: true
 
-  fflate@0.8.3:
-    resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   file-entry-cache@8.0.0:
     resolution: {integrity: sha512-XXTUwCvisa5oacNGRP9SfNtYBNAMi+RPwBFmblZEF7N7swHYQS6/Zfk7SRwx4D5j3CH211YNRco1DEMNVfZCnQ==}
@@ -4244,15 +4244,15 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@esotericsoftware/spine-canvas@4.3.14':
+  '@esotericsoftware/spine-canvas@4.3.15':
     dependencies:
-      '@esotericsoftware/spine-core': 4.3.14
+      '@esotericsoftware/spine-core': 4.3.15
 
-  '@esotericsoftware/spine-core@4.3.14': {}
+  '@esotericsoftware/spine-core@4.3.15': {}
 
-  '@esotericsoftware/spine-webgl@4.3.14':
+  '@esotericsoftware/spine-webgl@4.3.15':
     dependencies:
-      '@esotericsoftware/spine-core': 4.3.14
+      '@esotericsoftware/spine-core': 4.3.15
 
   '@gerrit0/mini-shiki@3.23.0':
     dependencies:
@@ -5578,7 +5578,7 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.5
 
-  fflate@0.8.3: {}
+  fflate@0.8.4: {}
 
   file-entry-cache@8.0.0:
     dependencies:

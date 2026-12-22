@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0] - _2026-12-20_
+## [0.2.0] - _2026-12-22_
 
 ### Added
 - Query: each node says where it is on the screen (`screen`) and why it is not drawn (`notDrawn`), and `overview().loading` says the loading screen is still up

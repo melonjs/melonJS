@@ -1,6 +1,6 @@
 {
 	"name": "create-melonjs",
-	"version": "1.0.1",
+	"version": "2.0.0",
 	"description": "Create a new melonJS game, and add melonJS plugins to it",
 	"type": "module",
 	"license": "MIT",

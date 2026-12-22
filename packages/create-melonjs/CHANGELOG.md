@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 - _unreleased_
+## 2.0.0 - _2026-12-22_
 
 ### Added
 - `add <plugin...>` installs melonJS plugins at their latest version in the game of the current folder (the inspector, the debug panel, touch controls, compressed Tiled maps, Spine, compressed glTF, pathfinding, the physics adapters, Capacitor), and registers them in its entry file where that is safe; for the others it prints the lines to write. `--list` lists them
