@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 - _2026-12-22_
+
+### Fixed
+- fflate 0.8.4: the bundled decompressor is updated from 0.8.3, with its fixes to inflating, to the last block of a stream and to streamed gzip
+
 ## 1.3.0 - _2026-11-16_
 
 ### Changed

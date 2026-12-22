@@ -1,6 +1,6 @@
 {
 	"name": "@melonjs/tiled-inflate-plugin",
-	"version": "1.3.0",
+	"version": "1.3.1",
 	"description": "a melonJS plugin to enable loading and parsing of compressed Tiled maps",
 	"homepage": "https://www.npmjs.com/package/@melonjs/tiled-inflate-plugin",
 	"type": "module",
@@ -42,7 +42,7 @@
 		"melonjs": ">=15.2.1"
 	},
 	"dependencies": {
-		"fflate": "^0.8.3",
+		"fflate": "^0.8.4",
 		"fzstd": "^0.1.1"
 	},
 	"devDependencies": {
