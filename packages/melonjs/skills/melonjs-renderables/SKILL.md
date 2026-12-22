@@ -309,6 +309,23 @@ Since 20.13 the pointer skips a child where it is cropped away, and
 at a point (screen pixels for a floating one). A clip inside a clip shows
 their overlap, on WebGL and WebGPU as on Canvas.
 
+## Turning: `rotate` adds, `lookAt` sets
+
+`rotate(angle)` adds to the turn a renderable has. `lookAt(target)` turns its
+right side, where an angle of 0 points, toward a renderable or a position in the
+world, whichever way it was turned before, and keeps its scale:
+
+```js
+update(dt) {
+    this.lookAt(player);      // a turret, drawn pointing right
+    return true;
+}
+```
+
+Before 20.23 each call added to the last, so it only worked once: reset
+`currentTransform` first there. A 3D model has its own `lookAt` and a `yaw`, see
+`melonjs-3d`. Neither turns a physics body: use the body's own angle for that.
+
 ## Anchors and floating
 
 - `anchorPoint` defaults to centre `(0.5, 0.5)` on `Renderable`, but `Container`
@@ -334,6 +351,7 @@ Hand-rolled equivalents miss the batching and the multi-backend support.
 
 | symptom | cause |
 |---|---|
+| something that calls `lookAt` each frame spins (before 20.23) | each call added to the last: update, or reset `currentTransform` first |
 | object draws at its parent's origin, ignores its position | `draw()` not reading `this.pos` |
 | pointer handler registered but never fires | `isKinematic` left at its `true` default |
 | wrong draw order | anything other than `addChild(child, z)` — see section 3 |

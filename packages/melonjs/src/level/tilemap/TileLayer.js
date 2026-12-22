@@ -1536,7 +1536,6 @@ export default class TileLayer extends Renderable {
 		if (this._preRenderChanged === true && this.canvasRenderer !== undefined) {
 			this._preRenderChanged = false;
 			this.canvasRenderer.renderTarget.invalidate(renderer);
-			renderer.cache.tinted?.delete(this.canvasRenderer.getCanvas());
 		}
 		// where the view starts in the coordinates the layer is placed in:
 		// the camera's offset and the layer's ancestors taken into account

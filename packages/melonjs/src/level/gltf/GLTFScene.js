@@ -6,6 +6,7 @@ import InstancedMesh from "../../renderable/instanced_mesh.js";
 import Mesh from "../../renderable/mesh.js";
 import { writeInstanceTRS } from "../../video/gpu/instancerecord.ts";
 import GLTFModel from "./GLTFModel.js";
+import { partSettings } from "./gltf_part.js";
 
 /**
  * additional import for TypeScript
@@ -311,45 +312,16 @@ export default class GLTFScene {
 			// at the node origin, so it still becomes an InstancedMesh
 			const MeshClass = instances ? InstancedMesh : Mesh;
 			const mesh = new MeshClass(0, 0, {
-				vertices: node.vertices,
-				uvs: node.uvs,
-				indices: node.indices,
-				normals: node.normals,
-				texture: node.image,
-				// tangent-space normal map (glTF normalTexture), lit path only
-				normalMap: node.normalMap,
+				...partSettings(node),
 				width: boxSize,
 				height: boxSize,
 				scale,
 				normalize: false,
 				rightHanded,
-				// honor the glTF sampler wrap (default REPEAT) so tiling UVs
-				// (UVs outside [0,1]) sample correctly instead of clamping flat
-				textureRepeat: node.textureRepeat,
-				// honor the glTF sampler magnification filter (nearest for pixel-art)
-				textureFilter: node.textureFilter,
-				// alpha cutout threshold (glTF alphaMode MASK) — discard fully
-				// transparent texels so cutout props (foliage, fences) read crisp
-				alphaCutoff: node.alphaCutoff,
-				// emissive color (glTF emissiveFactor) — self-illumination so neon /
-				// lava / screens glow regardless of scene lighting
-				emissive: node.emissive,
-				// specular highlight approximated from the material's
-				// metallic/roughness factors (#1575)
-				specular: node.specular,
-				shininess: node.shininess,
-				// how it reflects a camera's sky (glTF metallic / roughness factors)
-				metallic: node.metallic,
-				roughness: node.roughness,
-				metallicRoughnessMap: node.metallicRoughnessMap,
 				// light this mesh (via the lit batcher) when the scene has lights —
 				// unless the material is KHR_materials_unlit (baked lighting, must
 				// not be shaded again)
 				lit: lit && node.unlit !== true,
-				// honor the glTF material's double-sided flag: thin/flat props
-				// (coins, fences, foliage) are double-sided and must NOT be
-				// back-face culled, or half their faces vanish
-				cullBackFaces: node.doubleSided !== true,
 				// Ground shadows (#1515). A scene-wide opt-in skips nodes with
 				// no vertical extent: a glTF scene ships its ground as a flat
 				// plane, and shadowing that with itself smears a blob across
@@ -361,20 +333,11 @@ export default class GLTFScene {
 					castGroundShadow === true
 						? hasVerticalExtent(node.vertices, node.vertexCount)
 						: castGroundShadow,
-				// so an untextured solid-colour material renders its colour
-				// instead of the white-pixel fallback. Composes with COLOR_0
-				// and the texture, since the batcher does
-				// factor × vertexColor × texel, which is what glTF specifies.
-				baseColorFactor: node.baseColorFactor,
 				...shadowOptions,
 				...styleOptions,
 			});
 			if (instances) {
 				fillInstances(mesh, instances);
-			}
-			// per-vertex colors (COLOR_0) — multiplied by the tint per vertex
-			if (node.colors) {
-				mesh.vertexColors = node.colors;
 			}
 
 			// rotation/scale only — the translation is carried by pos/depth

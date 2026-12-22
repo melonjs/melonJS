@@ -1,5 +1,21 @@
-import { BLUR, emit, KEYDOWN, KEYUP, on } from "../system/event.ts";
+import {
+	BLUR,
+	emit,
+	KEYDOWN,
+	KEYUP,
+	on,
+	STATE_CHANGE,
+	STATE_RESTART,
+	STATE_RESUME,
+} from "../system/event.ts";
 import { preventDefault as preventDefaultAction } from "./input.ts";
+import {
+	dropPresses,
+	forgetPress,
+	isNewPress,
+	notePress,
+	numberPress,
+} from "./presses.ts";
 
 // corresponding actions
 const _keyStatus: Record<string, number> = {};
@@ -44,6 +60,7 @@ function keyCodeOf(event: KeyboardEvent): number {
  */
 function keyDown(keyCode: number, mouseButton?: number, event?: KeyboardEvent) {
 	const action = _keyBindings[keyCode];
+	const press = numberPress();
 
 	// a bound key follows its binding's preventDefault; an unbound one is left
 	// to the listener that uses it, through preventKeyDefault()
@@ -59,6 +76,10 @@ function keyDown(keyCode: number, mouseButton?: number, event?: KeyboardEvent) {
 		if (!_keyLocked[action]) {
 			const trigger = mouseButton ?? keyCode;
 			if (!_keyRefs[action][trigger]) {
+				// a second key of an action already held is not a new press
+				if (!(_keyStatus[action] > 0)) {
+					notePress(action, press);
+				}
 				_keyStatus[action]++;
 				_keyRefs[action][trigger] = true;
 			}
@@ -96,9 +117,13 @@ function keyUp(keyCode: number, mouseButton?: number, event?: KeyboardEvent) {
 	}
 }
 
-// gamepads press keys with a source of 256 and up (keys and mouse buttons
-// use their own codes, below that)
-const POLLED_SOURCE = 256;
+/**
+ * Gamepads press keys with a source of this and up (keys and mouse buttons use
+ * their own codes, below it)
+ * @ignore
+ * @internal
+ */
+export const POLLED_SOURCE = 256;
 
 /**
  * Let go of every key and mouse button held when the window loses the focus:
@@ -152,6 +177,11 @@ export function initKeyboardEvent() {
 	}
 	// emitted on the window's blur and when the page is hidden
 	on(BLUR, releaseHeldKeys);
+	// a key pressed while the game was paused, or to leave the stage before,
+	// is not a press for the updates that follow
+	on(STATE_RESUME, dropPresses);
+	on(STATE_RESTART, dropPresses);
+	on(STATE_CHANGE, dropPresses);
 }
 
 /**
@@ -187,6 +217,55 @@ export function isKeyPressed(action: string) {
 			_keyLocked[action] = true;
 		}
 		return true;
+	}
+	return false;
+}
+
+/**
+ * Whether an action was just pressed: true during one update for each press,
+ * for what must happen once, such as a jump, a shot or a menu choice.
+ *
+ * Unlike {@link input.isKeyPressed}, holding the key down does not repeat it,
+ * and there is no need to lock the key. A press shorter than a frame still counts,
+ * and every object that asks during the update gets the same answer. The action
+ * is what is pressed: a second key or button bound to it, while it is held,
+ * does not count.
+ *
+ * Read it from an `update()`. While the game is paused only the stage, and what
+ * is set to {@link Renderable#updateWhenPaused}, still updates: that is where
+ * to read the key that resumes it. A key pressed during a pause, or before the
+ * stage started, is not seen as just pressed afterwards.
+ * @param action - user defined corresponding action
+ * @returns true when it was pressed since the last update
+ * @example
+ * // in update(dt)
+ * if (me.input.isKeyJustPressed("jump") && this.onGround) {
+ *     this.jump();
+ * }
+ * @example
+ * // in the update(dt) of a stage, which runs during a pause too: one key to
+ * // pause and to resume
+ * if (me.input.isKeyJustPressed("pause")) {
+ *     me.state.isPaused() ? me.state.resume() : me.state.pause();
+ * }
+ * @see {@link input.isKeyPressed} for a key held down
+ * @category Input
+ */
+export function isKeyJustPressed(action: string) {
+	return isNewPress(action);
+}
+
+/**
+ * Whether a key of the keyboard or a mouse button holds an action down, and
+ * not a gamepad alone.
+ * @ignore
+ * @internal
+ */
+export function isHeldByKey(action: string) {
+	for (const source in _keyRefs[action]) {
+		if (+source < POLLED_SOURCE) {
+			return true;
+		}
 	}
 	return false;
 }
@@ -249,6 +328,7 @@ export const bindKey = (
 	_keyLock[action] = lock ? lock : false;
 	_keyLocked[action] = false;
 	_keyRefs[action] = {};
+	forgetPress(action);
 };
 
 /**
@@ -288,6 +368,7 @@ export function unbindKey(keyCode: number) {
 	_keyStatus[keybinding] = 0;
 	_keyLock[keybinding] = false;
 	_keyRefs[keybinding] = {};
+	forgetPress(keybinding);
 	// remove the key binding
 	delete _keyBindings[keyCode];
 	delete _preventDefaultForKeys[keyCode];

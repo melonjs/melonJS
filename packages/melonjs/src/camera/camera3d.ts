@@ -16,6 +16,7 @@ import type Container from "./../renderable/container.js";
 import type Renderable from "./../renderable/renderable.js";
 import type { XYPoint } from "../utils/types.ts";
 import type Renderer from "./../video/renderer.js";
+import { markContentChanged } from "./../video/texture/revision.js";
 import Camera2d from "./camera2d.ts";
 import type { Fog3dState, FogMode, FogOptions } from "./fog.ts";
 import Frustum, {
@@ -1145,6 +1146,10 @@ export default class Camera3d extends Camera2d {
 	 * vertical. Any equirectangular image works: a sky photograph, a painted
 	 * gradient, a tone-mapped HDRI.
 	 *
+	 * A canvas is sent to the GPU as it is painted now, so after painting it
+	 * again, call `setSky` again. (For a sky turned or dimmed every frame, an
+	 * image is cheaper: it is sent once.)
+	 *
 	 * Indoors, `background: false` keeps the panorama for reflections only,
 	 * not drawn behind the scene: render one from inside the room (in a 3D
 	 * modeller, as a 360° image) and the floor, the water and the metal
@@ -1172,6 +1177,14 @@ export default class Camera3d extends Camera2d {
 	 * // indoors: the wet floor reflects a picture of the hall, which is not
 	 * // drawn behind it (the hall's own walls are)
 	 * camera.setSky({ panorama: "hall", background: false });
+	 * @example
+	 * // a sky painted on a canvas, and painted again later
+	 * const sky = new CanvasRenderTarget(256, 128);
+	 * paintSky(sky.context, "noon");
+	 * camera.setSky({ panorama: sky.canvas });
+	 * // ...
+	 * paintSky(sky.context, "dusk");
+	 * camera.setSky({ panorama: sky.canvas });
 	 * @see Mesh#metallic
 	 * @see Mesh#roughness
 	 */
@@ -1203,6 +1216,14 @@ export default class Camera3d extends Camera2d {
 			rotation,
 			background: options.background !== false,
 		};
+		// a canvas may have been painted again since it was last drawn; an
+		// image cannot have changed
+		if (
+			typeof options.panorama === "object" &&
+			"getContext" in options.panorama
+		) {
+			markContentChanged(options.panorama);
+		}
 		return this;
 	}
 

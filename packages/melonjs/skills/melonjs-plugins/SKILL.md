@@ -175,7 +175,8 @@ await loader.preload([
 On-screen touch controls, reported as a gamepad: one or two sticks and any
 number of buttons, drawn over the game and read by the engine as a pad in a
 gamepad slot. The game's `bindGamepad` bindings drive it unchanged, so one set
-of bindings covers a real pad and a touch screen.
+of bindings (made for `"any"` pad) covers a real pad and a touch screen, and
+`input.getVector` reads how far its stick leans.
 
 ```js
 import { GamepadPlugin } from "@melonjs/gamepad-plugin";

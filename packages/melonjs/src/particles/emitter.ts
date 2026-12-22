@@ -6,7 +6,7 @@ import Container from "./../renderable/container.js";
 import timer from "../system/timer.ts";
 import type CanvasRenderer from "../video/canvas/canvas_renderer.js";
 import type WebGLRenderer from "../video/webgl/webgl_renderer.js";
-import { particlePool } from "./particle.ts";
+import { particleImage, particlePool } from "./particle.ts";
 import defaultEmitterSettings, {
 	type ParticleEmitterSettings,
 } from "./settings.ts";
@@ -119,8 +119,9 @@ function particleFrames(
 	) {
 		return undefined;
 	}
-	const imageWidth = settings.image?.width ?? settings.textureSize;
-	const imageHeight = settings.image?.height ?? settings.textureSize;
+	const image = particleImage(settings);
+	const imageWidth = image?.width ?? settings.textureSize;
+	const imageHeight = image?.height ?? settings.textureSize;
 	const width = settings.framewidth ?? imageWidth;
 	const height = settings.frameheight ?? imageHeight;
 	if (
@@ -361,6 +362,12 @@ export default class ParticleEmitter extends Container {
 	_spawnMap: Matrix3d | undefined;
 
 	/**
+	 * How deep the emitter was in its reference frame when the live particles
+	 * were last kept in place (see `#holdDepth`).
+	 */
+	#heldDepth = 0;
+
+	/**
 	 * The spawn area (`settings.width` by `settings.height`) is centred on
 	 * (x, y). After construction `pos` is the area's top left corner, as on
 	 * any renderable: to move the emitter to a new point, offset by half the
@@ -438,6 +445,8 @@ export default class ParticleEmitter extends Container {
 	}
 
 	override reset(settings: Partial<ParticleEmitterSettings> = {}): void {
+		this.#holdDepth();
+
 		// captured before the wholesale assign below, so a reference space
 		// arriving through `reset()` re-bases live particles exactly as the
 		// accessor does rather than teleporting them. `#frameOf` needs the
@@ -447,6 +456,7 @@ export default class ParticleEmitter extends Container {
 		// Reject invalid sheet settings before changing settings or destroying the
 		// fallback texture. Live particles retain the previous frame snapshot.
 		const nextSettings = { ...defaultEmitterSettings, ...settings };
+		particleImage(nextSettings);
 		const frames = particleFrames(nextSettings);
 		const tintSteps = tintOverLifeSteps(nextSettings);
 		Object.assign(this.settings, nextSettings);
@@ -509,6 +519,7 @@ export default class ParticleEmitter extends Container {
 			return;
 		}
 
+		this.#holdDepth();
 		const previous = this.#frameOf(this.settings.referenceSpace);
 		this.settings.referenceSpace = space;
 		this.#rebase(previous);
@@ -545,6 +556,9 @@ export default class ParticleEmitter extends Container {
 				particle.pos.x = _rebase.x;
 				particle.pos.y = _rebase.y;
 			}
+			// their depth is an offset from the emitter in either frame: it is
+			// held from where the emitter is now
+			this.#heldDepth = this.#depthIn(next);
 		}
 
 		this._spawnMap = undefined;
@@ -576,6 +590,43 @@ export default class ParticleEmitter extends Container {
 			return this;
 		}
 		return space;
+	}
+
+	/**
+	 * How deep the emitter is in a reference frame.
+	 * @ignore
+	 * @internal
+	 */
+	#depthIn(frame: Container): number {
+		if (frame === this.ancestor) {
+			return this.depth;
+		}
+		// read one at a time: the two walks may share a scratch vector
+		const depth = this.getAbsolutePosition().z;
+		return depth - frame.getAbsolutePosition().z;
+	}
+
+	/**
+	 * Leave the live particles where they are when the emitter has moved in
+	 * depth. A particle's `depth` is an offset from its emitter's whatever
+	 * frame its x and y are measured in, so in any frame but the emitter's own
+	 * the move is taken off each of them.
+	 * @ignore
+	 * @internal
+	 */
+	#holdDepth(): void {
+		const frame = this.#frameOf(this.settings.referenceSpace);
+		if (frame === this) {
+			return;
+		}
+		const depth = this.#depthIn(frame);
+		const moved = depth - this.#heldDepth;
+		if (moved !== 0) {
+			this.#heldDepth = depth;
+			for (const particle of this.getChildren()) {
+				particle.depth -= moved;
+			}
+		}
 	}
 
 	/**
@@ -663,6 +714,7 @@ export default class ParticleEmitter extends Container {
 		renderer: CanvasRenderer | WebGLRenderer,
 		viewport?: Parameters<Container["draw"]>[1],
 	): void {
+		this.#holdDepth();
 		const correction = this.#correctionMatrix();
 		if (correction !== undefined) {
 			renderer.transform(correction);
@@ -676,6 +728,9 @@ export default class ParticleEmitter extends Container {
 	 * @internal
 	 */
 	addParticles(count: number): void {
+		// those already in the air first: the new ones start from here
+		this.#holdDepth();
+
 		// Refresh the spawn mapping once for the whole batch, not per
 		// particle: every particle in this call is born in the same frame.
 		// `S = inv(W_target) · W_emitter` takes an emitter-local point to the
@@ -763,6 +818,9 @@ export default class ParticleEmitter extends Container {
 	 * @internal
 	 */
 	override update(dt: number): boolean {
+		// before the particles are moved, and culled by where they are
+		this.#holdDepth();
+
 		// Fan a changed blend mode out to the particles.
 		//
 		// An emitter draws no pixels of its own — each Particle is a

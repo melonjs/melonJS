@@ -10,6 +10,7 @@ import {
 	Renderable,
 	Sprite,
 	TextureAtlas,
+	Vector3d,
 } from "../src/index.js";
 import {
 	getWebGLRenderer,
@@ -235,6 +236,72 @@ describe("Camera3d draws a container's children at the container's depth", () =>
 			return seen.get(p);
 		});
 	};
+
+	/**
+	 * `Renderable#preDraw` applied a renderable's own transform about its x
+	 * and y, but about depth 0: turned about the vertical, a container or a
+	 * sprite at depth 200 swung around the world's origin, out of the view.
+	 */
+	describe("what is turned or scaled in depth stays at its depth", () => {
+		const VERTICAL = new Vector3d(0, 1, 0);
+		const HALF_TURN = Math.PI;
+
+		// a renderable at `childZ` in a container at 200, changed by `change`
+		const changed = (make, childZ, change) => {
+			const root = makeRoot();
+			const group = new Container(0, 0, Infinity, Infinity);
+			group.autoDepth = false;
+			root.addChild(group, 200);
+			group.addChild(make(), childZ);
+			change(group);
+			return litWidth(root);
+		};
+
+		it("a container turned half round shows its child the same", (ctx) => {
+			requireWebGL(ctx);
+			const expected = direct(quadMesh, 200);
+			expect(expected).toBeGreaterThan(4);
+			expect(
+				changed(quadMesh, 0, (group) => {
+					group.rotate(HALF_TURN, VERTICAL);
+				}),
+			).toBe(expected);
+		});
+
+		it("a container's child circles the container, not the world", (ctx) => {
+			requireWebGL(ctx);
+			// 50 beyond its container, it comes round to 50 before it
+			expect(
+				changed(quadMesh, 50, (group) => {
+					group.rotate(HALF_TURN, VERTICAL);
+				}),
+			).toBe(direct(quadMesh, 150));
+		});
+
+		it("a container scaled in depth is not moved further away", (ctx) => {
+			requireWebGL(ctx);
+			const width = changed(quadMesh, 0, (group) => {
+				group.scale(2, 2, 2);
+			});
+			expect(width).toBe(
+				changed(quadMesh, 0, (group) => {
+					group.scale(2, 2);
+				}),
+			);
+			expect(width).toBeGreaterThan(direct(quadMesh, 200) + 4);
+		});
+
+		it("a sprite turned half round draws the same", (ctx) => {
+			requireWebGL(ctx);
+			const expected = direct(quadSprite, 200);
+			expect(expected).toBeGreaterThan(4);
+			const turned = () => {
+				return quadSprite().rotate(HALF_TURN, VERTICAL);
+			};
+			expect(direct(turned, 200)).toBe(expected);
+			expect(nested(turned, 120, 80)).toBe(expected);
+		});
+	});
 
 	describe("normal behaviour the fix must keep", () => {
 		// a 40-wide quad at depth z under a 60 degree fov on a 128 px canvas

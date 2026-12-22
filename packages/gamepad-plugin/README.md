@@ -57,6 +57,19 @@ input.bindGamepad(0, { type: "buttons", code: input.GAMEPAD.BUTTONS.FACE_1 }, in
 
 The stick presses the D-pad buttons as it leans, and reports its analog position on `GAMEPAD.AXES.LX` and `LY`, which a game can bind with a `threshold` or read on `event.GAMEPAD_UPDATE`. The first button presses `FACE_1`, the second `FACE_2`, and so on.
 
+To walk as far as the thumb leans, bind the axes and read them with `input.getVector`. With `"any"` in place of a slot's number, the same lines cover every gamepad. Both need melonJS 20.23 or later:
+
+```ts
+const { LX, LY } = input.GAMEPAD.AXES;
+input.bindGamepad("any", { type: "axes", code: LX, threshold: -0.1 }, input.KEY.LEFT);
+input.bindGamepad("any", { type: "axes", code: LX, threshold: 0.1 }, input.KEY.RIGHT);
+input.bindGamepad("any", { type: "axes", code: LY, threshold: -0.1 }, input.KEY.UP);
+input.bindGamepad("any", { type: "axes", code: LY, threshold: 0.1 }, input.KEY.DOWN);
+
+// in update(dt): the direction, no longer than 1, from the stick or the keys
+const move = input.getVector("left", "right", "up", "down");
+```
+
 A game that reads the keyboard only can have the controls press keys instead:
 
 ```ts
@@ -245,7 +258,7 @@ Two fingers down start Safari's own pinch gesture, even over a canvas with `touc
 | Symptom | Cause |
 | --- | --- |
 | The controls do not show | `enabled` defaults to `device.touch`, false without a touch screen: pass `enabled: true` to try them on a desktop. They also hide while a real pad is in use |
-| Touch controls do nothing | Nothing is bound to their slot: bind with `input.bindGamepad(index, ...)` on the plugin's `index` (0 by default), or use `key` options |
+| Touch controls do nothing | Nothing is bound to their slot: bind with `input.bindGamepad("any", ...)`, or on the plugin's `index` (0 by default), or use `key` options |
 | The stick moves but nothing walks | Nothing is bound to what the stick reports: its axes (`LX`, `LY`), or the D-pad buttons, which only the left stick presses by default |
 | `gamepad 0 already holds a virtual gamepad` | Two sets of controls in one slot: give the second one another `index` |
 | A floating stick does not answer on the right half | Its `area` is `"half"` by default, its own side: use `area: "screen"` |

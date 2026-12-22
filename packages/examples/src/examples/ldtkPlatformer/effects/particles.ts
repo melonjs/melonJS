@@ -3,13 +3,15 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { type Container, ParticleEmitter } from "melonjs";
+import {
+	type Container,
+	ParticleEmitter,
+	type ParticleEmitterSettings,
+} from "melonjs";
 import { Z } from "../config";
 
 /** the settings an emitter is built with: any of them, the rest keep their default */
-type EmitterSettings = NonNullable<
-	ConstructorParameters<typeof ParticleEmitter>[2]
->;
+type EmitterSettings = Partial<ParticleEmitterSettings>;
 
 /**
  * What every effect here has in common: particles with no image are squares,

@@ -13,7 +13,7 @@ nothing warns you.
 
 ```js
 const emitter = new ParticleEmitter(x, y, {
-    image: loader.getImage("spark"),
+    image: "spark",                       // the name it was loaded under
     totalParticles: 60,
     speed: 4,
     minLife: 200, maxLife: 800,
@@ -49,12 +49,15 @@ run time:
 const effect = loader.getJSON("smoke-fx");
 const emitter = new ParticleEmitter(x, y, {
     ...effect.settings,
-    // no `image` for the plain square: `getImage` would give null
-    ...(effect.image ? { image: loader.getImage(effect.image) } : {}),
+    // no `image` for the plain square
+    ...(effect.image ? { image: effect.image } : {}),
 });
 ```
 
 Point a user there when they are tuning numbers by trial and error.
+
+`image` takes a loaded image's name since 20.23; before, it needed the image
+itself, `loader.getImage("spark")`, which still works.
 
 It covers every setting that changes how one emitter looks, but not:
 
@@ -83,7 +86,7 @@ Margins and spacing are not supported.
 
 ```js
 const explosion = new ParticleEmitter(x, y, {
-    image: loader.getImage("explosion-sheet"),
+    image: "explosion-sheet",
     framewidth: 32, frameheight: 32,
     frames: [0, 1, 2, 3],
     minLife: 400, maxLife: 800,
@@ -287,6 +290,11 @@ With the default `"local"`, a moving emitter carries its whole cloud along —
 which is right for a torch flame and wrong for a smoke trail. Changing it at
 runtime re-bases live particles, so nothing jumps.
 
+Under a `Camera3d`, a place includes its depth: one `"world"` emitter can
+follow a character in x, y and `depth`, or be moved from one puff to the next,
+and the particles already out stay where they were (since 20.23; before, they
+followed the emitter's depth).
+
 ## Particle tuning changed in 20.2
 
 The 20.2 particle transform fix corrected a drift where drawn positions ran past
@@ -401,7 +409,7 @@ answer when you want discrete puffs rather than a continuous ribbon.
 | `tintOverLife` colours look muddy | the texture is coloured; author it white so the tints come through as given |
 | frame rate drops with many effects | an emitter per event instead of one re-aimed emitter |
 | a 3D burst is invisible under a `Camera3d` | before 20.8 a particle was culled at twice its depth; update |
-| re-aiming one emitter to another depth takes its particles still in the air with it (under a `Camera3d`) | a particle's depth is counted from its emitter's, and `referenceSpace: "world"` keeps x and y only: before moving the emitter, take the change off each live particle (`for (const p of emitter.getChildren()) p.depth -= newDepth - emitter.depth;`), reading `emitter.depth` before `pos.set(x, y)`, which puts it back to 0 |
+| re-aiming one emitter to another depth takes its particles still in the air with it (under a `Camera3d`) | with the default `"local"`, that is the setting: use `referenceSpace: "world"`. With `"world"`, fixed in 20.23; on an older version, before moving the emitter, take the change off each live particle (`for (const p of emitter.getChildren()) p.depth -= newDepth - emitter.depth;`), reading `emitter.depth` before `pos.set(x, y)`, which puts it back to 0 |
 | the whole burst launches from one pixel | `width`/`height` are the spawn area and default to `1` |
 | the burst sits down-right of its source | the emitter was moved by setting `pos` to the source: `pos` is the area's top-left corner, so offset by half (only the constructor centres it) |
 | the burst sits up-left of its source | the constructor was given the top-left corner: it centres the area on (x, y), so pass the centre |

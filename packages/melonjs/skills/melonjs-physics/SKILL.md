@@ -641,13 +641,13 @@ the game keeps. Nothing else is needed, on any adapter that has `isGrounded`
 (see *Porting*):
 
 ```js
-// "jump" is bound with its lock, so that one press is one jump:
-// input.bindKey(input.KEY.SPACE, "jump", true);
 update(dt) {
     if (app.world.adapter.isGrounded(this)) {
         this.jumpsLeft = 2;                    // on the ground: both are back
     }
-    if (input.isKeyPressed("jump") && this.jumpsLeft > 0) {
+    // once per press (20.23). Before, bind the key with its lock and use
+    // `isKeyPressed`: input.bindKey(input.KEY.SPACE, "jump", true)
+    if (input.isKeyJustPressed("jump") && this.jumpsLeft > 0) {
         const v = this.body.getVelocity();
         this.body.setVelocity(v.x, -JUMP);     // up is -Y
         this.jumpsLeft--;

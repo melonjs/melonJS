@@ -8,7 +8,8 @@ import {
 	rayTrianglesHit,
 } from "../geometries/ray3d.ts";
 import { warnOnce } from "../lang/console.js";
-import { getImage, getMTL, getOBJ } from "./../loader/loader.js";
+import { gltfMeshSettings } from "../level/gltf/gltf_part.js";
+import { getGLTF, getImage, getMTL, getOBJ } from "./../loader/loader.js";
 import { specularFromMetallicRoughness } from "./../loader/parsers/pbr.ts";
 import { Color } from "../math/color.ts";
 import { invertMatrixInto } from "../math/invert4.ts";
@@ -28,6 +29,13 @@ import { meshHasNormalMap } from "../video/gpu/meshmaterial.js";
 import Renderer from "./../video/renderer.js";
 import { TextureAtlas } from "./../video/texture/atlas.js";
 import Texture2d from "./../video/texture/texture2d.ts";
+import {
+	aimAlong,
+	modelTurn,
+	readYaw,
+	targetPlace,
+	writeYaw,
+} from "./facing.ts";
 import {
 	clampShadowTilt,
 	footprintAxes,
@@ -529,7 +537,8 @@ function buildTextureGroups(
  * forwards these wholesale — {@link InstancedMesh} does — can say so in its
  * type, instead of restating 27 entries that would then drift apart.
  * @typedef {object} MeshSettings
- * @property {string} [model] - name of a preloaded OBJ model (via loader.preload with type "obj"). Vertex normals come with it — authored `vn` when the file has them, generated from face geometry when it does not — so an OBJ model can be `lit`.
+ * @property {string} [model] - name of a preloaded model: an OBJ (type "obj"), or a glTF of one part (type "gltf" or "glb"; see `node` for a larger one). Vertex normals come with it — the file's own, or for an OBJ without any, generated from its faces — so a model can be `lit`. A glTF brings its texture and material too, is kept at the size it was modelled at times `scale` (or fitted to `width` and `height` when those are given instead), and is turned into the engine's space (`rightHanded`). Its own origin is what `x` and `y` place. Any setting given here wins over the file's.
+ * @property {string|number} [node] - with a glTF `model` of several parts, the one to draw: its name, or its index in the `nodes` of {@link loader.getGLTF}. To draw them all, or to play the file's animations, use a {@link GLTFModel}.
  * @property {Float32Array|number[]} [vertices] - vertex positions as x,y,z triplets (alternative to `model`)
  * @property {Float32Array|number[]} [uvs] - texture coordinates as u,v pairs (alternative to `model`)
  * @property {Uint16Array|Uint32Array|number[]} [indices] - triangle vertex indices (alternative to `model`). A `Uint32Array` is preserved as-is for meshes past 65535 vertices — which is what the glTF parser emits for them — while a plain array is materialized as `Uint16Array`
@@ -576,7 +585,7 @@ function buildTextureGroups(
  * @property {boolean} [depthTest=true] - whether geometry in front of this mesh hides it. `false` draws it over whatever is already there, for a glow or a label that has no surface to be occluded ON. Separate from the depth WRITE the transparent pass turns off on its own. Transparent pass only, GPU backends only
  * @property {boolean} [overlay=false] - draw this mesh on the surface it lies on, such as a highlight on a floor tile or a road marking: after every opaque mesh, nudged toward the camera so it neither disappears nor flickers. It is not picked and casts no ground shadow unless `pickable` or `castGroundShadow` says so. See {@link Mesh#overlay}.
  * @property {boolean} [fog] - set `false` to exempt this mesh from the camera's distance fog ({@link Camera3d#setFog}); omit to fog whenever the camera does
- * @property {number} [shadowGroundY] - world Y of the floor the shadow lands on. Omit and the blob sits at the object's own base at full strength; set it and the blob shrinks and fades as the object rises. Render space is Y-down, so the floor is a **greater** Y than the object above it.
+ * @property {number} [shadowGroundY] - world Y of the floor the shadow lands on. Omit and the blob sits at the object's own base at full strength; set it and the blob shrinks and fades as the object rises, and is not drawn once the whole object is under that floor. Render space is Y-down, so the floor is a **greater** Y than the object above it.
  * @property {number} [shadowOpacity=0.45] - opacity of the shadow directly beneath the object, before any height fade.
  * @property {number} [shadowScale=1] - multiplier for the ground shadow's footprint. Non-positive or non-finite values hide the shadow without hiding the mesh.
  * @property {number} [shadowOffset=0] - how far to slide the shadow along `shadowDirectionX`/`shadowDirectionZ`, in multiples of the blob's own radius, for the look of a light that is not directly overhead. A ratio rather than a world distance so one value serves casters of any size. Honoured only when the floor has been named, by `shadowGroundY` or by `shadowGroundPoint`, since the blob is a flat quad and sliding it off a plane the game has NOT named puts it somewhere there is no floor. On an `InstancedMesh` it is one throw for the whole set.
@@ -587,6 +596,28 @@ function buildTextureGroups(
  * @property {number[]|Vector3d} [shadowGroundNormal] - the UP normal of the floor the shadow lands on, for a surface that is not level. Needs the floor to be named, by `shadowGroundY` or by `shadowGroundPoint`; this says which way it faces. Defaults to world up. The tilt is clamped at 75 degrees alongside `shadowGroundY`, and NOT clamped alongside `shadowGroundPoint`, which states the plane outright. On an `InstancedMesh` one plane serves the whole set, through the set's origin at `shadowGroundY`, so a scatter over curved ground is one set per facet.
  * @property {Light3d} [shadowLight] - a {@link Light3d} to take the direction from instead of setting it by hand. Read every draw, so a moving sun carries the shadow with it. Nothing is inferred from the scene: no light here means no direction.
  */
+
+/**
+ * The settings with the `model` they name found: as they are for an OBJ, and
+ * filled in from the file for a glTF.
+ * @param {MeshSettings} settings - the mesh settings
+ * @returns {MeshSettings} the settings to build the mesh from
+ * @throws {Error} if no model is loaded under that name
+ * @ignore
+ * @internal
+ */
+function resolveModel(settings) {
+	if (typeof settings.model !== "string" || getOBJ(settings.model)) {
+		return settings;
+	}
+	const data = getGLTF(settings.model);
+	if (!data) {
+		throw new Error(
+			`Mesh: '${settings.model}' model not found: load it first, as an "obj", "gltf" or "glb" asset`,
+		);
+	}
+	return gltfMeshSettings(data, settings);
+}
 
 /**
  * The width and height a mesh should report, filling in from the GEOMETRY what
@@ -657,8 +688,9 @@ function declaredSize(settings) {
 
 /**
  * A renderable object for displaying textured triangle meshes.
- * Supports loading from Wavefront OBJ models (via `loader.preload` with type "obj")
- * or from raw geometry data (vertices, uvs, indices).
+ * Supports loading from Wavefront OBJ models (via `loader.preload` with type "obj"),
+ * from glTF models of one part (type "gltf" or "glb"; a {@link GLTFModel} draws
+ * the others), or from raw geometry data (vertices, uvs, indices).
  * Includes a built-in perspective projection and supports 3D transforms
  * through the standard Renderable API (`rotate`, `scale`, `translate`).
  * Built for the GPU backends, WebGL 2 and WebGPU, with hardware depth
@@ -724,6 +756,12 @@ export default class Mesh extends Renderable {
 	 *     height: 200,
 	 * });
 	 *
+	 * // create from a glTF, with its own material, 40 pixels per unit
+	 * let tree = new me.Mesh(0, 0, { model: "tree", scale: 40, lit: true });
+	 *
+	 * // one part of a glTF kit
+	 * let rock = new me.Mesh(0, 0, { model: "rocks", node: "rock_02", scale: 40 });
+	 *
 	 * // create from OBJ with explicit texture (no MTL needed)
 	 * let mesh = new me.Mesh(0, 0, {
 	 *     model: "cube",
@@ -761,6 +799,7 @@ export default class Mesh extends Renderable {
 	 * mesh.rotate(Math.PI / 4);
 	 */
 	constructor(x, y, settings) {
+		settings = resolveModel(settings);
 		super(x, y, ...declaredSize(settings));
 
 		// load geometry from OBJ model or raw data
@@ -774,9 +813,6 @@ export default class Mesh extends Renderable {
 		let sourceNormals = settings.normals;
 		if (typeof settings.model === "string") {
 			const objData = getOBJ(settings.model);
-			if (!objData) {
-				throw new Error("Mesh: '" + settings.model + "' OBJ model not found!");
-			}
 			/**
 			 * the original (untransformed) vertex positions as x,y,z triplets
 			 * @type {Float32Array}
@@ -2921,6 +2957,40 @@ export default class Mesh extends Renderable {
 	}
 
 	/**
+	 * Whether the whole model is under the floor its shadow lands on, given
+	 * its origin is: the highest point of its box, along the floor's normal.
+	 * @param {number} height - how high its origin is above the floor
+	 * @param {number} extent - the size of its footprint, for the tolerance
+	 * @returns {boolean} true with no part of it above the floor
+	 * @ignore
+	 * @internal
+	 */
+	_isUnderFloor(height, extent) {
+		const m = this._modelMatrix.val;
+		// the floor's UP normal: straight up (Y is down) unless a tilted one
+		// was read into `_tilted` for a `shadowGroundPoint`
+		const tilted =
+			this.shadowGroundPoint !== undefined &&
+			this.shadowGroundNormal !== undefined;
+		const nX = tilted ? _tilted[0] : 0;
+		const nY = tilted ? _tilted[1] : -1;
+		const nZ = tilted ? _tilted[2] : 0;
+		const x = m[0] * nX + m[1] * nY + m[2] * nZ;
+		const y = m[4] * nX + m[5] * nY + m[6] * nZ;
+		const z = m[8] * nX + m[9] * nY + m[10] * nZ;
+		const top =
+			height +
+			x * this._shadowCentreX +
+			y * this._shadowCentreY +
+			z * this._shadowCentreZ +
+			Math.abs(x) * this._shadowHalfX +
+			Math.abs(y) * this._shadowHalfY +
+			Math.abs(z) * this._shadowHalfZ;
+		// a flat model lying on its floor is on it, whatever the rounding
+		return top < -extent * 1e-3;
+	}
+
+	/**
 	 * Draw this mesh's ground shadow: the shared blob quad, flattened onto the
 	 * ground plane beneath the object (#1515).
 	 *
@@ -3049,6 +3119,11 @@ export default class Mesh extends Renderable {
 					// reads as no height at all and a blob that never fades.
 					height = Math.hypot(dx, dy, dz);
 				}
+			}
+			// Wholly under its floor, a caster has nothing to darken there:
+			// its blob would hang in the air above it.
+			if (height < 0 && this._isUnderFloor(height, extent)) {
+				return;
 			}
 			const fade = 1 - height / (extent * SHADOW_FADE_SPAN);
 			strength = fade > 0 ? (fade < 1 ? fade : 1) : 0;
@@ -3325,6 +3400,93 @@ export default class Mesh extends Renderable {
 	set shadowGroundPoint(value) {
 		this._shadowGroundPoint =
 			value === undefined ? undefined : readShadowPoint(value);
+	}
+
+	/**
+	 * Which way this mesh faces on the ground, in radians, as
+	 * {@link Camera3d#yaw}: 0 is along +z, away from a camera that has not
+	 * turned, and a quarter turn (`Math.PI / 2`) is along +x. So the angle of a
+	 * direction is `Math.atan2(x, z)`.
+	 *
+	 * Its front is its file's +Z side, which is where a model's face is meant to
+	 * be. So a glTF starts at `Math.PI`, facing the camera, and an OBJ at 0,
+	 * facing away.
+	 *
+	 * Read from {@link Renderable#currentTransform} each time, so it stays right
+	 * whatever else turns it; setting it turns it about the vertical, keeping
+	 * its tilt and its scale. A `Tween` can drive it.
+	 * @type {number}
+	 * @see {@link Mesh#lookAt} to face something
+	 * @see {@link math.lerpAngle} to turn smoothly, the shorter way round
+	 * @example
+	 * // turn toward the way it walks, at the same pace at any frame rate
+	 * const share = math.damp(0, 1, 14, dt / 1000);
+	 * hero.yaw = math.lerpAngle(hero.yaw, Math.atan2(moveX, moveZ), share);
+	 */
+	get yaw() {
+		return readYaw(this._turn());
+	}
+
+	set yaw(value) {
+		if (writeYaw(this._turn(), value)) {
+			this.updateBounds();
+			this.isDirty = true;
+		}
+	}
+
+	/**
+	 * Turn it to face something, whichever way it was turned before: its
+	 * front points at the target, up or down as well as around, and its scale is
+	 * kept. It faces the target once: call it again when either moves. Set
+	 * {@link Mesh#yaw} instead to turn it on the ground alone.
+	 *
+	 * Takes what {@link Camera3d#lookAt} takes: a renderable or a position, or
+	 * the position's three numbers. In a `Camera3d` scene; a target without a
+	 * depth is at depth 0.
+	 * @overload
+	 * @param {Renderable|{x: number, y: number, z?: number, pos?: import("../math/observableVector3d.ts").ObservableVector3d}} target - what to look at: a renderable, or a position in the world
+	 * @param {Vector3d} [up] - the way its head points: up, `(0, -1, 0)`, by default
+	 * @returns {this} Reference to this object for method chaining
+	 * @example
+	 * enemy.lookAt(hero);
+	 * enemy.lookAt(hero, floorNormal);     // standing on a slope
+	 */
+	/**
+	 * @overload
+	 * @param {number} x - the target's x in the world
+	 * @param {number} [y=0] - the target's y in the world
+	 * @param {number} [z=0] - the target's depth in the world
+	 * @param {Vector3d} [up] - the way its head points
+	 * @returns {this} Reference to this object for method chaining
+	 */
+	/**
+	 * @param {number|import("./facing.ts").LookTarget} target
+	 * @param {number|Vector3d} [y]
+	 * @param {number} [z]
+	 * @param {Vector3d} [up]
+	 * @returns {this}
+	 * @ignore
+	 */
+	lookAt(target, y, z, up) {
+		const numbers = typeof target === "number";
+		const place = targetPlace(
+			this,
+			numbers ? { x: target, y: y ?? 0, z } : target,
+		);
+		if (aimAlong(this._turn(), place.sub(this.pos), numbers ? up : y)) {
+			this.updateBounds();
+			this.isDirty = true;
+		}
+		return this;
+	}
+
+	/**
+	 * Where its turn is kept, for the functions of `facing.ts`
+	 * @ignore
+	 * @internal
+	 */
+	_turn() {
+		return modelTurn(this.currentTransform, this.rightHanded, true);
 	}
 
 	/**

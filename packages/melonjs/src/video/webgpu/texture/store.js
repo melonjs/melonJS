@@ -128,6 +128,9 @@ export default class WebGPUTextureStore extends TextureStore {
 		// source removes the dependence entirely, and with it the need to
 		// listen for a unit-assignment reset.
 		let record = this.records.get(source);
+		// the source's content revision: a canvas painted again, a new video
+		// frame or an animated texture raises it
+		const version = source.version ?? 0;
 
 		// A unit number is not a stable identity: the TextureCache recycles
 		// units when sources are unloaded (stage switches free the loading
@@ -138,6 +141,7 @@ export default class WebGPUTextureStore extends TextureStore {
 			typeof record === "undefined" ||
 			options.force === true ||
 			record.source !== source ||
+			record.version !== version ||
 			// a mip-wanting consumer over a resident level-0-only record —
 			// same source, but the texture must be rebuilt with a chain
 			(options.mipmaps === true &&
@@ -194,6 +198,7 @@ export default class WebGPUTextureStore extends TextureStore {
 						height: source.height,
 						frameId: -1,
 						compressed: true,
+						version,
 						bindGroupBySampler: new Map(),
 					};
 					this.records.set(source, record);
@@ -301,6 +306,7 @@ export default class WebGPUTextureStore extends TextureStore {
 					this.generateMipmaps(record);
 				}
 			}
+			record.version = version;
 		}
 
 		// stamp: this record's texture is (about to be) referenced by draws

@@ -1,6 +1,7 @@
 import { muteOnBlur, unmuteOnFocus } from "../audio/autopause.ts";
 import type Camera2d from "./../camera/camera2d.ts";
 import { AUTO, CANVAS, WEBGL, WEBGPU } from "../const.ts";
+import { lastPress, startUpdate } from "../input/presses.ts";
 import type { PhysicsAdapter } from "../physics/adapter.ts";
 import World from "../physics/world.js";
 import state, {
@@ -307,6 +308,14 @@ export default class Application {
 	 */
 	private _stepOwed: boolean;
 
+	/**
+	 * The last key press the updates so far could see, for `isKeyJustPressed`.
+	 * Each application keeps its own: another one on the page updates apart.
+	 * @ignore
+	 * @internal
+	 */
+	private _pressesSeen: number;
+
 	// min update step size
 	stepSize: number;
 
@@ -422,6 +431,7 @@ export default class Application {
 		this.accumulatorMax = 0.0;
 		this.accumulatorUpdateDelta = 0;
 		this._stepOwed = false;
+		this._pressesSeen = lastPress();
 		this.stepSize = 1000 / 60;
 		this.updateDelta = 0;
 		this.lastUpdateStart = null;
@@ -1311,6 +1321,7 @@ export default class Application {
 	 */
 	_updateOnce(time: number): void {
 		this.lastUpdateStart = globalThis.performance.now();
+		this._pressesSeen = startUpdate(this._pressesSeen);
 
 		// game update event
 		if (!state.isPaused()) {

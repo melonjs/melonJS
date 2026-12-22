@@ -315,8 +315,11 @@ export function getBinary(elt) {
  * Most engine classes take the name instead, and look it up themselves:
  * `new Sprite(0, 0, { image: "player" })`.
  * @param {string} image - the asset name
- * @returns {HTMLImageElement|CompressedImage|null} the image, or `null` if
- * none is loaded under that name
+ * @returns {ImageBitmap|HTMLImageElement|HTMLCanvasElement|CompressedImage|null}
+ * the image, or `null` if none is loaded under that name: an `ImageBitmap` for
+ * a PNG, a JPEG and the like, an `HTMLImageElement` for an SVG, or where the
+ * platform makes no bitmaps, and a `CompressedImage` for a compressed texture.
+ * Whichever it is, an `image` or `texture` setting takes it
  * @example
  * const player = loader.getImage("player");
  * console.log(player.width, player.height);

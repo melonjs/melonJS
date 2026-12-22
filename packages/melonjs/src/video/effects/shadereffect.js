@@ -1201,7 +1201,10 @@ export default class ShaderEffect {
 					bound = true;
 				}
 			} else {
-				if (entry.tex === null) {
+				// uploaded on first use, and again, in place, once the source
+				// has new pixels
+				const version = entry.image.version ?? 0;
+				if (entry.tex === null || entry.version !== version) {
 					batcher.createTexture2D(
 						entry.unit,
 						entry.image,
@@ -1211,10 +1214,11 @@ export default class ShaderEffect {
 						entry.image.height,
 						false, // premultipliedAlpha — keep raw texel values
 						false, // mipmap — not needed for effect inputs
-						undefined,
+						entry.tex ?? undefined,
 						false, // flush — the following draw flushes with everything bound
 					);
 					entry.tex = batcher.boundTextures[entry.unit];
+					entry.version = version;
 				} else {
 					batcher.bindTexture2D(entry.tex, entry.unit, false);
 				}
