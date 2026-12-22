@@ -14,7 +14,7 @@
  * is flaky. Frame time was the symptom; call counts are the mechanism.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Application, boot, video } from "../src/index.js";
+import { Application, boot, CanvasRenderTarget, video } from "../src/index.js";
 
 const SIZE = 128;
 const QUADS = 240;
@@ -203,22 +203,18 @@ describe("texture re-upload on overflow", () => {
 		expect(after.handle).toBe(before.handle);
 	});
 
-	// ADVERSARIAL — `markTextureDirty` is how a re-baked canvas (Text, a
-	// gradient, any dynamic surface) announces new pixels behind an UNCHANGED
-	// source object. It is live in production, from `CanvasRenderTarget`, and
-	// nothing covered it: skipping this upload renders the previous text
+	// ADVERSARIAL — `CanvasRenderTarget#invalidate` is how a re-baked canvas
+	// (Text, a gradient, any dynamic surface) announces new pixels behind an
+	// UNCHANGED source object. Skipping this upload renders the previous text
 	// forever, which is exactly the failure a re-upload-avoiding change invites.
-	it("markTextureDirty forces a re-upload in place", (ctx) => {
+	it("invalidate() re-uploads once, in place", (ctx) => {
 		requireWebGL(ctx);
-		const source = images[3];
-		const quad = renderer.setBatcher("quad");
+		const target = new CanvasRenderTarget(16, 16);
+		const source = target.canvas;
 		renderer.cache.resetUnitAssignments();
 		renderer.drawImage(source, 0, 0, 16, 16, 0, 0, 16, 16);
 		renderer.flush();
-
-		const atlas = renderer.cache.get(source);
-		const before = renderer.textureStore.peek(atlas.getTexture());
-		const unit = renderer.cache.getUnit(atlas);
+		const before = renderer.textureStore.peek(source).handle;
 
 		let uploads = 0;
 		let creates = 0;
@@ -233,22 +229,22 @@ describe("texture re-upload on overflow", () => {
 			return realCreate(...a);
 		};
 		try {
-			// the canvas re-baked: same object, same version, new pixels
-			quad.markTextureDirty(unit);
-			renderer.drawImage(source, 0, 0, 16, 16, 0, 0, 16, 16);
-			renderer.flush();
+			target.invalidate(renderer);
+			// two draws: the second finds it current again
+			for (let i = 0; i < 2; i++) {
+				renderer.drawImage(source, 0, 0, 16, 16, 0, 0, 16, 16);
+				renderer.flush();
+			}
 		} finally {
 			gl.texSubImage2D = realSub;
 			gl.createTexture = realCreate;
 		}
 
-		expect(uploads).toBeGreaterThan(0);
+		expect(uploads).toBe(1);
 		// in place: immutable storage makes a same-shape re-upload a pure
 		// texSubImage2D, so no new texture object should appear
 		expect(creates).toBe(0);
-		expect(renderer.textureStore.peek(atlas.getTexture()).handle).toBe(
-			before.handle,
-		);
+		expect(renderer.textureStore.peek(source).handle).toBe(before);
 	});
 
 	it("a source keeps ONE handle across a unit reassignment", (ctx) => {

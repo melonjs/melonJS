@@ -1,6 +1,7 @@
 import { clamp } from "../../math/math.ts";
 import { setPrefixed } from "../../utils/agent.ts";
 import { createCanvas } from "../canvas_factory.js";
+import { markContentChanged } from "../texture/revision.js";
 import RenderTarget from "./rendertarget.ts";
 
 /**
@@ -275,63 +276,29 @@ class CanvasRenderTarget extends RenderTarget {
 	}
 
 	/**
-	 * invalidate the current CanvasRenderTarget, and force a reupload of the corresponding texture
-	 * (call this if you modify the canvas content between two draw calls)
-	 * @param {Renderer} renderer - the renderer to which this canvas texture is attached
+	 * Tell the renderer this canvas was painted again after it was drawn, so
+	 * its next draw shows the new pixels: as an image, a mesh's texture, a
+	 * sky, a normal map or a {@link ShaderEffect}'s texture. The renderers
+	 * keep copies of what they draw, on the GPU or, for a tinted image on the
+	 * Canvas renderer, in another canvas. Not needed before the first draw.
+	 * @param {Renderer} renderer - the renderer this canvas is drawn with
+	 * @example
+	 * const target = new CanvasRenderTarget(64, 64);
+	 * paint(target.context);
+	 * const sprite = new Sprite(0, 0, { image: target.canvas });
+	 * // later, once it has been drawn
+	 * paint(target.context);
+	 * target.invalidate(renderer);
 	 */
 	invalidate(renderer) {
-		// Refreshing a texture is engine plumbing, not a scene draw, and the
-		// GPU backends must not mistake it for one: `setBatcher` is where an
-		// advanced blend mode opens its per-draw compositing bracket, so an
-		// unguarded call here brackets the INVALIDATION — capturing the
-		// destination and redirecting to an offscreen before the real draw
-		// has even started, which then composites a second time and blends
-		// the scene against itself. Reached from every gradient fill, since
-		// baking the gradient invalidates its shared canvas.
-		const busy = renderer._advancedBlendBusy;
-		if (typeof busy === "number") {
-			renderer._advancedBlendBusy = busy + 1;
-		}
-		try {
-			this.#invalidate(renderer);
-		} finally {
-			if (typeof busy === "number") {
-				renderer._advancedBlendBusy = busy;
-			}
-		}
-	}
-
-	/**
-	 * @ignore
-	 * @internal
-	 */
-	#invalidate(renderer) {
-		if (renderer.type.startsWith("WebGL")) {
-			// flush pending draws referencing the current texture data
-			renderer.flush();
-			renderer.setBatcher("quad");
-			// mark the content stale so the next upload refreshes the pixels
-			// IN PLACE (same texture object — with immutable storage a
-			// same-shape re-upload is a pure texSubImage2D, no reallocation)
-			this.glTextureUnit = renderer.cache.getUnit(
-				renderer.cache.get(this.canvas),
-			);
-			renderer.currentBatcher.markTextureDirty(this.glTextureUnit);
-			// the new pixels may come at a new size, and UVs are worked out
-			// from the size of the pixels on the GPU
-			renderer.cache.sizeChanged(this.canvas);
-		} else if (renderer.type === "WebGPU" && renderer.cache.has(this.canvas)) {
-			// drain pending vertices, then re-upload the canvas. The store
-			// gives the new pixels a fresh GPUTexture when draws recorded
-			// earlier this frame reference the old ones (queue writes execute
-			// before every recorded draw, so an in-place re-upload would
-			// apply retroactively); otherwise it re-uploads in place.
-			renderer.currentBatcher?.flush();
-			renderer.textureStore.getBinding(renderer.cache.get(this.canvas), {
-				force: true,
-			});
-			renderer.cache.sizeChanged(this.canvas);
-		}
+		// what is queued was drawn with the pixels on the GPU now. The batcher,
+		// not `renderer.flush()`: that one also closes an open advanced-blend
+		// bracket, and a gradient fill gets here in the middle of its own
+		renderer.currentBatcher?.flush();
+		markContentChanged(this.canvas);
+		// the new pixels may come at a new size, and UVs are worked out from
+		// the size of the pixels on the GPU
+		renderer.cache.sizeChanged(this.canvas);
 	}
 
 	/**
@@ -341,20 +308,9 @@ class CanvasRenderTarget extends RenderTarget {
 	 * copy uploaded to the GPU is freed too
 	 */
 	destroy(renderer) {
-		// Look up the cached texture by SOURCE identity (the `canvas`
-		// itself), NOT by `this.glTextureUnit`. The previous code
-		// path passed `getTexture2D(this.glTextureUnit)` into
-		// `deleteTexture2D`, but the `QuadBatcher` recycles texture
-		// units LRU under pressure (typically 8–16 hardware units),
-		// so the unit stored at upload time may now reference a
-		// different texture entirely — leading to either a crash
-		// (`getTexture2D` returns `undefined` → `texture.getTexture`
-		// throws) or, worse, silently deleting an unrelated texture
-		// that now occupies the recycled unit. Resolving via
-		// `renderer.cache.get(canvas)` is unit-recycling-safe: the
-		// cache map is keyed on the source image, so the lookup
-		// always returns the entry that actually belongs to *this*
-		// render target.
+		// looked up by its canvas, never by a texture unit: units are recycled
+		// under pressure, and the one it was uploaded on may hold another
+		// texture by now
 		if (
 			renderer &&
 			renderer.type.startsWith("WebGL") &&
@@ -375,7 +331,6 @@ class CanvasRenderTarget extends RenderTarget {
 		if (renderer) {
 			renderer.cache.delete(this.canvas);
 		}
-		this.glTextureUnit = undefined;
 		this.context = undefined;
 		this.canvas = undefined;
 	}

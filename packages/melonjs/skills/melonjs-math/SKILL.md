@@ -1,6 +1,6 @@
 ---
 name: melonjs-math
-description: "Use this skill for vector and matrix maths in melonJS — Vector2d, Vector3d, their observable variants, Matrix2d, Matrix3d, and the math utility functions. Covers which methods mutate and which allocate, the vector pool and when clone() is the wrong tool, interpolation with lerp, slerp, damp and moveTowards, and the argument defaults that silently drop a component. Triggers on: Vector2d, Vector3d, ObservableVector2d, ObservableVector3d, Matrix2d, Matrix3d, Quaternion, vector, vector maths, dot, cross, normalize, length, distance, angle, lerp, slerp, damp, moveTowards, project, clamp, degToRad, radToDeg, clone, vector pool, vector3dPool, setMuted, setCallback, my vector is wrong, z is zero, scale ignores z, moveTowards ignores z, setPosition, projectN, currentTransform, setTransform, matrix, transform matrix, column-major, val, Float32Array, basis matrix, orientation matrix, Noise, getNoise1d, flicker, wobble, Color, toArray, color components."
+description: "Use this skill for vector and matrix maths in melonJS — Vector2d, Vector3d, their observable variants, Matrix2d, Matrix3d, and the math utility functions. Covers which methods mutate and which allocate, the vector pool and when clone() is the wrong tool, interpolation with lerp, lerpAngle, slerp, damp and moveTowards, and the argument defaults that silently drop a component. Triggers on: Vector2d, Vector3d, ObservableVector2d, ObservableVector3d, Matrix2d, Matrix3d, Quaternion, vector, vector maths, dot, cross, normalize, length, distance, angle, lerp, lerpAngle, slerp, damp, moveTowards, project, clamp, degToRad, radToDeg, clone, vector pool, vector3dPool, setMuted, setCallback, my vector is wrong, z is zero, scale ignores z, moveTowards ignores z, setPosition, projectN, currentTransform, setTransform, matrix, transform matrix, column-major, val, Float32Array, basis matrix, orientation matrix, Noise, getNoise1d, flicker, wobble, Color, toArray, color components."
 license: MIT
 ---
 
@@ -370,6 +370,7 @@ import { math } from "melonjs";
 
 math.clamp(v, lo, hi);
 math.lerp(a, b, t);              // scalars
+math.lerpAngle(a, b, t);         // angles, the shorter way round (20.23)
 math.damp(a, b, lambda, dt);     // frame-rate independent
 math.degToRad(deg);  math.radToDeg(rad);
 math.random(lo, hi);             // integer, hi EXCLUDED: random(1, 6) never gives 6
@@ -427,6 +428,7 @@ const rgb = color.toArray().slice(0, 3);   // three numbers in 0..1, yours
 | two helper results are the same object | a shared scratch vector was returned |
 | a colour changes by itself, or values read from one change later | `Color#toArray()` is the colour's own array: `slice()` it before changing or keeping it |
 | `.z` is a type error | `Renderable.pos` is declared `Vector2d` (#1510) |
+| something turns the long way round, now and then | its angle is eased with `lerp` or `damp`, which know nothing of whole turns: `math.lerpAngle(from, to, math.damp(0, 1, rate, dt / 1000))` |
 | rotation eases oddly between directions | `lerp` on directions; use `slerp` |
 | an orientation came back applied in the wrong order | `a.multiply(b)` applies `b` first; `premultiply` for the other order |
 | a quaternion built in a loop turns further every frame | `rotate` adds to the turn, as on a matrix: `q.identity().rotate(angle, axis)` to set it |

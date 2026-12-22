@@ -135,7 +135,7 @@ what it is called here:
 | a rigid body, a collider, a trigger | a `body` built from a `bodyDef`, on the built-in world or an adapter | `melonjs-physics` |
 | a tile map | a Tiled map, an LDtk project or a Sprite Fusion map, loaded with `level.load` | `melonjs-tilemaps` |
 | the camera | `app.viewport`, a `Camera2d` or a `Camera3d` | `melonjs-camera-and-drawing`, `melonjs-3d` |
-| input actions | `input.bindKey`, then `input.isKeyPressed` | `melonjs-input` |
+| input actions, an axis, just pressed | `input.bindKey`, then `isKeyPressed`, `getAxis` / `getVector`, `isKeyJustPressed` | `melonjs-input` |
 | a material, a shader, a post-process | a `ShaderEffect`, attached with `addPostEffect` | `melonjs-effects-and-shaders` |
 | a particle system | `ParticleEmitter` | `melonjs-particles-and-trails` |
 | a prefab, an object pool | a class, recycled with `createPool` | `melonjs-performance` |
@@ -327,6 +327,10 @@ check for:
 - **A character on a 3D level:** the built-in physics, a `Capsule3d` on a
   `TriangleMesh3d` made with `fromMesh`, and `isGrounded()`, rather than a
   hand-written ground check or a ray under the feet.
+- **Reading the controls and turning a model:** `input.getVector` and
+  `isKeyJustPressed` rather than subtracting two `isKeyPressed` or tracking the
+  last frame's keys, `bindGamepad("any", …)` rather than a loop over slots, and
+  `lookAt`, `yaw` and `math.lerpAngle` rather than an angle kept by hand.
 - **Physics and controls:** a rigid-body adapter (planck, matter or Rapier,
   switched at run time with `world.setAdapter()`, or Rapier 3D for a
   `Camera3d` game) rather than a hand-written solver, `@melonjs/gamepad-plugin` rather than hand-made touch sticks, and

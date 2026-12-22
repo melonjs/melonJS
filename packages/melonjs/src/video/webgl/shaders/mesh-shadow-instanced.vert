@@ -86,6 +86,10 @@ void main(void) {
     l1 = max(l1, least);
     l2 = max(l2, least);
 
+    // the middle of the model's box, from the instance's origin
+    vec3 centre = axisX * uShadowCentre.x + axisY * uShadowCentre.y
+        + axisZ * uShadowCentre.z;
+
     // the fade as the instance rises above the floor, measured from its
     // origin in blob radii, as a single mesh's is
     float extent = 0.5 * (l1 + l2);
@@ -93,6 +97,15 @@ void main(void) {
     if (uShadowCentre.w > 0.0 && extent > 0.0) {
         float height = dot(uShadowPlane, vec4(instancePos, 1.0));
         strength = clamp(1.0 - height * uShadowCentre.w / extent, 0.0, 1.0);
+        // wholly under the floor, nothing of it is there to darken it: the
+        // highest point of its box, as Mesh#_isUnderFloor
+        float top = height + dot(uShadowPlane.xyz, centre)
+            + abs(dot(uShadowPlane.xyz, axisX)) * uShadowSize.x
+            + abs(dot(uShadowPlane.xyz, axisY)) * uShadowSize.y
+            + abs(dot(uShadowPlane.xyz, axisZ)) * uShadowSize.z;
+        if (top < -extent * 0.001) {
+            strength = 0.0;
+        }
     }
 
     // this corner of the quad (a unit square, +-0.5), then the set's stretch
@@ -100,8 +113,6 @@ void main(void) {
     vec2 corner = (e1 * (l1 * aVertex.x) + e2 * (l2 * aVertex.z))
         * (uShadowSize.w * (0.5 + 0.5 * strength));
     corner = mat2(uShadowWarp.xy, uShadowWarp.zw) * corner;
-    vec3 centre = axisX * uShadowCentre.x + axisY * uShadowCentre.y
-        + axisZ * uShadowCentre.z;
     vec3 local = instancePos + centre + vec3(corner.x, 0.0, corner.y);
 
     gl_Position = uProjectionMatrix * uViewMatrix * uModelMatrix

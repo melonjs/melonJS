@@ -58,19 +58,6 @@ export class MaterialBatcher extends WebGLBatcher {
 		this.boundTextures = [];
 
 		/**
-		 * Units whose texture CONTENT changed since the last upload (a
-		 * canvas re-bake announced via `CanvasRenderTarget.invalidate`).
-		 * Consumed by {@link MaterialBatcher#uploadTexture}, which then
-		 * re-uploads INTO the existing texture — with immutable storage a
-		 * same-shape re-upload is a pure `texSubImage2D`, so a ticking
-		 * Text / gradient re-bake never re-allocates.
-		 * @type {Set<number>}
-		 * @ignore
-		 * @internal
-		 */
-		this.dirtyUnits = new Set();
-
-		/**
 		 * track the current sampler unit to avoid redundant gl.uniform1i calls
 		 * @ignore
 		 * @internal
@@ -115,7 +102,6 @@ export class MaterialBatcher extends WebGLBatcher {
 	 */
 	_onTextureCacheReset() {
 		this.boundTextures.length = 0;
-		this.dirtyUnits.clear();
 		this.currentTextureUnit = -1;
 		this.currentSamplerUnit = -1;
 	}
@@ -170,7 +156,6 @@ export class MaterialBatcher extends WebGLBatcher {
 		// not currently assigned a unit, and would double-free the ones that are.
 		this.renderer.textureStore?.releaseAll(true);
 		this.boundTextures.length = 0;
-		this.dirtyUnits.clear();
 		this.currentTextureUnit = -1;
 		this.currentSamplerUnit = -1;
 	}
@@ -473,20 +458,6 @@ export class MaterialBatcher extends WebGLBatcher {
 	 * @param {number} [unit] - Texture unit to unbind from
 	 * @returns {number} unit the unit number that was associated with the given texture
 	 */
-	/**
-	 * Announce that the SOURCE content behind `unit` changed (same object,
-	 * new pixels — a canvas re-bake): the next {@link MaterialBatcher#uploadTexture}
-	 * for it re-uploads into the existing texture in place instead of
-	 * discarding it. The allocation-preserving counterpart of
-	 * {@link MaterialBatcher#unbindTexture2D}.
-	 * @param {number} unit - the texture unit whose content is stale
-	 * @ignore
-	 * @internal
-	 */
-	markTextureDirty(unit) {
-		this.dirtyUnits.add(unit);
-	}
-
 	unbindTexture2D(texture, unit) {
 		if (typeof unit === "undefined") {
 			unit = this.boundTextures.indexOf(texture);
@@ -583,11 +554,11 @@ export class MaterialBatcher extends WebGLBatcher {
 		const frameless =
 			typeof source.videoWidth !== "undefined" && source.readyState < 2;
 
-		// `markTextureDirty` announces that the SOURCE behind a unit changed
-		// (same object, new pixels — a canvas re-bake), so it forces a
-		// re-upload. It is a CONTENT signal, not a binding one: a merely stale
-		// binding is handled by the unconditional bind below.
-		const dirty = this.dirtyUnits.delete(unit);
+		// The source's own `version` says its pixels changed (a canvas painted
+		// again, a new video frame). Compared with the shared record rather
+		// than marked on a batcher or a unit: any batcher may be the next to
+		// draw it, on any unit. A merely stale BINDING is handled by the
+		// unconditional bind below.
 		const version = source.version ?? 0;
 
 		// Fast path: already resident and current. Taken for all but a handful
@@ -595,15 +566,10 @@ export class MaterialBatcher extends WebGLBatcher {
 		// the options object and the upload closure below are per-call garbage
 		// that the steady state has no use for.
 		let record = this.renderer.textureStore.peek(source);
-		if (
-			record === undefined ||
-			force === true ||
-			dirty === true ||
-			record.version !== version
-		) {
+		if (record === undefined || force === true || record.version !== version) {
 			record = this.renderer.textureStore.getResidentRecord(source, {
 				version,
-				force: force === true || dirty === true,
+				force,
 				upload: (handle) => {
 					return this.createTexture2D(
 						unit,

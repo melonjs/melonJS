@@ -1,4 +1,5 @@
 import { createMeshHit } from "../../geometries/ray3d.ts";
+import { getGLTF } from "../../loader/loader.js";
 import {
 	composeTRS,
 	composeTRSInto,
@@ -8,12 +9,20 @@ import { Matrix3d } from "../../math/matrix3d.ts";
 import { vector3dPool } from "../../math/vector3d.ts";
 import { parseAnimationOptions } from "../../renderable/animation.ts";
 import Container from "../../renderable/container.js";
+import {
+	aimAlong,
+	modelTurn,
+	readYaw,
+	targetPlace,
+	writeYaw,
+} from "../../renderable/facing.ts";
 import { hasVerticalExtent } from "../../renderable/groundshadow.js";
 import InstancedMesh from "../../renderable/instanced_mesh.js";
 import Mesh from "../../renderable/mesh.js";
 import Renderable from "../../renderable/renderable.js";
 import Sprite3d from "../../renderable/sprite3d.js";
 import { fillInstances } from "./GLTFScene.js";
+import { partSettings } from "./gltf_part.js";
 import { sampleChannel, slerpQuat } from "./gltf_sampler.js";
 import {
 	computeJointMatrices,
@@ -158,7 +167,7 @@ const _partHit = createMeshHit();
  * rather than constructing it directly.
  * @augments Container
  * @example
- * const boat = new me.GLTFModel(me.loader.getGLTF("boat"), { scale: 30, lit: true });
+ * const boat = new me.GLTFModel("boat", { scale: 30, lit: true });
  * boat.setCurrentAnimation("paddle", { loop: true });
  * app.world.addChild(boat);
  *
@@ -167,17 +176,17 @@ const _partHit = createMeshHit();
  * boat.rotate(lean - lastLean, AXIS_Z);
  *
  * // a skinned character: blend from walking into running over 250 ms
- * const fox = new me.GLTFModel(me.loader.getGLTF("fox"), { scale: 2, lit: true });
+ * const fox = new me.GLTFModel("fox", { scale: 2, lit: true });
  * fox.setCurrentAnimation("Walk");
  * fox.setCurrentAnimation("Run", { crossfade: 250 });
  *
  * // every change blended by default, and a sword in the right hand
- * const knight = new me.GLTFModel(me.loader.getGLTF("knight"), { crossfade: 200 });
+ * const knight = new me.GLTFModel("knight", { crossfade: 200 });
  * knight.addChildToNode(sword, "mixamorig:RightHand");
  */
 export default class GLTFModel extends Container {
 	/**
-	 * @param {import("../../loader/parsers/gltf.js").GLTFData} data - the parsed glTF descriptor, as returned by {@link loader.getGLTF}
+	 * @param {string|import("../../loader/parsers/gltf.js").GLTFData} model - the name the glTF was loaded under, or the parsed descriptor {@link loader.getGLTF} returns
 	 * @param {object} [options]
 	 * @param {number} [options.scale=1] - pixels per glTF unit (uniform scene scale)
 	 * @param {boolean} [options.rightHanded=true] - glTF Y-up → engine Y-down via a rotation (no mirror)
@@ -207,8 +216,13 @@ export default class GLTFModel extends Container {
 	 * @param {number} [options.crossfade=0] - the default crossfade between clips, in milliseconds (see {@link GLTFModel#crossfade})
 	 * @param {boolean} [options.pickable=true] - set `false` to have {@link Camera3d#pick} pass over the whole model (see {@link GLTFModel#pickable})
 	 */
-	constructor(data, options = {}) {
+	constructor(model, options = {}) {
 		super(0, 0);
+
+		const data = typeof model === "string" ? getGLTF(model) : model;
+		if (!data) {
+			throw new Error(`GLTFModel: '${model}' glTF model not found!`);
+		}
 
 		/**
 		 * pixels per glTF unit (uniform scene scale), as given by
@@ -402,16 +416,13 @@ export default class GLTFModel extends Container {
 						? skins[prim.skin ?? node.skin]
 						: undefined;
 				const mesh = new MeshClass(0, 0, {
-					vertices: skin !== undefined ? prim.vertices.slice() : prim.vertices,
-					uvs: prim.uvs,
-					indices: prim.indices,
-					normals:
-						skin !== undefined && prim.normals !== undefined
-							? prim.normals.slice()
-							: prim.normals,
-					texture: prim.image,
-					// tangent-space normal map (glTF normalTexture), lit path only
-					normalMap: prim.normalMap,
+					...partSettings(prim),
+					...(skin !== undefined
+						? {
+								vertices: prim.vertices.slice(),
+								normals: prim.normals?.slice(),
+							}
+						: {}),
 					width: skin !== undefined ? skinnedBoxSize : boxSize,
 					height: skin !== undefined ? skinnedBoxSize : boxSize,
 					scale: this._sceneScale,
@@ -419,25 +430,6 @@ export default class GLTFModel extends Container {
 					rightHanded,
 					// KHR_materials_unlit materials skip the lit path even in a lit scene
 					lit: lit && prim.unlit !== true,
-					// honor the glTF sampler wrap (default REPEAT) — many exporters
-					// author UVs outside [0,1] that tile; clamping flattens them
-					textureRepeat: prim.textureRepeat,
-					// honor the glTF sampler magnification filter (nearest = pixel-art)
-					textureFilter: prim.textureFilter,
-					// alpha cutout threshold (glTF alphaMode MASK)
-					alphaCutoff: prim.alphaCutoff,
-					// emissive color (glTF emissiveFactor) — self-illumination
-					emissive: prim.emissive,
-					// specular highlight approximated from the material's
-					// metallic/roughness factors (#1575)
-					specular: prim.specular,
-					shininess: prim.shininess,
-					// how it reflects a camera's sky (glTF metallic / roughness factors)
-					metallic: prim.metallic,
-					roughness: prim.roughness,
-					metallicRoughnessMap: prim.metallicRoughnessMap,
-					// thin/flat double-sided parts must not be back-face culled
-					cullBackFaces: prim.doubleSided !== true,
 					// ground shadows (#1515), same scene-wide rule as the static
 					// path: a blanket opt-in skips parts with no vertical extent
 					castGroundShadow:
@@ -457,7 +449,6 @@ export default class GLTFModel extends Container {
 					shadowDirectionZ: options.shadowDirectionZ,
 					shadowGroundNormal: options.shadowGroundNormal,
 					shadowLight: options.shadowLight,
-					baseColorFactor: prim.baseColorFactor,
 					toonBands: options.toonBands,
 					outlineWidth: options.outlineWidth,
 					outlineColor: options.outlineColor,
@@ -473,9 +464,6 @@ export default class GLTFModel extends Container {
 				});
 				if (prim.instances) {
 					fillInstances(mesh, prim.instances);
-				}
-				if (prim.colors) {
-					mesh.vertexColors = prim.colors;
 				}
 				if (skin !== undefined) {
 					this._skinned.push({
@@ -1384,8 +1372,107 @@ export default class GLTFModel extends Container {
 	 * @ignore
 	 * @internal
 	 */
-	_drawDepth() {
+	_childDepth() {
 		return 0;
+	}
+
+	/**
+	 * The parts, and what is attached to a node, are placed in the space this
+	 * model is placed in, its own placement included: nothing stands between
+	 * the two, as {@link GLTFModel#draw} cancels what a container would add.
+	 * @param {Matrix3d} out - matrix to write into
+	 * @returns {Matrix3d} `out`, an identity
+	 * @ignore
+	 * @internal
+	 */
+	getLocalTransform(out) {
+		return out.identity();
+	}
+
+	/**
+	 * Which way this model faces on the ground, in radians, as
+	 * {@link Camera3d#yaw}: 0 is along +z, away from a camera that has not
+	 * turned, and a quarter turn (`Math.PI / 2`) is along +x. So the angle of a
+	 * direction is `Math.atan2(x, z)`.
+	 *
+	 * Its front is its file's +Z side, which is where a model's face is meant to
+	 * be. So a model starts at `Math.PI`, facing the camera.
+	 *
+	 * Read from {@link Renderable#currentTransform} each time, so it stays right
+	 * whatever else turns it; setting it turns it about the vertical, keeping
+	 * its tilt and its scale. A `Tween` can drive it.
+	 * @type {number}
+	 * @see {@link GLTFModel#lookAt} to face something
+	 * @see {@link math.lerpAngle} to turn smoothly, the shorter way round
+	 * @example
+	 * // turn toward the way it walks, at the same pace at any frame rate
+	 * const share = math.damp(0, 1, 14, dt / 1000);
+	 * hero.yaw = math.lerpAngle(hero.yaw, Math.atan2(moveX, moveZ), share);
+	 */
+	get yaw() {
+		return readYaw(this._turn());
+	}
+
+	set yaw(value) {
+		if (writeYaw(this._turn(), value)) {
+			this.updateBounds();
+			this.isDirty = true;
+		}
+	}
+
+	/**
+	 * Turn it to face something, whichever way it was turned before: its
+	 * front points at the target, up or down as well as around, and its scale is
+	 * kept. It faces the target once: call it again when either moves. Set
+	 * {@link GLTFModel#yaw} instead to turn it on the ground alone.
+	 *
+	 * Takes what {@link Camera3d#lookAt} takes: a renderable or a position, or
+	 * the position's three numbers. In a `Camera3d` scene; a target without a
+	 * depth is at depth 0.
+	 * @overload
+	 * @param {Renderable|{x: number, y: number, z?: number, pos?: import("../../math/observableVector3d.ts").ObservableVector3d}} target - what to look at: a renderable, or a position in the world
+	 * @param {Vector3d} [up] - the way its head points: up, `(0, -1, 0)`, by default
+	 * @returns {this} Reference to this object for method chaining
+	 * @example
+	 * enemy.lookAt(hero);
+	 * enemy.lookAt(hero, floorNormal);     // standing on a slope
+	 */
+	/**
+	 * @overload
+	 * @param {number} x - the target's x in the world
+	 * @param {number} [y=0] - the target's y in the world
+	 * @param {number} [z=0] - the target's depth in the world
+	 * @param {Vector3d} [up] - the way its head points
+	 * @returns {this} Reference to this object for method chaining
+	 */
+	/**
+	 * @param {number|import("../../renderable/facing.ts").LookTarget} target
+	 * @param {number|Vector3d} [y]
+	 * @param {number} [z]
+	 * @param {Vector3d} [up]
+	 * @returns {this}
+	 * @ignore
+	 */
+	lookAt(target, y, z, up) {
+		const numbers = typeof target === "number";
+		const place = targetPlace(
+			this,
+			numbers ? { x: target, y: y ?? 0, z } : target,
+		);
+		if (aimAlong(this._turn(), place.sub(this.pos), numbers ? up : y)) {
+			this.updateBounds();
+			this.isDirty = true;
+		}
+		return this;
+	}
+
+	/**
+	 * Where its turn is kept, for the functions of `facing.ts`
+	 * @ignore
+	 * @internal
+	 */
+	_turn() {
+		return modelTurn(this.currentTransform, this._zSign < 0, false);
 	}
 
 	/**

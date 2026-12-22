@@ -15,7 +15,7 @@ const SCRATCH_MATRIX = new Matrix2d();
 /**
  * @typedef {object} TilesetDefinition
  * @property {string} [name] - the tileset name
- * @property {HTMLImageElement|HTMLCanvasElement|OffscreenCanvas|string} [image] - the image the tiles are cut from, or the name it was loaded under
+ * @property {HTMLImageElement|HTMLCanvasElement|OffscreenCanvas|ImageBitmap|string} [image] - the image the tiles are cut from, or the name it was loaded under
  * @property {number} tilewidth - the width of a tile, in pixels
  * @property {number} tileheight - the height of a tile, in pixels
  * @property {number} [spacing=0] - the space between two tiles, in pixels

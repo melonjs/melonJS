@@ -497,7 +497,9 @@ made for every level, every restart or every spawned object and never
 destroyed leaks one texture each time, so make it once (at module level, say)
 and clear it for reuse. If you paint into it again after it has
 been drawn, call `rt.invalidate(renderer)` before the next draw so the GPU copy
-is refreshed.
+is refreshed, whatever draws it: an image, a mesh's texture, a normal map, a
+sky, an effect's texture. Before its first draw there is nothing to refresh, so
+no call is needed.
 
 This is the sanctioned performance idiom before reaching for a custom shader.
 
@@ -594,6 +596,7 @@ const data = await rt.toImageData(0, 0, w, h);
 | a filled path or polygon misses part of its shape, or fills part of a hole, on WebGL or WebGPU only | before 20.21 the triangulation went wrong on some outlines of over 80 points, and on holes touching each other; upgrade |
 | `fill(new Path2D(...))` throws `Invalid geometry for fill/stroke` | that is the browser's `Path2D`; build on `renderer.path2D` and call `fill()` |
 | a repainted `CanvasRenderTarget` still shows the old pixels | call `rt.invalidate(renderer)` after painting |
+| it still does after `invalidate()` (before 20.23) | only plain 2D images were always refreshed; a mesh, a sky or a normal-mapped sprite on WebGL, an effect's texture, or a tinted image on Canvas was not: update |
 | a 3D camera should circle a point at a distance, turned by a drag or zoomed by the wheel | `camera.orbit(target, yaw, pitch, distance)` with the three numbers in your own state; see `melonjs-3d` |
 | a 3D camera cannot be given an arbitrary up | `Camera3d#lookAt(target, up)` or `setBasis(right, up, forward)`; see `melonjs-3d` |
 | particles or effects clutter a minimap | every camera draws everything: put them on their own `visibilityLayer` and leave it out of the minimap's `cullMask` |

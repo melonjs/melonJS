@@ -389,6 +389,12 @@ loader.getFont("font");
 loader.getBinary("font-fnt");
 ```
 
+`getImage()` gives an `ImageBitmap` for a PNG, a JPEG or a WebP, an
+`HTMLImageElement` for an SVG, and a `CompressedImage` for a compressed
+texture, so do not test for `instanceof HTMLImageElement`: check for `null`,
+which is a name that is not loaded. Every `image` and `texture` setting takes
+what it returns, with no cast (since 20.23; the types were narrower before).
+
 Most engine classes take the asset **name** directly, so you often do not need
 these — `new Sprite(x, y, { image: "tiles" })` resolves it for you.
 

@@ -1,6 +1,6 @@
 ---
 name: melonjs-input
-description: "Use this skill for keyboard, pointer, mouse, touch and gamepad input in melonJS. Covers the bindKey action indirection, registerPointerEvent on regions, the isKinematic requirement that silently blocks pointer events, which of several overlapping objects receives an event and how to consume it, world vs screen pointer coordinates, pointer events on 3D meshes, and gamepad mapping onto the same actions. Triggers on: input, bindKey, isKeyPressed, KEY, bindPointer, mouse button, vibrateGamepad, rumble, activeGamepad, registerPointerEvent, releasePointerEvent, pointerdown, pointerup, pointermove, POINTERMOVE, gamepad, bindGamepad, triggerKeyEvent, virtual gamepad, touch controls, joystick, gamepad-plugin, floating stick, floating button, floating joystick, two thumbs, tap to fire, hideAtRest, mobile controls, KEYDOWN, KEYUP, press any key, splash screen, click, touch, drag, POINTERUP, hit test, event propagation, stop propagating, overlapping, which object gets the click, click a mesh, hit3d, 3D picking."
+description: "Use this skill for keyboard, pointer, mouse, touch and gamepad input in melonJS. Covers named actions, registerPointerEvent on regions, the isKinematic requirement that silently blocks pointer events, which overlapping object receives an event, world vs screen coordinates, pointer events on 3D meshes, and gamepads on the same actions. Triggers on: input, bindKey, isKeyPressed, isKeyJustPressed, getAxis, getVector, KEY, bindPointer, mouse button, vibrateGamepad, rumble, activeGamepad, registerPointerEvent, releasePointerEvent, pointerdown, pointerup, pointermove, POINTERMOVE, gamepad, bindGamepad, triggerKeyEvent, virtual gamepad, touch controls, joystick, gamepad-plugin, floating stick, floating button, floating joystick, two thumbs, tap to fire, hideAtRest, mobile controls, KEYDOWN, KEYUP, press any key, splash screen, click, touch, drag, POINTERUP, hit test, event propagation, stop propagating, overlapping, which object gets the click, click a mesh, hit3d, 3D picking."
 license: MIT
 ---
 
@@ -16,18 +16,53 @@ import { input } from "melonjs";
 
 input.bindKey(input.KEY.LEFT,  "left");
 input.bindKey(input.KEY.RIGHT, "right");
-input.bindKey(input.KEY.X,     "jump", true);   // true = locked: one press per keydown
+input.bindKey(input.KEY.UP,    "up");
+input.bindKey(input.KEY.DOWN,  "down");
+input.bindKey(input.KEY.SHIFT, "run");
+input.bindKey(input.KEY.X,     "jump");
 
-// in update()
-if (input.isKeyPressed("left"))  { /* … */ }
-if (input.isKeyPressed("jump"))  { /* fires once per press, not per frame */ }
+// in update(dt)
+const move = input.getVector("left", "right", "up", "down", this.move); // which way
+if (input.isKeyJustPressed("jump")) { /* once per press */ }
+if (input.isKeyPressed("run"))      { /* for as long as it is held */ }
 ```
 
-The third argument to `bindKey` is `lock` (default `false`). Without it,
-`isKeyPressed` stays true for as long as the key is held — correct for movement,
-wrong for jump or fire. A locked action stays consumed until the key is released
-or you call `input.unlockKey("jump")`. Use `input.keyStatus(action)` when you
-want the raw held/not-held state regardless of locking.
+Pick the call by what the action does (`getVector`, `getAxis` and
+`isKeyJustPressed` since 20.23):
+
+| the action | read it with |
+|---|---|
+| moves something in any direction | `getVector(negX, posX, negY, posY, out?)`: a `Vector2d` no longer than 1 |
+| moves or turns along one line | `getAxis(negative, positive)`: -1 to 1 |
+| happens once: jump, fire, open, confirm | `isKeyJustPressed(action)`: true for one update per press |
+| lasts while held: run, aim, brake | `isKeyPressed(action)` |
+
+**`getVector` is why not to subtract two `isKeyPressed` by hand**: a diagonal
+is no faster than a straight line, and a stick bound with `bindGamepad` counts
+for as far as it leans, so the hero can walk slowly. `y` follows the two names
+in the order given: `"up", "down"` for a 2D game, whose y grows downward, and
+`"back", "forward"` for the ground of a 3D scene, whose depth grows away from
+the camera (`velocity.z = move.y * speed`). Pass a vector you keep as the last
+argument, so that none is made each frame.
+
+### Once per press: `isKeyJustPressed`
+
+It is true for one update after the press, whatever the frame rate: the key
+repeating while it is held does not count, and a press shorter than a frame
+still does. Everything that asks during that update gets the same answer, so
+nothing is used up.
+
+- **Read it from an `update()`.** In a stage's `update` it also works while the
+  game is paused, so one key can pause and resume.
+- **A press from before does not leak in**: made during a pause, or to leave the
+  last screen, it is not seen when the game resumes or the next stage starts.
+- **It is about the action**: a second key bound to it, pressed while the first
+  is held, is not a new press.
+
+Before 20.23, bind the key with `lock`, the third argument of `bindKey`:
+`isKeyPressed` is then true once, until the key is released or
+`input.unlockKey("jump")` is called. The first object that asks uses it up.
+`input.keyStatus(action)` gives the raw held state whatever the lock.
 
 ### A poll can miss a press entirely
 
@@ -36,9 +71,10 @@ counter the moment it arrives — locked or not. A press that goes down and up
 between two frames therefore leaves the counter back at zero and is never
 seen. At 60fps that is anything under ~16ms: rare from a human finger, routine
 from a synthetic event, and more likely the slower the frame rate.
+`isKeyJustPressed` does not miss it.
 
-For a screen where a missed press is a dead end — a splash, a "press any key",
-a notice to acknowledge — listen for the event instead, which cannot be missed:
+For a screen that takes **any** key, bound or not — a splash, a "press any
+key" — listen for the event instead:
 
 ```js
 import { event } from "melonjs";
@@ -50,9 +86,11 @@ event.off(event.KEYDOWN, onKey);     // in onDestroyEvent — it does not self-r
 ```
 
 `KEYDOWN` fires for *every* key, bound or not, so matching on `action` is what
-narrows it; it also repeats while the key is held, so guard anything that must
-happen once. Keep polling for movement and for a menu cursor, where one step
-per press and a key held across a state change are the things that matter.
+narrows it; it also repeats while the key is held, Shift included, so guard
+anything that must happen once. "Play again" on a results screen is the usual
+trap: the run or jump key still held from the last second of the round starts
+the next one before the result is read. `isKeyJustPressed("run")` in the
+stage's `update` waits for a new press by itself.
 
 When the window loses the focus or the page is hidden, every key and
 `bindPointer` button still held is released, since its real release goes to
@@ -313,10 +351,13 @@ the draggable itself.
 Gamepad input maps onto the same action strings, so game code does not branch:
 
 ```js
-input.bindGamepad(0,
+input.bindGamepad("any",
     { type: "buttons", code: input.GAMEPAD.BUTTONS.FACE_1 },
     input.KEY.X);        // → the "jump" action bound above
 ```
+
+`"any"` (20.23) is every pad, for a game one person plays; a number is one
+slot, for several players (see "Which pad to bind" below).
 
 **Order matters:** `bindGamepad` throws `no action defined for keycode N` if the
 keycode has not already been passed to `bindKey`.
@@ -325,8 +366,8 @@ Axes use the same call with a threshold, and bind **one half of the axis each**
 — the sign selects which half:
 
 ```js
-input.bindGamepad(0, { type: "axes", code: input.GAMEPAD.AXES.LX, threshold: -0.15 }, input.KEY.LEFT);
-input.bindGamepad(0, { type: "axes", code: input.GAMEPAD.AXES.LX, threshold:  0.15 }, input.KEY.RIGHT);
+input.bindGamepad("any", { type: "axes", code: input.GAMEPAD.AXES.LX, threshold: -0.1 }, input.KEY.LEFT);
+input.bindGamepad("any", { type: "axes", code: input.GAMEPAD.AXES.LX, threshold:  0.1 }, input.KEY.RIGHT);
 ```
 
 **`threshold` is added to the deadzone, it does not replace it.** The test is
@@ -335,30 +376,39 @@ a threshold of `0.5` does not fire until 0.6 of full travel, and `0.15` fires at
 0.25. Pick the number you want the stick to break at and subtract the deadzone.
 Raising `setGamepadDeadzone` moves every axis binding with it.
 
+**`getAxis` and `getVector` start from that same point**: 0 where the binding
+fires, 1 at the end of the travel, the space between shared out evenly. So keep
+the threshold small (0.1) for a stick that walks: with 0.5 the first 60 % of its
+travel does nothing. An analog trigger bound as a button is read the same way.
+The D-pad and the stick can both be bound to the same actions.
+
 `unbindGamepad(index, button, type?)`, `setGamepadDeadzone(value)` and
 `setGamepadMapping(id, mapping)` complete the surface.
 
-### Which index to bind
+### Which pad to bind
 
-Bindings are per pad **index**, and the index is plug order, not identity —
-nothing reports which pad is "the" controller. Slot 0 is a guess: a wheel, a
-spare pad or a keyboard-shaped device left plugged in can hold it for a whole
-session while the player presses buttons on slot 1.
+A pad's **index** is plug order, not identity — nothing reports which pad is
+"the" controller. Slot 0 is a guess: a wheel, a spare pad or a keyboard-shaped
+device left plugged in can hold it for a whole session while the player presses
+buttons on slot 1.
 
-So a one-player game binds **every slot it will accept** to the same actions,
-and lets `activeGamepad()` say which one is in use when something has to go
-back the other way:
+So a one-player game binds **`"any"`**, which answers to whichever pad is used,
+one plugged in later and the on-screen controls included, and lets
+`activeGamepad()` say which one is in use when something has to go back the
+other way. Before 20.23, bind slots 0 to 3 in a loop.
 
 ```js
-for (let pad = 0; pad < 4; pad++) {
-    input.bindGamepad(pad, { type: "buttons", code: input.GAMEPAD.BUTTONS.FACE_1 }, input.KEY.X);
-}
+input.bindGamepad("any", { type: "buttons", code: input.GAMEPAD.BUTTONS.FACE_1 }, input.KEY.X);
 input.activeGamepad();   // the last pad to produce a bound input, else the
                          // first connected one, else -1
+input.unbindGamepad("any", input.GAMEPAD.BUTTONS.FACE_1);
 ```
 
-Binding spare slots costs nothing: the poll skips a bound index with no pad in
-it. `activeGamepad()` follows **bound inputs only**, which is what makes it an
+A game for several players binds each slot by its number, to a different key.
+A slot's own binding of a button, or of one side of a stick, replaces the one
+made with `"any"` there, and gives way to it again once unbound.
+
+`activeGamepad()` follows **bound inputs only**, which is what makes it an
 answer about the player rather than about electrical noise — a worn stick at
 rest reports movement for ever and would otherwise claim to be the active pad.
 
@@ -412,7 +462,8 @@ plugin.register(GamepadPlugin, "gamepad", {
 ```
 
 The left stick presses the D-pad buttons (`GAMEPAD.BUTTONS.UP` ...) in 8
-directions and reports `AXES.LX`/`LY`; the buttons press `FACE_1`, `FACE_2`...
+directions and reports `AXES.LX`/`LY`: bind the axes to walk as far as the thumb
+leans, with `getVector`, which then leaves the stick's own D-pad presses out. The buttons press `FACE_1`, `FACE_2`...
 in turn, or a key with `{ key: input.KEY.SPACE }`. Each finger is followed on
 its own, a touch starting on the controls does not reach the game, and they
 hide while a real pad is in use. `plugin.cache.gamepad.visible` says whether
@@ -476,13 +527,23 @@ input.triggerKeyEvent(input.KEY.LEFT, false);   // release
 | moving the mouse got slow under a `Camera3d` | a big mesh or `InstancedMesh` listens for `pointermove` / `pointerenter` / `pointerleave`: each move ray-tests all its triangles. Listen for presses only, or hover with `camera.pick` on a smaller set |
 | `pointer.hit3d` is `null` | not a mesh's event, a `pointerleave`, or read after the callback returned (the record is reused) |
 | pointer handler never fires | `isKinematic` left at its `true` default |
+| a results screen is skipped at once, or a round restarts by itself | `event.KEYDOWN` repeats while a key is held: the one held as the round ended counts as a new press. Read it with `isKeyJustPressed` in the stage's `update` |
+| `bindPointer` works with a mouse but not on a touch screen | the gamepad plugin's floating stick and button take the touches in their halves of the screen: use the button's own action there |
 | under a `Camera3d`, a full-screen `floating` region takes the presses meant for a button drawn over it (before 20.16) | regions were asked by raw z, highest first, though a `Camera3d` draws the smaller depth on top: update |
 | touches never arrive where there is no DOM (nx.js, a Web Worker) | melonJS older than 20.14 listened for mouse events there; update. Touch is then read from `TouchEvent`s dispatched on the canvas given as `settings.canvas` |
 | handlers fire twice, or on dead objects | registered in the constructor instead of `onActivateEvent` |
 | camera drag jumps around | using world coordinates instead of `gameScreenX`/`gameScreenY` |
 | `gameX` holds screen coords where world coords were expected | read on `event.POINTERMOVE`, or on a floating region — use `gameWorldX`/`gameWorldY` |
 | drag stops when leaving the object | region events end at the region — use `event.POINTERMOVE` |
-| jump fires every frame while held | `bindKey` without its third `lock` argument |
+| jump fires every frame while held | read with `isKeyPressed`: use `isKeyJustPressed` (20.23), or `bindKey`'s third argument, `lock`, before |
+| `isKeyJustPressed` is always false | read outside an `update()`, such as in a `KEYDOWN` listener, which already knows of the press |
+| the key that starts the game also makes the hero jump | the stage before used `KEYDOWN` and the hero reads the held key with `isKeyPressed`: read the jump with `isKeyJustPressed` |
+| the hero runs faster diagonally | two axes read on their own: use `input.getVector` |
+| the hero walks at full speed however little the stick leans | the direction is read with `isKeyPressed`: use `getVector`, or `getAxis` |
+| `getVector` gives nothing until the stick is pushed far | its bindings have a large `threshold`: 0.1 leaves the travel for walking slowly |
+| only the first gamepad plugged in works | bound by its index: bind `"any"` (20.23) |
+| a button held as it is unbound, or bound again, stays pressed (before 20.23) | its release was never seen: update |
+| with two pads on one action, letting go of one lets go for both (before 20.23) | the same button of two pads was one source: update |
 | the arrow keys or Space scroll the page around the game, in a portal's frame | the key is read from `event.KEYDOWN` without a binding, bound with `preventDefault` `false`, or bound after `input.setPreventDefault(false)`; before 20.15.1, also the keys the UI focus takes: bind the key, leaving its `preventDefault` and `input.setPreventDefault` on |
 | the hero keeps walking after an Alt-Tab, until the key is pressed again (before 20.14) | the key's release went to another window: update, held keys are now released on blur |
 | a region with only a `"pointerup"` callback never gets it, or the first finger's release is lost with two on one region (before 20.14) | the release was only delivered to the last pointer to press the region: update |
@@ -504,7 +565,7 @@ input.triggerKeyEvent(input.KEY.LEFT, false);   // release
 | a child's big `z` does not put it in front of another container | `pos.z` is container-local — use `ancestor.moveToTop()` on the container |
 | every click in the game stops working | a handler on `app.viewport` returning `false`, which is asked first |
 | a handler on `app.viewport` never fires | registered before `state.change`: it is on the loading screen's viewport, which the game's state replaced. Register it after the state is in place |
-| touch controls do nothing | nothing bound to their slot — `bindGamepad` on the plugin's `index` (0 by default), or give the buttons a `key` |
+| touch controls do nothing | nothing bound to their slot — `bindGamepad` with `"any"`, or on the plugin's `index` (0 by default), or give the buttons a `key` |
 | touch controls never show on a desktop | the gamepad plugin's `enabled` defaults to `device.touch` — pass `enabled: true` to try them there |
 
 ## Related skills

@@ -72,10 +72,9 @@ const lerp = (a, b, t) => {
  * automatically (and only when it actually changed — explicit, version-based
  * invalidation).
  *
- * Note: live re-upload is currently wired through the lit **normal-map**
- * pipeline ({@link Sprite#normalMap} + {@link Light2d}). An `animated` texture
- * used as a plain color `image` bakes a static snapshot — the color texture
- * cache does not yet honor `version` — so animate normals, not albedos, for now.
+ * An `animated` texture moves wherever it is drawn: as a sprite's `image` or
+ * {@link Sprite#normalMap}, a mesh's texture, or a
+ * {@link ShaderEffect#setTexture} input.
  * @augments Texture2d
  * @category Game Objects
  * @example

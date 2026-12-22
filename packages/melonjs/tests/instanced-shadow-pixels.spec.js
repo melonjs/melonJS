@@ -263,5 +263,59 @@ for (const [name, backend] of GPU_BACKENDS) {
 			expect(at(-40, 4)).toBeLessThan(FLOOR_GREY - 15);
 			expect(at(60, 4)).toBe(FLOOR_GREY);
 		});
+
+		it("drops the blob of an instance wholly under the named floor", async (ctx) => {
+			const renderer = getRenderer(ctx);
+			const set = scatter(...PANEL, [new Matrix3d(), new Matrix3d()], {
+				shadowGroundY: FLOOR_Y,
+			});
+			await frame(renderer, set);
+			const g = set._modelMatrix.val;
+			const localY = (worldY, x) => {
+				return (worldY - g[13] - g[1] * x) / g[5];
+			};
+			// one sunk halfway into the floor, one all the way through it
+			set.setInstance(
+				0,
+				new Matrix3d().translate(-50, localY(FLOOR_Y, -50), 0),
+			);
+			set.setInstance(
+				1,
+				new Matrix3d().translate(50, localY(FLOOR_Y + 100, 50), 0),
+			);
+			const at = await frame(renderer, set);
+			set.destroy();
+			expect(at(-40, 4)).toBeLessThan(FLOOR_GREY - 15);
+			expect(at(60, 4)).toBe(FLOOR_GREY);
+		});
+
+		it("drops it by the turn and scale of each instance", async (ctx) => {
+			const renderer = getRenderer(ctx);
+			const set = scatter(...PANEL, [new Matrix3d(), new Matrix3d()], {
+				shadowGroundY: FLOOR_Y,
+			});
+			await frame(renderer, set);
+			const g = set._modelMatrix.val;
+			const localY = (worldY, x) => {
+				return (worldY - g[13] - g[1] * x) / g[5];
+			};
+			// half a panel's height
+			const hy = 10;
+			// both their origins three quarters of a panel under the floor: twice
+			// as tall, one still stands out of it; half as tall, one does not
+			const under = localY(FLOOR_Y + hy * 1.5, 0);
+			set.setInstance(
+				0,
+				new Matrix3d().translate(-50, under, 0).scale(1, 2, 1),
+			);
+			set.setInstance(
+				1,
+				new Matrix3d().translate(50, under, 0).scale(1, 0.5, 1),
+			);
+			const at = await frame(renderer, set);
+			set.destroy();
+			expect(at(-40, 4)).toBeLessThan(FLOOR_GREY - 15);
+			expect(at(60, 4)).toBe(FLOOR_GREY);
+		});
 	});
 }

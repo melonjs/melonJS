@@ -211,8 +211,8 @@ for one.
 ### `baseColorFactor` is LINEAR; a `tint` is sRGB
 **Pass the factor as a setting and the encoding is done for you.** `Mesh`
 takes `baseColorFactor` — `[r, g, b]` in 0..1, linear, which is the form the
-loader hands back — so a mesh built from a node passes the node's own field
-straight through:
+loader hands back. A `Mesh` given the glTF's name has it set already; one built
+from a node by hand passes the node's own field straight through:
 
 ```js
 const node = loader.getGLTF("palm").nodes[0];
@@ -231,9 +231,9 @@ this section is why the two are different.
 
 
 The loader handles this for you. It only bites when you build meshes yourself
-from `loader.getGLTF(name).nodes` — which is what you do for per-node control,
-since there is no public per-node `Mesh` factory — and reach for the obvious
-`* 255`:
+from `loader.getGLTF(name).nodes` (typed `loader.GLTFData` and
+`loader.GLTFNode`), rather than by name (`new Mesh(x, y, { model, node })`),
+and reach for the obvious `* 255`:
 
 ```js
 // WRONG — every untextured material renders far too dark
@@ -360,7 +360,7 @@ the same while the clip is paused, finished or was never played, and `scale()`
 multiplies the `scale` option the model was built with:
 
 ```js
-const boat = new me.GLTFModel(me.loader.getGLTF("boat"), { scale: 40, lit: false });
+const boat = new me.GLTFModel("boat", { scale: 40, lit: false });
 boat.setCurrentAnimation("paddle", { loop: true });
 app.world.addChild(boat);
 
@@ -370,9 +370,36 @@ boat.rotate(lean - lastLean, AXIS_Z);   // `rotate` is RELATIVE — feed it the 
 boat.animationspeed = 0.85 + 0.9 * pace; // one authored tempo, many run speeds
 ```
 
-Constructing one directly from `loader.getGLTF(name)` is fine and is the way to
-go when the model is a game object rather than a scene — `level.load` is for
-loading a whole scene into the world.
+`yaw` and `lookAt` (20.23) point its front, the file's +Z side: a character
+modelled the usual way loads facing the camera, at a `yaw` of `Math.PI`. See
+"Making a model face something" in `melonjs-3d`.
+
+Constructing one directly is the way to go when the model is a game object
+rather than a scene — `level.load` is for loading a whole scene into the world.
+It takes the name since 20.23, and `loader.getGLTF(name)` on any version.
+
+### One prop as a `Mesh`
+
+A tree, a rock, a platform: a model of **one part** can be a plain `Mesh`, by
+name (since 20.23):
+
+```js
+new Mesh(x, y, { model: "tree", scale: 40, lit: true });
+new Mesh(x, y, { model: "rocks", node: "rock_02", scale: 40, lit: true }); // one of a kit
+```
+
+- The texture, the material and the way round come from the file; anything given
+  in the settings wins.
+- `scale` is world units per unit of the model. Give `width` and `height`
+  instead to fit it in a box, as an OBJ.
+- The part's own origin is what `x`, `y` and the depth place. Where the file
+  puts it is ignored; how the file turns and sizes it is kept.
+- A file of several parts throws without `node`. To draw them all, or to play
+  its clips, use a `GLTFModel`.
+
+Pick `Mesh` for scenery with many copies (they group into shared draws) and for
+a collision shape (`TriangleMesh3d.fromMesh(mesh)`), and `GLTFModel` for
+anything that moves its parts.
 
 ### Skinned characters
 
@@ -678,18 +705,17 @@ out of the GLB and comparing bytes to the source palette.
 ### Feeding an authored mesh into an `InstancedMesh`
 
 `EXT_mesh_gpu_instancing` covers instances authored *in the file*. When the
-game places them itself, take the geometry off the parsed descriptor instead:
+game places them itself, give it the model's name (since 20.23):
 
 ```js
-const node = me.loader.getGLTF("palm").nodes[0];
 const trees = new me.InstancedMesh(0, groundY, {
-    vertices: node.vertices, uvs: node.uvs,
-    normals: node.normals, indices: node.indices,
-    normalize: false,     // keep the authored units; see below
-    texture: palette, textureFilter: "nearest", scale: 40,
-    instanceCount: count,
+    model: "palm", scale: 40, lit: true, instanceCount: count,
 });
 ```
+
+Before 20.23, take the geometry off the parsed descriptor
+(`const node = loader.getGLTF("palm").nodes[0]`, then its `vertices`, `uvs`,
+`normals`, `indices` and `image`), with `rightHanded: true`.
 
 **Pass `normalize: false` whenever the geometry comes off a descriptor.** The
 default fits the geometry into a unit cube, centred, which throws away the
@@ -877,6 +903,7 @@ need a prefix.
 | a merged mesh lights wrong along one axis | it inherited the active object's non-uniform scale on join — apply transforms |
 | an authored palette comes out uniformly dark, but white is correct | linear values written to a strip that is saved verbatim |
 | every untextured glTF material renders too dark, white unaffected | `baseColorFactor` is linear and a `tint` is sRGB — `tint.setLinear(...)`, not `* 255` or `setFloat` |
+| `Mesh: '…' is a glTF model of N parts` | a `Mesh` is one part: pass `node` with one of the names the error lists, or use a `GLTFModel` |
 | `getGLTF(name).nodes[0]` geometry lands in the wrong place | `nodes` is per primitive, each with its own `world`; merge to one primitive and export at the origin |
 | a prop casts no visible shadow | wide and flat-bottomed — the blob is under it; `shadowGroundY` haloes it rather than revealing it |
 | shadows only show on casters near the camera | `shadowGroundY` is on the wrong side — Y-down means the floor is a **greater** y, so a `pos.y - lift` puts the blob inside the caster and the depth test leaves only a hairline ring |

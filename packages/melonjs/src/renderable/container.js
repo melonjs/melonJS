@@ -2162,7 +2162,33 @@ export default class Container extends Renderable {
 	 * @internal
 	 */
 	_drawDepth(renderer) {
-		return isPerspective(renderer) ? this.pos.z : 0;
+		return isPerspective(renderer) ? this._childDepth() : 0;
+	}
+
+	/**
+	 * How far in depth this container moves its children in a 3D scene: its own
+	 * depth, unless they carry it already
+	 * @returns {number} the depth
+	 * @ignore
+	 * @internal
+	 */
+	_childDepth() {
+		return this.pos.z;
+	}
+
+	/**
+	 * What takes a place in the space of this container's children to the space
+	 * this container is in. Unlike {@link Container#getLocalTransform} it counts
+	 * the container's depth, as a 3D scene draws it.
+	 * @param {Matrix3d} out - matrix to write into
+	 * @returns {Matrix3d} `out`
+	 * @ignore
+	 * @internal
+	 */
+	_childFrame(out) {
+		this.getLocalTransform(out);
+		out.val[14] += this._childDepth();
+		return out;
 	}
 
 	/**

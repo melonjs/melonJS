@@ -30,6 +30,8 @@ class TextureCache {
 		// cache uses an array to allow for duplicated key
 		this.cache = new ArrayMultimap();
 		this.tinted = new Map();
+		// the content revision each source's tinted copies were made from
+		this.tintedVersions = new WeakMap();
 		// `units` keys each (source, repeat-mode) pair to a distinct GL
 		// texture unit. Keying by source alone (pre-19.7.0) collided
 		// when the same image was used as both a sprite/atlas AND a
@@ -379,12 +381,15 @@ class TextureCache {
 	 * @internal
 	 */
 	tint(src, color) {
-		// make sure the src is in the cache
 		let image_cache = this.tinted.get(src);
 
-		if (image_cache === undefined) {
+		// the copies of a source painted again since (its `version` moved) show
+		// what it was
+		const version = src.version ?? 0;
+		if (image_cache === undefined || this.tintedVersions.get(src) !== version) {
 			image_cache = new Map();
 			this.tinted.set(src, image_cache);
+			this.tintedVersions.set(src, version);
 		}
 
 		if (!image_cache.has(color)) {

@@ -396,8 +396,9 @@ That second case is why a hand-rolled version is a liability rather than a
 shortcut: anything orbiting a planet reaches the antipode of where it started,
 every run.
 
-**`math.damp` for a scalar, `slerp` for a direction.** Same job, different
-space; what `damp` cannot do is keep a vector on the sphere.
+**`math.damp` for a scalar, `slerp` for a direction, `math.lerpAngle` for an
+angle** (20.23), which goes the shorter way round, as `slerp` does. A character
+on the ground is an angle: see "Making a model face something" below.
 
 ## Depth sorting
 
@@ -705,6 +706,10 @@ sky.context.fillRect(0, 0, 256, 128);
 camera.setSky({ panorama: sky.canvas });
 ```
 
+To change it later (a sunset), paint the canvas again and call `setSky` again:
+a canvas is sent to the GPU at each call, an image only once. So for a sky that
+turns or dims every frame, use an image, or keep the canvas small.
+
 How a surface reflects it is the surface's own business, in the two numbers
 glTF uses:
 
@@ -816,7 +821,7 @@ placement, cutout, lighting and fog. A few builtins are unavailable there, and a
 The cartoon look is a few settings (20.16), all off by default:
 
 ```js
-const hero = new GLTFModel(loader.getGLTF("hero"), {
+const hero = new GLTFModel("hero", {
     scale, lit: true,
     toonBands: 3,            // shadow, mid-tone, lit
     outlineWidth: 3,         // world units (pixels)
@@ -1229,6 +1234,9 @@ itself does: after writing into `originalVertices`, the UVs, normals or
 indices, set `mesh.needsUpdate = true`, or the change shows under a 2D camera and
 not under the 3D one.
 
+`rotate()` **adds** to the turn the mesh has. To set which way it faces, use
+`lookAt` or `yaw` (next section) rather than keeping an angle of your own.
+
 This matters most for the case it is least obvious for: a horizontal plane.
 `Sprite3d` with `billboard: false` is a quad in the sprite plane — upright —
 and the way to lay one flat (water, a road, a shadow decal) is to rotate it a
@@ -1236,6 +1244,42 @@ quarter turn about X, **not** to hand-build vertices. A `Sprite3d` bakes its
 UVs from its atlas frame, so it does not tile: a surface that repeats its
 texture across many world units is a `Mesh` with `uvScale` (see "Moving a
 texture over a mesh" below), which needs no geometry of its own either.
+
+## Making a model face something: `lookAt` and `yaw`
+
+`Mesh` and `GLTFModel` have both since 20.23, named and measured as the
+camera's:
+
+```js
+enemy.lookAt(hero);               // its front at the target, up and down too
+enemy.lookAt(x, y, z);            // or at a place in the world
+hero.yaw = Math.atan2(dx, dz);    // on the ground: 0 along +z, a quarter turn along +x
+
+// turn smoothly toward the way it walks, the same at any frame rate
+const share = math.damp(0, 1, 14, dt / 1000);
+hero.yaw = math.lerpAngle(hero.yaw, Math.atan2(move.x, move.y), share);
+```
+
+- **Both are absolute.** Call them every frame, and in any order with
+  `rotate()`: `yaw` is read from the mesh's transform, so it never goes stale.
+  The scale is kept, and `yaw` keeps the tilt.
+- **The front is the file's +Z side**, where a model's face is meant to be. So a
+  glTF starts at a `yaw` of `Math.PI`, facing a camera that looks along +z, and
+  an OBJ at 0, facing away. A model that walks sideways or backwards was made
+  facing another way: turn it in the modelling tool.
+- **`yaw` for a character, `lookAt` for a turret or a ship.** `lookAt` tilts the
+  model when the target is higher or lower: a hero looking at a coin on the floor
+  would lie down.
+- `lookAt(target, up)` leans its head toward `up`, `(0, -1, 0)` by default: the
+  floor's normal, to stand on a slope.
+- They face the target **once**. To follow something, call it in `update()`.
+- `lerpAngle` rather than `lerp`: from 170° to -170° is 20° apart, and `lerp`
+  goes 340° round.
+- A billboard faces the camera, and a body that turns (Rapier 3D) is turned by
+  the physics: use `adapter.setRotation` for that one.
+
+A `Tween` can drive `yaw`. On a plain 2D renderable, `lookAt(target)` turns its
+right side toward the target instead (see `melonjs-renderables`).
 
 ## The opaque pass does not blend
 
@@ -1599,7 +1643,9 @@ Get it backwards and the blob becomes a horizontal quad slicing through the
 caster's own body. It is still drawn at full strength — the height fade sees a
 *negative* height and clamps to 1, so nothing warns you — but the depth test
 hides every part of it that falls inside the caster's silhouette. What survives
-is a thin ring, only as wide as the blob overhangs the object.
+is a thin ring, only as wide as the blob overhangs the object. (Since 20.23,
+a floor above the *whole* object means the object is under it, and the blob is
+not drawn at all.)
 
 The symptom is distinctive and easy to misread: **shadows appear to switch on as
 casters approach the camera.** That ring is a few pixels on the nearest object
@@ -1818,13 +1864,12 @@ const velocity = new Vector3d();   // kept, not made each frame
 
 adapter.getVelocity3d(hero, velocity);
 // stick or keys, turned by the camera so that "up" walks away from it
-const x = (input.isKeyPressed("right") ? 1 : 0) - (input.isKeyPressed("left") ? 1 : 0);
-const z = (input.isKeyPressed("up") ? 1 : 0) - (input.isKeyPressed("down") ? 1 : 0);
+const { x, y: z } = input.getVector("left", "right", "down", "up", move);
 camera.getRight(right);                        // level already
 camera.getForward(forward); forward.y = 0; forward.normalize();
 velocity.x = (right.x * x + forward.x * z) * SPEED;
 velocity.z = (right.z * x + forward.z * z) * SPEED;
-if (adapter.isGrounded(hero) && input.isKeyPressed("jump")) {
+if (adapter.isGrounded(hero) && input.isKeyJustPressed("jump")) {
     velocity.y = -JUMP;                        // up is -Y
 }
 adapter.setVelocity(hero, velocity);           // y is left to gravity
@@ -1846,8 +1891,34 @@ What the built-in does for that body, so that you do not write it:
 - **Fronts only.** A triangle stops it from the side the model is drawn from.
   A level stops a character from where it is seen; a mesh written by hand
   whose floor it falls through faces down (`mesh.backFaceCollision = true`).
-- **A body never turns.** Turn the model yourself to face the way it walks
-  (`rotate` by the difference each frame), and keep the capsule upright.
+- **A body never turns.** Turn the model yourself to face the way it walks, with
+  its `yaw` (see "Making a model face something" above): the capsule stays
+  upright.
+
+Two things it does not do for you:
+
+- **Off screen, a character stops**: neither its `update()` nor its body runs.
+  Set `alwaysUpdate = true` on the hero, and on anything that has to keep up
+  with it behind the camera (a follower, a chaser).
+- **Something met before it is touched**, by a character that also stands on
+  the floor, is a second shape on the same body, not a distance check each
+  frame. The body stays solid, and the shape only reports:
+
+```js
+const REACH = 80;
+const reach = new Sphere(0, -HEIGHT / 2, 0, REACH);
+reach.isTrigger = true;                    // detects, never pushes
+reach.collisionMask = collision.types.PLAYER_OBJECT;
+pet.bodyDef = {
+    type: "dynamic",
+    shapes: [new Capsule3d(0, -HEIGHT / 2, 0, RADIUS, HEIGHT), reach],
+    collisionType: collision.types.NPC_OBJECT,
+};
+pet.onCollisionStart = (response, other) => { if (other === hero) join(); };
+```
+
+`onCollisionStart` runs for the capsule too, when the pet lands on the floor,
+hence the check of what it met.
 
 A mesh is exact against a `Sphere` and a `Capsule3d` only. A `Box3d` crate
 meets a mesh as the mesh's bounding box, and the console says so once: stand
@@ -1911,16 +1982,16 @@ applies while the clip is paused, finished or was never played. `scale()`
 multiplies the `scale` option it was built with.
 
 ```js
-const model = new GLTFModel(loader.getGLTF("boat"), { scale: 40, lit: false });
+const model = new GLTFModel("boat", { scale: 40, lit: false });
 model.setCurrentAnimation("paddle", { loop: true });
 model.pos.set(x, y);
 model.depth = z;
 ```
 
-To scatter an authored mesh yourself, read the geometry off the descriptor and
-hand it to an `InstancedMesh` — `loader.getGLTF(name).nodes[0]` carries
-`vertices` / `uvs` / `normals` / `indices`. That wants a single merged
-primitive exported at the origin; see `melonjs-3d-assets`.
+For one prop, a `Mesh` takes the name of a glTF of one part, or of one part of
+a kit (since 20.23), and so does an `InstancedMesh` for a scatter of it:
+`new Mesh(x, y, { model: "rocks", node: "rock_02", scale: 40, lit: true })`. See
+`melonjs-3d-assets`.
 
 `melonjs-3d-assets` covers the rest: every `level.load` option, which material
 features are imported, imported lights and their intensity units, node-TRS
@@ -2001,6 +2072,7 @@ if (!app.renderer.supportsDepthBuffer) {
 | after updating to 20.22, a mesh's normal-mapped relief turned inside out | maps were read DirectX-style before 20.22: set `normalMapInvertY: true`, or flip the map's green channel to make it OpenGL-style |
 | on WebGPU, normal-mapped relief looks dented where WebGL shows it raised (before 20.22) | WebGPU built the normal map's frame upside down: update |
 | `setSky` shows nothing | the panorama's loader key is not loaded (the console says so once), the renderer is Canvas, or the camera is a `Camera2d` |
+| a sky painted again on its canvas still shows the old one | call `setSky` with it again after painting (before 20.23, WebGL kept the first one whatever was called: update) |
 | an indoor scene shows its reflection panorama through the gaps behind it | it is drawn as the background too: `setSky({ panorama, background: false })` |
 | a character or a moving prop does not show in the water or the floor | the sky reflections are a picture (the panorama), not the scene: there is no live mirror |
 | indoor water shows almost no reflection | `metallic: 0` reflects about 4 % head on, as real water does: a dark colour with `metallic` near 0.75, and a sky `intensity` above 1 |
@@ -2037,6 +2109,11 @@ if (!app.renderer.supportsDepthBuffer) {
 | scene lit from underneath | `direction` Y sign — this is Y-down, so a sun overhead is **+Y** |
 | `model.scale(2)` throws "not a function" on a `GLTFModel` (before 20.14) | the `scale` option hid the method: update |
 | a `GLTFModel` ignores `pos` / `rotate` once its clip is paused or finished (before 20.14) | it was only re-posed while a clip played: update |
+| a group, or a sprite, turned about the vertical in a 3D scene swings away and out of view (before 20.23) | it turned about depth 0 instead of its own place: update |
+| a model turns further each frame instead of facing its target | `rotate()` adds to its turn: set `yaw`, or call `lookAt` (20.23) |
+| a character lies down, or leans back, when it looks at something | `lookAt` tilts it toward a target that is lower or higher: set its `yaw` instead |
+| a character spins the long way round now and then | its angle is eased with `lerp` or `damp`: use `math.lerpAngle` |
+| a model walks sideways or backwards though its `yaw` is right | it was modelled facing another way than +Z: turn it in the modelling tool |
 | a sprite or mesh in a container draws too near under `Camera3d`, and pops in and out at the wrong time (before 20.14) | the container's depth was used to cull and sort its children but not to draw them: update |
 | a lit mesh inside a moved or turned container is lit as if the container were at the origin (before 20.14) | lights were not taken into the container's frame: update. Under a *scaled* container, a point light's range is measured in the container's units |
 | objects at the screen edge pop in a frame late while the camera turns, or a camera cut shows one empty frame (before 20.14) | culling used the camera as it was at the last `camera.update()`: update |
@@ -2070,6 +2147,8 @@ if (!app.renderer.supportsDepthBuffer) {
 | a dark ring around the top of an object | `shadowGroundY` lifted too far, floating the blob up into the caster |
 | a tilted blob never fades as its caster rises | `shadowGroundNormal` faces inward, so the height came out negative and clamped to full strength |
 | a blob vanishes completely after setting `shadowGroundPoint` | the point is on the wrong side of the caster; the fade reads that as height and hides it |
+| a dark disc hangs in the air above something that fell off the level (before 20.23) | its blob stayed on the floor named by `shadowGroundY`, now above it: update, or set `castGroundShadow = false` while it falls |
+| a follower or an enemy freezes once the camera leaves it behind | off screen, neither `update()` nor its body runs: `alwaysUpdate = true` |
 | `shadowGroundPoint` throws | it is the one shadow setting that rejects a bad value instead of clamping: all three components must be finite |
 | a scatter ignores `shadowGroundPoint` | `InstancedMesh` shares one plane across the set and warns; use one set per facet, or per-object meshes |
 | a mesh sits at the wrong depth after being added | `autoDepth` overwrote `pos.z` with the child index — pass `addChild(mesh, z)` |

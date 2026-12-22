@@ -177,6 +177,10 @@ fn vertex_main(
 	l1 = max(l1, least);
 	l2 = max(l2, least);
 
+	// the middle of the model's box, from the instance's origin
+	let centre = axisX * uMesh.shadowCentre.x + axisY * uMesh.shadowCentre.y
+		+ axisZ * uMesh.shadowCentre.z;
+
 	// the fade as the instance rises above the floor, measured from its
 	// origin in blob radii, as a single mesh's is
 	let extent = 0.5 * (l1 + l2);
@@ -184,6 +188,16 @@ fn vertex_main(
 	if (uMesh.shadowCentre.w > 0.0 && extent > 0.0) {
 		let height = dot(uMesh.shadowPlane, vec4f(instancePos, 1.0));
 		strength = clamp(1.0 - height * uMesh.shadowCentre.w / extent, 0.0, 1.0);
+		// wholly under the floor, nothing of it is there to darken it: the
+		// highest point of its box, as Mesh#_isUnderFloor
+		let up = uMesh.shadowPlane.xyz;
+		let top = height + dot(up, centre)
+			+ abs(dot(up, axisX)) * uMesh.shadowSize.x
+			+ abs(dot(up, axisY)) * uMesh.shadowSize.y
+			+ abs(dot(up, axisZ)) * uMesh.shadowSize.z;
+		if (top < -extent * 0.001) {
+			strength = 0.0;
+		}
 	}
 
 	// this corner of the quad (a unit square, +-0.5), then the set's stretch
@@ -191,8 +205,6 @@ fn vertex_main(
 	let warp = mat2x2f(uMesh.shadowWarp.xy, uMesh.shadowWarp.zw);
 	let corner = warp * ((e1 * (l1 * aVertex.x) + e2 * (l2 * aVertex.z))
 		* (uMesh.shadowSize.w * (0.5 + 0.5 * strength)));
-	let centre = axisX * uMesh.shadowCentre.x + axisY * uMesh.shadowCentre.y
-		+ axisZ * uMesh.shadowCentre.z;
 	let local = instancePos + centre + vec3f(corner.x, 0.0, corner.y);
 
 	let clip = uFrame.projection * uMesh.view * uMesh.model * vec4f(local, 1.0);
