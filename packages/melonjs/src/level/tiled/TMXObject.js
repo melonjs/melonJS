@@ -98,8 +98,9 @@ export default class TMXObject {
 	 */
 	constructor(map, settings, z) {
 		/**
-		 * point list in JSON format
-		 * @type {object[]}
+		 * the points of a polygon or a polyline, from the object's position
+		 * (undefined for anything else)
+		 * @type {{x: number, y: number}[]|undefined}
 		 */
 		this.points = undefined;
 
@@ -417,11 +418,15 @@ export default class TMXObject {
 				if (this.orientation === "isometric" && this.gid === null) {
 					shapes.push(this.#isoEllipse());
 				} else {
+					// about the object's position, as every other shape: an
+					// ellipse is placed by its centre, which turns with it
+					const origin = vector2dPool.get();
 					shapes.push(
 						ellipsePool
 							.get(this.width / 2, this.height / 2, this.width, this.height)
-							.rotate(this.rotation),
+							.rotate(this.rotation, origin),
 					);
+					vector2dPool.release(origin);
 				}
 				break;
 

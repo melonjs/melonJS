@@ -123,6 +123,23 @@ describe("Physics : BuiltinAdapter angular API", () => {
 			expect(r.currentTransform.isIdentity()).toBe(false);
 		});
 
+		it("the renderable keeps the scale it had, about the same centre", () => {
+			const { r, body } = makeBody();
+			r.scale(2, 1);
+			body.setAngle(Math.PI / 2);
+			// (16, 16) is drawn at (32, 16), 16 to the right of the centre of
+			// the body, and a quarter turn takes it 16 below
+			const point = new Vector2d(16, 16);
+			r.currentTransform.apply(point);
+			expect(point.x).toBeCloseTo(16, 4);
+			expect(point.y).toBeCloseTo(32, 4);
+			// the scale counts once, however often it turns
+			body.setAngle(0);
+			r.currentTransform.apply(point.set(16, 16));
+			expect(point.x).toBeCloseTo(32, 4);
+			expect(point.y).toBeCloseTo(16, 4);
+		});
+
 		it("setAngle(0) on a previously-rotated body restores identity", () => {
 			const { r, body } = makeBody();
 			body.setAngle(0.5);

@@ -275,6 +275,39 @@ licensed under **Creative Commons Attribution-NoDerivatives 3.0**
 (<http://creativecommons.org/licenses/by-nd/3.0/>). The archive's own
 `license.txt` and `readme.txt` ship alongside it, as that license requires.
 
+### `toyCarRace` example
+
+The 3D models in `public/assets/toyCarRace/` (the cars, the pieces of road, the
+gates, trees, supports and items) with their `Textures/colormap.png` are from
+the **"Toy Car Kit"** published by Kenney:
+
+<https://www.kenney.nl/assets/toy-car-kit>
+
+The sounds in `sfx/` and `smoke.png` are from Kenney's **"Starter Kit Racing"**
+(<https://github.com/KenneyNL/Starter-Kit-Racing>), which credits the skid
+sound to **Landeplage**. Both are released under **CC0 1.0 Universal (Public
+Domain Dedication)**: no attribution legally required, credited here and on the
+title screen as a courtesy. The files are unchanged, apart from an `.mp3` copy
+of each `.ogg` sound. Only the kit's assets are used, not its code.
+
+`floor.png` was made for this example. The typeface is **Fredoka**, see
+`petParade` below.
+
+### `pocketRacers` example
+
+The pictures in `public/assets/pocketRacers/` (`tiles.png`, `objects.png` and
+`vehicles.png`, with `vehicles.xml`) are from the **"Racing Pack"** published by
+Kenney:
+
+<https://www.kenney.nl/assets/racing-pack>
+
+It is released under **CC0 1.0 Universal (Public Domain Dedication)**: no
+attribution legally required, credited here and on the title screen as a
+courtesy. The files are renamed, and `vehicles.xml` gives the new name of its
+picture; they are otherwise unchanged. The circuit, `circuit.tmj`, was made for
+this example. The sounds, `smoke.png` and the typeface are those of
+`toyCarRace` above.
+
 ### `petParade` example
 
 The typeface `font/Fredoka.woff2` is **Fredoka**, by The Fredoka Project Authors

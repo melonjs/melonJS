@@ -1,4 +1,5 @@
 import type * as RAPIER from "@dimforge/rapier2d-compat";
+import { Turns } from "@melonjs/adapter-utils/turns";
 import {
 	type AdapterCapabilities,
 	type BodyDefinition,
@@ -325,6 +326,8 @@ export class RapierAdapter implements PhysicsAdapter {
 	 * body origin, at the first shape's centre), in pixels.
 	 */
 	private readonly posOffsets = new Map<Renderable, { x: number; y: number }>();
+	/** how a body's turn is drawn, on top of how its renderable stood */
+	private readonly turns = new Turns();
 	/**
 	 * Shapes handed back by {@link RapierAdapter#getBodyShapes}: one reusable
 	 * array per renderable, refreshed in place.
@@ -482,6 +485,7 @@ export class RapierAdapter implements PhysicsAdapter {
 		this.pendingLimits = new WeakMap();
 		this.defMap.clear();
 		this.posOffsets.clear();
+		this.turns.clear();
 		this.reportedShapes.clear();
 		this.dispatching.length = 0;
 	}
@@ -517,6 +521,17 @@ export class RapierAdapter implements PhysicsAdapter {
 		this._dispatchActiveContacts();
 	}
 
+	/**
+	 * Draw a renderable as its body is turned. The body turns about its own
+	 * origin, which sits `-posOffset` from the renderable's `pos`.
+	 * @param renderable - the renderable
+	 * @param angle - the body's angle, in radians
+	 */
+	private drawTurn(renderable: Renderable, angle: number): void {
+		const offset = this.posOffsets.get(renderable);
+		this.turns.draw(renderable, angle, -(offset?.x ?? 0), -(offset?.y ?? 0));
+	}
+
 	syncFromPhysics(): void {
 		for (const [renderable, body] of this.bodyMap) {
 			// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- runtime guard: pos is typed non-null but the pool releases it on recycle
@@ -529,21 +544,7 @@ export class RapierAdapter implements PhysicsAdapter {
 			const off = this.posOffsets.get(renderable);
 			renderable.pos.x = px + (off?.x ?? 0);
 			renderable.pos.y = py + (off?.y ?? 0);
-			// mirror the body's angle onto the renderable's transform, turning
-			// about the body origin: `preDraw` pivots at `pos`, and the body
-			// origin sits `-posOffset` from it
-			const angle = body.rotation();
-			const t = renderable.currentTransform;
-			const cx = off ? -off.x : 0;
-			const cy = off ? -off.y : 0;
-			t.identity();
-			if (cx !== 0 || cy !== 0) {
-				t.translate(cx, cy);
-				t.rotate(angle);
-				t.translate(-cx, -cy);
-			} else {
-				t.rotate(angle);
-			}
+			this.drawTurn(renderable, body.rotation());
 		}
 	}
 
@@ -659,6 +660,7 @@ export class RapierAdapter implements PhysicsAdapter {
 			this.setMaxVelocity(renderable, limit);
 		}
 		// maps the body origin back onto `renderable.pos`, anchor included
+		this.turns.begin(renderable);
 		this.posOffsets.set(renderable, {
 			x: anchorX - centroid.x,
 			y: anchorY - centroid.y,
@@ -706,6 +708,7 @@ export class RapierAdapter implements PhysicsAdapter {
 		this.velocityLimits.delete(renderable);
 		this.defMap.delete(renderable);
 		this.posOffsets.delete(renderable);
+		this.turns.end(renderable);
 		this.reportedShapes.delete(renderable);
 	}
 
@@ -1009,7 +1012,11 @@ export class RapierAdapter implements PhysicsAdapter {
 	}
 
 	setAngle(renderable: Renderable, angle: number): void {
-		this.bodyMap.get(renderable)?.setRotation(angle, true);
+		const body = this.bodyMap.get(renderable);
+		if (body) {
+			body.setRotation(angle, true);
+			this.drawTurn(renderable, angle);
+		}
 	}
 
 	getAngle(renderable: Renderable): number {

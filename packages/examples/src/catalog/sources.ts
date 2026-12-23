@@ -1,6 +1,7 @@
 /**
  * The source files the "Show Code" panel lists for an example: its folder's
- * code, without assets and without `meta.ts`. Read at build time only.
+ * code and the code it shares with another example, without assets and without
+ * `meta.ts`. Read at build time only.
  */
 const raw = import.meta.glob<string>(
 	["../examples/**/*.{ts,tsx,js}", "!../examples/**/assets/**"],
@@ -14,12 +15,23 @@ export interface SourceFile {
 	lang: "ts" | "tsx" | "js";
 }
 
-export const sourceFiles = (folder: string): SourceFile[] => {
-	const prefix = `../examples/${folder}/`;
+export const sourceFiles = (
+	folder: string,
+	shared: string[] = [],
+): SourceFile[] => {
+	const own = `../examples/${folder}/`;
+	const others = shared.map((name) => `../examples/${name}/`);
 	return Object.entries(raw)
-		.filter(([path]) => path.startsWith(prefix) && path !== `${prefix}meta.ts`)
+		.filter(
+			([path]) =>
+				[own, ...others].some((prefix) => path.startsWith(prefix)) &&
+				!path.endsWith("/meta.ts"),
+		)
 		.map(([path, code]) => {
-			const name = path.slice(prefix.length);
+			// a shared file is told apart by its folder: "racing/hud.ts"
+			const name = path.startsWith(own)
+				? path.slice(own.length)
+				: path.slice("../examples/".length);
 			const ext = name.split(".").pop();
 			return {
 				name,

@@ -103,6 +103,11 @@ describe("a level format registered with the director", () => {
 		expect(level.levelCount()).toBe(before + 3);
 	});
 
+	it("has no current level until one is loaded", () => {
+		expect(level.getCurrentLevelId()).toBeUndefined();
+		expect(level.getCurrentLevel()).toBeUndefined();
+	});
+
 	it("loads it into the container, with the options given", async () => {
 		log.length = 0;
 		await load("room-a", { roomLight: 0.5 });

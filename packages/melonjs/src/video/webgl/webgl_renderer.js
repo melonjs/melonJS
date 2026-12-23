@@ -1812,8 +1812,15 @@ export default class WebGLRenderer extends Renderer {
 	 * @param {object} [ambient] - ambient lighting color (0..255 RGB); defaults to black
 	 * @param {number} [translateX=0] - world-to-screen X translate (matches `Camera2d.draw()`)
 	 * @param {number} [translateY=0] - world-to-screen Y translate
+	 * @param {Matrix3d|null} [turn] - how a turned camera turns its view
 	 */
-	setLightUniforms(lights, ambient, translateX = 0, translateY = 0) {
+	setLightUniforms(
+		lights,
+		ambient,
+		translateX = 0,
+		translateY = 0,
+		turn = null,
+	) {
 		// scratch is allocated lazily on first call so non-lit scenes
 		// don't pay for it
 		if (this._lightUniformsScratch === undefined) {
@@ -1829,6 +1836,7 @@ export default class WebGLRenderer extends Renderer {
 			translateX,
 			translateY,
 			this._lightUniformsScratch,
+			turn,
 		);
 
 		this.activeLightCount = u.count;

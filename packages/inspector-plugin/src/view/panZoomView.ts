@@ -23,7 +23,8 @@ const after = new Vector2d();
 
 /**
  * The view of a 2D game: a drag slides it, the wheel zooms it around the
- * pointer.
+ * pointer. A camera that is turned, or leans back, stays so: places are read
+ * through its own conversions, which count its roll, its pitch and its offset.
  *
  * The position is written directly rather than through `moveTo`, which keeps
  * a camera inside its bounds: the inspector's view goes past the level's
@@ -36,6 +37,8 @@ export class PanZoomView implements ViewControl {
 	private savedX = 0;
 	private savedY = 0;
 	private savedZoom = 1;
+	/** what the corners of the game's view show of the world */
+	private readonly savedCorners = [0, 1, 2, 3].map(() => new Vector2d());
 	private savedTarget: Vector2d | Vector3d | null = null;
 	private savedAxis = 0;
 
@@ -54,9 +57,12 @@ export class PanZoomView implements ViewControl {
 	}
 
 	place(): ViewPlace {
-		const shown = this.camera.worldView;
+		this.middle(before);
 		return {
-			at: { x: thousandths(shown.centerX), y: thousandths(shown.centerY) },
+			at: {
+				x: thousandths(before.x + this.world.pos.x),
+				y: thousandths(before.y + this.world.pos.y),
+			},
 			looking: null,
 		};
 	}
@@ -82,25 +88,28 @@ export class PanZoomView implements ViewControl {
 	}
 
 	gameFrame(): ScreenRect | null {
-		const camera = this.camera;
-		// the corners of the view the game had, where this view shows them
-		const topLeft = camera.worldToLocal(this.savedX, this.savedY, before);
-		const x = topLeft.x;
-		const y = topLeft.y;
-		const bottomRight = camera.worldToLocal(
-			this.savedX + camera.width / this.savedZoom,
-			this.savedY + camera.height / this.savedZoom,
-			after,
-		);
-		return { x, y, width: bottomRight.x - x, height: bottomRight.y - y };
+		// the view the game had, turned as this one is, where this one shows
+		// it: a rectangle, or the box around it when the camera leans
+		const corners = this.savedCorners.map(({ x, y }) => {
+			return this.camera.worldToLocal(x, y, new Vector2d());
+		});
+		const across = corners.map(({ x }) => x);
+		const down = corners.map(({ y }) => y);
+		const x = Math.min(...across);
+		const y = Math.min(...down);
+		return {
+			x,
+			y,
+			width: Math.max(...across) - x,
+			height: Math.max(...down) - y,
+		};
 	}
 
 	drag(dx: number, dy: number): void {
-		const camera = this.camera;
-		this.moveTo(
-			camera.pos.x - dx / camera.zoom,
-			camera.pos.y - dy / camera.zoom,
-		);
+		// measured in the middle: a camera that leans shows more at the top
+		this.middle(before);
+		this.middle(after, dx, dy);
+		this.slide(before.x - after.x, before.y - after.y);
 	}
 
 	zoomAt(factor: number, screenX: number, screenY: number): void {
@@ -109,10 +118,7 @@ export class PanZoomView implements ViewControl {
 		camera.localToWorld(screenX, screenY, before);
 		camera.zoom = math.clamp(camera.zoom * factor, MIN_ZOOM, MAX_ZOOM);
 		camera.localToWorld(screenX, screenY, after);
-		this.moveTo(
-			camera.pos.x + before.x - after.x,
-			camera.pos.y + before.y - after.y,
-		);
+		this.slide(before.x - after.x, before.y - after.y);
 	}
 
 	frame(target: Renderable): void {
@@ -131,15 +137,10 @@ export class PanZoomView implements ViewControl {
 			MIN_ZOOM,
 			MAX_ZOOM,
 		);
-		this.moveTo(
-			bounds.centerX -
-				this.world.pos.x -
-				camera.width / camera.zoom / 2 -
-				camera.offset.x,
-			bounds.centerY -
-				this.world.pos.y -
-				camera.height / camera.zoom / 2 -
-				camera.offset.y,
+		this.middle(before);
+		this.slide(
+			bounds.centerX - this.world.pos.x - before.x,
+			bounds.centerY - this.world.pos.y - before.y,
 		);
 	}
 
@@ -188,7 +189,28 @@ export class PanZoomView implements ViewControl {
 		this.savedZoom = camera.zoom;
 		this.savedTarget = camera.target;
 		this.savedAxis = camera.follow_axis;
+		const { width, height } = camera;
+		this.savedCorners.forEach((corner, i) => {
+			const right = (i & 1) === 0 ? -width / 2 : width / 2;
+			const down = (i & 2) === 0 ? -height / 2 : height / 2;
+			this.middle(corner, right, down);
+		});
 		camera.unfollow();
+	}
+
+	// the point of the world in the middle of the view, or so many screen
+	// pixels to its right and below
+	private middle(out: Vector2d, right = 0, down = 0): void {
+		const { screenX, screenY, width, height } = this.camera;
+		this.camera.localToWorld(
+			screenX + width / 2 + right,
+			screenY + height / 2 + down,
+			out,
+		);
+	}
+
+	private slide(x: number, y: number): void {
+		this.moveTo(this.camera.pos.x + x, this.camera.pos.y + y);
 	}
 
 	private moveTo(x: number, y: number): void {

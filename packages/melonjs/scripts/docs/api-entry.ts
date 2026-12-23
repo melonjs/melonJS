@@ -112,9 +112,15 @@ export {
 	type RapierJointDefinition,
 } from "../../../rapier2d-adapter/src/index.ts";
 export {
+	type CenterOfMass,
 	Rapier3dAdapter,
 	type Rapier3dAdapterOptions,
 	type Rapier3dJointDefinition,
+	Vehicle,
+	type VehicleDefinition,
+	VehicleWheel,
+	type VehicleWheelDefinition,
+	type VehicleWheelSettings,
 	type Vector3Like,
 } from "../../../rapier3d-adapter/src/index.ts";
 export { SpinePlugin } from "../../../spine-plugin/src/index.js";

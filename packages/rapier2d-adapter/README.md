@@ -143,6 +143,8 @@ body.setBounce(restitution)
 body.collisionType / body.collisionMask // read the first shape's values, write every shape's
 ```
 
+The body's turn is drawn on top of the `currentTransform` its renderable had when the body was made: scale, flip or turn a sprite before `addChild()`, and it stays that way.
+
 The adapter has the same operations as `app.world.adapter.X(renderable, ...)`, except `setMass` and `setBounce`. Rapier's own methods stay available on the body: type it as `RapierAdapter.Body` to reach them.
 
 ```ts

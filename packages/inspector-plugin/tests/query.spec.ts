@@ -511,6 +511,39 @@ describe("the query API", () => {
 		crate.alpha = 1;
 	});
 
+	it("says how tall a sprite stands, changes it, and how far the view leans", () => {
+		const rowsOf = (id: string, title: string) =>
+			query
+				.inspect(id)
+				?.sections.find((section) => section.title === title)
+				?.rows.map((row) => [row.label, row.value]);
+		const [heroNode] = query.find({ name: "hero" });
+		expect(rowsOf(heroNode.id, "Extrusion")).toBeUndefined();
+		hero.extrusion = { height: 40, taper: 0.8 };
+		expect(rowsOf(heroNode.id, "Extrusion")).toEqual([
+			["Height", "40"],
+			["Elevation", "0"],
+			["Taper", "0.8"],
+			["Shade", "0.45"],
+			["Shadow opacity", "0.25"],
+			["Shadow offset", "0.5, 0.5"],
+		]);
+		expect(query.set(heroNode.id, "extrusion.height", 60).set).toBe(true);
+		expect(hero.extrusion?.height).toBe(60);
+
+		const [cameraNode] = query.overview().cameras;
+		app.viewport.pitch = Math.PI / 6;
+		app.viewport.roll = Math.PI / 2;
+		const camera = rowsOf(cameraNode.id, "Camera");
+		app.viewport.pitch = app.viewport.roll = 0;
+		expect(camera).toEqual(
+			expect.arrayContaining([
+				["Pitch", "30°"],
+				["Roll", "90°"],
+			]),
+		);
+	});
+
 	it("says what is under a point of the screen, and selects for the person looking", () => {
 		expect(query.at(140, 120).map((node) => node.name)).toEqual(["crate"]);
 		expect(query.at(300, 10)).toEqual([]);

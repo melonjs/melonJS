@@ -27,6 +27,8 @@ export interface ExampleMeta {
 	module: string;
 	/** the name that file exports the component under */
 	component: string;
+	/** folders of `src/examples/` holding code it shares with another example: the code panel lists it too */
+	shared?: string[];
 	/** one type (Game, Demo or Tool), at least one dimension, then any other tag that applies */
 	tags: Tag[];
 	/** when the example was added (YYYY-MM-DD): the "Newest" order, and a "New" badge for a month */

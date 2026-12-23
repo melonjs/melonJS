@@ -6,6 +6,7 @@ import {
 	Container,
 	Ellipse,
 	Light2d,
+	Matrix3d,
 	Sprite,
 	Stage,
 	state,
@@ -27,13 +28,14 @@ import {
 // because it gave Stage a renderer-specific shape; lights/ambient
 // stay on Stage, the GPU-shape packing lives in `video/webgl/lighting`).
 const _packScratch = createLightUniformScratch();
-function packStage(stage, translateX = 0, translateY = 0) {
+function packStage(stage, translateX = 0, translateY = 0, turn = null) {
 	return packLights(
 		stage._activeLights,
 		stage.ambientLightingColor,
 		translateX,
 		translateY,
 		_packScratch,
+		turn,
 	);
 }
 
@@ -1065,6 +1067,24 @@ describe("Light2d + Stage lighting", () => {
 			const u = packStage(stage, 50, 30);
 			expect(u.positions[0]).toBe(150); // 200 − 50
 			expect(u.positions[1]).toBe(120); // 150 − 30
+
+			app.world.removeChildNow(light, true);
+		});
+
+		it("turns them with a turned camera, about the middle of its view", () => {
+			const stage = freshLitState();
+			const light = new Light2d(200, 150, 40, 40);
+			app.world.addChild(light);
+
+			// a quarter turn about (100, 80), of a light 50 to its right and
+			// 40 below it once translated
+			const turn = new Matrix3d()
+				.translate(100, 80)
+				.rotate(Math.PI / 2)
+				.translate(-100, -80);
+			const u = packStage(stage, 50, 30, turn);
+			expect(u.positions[0]).toBeCloseTo(60, 3);
+			expect(u.positions[1]).toBeCloseTo(130, 3);
 
 			app.world.removeChildNow(light, true);
 		});

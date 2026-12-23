@@ -603,6 +603,12 @@ describe("audio", () => {
 					},
 				],
 				[
+					"volume",
+					() => {
+						return audio.volume("nope", 1);
+					},
+				],
+				[
 					"stereo",
 					() => {
 						return audio.stereo("nope", 0);
@@ -688,6 +694,12 @@ describe("audio", () => {
 					return audio.rate(CLIP, 1.5);
 				}).not.toThrow();
 				expect(typeof audio.rate(CLIP)).toBe("number");
+
+				// volume (setter + getter)
+				expect(() => {
+					return audio.volume(CLIP, 0.5);
+				}).not.toThrow();
+				expect(typeof audio.volume(CLIP)).toBe("number");
 
 				// stereo (setter + getter)
 				expect(() => {

@@ -127,7 +127,7 @@ export function regionSprite(
 	if (scaleX !== 1 || scaleY !== 1) {
 		made.scale(scaleX, scaleY);
 	}
-	return made as unknown as Renderable;
+	return made;
 }
 
 /** what every renderer has to draw an image repeated: see `ImageLayer` */
@@ -374,7 +374,7 @@ export function createObjectTile(
 				);
 				made.anchorPoint.set(0, 0);
 				made.pos.set(0, 0);
-				return made as unknown as Renderable;
+				return made;
 			}
 			return sprite(tile.region, 0, 0, width / tw, height / th);
 		}

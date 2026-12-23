@@ -48,12 +48,17 @@ import {
 	tiltOntoPlane,
 } from "./groundshadow.js";
 import Renderable from "./renderable.js";
+import { shapeMeshSettings } from "./shapegeometry.ts";
 
 /**
  * additional import for TypeScript
  * @import CanvasRenderer from "./../video/canvas/canvas_renderer.js";
  * @import WebGLRenderer from "./../video/webgl/webgl_renderer.js";
  * @import Camera2d from "../camera/camera2d.ts";
+ * @import Frustum from "../camera/frustum.ts";
+ * @import {Box3d} from "../geometries/box3d.ts";
+ * @import {Capsule3d} from "../geometries/capsule3d.ts";
+ * @import {Sphere} from "../geometries/sphere.ts";
  * @import {Light3d} from "../lighting/light3d.ts";
  * @import {CompressedImage} from "../loader/parsers/compressed_textures/compressed_image.js";
  * @import GLShader from "../video/webgl/glshader.js";
@@ -539,6 +544,7 @@ function buildTextureGroups(
  * @typedef {object} MeshSettings
  * @property {string} [model] - name of a preloaded model: an OBJ (type "obj"), or a glTF of one part (type "gltf" or "glb"; see `node` for a larger one). Vertex normals come with it — the file's own, or for an OBJ without any, generated from its faces — so a model can be `lit`. A glTF brings its texture and material too, is kept at the size it was modelled at times `scale` (or fitted to `width` and `height` when those are given instead), and is turned into the engine's space (`rightHanded`). Its own origin is what `x` and `y` place. Any setting given here wins over the file's.
  * @property {string|number} [node] - with a glTF `model` of several parts, the one to draw: its name, or its index in the `nodes` of {@link loader.getGLTF}. To draw them all, or to play the file's animations, use a {@link GLTFModel}.
+ * @property {Box3d|Sphere|Capsule3d} [shape] - a shape to draw, at its own size and place, instead of a `model`: a floor, a wall, a crate, a ball. The one a body collides with can be given to both, and a {@link Box3d} with no height is a flat floor. It comes with its normals, so it can be `lit`, and with texture coordinates that show the whole texture on each face of a box, and once round a ball: `uvScale` repeats it, and `uvMapping: "object"` spreads it evenly over sides of different sizes.
  * @property {Float32Array|number[]} [vertices] - vertex positions as x,y,z triplets (alternative to `model`)
  * @property {Float32Array|number[]} [uvs] - texture coordinates as u,v pairs (alternative to `model`)
  * @property {Uint16Array|Uint32Array|number[]} [indices] - triangle vertex indices (alternative to `model`). A `Uint32Array` is preserved as-is for meshes past 65535 vertices — which is what the glTF parser emits for them — while a plain array is materialized as `Uint16Array`
@@ -550,6 +556,7 @@ function buildTextureGroups(
  * @property {boolean} [normalize=true] - fit the source geometry into a `[-0.5, 0.5]` unit cube before scaling, so `width`/`height` behave like a Sprite. Set `false` to keep the geometry's real-world coordinates — required when several meshes share one coordinate space (e.g. nodes of an imported glTF scene) so their relative scale and layout are preserved.
  * @property {number} [scale] - world-space scale (pixels per source unit) for the Camera3d path; defaults to `width`. Set this when `width`/`height` describe the renderable's world bounds (frustum culling) rather than the geometry scale — see {@link Mesh#meshScale}.
  * @property {boolean} [rightHanded=false] - treat the source as right-handed (Y-up, e.g. glTF) under the `Camera3d` world path. The default Y-up→Y-down bridge negates Y only (a reflection, which mirrors the scene left/right); `true` negates Y **and** Z (a rotation) so chirality is preserved and the result matches the authoring tool. See {@link Mesh#rightHanded}.
+ * @property {"+z"|"-z"} [front="+z"] - the side of its file the model faces, for `yaw`, `lookAt` and a camera's `followRotation`. See {@link Mesh#front}.
  * @property {string} [textureRepeat] - texture wrap mode (`"repeat"` / `"repeat-x"` / `"repeat-y"` / `"no-repeat"`) this mesh samples its texture with (per-mesh — it does not modify the shared texture, so other meshes/sprites using the same image are unaffected). Use `"repeat"` when the geometry's UVs fall outside the `[0, 1]` range and rely on the texture tiling (e.g. glTF assets, whose default sampler wrap is REPEAT) — otherwise the texture clamps to its edge texels and looks flat. Omit it on a mesh with a UV transform (`uvScale`, `uvOffset` or `uvRotation` away from their defaults) and the mesh samples with `"repeat"`, so the texture tiles. Ignored for the white-pixel fallback. Note: REPEAT on a non-power-of-two texture requires WebGL 2.
  * @property {number|number[]|Vector2d} [uvScale=[1, 1]] - how many times the texture repeats across the mesh's texture coordinates: `[4, 1]` tiles it four times along U, a single number tiles both axes alike, and `[1 / 4, 1 / 4]` shows a quarter of it (one frame of a 4 × 4 sheet). Applied to the coordinates when the mesh is drawn, never to the geometry. See {@link Mesh#uvScale} for the whole transform.
  * @property {number|number[]|Vector2d} [uvOffset=[0, 0]] - shifts the texture, in texture units: 1 is the texture's whole width (or height). Change it every frame to scroll a river, a conveyor belt or clouds. See {@link Mesh#uvOffset}.
@@ -598,15 +605,23 @@ function buildTextureGroups(
  */
 
 /**
- * The settings with the `model` they name found: as they are for an OBJ, and
- * filled in from the file for a glTF.
+ * The settings with their geometry found: the `model` they name, as they are
+ * for an OBJ and filled in from the file for a glTF, or the `shape` they hold.
  * @param {MeshSettings} settings - the mesh settings
  * @returns {MeshSettings} the settings to build the mesh from
- * @throws {Error} if no model is loaded under that name
+ * @throws {Error} if no model is loaded under that name, or if it is given a
+ * shape as well
  * @ignore
  * @internal
  */
 function resolveModel(settings) {
+	if (settings.shape !== undefined) {
+		const { shape, ...own } = settings;
+		if (own.model !== undefined) {
+			throw new Error("Mesh: give it a `shape` or a `model`, not both");
+		}
+		return { ...shapeMeshSettings(shape), ...own };
+	}
 	if (typeof settings.model !== "string" || getOBJ(settings.model)) {
 		return settings;
 	}
@@ -761,6 +776,14 @@ export default class Mesh extends Renderable {
 	 *
 	 * // one part of a glTF kit
 	 * let rock = new me.Mesh(0, 0, { model: "rocks", node: "rock_02", scale: 40 });
+	 *
+	 * // a tiled floor, 2000 by 2000, its surface at y = 0
+	 * let floor = new me.Mesh(0, 0, {
+	 *     shape: new me.Box3d(0, 0, 0, 2000, 0, 2000),
+	 *     texture: "tiles",
+	 *     uvScale: 20,
+	 *     lit: true,
+	 * });
 	 *
 	 * // create from OBJ with explicit texture (no MTL needed)
 	 * let mesh = new me.Mesh(0, 0, {
@@ -1742,6 +1765,18 @@ export default class Mesh extends Renderable {
 		this.rightHanded = settings.rightHanded === true;
 
 		/**
+		 * The side of its file the model faces: `"+z"`, as glTF has it, or
+		 * `"-z"` for one made the other way round, such as the cars of Kenney's
+		 * packs. {@link Mesh#yaw} and {@link Mesh#lookAt} turn that side, and
+		 * a camera with {@link Camera2d#followRotation} stays behind it. It
+		 * draws the same either way.
+		 * @type {"+z"|"-z"}
+		 * @default "+z"
+		 * @since 20.24.0
+		 */
+		this.front = settings.front ?? "+z";
+
+		/**
 		 * Uniform world-space scale (pixels per source unit) applied along the
 		 * Camera3d world path. Defaults to `width`. Scene loaders (e.g. glTF)
 		 * set this independently of `width` / `height` so those can describe
@@ -2714,6 +2749,40 @@ export default class Mesh extends Renderable {
 	}
 
 	/**
+	 * Whether any of the mesh may be in a frustum: a sphere round its own
+	 * geometry, wherever that lies from the mesh's origin. A piece of road
+	 * modelled from one of its ends has all of it on one side.
+	 * @param {Frustum} frustum - the frustum
+	 * @returns {boolean} false when none of it is
+	 * @ignore
+	 * @internal
+	 */
+	_isInFrustum(frustum) {
+		this._updateLocalCenter();
+		const lo = this._lmin;
+		const hi = this._lmax;
+		if (!(lo[0] <= hi[0])) {
+			return false;
+		}
+		const m = this._composeModelMatrix().val;
+		const { _lcx: x, _lcy: y, _lcz: z } = this;
+		// the matrix places the mesh in its parent: the rest of the way comes
+		// from the parents
+		const at = this.getAbsolutePosition();
+		const size = Math.max(
+			Math.hypot(m[0], m[1], m[2]),
+			Math.hypot(m[4], m[5], m[6]),
+			Math.hypot(m[8], m[9], m[10]),
+		);
+		return frustum.intersectsSphere(
+			m[0] * x + m[4] * y + m[8] * z + m[12] - this.pos.x + at.x,
+			m[1] * x + m[5] * y + m[9] * z + m[13] - this.pos.y + at.y,
+			m[2] * x + m[6] * y + m[10] * z + m[14] - this.depth + at.z,
+			(size * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])) / 2,
+		);
+	}
+
+	/**
 	 * The mesh's world-space 3D axis-aligned bounding box. This is the 3D analog
 	 * of {@link Renderable#getBounds} (which returns a flat 2D box from
 	 * `width`/`height` and so cannot describe a mesh's real extent).
@@ -3409,7 +3478,7 @@ export default class Mesh extends Renderable {
 	 * direction is `Math.atan2(x, z)`.
 	 *
 	 * Its front is its file's +Z side, which is where a model's face is meant to
-	 * be. So a glTF starts at `Math.PI`, facing the camera, and an OBJ at 0,
+	 * be, unless {@link Mesh#front} says otherwise. So a glTF starts at `Math.PI`, facing the camera, and an OBJ at 0,
 	 * facing away.
 	 *
 	 * Read from {@link Renderable#currentTransform} each time, so it stays right
@@ -3486,7 +3555,7 @@ export default class Mesh extends Renderable {
 	 * @internal
 	 */
 	_turn() {
-		return modelTurn(this.currentTransform, this.rightHanded, true);
+		return modelTurn(this.currentTransform, this.rightHanded, true, this.front);
 	}
 
 	/**

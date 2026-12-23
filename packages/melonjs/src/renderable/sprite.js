@@ -10,6 +10,7 @@ import { vector2dPool } from "../math/vector2d.ts";
 import { on, STATE_PAUSE } from "../system/event.ts";
 import Texture2d from "./../video/texture/texture2d.ts";
 import { resolveAnchorPoint } from "./anchorPoint.ts";
+import Extrusion from "./extrusion.ts";
 import FrameAnimation from "./frameAnimation.js";
 import Renderable from "./renderable.js";
 
@@ -25,6 +26,8 @@ const VIDEO_GESTURES = ["touchstart", "touchend", "click", "keydown"];
  * @import {TextureAtlas} from "./../video/texture/atlas.js";
  * @import {Vector2d} from "../math/vector2d.ts";
  * @import Renderer from "./../video/renderer.js";
+ * @import Camera2d from "./../camera/camera2d.ts";
+ * @import {ExtrusionSettings} from "./extrusion.ts";
  * @import {CompressedImage} from "../loader/parsers/compressed_textures/compressed_image.js";
  */
 
@@ -47,6 +50,7 @@ export default class Sprite extends Renderable {
 	 * @param {number} [settings.flipY] - flip the sprite on the vertical axis
 	 * @param {string|Vector2d|{x:number,y:number}} [settings.anchorPoint={x:0.5, y:0.5}] - Anchor point to draw the frame at (defaults to the center of the frame). Also accepts the named presets `"center"`, `"top"`, `"bottom"`, `"left"`, `"right"`, `"top-left"`, `"top-right"`, `"bottom-left"`, `"bottom-right"`. For spritesheet atlases the anchor also becomes the cached atlas's per-frame pivot (see {@link TextureAtlas}).
 	 * @param {HTMLImageElement|HTMLCanvasElement|OffscreenCanvas|ImageBitmap|Texture2d|string} [settings.normalMap] - optional normal-map texture used for per-pixel lighting (SpriteIlluminator-style). Same layout/UVs as `settings.image`. When omitted (default), the sprite renders unlit and pays no extra cost. Lit on the GPU renderers, WebGL and WebGPU. The Canvas renderer cannot light a sprite per pixel: it draws the sprite unlit, and logs one console warning when lights are on (see {@link Sprite#normalMap}). An `HTMLVideoElement` is refused with a `TypeError`: a normal map is uploaded to the GPU once, so a video would stay on its first frame. For animated artwork, use one static normal atlas laid out like the color atlas (see {@link TextureAtlas}).
+	 * @param {ExtrusionSettings} [settings.extrusion] - gives it a height, sides and a shadow, for a view seen from above that leans back (see {@link Sprite#extrusion})
 	 * @param {object} [settings.bodyDef] - declarative, adapter-portable body definition, applied when this sprite is added to a container. Its `shapes` may name a collision shape file preloaded as JSON, paired with `id`. See {@link Renderable#bodyDef} and {@link BodyDefinitionInit}
 	 * @param {number} [settings.shininess=0] - specular exponent: how tight this sprite's highlight is, or 0 for none. Needs a `normalMap` — see {@link Sprite#shininess}
 	 * @example
@@ -154,6 +158,14 @@ export default class Sprite extends Renderable {
 		 * @internal
 		 */
 		this._normalMap = null;
+
+		/**
+		 * backing field for the `extrusion` accessor
+		 * @type {Extrusion | null}
+		 * @ignore
+		 * @internal
+		 */
+		this._extrusion = null;
 
 		/**
 		 * How tight this sprite's specular highlight is, or `0` (the default)
@@ -437,6 +449,10 @@ export default class Sprite extends Renderable {
 		// nothing without one (see Sprite#shininess)
 		if (typeof settings.shininess === "number") {
 			this.shininess = settings.shininess;
+		}
+
+		if (typeof settings.extrusion === "object") {
+			this.extrusion = settings.extrusion;
 		}
 
 		// store/reset the current atlas information if specified
@@ -948,7 +964,6 @@ export default class Sprite extends Renderable {
 	/**
 	 * update function. <br>
 	 * automatically called by the game manager {@link game}
-	 * @protected
 	 * @param {number} dt - time since the last update in milliseconds.
 	 * @returns {boolean} true if the Sprite is dirty
 	 */
@@ -1037,16 +1052,71 @@ export default class Sprite extends Renderable {
 	}
 
 	/**
+	 * Gives the sprite a height, for a game seen from above under a camera
+	 * that leans back ({@link Camera2d#pitch}): a picture taken from above
+	 * then has sides, a top that stands over the ground, and a shadow, and
+	 * leans the right way as the view moves and turns. A tree, a wall, a
+	 * tent, a car. `null`, the default, leaves it lying on the ground.
+	 *
+	 * The picture is drawn a few times, each a little higher than the one
+	 * before, so its sides take the colours of its edges ("sprite
+	 * stacking"). `height` is how tall it is, in world units, and
+	 * `elevation` how far above the ground its bottom is; `taper` narrows it
+	 * toward the top, 1 to a point, `shade` darkens its sides, and `layers`
+	 * says how many times it is drawn, one every 3 units by default. Its
+	 * shadow falls by `shadowOffset` for each unit of height, the same way
+	 * whichever way the sprite or the view turns; `shadowOpacity: 0` for
+	 * none.
+	 *
+	 * Set it to an object of settings; read back, it has them all, and each
+	 * can be changed or tweened on its own. The sprite's bounds, its body and
+	 * the pointer stay with its picture on the ground, and so does its place
+	 * in the drawing order: what stands nearer the bottom of the screen
+	 * should be drawn after what is behind it, which a world sorted on `"y"`
+	 * does ({@link Container#sortOn}). Under a camera that does not lean, it
+	 * stands away from the middle of the view. A floating sprite, or one under
+	 * a `Camera3d`, is drawn flat.
+	 * @type {Extrusion | null}
+	 * @default null
+	 * @since 20.24.0
+	 * @example
+	 * const tent = new Sprite(x, y, {
+	 *     image: "tent",
+	 *     extrusion: { height: 40, taper: 0.8 },
+	 * });
+	 * // a car that jumps: its shadow stays on the ground
+	 * car.extrusion = { height: 14 };
+	 * new Tween(car.extrusion).to({ elevation: 60 }).yoyo(true).repeat(1).start();
+	 */
+	get extrusion() {
+		return this._extrusion;
+	}
+
+	/** @param {Extrusion | ExtrusionSettings | null} value */
+	set extrusion(value) {
+		this._extrusion = value === null ? null : new Extrusion(value);
+		this.isDirty = true;
+	}
+
+	/**
 	 * draw this sprite (automatically called by melonJS)
 	 * @param {Renderer} renderer - a renderer instance
+	 * @param {Camera2d} [viewport] - the camera it is drawn for
 	 */
-	draw(renderer) {
+	draw(renderer, viewport) {
 		// do nothing if we are flickering (time-based, frame-rate independent)
 		if (
 			this._flicker.isFlickering &&
 			Math.floor(this._flicker.elapsed / FLICKER_INTERVAL_MS) % 2 !== 0
 		) {
 			return;
+		}
+		if (this._extrusion !== null) {
+			const eye = viewport?._eye;
+			if (eye != null && !this.isFloating) {
+				this._extrusion.draw(this, renderer, eye);
+				return;
+			}
 		}
 		this.drawFrame(renderer, this.pos.x, this.pos.y);
 	}
