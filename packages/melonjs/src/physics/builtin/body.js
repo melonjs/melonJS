@@ -42,6 +42,7 @@ const BLOCKED_DOWN = 8;
  * @import Renderable from "../../renderable/renderable.js";
  * @import Sprite from "../../renderable/sprite.js";
  * @import NineSliceSprite from "../../renderable/nineslicesprite.js";
+ * @import {Matrix3d} from "../../math/matrix3d.ts";
  * @import {Vector2d} from "../../math/vector2d.ts";
  * @import {Vector3d} from "../../math/vector3d.ts";
  * @import ResponseObject from "../response.js";
@@ -208,6 +209,15 @@ export default class Body {
 		 * sprite.body.angle = Math.PI / 4;
 		 */
 		this.angle = 0;
+
+		/**
+		 * The renderable's `currentTransform` before the body first turned it,
+		 * scaled or flipped: the turn is drawn on top of it.
+		 * @type {Matrix3d|null}
+		 * @ignore
+		 * @internal
+		 */
+		this._stood = null;
 
 		/**
 		 * Angular velocity in radians per frame. Default `0` — bodies that
@@ -698,6 +708,7 @@ export default class Body {
 	 * the next integration step. The renderable turns about the centre of
 	 * the body's shapes, whatever its `anchorPoint`; the shapes themselves
 	 * are not rotated (see {@link Body#rotate} for that).
+	 * It keeps the scale or the flip it had before its body first turned it.
 	 * @param {number} rad - target angle in radians
 	 * @example
 	 * // turret aims at the player every frame:
@@ -759,6 +770,7 @@ export default class Body {
 		const anchored = ancestor.anchorPoint !== undefined;
 		const cx = bounds.centerX - (anchored ? anchorOffsetX(ancestor) : 0);
 		const cy = bounds.centerY - (anchored ? anchorOffsetY(ancestor) : 0);
+		this._stood ??= t.clone();
 		t.identity();
 		if (this.angle !== 0) {
 			if (cx !== 0 || cy !== 0) {
@@ -769,6 +781,7 @@ export default class Body {
 				t.rotate(this.angle);
 			}
 		}
+		t.multiply(this._stood);
 	}
 
 	/**

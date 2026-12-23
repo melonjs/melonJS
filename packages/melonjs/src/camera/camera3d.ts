@@ -6,7 +6,7 @@ import {
 } from "../geometries/ray3d.ts";
 import { warnOnce } from "../lang/console.js";
 import { Color } from "../math/color.ts";
-import { clamp, EPSILON } from "../math/math.ts";
+import { clamp, damp, EPSILON } from "../math/math.ts";
 import { Matrix3d } from "../math/matrix3d.ts";
 import type { ObservableVector3d } from "../math/observableVector3d.ts";
 import { Quaternion } from "../math/quaternion.ts";
@@ -14,10 +14,11 @@ import { Vector2d } from "../math/vector2d.ts";
 import { Vector3d } from "../math/vector3d.ts";
 import type Container from "./../renderable/container.js";
 import type Renderable from "./../renderable/renderable.js";
+import timer from "../system/timer.ts";
 import type { XYPoint } from "../utils/types.ts";
 import type Renderer from "./../video/renderer.js";
 import { markContentChanged } from "./../video/texture/revision.js";
-import Camera2d from "./camera2d.ts";
+import Camera2d, { dampingRate } from "./camera2d.ts";
 import type { Fog3dState, FogMode, FogOptions } from "./fog.ts";
 import Frustum, {
 	type FrustumOptions,
@@ -68,6 +69,36 @@ const _bScratchB = new Vector3d();
 // getRight / getUp / getForward. Only forward needs one: `rollFromLocalUp`
 // takes the up axis as three scalars and never writes to it.
 const _sbForward = new Vector3d();
+// where a follower's place is from its target, turned with it
+const _followPlace = new Vector3d();
+
+/**
+ * Turn an offset about the vertical.
+ * @param v - the offset, changed in place
+ * @param yaw - the angle, as {@link Camera3d#yaw}
+ * @ignore
+ */
+function turnAboutY(v: Vector3d, yaw: number): void {
+	const sin = Math.sin(yaw);
+	const cos = Math.cos(yaw);
+	v.set(v.x * cos + v.z * sin, v.y, v.z * cos - v.x * sin);
+}
+
+/**
+ * Which way a renderable faces on the ground, as {@link Camera3d#yaw}: a
+ * model's own `yaw`, which counts how its file is turned, or where any other
+ * renderable's transform turns +z.
+ * @param target - the renderable
+ * @returns the angle, in radians
+ * @ignore
+ */
+function yawOf(target: Renderable): number {
+	if ("yaw" in target && typeof target.yaw === "number") {
+		return target.yaw;
+	}
+	const { val } = target.currentTransform;
+	return Math.atan2(val[8], val[10]);
+}
 
 /**
  * True when every component of `v` is finite.
@@ -212,12 +243,11 @@ function rollFromLocalUp(
  *   {@link Camera3d#getBasis} and writable with {@link Camera3d#setBasis},
  *   which is how a camera is posed over a curved surface where up is the
  *   surface normal and no pitch and yaw pair expresses it.
- * - **Follow offset (PR B scope).** When a target is set,
- *   `followOffset` is applied in **world space**:
- *   `camera.pos = target.pos + followOffset`. Target-rotation-aware
- *   follow (spring-arm style, where the offset
- *   rotates with the target's orientation) is deferred until a
- *   showcase needs it (e.g. AfterBurner's banking jet).
+ * - **Follow offset.** When a target is set, the camera sits at
+ *   `target.pos + followOffset`, exactly or, with the `damping` given to
+ *   `follow()`, trailing behind. The offset is in world space, or, with
+ *   `followRotation`, turned with the target: the camera stays behind its
+ *   back.
  *
  * Known limitations (PR B scope):
  * - `Light2d` is 2D-only — visible artifacts under perspective.
@@ -400,7 +430,9 @@ export default class Camera3d extends Camera2d {
 	 * pitch the camera up.
 	 * @default 0
 	 */
-	pitch: number;
+	override get pitch(): number {
+		return this._pitch;
+	}
 
 	/**
 	 * Y-axis rotation in radians (look left/right). Positive values
@@ -417,10 +449,8 @@ export default class Camera3d extends Camera2d {
 	 * Completes the `pitch` / `yaw` / `roll` trio. Note this is NOT the
 	 * inherited {@link Renderable#rotation}: a 3D camera builds its view
 	 * from these three angles and never reads `currentTransform`, which
-	 * is why `camera.rotate()` on a `Camera3d` is silently inert. A
-	 * `Camera2d` is the other way round — it has no `roll` because a
-	 * screen-plane rotation IS its only rotation, and `rotate()` already
-	 * does it through `currentTransform`.
+	 * is why `camera.rotate()` on a `Camera3d` is silently inert. The
+	 * {@link Camera2d#roll} of a 2D camera is that transform.
 	 * @default 0
 	 * @example
 	 * // bank with the player's steering, as a flight game would
@@ -489,17 +519,28 @@ export default class Camera3d extends Camera2d {
 		this._roll = value;
 	}
 
+	// a part of the view, as the roll: it leans no projection
+	override set pitch(value: number) {
+		this._pitch = value;
+	}
+
 	/**
 	 * World-space offset from the followed target. When `target` is
 	 * set via {@link Camera2d#follow}, the camera position resolves to
 	 * `target.pos + followOffset`. Common usage: `(0, -2, -8)` for a
 	 * behind-and-above third-person view.
 	 *
-	 * Treated as world-space in this release — target-rotation-aware
-	 * follow (where the offset rotates with the target's orientation,
-	 * spring-arm style) is deferred until a
-	 * showcase needs it (e.g. AfterBurner's banking jet).
+	 * In world space: a target that turns is seen from another side. With
+	 * {@link Camera2d#followRotation} it turns about the vertical with the
+	 * target, whose front is then +z: `(0, -2, -8)` stays behind its back.
 	 * @default (0, 0, 0)
+	 * @example
+	 * // behind a car, and above it, looking down at the road ahead
+	 * camera.followRotation = true;
+	 * camera.rotationDamping = 0.08;
+	 * camera.setFollowOffset(0, -300, -600);
+	 * camera.follow(car, camera.AXIS.BOTH, 0.2);
+	 * camera.pitch = -0.4;
 	 */
 	followOffset: Vector3d;
 
@@ -1935,21 +1976,15 @@ export default class Camera3d extends Camera2d {
 	/**
 	 * Override Camera2d's 2D follow logic to additionally resolve
 	 * `followOffset` against the target's z. When `target` is set, the
-	 * camera's world position becomes `target.pos + followOffset`.
+	 * camera's world position becomes `target.pos + followOffset`, at once
+	 * or, with a `damping` under 1, part of the way each frame as a 2D
+	 * camera does. Under `followRotation`, the camera turns first, and the
+	 * offset with it.
 	 *
 	 * **Semantic change vs Camera2d.follow:** this override **does not
-	 * honor `follow_axis`, `deadzone`, or `smoothFollow` / `damping`**.
-	 * Camera3d tracks its target exactly each frame because the typical
-	 * 3D use case (behind-the-plane follow-cam, third-person orbit) wants
-	 * 1:1 tracking with no scroll-deadzone. If you need damped or
-	 * axis-constrained follow under perspective, set `target = null` and
-	 * lerp `camera.pos` toward the target manually in your `update()`.
-	 *
-	 * **PR B scope:** `followOffset` is treated as **world-space**.
-	 * Target-rotation-aware follow (where the offset rotates with the
-	 * target's orientation, spring-arm style) lands when a
-	 * showcase (AfterBurner's banking jet) demands it.
-	 * @param dt - delta time in milliseconds (ignored — no damping)
+	 * honor `follow_axis` or `deadzone`**, which are ways to scroll a 2D
+	 * view.
+	 * @param dt - delta time in milliseconds
 	 * @ignore
 	 * @internal
 	 */
@@ -1965,10 +2000,30 @@ export default class Camera3d extends Camera2d {
 			// silently lost their depth.
 			const targetZ =
 				"z" in target && typeof target.z === "number" ? target.z : 0;
+			const { pos, depth, damping } = this;
+			// how far the camera is from its place, as it is turned now: it
+			// stays that far while it turns, rather than cutting the corner
+			const place = _followPlace.copy(this.followOffset);
+			const turning = this._turnsWith();
+			if (turning !== null) {
+				turnAboutY(place, this.yaw);
+			}
+			const awayX = pos.x - target.x - place.x;
+			const awayY = pos.y - target.y - place.y;
+			const awayZ = depth - targetZ - place.z;
+			if (turning !== null) {
+				this.yaw = this._easeAngle(this.yaw, yawOf(turning), dt);
+				turnAboutY(place.copy(this.followOffset), this.yaw);
+			}
+			// the same share of the way as Camera2d takes, at any frame rate
+			const left =
+				this.smoothFollow && damping < 1
+					? damp(1, 0, dampingRate(damping), (dt ?? timer.step) / 1000)
+					: 0;
 			this.setPosition(
-				target.x + this.followOffset.x,
-				target.y + this.followOffset.y,
-				targetZ + this.followOffset.z,
+				target.x + place.x + awayX * left,
+				target.y + place.y + awayY * left,
+				targetZ + place.z + awayZ * left,
 			);
 			this.isDirty = true;
 			return;
@@ -2039,7 +2094,16 @@ export default class Camera3d extends Camera2d {
 			Math.sqrt(bounds.width * bounds.width + bounds.height * bounds.height) *
 			0.5;
 		const absPos = obj.getAbsolutePosition();
-		return this.frustum.intersectsSphere(absPos.x, absPos.y, absPos.z, radius);
+		if (this.frustum.intersectsSphere(absPos.x, absPos.y, absPos.z, radius)) {
+			return true;
+		}
+		// that sphere is round the origin, and as large as the flat bounds: a
+		// mesh can be on screen well outside it (duck-typed: `Mesh` imports
+		// this class)
+		const { _isInFrustum } = obj as {
+			_isInFrustum?: (frustum: Frustum) => boolean;
+		};
+		return _isInFrustum?.call(obj, this.frustum) === true;
 	}
 
 	/**
@@ -2188,6 +2252,37 @@ export default class Camera3d extends Camera2d {
 			(1 - (_wsPoint.y * 0.5 + 0.5)) * this.height,
 		);
 		return out;
+	}
+
+	/**
+	 * A 3D view is built from the camera's angles, and never from its own
+	 * transform.
+	 * @returns false
+	 * @ignore
+	 * @internal
+	 */
+	override _isTurned(): boolean {
+		return false;
+	}
+
+	/**
+	 * What stands up in 3D is a model: sprites have no height here.
+	 * @returns null
+	 * @ignore
+	 * @internal
+	 */
+	override _placeEye(): null {
+		return null;
+	}
+
+	/**
+	 * Its pitch is one of those angles: it leans no projection.
+	 * @returns false
+	 * @ignore
+	 * @internal
+	 */
+	override _isPitched(): boolean {
+		return false;
 	}
 
 	/**

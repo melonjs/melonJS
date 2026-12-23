@@ -138,6 +138,39 @@ export function isTiledObject(target: Renderable): boolean {
 	return placedObject(target) !== undefined;
 }
 
+// the tileset an object was placed from
+function tilesetOf(object: object): object | undefined {
+	return asObject(read(asObject(read(object, "tile")), "tileset"));
+}
+
+// the class of the tile an object was placed from: what an object with no
+// class of its own is built by
+function tileClassOf(object: object): string | undefined {
+	const tileset = tilesetOf(object);
+	const id = read(asObject(read(object, "tile")), "tileId");
+	return tileset === undefined
+		? undefined
+		: asText(call(tileset, "getTileClass", id));
+}
+
+// the class an object was given in Tiled
+function ownClassOf(object: object): string | undefined {
+	return asText(read(object, "class")) ?? asText(read(object, "type"));
+}
+
+/**
+ * The class a renderable has in the Tiled map it was built from: its
+ * object's, or that of the tile the object was placed from.
+ * @param target - the renderable
+ * @returns the class, or `undefined` when neither has one
+ */
+export function classInMap(target: Renderable): string | undefined {
+	const object = placedObject(target)?.object;
+	return object === undefined
+		? undefined
+		: (ownClassOf(object) ?? tileClassOf(object));
+}
+
 // what the object is in Tiled: a rectangle, a tile, a text...
 function shapeOf(object: object): string | undefined {
 	if (asNumber(read(object, "gid")) !== undefined) {
@@ -169,10 +202,7 @@ function objectRows(placed: PlacedObject): InspectorProperty[] {
 	return [
 		fixed("Object id", read(object, "id")),
 		fixed("Name in the map", asText(read(object, "name"))),
-		fixed(
-			"Class in the map",
-			asText(read(object, "class")) ?? asText(read(object, "type")),
-		),
+		fixed("Class in the map", ownClassOf(object)),
 		fixed("Object layer", placed.layer),
 		fixed("Shape", shapeOf(object)),
 		fixed("Placed at", { x: read(object, "x"), y: read(object, "y") }),
@@ -192,6 +222,8 @@ function objectRows(placed: PlacedObject): InspectorProperty[] {
 				: formatDegrees(rotation),
 		),
 		fixed("Placed tile", asNumber(read(object, "gid"))),
+		fixed("Class of its tile", tileClassOf(object)),
+		fixed("Tileset", asText(read(tilesetOf(object), "name"))),
 		// its own properties, with those of the tile it was placed from
 		...customRows(call(object, "resolvedProperties")),
 	];

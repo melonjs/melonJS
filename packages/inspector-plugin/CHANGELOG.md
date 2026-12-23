@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.3.0] - _unreleased_
+
+### Added
+- Inspector dock and query: a Vehicle section for a body on wheels (Rapier 3D adapter 1.2): speed, engine force, brake, steering, wheels on the ground and tyre grip
+- Inspector dock and query: the Camera section gives the pitch and the roll of a 2D camera too
+- Inspector dock and query: an Extrusion section for a sprite that stands up (melonJS 20.24): height, elevation, taper, shade and shadow
+- Inspector dock, Scene dock and query: an object placed from a tile in Tiled is told by the class of that tile, which names it when it has no class of its own, and its Tiled object section gives its tileset
+- Assets tab and query: XML files (melonJS 20.24), with what they hold
+- Pausing the game pauses its sounds too (melonJS 20.24), music and effects: they go on from where they were once it runs again, or the inspector closes
+
+### Fixed
+- Overlays: a 3D body's shapes are drawn turned as the body is, and a capsule as its outline instead of the box around it
+- Inspector dock: the Physics body section of a planck or Rapier body gives its type, velocity, mass and gravity scale, where it showed `function` or nothing
+- Viewport: under a 2D camera that is turned (`roll`, `followRotation`) or leans back (`pitch`, melonJS 20.24), a drag slides the view under the pointer, `F` centres the selection, and the outline of the game's view is where it is; that outline also counts the camera's `offset`
+- Query: `collisions()` under a `Camera3d` lists what a body touches, and no longer what stands in front of it or behind
+- Query: `overview().loading` stays true until the game has drawn its first frame: read just before it, everything in the scene was `"off camera"`
+- Query: a `Light3d` is never `"off camera"`: it shines wherever the camera looks
+
 ## [0.2.0] - _2026-12-22_
 
 ### Added

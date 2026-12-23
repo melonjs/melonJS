@@ -44,6 +44,7 @@ export const ASSET_KINDS: [type: string, heading: string][] = [
 	["aseprite", "Aseprite"],
 	["ldtk", "LDtk projects"],
 	["json", "JSON"],
+	["xml", "XML"],
 	["binary", "Binary"],
 	["video", "Videos"],
 	["fontface", "Fonts"],
@@ -288,6 +289,9 @@ export class AssetCatalog {
 				return loader.getTileMap(entry.name);
 			case "json":
 				return loader.getJSON(entry.name);
+			case "xml":
+				// its text: the document is the page's to measure
+				return new XMLSerializer().serializeToString(loader.getXML(entry.name));
 			case "binary":
 				return loader.getBinary(entry.name);
 			case "gltf":
@@ -368,6 +372,13 @@ export class AssetCatalog {
 				if (info.detail !== "") {
 					info.lines.push(["Holds", info.detail]);
 				}
+				return;
+			}
+			case "xml": {
+				const root = loader.getXML(entry.name).documentElement;
+				const count = root.childElementCount;
+				info.detail = `<${root.tagName}>, ${String(count)} ${count === 1 ? "element" : "elements"}`;
+				info.lines.push(["Holds", info.detail]);
 				return;
 			}
 			case "binary": {

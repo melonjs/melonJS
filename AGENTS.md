@@ -42,6 +42,7 @@ A pnpm workspace (`packages/*`), built with Turborepo. Node 24 or later.
 | `packages/capacitor-plugin` | Capacitor lifecycle and hardware back button |
 | `packages/matter-adapter`, `packages/planck-adapter`, `packages/rapier2d-adapter` | physics engines that replace the built-in world |
 | `packages/rapier3d-adapter` | Rapier 3D physics, for a `Camera3d` game |
+| `packages/adapter-utils` | what the 2D physics adapters share; bundled into each, never published |
 | `packages/create-melonjs` | the project scaffolder |
 | `packages/tsconfig` | shared TypeScript configuration |
 

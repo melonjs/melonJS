@@ -30,6 +30,53 @@ describe("Math", () => {
 		});
 	});
 
+	describe("wrap", () => {
+		it("leaves a value inside the range alone", () => {
+			expect(math.wrap(3, 0, 10)).toEqual(3);
+			expect(math.wrap(0, 0, 10)).toEqual(0);
+		});
+
+		it("the upper limit is the lower one again", () => {
+			expect(math.wrap(10, 0, 10)).toEqual(0);
+			expect(math.wrap(12, 2, 12)).toEqual(2);
+		});
+
+		it("goes round from both ends, as many times as it takes", () => {
+			expect(math.wrap(-1, 0, 10)).toEqual(9);
+			expect(math.wrap(-31, 0, 10)).toEqual(9);
+			expect(math.wrap(47, 0, 10)).toEqual(7);
+		});
+
+		it("works in a range that does not start at 0", () => {
+			expect(math.wrap(1, 5, 8)).toEqual(7);
+			expect(math.wrap(-4, -3, 3)).toEqual(2);
+		});
+
+		it("brings an angle between -PI and PI", () => {
+			expect(math.wrap(math.TAU + 1, -Math.PI, Math.PI)).toBeCloseTo(1, 10);
+			expect(math.wrap(Math.PI + 0.5, -Math.PI, Math.PI)).toBeCloseTo(
+				0.5 - Math.PI,
+				10,
+			);
+		});
+
+		it("never returns the upper limit, nor less than the lower one", () => {
+			// 10 - 1e-17 is 10 to a double
+			expect(math.wrap(-1e-17, 0, 10)).toEqual(0);
+			for (let i = -2000; i < 2000; i++) {
+				for (const length of [0.1, 0.3, 0.7, 1.1, math.TAU]) {
+					const value = math.wrap(i * length, 0, length);
+					expect(value >= 0 && value < length).toBe(true);
+				}
+			}
+		});
+
+		it("a range with no length gives its lower limit", () => {
+			expect(math.wrap(5, 0, 0)).toEqual(0);
+			expect(math.wrap(5, 3, 3)).toEqual(3);
+		});
+	});
+
 	describe("lerp", () => {
 		it("returns a at t=0", () => {
 			expect(math.lerp(10, 20, 0)).toEqual(10);

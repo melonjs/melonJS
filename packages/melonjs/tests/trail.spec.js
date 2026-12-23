@@ -1,6 +1,19 @@
-import { describe, expect, it } from "vitest";
-import { Color } from "../src/index.js";
-import Trail from "../src/renderable/trail.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+	Application,
+	boot,
+	Color,
+	Trail,
+	Trail3d,
+	video,
+} from "../src/index.js";
+
+// `removeChild` is deferred to after the update
+const nextFrame = () => {
+	return new Promise((resolve) => {
+		setTimeout(resolve, 20);
+	});
+};
 
 describe("Trail", () => {
 	describe("constructor defaults", () => {
@@ -221,5 +234,78 @@ describe("Trail", () => {
 			expect(trail._points.length).toBe(0);
 			expect(trail.target).toBeNull();
 		});
+	});
+});
+
+describe.each([
+	{
+		name: "Trail",
+		make: (settings) => {
+			return new Trail(settings);
+		},
+	},
+	{
+		name: "Trail3d",
+		make: (settings) => {
+			return new Trail3d(0, 0, settings);
+		},
+	},
+])("$name autoDestroyOnComplete", ({ make }) => {
+	let app;
+
+	beforeAll(async () => {
+		boot();
+		app = new Application(64, 64, {
+			parent: "screen",
+			renderer: video.CANVAS,
+		});
+		await app.init();
+	});
+
+	afterAll(() => {
+		app.destroy();
+	});
+
+	const add = (settings) => {
+		return app.world.addChild(
+			make({ lifetime: 100, minDistance: 0, ...settings }),
+		);
+	};
+
+	it("removes the trail once its last point has faded, not before", async () => {
+		const trail = add({ autoDestroyOnComplete: true });
+		// nothing to fade yet
+		trail.update(500);
+		trail.addPoint(0, 0);
+		trail.update(60);
+		trail.addPoint(10, 0);
+		trail.update(60);
+		await nextFrame();
+		expect(app.world.hasChild(trail)).toBe(true);
+		trail.update(60);
+		await nextFrame();
+		expect(app.world.hasChild(trail)).toBe(false);
+	});
+
+	it("keeps one that follows a target, which may move again", async () => {
+		const target = { x: 5, y: 5 };
+		const trail = add({ autoDestroyOnComplete: true, target });
+		trail.update(500);
+		await nextFrame();
+		expect(app.world.hasChild(trail)).toBe(true);
+		trail.target = null;
+		trail.addPoint(20, 5);
+		trail.update(500);
+		await nextFrame();
+		expect(app.world.hasChild(trail)).toBe(false);
+	});
+
+	it("is off by default", async () => {
+		const trail = add({});
+		trail.addPoint(0, 0);
+		trail.update(500);
+		await nextFrame();
+		expect(app.world.hasChild(trail)).toBe(true);
+		app.world.removeChildNow(trail);
 	});
 });

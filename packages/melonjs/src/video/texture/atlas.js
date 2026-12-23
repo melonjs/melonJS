@@ -10,6 +10,7 @@ import { on, VIDEO_INIT } from "../../system/event.ts";
 import { parseAseprite } from "./parser/aseprite.js";
 import { parseSpriteSheet } from "./parser/spritesheet.js";
 import { parseTexturePacker } from "./parser/texturepacker.js";
+import { isXMLAtlas, readXMLAtlas } from "./parser/xml.js";
 import Texture2d from "./texture2d.ts";
 
 // The active renderer, captured at video init — atlas registration goes
@@ -147,6 +148,8 @@ export function identifyFormat(atlas) {
  * melonJS setting [file]{@link https://github.com/melonjs/melonJS/raw/master/media/shoebox_JSON_export.sbx} <br>
  * - any other tool that writes the TexturePacker or Aseprite JSON layout, such as [spritesheet.dev]{@link https://spritesheet.dev/} : the format is
  * recognised from the structure of the file when `meta.app` is not one of the names above <br>
+ * - an XML description, a `TextureAtlas` element with a `SubTexture` for each frame, as [Kenney]{@link https://kenney.nl/assets}'s
+ * sprite sheets come with : see {@link loader.getXML} <br>
  * - Standard (fixed cell size) spritesheet : through a {framewidth:xx, frameheight:xx, anchorPoint:me.Vector2d} object
  * );
  * @category Game Objects
@@ -162,7 +165,7 @@ export class TextureAtlas extends Texture2d {
 	}
 
 	/**
-	 * @param {object|object[]} atlases - atlas information. See {@link loader.getJSON}
+	 * @param {object|object[]} atlases - atlas information. See {@link loader.getJSON}, or {@link loader.getXML}
 	 * @param {HTMLImageElement|HTMLCanvasElement|OffscreenCanvas|ImageBitmap|CompressedImage|string|OffscreenCanvas[]|HTMLImageElement[]|HTMLCanvasElement[]|ImageBitmap[]|string[]} [src=atlas.meta.image] - Image source
 	 * @param {boolean|object} [options] - either a boolean (legacy `cache` flag — `false` disables `TextureCache` registration; default behavior is to cache) or an options object `{ cache?: boolean, normalMap?: HTMLImageElement|HTMLCanvasElement|OffscreenCanvas|ImageBitmap|string }`. When `normalMap` is provided, the atlas exposes a paired normal-map texture sharing the same UVs as the color texture, used for per-pixel lighting by the GPU renderers, WebGL and WebGPU (the Canvas renderer draws its sprites unlit; see {@link Sprite#normalMap}). An `HTMLVideoElement` is refused with a `TypeError`: a normal map is uploaded to the GPU once, so a video would stay on its first frame.
 	 * @example
@@ -171,6 +174,12 @@ export class TextureAtlas extends Texture2d {
 	 * // layout written by any other tool
 	 * game.texture = new me.TextureAtlas(
 	 *     me.loader.getJSON("texture")
+	 * );
+	 *
+	 * // from an XML description, with the image it goes with
+	 * game.texture = new me.TextureAtlas(
+	 *     me.loader.getXML("vehicles"),
+	 *     me.loader.getImage("vehicles")
 	 * );
 	 *
 	 * // create a texture atlas from a multipack JSON Object
@@ -284,7 +293,13 @@ export class TextureAtlas extends Texture2d {
 			// normalize to array to keep the following code generic
 			atlases = Array.isArray(atlases) ? atlases : [atlases];
 			for (const i in atlases) {
-				const atlas = atlases[i];
+				const atlas = isXMLAtlas(atlases[i])
+					? readXMLAtlas(atlases[i], (name) => {
+							return typeof (src ?? name) === "string"
+								? getImage(src ?? name)
+								: src;
+						})
+					: atlases[i];
 
 				if (typeof atlas.meta !== "undefined") {
 					this.format = identifyFormat(atlas);

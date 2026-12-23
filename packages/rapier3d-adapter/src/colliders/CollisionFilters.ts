@@ -115,7 +115,7 @@ export class CollisionFilters {
 	 * @param c2 - the other
 	 * @returns true when each one's mask includes the other's type
 	 */
-	private passes(c1: number, c2: number): boolean {
+	passes(c1: number, c2: number): boolean {
 		const f1 = this.filters.get(c1);
 		const f2 = this.filters.get(c2);
 		if (f1 === undefined || f2 === undefined) {

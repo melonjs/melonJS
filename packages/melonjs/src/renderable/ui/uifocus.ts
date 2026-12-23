@@ -238,8 +238,14 @@ export function navigate(action: UINavAction): void {
 	}
 	ringShown = true;
 	if (!isCandidate(from)) {
-		// disabled or hidden since: move on from where it is
-		setFocus(next(from, action) ?? first());
+		// disabled or hidden since: move on from where it is, though never out
+		// of a modal panel, where the focus waits if there is nothing else
+		const modal = modalOf(from);
+		setFocus(
+			next(from, action) ??
+				first(modal) ??
+				(modal === undefined ? undefined : from),
+		);
 		return;
 	}
 	if (!from.onNavigate(action)) {
@@ -310,23 +316,64 @@ function isCandidate(element: UIBaseElement): boolean {
 }
 
 /**
+ * the nearest container holding an element, at any depth, that passes a test
+ * @param element - the element
+ * @param test - told each container, from the inside out
+ * @returns the container, or undefined when none passes
+ */
+function holderOf(
+	element: UIBaseElement,
+	test: (node: Renderable & { modal?: boolean }) => boolean,
+): Renderable | undefined {
+	for (
+		let node = element.ancestor as Renderable | undefined;
+		node !== undefined && node !== null;
+		node = node.ancestor as Renderable | undefined
+	) {
+		if (test(node)) {
+			return node;
+		}
+	}
+	return undefined;
+}
+
+/**
+ * the modal panel an element is in: the focus does not leave it
+ * @param element - the element
+ * @returns the nearest one holding it, or undefined when there is none
+ */
+function modalOf(element: UIBaseElement): Renderable | undefined {
+	return holderOf(element, (node) => {
+		return node.modal === true;
+	});
+}
+
+/**
  * the elements that can take the focus now
+ * @param modal - the panel to look in, or undefined for the whole scene
  * @returns them, in no particular order
  */
-function candidates(): UIBaseElement[] {
+function candidates(modal: Renderable | undefined): UIBaseElement[] {
 	return [...elements].filter((element) => {
-		return isCandidate(element);
+		return (
+			isCandidate(element) &&
+			(modal === undefined ||
+				holderOf(element, (node) => {
+					return node === modal;
+				}) !== undefined)
+		);
 	});
 }
 
 /**
  * The first candidate in reading order, row by row, left to right; two
  * whose tops are within half a height are on the same row.
+ * @param modal - the panel to look in, or undefined for the whole scene
  * @returns the element, or undefined when there is none
  */
-function first(): UIBaseElement | undefined {
+function first(modal: Renderable | undefined): UIBaseElement | undefined {
 	let best: UIBaseElement | undefined;
-	for (const candidate of candidates()) {
+	for (const candidate of candidates(modal)) {
 		if (best === undefined) {
 			best = candidate;
 			continue;
@@ -357,7 +404,7 @@ function next(
 	const origin = from.getBounds();
 	let best: UIBaseElement | undefined;
 	let bestScore = Infinity;
-	for (const candidate of candidates()) {
+	for (const candidate of candidates(modalOf(from))) {
 		if (candidate === from) {
 			continue;
 		}

@@ -2,8 +2,44 @@
 
 ## [20.24.0] (melonJS 2) - _unreleased_
 
+**Highlights:** a 3D look for 2D games, with no 3D model to make. `Camera2d#pitch` leans the view back, in perspective, and a sprite's `extrusion` stacks its picture into something that stands up, with a height, sides and a shadow on the ground (sprite stacking). Both work on WebGPU, WebGL and Canvas.
+
+### Added
+- Audio: `audio.pauseAll()` pauses every sound that is playing, music and effects, and `audio.resumeAll()` goes on with those alone, each from where it was: a pause menu's silence, whose own clicks are still heard
+- Audio: `audio.volume(name, volume, id)` reads or sets how loud a sound is, also while it plays
+- Camera2d: `pitch` leans the view back, as `Camera3d#pitch` does: the top of the screen is farther away, in perspective, for a game seen from above that should not look flat. The HUD stays flat, and the pointer, the culling and the lights follow. Every renderer draws it, Canvas included
+- Camera2d, Camera3d: `followRotation` turns the view with what the camera follows, as soon as `rotationDamping` says. A car seen from above always drives up the screen, its left on the left; in 3D the camera stays behind it
+- Geometry: `Curve2d` and `Curve3d`, a path through points measured along its length, straight or smooth, open or closed: a place at an offset, on it or to its side, the direction there, and for a point the nearest offset, laps counted, and how far to the side it is
+- GLTFModel: `setNodePose()`, `getNodePose()` and `resetNodePose()` move one part of a model by hand, such as a turret, a door or a wheel, with or without a clip playing
+- GLTFModel, Mesh: `front: "-z"` for a model made facing the other way, as Kenney's cars are, so that `lookAt()`, `yaw` and `followRotation` take its nose for its front, not its tail
+- Loader: the `"xml"` asset type, read back with `loader.getXML(name)`
+- Math: `math.wrap(val, low, high)` brings a value back into a range by going round it: the next point of a closed path, an angle between -PI and PI
+- Mesh: `shape` takes a `Box3d`, a `Sphere` or a `Capsule3d` and draws it, the shape a body has or a floor and a wall without a model
+- Sprite: `extrusion` gives a picture seen from above a height, sides and a shadow on the ground, for a view that leans back: a tent, a tree, a wall, a car. `new Sprite(x, y, { image: "tent", extrusion: { height: 40, taper: 0.8 } })`
+- TextureAtlas: reads a sprite sheet described in XML (`TextureAtlas` and `SubTexture` elements), as Kenney's packs come: `new TextureAtlas(loader.getXML("vehicles"), loader.getImage("vehicles"))`
+- Trail, Trail3d: `autoDestroyOnComplete: true` removes a trail once its last point has faded, as a `ParticleEmitter` does: a sword slash, a tyre mark
+- UIPanel: `modal: true` keeps the keyboard and gamepad focus inside a popup, so the arrows no longer reach the buttons behind it
+
 ### Fixed
+- Audio: with `audio.setListener()` on a `Camera2d` that is turned, what is on the right of the screen is heard on the right
+- Camera2d: a positive `roll` turns the camera clockwise, as `Camera3d#roll` does, so the world tilts anticlockwise on the screen. It turned the other way: a game that sets the `roll` of a 2D camera changes its sign to look the same
+- Camera2d: a turned or scaled camera (`roll`, `rotate()`, `scale()`) does so about the middle of the view, wherever it is in the world, and on Canvas too, where it did not turn at all. `worldToLocal()` and `localToWorld()` match what is drawn, and the corners of the view are no longer left empty
+- Camera2d: with an `ambientLight`, the darkness of a split-screen camera stays inside it, where it covered a line of its neighbour
+- Camera3d: `follow()` ignored its `damping`; it now trails behind the target as a 2D camera does
+- Camera3d: a mesh modelled away from its origin, such as a piece of road drawn from one of its ends, was hidden as soon as that origin left the screen
+- Canvas: the edges of a rotated sprite no longer depend on the zoom the camera had one frame before
+- Container: sorted on `"y"`, it puts in front what is lower on the screen while the camera is turned, where it kept to the world's `y`; `"x"` goes across the screen in the same way
+- Container: under a `Camera3d`, `moveToTop()` puts a HUD panel in front and `moveToBottom()` behind, where they did the opposite, and a dragged `UIPanel` comes to the front. What stands in the scene keeps its own depth
+- Container, GLTFModel: the children of a subclass with its own `onActivateEvent()` or `onDeactivateEvent()` are told too when it does not call `super`; the parts of such a model were drawn beside its place under a `Camera3d`
+- Input: a pointer event registered on `app.viewport` answers anywhere on the screen, where a press near the edges was missed with a camera zoomed out, turned or with an `offset`
+- Input: `getAxis()` and `getVector()` read an on-screen button held while an on-screen stick leans; steering a car with one thumb used to let go of the gas under the other
+- Level: `level.getCurrentLevel()` and `getCurrentLevelId()` give nothing until a level is loaded, where they gave the first one the loader had read
+- Physics: on the built-in adapter, a renderable that was scaled, flipped or rotated stays so when its body turns
+- Tiled: a layer of an orthogonal map is drawn on the GPU as long as its own tiles allow it. One collection of images, or one tileset with an offset, sent every layer of the map to the slower CPU path, also when only the objects used it
+- Tiled: a rotated ellipse object collides where Tiled shows it, where its body stood in the place it had before the turn
 - Tween: a relative target (`to({ x: "+100" })`) with `yoyo` no longer turns the property into a string on the way back: it returns to its start and repeats the same distance
+- TypeScript: a `Sprite` or a `GLTFModel` can be passed where a `Renderable` is asked for, such as `camera.follow(sprite)`. Their `update()` was declared protected: a subclass that wrote `protected override update` writes `override update` instead
+- TypeScript: `getChildByType(Coin)` gives `Coin`s, and `TMXObject#points` has its `x` and `y`
 
 ## [20.23.0] (melonJS 2) - _2026-12-22_
 

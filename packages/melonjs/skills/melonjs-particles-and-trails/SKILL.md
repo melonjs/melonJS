@@ -328,6 +328,24 @@ Omit `target` and feed it yourself with `trail.addPoint(x, y)` — the mode for 
 sword slash, where the ribbon follows a weapon tip rather than an object. Points
 closer together than `minDistance` (default 4 px) are dropped.
 
+**A trail with gaps, such as tyre marks, is one `Trail` per mark**: start a new
+one each time the tyres let go, and stop feeding it when they hold again.
+`autoDestroyOnComplete: true` (20.24, `Trail3d` too) removes it once its last
+point has faded; a trail that follows a `target` stays until that is `null`:
+
+```js
+const mark = new Trail({
+    width: 8,
+    widthCurve: [1, 1],                       // as wide from end to end
+    gradient: ["#00000055", "#00000055"],     // and as dark: it fades with age alone
+    length: 200,
+    lifetime: 3000,
+    autoDestroyOnComplete: true,
+});
+world.addChild(mark, 1);
+mark.addPoint(wheel.x, wheel.y);              // each frame the wheel slides
+```
+
 **`Trail` is 2D. Use `Trail3d` in a 3D scene** (20.9.0 and later). `Trail`
 stores points without a `z` and draws connected screen-space quads, which carry
 one depth for the whole renderable, so under a `Camera3d` the ribbon stays flat
@@ -402,7 +420,7 @@ answer when you want discrete puffs rather than a continuous ribbon.
 | emitter added but nothing appears | `streamParticles()` / `burstParticles()` never called |
 | the cloud follows a moving emitter | default `referenceSpace: "local"` — use `"world"` for trails |
 | particles do not travel far enough | settings tuned pre-20.2, when drawn travel was doubled |
-| one-shot emitters accumulate | missing `autoDestroyOnComplete: true` |
+| one-shot emitters, or trails fed by hand, accumulate | missing `autoDestroyOnComplete: true` |
 | a streaming emitter with `autoDestroyOnComplete` never goes away | the stream runs on the default `duration` of `Infinity`: give it a `duration`, or call `stopStream()` |
 | every particle of an emitter is the same colour all its life | `tint` is one value for the emitter: use `tintOverLife` for a colour that changes as it ages |
 | a `tintOverLife` colour's transparency has no effect | the list sets the colour only; opacity is the particle's fade |

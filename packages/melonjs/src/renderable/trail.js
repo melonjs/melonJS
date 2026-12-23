@@ -41,6 +41,12 @@ import Renderable from "./renderable.js";
  * app.world.addChild(slash);
  * // call each frame during the attack animation
  * slash.addPoint(swordTip.x, swordTip.y);
+ * @example
+ * // a tyre mark: as wide and as dark from end to end, gone once it has faded
+ * const mark = new Trail({
+ *     width: 8, widthCurve: [1, 1], gradient: ["#00000055", "#00000055"],
+ *     length: 200, lifetime: 3000, autoDestroyOnComplete: true,
+ * });
  * @see {@link Renderable}
  */
 export default class Trail extends Renderable {
@@ -56,6 +62,7 @@ export default class Trail extends Renderable {
 	 * @param {(Color|string|{pos: number, color: Color|string})[]} [options.gradient] - color gradient. Overrides `color`.
 	 * @param {number} [options.opacity=1.0] - trail opacity (0.0–1.0)
 	 * @param {string} [options.blendMode="normal"] - blend mode
+	 * @param {boolean} [options.autoDestroyOnComplete=false] - remove the trail from its container, which destroys it, once its last point has faded: for one fed with {@link Trail#addPoint}, a slash or a tyre mark. One that follows a target stays until `target` is `null`
 	 */
 	constructor(options = {}) {
 		super(0, 0, 1, 1);
@@ -75,6 +82,14 @@ export default class Trail extends Renderable {
 			Array.isArray(options.widthCurve) && options.widthCurve.length > 0
 				? options.widthCurve
 				: [1, 0];
+
+		/**
+		 * Remove the trail from its container, which destroys it, once its
+		 * last point has faded. Not while it follows a target.
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.autoDestroyOnComplete = options.autoDestroyOnComplete ?? false;
 
 		/**
 		 * @ignore
@@ -160,6 +175,17 @@ export default class Trail extends Renderable {
 		}
 		if (expired > 0) {
 			pts.splice(0, expired);
+		}
+
+		// a finished trail: nothing left to draw, and nobody to follow
+		if (
+			expired > 0 &&
+			pts.length === 0 &&
+			this.autoDestroyOnComplete &&
+			!this.target &&
+			this.ancestor
+		) {
+			this.ancestor.removeChild(this);
 		}
 
 		this.inViewport = this._points.length > 1;

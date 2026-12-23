@@ -1480,7 +1480,8 @@ export default class Renderer {
 	_drawnTransform(toTarget) {
 		// a perspective view (Camera3d) has no pixel grid to be placed on
 		const p = this.projectionMatrix.val;
-		if (p[11] !== 0) {
+		// (nor has a Camera2d that leans)
+		if (p[11] !== 0 || p[7] !== 0) {
 			return null;
 		}
 		// target x and y must come from the 2D part alone: a 3D view
@@ -1847,9 +1848,10 @@ export default class Renderer {
 	 * @param {object} [ambient] - ambient lighting color (0..255 RGB)
 	 * @param {number} [translateX=0] - world-to-screen X translate (matches `Camera2d.draw()`)
 	 * @param {number} [translateY=0] - world-to-screen Y translate
+	 * @param {Matrix3d|null} [turn] - how a turned camera turns its view, applied after the translate
 	 */
 	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
-	setLightUniforms(lights, ambient, translateX, translateY) {
+	setLightUniforms(lights, ambient, translateX, translateY, turn) {
 		// count them: an array's length, or by iterating
 		let count = 0;
 		if (lights) {
@@ -2807,6 +2809,7 @@ export default class Renderer {
 		return (
 			this.settings.subPixel === false &&
 			this.projectionMatrix.val[11] === 0 &&
+			this.projectionMatrix.val[7] === 0 &&
 			is2dTransform(v) &&
 			v[1] === 0 &&
 			v[4] === 0
@@ -3083,6 +3086,19 @@ export default class Renderer {
 	 */
 	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
 	scale(x, y) {}
+
+	/**
+	 * Multiply the current transform by a matrix, or by the six components of
+	 * one. Implemented by subclasses.
+	 * @param {Matrix2d|Matrix3d|number} a - a matrix, or the a component
+	 * @param {number} [b] - the b component
+	 * @param {number} [c] - the c component
+	 * @param {number} [d] - the d component
+	 * @param {number} [e] - the e component
+	 * @param {number} [f] - the f component
+	 */
+	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
+	transform(a, b, c, d, e, f) {}
 
 	/**
 	 * Set the renderer global alpha (0..1) for subsequent draw calls. It

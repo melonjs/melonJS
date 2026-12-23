@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -474,16 +475,14 @@ describe("the MCP server", () => {
 		const source = localSource();
 		const { ref, files } = await release(source, "20.21.0");
 		const examples = await catalog(source, ref, files);
+		// a folder without a meta.ts is code that examples share
 		const slugs = readdirSync(join(REPOSITORY, EXAMPLES), {
 			withFileTypes: true,
 		})
 			.filter((e) => e.isDirectory())
-			.flatMap((e) =>
-				readFileSync(
-					join(REPOSITORY, EXAMPLES, e.name, "meta.ts"),
-					"utf8",
-				).match(/\bslug:/g),
-			);
+			.map((e) => join(REPOSITORY, EXAMPLES, e.name, "meta.ts"))
+			.filter((meta) => existsSync(meta))
+			.flatMap((meta) => readFileSync(meta, "utf8").match(/\bslug:/g));
 		assert.equal(examples.length, slugs.length);
 		const find = (q) => findExample(examples, q).map((e) => e.slug);
 		assert.deepEqual(find("platformer"), ["platformer"]);
@@ -516,6 +515,32 @@ describe("the MCP server", () => {
 		);
 		assert.ok(findExample([...examples, box], "3d").includes(box));
 		assert.deepEqual(find("no such thing"), []);
+	});
+
+	it("gives the code an example shares with another along with its own", async () => {
+		const source = localSource();
+		const { ref, files } = await release(source, "20.21.0");
+		const examples = await catalog(source, ref, files);
+		assert.ok(!examples.some((e) => e.slug === "racing"));
+		for (const slug of ["toy-car-race", "pocket-racers"]) {
+			const [game] = findExample(examples, slug);
+			const text = await readExample(source, ref, files, game);
+			assert.match(text, /^- \.\.\/racing\/Race\.ts \(/m);
+			const race = await readExampleFile(
+				source,
+				ref,
+				files,
+				game,
+				"../racing/Race.ts",
+			);
+			assert.match(race, /export class Race\b/);
+		}
+		// and nothing of the others for one that shares nothing
+		const [mole] = findExample(examples, "whac-a-mole");
+		assert.doesNotMatch(
+			await readExample(source, ref, files, mole),
+			/^- \.\.\//m,
+		);
 	});
 
 	it("gives an example's code whole, and only the assets it loads", async () => {

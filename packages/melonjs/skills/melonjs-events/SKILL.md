@@ -86,7 +86,7 @@ right times and there is nothing to unsubscribe:
 
 | callback | when |
 |---|---|
-| `onActivateEvent()` | `addChild`-ed into a container that is already attached to the world root (a `Container` forwards it to its children) |
+| `onActivateEvent()` | `addChild`-ed into a container that is already attached to the world root (what is in a `Container` is told too, after it; before 20.24 only if its own hook called `super.onActivateEvent()`) |
 | `onDeactivateEvent()` | removed from its container — including the automatic world clear on a state change. Once per `onActivateEvent`: the children of a removed container, at any depth, are told once |
 | `onDestroyEvent()` | `destroy()` ran; called with no arguments from the container-removal path |
 | `onCollisionStart` / `onCollisionActive` / `onCollisionEnd` | contacts |

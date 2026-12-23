@@ -12,8 +12,8 @@
  */
 
 import type Camera3d from "../camera/camera3d.ts";
+import { Vector2d } from "../math/vector2d.ts";
 import { Vector3d } from "../math/vector3d.ts";
-import type { Bounds } from "../physics/bounds.ts";
 import type Renderable from "../renderable/renderable.js";
 import { GAME_AFTER_UPDATE, off, on } from "../system/event.ts";
 import { timesRecycled } from "../system/pool.ts";
@@ -136,6 +136,10 @@ function worldPositionOf(target: Renderable) {
 
 /** scratch for the listener's position, reused every frame */
 const _listenerPos = new Vector3d();
+const _middle = new Vector2d();
+
+/** whether the listener is turned with a `Camera2d` that is */
+let listenerRolled = false;
 
 /**
  * Where the listener hears from, in WORLD coordinates.
@@ -146,9 +150,8 @@ const _listenerPos = new Vector3d();
  *   so it is used as is, like any renderable's.
  * - a `Camera2d`'s `pos` is the TOP-LEFT corner of the view. Hearing from
  *   there puts a sound in the middle of the screen half a screen right of and
- *   below the ear, so everything pans right. The ear goes at the center of
- *   what the camera shows instead: its `worldView`, which already counts
- *   `offset` and `zoom`.
+ *   below the ear, so everything pans right. The ear goes at what the middle
+ *   of the view looks at instead, which counts `offset` and `zoom`.
  *
  * Anything else is placed by `getAbsolutePosition()`, as a followed sound is.
  * @param target - the listener target
@@ -158,13 +161,28 @@ function listenerPositionOf(target: Renderable) {
 	const p = worldPositionOf(target);
 	const camera = target as Renderable & {
 		getBasis?: unknown;
-		worldView?: Bounds;
+		_viewMiddle?: (out: Vector2d) => Vector2d;
 	};
-	if (typeof camera.getBasis !== "function" && camera.worldView !== undefined) {
-		const view = camera.worldView;
-		return _listenerPos.set(view.centerX, view.centerY, p.z);
+	if (
+		typeof camera.getBasis !== "function" &&
+		camera._viewMiddle !== undefined
+	) {
+		const middle = camera._viewMiddle(_middle);
+		return _listenerPos.set(middle.x, middle.y, p.z);
 	}
 	return p;
+}
+
+/**
+ * Turn the ear with a 2D view: up is the top of the screen. An upright view
+ * leaves it alone, for a game that turns the listener itself.
+ * @param roll - the camera's roll, in radians
+ */
+function rollListener(roll: number) {
+	if (roll !== 0 || listenerRolled) {
+		listenerRolled = roll !== 0;
+		listenerOrientation(0, 0, -1, Math.sin(roll), -Math.cos(roll), 0);
+	}
 }
 
 /** Subscribe to the frame loop, but only once something needs it. */
@@ -227,6 +245,11 @@ function tick() {
 					_up.y,
 					_up.z,
 				);
+			} else {
+				const { roll = 0 } = listenerTarget as Renderable & {
+					roll?: number;
+				};
+				rollListener(roll);
 			}
 		}
 	}
@@ -383,7 +406,7 @@ export function listenerOrientation(
  *
  * - a `Camera2d` is heard from the CENTER of its view (`worldView`, so its
  *   `offset` and `zoom` count), not from its `pos`, which is the view's
- *   top-left corner.
+ *   top-left corner. Its `roll` turns the stereo image with the view.
  * - a {@link Camera3d} is heard from its `pos`, which is its eye, and also
  *   contributes its ORIENTATION, so turning the camera swings the stereo
  *   image.
@@ -409,6 +432,7 @@ export function setListener(target: Renderable | null): void {
 		tick(); // place it now, so the first frame of audio is already right
 	} else {
 		listenerTarget = null;
+		rollListener(0);
 		stopTickingIfIdle();
 	}
 }
