@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.24.0] (melonJS 2) - _unreleased_
+
+### Fixed
+- Geometry: `Ellipse.transform()` gives the ellipse the matrix makes: a rotated one mirrored or stretched one way leaned to the wrong side or grew along the wrong axis, and a skew was dropped
+
 ## [20.23.0] (melonJS 2) - _2026-12-22_
 
 ### Added

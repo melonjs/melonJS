@@ -246,7 +246,8 @@ export class Ellipse {
 	}
 
 	/**
-	 * apply the given transformation matrix to this ellipse
+	 * apply the given transformation matrix to this ellipse, mirrored and skewed
+	 * ones included: what a matrix makes of an ellipse is always an ellipse
 	 * @param m - the transformation matrix
 	 * @returns Reference to this object for method chaining
 	 */
@@ -257,24 +258,43 @@ export class Ellipse {
 		this.pos.x += a[6];
 		this.pos.y += a[7];
 
-		// extract scale from the matrix columns
-		const sx = Math.sqrt(a[0] * a[0] + a[1] * a[1]);
-		const sy = Math.sqrt(a[3] * a[3] + a[4] * a[4]);
+		// what the matrix makes of the two half axes: any point of the new
+		// ellipse is `cos(t) * u + sin(t) * v`
+		const cos = this._cos;
+		const sin = this._sin;
+		const rx = this.radiusV.x;
+		const ry = this.radiusV.y;
+		const ux = (a[0] * cos + a[3] * sin) * rx;
+		const uy = (a[1] * cos + a[4] * sin) * rx;
+		const vx = (a[3] * cos - a[0] * sin) * ry;
+		const vy = (a[4] * cos - a[1] * sin) * ry;
 
-		// extract rotation from the matrix
-		const rotation = Math.atan2(a[1], a[0]);
+		// `u` and `v` are the new half axes as long as they are at right angles
+		// (the matrix holds 32-bit floats, hence the margin). A rotated ellipse
+		// stretched one way, or a skew, leaves them at another angle: the half
+		// axes are then the points nearest to them that reach the farthest and
+		// the least far
+		const uu = ux * ux + uy * uy;
+		const vv = vx * vx + vy * vy;
+		const dot = ux * vx + uy * vy;
+		const t =
+			dot * dot > 1e-12 * uu * vv ? Math.atan((2 * dot) / (uu - vv)) / 2 : 0;
+		const ct = Math.cos(t);
+		const st = Math.sin(t);
+		const px = ux * ct + vx * st;
+		const py = uy * ct + vy * st;
+		const qx = vx * ct - ux * st;
+		const qy = vy * ct - uy * st;
 
-		// apply scale to radii
-		this.radiusV.x *= sx;
-		this.radiusV.y *= sy;
+		this.radiusV.set(Math.hypot(px, py), Math.hypot(qx, qy));
 		this.radius = Math.max(this.radiusV.x, this.radiusV.y);
 		this.radiusSq.set(
 			this.radiusV.x * this.radiusV.x,
 			this.radiusV.y * this.radiusV.y,
 		);
 
-		// apply rotation (setter updates trig cache, polygon, and bounds)
-		this.angle += rotation;
+		// the setter updates the trig cache, polygon, and bounds
+		this.angle = Math.atan2(py, px);
 
 		return this;
 	}
