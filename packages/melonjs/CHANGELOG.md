@@ -2,6 +2,8 @@
 
 ## [20.24.0] (melonJS 2) - _unreleased_
 
+**Highlights:** a 3D look for 2D games, with no 3D model to make. `Camera2d#pitch` leans the view back, in perspective, and a sprite's `extrusion` stacks its picture into something that stands up, with a height, sides and a shadow on the ground (sprite stacking). Both work on WebGPU, WebGL and Canvas.
+
 ### Added
 - Audio: `audio.pauseAll()` pauses every sound that is playing, music and effects, and `audio.resumeAll()` goes on with those alone, each from where it was: a pause menu's silence, whose own clicks are still heard
 - Audio: `audio.volume(name, volume, id)` reads or sets how loud a sound is, also while it plays
