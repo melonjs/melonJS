@@ -15,6 +15,7 @@
 - Inspector dock: the Physics body section of a planck or Rapier body gives its type, velocity, mass and gravity scale, where it showed `function` or nothing
 - Viewport: under a 2D camera that is turned (`roll`, `followRotation`) or leans back (`pitch`, melonJS 20.24), a drag slides the view under the pointer, `F` centres the selection, and the outline of the game's view is where it is; that outline also counts the camera's `offset`
 - Query: `collisions()` under a `Camera3d` lists what a body touches, and no longer what stands in front of it or behind
+- Query: `overview().loading` stays true until the game has drawn its first frame: read just before it, everything in the scene was `"off camera"`
 - Query: a `Light3d` is never `"off camera"`: it shines wherever the camera looks
 
 ## [0.2.0] - _2026-12-22_

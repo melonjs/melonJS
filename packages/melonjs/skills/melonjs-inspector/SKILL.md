@@ -62,7 +62,7 @@ const report = await page.evaluate((id) => $inspector.inspect(id), enemies[0].id
 
 | call | gives |
 |---|---|
-| `overview()` | where to start: engine version, renderer, audio backend (`"webaudio"`, `"html5"` or `"none"`), `"2d"` or `"3d"`, screen size, paused or not, `loading` (wait while it is true: the scene is the loading screen's), the level and its format, the cameras, the selection, and `performance()` |
+| `overview()` | where to start: engine version, renderer, audio backend (`"webaudio"`, `"html5"` or `"none"`), `"2d"` or `"3d"`, screen size, paused or not, `loading` (wait while it is true: the scene is the loading screen's, or the game has not drawn a frame yet), the level and its format, the cameras, the selection, and `performance()` |
 | `tree({ depth, from, limit })` | the scene from the world down, `depth` levels of children (3); `from` an id starts lower |
 | `find({ name, class, text, limit })` | the nodes that match, anywhere in the scene: parts of a name or a class, in any case |
 | `inspect(id)` | everything about one node: every section of the Inspector dock with its rows, a sprite's `animations`, its `effects` with uniforms and GLSL/WGSL source. Without an id, the selection |

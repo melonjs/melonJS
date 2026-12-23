@@ -237,7 +237,7 @@ $inspector.inspect(id);                         // every section of one node, as
 
 | call | gives |
 |---|---|
-| `overview()` | the engine's version, the renderer, `"2d"` or `"3d"`, the screen's size, paused or not, `loading` (the loading screen is up), the level and its format, the cameras, the selection, and `performance()` |
+| `overview()` | the engine's version, the renderer, `"2d"` or `"3d"`, the screen's size, paused or not, `loading` (the loading screen is up, or the game has not drawn a frame since), the level and its format, the cameras, the selection, and `performance()` |
 | `tree({ depth, from, limit })` | the scene from the world down, `depth` levels of children (3 unless given), or from the node `from` names |
 | `find({ name, class, text, limit })` | the nodes whose name, class, or any of what names them holds the text, in any case |
 | `inspect(id)` | one node: each section of the Inspector dock with its rows, a sprite's `animations`, its shader `effects` with their uniforms and source. Without an id, the selection |

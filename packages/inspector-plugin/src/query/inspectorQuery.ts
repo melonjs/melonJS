@@ -374,9 +374,13 @@ export class InspectorQuery {
 	/** whether the monitoring under way turned the recording of costs on */
 	private monitoringCosts = false;
 
+	/** whether the last frame drawn was the loading screen's */
+	private unseen: boolean;
+
 	/** @param sources - what to read from */
 	constructor(sources: QuerySources) {
 		this.sources = sources;
+		this.unseen = state.isCurrent(state.LOADING);
 		this.monitoring = new PerformanceMonitor(() => ({
 			heapBytes: heapBytes() ?? null,
 			assetBytes: sources.assets.memory().total,
@@ -392,6 +396,7 @@ export class InspectorQuery {
 	 * @ignore
 	 */
 	frame(frame: FrameSample): void {
+		this.unseen = state.isCurrent(state.LOADING);
 		this.monitoring.frame(frame);
 	}
 
@@ -439,7 +444,7 @@ export class InspectorQuery {
 			camera: app.viewport instanceof Camera3d ? "3d" : "2d",
 			screen: { width: app.renderer.width, height: app.renderer.height },
 			paused: state.isPaused(),
-			loading: state.isCurrent(state.LOADING),
+			loading: this.isLoading(),
 			inspectorOpen: this.sources.isOpen(),
 			level:
 				level === undefined || levelName === undefined
@@ -449,6 +454,17 @@ export class InspectorQuery {
 			selection: selected === null ? null : this.node(selected),
 			performance: this.performance(),
 		};
+	}
+
+	// Whether the loading screen is up, or was in the last frame drawn: until
+	// the game has a frame of its own, nothing in it was updated, nor found in
+	// a camera's sight. A paused game may have none coming.
+	private isLoading(): boolean {
+		if (state.isCurrent(state.LOADING)) {
+			this.unseen = true;
+			return true;
+		}
+		return this.unseen && !state.isPaused();
 	}
 
 	/**
