@@ -100,24 +100,26 @@ export const Interpolation = {
 	},
 	/**
 	 * Smooth Catmull-Rom spline interpolation — best for path-following tweens.
+	 * An array whose last value is its first one is a closed path.
 	 * @param v - array of values
-	 * @param k - interpolation factor (0 to 1)
+	 * @param k - interpolation factor (0 to 1); past either end it goes on round
+	 * a closed path, and extrapolates an open one
 	 */
 	CatmullRom: (v: number[], k: number) => {
 		const m = v.length - 1;
-		let f = m * k;
-		let i = Math.floor(f);
+		const f = m * k;
+		const i = Math.floor(f);
 
 		if (v[0] === v[m]) {
-			if (k < 0) {
-				i = Math.floor((f = m * (1 + k)));
-			}
+			// closed: an easing that overshoots (`Back`, `Elastic`) goes on
+			// round the path, so the point it is at wraps like its neighbors
+			const c = ((i % m) + m) % m;
 
 			return catmullRom(
-				v[(i - 1 + m) % m],
-				v[i],
-				v[(i + 1) % m],
-				v[(i + 2) % m],
+				v[(c - 1 + m) % m],
+				v[c],
+				v[(c + 1) % m],
+				v[(c + 2) % m],
 				f - i,
 			);
 		} else {

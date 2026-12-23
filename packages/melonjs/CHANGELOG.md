@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.24.0] (melonJS 2) - _unreleased_
+
+### Fixed
+- Tween: `Interpolation.CatmullRom` on a closed path no longer returns `NaN` when the easing overshoots (`Elastic`, `Back`): it goes on round the path
+
 ## [20.23.0] (melonJS 2) - _2026-12-22_
 
 ### Added
