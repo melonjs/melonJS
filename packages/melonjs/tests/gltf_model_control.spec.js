@@ -733,3 +733,159 @@ describe("GLTFModel#addChildToNode", () => {
 		expect(model._attached.size).toBe(0);
 	});
 });
+
+describe("GLTFModel nodes: getNodePose, setNodePose, resetNodePose", () => {
+	const Z_AXIS = new Vector3d(0, 0, 1);
+	/** a model moved, turned and scaled, for what must not depend on it */
+	const placed = (options) => {
+		const model = makeModel({ scale: 10, ...options });
+		model.pos.set(40, -25, 300);
+		model.currentTransform.rotate(0.6, Y_AXIS);
+		model.currentTransform.scale(2, 2, 2);
+		return model;
+	};
+
+	it("gives a node's place in the model, wherever the model is", () => {
+		const there = makeModel({ scale: 10 }).getNodePose("knee").val;
+		expectClose(there.slice(12, 15), [0, -10, 0]);
+		expectClose(placed().getNodePose("knee").val, there);
+	});
+
+	it("follows the clip, as getNodeTransform does", () => {
+		const model = placed();
+		model.setCurrentAnimation("bend");
+		model.setAnimationTime(500);
+		const still = makeModel({ scale: 10 });
+		still.setCurrentAnimation("bend");
+		still.setAnimationTime(500);
+		expectClose(
+			model.getNodePose("knee").val,
+			still.getNodeTransform("knee").val,
+		);
+	});
+
+	it("reads back the pose it was set to, in either handedness", () => {
+		for (const rightHanded of [false, true]) {
+			const model = placed({ rightHanded });
+			const pose = new Matrix3d()
+				.translate(3, -4, 5)
+				.rotate(0.4, X_AXIS)
+				.rotate(-0.9, Z_AXIS);
+			expect(model.setNodePose("knee", pose)).toBe(model);
+			expectClose(model.getNodePose("knee").val, pose.val);
+		}
+	});
+
+	it("setting the pose a node already has changes nothing", () => {
+		const model = placed();
+		const before = model.getNodeTransform("knee").val.slice();
+		model.setNodePose("knee", model.getNodePose("knee"));
+		expectClose(model.getNodeTransform("knee").val, before);
+	});
+
+	it("carries what hangs from the node, and leaves its parent", () => {
+		const model = makeModel({ scale: 10 });
+		model.setNodePose("hip", new Matrix3d().translate(50, 0, 0));
+		expectClose(model.getNodeTransform("knee").val.slice(12, 15), [50, -10, 0]);
+		model.setNodePose("knee", new Matrix3d().translate(0, 0, 7));
+		expectClose(model.getNodeTransform("hip").val.slice(12, 15), [50, 0, 0]);
+		expectClose(model.getNodeTransform("knee").val.slice(12, 15), [0, 0, 7]);
+	});
+
+	it("bends the skin at the next update, with no clip playing", () => {
+		const model = makeModel({ scale: 1 });
+		const bar = model.getChildByName("bar")[0];
+		const before = bar.originalVertices.slice(6, 9);
+		expectClose(before, [0, 2, 0]);
+		const pose = model.getNodePose("knee");
+		// a quarter turn, as the end of "bend"
+		model.setNodePose("knee", pose.rotate(-Math.PI / 2, Z_AXIS));
+		model.update(16);
+		expectClose(bar.originalVertices.slice(6, 9), [-1, 1, 0]);
+	});
+
+	it("wins over a clip, until it is reset", () => {
+		const model = makeModel();
+		model.setCurrentAnimation("lift");
+		model.setNodePose("hip", new Matrix3d());
+		model.update(16);
+		expect(hipY(model)).toBeCloseTo(0);
+		expect(model.resetNodePose("hip")).toBe(model);
+		model.update(16);
+		expect(hipY(model)).toBeCloseTo(10);
+	});
+
+	it("goes back to the way it was modelled without a clip", () => {
+		const model = makeModel({ scale: 10 });
+		const rest = model.getNodePose("knee").val.slice();
+		model.setNodePose("knee", new Matrix3d().translate(9, 9, 9));
+		model.update(16);
+		model.resetNodePose("knee");
+		expectClose(model.getNodePose("knee").val, rest);
+		// one that was never moved
+		expect(model.resetNodePose("hip")).toBe(model);
+	});
+
+	it("keeps the pose, not the matrix it was given in", () => {
+		const model = makeModel({ scale: 10 });
+		const pose = new Matrix3d().translate(5, 0, 0);
+		model.setNodePose("knee", pose);
+		pose.translate(100, 0, 0);
+		expect(model.getNodePose("knee").val[12]).toBeCloseTo(5);
+	});
+
+	it("keeps the size the node was modelled at", () => {
+		const scaled = {
+			...BAR,
+			graph: {
+				...BAR.graph,
+				nodes: Object.fromEntries(
+					Object.entries(BAR.graph.nodes).map(([idx, node]) => {
+						return [
+							idx,
+							node.name === "knee" ? { ...node, scale: [3, 3, 3] } : node,
+						];
+					}),
+				),
+			},
+		};
+		const model = new GLTFModel(scaled, { scale: 1, rightHanded: false });
+		model.setNodePose("knee", new Matrix3d());
+		model.update(16);
+		const w = model._world[2];
+		expect(Math.hypot(w[0], w[1], w[2])).toBeCloseTo(3);
+		expect(Math.hypot(w[8], w[9], w[10])).toBeCloseTo(3);
+	});
+
+	it("moves what is attached to the node", () => {
+		const model = makeModel({ scale: 10 });
+		const hat = new Sprite3d(0, 0, {
+			image: document.createElement("canvas"),
+			width: 1,
+			height: 1,
+		});
+		model.addChildToNode(hat, "knee");
+		model.setNodePose("knee", new Matrix3d().translate(4, 5, 6));
+		model.update(16);
+		expectClose([hat.pos.x, hat.pos.y, hat.pos.z], [4, 5, 6]);
+	});
+
+	it("refuses a name no node has, and survives a model scaled to nothing", () => {
+		const model = makeModel();
+		for (const call of [
+			() => {
+				return model.getNodePose("nope");
+			},
+			() => {
+				return model.setNodePose("nope", new Matrix3d());
+			},
+			() => {
+				return model.resetNodePose("nope");
+			},
+		]) {
+			expect(call).toThrow(/not defined/);
+		}
+		model.currentTransform.scale(0, 0, 0);
+		expect(finite(model.getNodePose("knee"))).toBe(true);
+	});
+});

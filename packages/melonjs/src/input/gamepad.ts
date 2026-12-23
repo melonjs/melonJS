@@ -469,6 +469,9 @@ export function stickPush(
 	return furthest;
 }
 
+/** the buttons an on-screen stick presses as it leans: up, down, left, right */
+const D_PAD = new Set([12, 13, 14, 15]);
+
 /**
  * How far a slot's buttons push an action: 1 for a button, or as far as an
  * analog trigger is pulled past the deadzone.
@@ -490,7 +493,7 @@ export function buttonPush(
 		const { pressed, touch, keyCode, value } = slot.buttons[code];
 		if (
 			!pressed ||
-			(touch && touchMoved) ||
+			(touch && touchMoved && D_PAD.has(Number(code))) ||
 			getBindingKey(keyCode) !== action
 		) {
 			continue;

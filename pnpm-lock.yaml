@@ -78,6 +78,12 @@ importers:
         specifier: ^1.62.1
         version: 1.62.1
 
+  packages/adapter-utils:
+    devDependencies:
+      melonjs:
+        specifier: workspace:*
+        version: link:../melonjs
+
   packages/capacitor-plugin:
     devDependencies:
       '@capacitor/app':
@@ -334,6 +340,9 @@ importers:
         specifier: ^0.3.0
         version: 0.3.0
     devDependencies:
+      '@melonjs/adapter-utils':
+        specifier: workspace:*
+        version: link:../adapter-utils
       '@types/matter-js':
         specifier: ^0.20.0
         version: 0.20.2
@@ -434,6 +443,9 @@ importers:
         specifier: ^1.5.1
         version: 1.5.1(stage-js@1.0.2)
     devDependencies:
+      '@melonjs/adapter-utils':
+        specifier: workspace:*
+        version: link:../adapter-utils
       '@melonjs/matter-adapter':
         specifier: workspace:*
         version: link:../matter-adapter
@@ -468,6 +480,9 @@ importers:
         specifier: ^0.21.0
         version: 0.21.0
     devDependencies:
+      '@melonjs/adapter-utils':
+        specifier: workspace:*
+        version: link:../adapter-utils
       concurrently:
         specifier: ^9.2.1
         version: 9.2.1

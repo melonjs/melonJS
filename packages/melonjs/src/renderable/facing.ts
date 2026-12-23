@@ -28,12 +28,18 @@ export interface ModelTurn {
 	zSign: number;
 	/** true when the bridge comes after the matrix, as in a `Mesh`; before, as in a `GLTFModel` */
 	bridgeLast: boolean;
+	/** 1 when the model's front is its file's +Z side, -1 when it is the -Z one */
+	frontSign: number;
 }
+
+/** The side of its file a model was made to face. */
+export type ModelFront = "+z" | "-z";
 
 const shared: ModelTurn = {
 	matrix: new Matrix3d(),
 	zSign: 1,
 	bridgeLast: true,
+	frontSign: 1,
 };
 
 /**
@@ -41,16 +47,19 @@ const shared: ModelTurn = {
  * @param matrix - see {@link ModelTurn}
  * @param rightHanded - whether the bridge flips Z along with Y
  * @param bridgeLast - see {@link ModelTurn}
+ * @param front - the side of its file the model faces
  * @returns an object reused by the next call
  */
 export const modelTurn = (
 	matrix: Matrix3d,
 	rightHanded: boolean,
 	bridgeLast: boolean,
+	front: ModelFront,
 ): ModelTurn => {
 	shared.matrix = matrix;
 	shared.zSign = rightHanded ? -1 : 1;
 	shared.bridgeLast = bridgeLast;
+	shared.frontSign = front === "-z" ? -1 : 1;
 	return shared;
 };
 
@@ -113,15 +122,20 @@ export const targetPlace = (self: Renderable, target: LookTarget): Vector3d => {
 	return place;
 };
 
-// One axis of the model's file, as it stands in the engine's space. Its length
-// is the model's scale along it.
+// One axis of the model, as it stands in the engine's space: 0 is its side, 1
+// its head and 2 its front. Its length is the model's scale along it.
 const readAxis = (turn: ModelTurn, axis: number, out: Vector3d): Vector3d => {
 	const m = turn.matrix.val;
 	const i = axis * 4;
+	const toward = axis === 2 ? turn.frontSign : 1;
 	if (turn.bridgeLast) {
-		return out.set(m[i], -m[i + 1], turn.zSign * m[i + 2]);
+		return out.set(
+			toward * m[i],
+			toward * -m[i + 1],
+			toward * turn.zSign * m[i + 2],
+		);
 	}
-	const sign = axis === 0 ? 1 : axis === 1 ? -1 : turn.zSign;
+	const sign = toward * (axis === 0 ? 1 : axis === 1 ? -1 : turn.zSign);
 	return out.set(sign * m[i], sign * m[i + 1], sign * m[i + 2]);
 };
 
@@ -129,13 +143,14 @@ const readAxis = (turn: ModelTurn, axis: number, out: Vector3d): Vector3d => {
 const writeAxis = (turn: ModelTurn, axis: number, v: Vector3d) => {
 	const m = turn.matrix.val;
 	const i = axis * 4;
+	const toward = axis === 2 ? turn.frontSign : 1;
 	if (turn.bridgeLast) {
-		m[i] = v.x;
-		m[i + 1] = -v.y;
-		m[i + 2] = turn.zSign * v.z;
+		m[i] = toward * v.x;
+		m[i + 1] = toward * -v.y;
+		m[i + 2] = toward * turn.zSign * v.z;
 		return;
 	}
-	const sign = axis === 0 ? 1 : axis === 1 ? -1 : turn.zSign;
+	const sign = toward * (axis === 0 ? 1 : axis === 1 ? -1 : turn.zSign);
 	m[i] = sign * v.x;
 	m[i + 1] = sign * v.y;
 	m[i + 2] = sign * v.z;

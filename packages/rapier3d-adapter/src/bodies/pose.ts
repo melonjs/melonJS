@@ -20,6 +20,8 @@ export interface Pose {
 
 // the body's turn, carried into the space the renderable turns in
 const _turn = new Quaternion();
+// the body's turn, in the engine's space
+const _rotation = new Quaternion();
 
 /**
  * A renderable's pose as it stands, to turn from.
@@ -56,25 +58,49 @@ export function writePose(
 		return;
 	}
 	const p = body.translation();
-	// one batched write: the position's change callback (a bounds update)
-	// runs once, where assigning `pos.x`, `pos.y` and `depth` ran it three
-	// times
-	renderable.setPosition(
+	const { x, y, z, w } = body.rotation();
+	writeTransform(
+		renderable,
 		units.toPixels(p.x),
 		units.toPixels(p.y),
 		units.toPixels(p.z),
+		_rotation.set(x, y, z, w),
+		pose,
 	);
+}
+
+/**
+ * Write a place and a turn onto a renderable: the place to `pos` / `depth`
+ * and, given a pose, the turn onto its `currentTransform`.
+ * @param renderable - the renderable
+ * @param px - its new `pos.x`, in pixels
+ * @param py - its new `pos.y`, in pixels
+ * @param pz - its new `depth`, in pixels
+ * @param turn - its turn in the engine's space
+ * @param pose - its pose, or undefined to write the place only
+ */
+export function writeTransform(
+	renderable: Renderable,
+	px: number,
+	py: number,
+	pz: number,
+	turn: Quaternion,
+	pose: Pose | undefined,
+): void {
+	// one batched write: the position's change callback (a bounds update)
+	// runs once, where assigning `pos.x`, `pos.y` and `depth` ran it three
+	// times
+	renderable.setPosition(px, py, pz);
 	renderable.isDirty = true;
 	if (pose === undefined) {
 		return;
 	}
-	const { x, y, z, w } = body.rotation();
 	// carried into the space the transform turns in: D · R · D, with the
 	// bridge D its own inverse. On a quaternion, each axis part takes its
 	// axis's sign, and the sign of det(D) when D mirrors the space
 	const [d0, d1, d2] = pose.bridge;
 	const det = d0 * d1 * d2;
-	_turn.set(det * d0 * x, det * d1 * y, det * d2 * z, w);
+	_turn.set(det * d0 * turn.x, det * d1 * turn.y, det * d2 * turn.z, turn.w);
 	// currentTransform = R' · base
 	renderable.currentTransform.identity().rotate(_turn).multiply(pose.base);
 	renderable.isDirty = true;

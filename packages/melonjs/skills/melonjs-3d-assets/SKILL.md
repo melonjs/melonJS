@@ -1,6 +1,6 @@
 ---
 name: melonjs-3d-assets
-description: "Use this skill when loading 3D models into melonJS — glTF and GLB scenes, OBJ/MTL models, materials, imported lights, node animation, skinned characters, crossfades and attachments, ground shadows and GPU instancing. Covers level.load options including the async flag, the rightHanded conversion, and exactly what the loader does and does not support. Triggers on: glTF, gltf, glb, OBJ, MTL, 3D model, getGLTF, getOBJ, getMTL, GLTFModel, GLTFScene, level.load glb, rightHanded, lightIntensityScale, castGroundShadow, shadowGroundY, EXT_mesh_gpu_instancing, KHR_lights_punctual, KHR_texture_transform, KHR_mesh_quantization, gltfpack, quantized, Draco, meshopt, KTX2, Basis, alphaMode, doubleSided, map_d, map_bump, normalTexture, normal map, normalize, animationspeed, skinning, skinned mesh, skin, JOINTS_0, WEIGHTS_0, rigged character, Mixamo, crossfade, blend animations, reverseAnimation, setAnimationTime, play backwards, attach to bone, addChildToNode, getNodeTransform, getNodeNames, Blender export, 3D asset."
+description: "Use this skill when loading 3D models into melonJS — glTF and GLB scenes, OBJ/MTL models, materials, imported lights, node animation, skinned characters, crossfades and attachments, ground shadows and GPU instancing. Covers level.load options including the async flag, the rightHanded conversion, and exactly what the loader does and does not support. Triggers on: glTF, gltf, glb, OBJ, MTL, 3D model, getGLTF, getOBJ, getMTL, GLTFModel, GLTFScene, level.load glb, rightHanded, lightIntensityScale, castGroundShadow, shadowGroundY, EXT_mesh_gpu_instancing, KHR_lights_punctual, KHR_texture_transform, KHR_mesh_quantization, gltfpack, quantized, Draco, meshopt, KTX2, Basis, alphaMode, doubleSided, map_d, map_bump, normalTexture, normal map, normalize, animationspeed, skinning, skinned mesh, skin, JOINTS_0, WEIGHTS_0, rigged character, Mixamo, crossfade, blend animations, reverseAnimation, setAnimationTime, play backwards, attach to bone, addChildToNode, getNodeTransform, getNodeNames, setNodePose, turret."
 license: MIT
 ---
 
@@ -371,7 +371,8 @@ boat.animationspeed = 0.85 + 0.9 * pace; // one authored tempo, many run speeds
 ```
 
 `yaw` and `lookAt` (20.23) point its front, the file's +Z side: a character
-modelled the usual way loads facing the camera, at a `yaw` of `Math.PI`. See
+modelled the usual way loads facing the camera, at a `yaw` of `Math.PI`. A model
+that goes tail first was made facing -Z: `front: "-z"` (20.24). See
 "Making a model face something" in `melonjs-3d`.
 
 Constructing one directly is the way to go when the model is a game object
@@ -517,6 +518,33 @@ spark.pos.set(hand.val[12], hand.val[13], hand.val[14]);
   the translation (x, y and depth, the units of `pos`) and its turn, without
   scale, in the rest. A model moved since its last pose is posed again first.
 - Both throw on a name the asset does not have: check `getNodeNames()`.
+
+### Moving a part by hand
+
+Turn a turret, a head or a wheel, open a door (20.24):
+
+```js
+const start = tank.getNodePose("turret"); // in the model, wherever it stands
+const pose = new Matrix3d();
+
+// in update(): turned to `angle` from the way it was modelled
+pose.copy(start).rotate(angle, new Vector3d(0, 1, 0));
+tank.setNodePose("turret", pose);
+
+tank.resetNodePose("turret"); // back to the clip, or as it was modelled
+```
+
+- **The pose is in the model**: its place and turn from the model's origin, in
+  the engine's axes (y down, z forward) and at its `scale`. The model moves and
+  turns as a whole on its own. `getNodeTransform` is the same in the world.
+- **What is under the node follows**: the gun on the turret, and what
+  `addChildToNode` put there.
+- **It holds over a clip** until it is set again or reset, so a character can
+  look at something while it walks. The rest of the model stays animated.
+- Take the start from `getNodePose` **once**, before the first `setNodePose`:
+  read back each frame, the turns add up.
+- The wheels of a car on the Rapier 3D adapter are moved by the adapter
+  (`melonjs-physics`).
 
 ## Instancing
 
@@ -735,7 +763,8 @@ translating, or the instance swings around the group origin instead of turning
 where it stands:
 
 ```js
-placement.identity().translate(x / s, -y / s, z / s)
+// in the model's space: its units, Y up, and a glTF's Z the other way too
+placement.identity().translate(x / s, -y / s, -z / s)
          .rotate(math.randomFloat(0, Math.PI * 2), AXIS_Y);
 const j = math.randomFloat(0.82, 1.18);
 placement.scale(j, j, j);
@@ -888,6 +917,8 @@ need a prefix.
 | `setAnimationTime(length)` shows the first frame | the clip loops, so the time wraps; play it with `loop: false` to hold the end |
 | a reversed clip starts from its end the next time it plays | a clip stays reversed until reversed again, as on a `Sprite` |
 | `addChildToNode` / `getNodeTransform` throws "node … not defined" | a name the asset does not have; check `getNodeNames()` (Mixamo prefixes `mixamorig:`) |
+| a part turned with `setNodePose` spins faster and faster | the pose was read back with `getNodePose` and turned again: turn a copy of the one read at the start |
+| a part keeps still while the clip should move it | `setNodePose` holds it: `resetNodePose(name)` |
 | an attached child jumps back to the node after setting its `pos` | `pos` is overwritten each pose; set the offset before `addChildToNode` |
 | an attached sword points the wrong way | it keeps the turn it had when added; turn it (`currentTransform.rotate`) before adding |
 | a billboard attached to a hand does not turn with it | billboards keep facing the camera and only follow the position |

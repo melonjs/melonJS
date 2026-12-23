@@ -18,7 +18,7 @@
  * helpers, plus the barrel re-exports that compose the namespace.
  */
 
-import { play } from "./playback.ts";
+import { pauseVoices, play, resumeVoice } from "./playback.ts";
 import { releaseSpatialClip } from "./spatial.ts";
 import {
 	state as audioState,
@@ -39,15 +39,18 @@ export {
 	orientation,
 	panner,
 	pause,
+	pauseAll,
 	play,
 	playing,
 	position,
 	rate,
 	resume,
+	resumeAll,
 	seek,
 	state,
 	stereo,
 	stop,
+	volume,
 } from "./playback.ts";
 export { noise, tone } from "./procedural.ts";
 
@@ -253,9 +256,10 @@ export function pauseTrack(): void {
 	if (audioState.currentTrackId !== null) {
 		// the track's own voice: a bare pause() pauses every instance of the
 		// clip, effects played from the same file included
-		audioState.tracks[audioState.currentTrackId]?.pause(
-			audioState.currentTrackVoiceId,
-		);
+		const sound = audioState.tracks[audioState.currentTrackId];
+		if (sound !== undefined) {
+			pauseVoices(sound, audioState.currentTrackVoiceId);
+		}
 	}
 }
 
@@ -276,33 +280,15 @@ export function resumeTrack(): void {
 		return;
 	}
 	const id = audioState.currentTrackVoiceId;
-	const voice = id === undefined ? null : sound._soundById(id);
-	if (id === undefined || voice === null || voice._ended) {
-		// no voice of the track left to resume (its clip was stopped): start
-		// the clip, which is what this has always done with nothing paused
-		sound.play();
-		return;
-	}
 	// The track's own voice, not a bare play(). That one resumes only when
 	// EXACTLY ONE instance of the clip is paused: with an effect of the same
 	// clip paused too it started the whole file again from the top, on a clip
 	// with a sprite map it threw, and with the track playing it layered a
 	// second copy of it.
-	if (sound._playLock || sound.state() !== "loaded") {
-		// The voice is still starting (its clip loading, or the context not
-		// running yet), so a pause was queued behind that start, and the
-		// resume queues behind the pause. Played now, it would start the
-		// voice a second time underneath the first.
-		sound._queue.push({
-			event: "play",
-			action: () => {
-				sound.play(id);
-			},
-		});
-		return;
-	}
-	if (voice._paused) {
-		sound.play(id);
+	if (id === undefined || !resumeVoice(sound, id)) {
+		// no voice of the track left to resume (its clip was stopped): start
+		// the clip, which is what this has always done with nothing paused
+		sound.play();
 	}
 }
 

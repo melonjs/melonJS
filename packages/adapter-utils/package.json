@@ -1,0 +1,17 @@
+{
+	"name": "@melonjs/adapter-utils",
+	"version": "0.0.0",
+	"private": true,
+	"description": "What the 2D physics adapters share: bundled into each, not published",
+	"license": "MIT",
+	"type": "module",
+	"exports": {
+		"./turns": {
+			"types": "./turns.d.ts",
+			"default": "./turns.js"
+		}
+	},
+	"devDependencies": {
+		"melonjs": "workspace:*"
+	}
+}

@@ -9,6 +9,9 @@ import { Application, boot, input, video } from "../src/index.js";
  * to be told it was left: the viewport holds the pointer from the first move
  * on and is never found by the broadphase, so it was walked twice, and its
  * handlers told of every move twice.
+ *
+ * It is hit where it is on the screen: compared with the camera's box in the
+ * world, a press near the edge of a zoomed out or turned view was missed.
  */
 describe("a pointer handler on the viewport", () => {
 	let app;
@@ -58,5 +61,58 @@ describe("a pointer handler on the viewport", () => {
 		send("pointerdown", 300, 200);
 		send("pointerup", 300, 200);
 		expect(told).toEqual({ pointermove: 3, pointerdown: 1, pointerup: 1 });
+	});
+
+	it.each([
+		["scrolled", { x: 700, y: 400 }],
+		["zoomed out", { zoom: 0.5 }],
+		["zoomed in", { zoom: 3 }],
+		["offset", { offset: [90, -200] }],
+		["turned", { roll: 0.8 }],
+		["leaning back", { pitch: 0.8 }],
+	])("answers all over the screen under a camera that is %s", (_name, view) => {
+		const camera = app.viewport;
+		camera.setBounds(0, 0, 4000, 4000);
+		camera.moveTo(view.x ?? 0, view.y ?? 0);
+		camera.zoom = view.zoom ?? 1;
+		camera.offset.set(...(view.offset ?? [0, 0]));
+		camera.roll = view.roll ?? 0;
+		camera.pitch = view.pitch ?? 0;
+		const at = [];
+		input.registerPointerEvent("pointerdown", camera, (event) => {
+			at.push([Math.round(event.gameScreenX), Math.round(event.gameScreenY)]);
+		});
+		const places = [
+			[2, 2],
+			[798, 2],
+			[2, 598],
+			[798, 598],
+			[400, 300],
+		];
+		for (const [x, y] of places) {
+			send("pointerdown", x, y);
+			send("pointerup", x, y);
+		}
+		camera.zoom = 1;
+		camera.reset(0, 0);
+		expect(at).toEqual(places);
+	});
+
+	it("answers only where the camera is drawn on the screen", () => {
+		const camera = app.viewport;
+		camera.setViewport(100, 100, 300, 200);
+		let told = 0;
+		input.registerPointerEvent("pointerdown", camera, () => {
+			told++;
+		});
+		send("pointerdown", 120, 280);
+		send("pointerup", 120, 280);
+		expect(told).toBe(1);
+		send("pointerdown", 50, 50);
+		send("pointerup", 50, 50);
+		send("pointerdown", 420, 150);
+		send("pointerup", 420, 150);
+		camera.setViewport(0, 0, 800, 600);
+		expect(told).toBe(1);
 	});
 });

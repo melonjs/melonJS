@@ -325,12 +325,13 @@ export const TILELAYER_ORIENTATIONS = {
 	orthogonal: {
 		region: orthogonalRegion,
 		/**
-		 * every tileset of the map: a pass shows the tiles of its own
+		 * every tileset of the map this path can draw: a pass shows the
+		 * tiles of its own (a layer with a tile of another is not drawn here)
 		 * @param {TileLayer} layer - the layer
 		 * @returns {object[]} the tilesets
 		 */
 		tilesetsOf(layer) {
-			return layer.tilesets.tilesets;
+			return layer._shaderTilesets ?? layer.tilesets.tilesets;
 		},
 		/**
 		 * not a layer found unfit for this path, or made so by a tile set

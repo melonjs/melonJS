@@ -46,6 +46,19 @@ function viewOrigin(viewport, value) {
 }
 
 /**
+ * How far a camera's offset shifts its view, in the world's axes (see
+ * `Camera2d#_worldShift`).
+ * @ignore
+ * @param {Camera2d} viewport - the camera
+ * @returns {Vector2d} the shift
+ */
+function viewShift(viewport) {
+	return typeof viewport._worldShift === "function"
+		? viewport._worldShift()
+		: viewport.offset;
+}
+
+/**
  * additional import for TypeScript
  * @import {Vector2d} from "../math/vector2d.ts";
  * @import Camera2d from "../camera/camera2d.ts";
@@ -260,11 +273,11 @@ export default class ImageLayer extends Sprite {
 		const x =
 			ax * (rx - 1) * (bw - viewport.width) +
 			this.offset.x -
-			rx * viewOrigin(viewport, viewport.pos.x + viewport.offset.x);
+			rx * viewOrigin(viewport, viewport.pos.x + viewShift(viewport).x);
 		const y =
 			ay * (ry - 1) * (bh - viewport.height) +
 			this.offset.y -
-			ry * viewOrigin(viewport, viewport.pos.y + viewport.offset.y);
+			ry * viewOrigin(viewport, viewport.pos.y + viewShift(viewport).y);
 
 		// Repeat horizontally; start drawing from left boundary
 		this.pos.x = this.repeatX ? wrapOffset(x, this.image.width) : x;
@@ -341,11 +354,11 @@ export default class ImageLayer extends Sprite {
 			x =
 				ax * (rx - 1) * (bw - viewport.width) +
 				this.offset.x -
-				rx * viewOrigin(viewport, viewport.pos.x + viewport.offset.x);
+				rx * viewOrigin(viewport, viewport.pos.x + viewShift(viewport).x);
 			y =
 				ay * (ry - 1) * (bh - viewport.height) +
 				this.offset.y -
-				ry * viewOrigin(viewport, viewport.pos.y + viewport.offset.y);
+				ry * viewOrigin(viewport, viewport.pos.y + viewShift(viewport).y);
 
 			// wrap by the pattern size (the layer is Infinity wide/high on a
 			// tiling axis), into (-size, 0] so the pattern covers the viewport

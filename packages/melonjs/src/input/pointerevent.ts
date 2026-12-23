@@ -559,6 +559,13 @@ function placePointer(
 	// exactly when the ray hits it, and carries where to its handlers
 	const rayHit = _rayHits.get(region);
 	pointer.hit3d = rayHit ?? null;
+	// the viewport is under the pointer where it is on the screen, whatever
+	// part of the world it shows there: zoomed, offset, turned or leaning
+	if (region === _app.viewport) {
+		const x = pointer.gameScreenX - region.screenX;
+		const y = pointer.gameScreenY - region.screenY;
+		return x >= 0 && y >= 0 && x <= region.width && y <= region.height;
+	}
 	// inside its bounds AND inside every clipping container above
 	// it: a child scrolled or cropped out of view is not drawn
 	// there, so it must not answer there either

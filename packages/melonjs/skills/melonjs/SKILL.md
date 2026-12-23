@@ -92,6 +92,7 @@ lists the few stale calls some examples still carry.)
 | card game, menu-driven or idle game | `melonjs-ui-and-text` (widgets, drag and drop), `melonjs-scenes-and-state` for tweens and saved data | [UI](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/ui), [Drag and Drop](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/dragAndDrop) |
 | 3D platformer, a character walking and jumping on a 3D level | `melonjs-3d` first (its "A character on a level"), then `melonjs-3d-assets` and `melonjs-physics`: the built-in physics is enough, no adapter to download; `@melonjs/gamepad-plugin` for touch | [3D Platformer](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/platformer3d) |
 | 3D arcade game | `melonjs-3d` first, then `melonjs-3d-assets`; `@melonjs/rapier3d-adapter` once things have to tumble, stack or topple | [AfterBurner Clone](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/afterBurner), [Earth Defender](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/earthDefender) |
+| racing game | seen from above in 2D: `melonjs-physics` (`@melonjs/planck-adapter`, no gravity), `melonjs-tilemaps` for the circuit; in 3D: `melonjs-3d` and `melonjs-3d-assets`, `@melonjs/rapier3d-adapter` for `addVehicle` (suspension, steering, grip). In both, a `Curve2d` or `Curve3d` down the middle of the road (`melonjs-math`) for laps, places and the computer drivers, and `melonjs-audio` for an engine that follows the speed | [Pocket Racers](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/pocketRacers) (2D), [Toy Car Race](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/toyCarRace) (3D) |
 | a game inside a portal, an ad or an app | `melonjs-platforms`, `melonjs-deployment`, `melonjs-display-and-scaling`; `@melonjs/capacitor-plugin` for an app in the stores, `@melonjs/gamepad-plugin` for touch | |
 
 Every one of them begins with `melonjs-getting-started`, and ends with
@@ -135,6 +136,7 @@ what it is called here:
 | a rigid body, a collider, a trigger | a `body` built from a `bodyDef`, on the built-in world or an adapter | `melonjs-physics` |
 | a tile map | a Tiled map, an LDtk project or a Sprite Fusion map, loaded with `level.load` | `melonjs-tilemaps` |
 | the camera | `app.viewport`, a `Camera2d` or a `Camera3d` | `melonjs-camera-and-drawing`, `melonjs-3d` |
+| a path to follow, a spline | `Curve2d`, `Curve3d` | `melonjs-math` |
 | input actions, an axis, just pressed | `input.bindKey`, then `isKeyPressed`, `getAxis` / `getVector`, `isKeyJustPressed` | `melonjs-input` |
 | a material, a shader, a post-process | a `ShaderEffect`, attached with `addPostEffect` | `melonjs-effects-and-shaders` |
 | a particle system | `ParticleEmitter` | `melonjs-particles-and-trails` |
@@ -154,7 +156,7 @@ what it is called here:
 | [melonjs-sprites-and-animation](../melonjs-sprites-and-animation/SKILL.md) | `Sprite`, frame animation, texture atlases (TexturePacker / Aseprite / ShoeBox, or any tool exporting their JSON layout), tint, flip, pooling. |
 | [melonjs-input](../melonjs-input/SKILL.md) | Keyboard actions, pointer and touch handling, drag, gamepad, virtual controls (fixed or floating sticks and buttons, tap to act). |
 | [melonjs-physics](../melonjs-physics/SKILL.md) | Collision, bodies, movement, spatial queries, and the planck / matter / Rapier / Rapier 3D adapters. |
-| [melonjs-math](../melonjs-math/SKILL.md) | Vectors and matrices: what mutates, what allocates, and interpolating with lerp, slerp, damp or moveTowards. |
+| [melonjs-math](../melonjs-math/SKILL.md) | Vectors and matrices: what mutates, what allocates, interpolating with lerp, slerp, damp or moveTowards, and following a path (`Curve2d`, `Curve3d`). |
 | [melonjs-tilemaps](../melonjs-tilemaps/SKILL.md) | Tiled maps, LDtk levels and Sprite Fusion maps — TMX/TSX, `.ldtk` and Sprite Fusion loading, spawning entities from objects, collision layers, isometric maps, reading and changing tiles at run time (a tile layer as the game board). |
 | [melonjs-audio](../melonjs-audio/SKILL.md) | Sound effects, music, audio sprites, spatial audio, procedural tone and noise. |
 | [melonjs-effects-and-shaders](../melonjs-effects-and-shaders/SKILL.md) | Post effects, custom GLSL/WGSL shaders, blend modes, colour grading, palette swaps, a dithered retro look, screen capture. |
@@ -301,7 +303,9 @@ check for:
 - **Effects and motion:** `ParticleEmitter`, `Trail` / `Trail3d`, `Tween` with
   easing, the built-in `ShaderEffect` presets (vignette, scanline, chromatic
   aberration, glow, outline, dissolve, bloom and more), `Light2d` / `Light3d`,
-  `viewport.shake` / `fadeIn` / `fadeOut`, `Camera3d#orbit` for a 3D camera
+  `viewport.shake` / `fadeIn` / `fadeOut`, `Camera2d#pitch` and
+  `Sprite#extrusion` for a 2D game seen from above with some depth to it
+  (rather than shadows and stacked copies drawn by hand), `Camera3d#orbit` for a 3D camera
   that circles a point (rather than placing it with `sin` / `cos` and
   `lookAt`), and `Camera3d#setSky` for a sky behind a 3D scene that lit
   meshes reflect (rather than a textured sphere or box around the camera).

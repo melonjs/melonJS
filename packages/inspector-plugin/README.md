@@ -86,6 +86,15 @@ if (import.meta.env.DEV) {
 }
 ```
 
+To ship it on purpose, in a demo for instance, have the build keep the names of classes. A bundler shortens them, and the Scene dock and the query then show `x` for a `Car`. With Vite 8:
+
+```js
+// vite.config.js
+export default {
+    build: { rolldownOptions: { output: { keepNames: true } } },
+};
+```
+
 ## Layout
 
 Laid out as scene editors are: the play control in the middle of the top bar, with the Step button and the Pick toggle beside it and the way back through the selections on the left; on the left a dock with the Scene and the Assets behind tabs, on the right a dock with the Inspector and the game's Actions behind tabs, each resizable; the game between them, with a header for the view and the Overlays menu, an orientation gizmo in its top right corner in 3D, and under it a status bar, with the profiler's panel opening above that. Any of the docks' tabs, and the panels under the game, can be moved to a window of its own: see [Panes in their own window](#panes-in-their-own-window).
@@ -228,7 +237,7 @@ $inspector.inspect(id);                         // every section of one node, as
 
 | call | gives |
 |---|---|
-| `overview()` | the engine's version, the renderer, `"2d"` or `"3d"`, the screen's size, paused or not, `loading` (the loading screen is up), the level and its format, the cameras, the selection, and `performance()` |
+| `overview()` | the engine's version, the renderer, `"2d"` or `"3d"`, the screen's size, paused or not, `loading` (the loading screen is up, or the game has not drawn a frame since), the level and its format, the cameras, the selection, and `performance()` |
 | `tree({ depth, from, limit })` | the scene from the world down, `depth` levels of children (3 unless given), or from the node `from` names |
 | `find({ name, class, text, limit })` | the nodes whose name, class, or any of what names them holds the text, in any case |
 | `inspect(id)` | one node: each section of the Inspector dock with its rows, a sprite's `animations`, its shader `effects` with their uniforms and source. Without an id, the selection |
@@ -501,7 +510,7 @@ A renderable built from a level keeps little of what its author gave it: a name,
 
 **Tiled** (and Sprite Fusion, loaded the same way):
 
-- an object: its id, its object layer, its class and shape, where the map placed it, and its custom properties, with those it takes from its tile. This holds for an object built by a game's own class, which kept none of them
+- an object: its id, its object layer, its class (or that of its tile) and shape, the tileset it was placed from, where the map placed it, and its custom properties, with those it takes from its tile. This holds for an object built by a game's own class, which kept none of them
 - a tile layer: its grid, its tile size, how many of its cells hold a tile, its tilesets, how it is drawn (`shader`, `prerender` or `perTile`, which is what drawing it costs), and its custom properties
 - an image layer: how it repeats, how it scrolls against the camera
 - the map, on the world and on each layer: the Tiled version, size, orientation, render order, background, how many layers and objects, and its custom properties
@@ -518,6 +527,7 @@ A renderable built from a level keeps little of what its author gave it: a name,
 - a model (`GLTFModel`): its parts, its vertices and triangles in all, its nodes and skinned parts, its animations with how long each lasts, and what it is playing now and where in it
 - a mesh: its vertices and triangles, how many instances are drawn, the model it is part of and the joints that bend it, its texture and its size, and how it is drawn (lit, double sided, transparent, emissive, fog, depth test, ground shadow)
 - a light: its type, color and intensity, and what that type has: a direction, a place, a range, a cone
+- a vehicle of the Rapier 3D adapter: its speed, engine force, brake and steering, how many of its wheels are on the ground, and how its tyres hold
 - the scene, on the world: nodes, meshes, vertices, triangles, textures, animations, skins, lights and cameras
 
 Not everything survives loading, and the inspector shows what does: the engine keeps no id for a Tiled layer, no custom properties (`extras`) and no material names for a glTF.
@@ -610,6 +620,7 @@ A development build needs none of this.
 ## What it does to the game
 
 - **The game is paused** with `state.pause()` when the inspector opens, and resumed when it closes, unless it was already paused.
+- **Its sounds are paused with it** (melonJS 20.24), music and effects, by the Pause button, a step or a trace too, and go on from where they were once the game runs again. A sound a stepped frame starts waits with them. A game that had paused itself keeps its own sounds, such as its menu's music.
 - **The game's own camera is moved**, not replaced, and only while the game is paused: its position, angles, zoom and what it followed are put back when the game runs again or the inspector closes. Its bounds are never changed.
 - **A step runs the game**: the Step button, `N`, `inspector.step()` or a program's `query.step()` run whole frames of the paused game, which moves on as it would running. The game has its own camera for those frames, where the last one left it, and the inspector's view is put back after.
 - **While the game runs** with the inspector open (the play button, or `pause: false`), the camera is the game's and so is the keyboard: the view keys do nothing, so that a game whose arrows walk the hero is not also sliding the view. Only the key that closes the inspector is read.
