@@ -1,6 +1,5 @@
 import { clamp } from "../math/math.js";
 import state from "../state/state.ts";
-import { defer } from "./../utils/function.js";
 import {
 	BOOT,
 	GAME_BEFORE_UPDATE,
@@ -280,9 +279,7 @@ class Timer {
 	 */
 	clearTimeout(timeoutID: number) {
 		if (timeoutID > 0) {
-			defer(() => {
-				this.clearTimer(timeoutID);
-			}, this);
+			this.clearTimer(timeoutID);
 		}
 	}
 
@@ -292,9 +289,7 @@ class Timer {
 	 */
 	clearInterval(intervalID: number) {
 		if (intervalID > 0) {
-			defer(() => {
-				this.clearTimer(intervalID);
-			}, this);
+			this.clearTimer(intervalID);
 		}
 	}
 
@@ -507,8 +502,7 @@ class Timer {
 		// `for...of` over the live array shifts every later element down one,
 		// so the entry after a fired one-shot was skipped for that tick: two
 		// timers due on the same frame, only one fired, the other a frame late.
-		// Silent, which is why it survived. The public `clearTimeout` already
-		// defers removal for exactly this reason.
+		// Silent, which is why it survived.
 		//
 		// A timer cleared by an earlier callback in the same tick must still
 		// not fire, hence the membership check before dispatch.

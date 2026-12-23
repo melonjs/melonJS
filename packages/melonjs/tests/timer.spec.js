@@ -129,9 +129,8 @@ describe("Timer", () => {
 		 * element down one, so the entry after a fired one-shot is skipped for
 		 * that tick.
 		 *
-		 * The public `clearTimeout` defers removal for exactly this reason; the
-		 * engine's own internal call did not. Symptom is silent: two timers due
-		 * on the same tick, only one fires, and the other is a frame late.
+		 * Symptom is silent: two timers due on the same tick, only one fires,
+		 * and the other is a frame late.
 		 */
 
 		/** drive one tick of `dt` ms through the timer directly */
@@ -199,6 +198,53 @@ describe("Timer", () => {
 			expect(order).toContain("first");
 			expect(order).toContain("third");
 			expect(order).not.toContain("victim");
+		});
+
+		test("clearTimeout and clearInterval cancel a timer due on the same tick", () => {
+			const order = [];
+			let timeout;
+			let interval;
+			const first = timer.setTimeout(() => {
+				order.push("first");
+				timer.clearTimeout(timeout);
+				timer.clearInterval(interval);
+			}, 100);
+			timeout = timer.setTimeout(() => {
+				return order.push("timeout");
+			}, 100);
+			interval = timer.setInterval(() => {
+				return order.push("interval");
+			}, 100);
+			const last = timer.setTimeout(() => {
+				return order.push("last");
+			}, 100);
+			onTestFinished(() => {
+				for (const id of [first, timeout, interval, last]) {
+					timer.clearTimer(id);
+				}
+			});
+
+			tick(150);
+			expect(order).toEqual(["first", "last"]);
+		});
+
+		test("an interval that clears itself stops, and the next timer still fires", () => {
+			const order = [];
+			const every = timer.setInterval(() => {
+				order.push("every");
+				timer.clearInterval(every);
+			}, 100);
+			const once = timer.setTimeout(() => {
+				return order.push("once");
+			}, 100);
+			onTestFinished(() => {
+				timer.clearTimer(every);
+				timer.clearTimer(once);
+			});
+
+			tick(150);
+			tick(150);
+			expect(order).toEqual(["every", "once"]);
 		});
 
 		test("a repeating timer beside a one-shot is not skipped", () => {
