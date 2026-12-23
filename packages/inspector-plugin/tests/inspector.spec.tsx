@@ -616,7 +616,7 @@ describe.each([
 			// a class that takes its time, and one that takes none
 			class Slow extends Renderable {
 				override update(): boolean {
-					const until = performance.now() + 2;
+					const until = performance.now() + 20;
 					while (performance.now() < until) {
 						// busy
 					}
@@ -635,6 +635,12 @@ describe.each([
 			for (const one of quick) {
 				app.world.addChild(one, 5);
 			}
+			// also when a check fails: the tests after this one count the objects
+			onTestFinished(() => {
+				for (const one of [slow, ...quick]) {
+					app.world.removeChildNow(one);
+				}
+			});
 			inspector.destroy();
 			inspector = new InspectorPlugin({ pause: false }, app);
 			inspector.open();
@@ -661,16 +667,17 @@ describe.each([
 			expect(row("Quick")?.querySelector(".mji-cost-count")?.textContent).toBe(
 				"×2",
 			);
-			// about two milliseconds a frame, and its own, not the world's
+			// about twenty milliseconds a frame, not the six frames together, and
+			// its own, not the world's: far enough apart for a busy machine
 			const cost = Number.parseFloat(
 				row("Slow")?.querySelector(".mji-cost-ms")?.textContent ?? "0",
 			);
-			expect(cost).toBeGreaterThan(1.5);
-			expect(cost).toBeLessThan(4);
+			expect(cost).toBeGreaterThan(15);
+			expect(cost).toBeLessThan(60);
 			const world = Number.parseFloat(
 				row("World")?.querySelector(".mji-cost-ms")?.textContent ?? "0",
 			);
-			expect(world).toBeLessThan(1);
+			expect(world).toBeLessThan(10);
 
 			// a class's row lists its instances in the Scene panel
 			row("Quick")?.click();
@@ -682,10 +689,6 @@ describe.each([
 			expect(Object.hasOwn(app.world, "draw")).toBe(false);
 			expect(slow.update).toBe(Slow.prototype.update);
 			expect(costRows()).toEqual([]);
-			app.world.removeChildNow(slow);
-			for (const one of quick) {
-				app.world.removeChildNow(one);
-			}
 		});
 
 		it("stops recording when it is destroyed, also when it was closed", () => {
