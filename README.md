@@ -72,6 +72,7 @@ Graphics
 - `Trail` and `Trail3d` renderables for fading, tapering ribbons behind moving objects (speed lines, sword slashes, magic trails)
 - System & Bitmap Text with built-in typewriter effect, per-glyph wave, shake and color effects on `BitmapText` (`glyphEffect`), gradient fills, and outline order and corner joins
 - Vector drawing through `Path2D`, from SVG path strings, with holes and compound fills
+- Paths to follow, `Curve2d` and `Curve3d`, measured along their length: patrols, race tracks, camera rails
 - Automatic depth sorting by y or x that stays right as things move (`autoSort`), with a per-renderable `sortOffset`
 - Video sprite playback
 
@@ -104,7 +105,8 @@ Camera
 - Multi-camera support (split-screen, minimaps, multiple viewports)
 - Optional perspective or orthographic camera (`Camera3d`, `projection: "orthographic"` for isometric views) with frustum culling for 2.5D / 3D-projected scenes — drop-in subclass of the default 2D camera — with distance fog (linear or exp2, with height falloff), roll, and `worldToScreen()` to pin HUD elements to 3D points; picking the other way round with `screenToRay()`, `screenToWorld()` and `pick()`, and pointer events on meshes hit-tested against their triangles
 - Per-camera visibility layers (`visibilityLayer`, `cullMask`): a minimap without particles, a light shown in one camera only
-- Camera follow with configurable deadzone and frame-rate-independent damping
+- Camera follow with configurable deadzone and frame-rate-independent damping, turning with the target if asked (`followRotation`)
+- A 2D camera that turns (`roll`) and leans back in perspective (`pitch`), where a picture can stand up with sides and a shadow (`extrusion`), on every renderer
 - Built-in camera shake, fade and flash, and screen transitions: a fade, a mask in any shape, and a pixelate (WebGL and WebGPU); custom effects through `CameraEffect`
 - Per-camera post-processing pipeline with stackable shader effects and color grading (ColorMatrix)
 

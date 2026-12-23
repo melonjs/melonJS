@@ -469,6 +469,12 @@ its own, a touch starting on the controls does not reach the game, and they
 hide while a real pad is in use. `plugin.cache.gamepad.visible` says whether
 they show, to word a prompt ("tap" or a key name).
 
+A touch on the controls does not reach the game, so **show them in the play
+stage alone**: on a title screen a floating button would take the taps meant for
+the menu. Register with `enabled: false`, then set
+`plugin.cache.gamepad.enabled = device.touch` in the play stage's
+`onResetEvent`, and `false` in its `onDestroyEvent`.
+
 Sticks and buttons are fixed in a corner by default. **`floating: true`**
 puts one under the finger wherever it lands inside its `area` (`"half"`, its
 own half of the screen, by default; `"screen"`; or `{ x, y, width, height }`),
@@ -528,6 +534,7 @@ input.triggerKeyEvent(input.KEY.LEFT, false);   // release
 | `pointer.hit3d` is `null` | not a mesh's event, a `pointerleave`, or read after the callback returned (the record is reused) |
 | pointer handler never fires | `isKinematic` left at its `true` default |
 | a results screen is skipped at once, or a round restarts by itself | `event.KEYDOWN` repeats while a key is held: the one held as the round ended counts as a new press. Read it with `isKeyJustPressed` in the stage's `update` |
+| on a phone, a tap on a menu button does nothing, or a stick appears instead | the touch controls are on over the menu: `enabled` only in the play stage |
 | `bindPointer` works with a mouse but not on a touch screen | the gamepad plugin's floating stick and button take the touches in their halves of the screen: use the button's own action there |
 | under a `Camera3d`, a full-screen `floating` region takes the presses meant for a button drawn over it (before 20.16) | regions were asked by raw z, highest first, though a `Camera3d` draws the smaller depth on top: update |
 | touches never arrive where there is no DOM (nx.js, a Web Worker) | melonJS older than 20.14 listened for mouse events there; update. Touch is then read from `TouchEvent`s dispatched on the canvas given as `settings.canvas` |
@@ -564,6 +571,7 @@ input.triggerKeyEvent(input.KEY.LEFT, false);   // release
 | a widget stays highlighted after the pointer moves onto a panel over it | the panel consumes no `pointermove`, so nothing takes the pointer off the widget |
 | a child's big `z` does not put it in front of another container | `pos.z` is container-local — use `ancestor.moveToTop()` on the container |
 | every click in the game stops working | a handler on `app.viewport` returning `false`, which is asked first |
+| a handler on `app.viewport` misses presses near the edge of the screen | the camera is zoomed out, offset or turned, before 20.24: they were compared with its box in the world |
 | a handler on `app.viewport` never fires | registered before `state.change`: it is on the loading screen's viewport, which the game's state replaced. Register it after the state is in place |
 | touch controls do nothing | nothing bound to their slot — `bindGamepad` with `"any"`, or on the plugin's `index` (0 by default), or give the buttons a `key` |
 | touch controls never show on a desktop | the gamepad plugin's `enabled` defaults to `device.touch` — pass `enabled: true` to try them there |

@@ -28,10 +28,12 @@ import {
 	vi,
 } from "vitest";
 import { page } from "vitest/browser";
+import type { ScreenRect } from "../src/geometry/screenBounds.ts";
 import { InspectorPlugin, pickAll } from "../src/index.ts";
 import { ProfilerData } from "../src/perf/profilerData.ts";
 import { ProfilerPanel } from "../src/ui/panels/profilerPanel.tsx";
 import { Signal } from "../src/util/store.ts";
+import { PanZoomView } from "../src/view/panZoomView.ts";
 import { sceneRows as rows, shown, wait } from "./helpers/dom.ts";
 import { clickAt, keyDown, pointerAt, wheelAt } from "./helpers/input.ts";
 import {
@@ -614,7 +616,7 @@ describe.each([
 			// a class that takes its time, and one that takes none
 			class Slow extends Renderable {
 				override update(): boolean {
-					const until = performance.now() + 2;
+					const until = performance.now() + 20;
 					while (performance.now() < until) {
 						// busy
 					}
@@ -633,6 +635,12 @@ describe.each([
 			for (const one of quick) {
 				app.world.addChild(one, 5);
 			}
+			// also when a check fails: the tests after this one count the objects
+			onTestFinished(() => {
+				for (const one of [slow, ...quick]) {
+					app.world.removeChildNow(one);
+				}
+			});
 			inspector.destroy();
 			inspector = new InspectorPlugin({ pause: false }, app);
 			inspector.open();
@@ -659,16 +667,17 @@ describe.each([
 			expect(row("Quick")?.querySelector(".mji-cost-count")?.textContent).toBe(
 				"×2",
 			);
-			// about two milliseconds a frame, and its own, not the world's
+			// about twenty milliseconds a frame, not the six frames together, and
+			// its own, not the world's: far enough apart for a busy machine
 			const cost = Number.parseFloat(
 				row("Slow")?.querySelector(".mji-cost-ms")?.textContent ?? "0",
 			);
-			expect(cost).toBeGreaterThan(1.5);
-			expect(cost).toBeLessThan(4);
+			expect(cost).toBeGreaterThan(15);
+			expect(cost).toBeLessThan(60);
 			const world = Number.parseFloat(
 				row("World")?.querySelector(".mji-cost-ms")?.textContent ?? "0",
 			);
-			expect(world).toBeLessThan(1);
+			expect(world).toBeLessThan(10);
 
 			// a class's row lists its instances in the Scene panel
 			row("Quick")?.click();
@@ -680,10 +689,6 @@ describe.each([
 			expect(Object.hasOwn(app.world, "draw")).toBe(false);
 			expect(slow.update).toBe(Slow.prototype.update);
 			expect(costRows()).toEqual([]);
-			app.world.removeChildNow(slow);
-			for (const one of quick) {
-				app.world.removeChildNow(one);
-			}
 		});
 
 		it("stops recording when it is destroyed, also when it was closed", () => {
@@ -1320,6 +1325,97 @@ describe.each([
 			const centre = app.viewport.localToWorld(160, 100);
 			expect(centre.x).toBeCloseTo(35, 0);
 			expect(centre.y).toBeCloseTo(165, 0);
+		});
+
+		describe.each([
+			["turns with what it follows", 0],
+			["turns with it, and leans back", 0.5],
+		])("of a camera that %s", (_name, pitch) => {
+			beforeEach(() => {
+				const { viewport } = app;
+				viewport.pitch = pitch;
+				viewport.zoom = 0.8;
+				viewport.offset.set(0, -30);
+				viewport.followRotation = true;
+				front.currentTransform.rotate(1.1);
+				viewport.follow(front, viewport.AXIS.BOTH);
+			});
+			afterEach(() => {
+				const { viewport } = app;
+				viewport.followRotation = false;
+				viewport.offset.set(0, 0);
+				viewport.roll = 0;
+				viewport.pitch = 0;
+				front.currentTransform.identity();
+			});
+			const at = (x: number, y: number) => {
+				const { x: worldX, y: worldY } = app.viewport.localToWorld(x, y);
+				return { x: worldX, y: worldY };
+			};
+
+			it("shows what the game did on opening, and turns on once closed", () => {
+				const seen = at(40, 170);
+				inspector.open();
+				expect(at(40, 170)).toEqual(seen);
+				pointer("pointerdown", 200, 100);
+				pointer("pointermove", 260, 150);
+				pointer("pointerup", 260, 150);
+				inspector.close();
+				expect(at(40, 170)).toEqual(seen);
+
+				front.currentTransform.rotate(0.4);
+				app.viewport.update(16);
+				expect(app.viewport.roll).toBeCloseTo(1.5, 5);
+			});
+
+			it("slides under the pointer", () => {
+				inspector.open();
+				inspector.select(back);
+				// from the middle of the view
+				const held = at(160, 100);
+				pointer("pointerdown", 160, 100);
+				pointer("pointermove", 190, 160);
+				pointer("pointerup", 190, 160);
+				const now = at(190, 160);
+				expect(Math.abs(now.x - held.x)).toBeLessThan(1.5);
+				expect(Math.abs(now.y - held.y)).toBeLessThan(1.5);
+			});
+
+			it("centres on the selection", () => {
+				inspector.open();
+				inspector.select(inner);
+				key(input.KEY.F);
+				const centre = at(160, 100);
+				expect(Math.abs(centre.x - 35)).toBeLessThan(1.5);
+				expect(Math.abs(centre.y - 165)).toBeLessThan(1.5);
+			});
+
+			it("outlines the game's view where it is", () => {
+				inspector.open();
+				const view = new PanZoomView(app.viewport, app.world);
+				const outline = () => {
+					const { x, y, width, height } = view.gameFrame() as ScreenRect;
+					return [x, y, width, height].map((value) => {
+						// (a -0 is a 0)
+						return Math.round(value) + 0;
+					});
+				};
+				expect(outline()).toEqual([0, 0, 320, 200]);
+				if (pitch === 0) {
+					view.drag(50, 20);
+					expect(outline()).toEqual([50, 20, 320, 200]);
+					view.zoomAt(0.5, 0, 0);
+					expect(outline()).toEqual([25, 10, 160, 100]);
+				} else {
+					// nearer the bottom, it is nearer the eye: larger
+					view.drag(0, 40);
+					const [x, y, width] = outline();
+					expect(y).toBeGreaterThan(20);
+					expect(width).toBeGreaterThan(320);
+					expect(x + width / 2).toBeCloseTo(160, -1);
+				}
+				view.release();
+			});
 		});
 
 		it("zooms and resets from the camera bar", () => {

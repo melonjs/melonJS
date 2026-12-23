@@ -152,9 +152,12 @@ export type {
 export type { FrustumOptions, ProjectionMode } from "./camera/frustum.ts";
 // export all public constants
 export * from "./const.ts";
+export type { CurveSettings } from "./geometries/bakedline.ts";
 export { Box3d } from "./geometries/box3d.ts";
 export { Capsule3d } from "./geometries/capsule3d.ts";
 export { ConvexHull3d } from "./geometries/convexhull3d.ts";
+export { Curve2d } from "./geometries/curve2d.ts";
+export { Curve3d } from "./geometries/curve3d.ts";
 export { Ellipse } from "./geometries/ellipse.ts";
 export { Line } from "./geometries/line.ts";
 export { ObservablePoint } from "./geometries/observablePoint.ts";
@@ -282,6 +285,10 @@ export type {
 	AnimationOptions,
 	AnimationOptionsInput,
 } from "./renderable/animation.ts";
+export type {
+	default as Extrusion,
+	ExtrusionSettings,
+} from "./renderable/extrusion.ts";
 export type {
 	InstancedMeshOwnSettings,
 	InstancedMeshSettings,

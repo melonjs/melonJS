@@ -96,6 +96,7 @@ export default class Trail3d extends Mesh {
 	 * @param {number} [settings.opacity=1.0] - opacity (0.0–1.0)
 	 * @param {string} [settings.blendMode="normal"] - blend mode
 	 * @param {boolean} [settings.depthTest=true] - whether the ribbon is depth tested
+	 * @param {boolean} [settings.autoDestroyOnComplete=false] - remove the trail from its container, which destroys it, once its last point has faded: for one fed with {@link Trail3d#addPoint}, a slash or a tyre mark. One that follows a target stays until `target` is `null`
 	 * @throws {Error} when `length` is not a finite number. Silence there is
 	 * worse than it sounds: `NaN` sizes every buffer to zero and makes the
 	 * capacity test always false, so the ribbon never renders and the point
@@ -165,6 +166,14 @@ export default class Trail3d extends Mesh {
 			Array.isArray(settings.widthCurve) && settings.widthCurve.length > 0
 				? settings.widthCurve
 				: [1, 0];
+
+		/**
+		 * Remove the trail from its container, which destroys it, once its
+		 * last point has faded. Not while it follows a target.
+		 * @type {boolean}
+		 * @default false
+		 */
+		this.autoDestroyOnComplete = settings.autoDestroyOnComplete ?? false;
 
 		/**
 		 * @ignore
@@ -369,6 +378,17 @@ export default class Trail3d extends Mesh {
 		}
 		if (expired > 0) {
 			pts.splice(0, expired);
+		}
+
+		// a finished trail: nothing left to draw, and nobody to follow
+		if (
+			expired > 0 &&
+			pts.length === 0 &&
+			this.autoDestroyOnComplete &&
+			!this.target &&
+			this.ancestor
+		) {
+			this.ancestor.removeChild(this);
 		}
 
 		this._updateAnchor();

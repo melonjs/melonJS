@@ -45,6 +45,46 @@ describe("the global volume is applied once", () => {
 		audio.unmuteAll();
 	});
 
+	describe("audio.volume", () => {
+		it("sets how loud a sound is while it plays, under the global volume", async () => {
+			await loadClip("gv-live");
+			audio.setVolume(0.5);
+			const id = audio.play("gv-live", true);
+			audio.volume("gv-live", 0.5, id);
+			await settle();
+			expectLevel(level(), AMPLITUDE * 0.25);
+			audio.volume("gv-live", 1, id);
+			await settle();
+			expectLevel(level(), AMPLITUDE * 0.5);
+		});
+
+		it("with an id, changes that one and leaves the others", async () => {
+			await loadClip("gv-two");
+			const loud = audio.play("gv-two", { loop: true, volume: 0.8 });
+			const quiet = audio.play("gv-two", { loop: true, volume: 0.8 });
+			audio.volume("gv-two", 0.1, quiet);
+			const sound = getSoundOrThrow("gv-two");
+			expect(sound._soundById(loud)._volume).toBe(0.8);
+			expect(sound._soundById(quiet)._volume).toBe(0.1);
+			// and without one, all of them
+			audio.volume("gv-two", 0.3);
+			expect(sound._soundById(loud)._volume).toBe(0.3);
+			expect(sound._soundById(quiet)._volume).toBe(0.3);
+		});
+
+		it("reads what it was set to, brought between 0 and 1", async () => {
+			await loadClip("gv-read");
+			audio.play("gv-read", true);
+			expect(audio.volume("gv-read")).toBe(1);
+			audio.volume("gv-read", 0.5);
+			expect(audio.volume("gv-read")).toBe(0.5);
+			audio.volume("gv-read", 4);
+			expect(audio.volume("gv-read")).toBe(1);
+			audio.volume("gv-read", -1);
+			expect(audio.volume("gv-read")).toBe(0);
+		});
+	});
+
 	describe("proof", () => {
 		it("a new sound plays at the global volume, not at its square", async () => {
 			await loadClip("gv-half");

@@ -17,9 +17,9 @@
  *
  * **Asset types.** The `type` of a descriptor picks its parser; {@link Asset}
  * lists every one, with the files it takes and how the asset is read back.
- * In short: `"image"`, `"aseprite"`, `"json"`, `"binary"`, `"js"`, `"audio"`,
- * `"video"`, `"fontface"` and `"shader"` for what a game draws, plays and
- * reads; `"tmx"`, `"tsx"`, `"tilemap"`, `"spritefusion"` and `"ldtk"` for
+ * In short: `"image"`, `"aseprite"`, `"json"`, `"xml"`, `"binary"`, `"js"`,
+ * `"audio"`, `"video"`, `"fontface"` and `"shader"` for what a game draws, plays
+ * and reads; `"tmx"`, `"tsx"`, `"tilemap"`, `"spritefusion"` and `"ldtk"` for
  * levels made in a map editor; `"obj"`, `"mtl"`, `"gltf"` and `"glb"` for 3D.
  *
  * **Levels.** A map is an asset like any other, and loading one also
@@ -173,6 +173,7 @@ import { preloadJavascript } from "./parsers/script.js";
 import { preloadShader } from "./parsers/shader.js";
 import { preloadTileMap } from "./parsers/tilemap.js";
 import { preloadVideo } from "./parsers/video.js";
+import { preloadXML } from "./parsers/xml.js";
 
 // the cache read accessors live with the caches themselves; re-exported
 // here so `loader.getImage(...)` and its siblings are unchanged
@@ -189,6 +190,7 @@ export {
 	getTileMap,
 	getTMX, // eslint-disable-line @typescript-eslint/no-deprecated
 	getVideo,
+	getXML,
 } from "./cache.js";
 
 /**
@@ -339,7 +341,7 @@ export function setOptions(options) {
  * project's level files and images) is found next to the map's file,
  * wherever the base URL put it: nothing to set for those.
  * @param {string} type - the asset type ("audio", "video", "binary", "image",
- * "json", "js", "tmx", "tsx", "tilemap", "spritefusion", "ldtk", "fontface",
+ * "json", "xml", "js", "tmx", "tsx", "tilemap", "spritefusion", "ldtk", "fontface",
  * "aseprite", "shader", "obj", "mtl", "gltf", "glb", or a custom type), or `"*"`
  * @param {string} [url="./"] - the base URL, ending with a `/`
  * @example
@@ -371,6 +373,7 @@ export function setBaseURL(type, url = "./") {
 		baseURL["binary"] = url;
 		baseURL["image"] = url;
 		baseURL["json"] = url;
+		baseURL["xml"] = url;
 		baseURL["js"] = url;
 		for (const type of MAP_TYPES) {
 			baseURL[type] = url;
@@ -954,6 +957,7 @@ function initParsers() {
 	setParser("binary", preloadBinary);
 	setParser("image", preloadImage);
 	setParser("json", preloadJSON);
+	setParser("xml", preloadXML);
 	setParser("js", preloadJavascript);
 	// a tile map under its three names (see `MAP_TYPES`), and a tileset
 	for (const type of MAP_TYPES) {
@@ -1118,6 +1122,7 @@ const alwaysRelative = () => {
  * | `"image"` | an image, or a compressed texture | `.png`, `.jpg`, `.webp`, `.gif`, `.svg`, a data URI; compressed: `.ktx`, `.ktx2`, `.dds`, `.pvr`, `.pkm` | `image: name` on a renderable, {@link getImage} |
  * | `"aseprite"` | an [Aseprite](https://www.aseprite.org) file: its frames as one image, and their description | `.aseprite` | as an `"image"` and a `"json"` of that name |
  * | `"json"` | JSON data: a texture atlas, collision shapes, your own | `.json` | {@link getJSON} |
+ * | `"xml"` | XML data: a texture atlas, your own | `.xml` | {@link getXML} |
  * | `"binary"` | a file's content as it is: a bitmap font's `.fnt`, a tracker tune | any | {@link getBinary} |
  * | `"js"` | a script, run once loaded | `.js` | nothing is kept |
  * | `"audio"` | a sound or a music | a directory: the name and the extensions given to `audio.init()` are added | `audio.play(name)` |
@@ -1174,6 +1179,9 @@ const alwaysRelative = () => {
  * // a texture atlas: its image and its JSON descriptor, under the same name
  * { name: "texture", type: "image", src: "data/gfx/texture.png" }
  * { name: "texture", type: "json",  src: "data/gfx/texture.json" }
+ * // or its XML one
+ * { name: "vehicles", type: "image", src: "data/gfx/vehicles.png" }
+ * { name: "vehicles", type: "xml",   src: "data/gfx/vehicles.xml" }
  * // Tiled: a map (XML or JSON), an external tileset, or a map given inline
  * { name: "map1",    type: "tmx", src: "data/map/map1.tmx" }
  * { name: "map2",    type: "tmx", src: "data/map/map2.tmj" }

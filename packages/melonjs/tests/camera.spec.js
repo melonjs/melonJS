@@ -3,6 +3,7 @@ import {
 	Application,
 	boot,
 	Camera2d,
+	Camera3d,
 	CameraEffect,
 	ColorMatrix,
 	Ellipse,
@@ -14,6 +15,7 @@ import {
 	ShakeEffect,
 	timer,
 	Vector2d,
+	Vector3d,
 	video,
 } from "../src/index.js";
 
@@ -466,6 +468,170 @@ describe("Camera2d", () => {
 			expect(camera.target).toBeNull();
 			expect(camera.follow_axis).toEqual(camera.AXIS.NONE);
 		});
+
+		it("holds a turned view when it lets go, and turns on once its target is put back", () => {
+			const cam = new Camera2d(0, 0, 320, 240);
+			cam.setBounds(0, 0, 4000, 4000);
+			const car = new Renderable(1000, 1000, 10, 10);
+			car.rotate(1.1);
+			cam.followRotation = true;
+			cam.offset.set(0, -50);
+			cam.follow(car);
+			const { centerX, centerY } = cam.worldView;
+
+			const { target } = cam;
+			cam.unfollow();
+			expect(cam.roll).toBeCloseTo(1.1, 5);
+			expect(cam.worldView.centerX).toBe(centerX);
+			expect(cam.worldView.centerY).toBe(centerY);
+
+			car.rotate(0.4);
+			cam.updateTarget();
+			expect(cam.roll).toBeCloseTo(1.1, 5);
+			cam.target = target;
+			cam.updateTarget();
+			expect(cam.roll).toBeCloseTo(1.5, 5);
+		});
+	});
+
+	describe("followRotation", () => {
+		const following = () => {
+			const cam = new Camera2d(0, 0, 320, 240);
+			cam.setBounds(0, 0, 4000, 4000);
+			const car = new Renderable(1000, 1000, 10, 10);
+			car.rotate(1);
+			cam.followRotation = true;
+			cam.rotationDamping = 0.1;
+			cam.follow(car);
+			cam.roll = 0;
+			return { cam, car };
+		};
+
+		it("turns at once when smoothFollow is off, whatever the damping", () => {
+			const { cam } = following();
+			cam.updateTarget(16);
+			expect(cam.roll).toBeGreaterThan(0);
+			expect(cam.roll).toBeLessThan(0.5);
+			cam.smoothFollow = false;
+			cam.updateTarget(16);
+			expect(cam.roll).toBeCloseTo(1, 5);
+		});
+
+		it("does not turn with what it followed before its target was set by hand", () => {
+			const { cam } = following();
+			cam.target = new Vector2d(1200, 1000);
+			cam.updateTarget(16);
+			expect(cam.roll).toBe(0);
+		});
+	});
+
+	describe("the inverse of its transform", () => {
+		// kept from call to call, as the culling asks for it once per
+		// renderable: whatever changes the view has to be seen
+		it("follows the roll, the pitch, the zoom, the size and a reset at once", () => {
+			const cam = new Camera2d(0, 0, 320, 240);
+			cam.setBounds(-4000, -4000, 8000, 8000);
+			const point = new Vector2d();
+			// the corners of the view, as the pointer finds them, are in it
+			const agrees = () => {
+				const { left, top, right, bottom } = cam.worldView;
+				const corners = [
+					[0, 0],
+					[cam.width, 0],
+					[0, cam.height],
+					[cam.width, cam.height],
+				].map(([x, y]) => {
+					return cam.localToWorld(x, y, point).clone();
+				});
+				const xs = corners.map(({ x }) => {
+					return x;
+				});
+				const ys = corners.map(({ y }) => {
+					return y;
+				});
+				expect(left).toBeCloseTo(Math.min(...xs), 2);
+				expect(right).toBeCloseTo(Math.max(...xs), 2);
+				expect(top).toBeCloseTo(Math.min(...ys), 2);
+				expect(bottom).toBeCloseTo(Math.max(...ys), 2);
+				const { x, y } = corners[3];
+				expect(cam.worldToLocal(x, y, point).x).toBeCloseTo(cam.width, 2);
+			};
+			agrees();
+			for (const change of [
+				() => {
+					cam.roll = 0.4;
+				},
+				() => {
+					cam.pitch = 0.5;
+				},
+				() => {
+					cam.pitch = 0.2;
+				},
+				() => {
+					cam.zoom = 2;
+				},
+				() => {
+					cam.resize(200, 300);
+				},
+				() => {
+					cam.rotate(0.3);
+				},
+				() => {
+					cam.scale(1.5);
+				},
+				() => {
+					cam.moveTo(50, 70);
+				},
+				() => {
+					cam.autoTransform = false;
+				},
+				() => {
+					cam.autoTransform = true;
+				},
+				() => {
+					cam.reset(0, 0);
+				},
+			]) {
+				change();
+				agrees();
+			}
+		});
+	});
+
+	// the culling asks whether a view is upright once per renderable, so only
+	// what moves something on a flat screen is looked at: each of them alone
+	describe("worldView of a camera with a transform of its own", () => {
+		for (const [index, value] of [
+			[0, 0.5],
+			[5, 0.5],
+			[1, 0.3],
+			[4, 0.3],
+			[12, 40],
+			[13, 40],
+		]) {
+			it(`sees where value ${index} of it puts the corners`, () => {
+				const cam = new Camera2d(0, 0, 320, 240);
+				const upright = cam.worldView.clone();
+				cam.currentTransform.val[index] = value;
+				const seen = cam.worldView;
+				const moved = ["left", "top", "right", "bottom"].some((side) => {
+					return Math.abs(seen[side] - upright[side]) > 1;
+				});
+				expect(moved).toBe(true);
+				for (const [x, y] of [
+					[0, 0],
+					[320, 0],
+					[0, 240],
+					[320, 240],
+				]) {
+					const corner = cam.localToWorld(x, y);
+					expect(corner.x).toBeGreaterThan(seen.left - 0.01);
+					expect(corner.x).toBeLessThan(seen.right + 0.01);
+					expect(corner.y).toBeGreaterThan(seen.top - 0.01);
+					expect(corner.y).toBeLessThan(seen.bottom + 0.01);
+				}
+			});
+		}
 	});
 
 	describe("setDeadzone()", () => {
@@ -1075,32 +1241,32 @@ describe("Camera2d", () => {
 			expect(cam.height).toEqual(100);
 		});
 
-		it("should maintain correct worldView when rotated", () => {
+		it("worldView holds all a rotated camera sees", () => {
 			setup();
-			const cam = new Camera2d(0, 0, 100, 100);
-			cam.reset(0, 0);
+			const cam = new Camera2d(0, 0, 100, 60);
 			cam.setBounds(0, 0, 2000, 2000);
-			cam.rotate(0.5);
-
-			// worldView is axis-aligned and based on pos/zoom, not rotation
+			cam.reset(500, 400);
+			// a quarter turn about the middle, (550, 430)
+			cam.rotate(Math.PI / 2);
 			const view = cam.worldView;
-			expect(view.left).toEqual(0);
-			expect(view.top).toEqual(0);
-			expect(view.width).toEqual(100);
-			expect(view.height).toEqual(100);
+			expect(view.left).toBeCloseTo(520, 3);
+			expect(view.top).toBeCloseTo(380, 3);
+			expect(view.width).toBeCloseTo(60, 3);
+			expect(view.height).toBeCloseTo(100, 3);
 		});
 
-		it("should maintain correct worldView when rotated and zoomed", () => {
+		it("worldView holds all a rotated and zoomed camera sees", () => {
 			setup();
 			const cam = new Camera2d(0, 0, 100, 100);
 			cam.reset(0, 0);
 			cam.setBounds(0, 0, 2000, 2000);
-			cam.rotate(0.5);
+			cam.rotate(Math.PI / 4);
 			cam.zoom = 0.5;
 
 			const view = cam.worldView;
-			expect(view.width).toEqual(200);
-			expect(view.height).toEqual(200);
+			expect(view.width).toBeCloseTo(200 * Math.SQRT2, 3);
+			expect(view.height).toBeCloseTo(200 * Math.SQRT2, 3);
+			expect(view.centerX).toBeCloseTo(100, 3);
 		});
 	});
 
@@ -2165,6 +2331,23 @@ describe("Camera2d", () => {
 			expect(new Camera2d(0, 0, 800, 600).roll).toBe(0);
 		});
 
+		it("turns the way a Camera3d does: clockwise, so the world goes anticlockwise", () => {
+			// from the middle of the view to a place on its right, down the screen
+			const flat = new Camera2d(0, 0, 800, 600);
+			flat.roll = 0.3;
+			const drop2d =
+				flat.worldToLocal(500, 300).y - flat.worldToLocal(400, 300).y;
+			const deep = new Camera3d(0, 0, 800, 600);
+			deep.pos.set(0, 0);
+			deep.depth = -500;
+			deep.roll = 0.3;
+			const drop3d =
+				deep.worldToScreen(new Vector3d(100, 0, 0)).y -
+				deep.worldToScreen(new Vector3d(0, 0, 0)).y;
+			expect(drop2d).toBeCloseTo(-100 * Math.sin(0.3), 3);
+			expect(Math.sign(drop2d)).toBe(Math.sign(drop3d));
+		});
+
 		it("is absolute, not cumulative", () => {
 			const cam = new Camera2d(0, 0, 800, 600);
 			cam.roll = 0.4;
@@ -2172,7 +2355,7 @@ describe("Camera2d", () => {
 			expect(cam.roll).toBeCloseTo(0.4, 6);
 			// one rotation's worth in the matrix, not two
 			const once = new Camera2d(0, 0, 800, 600);
-			once.rotate(0.4);
+			once.rotate(-0.4);
 			const a = cam.currentTransform.val;
 			const b = once.currentTransform.val;
 			for (let i = 0; i < 16; i++) {

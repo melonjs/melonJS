@@ -1,6 +1,6 @@
 {
 	"name": "@melonjs/rapier2d-adapter",
-	"version": "1.2.0",
+	"version": "1.2.1",
 	"description": "melonJS physics adapter for Rapier 2D (WebAssembly)",
 	"homepage": "https://www.npmjs.com/package/@melonjs/rapier2d-adapter",
 	"type": "module",
@@ -50,6 +50,7 @@
 		"@dimforge/rapier2d-compat": "^0.21.0"
 	},
 	"devDependencies": {
+		"@melonjs/adapter-utils": "workspace:*",
 		"concurrently": "^9.2.1",
 		"esbuild": "^0.28.0",
 		"melonjs": "workspace:*",

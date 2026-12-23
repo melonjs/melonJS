@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 - _unreleased_
+
+### Fixed
+- A renderable scaled, flipped or turned before its body is made stays that way, and the body's turn is drawn on top. It was drawn plain from the first step, so a tile object resized, rotated or flipped in Tiled was drawn upright and at its tile's size, away from its body
+- `setAngle()` turns the renderable at once, as the built-in adapter does, rather than at the next step
+
 ## 1.2.0 - _2026-11-16_
 
 ### Added

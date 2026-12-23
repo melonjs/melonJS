@@ -374,7 +374,13 @@ describe("TMXObject", () => {
 				0,
 			);
 			expect(obj.shapes.length).toEqual(1);
-			expect(obj.shapes[0].type).toEqual("Ellipse");
+			const [ellipse] = obj.shapes;
+			expect(ellipse.type).toEqual("Ellipse");
+			expect(ellipse.angle).toBeCloseTo(Math.PI / 6, 6);
+			// Tiled turns an object about its position: the centre, (40, 20)
+			// from it, turns too
+			expect(ellipse.pos.x).toBeCloseTo(40 * Math.sqrt(0.75) - 10, 4);
+			expect(ellipse.pos.y).toBeCloseTo(20 + 20 * Math.sqrt(0.75), 4);
 		});
 
 		it("should apply rotation to polyline segments", () => {

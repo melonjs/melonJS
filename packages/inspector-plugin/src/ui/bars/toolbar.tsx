@@ -1,4 +1,5 @@
 import { state as engine } from "melonjs";
+import { pauseGame } from "../../util/gamePause.ts";
 import type { Cell } from "../../util/store.ts";
 import type { InspectorCommands } from "../commands.ts";
 import type { DockLayout } from "../docks/dockLayout.ts";
@@ -31,7 +32,7 @@ function togglePause(): void {
 	if (engine.isPaused()) {
 		engine.resume();
 	} else {
-		engine.pause();
+		pauseGame();
 	}
 }
 
@@ -92,7 +93,7 @@ export function Toolbar(props: {
 			<span className="mji-spacer" />
 			<Button
 				className="mji-run"
-				title={state.paused ? "Run the game" : "Pause the game"}
+				title={state.paused ? "Run the game" : "Pause the game and its sounds"}
 				pressed={!state.paused}
 				onClick={togglePause}
 			>

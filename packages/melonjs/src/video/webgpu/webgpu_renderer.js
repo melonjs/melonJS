@@ -3373,9 +3373,16 @@ export default class WebGPURenderer extends Renderer {
 	 * @param {Color} ambient - the ambient lighting floor
 	 * @param {number} [translateX=0] - camera translate x
 	 * @param {number} [translateY=0] - camera translate y
+	 * @param {Matrix3d|null} [turn] - how a turned camera turns its view
 	 * @override
 	 */
-	setLightUniforms(lights, ambient, translateX = 0, translateY = 0) {
+	setLightUniforms(
+		lights,
+		ambient,
+		translateX = 0,
+		translateY = 0,
+		turn = null,
+	) {
 		if (this.lightUniformsScratch === undefined) {
 			this.lightUniformsScratch = createLightUniformScratch();
 		}
@@ -3385,6 +3392,7 @@ export default class WebGPURenderer extends Renderer {
 			translateX,
 			translateY,
 			this.lightUniformsScratch,
+			turn,
 		);
 		this.activeLightCount = packed.count;
 		const lit = this.batchers.get("litQuad");

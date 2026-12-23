@@ -306,6 +306,40 @@ describe("Container: onDeactivateEvent fires once per activation", () => {
 		expect(counts(child)).toEqual([[1, 1]]);
 	});
 
+	it("the children of a group whose own hooks never call super are told as well", () => {
+		class Quiet extends Container {
+			onActivateEvent() {}
+			onDeactivateEvent() {}
+		}
+		const group = new Quiet(0, 0, 100, 100);
+		const inner = new Quiet(0, 0, 100, 100);
+		const child = new Counted();
+		inner.addChild(child);
+		group.addChild(inner);
+
+		world.addChild(group);
+		expect(counts(child)).toEqual([[1, 0]]);
+		world.removeChildNow(group, true);
+		expect(counts(child)).toEqual([[1, 1]]);
+		world.addChild(group);
+		expect(counts(child)).toEqual([[2, 1]]);
+		world.removeChildNow(group);
+		expect(counts(child)).toEqual([[2, 2]]);
+	});
+
+	it("a group taken out by its own hook leaves its children alone", () => {
+		class Leaving extends Container {
+			onActivateEvent() {
+				this.ancestor.removeChildNow(this, true);
+			}
+		}
+		const group = new Leaving(0, 0, 100, 100);
+		const child = new Counted();
+		group.addChild(child);
+		world.addChild(group);
+		expect(counts(child)).toEqual([[0, 0]]);
+	});
+
 	it("a light nested in a group unregisters on removal and registers again on re-add", () => {
 		const stage = state.current();
 		const group = new Container(0, 0, 100, 100);

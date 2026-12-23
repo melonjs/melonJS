@@ -94,6 +94,9 @@ const NO_NODES = new Set();
 const _nodeScratch = new Matrix3d();
 // the orientation handed to an attached mesh, in that mesh's own space
 const _orientScratch = new Float64Array(16);
+// the model's placement undone, and a node's place in the model with it
+const _rootInverse = new Float64Array(16);
+const _inModel = new Float64Array(16);
 // a node's three axes, while they are made a rotation
 const _rotScratch = new Float64Array(9);
 
@@ -153,9 +156,10 @@ const _partHit = createMeshHit();
  * {@link GLTFModel#crossfade} once for every change.
  *
  * Every glTF node (a part, or a skin's joint) is reachable by name:
- * {@link GLTFModel#getNodeTransform} says where it is this frame, and
+ * {@link GLTFModel#getNodeTransform} says where it is this frame,
  * {@link GLTFModel#addChildToNode} keeps a renderable on it, a sword in a hand
- * or a hat on a head.
+ * or a hat on a head, and {@link GLTFModel#setNodePose} moves it by hand, a
+ * turret or a wheel.
  *
  * The model is placed like any other renderable: `pos`, `depth` and the
  * transform helpers (`rotate`, `scale`) move the **whole rig**, and compose
@@ -190,6 +194,7 @@ export default class GLTFModel extends Container {
 	 * @param {object} [options]
 	 * @param {number} [options.scale=1] - pixels per glTF unit (uniform scene scale)
 	 * @param {boolean} [options.rightHanded=true] - glTF Y-up → engine Y-down via a rotation (no mirror)
+	 * @param {"+z"|"-z"} [options.front="+z"] - the side of its file the model faces, for `yaw`, `lookAt` and a camera's `followRotation` (see {@link GLTFModel#front})
 	 * @param {boolean} [options.lit=false] - render the part meshes through the lit batcher
 	 * @param {boolean} [options.castGroundShadow] - give the parts a ground shadow; omit to inherit the application setting
 	 * @param {number} [options.shadowGroundY] - world Y of the floor those shadows land on
@@ -241,6 +246,17 @@ export default class GLTFModel extends Container {
 		 * @internal
 		 */
 		this._zSign = options.rightHanded !== false ? -1 : 1;
+
+		/**
+		 * The side of its file the model faces: `"+z"`, as glTF has it, or
+		 * `"-z"` for one made the other way round, such as the cars of Kenney's
+		 * packs. {@link GLTFModel#yaw} and {@link GLTFModel#lookAt} turn that
+		 * side, and a camera with {@link Camera2d#followRotation} stays behind
+		 * it. It draws the same either way.
+		 * @type {"+z"|"-z"}
+		 * @default "+z"
+		 */
+		this.front = options.front ?? "+z";
 
 		// scene meshes carry their own world transform; the GPU depth test
 		// resolves occlusion, so don't let the container reassign child depth
@@ -321,6 +337,20 @@ export default class GLTFModel extends Container {
 		 * @internal
 		 */
 		this._nodeByName = new Map();
+
+		/**
+		 * glTF node index → the place {@link GLTFModel#setNodePose} gave it, in
+		 * the model's own glTF space
+		 * @ignore
+		 * @internal
+		 */
+		this._nodePoses = {};
+		/**
+		 * whether one of them changed since the last pose
+		 * @ignore
+		 * @internal
+		 */
+		this._poseStale = false;
 
 		// a generous per-part cull radius taken from the whole scene's bounds so
 		// the model culls as a unit (a limb never pops out while the body is on
@@ -923,24 +953,140 @@ export default class GLTFModel extends Container {
 	 */
 	getNodeTransform(name, out = new Matrix3d()) {
 		const idx = this._nodeIndex(name);
-		if (this._isLive() && this._placementChanged()) {
-			this._pose(false);
-		}
-		return this._nodeTransformInto(idx, out);
+		this._repose();
+		return this._nodeTransformInto(this._world[idx], out);
 	}
 
 	/**
-	 * A node's world transform in render space, without its scale: the
-	 * glTF-space world matrix bridged the way {@link GLTFModel#_applyWorldToMesh}
-	 * bridges a part, its rotation conjugated by `D = diag(1, -1, zSign)`.
+	 * Where a node is in the model, and which way it is turned there: as
+	 * {@link GLTFModel#getNodeTransform}, but measured from the model's own
+	 * origin along its own axes, wherever the model stands. The place a clip
+	 * or {@link GLTFModel#setNodePose} has it at, in the engine's axes (y
+	 * down, z forward) and at the model's `scale`.
+	 * @param {string} name - the node's name (see {@link GLTFModel#getNodeNames})
+	 * @param {Matrix3d} [out] - the matrix to write into; a new one when omitted
+	 * @returns {Matrix3d} `out`
+	 * @throws {Error} when no node has that name
+	 * @since 20.24.0
+	 * @example
+	 * // where the car's front left wheel is, from the middle of the car
+	 * const [x, y, z] = car.getNodePose("wheel-fl").val.slice(12);
+	 */
+	getNodePose(name, out = new Matrix3d()) {
+		const idx = this._nodeIndex(name);
+		this._repose();
+		const world = this._world[idx];
+		// a model scaled to nothing has no inside to measure in
+		if (!invertMatrixInto(_rootInverse, this._rootMatrix())) {
+			return out.identity();
+		}
+		return this._nodeTransformInto(
+			multiplyMatrixInto(_inModel, _rootInverse, world),
+			out,
+		);
+	}
+
+	/**
+	 * Move one node of the model by hand: turn a turret, a head or a wheel,
+	 * open a door. What is under the node follows, and so does what
+	 * {@link GLTFModel#addChildToNode} put on it.
+	 *
+	 * The pose is a place and a turn in the model, as
+	 * {@link GLTFModel#getNodePose} gives them, so the model is still free to
+	 * move and turn as a whole. It is copied, and holds until it is set again
+	 * or {@link GLTFModel#resetNodePose}, over any clip that moves the node.
+	 * The node keeps the scale it was modelled with.
+	 * @param {string} name - the node's name (see {@link GLTFModel#getNodeNames})
+	 * @param {Matrix3d} pose - the place and the turn
+	 * @returns {GLTFModel} this model
+	 * @throws {Error} when no node has that name
+	 * @since 20.24.0
+	 * @example
+	 * // turn the turret where it stands, from the way it was modelled
+	 * const rest = tank.getNodePose("turret");
+	 * // then in update()
+	 * tank.setNodePose("turret", pose.copy(rest).rotate(aim, UP));
+	 */
+	setNodePose(name, pose) {
+		const idx = this._nodeIndex(name);
+		const v = pose.val;
+		const s = this._sceneScale;
+		const zs = this._zSign;
+		const m = this._nodePoses[idx] ?? new Float64Array(16);
+		const size = this._modelledScale(idx);
+		// from the engine's axes to glTF's, as in `_rootMatrix`, then the
+		// node's own scale
+		for (let col = 0; col < 3; col++) {
+			const dc = (col === 0 ? 1 : col === 1 ? -1 : zs) * size[col];
+			m[col * 4] = v[col * 4] * dc;
+			m[col * 4 + 1] = -v[col * 4 + 1] * dc;
+			m[col * 4 + 2] = zs * v[col * 4 + 2] * dc;
+		}
+		m[12] = v[12] / s;
+		m[13] = -v[13] / s;
+		m[14] = (zs * v[14]) / s;
+		m[15] = 1;
+		this._nodePoses[idx] = m;
+		this._poseStale = true;
+		return this;
+	}
+
+	/**
+	 * Let go of a node moved with {@link GLTFModel#setNodePose}: it goes back
+	 * to where the clip has it, or to where it was modelled.
+	 * @param {string} name - the node's name
+	 * @returns {GLTFModel} this model
+	 * @throws {Error} when no node has that name
+	 * @since 20.24.0
+	 */
+	resetNodePose(name) {
+		delete this._nodePoses[this._nodeIndex(name)];
+		this._poseStale = true;
+		return this;
+	}
+
+	/**
+	 * How large a node is in the model as it was modelled, along each of its
+	 * axes: its own scale and those of the nodes it hangs from.
 	 * @param {string} idx - the node's index
+	 * @returns {number[]} the three scales
+	 * @ignore
+	 * @internal
+	 */
+	_modelledScale(idx) {
+		if (this._modelledScales === undefined) {
+			this._modelledScales = {};
+			const visit = (node, parent) => {
+				const m = multiplyMatrixInto(
+					new Array(16),
+					parent,
+					this._restMatrix[node],
+				);
+				this._modelledScales[node] = [0, 4, 8].map((c) => {
+					return Math.hypot(m[c], m[c + 1], m[c + 2]);
+				});
+				for (const child of this._nodes[node].children) {
+					visit(child, m);
+				}
+			};
+			for (const root of this._roots) {
+				visit(root, IDENTITY16);
+			}
+		}
+		return this._modelledScales[idx];
+	}
+
+	/**
+	 * A node's transform in render space, without its scale: the glTF-space
+	 * matrix bridged the way {@link GLTFModel#_applyWorldToMesh} bridges a
+	 * part, its rotation conjugated by `D = diag(1, -1, zSign)`.
+	 * @param {ArrayLike<number>} w - the node's matrix, in glTF space
 	 * @param {Matrix3d} out - the matrix to write into
 	 * @returns {Matrix3d} `out`
 	 * @ignore
 	 * @internal
 	 */
-	_nodeTransformInto(idx, out) {
-		const w = this._world[idx];
+	_nodeTransformInto(w, out) {
 		const v = out.val;
 		const s = this._sceneScale;
 		const zs = this._zSign;
@@ -1073,7 +1219,10 @@ export default class GLTFModel extends Container {
 	 * @internal
 	 */
 	_placeAttached(child, record) {
-		const e = this._nodeTransformInto(record.node, _nodeScratch).val;
+		const e = this._nodeTransformInto(
+			this._world[record.node],
+			_nodeScratch,
+		).val;
 		const o = record.offset;
 		child.pos.set(
 			e[12] + e[0] * o[0] + e[4] * o[1] + e[8] * o[2],
@@ -1173,7 +1322,6 @@ export default class GLTFModel extends Container {
 	 * when the model was moved, turned or resized since its last pose.
 	 * @param {number} dt - elapsed time since the last update, in milliseconds
 	 * @returns {boolean} true if the model (or any child) needs redrawing
-	 * @protected
 	 */
 	update(dt) {
 		// a crossfade keeps posing even under a finished or zero-length clip:
@@ -1241,16 +1389,28 @@ export default class GLTFModel extends Container {
 		} else if (fading && this._isLive()) {
 			this._pose();
 			this.isDirty = true;
-		} else if (this._isLive() && this._placementChanged()) {
-			// no clip is advancing, but the model itself was moved, turned or
-			// resized: the placement only reaches the parts through `_pose()`,
-			// so re-pose at the clip's current time, which leaves a paused or
-			// finished clip exactly where it is. The joints did not move
-			// relative to the skinned parts, so their deformation stands.
-			this._pose(false);
+		} else if (this._repose()) {
 			this.isDirty = true;
 		}
 		return super.update(dt);
+	}
+
+	/**
+	 * Pose the model again if it was moved, or one of its nodes was, since the
+	 * last time. No clip is advancing, so it is posed at the clip's current
+	 * time, which leaves a paused or finished one exactly where it is.
+	 * @returns {boolean} true if it was posed
+	 * @ignore
+	 * @internal
+	 */
+	_repose() {
+		if (!this._isLive() || !(this._poseStale || this._placementChanged())) {
+			return false;
+		}
+		// a model that only moved leaves its joints where they are relative to
+		// its skinned parts, so their deformation stands
+		this._pose(this._poseStale);
+		return true;
 	}
 
 	/**
@@ -1396,7 +1556,7 @@ export default class GLTFModel extends Container {
 	 * direction is `Math.atan2(x, z)`.
 	 *
 	 * Its front is its file's +Z side, which is where a model's face is meant to
-	 * be. So a model starts at `Math.PI`, facing the camera.
+	 * be, unless {@link GLTFModel#front} says otherwise. So a model starts at `Math.PI`, facing the camera.
 	 *
 	 * Read from {@link Renderable#currentTransform} each time, so it stays right
 	 * whatever else turns it; setting it turns it about the vertical, keeping
@@ -1472,7 +1632,7 @@ export default class GLTFModel extends Container {
 	 * @internal
 	 */
 	_turn() {
-		return modelTurn(this.currentTransform, this._zSign < 0, false);
+		return modelTurn(this.currentTransform, this._zSign < 0, false, this.front);
 	}
 
 	/**
@@ -1532,7 +1692,7 @@ export default class GLTFModel extends Container {
 		const t = this.current.time;
 		const parent = this._rootMatrix();
 		for (const root of this._roots) {
-			this._visit(root, parent, clip, t);
+			this._visit(root, parent, clip, t, parent);
 		}
 		// every joint has its world matrix now, so the skinned parts can
 		// follow them, and so can what is attached to a node
@@ -1546,6 +1706,7 @@ export default class GLTFModel extends Container {
 			}
 			this._placeAttached(child, record);
 		}
+		this._poseStale = false;
 		// remember the placement this pose was built from
 		const p = this._posedPlacement;
 		p[0] = this.pos.x;
@@ -1601,7 +1762,7 @@ export default class GLTFModel extends Container {
 	 * @ignore
 	 * @internal
 	 */
-	_visit(idx, parentWorld, clip, t) {
+	_visit(idx, parentWorld, clip, t, modelWorld) {
 		const node = this._nodes[idx];
 		if (node === undefined) {
 			return;
@@ -1612,7 +1773,12 @@ export default class GLTFModel extends Container {
 		// write into this node's persistent world buffer (distinct from
 		// parentWorld and local, so the in-place multiply is safe); children
 		// read it as their parentWorld during recursion.
-		const world = multiplyMatrixInto(this._world[idx], parentWorld, local);
+		const pose = this._nodePoses[idx];
+		const world =
+			pose === undefined
+				? multiplyMatrixInto(this._world[idx], parentWorld, local)
+				: // placed by hand, in the model rather than on its parent
+					multiplyMatrixInto(this._world[idx], modelWorld, pose);
 		const meshes = this._meshByNode[idx];
 		if (meshes !== undefined) {
 			for (const mesh of meshes) {
@@ -1620,7 +1786,7 @@ export default class GLTFModel extends Container {
 			}
 		}
 		for (const child of node.children) {
-			this._visit(child, world, clip, t);
+			this._visit(child, world, clip, t, modelWorld);
 		}
 	}
 

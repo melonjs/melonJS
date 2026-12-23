@@ -149,6 +149,14 @@ export interface UIPanelSettings extends UIJuiceSettings {
 	 */
 	blocking?: boolean;
 	/**
+	 * Whether the keyboard and gamepad focus stays inside the panel once a
+	 * widget in it has it: the arrows and the D-pad then never reach a button
+	 * behind a popup. The pointer is what `blocking` is for: put the popup on
+	 * a panel as large as the screen, and make that one modal.
+	 * @default false
+	 */
+	modal?: boolean;
+	/**
 	 * draw the background from an atlas region, as a nine-slice; a
 	 * `fillColor` set as well is drawn over it
 	 */
@@ -445,6 +453,23 @@ const MIN_SPEED = 0.02;
  *     radius: 8,
  *     blocking: false,
  * });
+ * @example
+ * // a popup: a veil over the screen, which the pointer and the focus stay on
+ * const veil = new UIPanel(0, 0, {
+ *     width: app.viewport.width,
+ *     height: app.viewport.height,
+ *     fillColor: "#00000099",
+ *     modal: true,
+ * });
+ * veil.floating = true;
+ * const close = new UITextButton(540, 500, {
+ *     text: "Close",
+ *     onClick: () => app.world.removeChild(veil),
+ * });
+ * veil.addChild(close);
+ * app.world.addChild(veil);
+ * app.world.moveToTop(veil);
+ * close.focus();
  */
 export default class UIPanel extends UIBaseElement {
 	/** the background colour; `null` leaves it transparent */
@@ -469,6 +494,13 @@ export default class UIPanel extends UIBaseElement {
 	 * @default true
 	 */
 	blocking: boolean;
+	/**
+	 * Whether the keyboard and gamepad focus stays inside the panel once a
+	 * widget in it has it, as a popup wants.
+	 * @default false
+	 * @since 20.24.0
+	 */
+	modal: boolean;
 	/**
 	 * How far the panel floats up and down, in pixels; `0` leaves it still.
 	 *
@@ -605,6 +637,7 @@ export default class UIPanel extends UIBaseElement {
 		this.shadowOffsetY = settings.shadowOffsetY ?? 4;
 		this.shadowBlur = settings.shadowBlur ?? 8;
 		this.blocking = settings.blocking ?? true;
+		this.modal = settings.modal ?? false;
 		this.bobAmplitude = settings.bobAmplitude ?? 0;
 		this.bobPeriod = settings.bobPeriod ?? 2000;
 		this.hoverScale = settings.hoverScale ?? 1;

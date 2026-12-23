@@ -63,6 +63,18 @@ describe("the logo", () => {
 		);
 	});
 
+	it("is the same characters with no colours for Safari, whose console can lose them", () => {
+		const plain = logoMessage(true, true);
+		expect(plain).toHaveLength(1);
+		expect(plain[0]).not.toContain("%c");
+		// two colours in one character are one with its two halves filled
+		const colored = linesOf(logoMessage(true)[0]);
+		linesOf(plain[0]).forEach((line, y) => {
+			expect(line.replace(/█/g, "▀")).toBe(colored[y].replace(/█/g, "▀"));
+		});
+		expect(bannerArgs(true, true, true)).toEqual(plain);
+	});
+
 	it("is the version and the address on one line where it is not drawn", () => {
 		expect(bannerArgs(false)).toEqual([
 			`melonJS 2 (v${version}) | https://melonjs.org`,

@@ -17,9 +17,14 @@ import {
 } from "../levels/tileLayers.ts";
 import { labelOf, parentOf } from "../scene/nodeKind.ts";
 import type { InspectorGroup, InspectorProperty } from "../types.ts";
-import { className, formatDegrees, isSimple } from "../util/format.ts";
+import {
+	className,
+	formatDegrees,
+	formatValue,
+	isSimple,
+} from "../util/format.ts";
 import { NodePath } from "../util/nodePath.ts";
-import { asObject, read } from "../util/read.ts";
+import { asObject, call, read } from "../util/read.ts";
 import { isReference } from "./references.ts";
 import { field } from "./rows.ts";
 import { effectsOf } from "./shaders.ts";
@@ -31,6 +36,12 @@ function bodyField(label: string, key: string): InspectorProperty {
 		label,
 		get: (target) => read(asObject(read(target, "body")), key),
 	};
+}
+
+// the physics adapter of the world a renderable is in
+function adapterOf(target: Renderable): object | undefined {
+	const world = asObject(read(asObject(read(target, "parentApp")), "world"));
+	return asObject(read(world, "adapter"));
 }
 
 // a bit mask as it is written in code
@@ -115,25 +126,77 @@ const SPRITE: InspectorProperty[] = [
 	field("Animation speed", "animationspeed"),
 ];
 
+// the height of a sprite that stands up (melonJS 20.24)
+function extrusionOf(target: Renderable): object | undefined {
+	return asObject(read(target, "extrusion"));
+}
+
+const EXTRUSION: InspectorProperty[] = [
+	["Height", "height"],
+	["Elevation", "elevation"],
+	["Taper", "taper"],
+	["Shade", "shade"],
+	["Shadow opacity", "shadowOpacity"],
+	["Shadow offset", "shadowOffset"],
+	["Layers", "layers"],
+].map(([label, key]) => ({
+	label,
+	get: (target) => read(extrusionOf(target), key),
+}));
+
+// The first of these a body has. The built-in body has fields; an adapter's is
+// the physics engine's own, which has methods, named its own way.
+function bodyRow(label: string, ...keys: string[]): InspectorProperty {
+	return {
+		label,
+		get: (target) => {
+			const body = asObject(read(target, "body"));
+			for (const key of keys) {
+				const value = read(body, key);
+				const given = typeof value === "function" ? call(body, key) : value;
+				if (given !== undefined) {
+					return given;
+				}
+			}
+			return undefined;
+		},
+	};
+}
+
+const isStatic = bodyRow("Static", "isStatic", "isFixed");
+const isKinematic = bodyRow("Kinematic", "isKinematic");
+
 const BODY: InspectorProperty[] = [
 	{
 		label: "Type",
 		get: (target) => {
-			const body = asObject(read(target, "body"));
-			const isStatic = read(body, "isStatic");
-			if (typeof isStatic !== "boolean") {
+			const fixed = isStatic.get(target);
+			if (typeof fixed !== "boolean") {
 				return undefined;
 			}
-			return isStatic ? "static" : "dynamic";
+			if (fixed) {
+				return "static";
+			}
+			return isKinematic.get(target) === true ? "kinematic" : "dynamic";
 		},
 	},
 	bodyField("Sensor", "isSensor"),
-	bodyField("Velocity", "vel"),
+	{
+		label: "Velocity",
+		get: (target) => {
+			const adapter = adapterOf(target);
+			return (
+				read(asObject(read(target, "body")), "vel") ??
+				call(adapter, "getVelocity3d", target) ??
+				call(adapter, "getVelocity", target)
+			);
+		},
+	},
 	bodyField("Max velocity", "maxVel"),
 	bodyField("Friction", "friction"),
-	bodyField("Mass", "mass"),
+	bodyRow("Mass", "mass", "getMass"),
 	bodyField("Bounce", "bounce"),
-	bodyField("Gravity scale", "gravityScale"),
+	bodyRow("Gravity scale", "gravityScale", "getGravityScale"),
 	{
 		label: "Collision type",
 		get: (target) =>
@@ -147,13 +210,73 @@ const BODY: InspectorProperty[] = [
 	{
 		label: "Shapes",
 		get: (target) => {
-			const shapes = read(asObject(read(target, "body")), "shapes");
+			const shapes =
+				read(asObject(read(target, "body")), "shapes") ??
+				call(adapterOf(target), "getBodyShapes", target);
 			return Array.isArray(shapes) ? shapes.length : undefined;
 		},
 	},
 	bodyField("Falling", "falling"),
 	bodyField("Jumping", "jumping"),
 ];
+
+// the vehicle a body carries, on a physics adapter that has them: read by
+// name, as the inspector needs no adapter
+function vehicleOf(target: Renderable): object | undefined {
+	if (asObject(read(target, "body")) === undefined) {
+		return undefined;
+	}
+	return asObject(call(adapterOf(target), "getVehicle", target));
+}
+
+// its wheels, as the adapter gives them
+function wheelsOf(target: Renderable): object[] {
+	const wheels = read(vehicleOf(target), "wheels");
+	return Array.isArray(wheels)
+		? wheels.filter((wheel) => asObject(wheel) !== undefined)
+		: [];
+}
+
+const vehicleField = (label: string, key: string): InspectorProperty => ({
+	label,
+	get: (target) => read(vehicleOf(target), key),
+});
+
+const VEHICLE: InspectorProperty[] = [
+	vehicleField("Speed", "speed"),
+	vehicleField("Engine force", "engineForce"),
+	vehicleField("Brake", "brake"),
+	{
+		label: "Steering",
+		get: (target) => {
+			const angle = read(vehicleOf(target), "steering");
+			return typeof angle === "number" ? formatDegrees(angle) : undefined;
+		},
+	},
+	{
+		label: "Wheels on the ground",
+		get: (target) => {
+			const wheels = wheelsOf(target);
+			const down = wheels.filter((wheel) => read(wheel, "isInContact"));
+			return `${String(down.length)} of ${String(wheels.length)}`;
+		},
+	},
+	{
+		label: "Side friction",
+		get: (target) => eachWheel(target, "sideFriction"),
+	},
+	{
+		label: "Friction slip",
+		get: (target) => eachWheel(target, "frictionSlip"),
+	},
+];
+
+// one value for all the wheels when they share it, or each one's
+function eachWheel(target: Renderable, key: string): string | undefined {
+	const values = wheelsOf(target).map((wheel) => read(wheel, key));
+	const texts = [...new Set(values.map(formatValue))];
+	return texts.length === 1 ? texts[0] : values.map(formatValue).join(", ");
+}
 
 // a property that reads one value of a camera
 function cameraField(
@@ -164,6 +287,11 @@ function cameraField(
 		label,
 		get: (target) => (target instanceof Camera2d ? get(target) : undefined),
 	};
+}
+
+// an angle in degrees, or nothing for a camera without it
+function angle(radians: unknown): string | undefined {
+	return typeof radians === "number" ? formatDegrees(radians) : undefined;
 }
 
 // the same, of a 3D camera: left out for a 2D one
@@ -195,8 +323,9 @@ const CAMERA: InspectorProperty[] = [
 	camera3dField("Near", (camera) => camera.frustum.near),
 	camera3dField("Far", (camera) => camera.frustum.far),
 	camera3dField("Yaw", (camera) => formatDegrees(camera.yaw)),
-	camera3dField("Pitch", (camera) => formatDegrees(camera.pitch)),
-	camera3dField("Roll", (camera) => formatDegrees(camera.roll)),
+	// a 2D camera has these two since melonJS 20.24
+	cameraField("Pitch", (camera) => angle(read(camera, "pitch"))),
+	cameraField("Roll", (camera) => angle(read(camera, "roll"))),
 	camera3dField("Fog", (camera) => camera.fog !== null),
 	cameraField(
 		"Note",
@@ -393,9 +522,18 @@ export function defaultGroups(context: PickContext): InspectorGroup[] {
 					: [],
 		},
 		{
+			title: "Extrusion",
+			properties: (target) =>
+				extrusionOf(target) === undefined ? [] : EXTRUSION,
+		},
+		{
 			title: "Physics body",
 			properties: (target) =>
 				asObject(read(target, "body")) === undefined ? [] : BODY,
+		},
+		{
+			title: "Vehicle",
+			properties: (target) => (vehicleOf(target) === undefined ? [] : VEHICLE),
 		},
 	];
 }
