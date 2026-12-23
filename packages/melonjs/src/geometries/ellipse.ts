@@ -372,12 +372,13 @@ export class Ellipse {
 
 	/**
 	 * Returns a polygon approximation of this ellipse.
-	 * The polygon is cached and only recomputed when the ellipse shape changes.
+	 * The polygon is cached and only recomputed when the ellipse shape changes,
+	 * or when it is asked for with another number of segments.
 	 * @param [segments=16] - the number of segments to use for the approximation
 	 * @returns a Polygon representing this ellipse
 	 */
 	toPolygon(segments = 16) {
-		if (this._polygon !== null) {
+		if (this._polygon !== null && this._polygon.points.length === segments) {
 			return this._polygon;
 		}
 

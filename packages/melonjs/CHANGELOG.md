@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.24.0] (melonJS 2) - _unreleased_
+
+### Fixed
+- Geometry: `Ellipse.toPolygon(segments)` returns the number of segments asked for on every call: the first polygon was kept for any number, and as collisions use it too, asking for a coarse one first changed what the ellipse collides as
+
 ## [20.23.0] (melonJS 2) - _2026-12-22_
 
 ### Added
