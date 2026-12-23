@@ -225,6 +225,39 @@ describe.each([
 			}
 		});
 
+		it("stays where it is put when its ratio is 0, wherever the camera is", () => {
+			for (const [x, y] of [
+				[0, 0],
+				[24, 16],
+				[-100, -50],
+			]) {
+				for (const view of [
+					[0, 0],
+					[500, 300],
+				]) {
+					clear();
+					show("picture-small", repeat, x, y, { ratio: 0 });
+					app.viewport.moveTo(view[0], view[1]);
+					expect(
+						difference(draw(), reference(SMALL, repeat, x, y)),
+						`at ${x}, ${y}, camera at ${view}`,
+					).toBe("the same");
+				}
+			}
+		});
+
+		it("is drawn with a ratio of 0 and an anchor, too", () => {
+			// bounds as large as the view: an anchor has nothing to move
+			app.viewport.setBounds(0, 0, WIDTH, HEIGHT);
+			show("picture-small", repeat, 24, 16, {
+				ratio: 0,
+				anchorPoint: "bottom-right",
+			});
+			expect(difference(draw(), reference(SMALL, repeat, 24, 16))).toBe(
+				"the same",
+			);
+		});
+
 		it("draws all of a picture larger than the view, as the camera goes over it", () => {
 			for (const view of [
 				[0, 0],
@@ -306,6 +339,21 @@ describe.each([
 			app.viewport.setBounds(-4000, -4000, 8000, 8000);
 			app.viewport.moveTo(10, 6);
 			expect(difference(draw(), reference(SMALL, repeat, 14, 10))).toBe(
+				"the same",
+			);
+		});
+
+		it("Tiled's parallax factor of 0, with repeat x", () => {
+			mapOf({
+				offsetx: 24,
+				offsety: 16,
+				parallaxx: 0,
+				parallaxy: 0,
+				repeatx: true,
+			}).addTo(app.world, true, false);
+			app.viewport.setBounds(-4000, -4000, 8000, 8000);
+			app.viewport.moveTo(10, 6);
+			expect(difference(draw(), reference(SMALL, "repeat-x", 24, 16))).toBe(
 				"the same",
 			);
 		});

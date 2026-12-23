@@ -31,6 +31,7 @@
 - Container: sorted on `"y"`, it puts in front what is lower on the screen while the camera is turned, where it kept to the world's `y`; `"x"` goes across the screen in the same way
 - Container: under a `Camera3d`, `moveToTop()` puts a HUD panel in front and `moveToBottom()` behind, where they did the opposite, and a dragged `UIPanel` comes to the front. What stands in the scene keeps its own depth
 - Container, GLTFModel: the children of a subclass with its own `onActivateEvent()` or `onDeactivateEvent()` are told too when it does not call `super`; the parts of such a model were drawn beside its place under a `Camera3d`
+- ImageLayer: a repeating layer with a `ratio` of 0, which stays still on the screen, was missing on WebGL (since 19.7) and WebGPU, and on Canvas it was drawn from the corner: its place came out as `NaN`. It is drawn, from where it is put. On Canvas, put the layer at 0, 0 if you want it in the corner as before (thanks @AurkoDatta)
 - Input: a pointer event registered on `app.viewport` answers anywhere on the screen, where a press near the edges was missed with a camera zoomed out, turned or with an `offset`
 - Input: `getAxis()` and `getVector()` read an on-screen button held while an on-screen stick leans; steering a car with one thumb used to let go of the gas under the other
 - Level: `level.getCurrentLevel()` and `getCurrentLevelId()` give nothing until a level is loaded, where they gave the first one the loader had read
