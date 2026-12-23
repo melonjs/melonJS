@@ -12,6 +12,7 @@ import { isDataUrl } from "../utils/string.ts";
 import { Sound } from "./backend/core.ts";
 import { failureOf } from "./backend/errors.ts";
 import type { SpatialSound } from "./backend/spatial.ts";
+import type { Voice } from "./backend/voice.ts";
 import {
 	applySpatialPlacement,
 	releaseSpatialClip,
@@ -346,6 +347,44 @@ export function rate(
 }
 
 /** @inheritDoc */
+export function volume(sound_name: string): number;
+/** @inheritDoc */
+export function volume(sound_name: string, volume: number, id?: number): void;
+/**
+ * Get or set the volume of a sound, also while it plays: an engine that gets
+ * louder with the speed, a river fading in as the player walks up to it.
+ *
+ * The global volume ({@link setVolume}) scales it on top, and the volume a
+ * later {@link play} is given replaces it for that one. To go from one volume
+ * to another over a time, see {@link fade}.
+ * @param sound_name - Audio clip name (case-sensitive).
+ * @param volume - Volume, `0.0..1.0`; a value outside is brought to the
+ *   nearest of the two. Omit to read.
+ * @param id - Sound instance ID, as {@link play} returned it. When omitted,
+ *   all sounds in the group are affected.
+ * @returns The volume of the group when called as a getter; nothing when
+ *   called as a setter.
+ * @example
+ * const engine = audio.play("engine", { loop: true, volume: 0 });
+ * // then every frame: the faster, the louder and the higher
+ * audio.volume("engine", speed / topSpeed, engine);
+ * audio.rate("engine", 0.6 + speed / topSpeed, engine);
+ * @since 20.24.0
+ * @category Audio
+ */
+export function volume(
+	sound_name: string,
+	volume?: number,
+	id?: number,
+): number | void {
+	const sound = getSoundOrThrow(sound_name);
+	if (volume === undefined) {
+		return sound.volume();
+	}
+	sound.volume(clamp(volume, 0, 1), id);
+}
+
+/** @inheritDoc */
 export function stereo(sound_name: string): number;
 /** @inheritDoc */
 export function stereo(sound_name: string, pan: number, id?: number): void;
@@ -546,6 +585,23 @@ export function stop(sound_name?: string, id?: number): void {
 	}
 }
 
+/** what {@link pauseAll} paused, and who asked for it */
+let pausedVoices: { sound: SpatialSound; id: number; by: Set<string> }[] = [];
+
+/**
+ * Pause a clip by its name: {@link resumeAll} does not bring it back then.
+ * @param sound - the clip
+ * @param id - the voice, or all of the clip's
+ * @ignore
+ * @internal
+ */
+export function pauseVoices(sound: SpatialSound, id?: number): void {
+	pausedVoices = pausedVoices.filter((voice) => {
+		return voice.sound !== sound || (id !== undefined && voice.id !== id);
+	});
+	sound.pause(id);
+}
+
 /**
  * Pause the specified sound on all channels. Does not reset the
  * current playback position.
@@ -557,7 +613,7 @@ export function stop(sound_name?: string, id?: number): void {
  * @category Audio
  */
 export function pause(sound_name: string, id?: number): void {
-	getSoundOrThrow(sound_name).pause(id);
+	pauseVoices(getSoundOrThrow(sound_name), id);
 }
 
 /**
@@ -603,6 +659,112 @@ export function resume(sound_name: string, id?: number): void {
 	}
 	for (const s of paused) {
 		sound.play(s._id);
+	}
+}
+
+// Whether a voice plays, or will as soon as it can: its clip loaded, the
+// browser letting the page be heard. Not one that ended or was paused.
+function isOn(sound: SpatialSound, voice: Voice): boolean {
+	if (voice._ended || !voice._paused) {
+		return !voice._ended;
+	}
+	if (!sound._playLock && sound.state() === "loaded") {
+		return voice._gestureWait !== undefined;
+	}
+	// what was asked of the clip meanwhile waits in its queue
+	const asked = sound._queue.filter(({ event }) => {
+		return event === "play" || event === "pause" || event === "stop";
+	});
+	return asked.length === 0 || asked[asked.length - 1].event === "play";
+}
+
+/**
+ * Go on with a paused voice, from where it is.
+ * @param sound - its clip
+ * @param id - the voice
+ * @returns false when it ended or was stopped, and there is nothing to resume
+ * @ignore
+ * @internal
+ */
+export function resumeVoice(sound: SpatialSound, id: number): boolean {
+	const voice = sound._soundById(id);
+	if (voice === null || voice._ended) {
+		return false;
+	}
+	if (sound._playLock || sound.state() !== "loaded") {
+		// The voice is still starting (its clip loading, or the context not
+		// running yet), so a pause was queued behind that start, and the
+		// resume queues behind the pause. Played now, it would start the
+		// voice a second time underneath the first.
+		sound._queue.push({
+			event: "play",
+			action: () => {
+				sound.play(id);
+			},
+		});
+	} else if (voice._paused) {
+		sound.play(id);
+	}
+	return true;
+}
+
+/**
+ * Pause every sound that is playing, the music and the effects, each where it
+ * is: for a pause menu, or anything else the game stops for. {@link resumeAll}
+ * goes on with them, and leaves alone what was paused before.
+ *
+ * What is played afterwards is heard, such as the clicks of that menu. A
+ * {@link tone} or a {@link noise} already started plays to its end.
+ * {@link muteAll} silences the game instead, its sounds playing on unheard,
+ * and {@link pauseTrack} pauses the music alone. A sound paused by its name
+ * meanwhile, or the music with `pauseTrack`, stays so after `resumeAll`.
+ * @param by - for the engine's own tools, which must not undo a game's pause
+ * @example
+ * // the game and its sounds
+ * me.state.pause();
+ * me.audio.pauseAll();
+ * // ... and back
+ * me.audio.resumeAll();
+ * me.state.resume();
+ * @since 20.24.0
+ * @category Audio
+ */
+export function pauseAll(by = "game"): void {
+	for (const voice of pausedVoices) {
+		voice.by.add(by);
+	}
+	for (const sound of Object.values(audioState.tracks)) {
+		if (sound === undefined) {
+			continue;
+		}
+		for (const voice of sound._sounds) {
+			if (isOn(sound, voice)) {
+				const id = voice._id;
+				sound.pause(id);
+				pausedVoices.push({ sound, id, by: new Set([by]) });
+			}
+		}
+	}
+}
+
+/**
+ * Go on with the sounds {@link pauseAll} paused, each from where it was. One
+ * stopped or unloaded since does not come back.
+ * @param by - for the engine's own tools, as in {@link pauseAll}
+ * @example
+ * me.audio.resumeAll();
+ * @since 20.24.0
+ * @category Audio
+ */
+export function resumeAll(by = "game"): void {
+	const voices = pausedVoices.filter((voice) => {
+		return voice.by.delete(by) && voice.by.size === 0;
+	});
+	pausedVoices = pausedVoices.filter((voice) => {
+		return voice.by.size > 0;
+	});
+	for (const { sound, id } of voices) {
+		resumeVoice(sound, id);
 	}
 }
 

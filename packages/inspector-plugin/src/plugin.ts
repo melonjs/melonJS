@@ -72,6 +72,7 @@ import { OverlayPainter } from "./ui/viewport/overlayPainter.ts";
 import { SelectionOverlay } from "./ui/viewport/selectionOverlay.ts";
 import { Workspace } from "./ui/workspace.ts";
 import { registerClassNames } from "./util/classNames.ts";
+import { holdSounds, pauseGame } from "./util/gamePause.ts";
 import { batch, Cell, Signal } from "./util/store.ts";
 import { CameraHold } from "./view/cameraHold.ts";
 import { ViewSettings } from "./view/viewSettings.ts";
@@ -743,6 +744,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		}
 		const ran = this.camera.lend(() => this.app.step(frames));
 		if (ran) {
+			holdSounds();
 			this.refresh();
 		}
 		return ran;
@@ -1387,8 +1389,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				return;
 			}
 			this.stopSettling();
-			if (this.opened && !state.isPaused()) {
-				state.pause();
+			if (this.opened) {
+				pauseGame();
 			}
 		};
 		this.settling = check;
@@ -1409,7 +1411,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		if (state.isCurrent(state.LOADING)) {
 			this.pauseWhenLoaded = true;
 		} else {
-			state.pause();
+			pauseGame();
 		}
 	}
 

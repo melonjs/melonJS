@@ -144,6 +144,8 @@ body.setCollisionMask(mask)                  // writes Matter.Body.collisionFilt
 body.setCollisionType(type)                  // writes Matter.Body.collisionFilter.category
 ```
 
+The body's turn is drawn on top of the `currentTransform` its renderable had when the body was made: scale, flip or turn a sprite before `addChild()`, and it stays that way.
+
 Pick whichever reads better at the call site — both forms are portable. The raw matter free functions (`Matter.Body.setVelocity(body, v)` etc.) are not stripped, so they remain available if you want to keep matter idioms verbatim.
 
 `adapter.applyImpulse()` accepts an application point, as the interface allows, but matter ignores it: the impulse always acts at the body's centre.

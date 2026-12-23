@@ -1,4 +1,8 @@
+import type { Matrix3d } from "../../../math/matrix3d.ts";
+import { Vector2d } from "../../../math/vector2d.ts";
 import { MAX_LIGHTS } from "./constants.ts";
+
+const center = new Vector2d();
 
 /**
  * Per-frame scratch buffer for `packLights()`. Pre-allocates one entry
@@ -79,6 +83,7 @@ interface ColorLike {
  * @param translateX - world-to-screen X translate (matches `Camera2d.draw()`)
  * @param translateY - world-to-screen Y translate
  * @param scratch - pre-allocated scratch (see `createLightUniformScratch`)
+ * @param [turn] - how a turned camera turns its view, applied after the translate
  * @returns the scratch with `count` filled in
  */
 export function packLights(
@@ -87,6 +92,7 @@ export function packLights(
 	translateX: number,
 	translateY: number,
 	scratch: LightUniformScratch,
+	turn: Matrix3d | null = null,
 ): LightUniforms {
 	scratch.positions.fill(0);
 	scratch.colors.fill(0);
@@ -102,8 +108,10 @@ export function packLights(
 			// derive the radius from the transform-aware bbox so a scaled
 			// light's brightness range tracks its visible range
 			const radius = Math.max(b.width, b.height) / 2;
-			scratch.positions[i * 4 + 0] = b.centerX - translateX;
-			scratch.positions[i * 4 + 1] = b.centerY - translateY;
+			center.set(b.centerX - translateX, b.centerY - translateY);
+			turn?.apply(center);
+			scratch.positions[i * 4 + 0] = center.x;
+			scratch.positions[i * 4 + 1] = center.y;
 			scratch.positions[i * 4 + 2] = radius;
 			scratch.positions[i * 4 + 3] = light.intensity;
 			scratch.colors[i * 3 + 0] = light.color.r / 255;

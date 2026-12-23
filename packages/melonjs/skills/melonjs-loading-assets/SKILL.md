@@ -25,6 +25,7 @@ The type strings are melonJS-specific — this is not a generic loader:
 |---|---|
 | `"image"` | textures, sprite sheets, normal maps; `src` may be an array tried in order, such as compressed formats (`.ktx`, `.ktx2`, `.dds`, `.pvr`, `.pkm`) by priority with a PNG last. A `.ktx2` in Basis Universal needs `@melonjs/gltf-compression-plugin`, which transcodes it for the renderer in use |
 | `"json"` | data, texture-atlas descriptors, collision shapes from a shape editor |
+| `"xml"` | a texture atlas described in XML, as Kenney's packs have beside each sheet, or data of your own (20.24): a parsed `Document` |
 | `"tmx"` / `"tsx"` | [Tiled](https://www.mapeditor.org) maps (`.tmx`, `.tmj`, `.json`, `.xml`) and external tilesets (`.tsx`, `.tsj`, `.json`, `.xml`) |
 | `"tilemap"` | a tile map, whatever editor wrote it (`.tmx`, `.tmj`, `.json`, `.xml`): the same as `"tmx"`, under a name that is not an editor's (20.18) |
 | `"spritefusion"` | a [Sprite Fusion](https://www.spritefusion.com) map, `map.json` or `map.tmx`: the same again, and the `spritesheet.png` next to it is loaded with it (20.18; see `melonjs-tilemaps`) |
@@ -381,6 +382,7 @@ audio asset is preloaded.
 ```js
 loader.getImage("tiles");
 loader.getJSON("atlas");
+loader.getXML("vehicles");       // a parsed `Document`, which `new TextureAtlas()` takes as it does a JSON
 loader.getTileMap("map1");       // a "tmx", "tilemap", "spritefusion" or "tsx" asset, as parsed data
 loader.getLDtk("world");     // an "ldtk" project: its levels, worlds and definitions
 loader.getGLTF("diorama");

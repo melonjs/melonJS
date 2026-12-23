@@ -1,6 +1,6 @@
 ---
 name: melonjs-camera-and-drawing
-description: "Use this skill for camera control and immediate-mode drawing in melonJS — following a target, viewport bounds, shake and fade, secondary cameras and what each one draws, and drawing shapes, lines and gradients inside a custom draw(). Covers world versus screen coordinate conversion, clipping and masking, baking with CanvasRenderTarget, and reading pixels back. Triggers on: Camera2d, viewport, follow, offset, look ahead, setBounds, minimap, second camera, split screen, cullMask, visibilityLayer, hide from a camera, zoom, roll, shake, fadeIn, fadeOut, CameraEffect, addCameraEffect, MaskEffect, iris, image mask, PixelateTransitionEffect, worldToLocal, localToWorld, worldToScreen, screenToRay, screenToWorld, colorMatrix, renderer.fill, renderer.stroke, setGlobalAlpha, fillArc, Rect, Ellipse, Polygon, Line, Path2D, SVG path, Gradient, clipRect, mask, CanvasRenderTarget, NoiseTexture2d, lookAt, setBasis, orbit, toImageData, getImageData, toBlob, toDataURL, screenshot, read pixels."
+description: "Use this skill for camera control and immediate-mode drawing in melonJS — following a target, viewport bounds, shake and fade, secondary cameras and what each one draws, and drawing shapes, lines and gradients inside a custom draw(). Covers world versus screen coordinate conversion, clipping and masking, baking with CanvasRenderTarget, and reading pixels back. Triggers on: Camera2d, viewport, follow, followRotation, offset, look ahead, setBounds, minimap, second camera, split screen, cullMask, visibilityLayer, hide from a camera, zoom, roll, pitch, tilt, shake, fadeIn, fadeOut, CameraEffect, addCameraEffect, MaskEffect, iris, image mask, PixelateTransitionEffect, worldToLocal, localToWorld, worldToScreen, screenToRay, screenToWorld, colorMatrix, renderer.fill, renderer.stroke, setGlobalAlpha, fillArc, Rect, Ellipse, Polygon, Line, Path2D, SVG path, Gradient, clipRect, mask, CanvasRenderTarget, NoiseTexture2d, lookAt, setBasis, orbit, toImageData, getImageData, toBlob, toDataURL, screenshot, read pixels."
 license: MIT
 ---
 
@@ -41,6 +41,25 @@ Culling, tile layers, parallax `ImageLayer`s, lights and the pointer
 (`localToWorld`, `worldToLocal`) all count it. `shake()` adds its jitter on top
 and gives the value back when it ends, so setting it before or during a shake
 is fine. `reset()` clears it.
+
+**To turn the view with the target, set `followRotation`** (20.24): a car or a
+ship seen from above then always goes up the screen, and its left stays on the
+left whichever way it heads. Do not write `roll` yourself each frame:
+
+```js
+const { viewport } = app;
+viewport.followRotation = true;      // before follow(), so it starts turned
+viewport.rotationDamping = 0.08;     // 1 turns with it, 0.08 a moment after
+viewport.offset.set(0, -150);        // ahead of the car: turns with the view
+viewport.follow(car, viewport.AXIS.BOTH, 0.2);
+```
+
+It reads the angle the target is drawn at (`rotate()`, or its body's), 0 being
+a picture that faces up. The target stays in the middle, so there is no
+deadzone. `rotationDamping = 0` holds the view still for as long as it is set,
+while the car spins on a patch of oil. Two things to plan for: the map needs
+ground to spare all round, half the diagonal of the view past where the target
+can go, and `subPixel: true` on the `Application` keeps a slow turn smooth.
 
 **For anything that is NOT the camera, the same smoothing is `math.damp`.**
 `follow()` is frame-rate independent for you; a value you smooth yourself is
@@ -188,16 +207,30 @@ frame (`dt` in ms), `draw(renderer, width, height)` draws over the camera's
 view, and `destroy()` frees what it holds. Set `isComplete = true` and the
 camera's update destroys it that frame, unless it is `isPersistent`.
 
-## Zoom and roll
+## Zoom, roll and pitch
 
 ```js
 app.viewport.zoom = 2;              // above 1 zooms in, below 1 out
 app.viewport.roll = Math.PI / 32;   // a slight dutch angle, in radians
+app.viewport.pitch = 0.5;           // leaning back: not quite from above (20.24)
 ```
 
 A zoomed camera follows, keeps to its bounds and centres on `focusOn` in world
 units, and `localToWorld` / `worldToLocal` count the zoom. A zoom of 0 or less
 is taken as 1.
+
+`roll` turns the view about its middle, so a followed target stays where it
+is. What floats (the HUD) and the camera's effects stay upright. A turned view
+sees past the camera's box, in its corners: a camera held by `setBounds` shows
+what is outside the level there, so leave a margin round the map, or set
+bounds that stop a little inside it. On Canvas, tiles drawn one by one show
+hairlines between them once turned: set `app.world.preRender = true` before the
+level loads, which bakes each layer into one picture there. Before 20.24 the view swung about a point
+that moved with the camera, and on Canvas it did not turn.
+
+A positive `roll` turns the camera clockwise, so the world tilts anticlockwise,
+as on a `Camera3d`. Before 20.24 a 2D camera turned the other way: change the
+sign of a `roll` written for it.
 
 `roll` is absolute (assigning the same angle twice changes nothing), and the
 pointer conversions undo it, so picking under a rolled camera needs nothing.
@@ -205,6 +238,28 @@ It OWNS the camera's `currentTransform`: each assignment rebuilds it, so a
 `rotate()` or `scale()` called on the camera itself is lost at the next one.
 `reset()` puts it back to 0. On a `Camera3d` the same `roll` banks the view
 (see below).
+
+`pitch` leans the view back, so that a 2D game seen from above is seen a little
+from behind: what is up the screen is farther away and smaller, and more of the
+road ahead shows. `0.3` is slight, `0.6` suits a racing game, and it is kept
+from -1 to 1. The game stays a 2D one, with its sprites, tile layers and 2D
+physics: no `Camera3d` needed. The middle of the view keeps its place and its
+size; what floats (the HUD) and the camera's effects stay flat, and
+`localToWorld` / `worldToLocal` count it.
+
+- **The view sees farther at the top**, up to twice as far at `0.7`: leave
+  ground to spare round the map, more than for `roll` alone.
+- **Sprites lie on the ground.** A car or a tree drawn from above gets a height,
+  sides and a shadow from its `extrusion` (see `melonjs-sprites-and-animation`),
+  or it looks like a carpet. A hero drawn from the side leans back with the
+  floor: for pictures that stand up, use a `Camera3d` and `Sprite3d`
+  (`melonjs-3d`).
+- **Canvas draws it too**, the same picture: the world is drawn flat on a
+  canvas of its own first, then put on the screen row by row. Something drawn
+  with a blend mode where nothing is under it (no ground, no `ColorLayer`)
+  blends with nothing there.
+- Set `subPixel: true` on the `Application`: nothing sits on whole pixels.
+- A container with `clipping` still clips where it would be in a flat view.
 
 ## Coordinate conversion
 
@@ -269,7 +324,7 @@ three.
 
 ## Pointing a 3D camera
 
-A 2D camera's only rotation is `roll`. A 3D one can be pointed at a target, and
+A 2D camera has `roll` and `pitch` alone. A 3D one can be pointed at a target, and
 optionally banked at the same time:
 
 ```js
@@ -564,6 +619,9 @@ const data = await rt.toImageData(0, 0, w, h);
 | symptom | cause |
 |---|---|
 | a second camera's post effect wipes out what the first camera drew | before 20.13 a later camera's post-effect pass replaced the whole frame; update, or put the effects on a container instead of the camera |
+| under `followRotation` the car drives sideways or down the screen | its picture does not face up at angle 0: turn the picture, not the camera |
+| `followRotation` is on and the view does not turn | it follows a vector, which has no rotation, or a `rotationDamping` of 0; pass the renderable to `follow()` |
+| under `followRotation` the edge of the map shows in the corners | a turned view reaches half its diagonal every way: add ground round the map |
 | `follow()` set but the view never moves | viewport bounds still at renderer size |
 | `invalid target for me.Camera2d.follow` | passed `player.pos` — pass the renderable, a `Vector2d` or a `Vector3d` |
 | camera drag jumps around | using world (`gameWorldX`) instead of screen (`gameScreenX`) coordinates |
@@ -588,6 +646,9 @@ const data = await rt.toImageData(0, 0, w, h);
 | a `Trigger` loads its level with no transition | it needs both `color` and `duration` |
 | an image or sprite `MaskEffect` is a plain circle, with a console warning | the shape could not be used: an unknown image name, a compressed texture, a cross-origin image without CORS, a fully transparent image or frame, a destroyed sprite, a renderable that is not a `Sprite`, or a value that is not a shape at all |
 | a `MaskEffect` closes on the middle of the screen | it closes on `center`, the screen's centre by default: pass the renderable or point |
+| a game seen from above looks flat | `viewport.pitch = 0.5` leans the view back, and an `extrusion` on its sprites gives them a height and a shadow (20.24): see `melonjs-sprites-and-animation` |
+| the background shows in the top corners under `pitch` or `followRotation` | the view sees past the map there: more ground round it |
+| a 2D camera tilts the other way since 20.24 | a positive `roll` now turns the camera clockwise, as on a `Camera3d`: change its sign |
 | a `rotate()` or `scale()` on the camera is lost | `roll` owns the camera's `currentTransform` and rebuilds it; use `roll` and `zoom` |
 | an SVG path from an editor comes out scrambled | `parseSVGPath` reads absolute commands only, and `H` / `V` as offsets |
 | an SVG path with its numbers run together (`10-5`, `20.5.5`) loses points | before 20.20 `parseSVGPath` split numbers on spaces and commas only; upgrade |
@@ -598,6 +659,8 @@ const data = await rt.toImageData(0, 0, w, h);
 | `fill(new Path2D(...))` throws `Invalid geometry for fill/stroke` | that is the browser's `Path2D`; build on `renderer.path2D` and call `fill()` |
 | a repainted `CanvasRenderTarget` still shows the old pixels | call `rt.invalidate(renderer)` after painting |
 | it still does after `invalidate()` (before 20.23) | only plain 2D images were always refreshed; a mesh, a sky or a normal-mapped sprite on WebGL, an effect's texture, or a tinted image on Canvas was not: update |
+| the map, or what is drawn, is not where the pointer or the inspector says under a rolled `Camera2d`; nothing is drawn in the view's corners; nothing rolls on Canvas | fixed in 20.24: `roll` turns the view about its middle, everywhere |
+| hairlines between tiles on Canvas under a rolled camera | `app.world.preRender = true` before the level loads |
 | a 3D camera should circle a point at a distance, turned by a drag or zoomed by the wheel | `camera.orbit(target, yaw, pitch, distance)` with the three numbers in your own state; see `melonjs-3d` |
 | a 3D camera cannot be given an arbitrary up | `Camera3d#lookAt(target, up)` or `setBasis(right, up, forward)`; see `melonjs-3d` |
 | particles or effects clutter a minimap | every camera draws everything: put them on their own `visibilityLayer` and leave it out of the minimap's `cullMask` |

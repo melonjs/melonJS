@@ -457,8 +457,12 @@ export default class Stage {
 	drawLighting(
 		renderer: Renderer,
 		camera: Camera2d,
-		translateX: number = camera._viewOrigin(camera.pos.x + camera.offset.x),
-		translateY: number = camera._viewOrigin(camera.pos.y + camera.offset.y),
+		translateX: number = camera._viewOrigin(
+			camera.pos.x + camera._worldShift().x,
+		),
+		translateY: number = camera._viewOrigin(
+			camera.pos.y + camera._worldShift().y,
+		),
 	): void {
 		if (this.ambientLight.alpha === 0) {
 			return;
@@ -490,10 +494,14 @@ export default class Stage {
 		// of pixels, so a renderer drawing the darkness at screen resolution
 		// keeps it on the screen's pixel grid
 		const margin = Math.ceil(camera.zoom) / camera.zoom;
-		const x = tx - margin;
-		const y = ty - margin;
-		const width = camera.width / camera.zoom + margin * 2;
-		const height = camera.height / camera.zoom + margin * 2;
+		// (a turned camera sees past its own box, in the corners)
+		const reach = camera._viewReach;
+		const x = tx - margin - reach.left;
+		const y = ty - margin - reach.top;
+		const width =
+			camera.width / camera.zoom + margin * 2 + reach.left + reach.right;
+		const height =
+			camera.height / camera.zoom + margin * 2 + reach.top + reach.bottom;
 		// the lights this camera draws (see `cullMask`)
 		const lights = this._lightsFor(camera);
 		// any light with a soft edge: the renderer draws the darkness with

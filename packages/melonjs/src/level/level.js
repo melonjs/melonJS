@@ -29,6 +29,9 @@ const levels = {};
 const levelIdx = [];
 // current level index
 let currentLevelIdx = 0;
+// whether a level was ever loaded: until then there is no current one, only
+// one to start from
+let hasLoaded = false;
 
 /**
  * @ignore
@@ -48,6 +51,7 @@ function safeLoadLevel(levelId, options, restart) {
 
 	// update current level index
 	currentLevelIdx = levelIdx.indexOf(levelId);
+	hasLoaded = true;
 
 	// add the specified level to the game world. TMX maps keep their
 	// dedicated loader (GUID reset + viewport bounds + object flattening);
@@ -523,10 +527,10 @@ export const level = {
 	/**
 	 * return the current level id<br>
 	 * @public
-	 * @returns {string}
+	 * @returns {string|undefined} the id, or `undefined` until a level is loaded
 	 */
 	getCurrentLevelId() {
-		return levelIdx[currentLevelIdx];
+		return hasLoaded ? levelIdx[currentLevelIdx] : undefined;
 	},
 
 	/**
@@ -568,7 +572,7 @@ export const level = {
 	reload(options) {
 		// reset the level to initial state
 		//levels[currentLevel].reset();
-		return this.load(this.getCurrentLevelId(), options);
+		return this.load(levelIdx[currentLevelIdx], options);
 	},
 
 	/**

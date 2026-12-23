@@ -1,6 +1,6 @@
 ---
 name: melonjs-audio
-description: "Use this skill for sound and music in melonJS — loading audio, playing effects, background tracks, audio sprites, volume and muting, spatial audio, procedural tone/noise generation, and effects such as reverb or a compressor on the whole mix. Covers the mandatory audio.init format list, the directory-not-file src convention, playTrack versus play, the fixed listener and pixel-scale distances of positional sound, and browser autoplay unlocking. Triggers on: audio, sound, audio.init, audio.play, playTrack, stopTrack, audio.load, sfx, music, volume, mute, fade, rate, pitch, sprite audio, stereo, panner, position, listener, refDistance, reverb, echo, delay, compressor, distortion, filter, audio effect, audio.tone, audio.noise, getAudioContext, getMasterGain, getBackend, hasAudio, hasFormat, autoplay, no sound, sound stopped working, context suspended, silent after idle, clips silent but tones play."
+description: "Use this skill for sound and music in melonJS — loading audio, playing effects, background tracks, audio sprites, volume and muting, spatial audio, procedural tone/noise generation, and effects such as reverb or a compressor on the whole mix. Covers the mandatory audio.init format list, the directory-not-file src convention, playTrack versus play, the fixed listener and pixel-scale distances of positional sound, and browser autoplay unlocking. Triggers on: audio, sound, audio.init, audio.play, playTrack, stopTrack, audio.load, sfx, music, volume, mute, pauseAll, resumeAll, fade, rate, pitch, sprite audio, stereo, panner, position, listener, refDistance, reverb, echo, delay, compressor, distortion, filter, audio effect, audio.tone, audio.noise, getAudioContext, getMasterGain, getBackend, hasAudio, hasFormat, autoplay, no sound, sound stopped working, context suspended, silent after idle, clips silent but tones play."
 license: MIT
 ---
 
@@ -157,8 +157,16 @@ audio.state("theme");           // "unloaded" | "loading" | "loaded"
 and the whole group is affected. `audio.stop()` with no arguments at all stops
 every sound. `audio.seek(name)` reads the position, `audio.seek(name, s, id?)`
 writes it; `audio.rate(name, r, id?)` changes speed and pitch together
-(`0.5`..`4.0`, `1` is normal) and `audio.fade(name, from, to, ms, id?)` ramps
-the volume (`0`..`1`, over milliseconds).
+(`0.5`..`4.0`, `1` is normal), `audio.volume(name, v, id?)` how loud it is
+(`0`..`1`, 20.24), and `audio.fade(name, from, to, ms, id?)` ramps the volume
+over milliseconds. An engine is one loop, driven by both every frame:
+
+```js
+const engine = audio.play("engine", { loop: true, volume: 0 });
+// in update()
+audio.volume("engine", speed / topSpeed, engine);
+audio.rate("engine", 0.6 + speed / topSpeed, engine);
+```
 
 ## Volume and muting
 
@@ -174,11 +182,32 @@ audio.muted();                  // global mute state
 
 `setVolume` is a master level over everything; the `volume` given to a `play`
 or `playTrack` is that sound's own level, 1 when left out, and what is heard is
-the product of the two. So a music slider fades the track's own level
-(`audio.fade(name, v, v, 1)`) and a master slider calls `setVolume`.
+the product of the two. So a music slider sets the track's own level
+(`audio.volume(name, v)`, or `audio.fade(name, v, v, 1)` before 20.24) and a
+master slider calls `setVolume`.
 
 `audio.unload(name)` / `audio.unloadAll()` free the decoded buffers; `unload`
 also clears the current-track pointer if it named that clip.
+
+### Pausing the game's sounds
+
+`state.pause()` stops the game, not its sounds: an engine hums on, and
+`state.pause(true)` pauses the music track alone. `pauseAll()` (20.24) pauses
+everything that is playing, and `resumeAll()` goes on with that, each voice
+from where it was:
+
+```js
+state.pause();
+audio.pauseAll();
+// ...
+audio.resumeAll();
+state.resume();
+```
+
+What was paused before stays paused, and so does what is paused by name
+meanwhile (`pause(name)`, or `pauseTrack()` from the menu's "music off"). What
+is played afterwards is heard, so the menu keeps its clicks. A `tone` or a `noise` already started plays to
+its end. `muteAll()` is the other way: the sounds play on, unheard.
 
 ### Losing focus mutes everything
 
@@ -253,7 +282,8 @@ the default "facing into the screen" and gets left-right panning plus distance
 falloff from the one call. A `Camera2d` (`audio.setListener(app.viewport)` in a
 2D game) is heard from the **center of its view**, its `worldView`, zoom and
 offset included, not from its `pos`, the view's top-left corner (before 20.12
-it was the corner, and everything panned right). Following stops on its own
+it was the corner, and everything panned right), and turns with its `roll`
+(20.24), so left and right are those of the screen. Following stops on its own
 when the target is destroyed, which a stage that owns its camera does on every
 state change.
 
@@ -543,6 +573,7 @@ either way — blank screen, empty console.
 | `preload()` rejects with `Failed loading resource data/sfx/` (or `audio.load()` throws `target audio extension(s) should be set...`) | `audio.init()` not called before preloading |
 | `audio clip X does not exist` | the clip was never preloaded, or the name is mis-cased — every per-clip call throws this |
 | "Method not implemented" from `position()`, `panner()`, `tone()`, `noise()` or an effect, on nx.js | nx.js's Web Audio lacks the node it needs (panner, oscillator, filter, convolver...): use `stereo()` and recorded sounds there |
+| looping sounds (an engine, rain) play on while the game is paused | `state.pause()` leaves sounds alone, and `state.pause(true)` pauses the music only: `audio.pauseAll()` / `audio.resumeAll()` (20.24) |
 | nothing plays until the user clicks | browser autoplay policy — expected, design around it |
 | streamed music started before the first click stays silent after it (before 20.21) | the refused start was dropped instead of waiting for the click: update |
 | a streamed clip paused or stopped right after `play()` plays on anyway (before 20.21) | the call was queued behind the pending start and never run: update |

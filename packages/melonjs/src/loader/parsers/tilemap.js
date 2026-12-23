@@ -10,6 +10,7 @@ import { fetchData } from "../../utils/fetchdata.js";
 import { getExtension } from "../../utils/file.ts";
 import { MAP_TYPES, tmxList } from "../cache.js";
 import { loadReference } from "../loader.js";
+import { parseXML } from "./xml.js";
 
 /**
  * whether a map draws from the image Sprite Fusion saves with it: a map of
@@ -103,23 +104,10 @@ export function preloadTileMap(tmxData, onload, onerror, settings) {
 				case "xml":
 				case "tmx":
 				case "tsx": {
-					// checked BEFORE constructing one: without it (a Web Worker,
-					// nx.js) `new DOMParser()` is a bare ReferenceError that says
-					// nothing about what to do instead
-					if (
-						typeof globalThis.DOMParser === "undefined" ||
-						typeof globalThis.DOMParser.prototype.parseFromString !== "function"
-					) {
-						// logged as well as thrown: the loader reports a failed
-						// asset by name only (this is the error's `cause`), and
-						// only a runtime with no DOM ever gets here
-						const message = `${tmxData.src}: loading a Tiled map or tileset in XML (.tmx/.tsx/.xml) needs DOMParser, which this runtime does not have. Export it from Tiled as JSON (.tmj/.tsj) instead.`;
-						console.error(message);
-						throw new Error(message);
-					}
-
-					const parser = new DOMParser();
-					const xmlDoc = parser.parseFromString(response, "text/xml");
+					const xmlDoc = parseXML(
+						response,
+						`${tmxData.src}: loading a Tiled map or tileset in XML (.tmx/.tsx/.xml) needs DOMParser, which this runtime does not have. Export it from Tiled as JSON (.tmj/.tsj) instead.`,
+					);
 					const data = TMXUtils.parse(xmlDoc);
 
 					result = data.map || data.tilesets[0] || data;

@@ -252,6 +252,27 @@ describe("spatial audio", () => {
 			expect(audio.listener()).toEqual([2200, 180, 0]);
 		});
 
+		it("is upright again once a turned Camera2d is let go of", () => {
+			const camera = new Camera2d(0, 0, 800, 600);
+			camera.roll = 0.7;
+			audio.setListener(camera);
+			const [, , , ux, uy] = audio.listenerOrientation();
+			expect([ux, uy]).not.toEqual([0, -1]);
+			audio.setListener(null);
+			const [fx, fy, fz, x, y, z] = audio.listenerOrientation();
+			for (const [i, v] of [fx, fy, fz, x, y, z].entries()) {
+				expect(v).toBeCloseTo([0, 0, -1, 0, -1, 0][i], 5);
+			}
+		});
+
+		it("leaves alone the way a game turned the listener, under an upright Camera2d", () => {
+			audio.listenerOrientation(1, 0, 0, 0, -1, 0);
+			audio.setListener(new Camera2d(0, 0, 800, 600));
+			frame();
+			expect(audio.listenerOrientation()).toEqual([1, 0, 0, 0, -1, 0]);
+			audio.listenerOrientation(0, 0, -1, 0, -1, 0);
+		});
+
 		it("hears a Camera3d from its eye, which is its pos", () => {
 			// unlike a Camera2d, a Camera3d's view translates by `-pos`: its
 			// `pos` is already where it looks from

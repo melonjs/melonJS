@@ -2,12 +2,14 @@ import { game } from "../application/application.ts";
 import { Rect } from "./../geometries/rectangle.ts";
 import type { Color } from "../math/color.ts";
 import { ColorMatrix } from "../math/color_matrix.ts";
-import { clamp, toBeCloseTo } from "./../math/math.ts";
+import { clamp, damp, lerpAngle, toBeCloseTo } from "./../math/math.ts";
 import { Matrix3d } from "../math/matrix3d.ts";
 import { Vector2d, vector2dPool } from "../math/vector2d.ts";
 import { Vector3d } from "../math/vector3d.ts";
 import { Bounds, boundsPool } from "./../physics/bounds.ts";
 import type Container from "./../renderable/container.js";
+import type Extrusion from "../renderable/extrusion.ts";
+import type { Eye } from "../renderable/extrusion.ts";
 import Renderable from "./../renderable/renderable.js";
 import state from "../state/state.ts";
 import {
@@ -26,6 +28,7 @@ import type CameraEffect from "./effects/camera_effect.ts";
 import FadeEffect from "./effects/fade_effect.ts";
 import ShakeEffect from "./effects/shake_effect.ts";
 import type { Fog3dState } from "./fog.ts";
+import { leanPoint, leanProjection, placeEye } from "./lean.ts";
 import type { Sky3dState } from "./sky.ts";
 
 /**
@@ -42,6 +45,34 @@ interface AxisEnum {
 }
 
 const targetV = new Vector2d();
+
+/** how far a turned view reaches past the camera's box, on each side */
+interface Reach {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+}
+
+const CORNER = new Vector2d();
+const MIDDLE = new Vector2d();
+const DOWN = new Vector2d();
+// the offset, turned back into the world's axes
+const SHIFT = new Vector2d();
+
+/** the furthest a view leans, in radians: the horizon is just out of sight */
+const MAX_PITCH = 1;
+
+/**
+ * How fast a damped move goes, for `math.damp`: `damping` is the share of the
+ * way it takes in a frame at the engine's target rate.
+ * @param damping - from 0, never there, to less than 1
+ * @returns the rate, a second
+ * @ignore
+ */
+export const dampingRate = (damping: number): number => {
+	return -Math.log(1 - damping) * timer.maxfps;
+};
 
 /**
  * a 2D orthographic camera
@@ -109,6 +140,46 @@ export default class Camera2d extends Renderable {
 	damping: number;
 
 	/**
+	 * Whether the view turns with the renderable it follows, as well as
+	 * moving with it: it always faces up the screen, and the world turns
+	 * round it. For a car or a ship seen from above, whose left stays on the
+	 * left of the screen whichever way it goes.
+	 * <br><br>
+	 * The camera's {@link Camera2d#roll} is then set for you, and
+	 * {@link Camera2d#offset} turns with the view: `offset.set(0, -150)`
+	 * looks 150 pixels ahead. The view turns about what it follows, so the
+	 * deadzone is not used, and it keeps to its {@link Camera2d#bounds} as if
+	 * it were upright: leave some room to spare around a level.
+	 * A `Camera3d` turns its {@link Camera3d#yaw} and its
+	 * {@link Camera3d#followOffset} instead, to stay behind what it follows.
+	 * <br><br>
+	 * Set it before {@link Camera2d#follow}, which starts it the right way
+	 * round. A position vector has no rotation to follow. Cleared by
+	 * {@link Camera2d#reset}.
+	 * @default false
+	 * @see Camera2d#rotationDamping
+	 * @since 20.24.0
+	 * @example
+	 * // a car always driving up the screen, seen from a little behind
+	 * app.viewport.followRotation = true;
+	 * app.viewport.rotationDamping = 0.08;
+	 * app.viewport.offset.set(0, -150);
+	 * app.viewport.follow(car, app.viewport.AXIS.BOTH, 0.2);
+	 */
+	followRotation: boolean;
+
+	/**
+	 * How soon the view turns with {@link Camera2d#followRotation}, from 0 to
+	 * 1: as {@link Camera2d#damping}, the share of the way it goes each frame
+	 * at the target framerate. `1` turns with the target exactly, `0.08` a
+	 * moment after it, and `0` holds the view still, while a car spins for
+	 * instance.
+	 * @default 1
+	 * @since 20.24.0
+	 */
+	rotationDamping: number;
+
+	/**
 	 * The layers this camera draws, as bits: a renderable is drawn only if
 	 * its {@link Renderable#visibilityLayer} shares a bit with this mask. All
 	 * bits by default, so a camera draws everything. Leave a layer out to
@@ -170,6 +241,22 @@ export default class Camera2d extends Renderable {
 	/** backing store for {@link Camera2d#roll} — see the accessor */
 	_roll: number;
 
+	/** backing store for {@link Camera2d#pitch} — see the accessor */
+	_pitch: number;
+
+	/** What a leaning view adds to a projection. */
+	private readonly _lean = new Matrix3d();
+
+	/**
+	 * Where this camera sees the ground from while it draws, from the corner
+	 * of its view: what a sprite with a height leans away from.
+	 * @ignore
+	 * @internal
+	 */
+	_eye: Eye | null = null;
+	/** what {@link _placeEye} fills */
+	private readonly _seenFrom: Eye = { x: 0, y: 0, near: 0 };
+
 	/**
 	 * the world-space projection matrix for non-default cameras (offset/zoomed).
 	 * Maps world coordinates to the camera's screen viewport.
@@ -200,16 +287,48 @@ export default class Camera2d extends Renderable {
 
 	/**
 	 * the default camera projection matrix
-	 * (2d cameras use an orthographic projection by default).
+	 * (2d cameras use an orthographic projection by default, in perspective
+	 * with a {@link Camera2d#pitch}).
 	 */
 	projectionMatrix: Matrix3d;
 
 	/**
-	 * the invert camera transform used to unproject points
+	 * How far the view reaches past the camera's own box while the world is
+	 * drawn, in world units: a turned view sees more than the box, in its
+	 * corners. Read by the layers that draw only what the view shows. All 0
+	 * for a camera that is not turned.
+	 * @ignore
+	 * @internal
+	 */
+	readonly _viewReach: Reach = { left: 0, top: 0, right: 0, bottom: 0 };
+
+	/** what {@link _turnedReach} found last, and for which view */
+	private readonly _reached = {
+		left: 0,
+		top: 0,
+		right: 0,
+		bottom: 0,
+		width: -1,
+		height: -1,
+		pitch: 0,
+		turned: false,
+	};
+
+	/**
+	 * The camera's transform about the middle of its view, while it draws.
+	 * @ignore
+	 */
+	private readonly _viewTurn = new Matrix3d();
+
+	/**
+	 * the inverse of the camera's transform: see {@link _inverse}
 	 * @ignore
 	 * @internal
 	 */
 	invCurrentTransform: Matrix3d;
+
+	/** the transform it is the inverse of */
+	private readonly _inverseOf = new Matrix3d();
 
 	/**
 	 * Shifts the view without moving the camera, in world units: to look
@@ -219,7 +338,8 @@ export default class Camera2d extends Renderable {
 	 * pointer (`localToWorld`, `worldToLocal`) all count it. The built-in
 	 * {@link Camera2d#shake} adds its jitter to it and takes it back off
 	 * when it ends, so a value set before or during a shake is kept.
-	 * Cleared by {@link Camera2d#reset}.
+	 * It turns with the view under {@link Camera2d#followRotation}, and only
+	 * then. Cleared by {@link Camera2d#reset}.
 	 * @default <0,0>
 	 * @example
 	 * // follow the hero, looking a little above his feet
@@ -230,6 +350,13 @@ export default class Camera2d extends Renderable {
 
 	/** target to follow */
 	target: Vector2d | Vector3d | null;
+
+	/**
+	 * The renderable {@link Camera2d#follow} was given, if it was one.
+	 * Followed for as long as {@link Camera2d#target} is its position.
+	 * @ignore
+	 */
+	private _followed: Renderable | null;
 
 	/** default value follow */
 	follow_axis: number;
@@ -298,6 +425,9 @@ export default class Camera2d extends Renderable {
 
 		// target to follow
 		this.target = null;
+		this._followed = null;
+		this.followRotation = false;
+		this.rotationDamping = 1.0;
 
 		// default value follow
 		this.follow_axis = this.AXIS.NONE;
@@ -310,6 +440,7 @@ export default class Camera2d extends Renderable {
 		this.screenY = 0;
 		this.zoom = 1;
 		this._roll = 0;
+		this._pitch = 0;
 		this.worldProjection = new Matrix3d();
 		this.screenProjection = new Matrix3d();
 		this._worldView = new Bounds();
@@ -374,6 +505,38 @@ export default class Camera2d extends Renderable {
 		// to a screen-space ortho separate from its perspective
 		// `projectionMatrix`.
 		this.screenProjection.copy(this.projectionMatrix);
+		// the world leans, what floats over it does not
+		if (this._isPitched()) {
+			const { projectionMatrix, _pitch, width, height, _lean } = this;
+			leanProjection(projectionMatrix, _pitch, width, height, _lean);
+		}
+	}
+
+	/**
+	 * Whether the view leans back, by its {@link Camera2d#pitch}.
+	 * @returns false for a `Camera3d`, whose pitch is a part of its view
+	 * @ignore
+	 * @internal
+	 */
+	_isPitched(): boolean {
+		return this._pitch !== 0;
+	}
+
+	/**
+	 * Where the view sees the ground from.
+	 * @param x - the middle of the view, in the axes the answer is wanted in
+	 * @param y - the same, down
+	 * @param height - the height of the view, in world units
+	 * @returns an object reused by the next call, or `null` for a `Camera3d`
+	 * @ignore
+	 * @internal
+	 */
+	_placeEye(x: number, y: number, height: number): Eye | null {
+		DOWN.set(0, 1);
+		if (this._isTurned()) {
+			this._inverse().apply(DOWN);
+		}
+		return placeEye(this._seenFrom, this._pitch, x, y, height, DOWN);
 	}
 
 	/**
@@ -384,6 +547,14 @@ export default class Camera2d extends Renderable {
 		// the deadzone is in screen pixels, and a zoomed camera sees
 		// `width / zoom` of the world: compare and clamp in world units
 		const zoom = this.zoom;
+		if (this._turnsWith() !== null) {
+			// turning about what it follows, which stays in the middle
+			return clamp(
+				target.x - this.width / zoom / 2,
+				this.bounds.left,
+				this.bounds.right - this.width / zoom,
+			);
+		}
 		let targetX = this.pos.x;
 		if ((target.x - this.pos.x) * zoom > this.deadzone.right) {
 			// clamp against the bounds' right EDGE — `bounds.width` is
@@ -409,6 +580,13 @@ export default class Camera2d extends Renderable {
 	_followV(target: Vector2d | Vector3d): number {
 		// in world units, as `_followH`
 		const zoom = this.zoom;
+		if (this._turnsWith() !== null) {
+			return clamp(
+				target.y - this.height / zoom / 2,
+				this.bounds.top,
+				this.bounds.bottom - this.height / zoom,
+			);
+		}
 		let targetY = this.pos.y;
 		if ((target.y - this.pos.y) * zoom > this.deadzone.bottom) {
 			targetY = Math.min(
@@ -429,6 +607,10 @@ export default class Camera2d extends Renderable {
 	/**
 	 * Roll this camera in the screen plane, in radians — the 2D spelling of
 	 * {@link Camera3d#roll}, so a helper that banks "a camera" works on either.
+	 * A positive angle turns the camera clockwise, so the world tilts
+	 * anticlockwise on the screen. Before 20.24 a 2D camera turned the other
+	 * way. The view turns about its middle, wherever the camera is; what floats
+	 * (the HUD) and the camera's effects stay upright.
 	 *
 	 * Absolute and idempotent: assigning the same angle twice leaves the view
 	 * where it was. It is a thin accessor over the camera's own
@@ -436,9 +618,8 @@ export default class Camera2d extends Renderable {
 	 * what `worldToLocal` / `localToWorld` already undo — so picking under a
 	 * rolled 2D camera stays correct for free.
 	 *
-	 * A 2D camera has no pitch or yaw, so a screen-plane rotation is its only
-	 * rotation; on a `Camera3d` the roll is a real view angle instead, because
-	 * a 3D view is built from its three angles and never reads
+	 * To lean the view back instead, see {@link Camera2d#pitch}. On a
+	 * `Camera3d` the roll is a real view angle, because a 3D view is built from its three angles and never reads
 	 * `currentTransform`.
 	 *
 	 * This OWNS the camera's `currentTransform`: the setter rebuilds it rather
@@ -454,6 +635,33 @@ export default class Camera2d extends Renderable {
 	 */
 	get roll(): number {
 		return this._roll;
+	}
+
+	/**
+	 * Lean the view, in radians, as {@link Camera3d#pitch}: at 0 the world is
+	 * seen from straight above, and a positive pitch tips it back, so that
+	 * the top of the screen is farther away and shows more of what is ahead.
+	 * For a game seen from above that should not look flat: `0.3` is slight,
+	 * `0.7` a lot. Kept from -1 to 1.
+	 *
+	 * The middle of the view stays where it is, at the same size. What
+	 * floats (the HUD) and the camera's effects stay flat, and the pointer
+	 * conversions count it. Sprites lie on the ground they are drawn on: a
+	 * picture of something seen from the side leans back with it.
+	 *
+	 * The view sees farther at the top, so the map needs ground to spare
+	 * there. A container with `clipping` clips where it would be in a flat
+	 * view.
+	 * @default 0
+	 * @since 20.24.0
+	 * @example
+	 * // behind the car, and a little above it
+	 * camera.pitch = 0.5;
+	 * camera.followRotation = true;
+	 * camera.follow(car);
+	 */
+	get pitch(): number {
+		return this._pitch;
 	}
 
 	/**
@@ -476,14 +684,20 @@ export default class Camera2d extends Renderable {
 		// Rebuilt, not composed — see the note above on drift.
 		this.currentTransform.identity();
 		if (value !== 0) {
-			this.currentTransform.rotate(value);
+			// the camera turns one way, so what it sees turns the other
+			this.currentTransform.rotate(-value);
 		}
-		// `worldToLocal` reads this cached inverse, and `update()` only
-		// refreshes it once a frame — refresh it here so a pick taken straight
-		// after assigning the roll is already correct.
-		this.invCurrentTransform.copy(this.currentTransform).invert();
 		this.updateBounds();
 		this.isDirty = true;
+	}
+
+	set pitch(value: number) {
+		const pitch = clamp(value, -MAX_PITCH, MAX_PITCH);
+		if (pitch !== this._pitch) {
+			this._pitch = pitch;
+			this._updateProjectionMatrix();
+			this.isDirty = true;
+		}
 	}
 
 	/**
@@ -569,6 +783,11 @@ export default class Camera2d extends Renderable {
 	 * @returns the visible world area
 	 */
 	get worldView(): Bounds {
+		// the culling asks for it once per renderable: an upright view is kept
+		// as short as it can be
+		if (this._seesPastBox()) {
+			return this._viewPastBox();
+		}
 		const x = this._viewOrigin(this.pos.x + this.offset.x);
 		const y = this._viewOrigin(this.pos.y + this.offset.y);
 		this._worldView.setMinMax(
@@ -578,6 +797,132 @@ export default class Camera2d extends Renderable {
 			y + this.height / this.zoom,
 		);
 		return this._worldView;
+	}
+
+	/**
+	 * {@link worldView}, of a turned or leaning view.
+	 * @ignore
+	 */
+	private _viewPastBox(): Bounds {
+		const shift = this._worldShift();
+		const x = this._viewOrigin(this.pos.x + shift.x);
+		const y = this._viewOrigin(this.pos.y + shift.y);
+		const width = this.width / this.zoom;
+		const height = this.height / this.zoom;
+		const { left, top, right, bottom } = this._turnedReach(width, height);
+		this._worldView.setMinMax(
+			x - left,
+			y - top,
+			x + width + right,
+			y + height + bottom,
+		);
+		return this._worldView;
+	}
+
+	/**
+	 * Whether this camera's own transform (its {@link Camera2d#roll}, or a
+	 * `rotate()` or `scale()` on it) changes what it draws.
+	 * @ignore
+	 * @internal
+	 */
+	_isTurned(): boolean {
+		return this.autoTransform && !this.currentTransform.isIdentity();
+	}
+
+	/**
+	 * Whether the view shows more than the camera's own box: turned, in its
+	 * corners; leaning back, up the screen.
+	 * @ignore
+	 * @internal
+	 */
+	_seesPastBox(): boolean {
+		if (this._isPitched()) {
+			return true;
+		}
+		// asked once per renderable: the six numbers of the transform that move
+		// anything on a flat screen, not all sixteen
+		const { val } = this.currentTransform;
+		return (
+			(val[0] !== 1 ||
+				val[5] !== 1 ||
+				val[1] !== 0 ||
+				val[4] !== 0 ||
+				val[12] !== 0 ||
+				val[13] !== 0) &&
+			this._isTurned()
+		);
+	}
+
+	/**
+	 * The inverse of the camera's own transform, worked out again only once
+	 * that has changed: the culling asks for it once per renderable.
+	 * @returns the inverse, not to be changed
+	 * @ignore
+	 */
+	private _inverse(): Matrix3d {
+		if (!this._inverseOf.equals(this.currentTransform)) {
+			this._inverseOf.copy(this.currentTransform);
+			this.invCurrentTransform.copy(this.currentTransform).invert();
+			this._reached.width = -1;
+		}
+		return this.invCurrentTransform;
+	}
+
+	/**
+	 * How far a turned or leaning view reaches past the camera's box, on each side
+	 * (less than 0 where it stops short of it).
+	 * @param width - the width of the box, in world units
+	 * @param height - the height of the box, in world units
+	 * @returns an object kept from call to call, not to be changed
+	 * @ignore
+	 */
+	private _turnedReach(width: number, height: number): Readonly<Reach> {
+		const turned = this._isTurned();
+		const inverse = this._inverse();
+		const out = this._reached;
+		if (
+			out.width === width &&
+			out.height === height &&
+			out.pitch === this._pitch &&
+			out.turned === turned
+		) {
+			return out;
+		}
+		out.width = width;
+		out.height = height;
+		out.pitch = this._pitch;
+		out.turned = turned;
+		out.left = out.top = out.right = out.bottom = -Infinity;
+		for (let i = 0; i < 4; i++) {
+			CORNER.set(
+				((i & 1) === 0 ? -width : width) / 2,
+				((i & 2) === 0 ? -height : height) / 2,
+			);
+			if (this._isPitched()) {
+				leanPoint(CORNER, this._pitch, this.height / this.zoom, true);
+			}
+			if (turned) {
+				inverse.apply(CORNER);
+			}
+			out.left = Math.max(out.left, -CORNER.x - width / 2);
+			out.top = Math.max(out.top, -CORNER.y - height / 2);
+			out.right = Math.max(out.right, CORNER.x - width / 2);
+			out.bottom = Math.max(out.bottom, CORNER.y - height / 2);
+		}
+		return out;
+	}
+
+	/**
+	 * The camera's own transform is left to {@link Camera2d#draw}, which
+	 * applies it once the projection is set, about the middle of the view.
+	 * @ignore
+	 * @internal
+	 */
+	override preDraw(renderer: Renderer): void {
+		const { autoTransform } = this;
+		this.autoTransform = false;
+		super.preDraw(renderer);
+		this.autoTransform = autoTransform;
 	}
 
 	/**
@@ -615,12 +960,15 @@ export default class Camera2d extends Renderable {
 		// damping default value
 		this.smoothFollow = true;
 		this.damping = 1.0;
+		this.followRotation = false;
+		this.rotationDamping = 1.0;
 
 		// reset the transformation matrix
 		this.currentTransform.identity();
 		// the roll lives IN that matrix, so clearing one clears the other
 		this._roll = 0;
-		this.invCurrentTransform.identity().invert();
+		this._pitch = 0;
+		this._inverse();
 
 		// reset the projection matrices
 		this.worldProjection.identity();
@@ -742,6 +1090,7 @@ export default class Camera2d extends Renderable {
 	 * @param target - renderable or position vector to follow
 	 * @param [axis=app.viewport.AXIS.BOTH] - Which axis to follow (see {@link Camera2d.AXIS})
 	 * @param [damping=1] - default damping value
+	 * @see {@link followRotation} to turn the view with it too
 	 * @example
 	 * // set the camera to follow this renderable on both axis, and enable damping
 	 * app.viewport.follow(this, app.viewport.AXIS.BOTH, 0.1);
@@ -753,8 +1102,10 @@ export default class Camera2d extends Renderable {
 	): void {
 		if (target instanceof Renderable) {
 			this.target = target.pos;
+			this._followed = target;
 		} else if (target instanceof Vector2d || target instanceof Vector3d) {
 			this.target = target;
+			this._followed = null;
 		} else {
 			throw new Error("invalid target for me.Camera2d.follow");
 		}
@@ -779,6 +1130,7 @@ export default class Camera2d extends Renderable {
 	 * unfollow the current target
 	 */
 	unfollow(): void {
+		// `_followed` is kept, for whoever puts the target back
 		this.target = null;
 		this.follow_axis = this.AXIS.NONE;
 	}
@@ -827,12 +1179,64 @@ export default class Camera2d extends Renderable {
 	}
 
 	/**
+	 * What the view turns with: the renderable it follows, under
+	 * {@link Camera2d#followRotation}.
+	 * @returns the renderable, or null when the view does not turn
 	 * @ignore
 	 * @internal
 	 */
+	_turnsWith(): Renderable | null {
+		// `target` can have been set by hand since
+		return this.followRotation && this._followed?.pos === this.target
+			? this._followed
+			: null;
+	}
 
+	/**
+	 * An angle on its way to another, the shorter way round, by
+	 * {@link Camera2d#rotationDamping}.
+	 * @param from - the angle now
+	 * @param to - the angle it goes to
+	 * @param dt - delta time in milliseconds
+	 * @returns the angle after `dt`
+	 * @ignore
+	 * @internal
+	 */
+	_easeAngle(from: number, to: number, dt: number = timer.step): number {
+		const damping = clamp(this.rotationDamping, 0, 1);
+		if (!this.smoothFollow || damping === 1) {
+			return to;
+		}
+		return lerpAngle(from, to, damp(0, 1, dampingRate(damping), dt / 1000));
+	}
+
+	/**
+	 * {@link Camera2d#offset} in the world's axes: turned back from the
+	 * view's under {@link Camera2d#followRotation}.
+	 * @returns the offset, not to be kept or changed
+	 * @ignore
+	 * @internal
+	 */
+	_worldShift(): Vector2d {
+		if (!this.followRotation || !this._isTurned()) {
+			return this.offset;
+		}
+		return SHIFT.copy(this.offset).rotate(this._roll);
+	}
+
+	/**
+	 * @ignore
+	 * @internal
+	 */
 	updateTarget(dt?: number): void {
 		if (this.target) {
+			const turning = this._turnsWith();
+			if (turning !== null) {
+				// facing up the screen: the camera turned by as much
+				const { val } = turning.currentTransform;
+				this.roll = this._easeAngle(this._roll, Math.atan2(val[1], val[0]), dt);
+			}
+
 			targetV.setV(this.pos);
 
 			switch (this.follow_axis) {
@@ -870,9 +1274,8 @@ export default class Camera2d extends Renderable {
 					} else {
 						// Frame-rate independent follow: re-anchor the parametric
 						// `damping` to a damp lambda at the engine's target rate.
-						const lambda = -Math.log(1 - this.damping) * timer.maxfps;
 						const dts = (dt ?? timer.step) / 1000;
-						this.pos.damp(targetV, lambda, dts);
+						this.pos.damp(targetV, dampingRate(this.damping), dts);
 					}
 				} else {
 					this.pos.setV(targetV);
@@ -921,12 +1324,8 @@ export default class Camera2d extends Renderable {
 			emit(VIEWPORT_ONCHANGE, this.pos);
 		}
 
-		if (!this.currentTransform.isIdentity()) {
-			this.invCurrentTransform.copy(this.currentTransform).invert();
-		} else {
-			// reset to default
-			this.invCurrentTransform.identity();
-		}
+		// kept up to date for whoever reads it
+		this._inverse();
 
 		return super.update(dt ?? 0);
 	}
@@ -1114,7 +1513,20 @@ export default class Camera2d extends Renderable {
 				getDrawBounds?: (camera: Camera2d) => Bounds | undefined;
 			}
 		).getDrawBounds?.(this);
-		return (drawn ?? obj.getBounds()).overlaps(this.worldView);
+		const bounds = drawn ?? obj.getBounds();
+		if (bounds.overlaps(this.worldView)) {
+			return true;
+		}
+		// a sprite that stands up shows from farther than its picture does
+		const extrusion = (obj as { _extrusion?: Extrusion | null })._extrusion;
+		if (extrusion == null) {
+			return false;
+		}
+		const middle = this._viewMiddle(MIDDLE);
+		const eye = this._placeEye(middle.x, middle.y, this.height / this.zoom);
+		return (
+			eye !== null && extrusion.getReach(bounds, eye).overlaps(this.worldView)
+		);
 	}
 
 	/**
@@ -1147,15 +1559,13 @@ export default class Camera2d extends Renderable {
 		v = v || vector2dPool.get();
 		v.set(
 			(x - this.screenX) / this.zoom +
-				this._viewOrigin(this.pos.x + this.offset.x) -
+				this._viewOrigin(this.pos.x + this._worldShift().x) -
 				this._worldOffset("x"),
 			(y - this.screenY) / this.zoom +
-				this._viewOrigin(this.pos.y + this.offset.y) -
+				this._viewOrigin(this.pos.y + this._worldShift().y) -
 				this._worldOffset("y"),
 		);
-		if (!this.currentTransform.isIdentity()) {
-			this.invCurrentTransform.apply(v);
-		}
+		this._throughView(v, true);
 		return v;
 	}
 
@@ -1170,17 +1580,66 @@ export default class Camera2d extends Renderable {
 	worldToLocal(x: number, y: number, v?: Vector2d): Vector2d {
 		v = v || vector2dPool.get();
 		v.set(x, y);
-		if (!this.currentTransform.isIdentity()) {
-			this.currentTransform.apply(v);
-		}
+		this._throughView(v, false);
 		v.x += this._worldOffset("x");
 		v.y += this._worldOffset("y");
 		return v.set(
-			(v.x - this._viewOrigin(this.pos.x + this.offset.x)) * this.zoom +
+			(v.x - this._viewOrigin(this.pos.x + this._worldShift().x)) * this.zoom +
 				this.screenX,
-			(v.y - this._viewOrigin(this.pos.y + this.offset.y)) * this.zoom +
+			(v.y - this._viewOrigin(this.pos.y + this._worldShift().y)) * this.zoom +
 				this.screenY,
 		);
+	}
+
+	/**
+	 * What the middle of the view looks at: where it turns, and leans, about.
+	 * @param out - takes the place, in the world
+	 * @returns `out`
+	 * @ignore
+	 * @internal
+	 */
+	_viewMiddle(out: Vector2d): Vector2d {
+		const shift = this._worldShift();
+		return out.set(
+			this._viewOrigin(this.pos.x + shift.x) + this.width / this.zoom / 2,
+			this._viewOrigin(this.pos.y + shift.y) + this.height / this.zoom / 2,
+		);
+	}
+
+	/**
+	 * Take a point of the world to where a turned or leaning view shows it,
+	 * about its middle; or the other way round.
+	 * @param v - the point, changed in place
+	 * @param back - from where it is shown to the point itself
+	 * @ignore
+	 */
+	private _throughView(v: Vector2d, back: boolean): void {
+		const turned = this._isTurned();
+		const pitched = this._isPitched();
+		if (!turned && !pitched) {
+			return;
+		}
+		const middle = this._viewMiddle(MIDDLE);
+		const x = middle.x - this._worldOffset("x");
+		const y = middle.y - this._worldOffset("y");
+		v.set(v.x - x, v.y - y);
+		// drawn, a point is turned and then leans
+		if (back) {
+			if (pitched) {
+				leanPoint(v, this._pitch, this.height / this.zoom, true);
+			}
+			if (turned) {
+				this._inverse().apply(v);
+			}
+		} else {
+			if (turned) {
+				this.currentTransform.apply(v);
+			}
+			if (pitched) {
+				leanPoint(v, this._pitch, this.height / this.zoom, false);
+			}
+		}
+		v.set(v.x + x, v.y + y);
 	}
 
 	/**
@@ -1246,6 +1705,15 @@ export default class Camera2d extends Renderable {
 			this.near,
 			this.far,
 		);
+		if (this._isPitched()) {
+			leanProjection(
+				this.worldProjection,
+				this._pitch,
+				this.width / this.zoom,
+				this.height / this.zoom,
+				this._lean,
+			);
+		}
 		renderer.setProjection(this.worldProjection);
 
 		this.screenProjection.ortho(
@@ -1319,9 +1787,9 @@ export default class Camera2d extends Renderable {
 		const containerOffsetX = isNonDefault ? container.pos.x : 0;
 		const containerOffsetY = isNonDefault ? container.pos.y : 0;
 		const translateX =
-			this._viewOrigin(this.pos.x + this.offset.x) + containerOffsetX;
+			this._viewOrigin(this.pos.x + this._worldShift().x) + containerOffsetX;
 		const translateY =
-			this._viewOrigin(this.pos.y + this.offset.y) + containerOffsetY;
+			this._viewOrigin(this.pos.y + this._worldShift().y) + containerOffsetY;
 
 		// sync the built-in colorMatrix: append as final pass if non-identity
 		const colorMatrixEffect = this._syncColorMatrixEffect(renderer);
@@ -1374,6 +1842,31 @@ export default class Camera2d extends Renderable {
 		// and the sky (Camera3d#setSky), per camera for the same reason
 		renderer.setSky(this._sky3dState(renderer));
 
+		// A turned camera: about the middle of its view, in the units the
+		// projection takes. Applied after the projection, which on Canvas is
+		// the context's transform set anew, and after the clip, which stays
+		// the camera's rectangle on the screen
+		const viewWidth = this.width / this.zoom;
+		const viewHeight = this.height / this.zoom;
+		const turned = this._isTurned();
+		let turn: Matrix3d | null = null;
+		if (this._seesPastBox()) {
+			const { left, top, right, bottom } = this._turnedReach(
+				viewWidth,
+				viewHeight,
+			);
+			Object.assign(this._viewReach, { left, top, right, bottom });
+		}
+		if (turned) {
+			turn = this._viewTurn
+				.identity()
+				.translate(viewWidth / 2, viewHeight / 2)
+				.multiply(this.currentTransform)
+				.translate(-viewWidth / 2, -viewHeight / 2);
+			renderer.save();
+			r.transform(turn);
+		}
+
 		// Upload active Light2d instances for the lit sprite pipeline.
 		// Done here — after `setProjection()` (which can flush the
 		// current batch) and before `container.draw()` walks the world
@@ -1388,6 +1881,7 @@ export default class Camera2d extends Renderable {
 			stage?.ambientLightingColor,
 			translateX,
 			translateY,
+			turn,
 		);
 
 		container.preDraw(r);
@@ -1397,22 +1891,23 @@ export default class Camera2d extends Renderable {
 
 		// for non-default cameras, temporarily expand the camera rect to the
 		// visible world area so TMXLayer draws all tiles within the zoomed view.
-		// When zoom is 1, worldView matches camera size — no visible effect.
+		// When zoom is 1, that is the camera's size — no visible effect.
 		// the world itself obeys the mask, as every container in it does: on
 		// no layer this camera draws, nothing of it is drawn
 		if ((container.visibilityLayer & this.cullMask) !== 0) {
+			this._eye = this._placeEye(viewWidth / 2, viewHeight / 2, viewHeight);
 			if (isNonDefault) {
-				const view = this.worldView;
 				const savedWidth = this.width;
 				const savedHeight = this.height;
-				this.width = view.width;
-				this.height = view.height;
+				this.width = viewWidth;
+				this.height = viewHeight;
 				container.draw(r, this);
 				this.width = savedWidth;
 				this.height = savedHeight;
 			} else {
 				container.draw(r, this);
 			}
+			this._eye = null;
 		}
 
 		// Ground shadows (#1515) are held back until every opaque mesh in the
@@ -1450,6 +1945,12 @@ export default class Camera2d extends Renderable {
 
 		container.postDraw(r);
 
+		if (turned) {
+			renderer.restore();
+		}
+		// Canvas draws a leaning world apart, then puts it on the screen
+		r._endLeaning?.();
+
 		this.postDraw(r);
 
 		// stage-level lighting overlay — lights themselves render through the
@@ -1468,12 +1969,25 @@ export default class Camera2d extends Renderable {
 			// or offset camera was cut where the lights would be unzoomed.
 			// Within its own save, so nothing drawn after inherits it
 			renderer.save();
+			// the darkness is larger than the view, more so a turned one: it
+			// stays off the cameras next to this one
+			if (!usePostEffect) {
+				r.clipRect(this.screenX, this.screenY, this.width, this.height);
+			}
 			renderer.setProjection(
 				isNonDefault ? this.worldProjection : this.projectionMatrix,
 			);
+			// the holes are where the lights are, turned with the world
+			if (turn !== null) {
+				r.transform(turn);
+			}
 			stage.drawLighting(renderer, this, translateX, translateY);
+			r._endLeaning?.();
 			renderer.restore();
 		}
+
+		const reach = this._viewReach;
+		reach.left = reach.top = reach.right = reach.bottom = 0;
 
 		// post-effect: unbind FBO and blit to screen through shader effect
 		r.endPostEffect(this);

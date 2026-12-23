@@ -652,6 +652,51 @@ describe("Container", () => {
 		});
 	});
 
+	// under a Camera3d the smaller depth is in front: a panel moved to the top
+	// went behind its neighbours at the next sort
+	describe("moveToTop and moveToBottom, sorted by distance", () => {
+		const setup = () => {
+			container.sortOn = "depth";
+			const add = (z, floating) => {
+				const child = new Renderable(0, 0, 10, 10);
+				child.floating = floating;
+				container.addChild(child, z);
+				return child;
+			};
+			const hud = add(1, true);
+			const panel = add(5, true);
+			const crate = add(300, false);
+			container.sortNow();
+			return { hud, panel, crate };
+		};
+
+		it("a floating child stays on top once sorted", () => {
+			const { hud, panel } = setup();
+			container.moveToTop(panel);
+			container.sortNow();
+			expect(container.getChildIndex(panel)).toEqual(0);
+			container.moveToTop(hud);
+			container.sortNow();
+			expect(container.getChildIndex(hud)).toEqual(0);
+		});
+
+		it("and at the bottom, behind the scene", () => {
+			const { hud, crate } = setup();
+			container.moveToBottom(hud);
+			container.sortNow();
+			expect(container.getChildIndex(hud)).toEqual(2);
+			expect(container.getChildIndex(crate)).toEqual(1);
+		});
+
+		it("what stands in the scene is not moved in it", () => {
+			const { crate } = setup();
+			container.moveToTop(crate);
+			expect(crate.pos.z).toEqual(300);
+			container.moveToBottom(crate);
+			expect(crate.pos.z).toEqual(300);
+		});
+	});
+
 	describe("sort", () => {
 		it("should sort children by z index by default", async () => {
 			container.autoSort = false;

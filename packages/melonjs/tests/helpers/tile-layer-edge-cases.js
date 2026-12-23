@@ -552,6 +552,63 @@ export function edgeCases(renderer, type) {
 				expect(d.different, d.first).toBe(0);
 			});
 
+			for (const [what, unfit, reason] of [
+				[
+					"a collection of images",
+					() => {
+						// an image for each tile, as Tiled keeps scenery
+						const { name, image } = makeTileset({ tw: 40, th: 48, count: 1 });
+						return {
+							name: `${name}-collection`,
+							tilewidth: 40,
+							tileheight: 48,
+							tilecount: 1,
+							columns: 0,
+							margin: 0,
+							spacing: 0,
+							tiles: [{ id: 0, image, imagewidth: 160, imageheight: 48 }],
+						};
+					},
+					/collection-of-image/,
+				],
+				[
+					"a tileset with an offset",
+					() => {
+						const extra = { tileoffset: { x: 4, y: 6 } };
+						return makeTileset({ tw: 32, th: 32, extra });
+					},
+					/tileoffset/,
+				],
+			]) {
+				it(`${what} in the map that the layer does not use: on the GPU until a tile of it is set`, async (ctx) => {
+					need(ctx);
+					const scene = {
+						orientation: "orthogonal",
+						cols: 6,
+						rows: 5,
+						tw: 32,
+						th: 32,
+						tilesets: [makeTileset({ tw: 32, th: 32 }), unfit()],
+						layers: [{ data: all(6, 5) }],
+					};
+					const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+					try {
+						const layers = show(app, makeMap(scene));
+						expect(layers[0].renderMode).toBe("shader");
+						expect(warn).not.toHaveBeenCalled();
+						expect(await comparePaths(app, scene, { layers })).toBeGreaterThan(
+							0,
+						);
+						layers[0].renderMode = "shader";
+						layers[0].setTile(layers[0].getTileById(9, 2, 2), 2, 2);
+						expect(layers[0].renderMode).toBe("perTile");
+						expect(warn.mock.calls.flat().join(" ")).toMatch(reason);
+					} finally {
+						warn.mockRestore();
+					}
+				});
+			}
+
 			for (const order of ["right-up", "left-down", "left-up"]) {
 				it(`render order "${order}", tiles larger than the grid`, async (ctx) => {
 					need(ctx);

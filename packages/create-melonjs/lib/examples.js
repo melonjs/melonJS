@@ -163,8 +163,9 @@ export function parseMeta(text, folder) {
 }
 
 /**
- * The examples at a release, from their `meta.ts`; a folder without one (a
- * release older than 20.20) is listed by its name.
+ * The examples at a release, from their `meta.ts`. A folder without one is
+ * code that examples share, unless none has one (a release older than 20.20):
+ * they are listed by their names then.
  * @param {Source} source - where the files are
  * @param {string} ref - the release
  * @param {{ path: string }[]} files - its files
@@ -181,9 +182,13 @@ export async function catalog(source, ref, files) {
 		),
 	].sort();
 	const has = new Set(files.map((f) => f.path));
+	const described = folders.some((f) => has.has(`${EXAMPLES}${f}/meta.ts`));
 	const lists = await mapLimit(folders, 12, async (folder) => {
 		const meta = `${EXAMPLES}${folder}/meta.ts`;
 		if (!has.has(meta)) {
+			if (described) {
+				return [];
+			}
 			return [
 				{
 					folder,
@@ -294,6 +299,32 @@ export function listing(examples) {
 	return lines.slice(0, -1);
 }
 
+// the folders beside an example's own that its code imports from, and those
+// they import from in turn: what several examples share
+async function sharedFolders(source, ref, files, folder) {
+	const has = new Set(files.map((f) => f.path));
+	const found = [folder];
+	for (const from of found) {
+		const code = files.filter(
+			(f) => f.path.startsWith(`${EXAMPLES}${from}/`) && CODE.test(f.path),
+		);
+		const texts = await mapLimit(code, 8, (f) => source.text(ref, f.path));
+		for (const [, name] of texts
+			.join("\n")
+			.matchAll(/["'](?:\.\.\/)+([\w-]+)\//g)) {
+			const path = `${EXAMPLES}${name}/`;
+			if (
+				!found.includes(name) &&
+				!has.has(`${path}meta.ts`) &&
+				files.some((f) => f.path.startsWith(path))
+			) {
+				found.push(name);
+			}
+		}
+	}
+	return found.slice(1);
+}
+
 /**
  * An example: what it is, its code (all of it when it fits, else its entry
  * file and what else fits, the rest to read one by one), and its assets.
@@ -305,10 +336,18 @@ export function listing(examples) {
  */
 export async function readExample(source, ref, files, example) {
 	const base = `${EXAMPLES}${example.folder}/`;
-	const own = files
-		.filter((f) => f.path.startsWith(base))
-		.map((f) => ({ ...f, name: f.path.slice(base.length) }))
-		.filter((f) => f.name !== "meta.ts");
+	const shared = await sharedFolders(source, ref, files, example.folder);
+	const own = [
+		...files
+			.filter((f) => f.path.startsWith(base))
+			.map((f) => ({ ...f, name: f.path.slice(base.length) }))
+			.filter((f) => f.name !== "meta.ts"),
+		...files
+			.filter((f) =>
+				shared.some((name) => f.path.startsWith(`${EXAMPLES}${name}/`)),
+			)
+			.map((f) => ({ ...f, name: `../${f.path.slice(EXAMPLES.length)}` })),
+	];
 	// code, and in an `assets/` folder a `.tsx` is a Tiled tileset
 	const code = own
 		.filter((f) =>
@@ -435,6 +474,8 @@ export async function readExampleFile(source, ref, files, example, name) {
 		...(wanted.startsWith("public/assets/")
 			? [`packages/examples/${wanted}`]
 			: []),
+		// what it shares with other examples
+		...(wanted.startsWith("../") ? [`${EXAMPLES}${wanted.slice(3)}`] : []),
 	];
 	const file = files.find((f) => candidates.includes(f.path));
 	if (file === undefined) {

@@ -241,6 +241,30 @@ describe("audio: a streamed clip refused before the first gesture", () => {
 		expect(audioEngine._gestureWaiters.length).toBe(0);
 	});
 
+	it("is held by pauseAll while it waits, and starts with resumeAll", async () => {
+		await streamed("held-music");
+		const plays = refusePlays();
+		const id = audio.playTrack("held-music");
+		await until(() => {
+			return plays.calls() > 0;
+		});
+		await sleep(50);
+		audio.pauseAll();
+
+		// the gesture it waited for
+		plays.unblock();
+		await userEvent.click(document.body);
+		await sleep(100);
+		expect(audio.playing("held-music", id)).toBe(false);
+
+		audio.resumeAll();
+		expect(
+			await until(() => {
+				return audio.playing("held-music", id);
+			}),
+		).toBe(true);
+	});
+
 	it("is refused again by a gesture that does not count, and waits for one that does", async () => {
 		await streamed("again-music");
 		const plays = refusePlays();

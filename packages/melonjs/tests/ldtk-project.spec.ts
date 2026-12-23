@@ -574,7 +574,7 @@ describe("an LDtk project made for the test", () => {
 		registerObjectClass("Door", Trigger as never);
 		await enter(app, "extras:Near");
 		// (a trigger is named "Trigger", whatever the level calls it)
-		const doors = app.world.getChildByType(Trigger) as unknown as Trigger[];
+		const doors = app.world.getChildByType(Trigger);
 		expect(doors).toHaveLength(2);
 		const portal = doors.find((door) => {
 			return door.duration === 250;

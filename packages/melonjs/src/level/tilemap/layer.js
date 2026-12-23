@@ -199,7 +199,8 @@ export function viewStart(layer, view, out) {
 	}
 	let x = view.pos.x;
 	let y = view.pos.y;
-	const offset = view.offset;
+	// a camera's, in the world's axes; a plain rectangle has none
+	const offset = view._worldShift?.() ?? view.offset;
 	if (offset !== undefined) {
 		x += offset.x;
 		y += offset.y;
@@ -345,6 +346,30 @@ export function enterParallax(
 }
 
 /**
+ * Grow the box of a view by how far a turned or leaning camera sees past its
+ * own: the tiles in its corners are drawn too. A box as wide as the camera's, or in a
+ * parallax's coordinates, `scale` times larger than the world's.
+ * @param {Rect} box - the view's box, changed in place
+ * @param {Camera2d|Rect} view - the camera, or a plain box, which does not turn
+ * @param {number} [scale=1] - the scale of the box's coordinates
+ * @returns {Rect} `box`
+ * @ignore
+ */
+export function growToTurnedView(box, view, scale = 1) {
+	const reach = view._viewReach;
+	if (reach !== undefined) {
+		const left = reach.left / scale;
+		const top = reach.top / scale;
+		box.pos.set(box.pos.x - left, box.pos.y - top);
+		box.setSize(
+			box.width + left + reach.right / scale,
+			box.height + top + reach.bottom / scale,
+		);
+	}
+	return box;
+}
+
+/**
  * put the renderer back where {@link enterParallax} found it
  * @param {Renderer} renderer - the renderer
  * @param {ParallaxFrame} frame - the frame it gave
@@ -398,14 +423,13 @@ const START = { x: 0, y: 0 };
  * @ignore
  */
 export function parallaxBounds(layer, area, camera, out) {
-	const view = camera.worldView;
 	const start = viewStart(layer, camera, START);
 	const place = parallaxPlacement(
 		layer,
 		start.x,
 		start.y,
-		view.width,
-		view.height,
+		camera.width / camera.zoom,
+		camera.height / camera.zoom,
 		PLACE,
 	);
 	// the area is the world's; the parallax is in the coordinates the layer
