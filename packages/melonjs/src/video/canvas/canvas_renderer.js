@@ -13,8 +13,9 @@ import Renderer from "./../renderer.js";
 import TextureCache from "./../texture/cache.js";
 import { CanvasFrameTexture } from "./../texture/frametexture.js";
 import { pixelSnap, pointsBox } from "./../utils/pixel_snap.js";
+import LeaningSurface from "./leaningsurface.ts";
 
-/** the projection before any is set: [sx, sy, tx, ty] */
+/** no projection set: [sx, sy, tx, ty] */
 const NO_PROJECTION = [1, 1, 0, 0];
 
 /**
@@ -139,6 +140,31 @@ export default class CanvasRenderer extends Renderer {
 		// set the renderer type
 		this.type = "CANVAS";
 
+		/**
+		 * the projection in the context's transform
+		 * @ignore
+		 * @internal
+		 */
+		this._projection = NO_PROJECTION;
+		/**
+		 * how many states are saved
+		 * @ignore
+		 * @internal
+		 */
+		this._saves = 0;
+		/**
+		 * what `restore` has to put back: see `_remember`
+		 * @ignore
+		 * @internal
+		 */
+		this._changed = [];
+		/**
+		 * the masks set on the context that is waiting: see `_swapMasks`
+		 * @ignore
+		 * @internal
+		 */
+		this._otherMasks = 0;
+
 		// context lost & restore event for canvas
 		this.getCanvas().addEventListener(
 			"contextlost",
@@ -179,6 +205,46 @@ export default class CanvasRenderer extends Renderer {
 	 */
 	destroy() {
 		off(GAME_RESET, this.onGameReset);
+		this._leaning = undefined;
+	}
+
+	/**
+	 * return a reference to the context this renderer draws with: the
+	 * canvas's, or while it draws the world of a view that leans back
+	 * ({@link Camera2d#pitch}), the one of the surface that view is drawn on
+	 * @returns {CanvasRenderingContext2D}
+	 */
+	getContext() {
+		if (this._leaning?.active === true) {
+			// asked for to draw with
+			this._leaning.dirty = true;
+			return this._leaning.context;
+		}
+		return super.getContext();
+	}
+
+	/**
+	 * the same context, to read or change its state: nothing gets drawn
+	 * @ignore
+	 * @internal
+	 */
+	_stateContext() {
+		return this._leaning?.active === true
+			? this._leaning.context
+			: super.getContext();
+	}
+
+	/**
+	 * The world of a leaning view is drawn: put it on the canvas. Before the
+	 * `restore()` of what was saved ahead of its projection.
+	 * @ignore
+	 * @internal
+	 */
+	_endLeaning() {
+		if (this._leaning?.active === true) {
+			this._swapMasks();
+		}
+		this._leaning?.close(this.currentScissor);
 	}
 
 	/**
@@ -255,6 +321,8 @@ export default class CanvasRenderer extends Renderer {
 			);
 		}
 
+		// the world of a leaning view, as far as it is drawn
+		this._leaning?.flush(this.maskLevel > 0);
 		const src = this.getCanvas();
 		let x = 0;
 		let y = 0;
@@ -323,7 +391,9 @@ export default class CanvasRenderer extends Renderer {
 	 * Reset the canvas transform to identity
 	 */
 	resetTransform() {
-		this.getContext().setTransform(1, 0, 0, 1, 0, 0);
+		this._remember();
+		this._stateContext().setTransform(1, 0, 0, 1, 0, 0);
+		this._projection = NO_PROJECTION;
 	}
 
 	/**
@@ -334,6 +404,22 @@ export default class CanvasRenderer extends Renderer {
 	 */
 	setProjection(matrix) {
 		super.setProjection(matrix);
+		this._remember();
+		if (LeaningSurface.leans(matrix)) {
+			this._leaning ??= new LeaningSurface(super.getContext());
+			if (!this._leaning.active) {
+				this._leaning.enter(matrix, this.currentScissor);
+				this._swapMasks();
+			}
+			const { scale, left, top } = this._leaning;
+			this._setProjectionTransform(scale, scale, -left * scale, -top * scale);
+			return;
+		}
+		// flat: what floats over the world of a leaning view, or no such view
+		if (this._leaning?.active === true) {
+			this._leaning.leave(this.currentScissor, this.maskLevel > 0);
+			this._swapMasks();
+		}
 		// convert the ortho projection matrix to a canvas 2D transform
 		// ortho uses OpenGL convention (Y-up), canvas is Y-down, so negate Y scale
 		const val = matrix.val;
@@ -343,17 +429,29 @@ export default class CanvasRenderer extends Renderer {
 		const sy = -val[5] * h * 0.5;
 		const tx = (val[12] + 1) * w * 0.5;
 		const ty = (1 - val[13]) * h * 0.5;
-		this.getContext().setTransform(sx, 0, 0, sy, tx, ty);
+		this._setProjectionTransform(sx, sy, tx, ty);
+	}
+
+	/**
+	 * @ignore
+	 * @internal
+	 */
+	_setProjectionTransform(sx, sy, tx, ty) {
+		this._stateContext().setTransform(sx, 0, 0, sy, tx, ty);
 		// kept to snap draws in the renderer's units, before the projection,
 		// as the GPU renderers do (see _pixelSnapBegin)
-		if (this._projection === undefined) {
-			this._projection = new Float64Array(4);
-		}
-		const p = this._projection;
-		p[0] = sx;
-		p[1] = sy;
-		p[2] = tx;
-		p[3] = ty;
+		this._projection = [sx, sy, tx, ty];
+	}
+
+	/**
+	 * @inheritdoc
+	 *
+	 * The transform is the 2D context's, so the draws check it themselves; a
+	 * view that leans back has no pixel grid to snap to, as on the GPU.
+	 * @ignore
+	 */
+	_snapsToPixels() {
+		return this.settings.subPixel === false && this._leaning?.active !== true;
 	}
 
 	/**
@@ -366,14 +464,13 @@ export default class CanvasRenderer extends Renderer {
 	 * @ignore
 	 */
 	_pixelSnapBegin(x, y, w, h, pad = 0) {
-		if (this.settings.subPixel !== false) {
+		if (!this._snapsToPixels()) {
 			return false;
 		}
-		const context = this.getContext();
+		const context = this._stateContext();
 		// read live: code holding the context may have changed it
 		const t = context.getTransform();
-		// [sx, sy, tx, ty], or none before the first setProjection
-		const p = this._projection ?? NO_PROJECTION;
+		const p = this._projection;
 		const sx = p[0];
 		const sy = p[1];
 		const tx = p[2];
@@ -426,12 +523,11 @@ export default class CanvasRenderer extends Renderer {
 	 * @ignore
 	 */
 	_pixelSnapRect(x, y, w, h, pad = 0) {
-		if (this.settings.subPixel !== false) {
+		if (!this._snapsToPixels()) {
 			return null;
 		}
-		const t = this.getContext().getTransform();
-		// [sx, sy, tx, ty], or none before the first setProjection
-		const p = this._projection ?? NO_PROJECTION;
+		const t = this._stateContext().getTransform();
+		const p = this._projection;
 		const a = t.a / p[0];
 		const d = t.d / p[1];
 		if (a === 0 || d === 0) {
@@ -470,7 +566,7 @@ export default class CanvasRenderer extends Renderer {
 		}
 		const t = this._pixelSnapStack[--this._pixelSnapDepth];
 		this._pixelSnapStack[this._pixelSnapDepth] = undefined;
-		this.getContext().setTransform(t);
+		this._stateContext().setTransform(t);
 	}
 
 	/**
@@ -514,7 +610,7 @@ export default class CanvasRenderer extends Renderer {
 	 * @returns {string} the blend mode actually applied (may differ if the requested mode is unsupported)
 	 */
 	setBlendMode(mode = "normal") {
-		const context = this.getContext();
+		const context = this._stateContext();
 		this.currentBlendMode = mode;
 		switch (mode) {
 			case "lighter":
@@ -571,8 +667,8 @@ export default class CanvasRenderer extends Renderer {
 	 * @param {boolean} [opaque=false] - Allow transparency [default] or clear the surface completely [true]
 	 */
 	clearColor(color = "#000000", opaque = false) {
-		const canvas = this.getCanvas();
 		const context = this.getContext();
+		const { canvas } = context;
 
 		this.save();
 		this.resetTransform();
@@ -1535,7 +1631,7 @@ export default class CanvasRenderer extends Renderer {
 	 */
 	setLineDash(segments) {
 		super.setLineDash(segments);
-		this.getContext().setLineDash(this.renderState.lineDash);
+		this._stateContext().setLineDash(this.renderState.lineDash);
 	}
 
 	/**
@@ -1543,7 +1639,7 @@ export default class CanvasRenderer extends Renderer {
 	 * @returns {number[]} dash pattern
 	 */
 	getLineDash() {
-		return this.getContext().getLineDash();
+		return this._stateContext().getLineDash();
 	}
 
 	/**
@@ -1712,10 +1808,22 @@ export default class CanvasRenderer extends Renderer {
 	 * renderer.restore();
 	 */
 	restore() {
-		const canvas = this.getCanvas();
-		const context = this.getContext();
+		const context = this._stateContext();
+		const { canvas } = context;
 		// restore the native context state (transform, globalAlpha, fillStyle, clip, etc.)
 		context.restore();
+		// and the projection that transform has in it
+		if (this._saves > 0) {
+			const last = this._changed[this._changed.length - 1];
+			if (last !== undefined && last.saves === this._saves) {
+				this._changed.pop();
+				this._projection = last.projection;
+				if (this._leaning !== undefined) {
+					this._leaning.clipped = last.clipped;
+				}
+			}
+			this._saves--;
+		}
 		// restore JS-side state that the native context doesn't track (tint, blend mode)
 		const result = this.renderState.restore(canvas.width, canvas.height);
 		if (result !== null) {
@@ -1749,7 +1857,8 @@ export default class CanvasRenderer extends Renderer {
 	 * renderer.restore();
 	 */
 	save() {
-		this.getContext().save();
+		this._stateContext().save();
+		this._saves++;
 		this.renderState.currentShader = this.customShader;
 		this.renderState.save();
 	}
@@ -1767,7 +1876,7 @@ export default class CanvasRenderer extends Renderer {
 	 * renderer.setTransform(1, 0, 0, 1, 0, 0);
 	 */
 	rotate(angle) {
-		this.getContext().rotate(angle);
+		this._stateContext().rotate(angle);
 	}
 
 	/**
@@ -1776,7 +1885,7 @@ export default class CanvasRenderer extends Renderer {
 	 * @param {number} y - Scaling factor in the vertical direction. A negative value flips pixels across the horizontal axis. A value of 1 results in no vertical scaling
 	 */
 	scale(x, y) {
-		this.getContext().scale(x, y);
+		this._stateContext().scale(x, y);
 	}
 
 	/**
@@ -1785,7 +1894,7 @@ export default class CanvasRenderer extends Renderer {
 	 * @param {Color|string|Gradient} color - css color value or a Gradient object
 	 */
 	setColor(color) {
-		const context = this.getContext();
+		const context = this._stateContext();
 
 		if (color instanceof Gradient) {
 			this.renderState.currentGradient = color;
@@ -1804,7 +1913,7 @@ export default class CanvasRenderer extends Renderer {
 	setGlobalAlpha(alpha) {
 		// the context's own globalAlpha, apart from the colour's alpha (which
 		// is the fillStyle's): getColor() keeps the colour as it was set
-		this.getContext().globalAlpha = alpha;
+		this._stateContext().globalAlpha = alpha;
 	}
 
 	/**
@@ -1812,7 +1921,7 @@ export default class CanvasRenderer extends Renderer {
 	 * @returns {number} global alpha value
 	 */
 	getGlobalAlpha() {
-		return this.getContext().globalAlpha;
+		return this._stateContext().globalAlpha;
 	}
 
 	/**
@@ -1821,7 +1930,7 @@ export default class CanvasRenderer extends Renderer {
 	 * @default 1
 	 */
 	get lineWidth() {
-		return this.getContext().lineWidth;
+		return this._stateContext().lineWidth;
 	}
 
 	/**
@@ -1829,7 +1938,7 @@ export default class CanvasRenderer extends Renderer {
 	 * @internal
 	 */
 	set lineWidth(value) {
-		this.getContext().lineWidth = value;
+		this._stateContext().lineWidth = value;
 	}
 
 	/**
@@ -1839,7 +1948,7 @@ export default class CanvasRenderer extends Renderer {
 	 * @default "miter"
 	 */
 	get lineJoin() {
-		return this.getContext().lineJoin;
+		return this._stateContext().lineJoin;
 	}
 
 	/**
@@ -1847,7 +1956,7 @@ export default class CanvasRenderer extends Renderer {
 	 * @internal
 	 */
 	set lineJoin(value) {
-		const context = this.getContext();
+		const context = this._stateContext();
 		context.lineJoin = value;
 	}
 
@@ -1899,7 +2008,7 @@ export default class CanvasRenderer extends Renderer {
 		}
 		// else individual components
 
-		this.getContext().transform(a, b, c, d, e, f);
+		this._stateContext().transform(a, b, c, d, e, f);
 	}
 
 	/**
@@ -1908,7 +2017,7 @@ export default class CanvasRenderer extends Renderer {
 	 * @param {number} y - Distance to move in the vertical direction. Positive values are down, and negative are up.
 	 */
 	translate(x, y) {
-		this.getContext().translate(x, y);
+		this._stateContext().translate(x, y);
 	}
 
 	/**
@@ -1937,7 +2046,7 @@ export default class CanvasRenderer extends Renderer {
 	 * @ignore
 	 */
 	#clipRect(x, y, width, height) {
-		const context = this.getContext();
+		const context = this._stateContext();
 		const t = context.getTransform();
 
 		// The two skip-optimizations below (full-viewport no-op and
@@ -1955,6 +2064,7 @@ export default class CanvasRenderer extends Renderer {
 			context.beginPath();
 			context.rect(x, y, width, height);
 			context.clip();
+			this._markClipped();
 			this.currentScissor[2] = -1;
 			return;
 		}
@@ -1979,7 +2089,7 @@ export default class CanvasRenderer extends Renderer {
 		const iw = Math.ceil(dx + dw) - ix;
 		const ih = Math.ceil(dy + dh) - iy;
 
-		const canvas = this.getCanvas();
+		const { canvas } = context;
 		// if the requested box is different from the full canvas;
 		if (ix !== 0 || iy !== 0 || iw !== canvas.width || ih !== canvas.height) {
 			const currentScissor = this.currentScissor;
@@ -1993,6 +2103,7 @@ export default class CanvasRenderer extends Renderer {
 				context.beginPath();
 				context.rect(x, y, width, height);
 				context.clip();
+				this._markClipped();
 				// save the new scissor box in device space
 				currentScissor[0] = ix;
 				currentScissor[1] = iy;
@@ -2000,6 +2111,48 @@ export default class CanvasRenderer extends Renderer {
 				currentScissor[3] = ih;
 			}
 		}
+	}
+
+	/**
+	 * Keep the projection, and whether the surface of a leaning view is clipped,
+	 * for the next `restore`. Called before they change, which is seldom, and
+	 * not by `save`, which every renderable calls.
+	 * @ignore
+	 * @internal
+	 */
+	_remember() {
+		const saves = this._saves;
+		const last = this._changed[this._changed.length - 1];
+		if (saves > 0 && last?.saves !== saves) {
+			this._changed.push({
+				saves,
+				projection: this._projection,
+				clipped: this._leaning?.clipped === true,
+			});
+		}
+	}
+
+	/**
+	 * @ignore
+	 * @internal
+	 */
+	_markClipped() {
+		if (this._leaning?.active === true) {
+			this._remember();
+			this._leaning.clipped = true;
+		}
+	}
+
+	/**
+	 * The world of a leaning view and what floats over it are drawn on two
+	 * contexts, each with masks of its own.
+	 * @ignore
+	 * @internal
+	 */
+	_swapMasks() {
+		const masks = this.maskLevel;
+		this.maskLevel = this._otherMasks;
+		this._otherMasks = masks;
 	}
 
 	/**
@@ -2011,7 +2164,7 @@ export default class CanvasRenderer extends Renderer {
 	 * @param {boolean} [invert=false] - either the given shape should define what is visible (default) or the opposite
 	 */
 	setMask(mask, invert = false) {
-		const context = this.getContext();
+		const context = this._stateContext();
 
 		if (this.maskLevel === 0) {
 			// only save context on the first mask
@@ -2113,7 +2266,7 @@ export default class CanvasRenderer extends Renderer {
 				// world, so the mask kept what it should have cut
 				const transform = context.getTransform();
 				context.setTransform(1, 0, 0, 1, 0, 0);
-				context.rect(0, 0, this.getCanvas().width, this.getCanvas().height);
+				context.rect(0, 0, context.canvas.width, context.canvas.height);
 				context.setTransform(transform);
 				this._maskInvertOuterAdded = true;
 			}
@@ -2130,7 +2283,7 @@ export default class CanvasRenderer extends Renderer {
 	clearMask() {
 		if (this.maskLevel > 0) {
 			this.maskLevel = 0;
-			this.getContext().restore();
+			this._stateContext().restore();
 		}
 	}
 }

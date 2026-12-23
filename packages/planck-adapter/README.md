@@ -156,6 +156,8 @@ body.setCollisionMask(mask)                  // sets every fixture's filterMaskB
 body.setCollisionType(type)                  // sets every fixture's filterCategoryBits
 ```
 
+The body's turn is drawn on top of the `currentTransform` its renderable had when the body was made: scale, flip or turn a sprite before `addChild()`, and it stays that way.
+
 **Units.** Velocities are in pixels per second, angles in radians, and angular velocities in radians per second. `applyImpulse` changes the velocity by `J / mass`, in px/s. `applyTorque` is a torque that acts over the next step, not an instant spin: for that, use planck's own `applyAngularImpulse` (see below).
 
 **Implementation note:** the helpers marked "NATIVE on planck.Body" are NOT spliced — planck's class already exposes them with compatible signatures, so the `PlanckAdapter.Body` type surfaces them via the intersection. Methods like `applyForce`, `setVelocity`, and `setStatic` that DO collide with native planck signatures (or use different shapes) are spliced on top of the body, replacing the native form with the portable one. The native `planck.Body.applyForce(Vec2, Vec2, wake)` is replaced on the body itself, so the bodies `adapter.world.getBodyList()` returns have the portable form too. If you need it, use the native `applyForceToCenter(force)`, which is not replaced, or `adapter.planck.Body.prototype.applyForce.call(body, force, point, true)`. Both take meters. Prefer the portable form otherwise.

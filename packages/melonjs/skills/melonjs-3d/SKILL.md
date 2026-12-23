@@ -1,6 +1,6 @@
 ---
 name: melonjs-3d
-description: "Use this skill for anything 3D or 2.5D in melonJS — Camera3d, Mesh, InstancedMesh, Sprite3d billboards, Light3d, ground shadows, glTF scenes, and depth sorting. Covers the Y-down/+Z-forward convention, the cameraClass opt-in, a sky and reflections, orthographic projection, clip planes, tiling or scrolling textures, and the Canvas fallback's limits. Triggers on: Camera3d, toon, cel shading, outlineWidth, outlineMode, rimLight, isometric, orthoHeight, projection, Trail3d, billboard, glTF, glb, 3D, 2.5D, depth, cameraClass, fov, setClipPlanes, setFog, fog, heightFalloff, transparent, blendMode, overlay, z-fighting, castGroundShadow, shadowGroundPoint, lit, emissive, specular, shininess, normalMap, setSky, metallic, roughness, alphaCutoff, uvScale, uvMapping, triplanar, depthTest, vertexColors, worldToScreen, screenToRay, screenToWorld, pick, pickable, intersectRay, followOffset, setBasis, getBasis, lookAt, orbit, up vector, slerp, physics, rapier3d, Capsule3d, TriangleMesh3d."
+description: "Use this skill for anything 3D or 2.5D in melonJS — Camera3d, Mesh, InstancedMesh, Sprite3d billboards, Light3d, ground shadows, glTF scenes, and depth sorting. Covers the Y-down/+Z-forward convention, the cameraClass opt-in, a sky and reflections, orthographic projection, clip planes, tiling or scrolling textures, and the Canvas fallback's limits. Triggers on: Camera3d, toon, cel shading, outlineWidth, outlineMode, rimLight, isometric, orthoHeight, projection, Trail3d, billboard, glTF, glb, 3D, 2.5D, depth, cameraClass, fov, setClipPlanes, setFog, fog, heightFalloff, transparent, blendMode, overlay, z-fighting, castGroundShadow, shadowGroundPoint, lit, emissive, specular, shininess, normalMap, setSky, metallic, roughness, alphaCutoff, uvScale, uvMapping, triplanar, depthTest, vertexColors, worldToScreen, screenToRay, screenToWorld, pick, pickable, intersectRay, followOffset, followRotation, setBasis, getBasis, lookAt, orbit, up vector, slerp, physics, rapier3d, Box3d, box or floor without a model."
 license: MIT
 ---
 
@@ -203,12 +203,33 @@ class GameStage extends Stage {
   `camera.worldToScreen(point, out?)`: it takes a `Vector3d`, applies the
   projection and returns a `Vector2d` in the camera's pixels (y down), or
   `null` behind the camera. See `melonjs-camera-and-drawing`.
-- **`follow()` tracks exactly.** Under a `Camera3d` the camera sits at the
-  target's position plus `followOffset` (world space, set with
-  `camera.setFollowOffset(x, y, z)`) every frame. The 2D follow's axis,
-  deadzone and damping are not applied. For a damped chase camera, leave the
-  target unset and move the camera yourself (`math.damp`, or `slerp` below for
-  its facing).
+- **`follow()` keeps the camera at an offset.** Under a `Camera3d` the camera
+  sits at the target's position plus `followOffset`, in world space. Set the
+  offset first, then follow, with a damping under 1 to trail behind the target
+  (20.24; before that a `Camera3d` ignored it), and aim the camera once:
+
+  ```js
+  camera.setFollowOffset(0, -600, -400);
+  camera.follow(car, camera.AXIS.BOTH, 0.1);  // 0.1 soft, 0.5 snappy, 1 exact
+  camera.pitch = -0.98;
+  ```
+
+  The 2D follow's axis and deadzone are not applied.
+- **For a camera that stays behind its target, set `followRotation`** (20.24).
+  `followOffset` and the camera's `yaw` then turn with the target, on a circle
+  round it, so that left is left whichever way it drives:
+
+  ```js
+  camera.setFollowOffset(0, -300, -500);  // above it and behind it
+  camera.followRotation = true;           // before follow(), so it starts there
+  camera.rotationDamping = 0.08;          // 1 turns with it, 0 holds still
+  camera.follow(car, camera.AXIS.BOTH, 0.2);
+  camera.pitch = -0.6;                    // yours to set, as is the roll
+  ```
+
+  `lookAt` is no substitute: it aims the camera and leaves it where it is. It
+  goes behind the target's front as `yaw` has it; only its turn about the
+  vertical counts, so a car that tips over does not tip the view.
 
 ## Orbiting a point: `orbit`
 
@@ -930,10 +951,11 @@ difference between a hundred trees and a hundred thousand. glTF scenes using
 with a count:
 
 ```js
-const trees = new InstancedMesh(0, 0, { ...treeGeometry, instanceCount: 400 });
+const trees = new InstancedMesh(0, 0, { model: "tree", scale, lit: true, instanceCount: 400 });
 const at = new Matrix3d();               // one scratch, reused
 for (let i = 0; i < trees.instanceCount; i++) {
-    at.identity().translate(x, y, z);
+    // in the space of the model: its units, Y up, and a glTF's Z reversed
+    at.identity().translate(x / scale, -y / scale, -z / scale);
     trees.setInstance(i, at);
 }
 world.addChild(trees, 0);
@@ -967,6 +989,30 @@ Plain meshes of one model already share their draws (see above), so what
 `InstancedMesh` saves on top is the per-object cost: one scene-graph object
 instead of thousands. Reach for it when the count is in the tens of thousands,
 or when the objects are pure scenery and it costs nothing to.
+
+## A box, a ball or a floor without a model
+
+`shape` draws a `Box3d`, a `Sphere` or a `Capsule3d` (20.24), the shapes a body
+is made of, so a prop can be drawn as what it collides with:
+
+```js
+const box = new Box3d(0, 0, 0, 200, 40, 200); // centre, then width, height, depth
+const platform = new Mesh(x, y, { shape: box, texture: "planks", lit: true });
+platform.bodyDef = { type: "static", shapes: [box] };
+
+// a floor: a box of no height is one flat face, turned up
+const floor = new Mesh(0, 0, {
+    shape: new Box3d(0, 0, 0, 4000, 0, 4000),
+    texture: "checker", uvScale: 4000 / 64, lit: true,
+});
+
+const ball = new Mesh(x, y, { shape: new Sphere(0, 0, 0, 24), lit: true });
+```
+
+It is drawn at the shape's own size and place, in pixels, with normals and
+texture coordinates: once over each face of a box, once round a ball. `scale`
+is not needed, and `texture` is optional: without one it is white, for `tint`.
+A shape and a `model` together is an error.
 
 ## Normals are generated for you
 
@@ -1075,7 +1121,7 @@ or later.
 // a 2048 × 2048 floor with a 64 px stone texture, one stone every 64 units,
 // with no subdivided plane to build
 const floor = new Mesh(0, 0, {
-    model: "plane", texture: "stone", width: 2048, height: 2048,
+    shape: new Box3d(0, 0, 0, 2048, 0, 2048), texture: "stone",
     uvScale: 2048 / 64,
 });
 
@@ -1265,8 +1311,9 @@ hero.yaw = math.lerpAngle(hero.yaw, Math.atan2(move.x, move.y), share);
   The scale is kept, and `yaw` keeps the tilt.
 - **The front is the file's +Z side**, where a model's face is meant to be. So a
   glTF starts at a `yaw` of `Math.PI`, facing a camera that looks along +z, and
-  an OBJ at 0, facing away. A model that walks sideways or backwards was made
-  facing another way: turn it in the modelling tool.
+  an OBJ at 0, facing away. For one made the other way round, which drives or
+  walks tail first (Kenney's cars), give it `front: "-z"` (20.24). One that goes
+  sideways has to be turned in the modelling tool.
 - **`yaw` for a character, `lookAt` for a turret or a ship.** `lookAt` tilts the
   model when the target is higher or lower: a hero looking at a coin on the floor
   would lie down.
@@ -2150,6 +2197,7 @@ if (!app.renderer.supportsDepthBuffer) {
 | a dark disc hangs in the air above something that fell off the level (before 20.23) | its blob stayed on the floor named by `shadowGroundY`, now above it: update, or set `castGroundShadow = false` while it falls |
 | a follower or an enemy freezes once the camera leaves it behind | off screen, neither `update()` nor its body runs: `alwaysUpdate = true` |
 | `shadowGroundPoint` throws | it is the one shadow setting that rejects a bad value instead of clamping: all three components must be finite |
+| instances stand mirrored: scenery on the road, not beside it | an instance is placed in the space of the model, not the world's: `translate(x / scale, -y / scale, -z / scale)` for a glTF (`rightHanded`); Z keeps its sign in a mesh that is not |
 | a scatter ignores `shadowGroundPoint` | `InstancedMesh` shares one plane across the set and warns; use one set per facet, or per-object meshes |
 | a mesh sits at the wrong depth after being added | `autoDepth` overwrote `pos.z` with the child index — pass `addChild(mesh, z)` |
 | a mesh sits half its size off | `anchorPoint` — only on the 2D-camera path; a `Camera3d` mesh pivots on its model origin |
@@ -2160,7 +2208,9 @@ if (!app.renderer.supportsDepthBuffer) {
 | `setBasis` throws "forward must have a non-zero length" | `forward` is all zeros, the one case that names no direction; a short one is fine, so a surface frame that shrank as it drifted still works |
 | roll is ignored when the target is straight up or down | no rotation about the view axis is determined there, so `lookAt` keeps the roll it had and `setBasis` falls back to the `right` axis |
 | an object jumps to the camera plane | `Vector3d.set(x, y)` / `camera.pos.set(x, y)` zeroed its z |
-| a follow camera ignores its deadzone and damping | `Camera3d` follows exactly, at the target plus `followOffset`; damp it yourself with no target set |
+| under `followRotation` the camera is in front of the car, which drives toward it and down the screen | the model was made facing its file's -Z side: `front: "-z"` |
+| the view does not turn with the car, steering feels upside down when it drives toward the camera | `followOffset` is in world space unless `followRotation` is set (20.24) |
+| a follow camera ignores its deadzone, and before 20.24 its damping | `Camera3d` follows at the target plus `followOffset`: a deadzone is for a 2D view, and damping needs 20.24 |
 | a `Light3d` parented to a moving object stays behind | `position` is in world coordinates and its container is not applied; copy the world position into it each frame |
 | lighting looks wrong under a 3D camera | `Light2d` used instead of `Light3d` |
 

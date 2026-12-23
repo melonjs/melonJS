@@ -151,6 +151,19 @@ const tiledMap = () => {
 						rotation: 0,
 						visible: true,
 					},
+					// a tile, with no class but the tile's own
+					{
+						id: 13,
+						name: "",
+						type: "",
+						gid: 2,
+						x: 32,
+						y: 32,
+						width: 16,
+						height: 16,
+						rotation: 0,
+						visible: true,
+					},
 				],
 			},
 		],
@@ -305,7 +318,7 @@ describe("what the inspector says of a Tiled map", () => {
 		expect(shown("In pixels")).toBe("160 × 64");
 		expect(shown("Map render order")).toBe("right-down");
 		expect(shown("Background")).toBe("#102030");
-		expect(shown("Objects")).toBe("2 in 1 object layers");
+		expect(shown("Objects")).toBe("3 in 1 object layers");
 		expect(shown("music")).toBe("cave-theme");
 		inspector.select(ground);
 		expect(shown("Made with")).toBe("Tiled 1.11.2");
@@ -338,6 +351,43 @@ describe("what the inspector says of a Tiled map", () => {
 		expect(sections()).not.toContain("Level");
 		expect(selectedBadges()).toEqual([]);
 		app.world.removeChildNow(own);
+	});
+
+	it("tells an object placed from a tile by the class of its tile", () => {
+		const [pool] = app.world.getChildByProp("id", 13);
+		inspector.open();
+		inspector.select(pool);
+		expect(shown("Shape")).toBe("tile");
+		expect(shown("Class in the map")).toBeUndefined();
+		expect(shown("Class of its tile")).toBe("Lava");
+		expect(shown("Tileset")).toBe("level-tiles");
+		expect(shown("damage")).toBe("3");
+		// many a sprite of a map has no other name
+		const found = inspector.query.find({ text: "lava" });
+		expect(found.map((node) => node.detail)).toEqual(["Lava ENEMY_OBJECT #13"]);
+	});
+
+	it("says what an XML file holds", async () => {
+		const sheet =
+			'<TextureAtlas imagePath="a.png"><SubTexture name="a"/><SubTexture name="b"/></TextureAtlas>';
+		await loader.preload(
+			[
+				{
+					name: "inspected-xml",
+					type: "xml",
+					src: `data:text/xml,${encodeURIComponent(sheet)}`,
+				},
+			],
+			undefined,
+			false,
+		);
+		const asset = inspector.query.assets().list.find(({ name }) => {
+			return name === "inspected-xml";
+		});
+		expect(asset?.type).toBe("xml");
+		expect(asset?.detail).toBe("<TextureAtlas>, 2 elements");
+		expect(asset?.bytes).toBeGreaterThan(sheet.length);
+		loader.unload({ name: "inspected-xml", type: "xml", src: "" });
 	});
 });
 

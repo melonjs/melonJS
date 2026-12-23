@@ -1,6 +1,6 @@
 ---
 name: melonjs-sprites-and-animation
-description: "Use this skill when creating sprites, playing frame animations, or working with texture atlases in melonJS. Covers Sprite construction from a plain image or an atlas region, addAnimation/setCurrentAnimation, TextureAtlas for TexturePacker/ShoeBox/Aseprite, tint, flip, NineSliceSprite, and the centred anchorPoint that offsets naive positioning. Triggers on: Sprite, new Sprite, addAnimation, setCurrentAnimation, isCurrentAnimation, onFrame, onComplete, play, pause, flicker, anchorPoint, TextureAtlas, TexturePacker, Aseprite, ShoeBox, atlas, region, framewidth, frameheight, tint, flipX, flipY, NineSliceSprite, animation."
+description: "Use this skill when creating sprites, playing frame animations, or working with texture atlases in melonJS. Covers Sprite construction from a plain image or an atlas region, addAnimation/setCurrentAnimation, TextureAtlas for TexturePacker/ShoeBox/Aseprite, tint, flip, NineSliceSprite, a height, sides and a shadow for a picture seen from above (`extrusion`, sprite stacking), and the centred anchorPoint that offsets naive positioning. Triggers on: Sprite, new Sprite, addAnimation, setCurrentAnimation, isCurrentAnimation, onFrame, onComplete, play, pause, flicker, anchorPoint, TextureAtlas, TexturePacker, Aseprite, ShoeBox, atlas, region, framewidth, frameheight, tint, flipX, flipY, NineSliceSprite, extrusion, sprite stacking, 2.5D, fake 3D, drop shadow, looks flat, animation."
 license: MIT
 ---
 
@@ -139,6 +139,7 @@ many it kept.
 | TexturePacker / Free Texture Packer JSON, "JSON (Array)" or "JSON (Hash)" | `new TextureAtlas(loader.getJSON(name), loader.getImage(name))` |
 | Aseprite **JSON export** | same as TexturePacker — the format is detected from `meta.app` |
 | another tool writing either layout (spritesheet.dev, your own exporter) | same call. Since 20.18 an unknown `meta.app` is recognised from the file's structure: `meta.frameTags` reads as Aseprite, frames with a `frame` rectangle as TexturePacker. Before, it threw `Unknown texture atlas format` |
+| an XML description, `<TextureAtlas>` with a `<SubTexture>` per frame, as Kenney's packs have beside each sheet (20.24) | asset type `"xml"`, then `new TextureAtlas(loader.getXML(name), loader.getImage(name))`. The regions keep the names of the file, its `.png` included: `"car_red_1.png"` |
 | Aseprite **`.aseprite` / `.ase` binary** | loader type `"aseprite"`, which stores the composited image *and* a JSON sidecar under the one asset name |
 | ShoeBox | JSON export using the melonJS exporter settings file; same call as TexturePacker |
 | fixed-cell spritesheet | `new TextureAtlas({ framewidth, frameheight, anchorPoint }, loader.getImage(name))` |
@@ -189,6 +190,59 @@ sprite.currentTransform.scale(s, s, 1);
 
 This bites hardest with pooled sprites, which arrive carrying their previous
 life's transform.
+
+## A height, sides and a shadow: `extrusion` (20.24)
+
+A game seen from above, under a camera that leans back (`viewport.pitch`, see
+`melonjs-camera-and-drawing`), still looks like a carpet if everything lies on
+the ground. `extrusion` stands a picture up: a tent, a tree, a car, a wall.
+
+```js
+const tent = new Sprite(x, y, {
+    image: "tent",
+    extrusion: { height: 40, taper: 0.8 },
+});
+tent.extrusion.height = 60;       // each setting can be changed, or tweened
+tent.extrusion = null;            // lying down again
+```
+
+| setting | |
+|---|---|
+| `height` | how tall, in world units (the only one needed) |
+| `elevation` (0) | how far its bottom is above the ground: a canopy, a plane, a jump |
+| `taper` (0) | how much its top narrows: 0 for a box or a car, 0.3 for a tree, 0.8 for a tent, 1 for a point |
+| `shade` (0.45) | how dark its sides are at the bottom |
+| `shadowOpacity` (0.25), `shadowOffset` (`{ x: 0.5, y: 0.5 }`) | its shadow, moved by so much for each unit of height, in the world's axes: it falls the same way whichever way the sprite or the view turns |
+| `layers` (one every 3 units, 32 at most) | a quality hint, how many times the picture is drawn: leave it out, or set more for something tall under a camera zoomed in, when its sides show steps |
+
+The picture is drawn once per layer, so its sides take the colours of its edge.
+Things to know:
+
+- **A jump is a tween on `elevation`:** the shadow stays on the ground.
+  `new Tween(car.extrusion).to({ elevation: 60 }).yoyo(true).repeat(1).start()`.
+- **The body, the bounds and the pointer stay with the picture on the ground.**
+- **What stands in front must be drawn later.** Put the tall things in one
+  layer (the same `z`) and set `world.sortOn = "y"`: it goes down the screen,
+  also while the view turns. Sorting is by `pos`, so anchor them the same way:
+  by their middle, sprites placed from Tiled included.
+- It costs one draw of the picture per layer, batched as any sprite is, and
+  nothing for what is out of the view. With hundreds of them on the screen at
+  once, set fewer `layers`.
+- Fading one (`alpha` under 1) shows its layers through each other.
+- A floating sprite, or one under a `Camera3d`, is drawn flat.
+
+From Tiled, give the tile custom properties and read them in the factory:
+
+```js
+registerObjectFactory("Prop", (settings) => {
+    const { x, y, z } = settings;
+    const prop = settings.tile.getRenderable(settings);
+    prop.setPosition(x, y, z);
+    const { tall, taper } = settings.resolvedProperties();
+    prop.extrusion = { height: tall, taper };
+    return prop;
+});
+```
 
 ## `NineSliceSprite`
 
@@ -250,6 +304,8 @@ Two consequences:
 | `Unknown texture atlas format: <name or URL>` from `new TextureAtlas` | before 20.18, an atlas whose `meta.app` named a tool the engine did not know, even in the TexturePacker or Aseprite layout (and `ShoeBox`, matched in lowercase only); since 20.18, a file that is in neither layout: no `meta.size`, a frame with no `frame` rectangle, or a list of frames with no `filename` |
 | `frames.forEach is not a function` from `new TextureAtlas` | before 20.18, a TexturePacker "JSON (Hash)" export; re-export as "JSON (Array)" or update |
 | a frame of an Aseprite JSON export is not found by its name | exported as "Array": the frames are then named by their position (`"0"`, `"1"`…); export as "Hash" to keep the names |
+| a game seen from above looks flat even with `viewport.pitch` | nothing has a height: give the sprites an `extrusion` (20.24) |
+| a tall sprite is drawn over one that stands in front of it | they are in the order they were added: `world.sortOn = "y"`, with the two at the same `z` |
 | a tint will not turn the sprite the colour asked for, only a darker one | a tint multiplies the art's own colours: recolour with a `GradientMapEffect`, flash with a `FlashEffect` |
 
 ## Related skills

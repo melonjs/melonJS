@@ -54,6 +54,10 @@ export default defineConfig({
 		resolve: {
 			dedupe: ["melonjs"],
 		},
+		build: {
+			// classes keep their names, for the inspector on the live site
+			rolldownOptions: { output: { keepNames: true } },
+		},
 		optimizeDeps: {
 			// Don't pre-bundle the workspace packages. Vite caches a pre-bundled
 			// copy of deps and does NOT re-bundle on a workspace rebuild, so a

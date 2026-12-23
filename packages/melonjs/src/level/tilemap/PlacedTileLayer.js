@@ -363,6 +363,15 @@ export default class PlacedTileLayer extends Renderable {
 		} else {
 			renderer.translate(this.pos.x, this.pos.y);
 		}
+		// a turned camera sees past its own box, in the corners
+		const reach = rect._viewReach;
+		if (reach !== undefined) {
+			const scale = parallax ? FRAME.scale : 1;
+			viewX -= reach.left / scale;
+			viewY -= reach.top / scale;
+			viewRight += reach.right / scale;
+			viewBottom += reach.bottom / scale;
+		}
 
 		const tileset = this.tileset;
 		const firstgid = tileset.firstgid;

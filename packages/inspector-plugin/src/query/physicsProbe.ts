@@ -114,7 +114,8 @@ export function boundsOverlap(
 
 /**
  * The bodies whose boxes overlap a renderable's bounds now, by the
- * physics' own region query, the renderable itself left out.
+ * physics' own region query, the renderable itself left out. That query looks
+ * at x and y: under a `Camera3d`, what stands in front or behind is left out.
  * @param app - the application
  * @param target - the renderable
  * @returns the renderables found, each with a body
@@ -130,7 +131,13 @@ export function overlapping(
 	const region = new Rect(bounds.left, bounds.top, bounds.width, bounds.height);
 	return app.world.adapter
 		.queryAABB(region)
-		.filter((other) => other !== target && bodyOf(other) !== null);
+		.filter(
+			(other) =>
+				other !== target &&
+				bodyOf(other) !== null &&
+				(!(app.viewport instanceof Camera3d) ||
+					boundsOverlap(app, target, other)),
+		);
 }
 
 /** what a ray met: {@link InspectorQuery.ray} */

@@ -110,6 +110,34 @@ export function clamp(val: number, low: number, high: number) {
 }
 
 /**
+ * Bring a value back into a range by going round it, as a clock goes from 12
+ * to 1: `high` is the same place as `low`, and is returned as `low`.
+ *
+ * Unlike the `%` operator, a value below the range comes back from its top.
+ * @param val - the value to bring back
+ * @param low - lower limit, included
+ * @param high - higher limit, excluded
+ * @returns the value in the range, or `low` if the range has no length
+ * @since 20.24.0
+ * @example
+ * // the points of a closed path: one past the last is the first again
+ * const next = path[math.wrap(index + 1, 0, path.length)];
+ * const previous = path[math.wrap(index - 1, 0, path.length)];
+ * @example
+ * // an angle between -PI and PI
+ * const angle = math.wrap(target - heading, -Math.PI, Math.PI);
+ */
+export function wrap(val: number, low: number, high: number) {
+	const length = high - low;
+	if (length <= 0) {
+		return low;
+	}
+	const wrapped = val - length * Math.floor((val - low) / length);
+	// rounding can leave a value next to a limit just outside the range
+	return wrapped < low || wrapped >= high ? low : wrapped;
+}
+
+/**
  * return a random integer between min (included) and max (excluded)
  * @param min - minimum value.
  * @param max - maximum value.

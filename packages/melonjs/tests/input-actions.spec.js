@@ -217,6 +217,18 @@ describe("Actions: getAxis, getVector, bindGamepad for any slot", () => {
 			expect(vector().x).toBeCloseTo(0.5, 10);
 		});
 
+		it("keep a button held while the stick leans", () => {
+			// a car: gas on a button, the brake on the stick pulled right down
+			bind("any", "buttons", BUTTONS.FACE_1, KEY.UP);
+			bind("any", "axes", AXES.LY, KEY.DOWN, 0.7);
+			press(virtual, BUTTONS.FACE_1);
+			virtual.axes[0] = 0.9;
+			virtual.axes[1] = 0.3;
+			poll();
+			expect(input.getAxis("down", "up")).toBe(1);
+			expect(vector().y).toBe(-1);
+		});
+
 		it("do not jump to full speed before the stick's binding presses", () => {
 			bindStick("any", 0.5);
 			bindDPad("any");

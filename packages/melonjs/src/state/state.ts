@@ -632,7 +632,8 @@ const state = {
 	},
 
 	/**
-	 * pause the current stage
+	 * pause the current stage. The sounds play on, but for the music track when
+	 * asked: {@link audio.pauseAll} pauses them all.
 	 * @param [music=false] - pause current music track on screen pause
 	 */
 	pause(music: boolean = false): void {

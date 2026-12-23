@@ -605,7 +605,40 @@ the dispatcher asks a child before the container holding it. Set it `false` for
 a frame drawn over a playfield that still has to receive clicks.
 
 A full-screen panel with a translucent `fillColor` and `borderColor: null` is
-the veil behind a modal, and it blocks for free.
+the veil behind a popup, and it blocks for free.
+
+**`modal: true`** (20.24.0) is the same for the keyboard and the gamepad: once
+a widget in the panel has the focus, the arrows and the D-pad stay among the
+panel's widgets, where they would otherwise walk to a button behind the popup.
+Put it on the veil, and give the focus back on the way out:
+
+```js
+const openPopup = (opener) => {
+    const veil = new UIPanel(0, 0, {
+        width: app.viewport.width, height: app.viewport.height,
+        fillColor: "#00000099", modal: true,
+    });
+    veil.floating = true;
+    const card = new UIPanel(340, 160, {
+        width: 600, height: 100, fillColor: "#0a1526", radius: 14,
+        title: "CREDITS", titleFont: "kenpixel",
+        layout: "column", align: "center", padding: 24, gap: 12, autoSize: true,
+    });
+    veil.addChild(card);
+    // ... the card's text ...
+    const close = new UITextButton(0, 0, {
+        font: "kenpixel", text: "Close", bindKey: input.KEY.ESC,
+        onClick: () => {
+            app.world.removeChild(veil);
+            opener.focus();
+        },
+    });
+    card.addChild(close);
+    app.world.addChild(veil);
+    app.world.moveToTop(veil);   // over the title and its buttons, in 2D and 3D
+    close.focus();
+};
+```
 
 **`bobAmplitude` / `bobPeriod`** give the panel the slow float an idle
 dialogue or pause panel usually has, so a screen waiting for input does not
@@ -1375,6 +1408,10 @@ of the level instead, with the scenery drawing over it. Both shipped idioms are
 the same rule: afterBurner's HUD sits at `-150`, and the glTF, Billboard, Night
 City and Instanced Forest examples park a floating sky at `-10000` or `100000`.
 
+`world.moveToTop(panel)` spares you the number, in a 2D and in a 3D scene
+alike: a popup added to the world comes in front of the HUD whatever depth that
+has. Before 20.24.0 it sent the panel to the back in a 3D scene.
+
 ## When the UI misbehaves
 
 | symptom | cause | fix |
@@ -1389,6 +1426,7 @@ City and Instanced Forest examples park a floating sky at `-10000` or `100000`.
 | a button scrolled out of a hand-made list still gets clicks | its container does not clip, so the pointer still finds it where it moved to | use `UIPanel`'s `scroll`, or set `clipping` on the container: since 20.13 the pointer skips children outside a clipping container |
 | a layout ignores a label that changed size | layout runs on add, remove and resize only | call `panel.relayout()` |
 | the arrow keys or the pad do nothing in a menu | no widget has the focus: nothing listens until one does | call `firstWidget.focus()` when the menu opens |
+| the arrow keys walk from a popup to the buttons behind it | the focus goes to the nearest widget on screen, whatever holds it | `modal: true` on the popup's panel (20.24.0) |
 | the arrow keys stop moving the player after a menu | a widget still has the focus | `UIBaseElement.focusOwner?.blur()`, or remove the menu: a focused widget leaving the scene gives the keys back |
 | the arrow keys scroll the page around the game while they move the focus, in a portal's frame | melonJS before 20.15.1 stopped the page scrolling only for keys bound with `input.bindKey`; from 20.15.1, `input.setPreventDefault(false)` | update, or `input.bindKey` the arrows and Space; leave `input.setPreventDefault` on |
 | a `bindKey: ENTER` button does not fire while another widget is focused | Enter and Space go to the focused widget, ring shown or not, so one press never clicks both | focus that button, `blur()` the focused one, or bind another key |

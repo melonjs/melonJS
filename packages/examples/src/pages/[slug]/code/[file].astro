@@ -10,7 +10,7 @@ import { sourceFiles } from "../../../catalog/sources";
 
 export function getStaticPaths() {
 	return examples.flatMap((example) =>
-		sourceFiles(example.folder).map((file, i) => ({
+		sourceFiles(example.folder, example.shared).map((file, i) => ({
 			params: { slug: example.slug, file: String(i) },
 			props: { title: example.title, file },
 		})),

@@ -11,3 +11,10 @@ export {
 	REQUIRED_MELONJS_VERSION,
 	type Vector3Like,
 } from "./types";
+export type { CenterOfMass } from "./vehicles/centerOfMass";
+export type {
+	VehicleDefinition,
+	VehicleWheelDefinition,
+	VehicleWheelSettings,
+} from "./vehicles/types";
+export { Vehicle, VehicleWheel } from "./vehicles/Vehicle";

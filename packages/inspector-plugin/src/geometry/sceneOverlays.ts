@@ -2,6 +2,7 @@ import {
 	type Camera2d,
 	Camera3d,
 	Container,
+	Quaternion,
 	type Renderable,
 	Vector2d,
 	Vector3d,
@@ -55,12 +56,15 @@ interface BodySource {
 	getBodyShapes?: (renderable: Renderable) => readonly unknown[];
 	getVelocity?: (renderable: Renderable, out?: Vector2d) => Vector2d;
 	getVelocity3d?: (renderable: Renderable, out?: Vector3d) => Vector3d;
+	getRotation?: (renderable: Renderable, out?: Quaternion) => Quaternion;
 }
 
 const flat = new Vector2d();
 const deep = new Vector3d();
 const velocity2d = new Vector2d();
 const velocity3d = new Vector3d();
+const offset = new Vector3d();
+const rotation = new Quaternion();
 
 function adapterOf(world: Container): BodySource | undefined {
 	return (world as unknown as { adapter?: BodySource }).adapter;
@@ -204,13 +208,46 @@ function ring(
 	return line(project, points, true);
 }
 
+// a capsule standing on Y: a ring round each end of its straight part, and its
+// outline seen from the front and from the side
+function capsule(
+	project: Projector,
+	[x, y, z]: [number, number, number],
+	radius: number,
+	halfSegment: number,
+): ScreenLine[] {
+	const outline = (alongZ: boolean): [number, number, number][] => {
+		const points: [number, number, number][] = [];
+		// a half circle on each end: from one to the other, a straight side
+		for (const end of [1, -1]) {
+			for (let i = 0; i <= ROUND_SEGMENTS / 2; i++) {
+				const angle = (i / ROUND_SEGMENTS) * Math.PI * 2;
+				const aside = Math.cos(angle) * radius * end;
+				points.push([
+					alongZ ? x : x + aside,
+					y + (halfSegment + Math.sin(angle) * radius) * end,
+					alongZ ? z + aside : z,
+				]);
+			}
+		}
+		return points;
+	};
+	return [
+		...ring(project, [x, y - halfSegment, z], radius, radius, 0, 2),
+		...ring(project, [x, y + halfSegment, z], radius, radius, 0, 2),
+		...line(project, outline(false), true),
+		...line(project, outline(true), true),
+	];
+}
+
 /**
  * The collision shapes of a renderable's body, as lines on the screen: what
  * it collides with, which is rarely what it looks like. They are asked of
  * the physics adapter, so this reads the same under any of them.
  *
  * A polygon and an ellipse are drawn as they are; a 3D box as its edges, a
- * sphere as three rings, and any other shape with depth as the box around it.
+ * sphere as three rings, a capsule as its outline, and any other shape with
+ * depth as the box around it. All are turned as the body is.
  * @param target - the renderable
  * @param camera - the camera it is seen through
  * @param world - the root container, which holds the physics adapter
@@ -229,14 +266,21 @@ export function shapeLines(
 	) {
 		return [];
 	}
-	const project = projector(camera, world);
-	// shapes are given from the renderable's own position
+	// shapes are given from the renderable's own position, and by an adapter
+	// whose bodies turn in 3D, from the body before it turns
 	const origin = target.getAbsolutePosition();
+	const turn = adapter.getRotation?.(target, rotation);
+	const onScreen = projector(camera, world);
+	const project: Projector = (x, y, z) => {
+		const at = offset.set(x, y, z);
+		turn?.apply(at);
+		return onScreen(origin.x + at.x, origin.y + at.y, origin.z + at.z);
+	};
 	const lines: ScreenLine[] = [];
 	for (const shape of adapter.getBodyShapes(target) as readonly Shape[]) {
-		const x = origin.x + (shape.pos?.x ?? 0);
-		const y = origin.y + (shape.pos?.y ?? 0);
-		const z = origin.z + (shape.pos?.z ?? 0);
+		const x = shape.pos?.x ?? 0;
+		const y = shape.pos?.y ?? 0;
+		const z = shape.pos?.z ?? 0;
 		if (shape.halfExtents !== undefined) {
 			const half = shape.halfExtents;
 			lines.push(
@@ -251,10 +295,14 @@ export function shapeLines(
 				),
 			);
 		} else if (shape.halfSegment !== undefined && shape.radius !== undefined) {
-			// a capsule, standing: as the box it fits in
-			const r = Math.abs(shape.radius);
-			const h = shape.halfSegment + r;
-			lines.push(...box(project, x - r, y - h, z - r, x + r, y + h, z + r));
+			lines.push(
+				...capsule(
+					project,
+					[x, y, z],
+					Math.abs(shape.radius),
+					shape.halfSegment,
+				),
+			);
 		} else if (shape.radiusV !== undefined) {
 			lines.push(
 				...ring(project, [x, y, z], shape.radiusV.x, shape.radiusV.y, 0, 1),
@@ -275,31 +323,11 @@ export function shapeLines(
 				),
 			);
 		} else if (typeof shape.getBounds3d === "function") {
-			const bounds = shape.getBounds3d();
-			lines.push(
-				...box(
-					project,
-					origin.x + bounds.min.x,
-					origin.y + bounds.min.y,
-					origin.z + bounds.min.z,
-					origin.x + bounds.max.x,
-					origin.y + bounds.max.y,
-					origin.z + bounds.max.z,
-				),
-			);
+			const { min, max } = shape.getBounds3d();
+			lines.push(...box(project, min.x, min.y, min.z, max.x, max.y, max.z));
 		} else if (typeof shape.getBounds === "function") {
-			const bounds = shape.getBounds();
-			lines.push(
-				...box(
-					project,
-					origin.x + bounds.left,
-					origin.y + bounds.top,
-					z,
-					origin.x + bounds.left + bounds.width,
-					origin.y + bounds.top + bounds.height,
-					z,
-				),
-			);
+			const { left, top, width, height } = shape.getBounds();
+			lines.push(...box(project, left, top, z, left + width, top + height, z));
 		}
 	}
 	return lines;

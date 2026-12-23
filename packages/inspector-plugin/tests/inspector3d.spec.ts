@@ -3,11 +3,13 @@ import {
 	Body,
 	Box3d,
 	Camera3d,
+	Capsule3d,
 	Container,
 	event,
 	input,
 	Light3d,
 	Mesh,
+	Quaternion,
 	Renderable,
 	Sphere,
 	Stage,
@@ -25,6 +27,7 @@ import {
 	it,
 } from "vitest";
 import { page } from "vitest/browser";
+import { shapeLines } from "../src/geometry/sceneOverlays.ts";
 import { screenBoundsOf } from "../src/geometry/screenBounds.ts";
 import { InspectorPlugin } from "../src/index.ts";
 import { dragAt, pointerAt, wheelAt } from "./helpers/input.ts";
@@ -410,6 +413,70 @@ describe("inspector under a Camera3d", () => {
 		app.world.removeChildNow(ball);
 	});
 
+	it("draws a body's shapes turned as the body is, a capsule as its outline", () => {
+		const long = cube("long", 0, 0, 0);
+		long.body = new Body(long, new Box3d(0, 0, 0, 100, 10, 10));
+		app.world.addChild(long);
+		const adapter = app.world.adapter as unknown as {
+			getRotation?: () => Quaternion;
+			getBodyShapes: (target: Renderable) => readonly unknown[];
+		};
+		const width = (): number => {
+			const xs = shapeLines(long, camera, app.world)
+				.flatMap((line) => line.points)
+				.map((point) => point.x);
+			return Math.max(...xs) - Math.min(...xs);
+		};
+		const straight = width();
+		// an adapter whose bodies turn in 3D gives how each is turned
+		adapter.getRotation = () =>
+			new Quaternion().rotate(Math.PI / 2, new Vector3d(0, 0, 1));
+		const upright = width();
+		delete adapter.getRotation;
+		app.world.removeChildNow(long);
+
+		const pill = cube("pill", 0, 0, 0);
+		pill.body = new Body(pill, new Capsule3d(0, 0, 0, 10, 60));
+		app.world.addChild(pill);
+		const lines = shapeLines(pill, camera, app.world);
+		app.world.removeChildNow(pill);
+		// from end to end: 200 long, 20 thick
+		expect(straight).toBeGreaterThan(upright * 5);
+		// two rings, and the outline from the front and from the side
+		expect(lines).toHaveLength(4);
+		const ys = lines[2].points.map((point) => point.y);
+		const xs = lines[2].points.map((point) => point.x);
+		expect(
+			(Math.max(...ys) - Math.min(...ys)) / (Math.max(...xs) - Math.min(...xs)),
+		).toBeCloseTo(3, 1);
+	});
+
+	it("reads a body of an adapter, whose values are methods", () => {
+		const target = cube("foreign", 0, 0, 0);
+		app.world.addChild(target);
+		const native = {
+			mass: () => 2.5,
+			gravityScale: () => 0.5,
+			isFixed: () => false,
+			isKinematic: () => true,
+		};
+		(target as unknown as { body: object }).body = native;
+		const query = inspector.query;
+		const rows = query
+			.inspect(query.find({ name: "foreign" })[0].id)
+			?.sections.find((section) => section.title === "Physics body")?.rows;
+		(target as unknown as { body: undefined }).body = undefined;
+		app.world.removeChildNow(target);
+		const shown = Object.fromEntries(
+			rows?.map((row) => [row.label, row.value]) ?? [],
+		);
+		expect(shown).toMatchObject({
+			Type: "kinematic",
+			Mass: "2.5",
+			"Gravity scale": "0.5",
+		});
+	});
+
 	describe("lights", () => {
 		const drawn = (layer: string): number =>
 			Number(
@@ -606,6 +673,100 @@ describe("inspector under a Camera3d", () => {
 				expect(labels("Own fields")).not.toContain(key);
 			}
 		});
+	});
+
+	it("never says a 3D light is off camera: it shines wherever the camera looks", () => {
+		const lights = [
+			new Light3d({ type: "ambient" }),
+			new Light3d({ type: "directional", direction: [0, 1, 0] }),
+			new Light3d({ type: "point", position: [0, 0, -5000], range: 10 }),
+		];
+		// away from the origin, where every light's own place is
+		camera.setPosition(0, 0, 2000);
+		camera.update(0);
+		for (const light of lights) {
+			app.world.addChild(light);
+		}
+		app.world.update(16);
+		const said = inspector.query
+			.find({ class: "Light3d" })
+			.map((light) => [light.detail, light.notDrawn]);
+		for (const light of lights) {
+			app.world.removeChildNow(light);
+		}
+		expect(said).toEqual([
+			["ambient", null],
+			["directional", null],
+			["point", null],
+		]);
+	});
+
+	it("lists as touching what is at the same depth, not what stands behind", () => {
+		const body = (name: string, z: number): Mesh => {
+			const mesh = cube(name, 0, 0, z);
+			mesh.bodyDef = {
+				type: "dynamic",
+				shapes: [new Box3d(0, 0, 0, 50, 50, 50)],
+			};
+			app.world.addChild(mesh);
+			mesh.depth = z;
+			return mesh;
+		};
+		const bodies = [body("car", 0), body("near", 60), body("far", 900)];
+		app.world.update(16);
+		const query = inspector.query;
+		const touching = query
+			.collisions(query.find({ name: "car" })[0].id)
+			?.touching.map((entry) => entry.node.name);
+		for (const mesh of bodies) {
+			app.world.removeChildNow(mesh);
+		}
+		expect(touching).toEqual(["near"]);
+	});
+
+	it("shows the vehicle a body carries, on an adapter that has them", () => {
+		const car = cube("car", 0, 0, 0);
+		car.bodyDef = { type: "dynamic", shapes: [new Box3d(0, 0, 0, 50, 50, 50)] };
+		app.world.addChild(car);
+		const wheel = { sideFriction: 1, frictionSlip: 10.5 };
+		const adapter = app.world.adapter as unknown as {
+			getVehicle?: (target: Renderable) => object | undefined;
+		};
+		adapter.getVehicle = (target) =>
+			target === car
+				? {
+						speed: 120,
+						engineForce: 900,
+						brake: 0,
+						steering: Math.PI / 6,
+						wheels: [
+							{ ...wheel, isInContact: true },
+							{ ...wheel, isInContact: false, sideFriction: 0.5 },
+						],
+					}
+				: undefined;
+		const query = inspector.query;
+		const sectionOf = (name: string) =>
+			query
+				.inspect(query.find({ name })[0].id)
+				?.sections.find((section) => section.title === "Vehicle");
+		const shown = Object.fromEntries(
+			sectionOf("car")?.rows.map((row) => [row.label, row.value]) ?? [],
+		);
+		const other = sectionOf("middle");
+		delete adapter.getVehicle;
+		const without = sectionOf("car");
+		app.world.removeChildNow(car);
+		expect(shown).toMatchObject({
+			Speed: "120",
+			"Engine force": "900",
+			Steering: "30°",
+			"Wheels on the ground": "1 of 2",
+			"Side friction": "1, 0.5",
+			"Friction slip": "10.5",
+		});
+		expect(other).toBeUndefined();
+		expect(without).toBeUndefined();
 	});
 
 	it("turns the view on a drag of the gizmo", () => {

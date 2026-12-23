@@ -11,7 +11,7 @@ export const TAG_GROUPS = [
 	{ name: "Dimension", tags: ["2D", "3D"] },
 	{
 		name: "Genre",
-		tags: ["Platformer", "Shooter", "Runner", "Arcade", "Adventure"],
+		tags: ["Platformer", "Shooter", "Runner", "Racing", "Arcade", "Adventure"],
 	},
 	{
 		name: "Feature",

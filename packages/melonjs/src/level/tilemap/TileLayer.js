@@ -19,6 +19,7 @@ import {
 	applyLayerDefinition,
 	checkParallaxScale,
 	enterParallax,
+	growToTurnedView,
 	hasParallax,
 	leaveParallax,
 	parallaxBounds,
@@ -840,31 +841,9 @@ export default class TileLayer extends Renderable {
 		if (this.orientation !== "orthogonal") {
 			return this._checkOverlappingShaderEligibility(renderer);
 		}
-		// the shader iterates a fixed-size loop over candidate cells to
-		// support oversized tiles (tile dim > cell dim) drawn bottom-aligned.
-		// Loop bound is MAX_OVERFLOW + 1; anything beyond would silently clip,
-		// so refuse the shader path for layers with extreme oversampling.
-		const MAX_OVERFLOW_CELLS = ORTHOGONAL_MAX_OVERFLOW;
-		for (const ts of this.tilesets.tilesets) {
-			const reason = this._tilesetReason(ts, renderer);
-			if (reason !== undefined) {
-				return { ok: false, reason };
-			}
-			if (ts.tileoffset.x !== 0 || ts.tileoffset.y !== 0) {
-				return { ok: false, reason: "non-zero tileoffset" };
-			}
-			const overflowX = Math.ceil(ts.tilewidth / this.tilewidth) - 1;
-			const overflowY = Math.ceil(ts.tileheight / this.tileheight) - 1;
-			if (overflowX > MAX_OVERFLOW_CELLS || overflowY > MAX_OVERFLOW_CELLS) {
-				return {
-					ok: false,
-					reason: `tile overflow exceeds shader limit (${MAX_OVERFLOW_CELLS} cells)`,
-				};
-			}
-		}
-		const overlap = this._checkOrthogonalOverlap();
-		if (overlap !== undefined) {
-			return { ok: false, reason: overlap };
+		const unfit = this._checkOrthogonalTilesets(renderer);
+		if (unfit !== undefined) {
+			return { ok: false, reason: unfit };
 		}
 		if (this._hasDiagonalFlipNotSquare()) {
 			return { ok: false, reason: DIAGONAL_NOT_SQUARE };
@@ -943,8 +922,42 @@ export default class TileLayer extends Renderable {
 	}
 
 	/**
-	 * Check an orthogonal layer for tiles that overlap in a way the shader
-	 * path does not keep, and note the tilesets its tiles come from.
+	 * Why the shader path cannot draw the tiles of a tileset on an orthogonal
+	 * map, if it cannot.
+	 * @param {Tileset} tileset - the tileset
+	 * @param {object} [renderer] - the renderer, for its largest texture
+	 * @returns {string|undefined} the reason, or undefined when it can
+	 * @ignore
+	 * @internal
+	 */
+	_orthogonalTilesetReason(tileset, renderer) {
+		const reason = this._tilesetReason(tileset, renderer);
+		if (reason !== undefined) {
+			return reason;
+		}
+		if (tileset.tileoffset.x !== 0 || tileset.tileoffset.y !== 0) {
+			return "non-zero tileoffset";
+		}
+		// the shader iterates a fixed-size loop over candidate cells to
+		// support oversized tiles (tile dim > cell dim) drawn bottom-aligned.
+		// Loop bound is MAX_OVERFLOW + 1; anything beyond would silently clip,
+		// so refuse the shader path for layers with extreme oversampling.
+		const overflowX = Math.ceil(tileset.tilewidth / this.tilewidth) - 1;
+		const overflowY = Math.ceil(tileset.tileheight / this.tileheight) - 1;
+		if (
+			overflowX > ORTHOGONAL_MAX_OVERFLOW ||
+			overflowY > ORTHOGONAL_MAX_OVERFLOW
+		) {
+			return `tile overflow exceeds shader limit (${ORTHOGONAL_MAX_OVERFLOW} cells)`;
+		}
+		return undefined;
+	}
+
+	/**
+	 * Check an orthogonal layer for tiles the shader path cannot draw, or
+	 * that overlap in a way it does not keep, and note the tilesets its tiles
+	 * come from. Only those count: a map often has a tileset for its ground
+	 * and a collection of images for its objects.
 	 *
 	 * Tiles the size of a cell never overlap, and any layer of them is fine.
 	 * Tiles larger than a cell lie over their neighbours, the one drawn last
@@ -952,21 +965,31 @@ export default class TileLayer extends Renderable {
 	 * draws a pass per tileset, each whole pass over the last), and for the
 	 * map's default order alone, from the top down and the left across
 	 * ("right-down").
+	 * @param {object} [renderer] - the renderer, for its largest texture
 	 * @returns {string|undefined} why the path cannot draw the layer, or
 	 * undefined when it can
 	 * @ignore
 	 * @internal
 	 */
-	_checkOrthogonalOverlap() {
+	_checkOrthogonalTilesets(renderer) {
+		const tilesets = this.tilesets.tilesets;
 		/**
-		 * the tilesets an orthogonal layer's tiles come from, when some of
-		 * the map's are larger than a cell (`setTile` adds to them):
-		 * undefined when none is, and nothing can overlap
+		 * the tilesets of the map the shader path can draw
+		 * @ignore
+		 */
+		this._shaderTilesets = tilesets.filter((tileset) => {
+			return this._orthogonalTilesetReason(tileset, renderer) === undefined;
+		});
+		/**
+		 * the tilesets an orthogonal layer's tiles come from, when the shader
+		 * path cannot draw some of the map's, or some are larger than a cell
+		 * (`setTile` adds to them): undefined when any tile will do
 		 * @ignore
 		 */
 		this._usedTilesets = undefined;
 		if (
-			!this.tilesets.tilesets.some((tileset) => {
+			this._shaderTilesets.length === tilesets.length &&
+			!tilesets.some((tileset) => {
 				return this._largerThanCell(tileset);
 			})
 		) {
@@ -983,13 +1006,19 @@ export default class TileLayer extends Renderable {
 			}
 		}
 		this._usedTilesets = used;
+		for (const each of used) {
+			const reason = this._orthogonalTilesetReason(each, renderer);
+			if (reason !== undefined) {
+				return reason;
+			}
+		}
 		return this._orthogonalOverlapReason();
 	}
 
 	/**
 	 * Why the tiles of the tilesets an orthogonal layer uses overlap in a way
 	 * the shader path does not keep, if they do (see
-	 * {@link TileLayer#_checkOrthogonalOverlap}).
+	 * {@link TileLayer#_checkOrthogonalTilesets}).
 	 * @returns {string|undefined} the reason, or undefined
 	 * @ignore
 	 * @internal
@@ -1119,12 +1148,14 @@ export default class TileLayer extends Renderable {
 	_keepShaderEligible(gid, flipMask) {
 		let reason;
 		if (this.orientation === "orthogonal") {
-			// a tileset the layer did not use yet, where tiles can overlap
+			// a tileset the layer did not use yet
 			if (this._usedTilesets !== undefined) {
 				const tileset = this.tilesets.getTilesetByGid(gid);
 				if (!this._usedTilesets.has(tileset)) {
 					this._usedTilesets.add(tileset);
-					reason = this._orthogonalOverlapReason();
+					reason =
+						this._orthogonalTilesetReason(tileset, this.parentApp?.renderer) ??
+						this._orthogonalOverlapReason();
 				}
 			}
 		} else if (this._shaderTileset?.contains(gid) !== true) {
@@ -1571,6 +1602,7 @@ export default class TileLayer extends Renderable {
 			cellRect ??= new Rect(0, 0, 0, 0);
 			cellRect.pos.set(frame.viewX, frame.viewY);
 			cellRect.setSize(frame.viewWidth, frame.viewHeight);
+			growToTurnedView(cellRect, rect, frame.scale);
 			renderer.drawTileLayer(this, cellRect);
 			leaveParallax(renderer, frame);
 			return;
@@ -1589,6 +1621,7 @@ export default class TileLayer extends Renderable {
 			cellRect ??= new Rect(0, 0, 0, 0);
 			cellRect.pos.set(start.x - origin.x, start.y - origin.y);
 			cellRect.setSize(rect.width, rect.height);
+			growToTurnedView(cellRect, rect);
 			renderer.translate(origin.x, origin.y);
 			renderer.drawTileLayer(this, cellRect);
 			renderer.translate(-origin.x, -origin.y);
@@ -1596,11 +1629,12 @@ export default class TileLayer extends Renderable {
 			return;
 		}
 		// a layer in its own place: the renderer is handed the view itself,
-		// or the shifted one for a camera with an offset
-		if (offsetX !== 0 || offsetY !== 0) {
+		// or the shifted one for a camera with an offset, or a turned one
+		if (offsetX !== 0 || offsetY !== 0 || rect._seesPastBox?.() === true) {
 			viewRect ??= new Rect(0, 0, 0, 0);
 			viewRect.pos.set(start.x, start.y);
-			rect = viewRect.setSize(rect.width, rect.height);
+			viewRect.setSize(rect.width, rect.height);
+			rect = growToTurnedView(viewRect, rect);
 		}
 		// dispatch to the active renderer — picks shader / preRender / perTile
 		// based on `this.renderMode` and the renderer's capabilities

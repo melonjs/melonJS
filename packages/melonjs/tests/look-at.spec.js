@@ -164,7 +164,7 @@ describe("Mesh and GLTFModel: yaw and lookAt", () => {
 	/** one triangle: its corners tell which way each axis of the file went */
 	const corners = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
-	const makeMesh = (rightHanded) => {
+	const makeMesh = (rightHanded, front) => {
 		const mesh = new Mesh(0, 0, {
 			vertices: corners,
 			uvs: new Float32Array(6),
@@ -174,6 +174,7 @@ describe("Mesh and GLTFModel: yaw and lookAt", () => {
 			scale: 1,
 			normalize: false,
 			rightHanded,
+			front,
 		});
 		/** where the file's right, up and front point in the world */
 		mesh.axes = () => {
@@ -185,7 +186,7 @@ describe("Mesh and GLTFModel: yaw and lookAt", () => {
 		return mesh;
 	};
 
-	const makeModel = (rightHanded) => {
+	const makeModel = (rightHanded, front) => {
 		const identity = {
 			translation: [0, 0, 0],
 			rotation: [0, 0, 0, 1],
@@ -213,7 +214,7 @@ describe("Mesh and GLTFModel: yaw and lookAt", () => {
 				cameras: [],
 				bounds: { min: [0, 0, 0], max: [1, 1, 1] },
 			},
-			{ scale: 1, rightHanded },
+			{ scale: 1, rightHanded, front },
 		);
 		model.axes = () => {
 			model.update(0);
@@ -389,6 +390,51 @@ describe("Mesh and GLTFModel: yaw and lookAt", () => {
 			});
 		});
 	}
+
+	it.each([
+		["Mesh, right-handed", makeMesh, true],
+		["Mesh, left-handed", makeMesh, false],
+		["GLTFModel, right-handed", makeModel, true],
+		["GLTFModel, left-handed", makeModel, false],
+	])("%s: turns the side `front` names", (_name, make, rightHanded) => {
+		const model = make(rightHanded, "-z");
+		const usual = make(rightHanded);
+		expect(usual.front).toBe("+z");
+		// the same picture, read the other way round
+		expect(model.axes()).toEqual(usual.axes());
+		expect(Math.cos(model.yaw - usual.yaw)).toBeCloseTo(-1, 6);
+		const volume = () => {
+			const [a, b, c] = model.axes();
+			return new Vector3d(...a)
+				.cross(new Vector3d(...b))
+				.dot(new Vector3d(...c));
+		};
+		const before = volume();
+
+		model.yaw = 0.8;
+		const back = model.axes()[2];
+		expectVector(back, [-Math.sin(0.8), 0, -Math.cos(0.8)]);
+		expectVector(model.axes()[1], [0, -1, 0]);
+		expect(volume()).toBeCloseTo(before, 5);
+
+		model.pos.set(4, 5, 6);
+		model.lookAt(-20, 9, 1);
+		const camera = new Camera3d(0, 0, 64, 64);
+		camera.pos.set(4, 5, 6);
+		camera.lookAt(-20, 9, 1);
+		const ahead = camera.getForward(new Vector3d());
+		expectVector(model.axes()[2], [-ahead.x, -ahead.y, -ahead.z]);
+		expect(model.axes()[1][1]).toBeLessThan(0);
+		expect(volume()).toBeCloseTo(before, 5);
+
+		// and a camera that turns with it is behind it
+		camera.followRotation = true;
+		camera.setFollowOffset(0, 0, -10);
+		model.yaw = 0.8;
+		camera.follow(model);
+		expect(camera.pos.x).toBeCloseTo(4 - 10 * Math.sin(0.8), 3);
+		expect(camera.pos.z).toBeCloseTo(6 - 10 * Math.cos(0.8), 3);
+	});
 
 	it("looks at a renderable of another container, from inside a turned one", () => {
 		const world = new Container(0, 0);

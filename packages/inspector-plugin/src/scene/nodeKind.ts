@@ -15,6 +15,7 @@ import {
 	TileLayer,
 	UIBaseElement,
 } from "melonjs";
+import { classInMap } from "../levels/tiled.ts";
 import { className } from "../util/format.ts";
 import { read } from "../util/read.ts";
 
@@ -159,8 +160,8 @@ function wordsOf(target: Renderable): string {
 
 /**
  * What tells a renderable from others of its class, when its name does not:
- * the words a text shows, the type of a 3D light, the class and the id a
- * Tiled object was given, and what its body collides as. A level's
+ * the words a text shows, the type of a 3D light, the class (its own or its
+ * tile's) and the id a Tiled object was given, and what its body collides as. A level's
  * collision shapes are twenty `Renderable`s without it, its lights a dozen
  * `Light3d`s, and a HUD's labels as many `Text`s.
  * @param target - the renderable
@@ -178,8 +179,12 @@ export function detailOf(target: Renderable): string {
 	if (target instanceof Light3d) {
 		parts.push(target.type);
 	}
-	if (typeof fields.class === "string" && fields.class !== "") {
-		parts.push(fields.class);
+	// the renderable's own, or else what the map says
+	const given = fields.class;
+	const tiledClass =
+		typeof given === "string" && given !== "" ? given : classInMap(target);
+	if (tiledClass !== undefined) {
+		parts.push(tiledClass);
 	}
 	const body = fields.body as { collisionType?: unknown } | undefined;
 	if (typeof body?.collisionType === "number") {

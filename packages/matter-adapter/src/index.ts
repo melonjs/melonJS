@@ -9,6 +9,7 @@ import * as decomp from "poly-decomp";
 // the global themselves.
 Matter.Common.setDecomp(decomp);
 
+import { Turns } from "@melonjs/adapter-utils/turns";
 import {
 	type AdapterCapabilities,
 	type BodyDefinition,
@@ -270,6 +271,8 @@ export class MatterAdapter implements PhysicsAdapter {
 	 * at addBody time so syncFromPhysics can place the sprite correctly.
 	 */
 	private readonly posOffsets = new Map<Renderable, { x: number; y: number }>();
+	/** how a body's turn is drawn, on top of how its renderable stood */
+	private readonly turns = new Turns();
 
 	/**
 	 * Shapes handed back by {@link MatterAdapter#getBodyShapes}: one reusable
@@ -433,6 +436,7 @@ export class MatterAdapter implements PhysicsAdapter {
 		this.defMap.clear();
 		this.bodyGravityScale.clear();
 		this.posOffsets.clear();
+		this.turns.clear();
 		this.reportedShapes.clear();
 	}
 
@@ -471,6 +475,17 @@ export class MatterAdapter implements PhysicsAdapter {
 		}
 	}
 
+	/**
+	 * Draw a renderable as its body is turned. The body turns about its own
+	 * origin, which sits `-posOffset` from the renderable's `pos`.
+	 * @param renderable - the renderable
+	 * @param angle - the body's angle, in radians
+	 */
+	private drawTurn(renderable: Renderable, angle: number): void {
+		const offset = this.posOffsets.get(renderable);
+		this.turns.draw(renderable, angle, -(offset?.x ?? 0), -(offset?.y ?? 0));
+	}
+
 	syncFromPhysics(): void {
 		for (const [body, renderable] of this.renderableMap) {
 			// Renderables can be destroyed mid-step (level reset, pool
@@ -493,28 +508,7 @@ export class MatterAdapter implements PhysicsAdapter {
 				renderable.pos.x = body.position.x;
 				renderable.pos.y = body.position.y;
 			}
-			// Mirror body angle onto the renderable's transform. melonJS
-			// renderables expose `currentTransform` as a Matrix3d.
-			// `Renderable.preDraw` applies the transform with the pivot at
-			// `renderable.pos`, but matter rotates the body around its
-			// centroid. For renderables whose `pos` is the top-left
-			// (anchor 0,0) with a body shape centered inside the bounds,
-			// the two pivots differ by `-posOffset` — rotating around
-			// `pos` would spin the sprite around its corner. Pre-translate
-			// by the centroid-relative offset so the rotation lands on
-			// the visible center regardless of anchor.
-			const t = renderable.currentTransform;
-			const off2 = this.posOffsets.get(renderable);
-			const cx = off2 ? -off2.x : 0;
-			const cy = off2 ? -off2.y : 0;
-			t.identity();
-			if (cx !== 0 || cy !== 0) {
-				t.translate(cx, cy);
-				t.rotate(body.angle);
-				t.translate(-cx, -cy);
-			} else {
-				t.rotate(body.angle);
-			}
+			this.drawTurn(renderable, body.angle);
 		}
 	}
 
@@ -677,6 +671,7 @@ export class MatterAdapter implements PhysicsAdapter {
 		// simulation, and the sprite is placed from `pos`. Using the
 		// anchor-shifted origin here would feed the offset back in twice and
 		// walk the renderable away from the body every step.
+		this.turns.begin(renderable);
 		this.posOffsets.set(renderable, {
 			x: renderable.pos.x - body.position.x,
 			y: renderable.pos.y - body.position.y,
@@ -830,6 +825,7 @@ export class MatterAdapter implements PhysicsAdapter {
 			this.velocityLimits.delete(renderable);
 			this.defMap.delete(renderable);
 			this.posOffsets.delete(renderable);
+			this.turns.end(renderable);
 			// `updateShape` is a remove + add, so clearing here also stops a
 			// reshaped body reporting its previous geometry
 			this.reportedShapes.delete(renderable);
@@ -999,6 +995,7 @@ export class MatterAdapter implements PhysicsAdapter {
 		if (body) {
 			this.wake(body);
 			Matter.Body.setAngle(body, angle);
+			this.drawTurn(renderable, angle);
 		}
 	}
 

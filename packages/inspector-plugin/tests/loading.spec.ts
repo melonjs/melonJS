@@ -53,6 +53,27 @@ describe("a pause around a loading screen", () => {
 		change(GAME);
 	});
 
+	it("is over once the game has drawn a frame of its own", () => {
+		const loading = () => inspector.query.overview().loading;
+		inspector.close();
+		expect(loading()).toBe(false);
+		change(state.LOADING);
+		frame();
+		expect(loading()).toBe(true);
+		// nothing of the game was updated yet
+		change(GAME);
+		expect(loading()).toBe(true);
+		frame();
+		expect(loading()).toBe(false);
+		// paused before its first frame, it has none coming
+		change(state.LOADING);
+		expect(loading()).toBe(true);
+		change(GAME);
+		state.pause();
+		expect(loading()).toBe(false);
+		state.resume();
+	});
+
 	it("lets the loading screen load, and pauses the game once it is down", () => {
 		change(state.LOADING);
 		expect(state.isPaused()).toBe(false);
