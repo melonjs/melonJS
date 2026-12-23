@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.24.0] (melonJS 2) - _unreleased_
+
+### Fixed
+- Path2D: a path has the shape the browser's `Path2D` gives it, for `renderer.path2D` on every renderer and for `renderer.arcTo()` and the curves on WebGL and WebGPU. A curve or an `arcTo()` right after a `moveTo()` started from the last point drawn, so a hole whose outline starts with a curve was torn open; `arcTo()` rounds a corner to the left too, and draws a line where there is no corner instead of writing `NaN`; `ellipse()` over part of a turn stops at its end angle instead of coming back to its start; `arc()` and `ellipse()` no longer turn all the way round for angles that lie more than a turn back
+
 ## [20.23.0] (melonJS 2) - _2026-12-22_
 
 ### Added

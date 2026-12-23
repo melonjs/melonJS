@@ -1,4 +1,5 @@
 import { TAU } from "./../math/math.ts";
+import { arcSweep } from "../video/utils/tessellation.js";
 import { earcut } from "./earcut.ts";
 import { type Point, pointPool } from "./point.ts";
 import { endpointToCenterParameterization } from "./toarccanvas.ts";
@@ -488,66 +489,13 @@ class Path2D {
 		endAngle: number,
 		anticlockwise = false,
 	) {
-		// based on from https://github.com/karellodewijk/canvas-webgl/blob/master/canvas-webgl.js
-		//bring angles all in [0, 2*PI] range
-		if (startAngle === endAngle) {
-			return;
-		}
-		const fullCircle = anticlockwise
-			? Math.abs(startAngle - endAngle) >= TAU
-			: Math.abs(endAngle - startAngle) >= TAU;
-
-		startAngle = startAngle % TAU;
-		endAngle = endAngle % TAU;
-
-		if (startAngle < 0) {
-			startAngle += TAU;
-		}
-		if (endAngle < 0) {
-			endAngle += TAU;
-		}
-
-		if (startAngle >= endAngle) {
-			endAngle += TAU;
-		}
-
-		let diff = endAngle - startAngle;
-		let direction = 1;
-		if (anticlockwise) {
-			direction = -1;
-			diff = TAU - diff;
-		}
-
-		if (fullCircle) {
-			diff = TAU;
-		}
-
-		const length = diff * radius;
-		const nr_of_interpolation_points = length / this.arcResolution;
-		const dangle = diff / nr_of_interpolation_points;
-		const angleStep = dangle * direction;
-
-		this.connectTo(
-			x + radius * Math.cos(startAngle),
-			y + radius * Math.sin(startAngle),
-		);
-
-		let angle = startAngle;
-		for (let j = 0; j < nr_of_interpolation_points; j++) {
-			this.lineTo(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
-			angle += angleStep;
-		}
-
-		this.lineTo(
-			x + radius * Math.cos(endAngle),
-			y + radius * Math.sin(endAngle),
-		);
-
-		this.isDirty = true;
+		this.ellipse(x, y, radius, radius, 0, startAngle, endAngle, anticlockwise);
 	}
 
 	/**
 	 * adds a circular arc to the path with the given control points and radius, connected to the previous point by a straight line.
+	 * It rounds the corner at the first control point, whichever way the path turns there. Where there is no corner
+	 * (the three points are in line, or two of them are the same) it is a straight line to the first control point.
 	 * @param x1 - the x-axis coordinate of the first control point.
 	 * @param y1 - the y-axis coordinate of the first control point.
 	 * @param x2 - the x-axis coordinate of the second control point.
@@ -561,14 +509,9 @@ class Path2D {
 	 * path.lineTo(50, 50);
 	 */
 	arcTo(x1: number, y1: number, x2: number, y2: number, radius: number) {
-		const points = this.points;
-		const startPoint = this.startPoint;
-		const lastPoint =
-			points.length === 0 ? startPoint : points[points.length - 1];
-
 		// based on from https://github.com/karellodewijk/canvas-webgl/blob/master/canvas-webgl.js
-		const x0 = lastPoint.x;
-		const y0 = lastPoint.y;
+		const x0 = this.startPoint.x;
+		const y0 = this.startPoint.y;
 		//a = -incoming vector, b = outgoing vector to x1, y1
 		let a0 = x0 - x1;
 		let a1 = y0 - y1;
@@ -582,10 +525,19 @@ class Path2D {
 		a1 /= l_a;
 		b0 /= l_b;
 		b1 /= l_b;
+
+		// the sine of the corner, positive where the path turns left
+		const sine = a0 * b1 - a1 * b0;
+		// no corner to round: the points are in line, or two of them are the
+		// same (NaN). The path goes to the control point, as it does in Canvas
+		if (radius === 0 || !(Math.abs(sine) > 1e-6)) {
+			this.connectTo(x1, y1);
+			return;
+		}
 		const angle = Math.atan2(a1, a0) - Math.atan2(b1, b0);
 
 		//work out tangent points using tan(θ) = opposite / adjacent; angle/2 because hypotenuse is the bisection of a,b
-		const tan_angle_div2 = Math.tan(angle / 2);
+		const tan_angle_div2 = Math.abs(Math.tan(angle / 2));
 		const adj_l = radius / tan_angle_div2;
 
 		const tangent1_pointx = x1 + a0 * adj_l;
@@ -614,7 +566,7 @@ class Path2D {
 			tangent2_pointx - centerx,
 		);
 
-		this.arc(centerx, centery, radius, startAngle, endAngle);
+		this.arc(centerx, centery, radius, startAngle, endAngle, sine > 0);
 	}
 
 	/**
@@ -645,45 +597,9 @@ class Path2D {
 		anticlockwise = false,
 	) {
 		// based on from https://github.com/karellodewijk/canvas-webgl/blob/master/canvas-webgl.js
-		if (startAngle === endAngle) {
-			return;
-		}
-		const fullCircle = anticlockwise
-			? Math.abs(startAngle - endAngle) >= TAU
-			: Math.abs(endAngle - startAngle) >= TAU;
+		const direction = anticlockwise ? -1 : 1;
+		const sweep = arcSweep(startAngle, endAngle, anticlockwise);
 
-		//bring angles all in [0, 2*PI] range
-		startAngle = startAngle % TAU;
-		endAngle = endAngle % TAU;
-		if (startAngle < 0) {
-			startAngle += TAU;
-		}
-		if (endAngle < 0) {
-			endAngle += TAU;
-		}
-
-		if (startAngle >= endAngle) {
-			endAngle += TAU;
-		}
-
-		let diff = endAngle - startAngle;
-
-		let direction = 1;
-		if (anticlockwise) {
-			direction = -1;
-			diff = TAU - diff;
-		}
-
-		if (fullCircle) {
-			diff = TAU;
-		}
-
-		const length = (diff * radiusX + diff * radiusY) / 2;
-		const nr_of_interpolation_points = length / this.arcResolution;
-		const dangle = diff / nr_of_interpolation_points;
-		const angleStep = dangle * direction;
-
-		let angle = startAngle;
 		const cos_rotation = Math.cos(rotation);
 		const sin_rotation = Math.sin(rotation);
 
@@ -693,7 +609,15 @@ class Path2D {
 			x + sx * cos_rotation - sy * sin_rotation,
 			y + sx * sin_rotation + sy * cos_rotation,
 		);
+		if (sweep === 0) {
+			return;
+		}
 
+		const length = (sweep * radiusX + sweep * radiusY) / 2;
+		const nr_of_interpolation_points = length / this.arcResolution;
+		const angleStep = (sweep / nr_of_interpolation_points) * direction;
+
+		let angle = startAngle;
 		for (let j = 0; j < nr_of_interpolation_points; j++) {
 			const _x1 = radiusX * Math.cos(angle);
 			const _y1 = radiusY * Math.sin(angle);
@@ -702,10 +626,14 @@ class Path2D {
 			this.lineTo(_x2, _y2);
 			angle += angleStep;
 		}
-		// close the ellipse
+
+		// stop exactly at the end angle, or where a full turn started
+		angle = sweep === TAU ? startAngle : startAngle + sweep * direction;
+		const ex = radiusX * Math.cos(angle);
+		const ey = radiusY * Math.sin(angle);
 		this.lineTo(
-			x + sx * cos_rotation - sy * sin_rotation,
-			y + sx * sin_rotation + sy * cos_rotation,
+			x + ex * cos_rotation - ey * sin_rotation,
+			y + ex * sin_rotation + ey * cos_rotation,
 		);
 		this.isDirty = true;
 	}
@@ -722,11 +650,10 @@ class Path2D {
 	 * path.quadraticCurveTo(50, 0, 100, 50); // one control point at (50, 0)
 	 */
 	quadraticCurveTo(cpX: number, cpY: number, x: number, y: number) {
-		const points = this.points;
-		const startPoint = this.startPoint;
-		// capture coordinates (not reference) since lineTo mutates startPoint
-		const lx = points.length === 0 ? startPoint.x : points[points.length - 1].x;
-		const ly = points.length === 0 ? startPoint.y : points[points.length - 1].y;
+		// where the pen is, not the last point drawn: a moveTo may have come in
+		// between. Coordinates, not the reference, since lineTo mutates startPoint
+		const lx = this.startPoint.x;
+		const ly = this.startPoint.y;
 		const endPoint = pointPool.get().set(x, y);
 		const controlPoint = pointPool.get().set(cpX, cpY);
 		// estimate curve length via control polygon
@@ -772,11 +699,10 @@ class Path2D {
 		x: number,
 		y: number,
 	) {
-		const points = this.points;
-		const startPoint = this.startPoint;
-		// capture coordinates (not reference) since lineTo mutates startPoint
-		const lx = points.length === 0 ? startPoint.x : points[points.length - 1].x;
-		const ly = points.length === 0 ? startPoint.y : points[points.length - 1].y;
+		// where the pen is, not the last point drawn: a moveTo may have come in
+		// between. Coordinates, not the reference, since lineTo mutates startPoint
+		const lx = this.startPoint.x;
+		const ly = this.startPoint.y;
 		const endPoint = pointPool.get().set(x, y);
 		const controlPoint1 = pointPool.get().set(cp1X, cp1Y);
 		const controlPoint2 = pointPool.get().set(cp2X, cp2Y);
@@ -870,7 +796,8 @@ class Path2D {
 		this.lineTo(x, y + radius);
 		this.arcTo(x, y, x + radius, y, radius);
 
-		this.isDirty = true;
+		// as Canvas does, leave the pen on the corner of the rectangle
+		this.moveTo(x, y);
 	}
 }
 
