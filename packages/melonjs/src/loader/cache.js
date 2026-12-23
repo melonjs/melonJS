@@ -30,6 +30,9 @@ export const binList = {};
 // contains all the JSON files
 export const jsonList = {};
 
+// contains all the XML files, parsed
+export const xmlList = {};
+
 // contains all the video files
 export const videoList = {};
 
@@ -72,6 +75,7 @@ const cacheByType = {
 	binary: binList,
 	image: imgList,
 	json: jsonList,
+	xml: xmlList,
 	...Object.fromEntries(
 		MAP_TYPES.map((type) => {
 			return [type, tmxList];
@@ -351,6 +355,28 @@ export function getJSON(elt) {
 	elt = "" + elt;
 	if (elt in jsonList) {
 		return jsonList[elt];
+	}
+	return null;
+}
+
+/**
+ * Get a loaded XML file (an `"xml"` asset), parsed.
+ * @param {string} elt - the asset name
+ * @returns {Document} the parsed document, or `null` if none is loaded
+ * under that name
+ * @example
+ * // a texture atlas described in XML: its image and its description share a name
+ * const atlas = new TextureAtlas(loader.getXML("vehicles"), loader.getImage("vehicles"));
+ * // any other file, through the browser's own DOM methods
+ * const waves = loader.getXML("waves").getElementsByTagName("wave");
+ * @since 20.24.0
+ * @category Assets
+ */
+export function getXML(elt) {
+	// force as string
+	elt = "" + elt;
+	if (elt in xmlList) {
+		return xmlList[elt];
 	}
 	return null;
 }

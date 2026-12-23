@@ -97,6 +97,7 @@ an import change and a gravity re-tune.
 | stacking, towers, catapult and destruction puzzles | planck, or Rapier for many pieces | an iterative solver keeps a pile crisp; Rapier is built for many bodies at once |
 | pool, billiards, mini-golf: few bodies, a capped top speed | any rigid-body adapter, matter included | give matter enough `subSteps` that a ball moves less than its radius per sub-step: the `pool-matter` example's break, about 30 px a frame on 16 px balls, runs on 2 |
 | pinball, physical bullets: bodies much faster than their own size, with no useful cap | planck or Rapier | continuous collision (planck's `setBullet`, Rapier's `enableCcd`); matter has none, and each sub-step is a full extra solve |
+| 3D racing, anything on wheels under `Camera3d` | Rapier 3D | `adapter.addVehicle(car, { wheels })` (1.2): suspension, `engineForce`, `brake`, `steering`, and tyre grip, rather than a joint for each wheel or a velocity set by hand |
 | vehicles, ragdolls, ropes, chains, doors, lifts | planck or Rapier | `world.addJoint()` makes hinge, rope, weld and slider joints the same way on both; matter has only its own constraints, through `adapter.matter` |
 | casual physics toy, prototype, game jam | matter | it works in pixels, so there is nothing to convert; its softer stacking does not show |
 | sandbox with lots of debris | Rapier | many bodies at once |
@@ -782,6 +783,26 @@ app.world.addChild(crate, crate.depth);   // the depth, or autoDepth renumbers i
   geometry. A moving prop is a `ConvexHull3d`, or several shapes.
 - **Move a 3D body with `setPosition` and `setRotation`**, never by writing
   `pos` or `currentTransform`: the next step writes them back from the body.
+- **A car is `adapter.addVehicle(car, { wheels })`** (Rapier 3D adapter 1.2),
+  not four bodies on hinges. Its front is the body's +Z side: a glTF modelled
+  facing the file's +Z loads the other way round, so set `car.yaw = 0` before
+  adding it, and one modelled facing -Z is right as it loads. The body's shapes
+  stay clear of the ground, which the wheels hold it off. A `Capsule3d`
+  standing at each corner is a good body: round, it glances off a wall where
+  the corner of a box digs in, and upright, it does not slide under the car in
+  front, as a `Sphere` does. A car
+  that tips over or rears up carries its weight too high: `centerOfMass: { y }`,
+  low down, and its shapes about as high, as a hit above the centre of mass
+  tips a car where one level with it knocks it away. For cars that bump: a
+  `density` for each (a truck shoves a racer), a `restitution`, and
+  `frictionSlip` near 1, or tyres that never let go swallow a hit from the
+  side. A positive
+  `steering` goes right; a lower `sideFriction` (about 1) drifts, the same for a
+  car of any size. With a
+  `GLTFModel` whose wheels are parts of their own, a wheel is
+  `{ node: "wheel-fl", steering: true }` (20.24): the model gives its place and
+  size, and the adapter draws it steered and rolling. The adapter's README has
+  the whole of it.
 - **Joints take a `z`**: `anchorA`, `anchorB` and `axis` may carry one, and a
   hinge turns about `axis` (default Z, as in 2D), given in `a`'s own space.
   Bodies are joined as they stand, however each is turned. `maxVelocity`
@@ -1308,6 +1329,14 @@ shape that is close enough at every angle (a circle, or a square for
 90° steps), or rotate the shapes yourself with `body.rotate(angle)` — which
 does rotate them, unlike `setAngle()`.
 
+Every adapter draws the turn on top of the `currentTransform` the renderable
+had when its body was made. So scale, flip or turn a sprite **before**
+`addChild()`, with shapes of the size it is drawn at, and write only the angle
+afterwards (`adapter.setAngle(sprite, rad)`): on the rigid-body adapters each
+step writes the transform again from the body. The 2D ones drew the renderable
+plain before planck adapter 1.9.1, matter adapter 1.8.2 and Rapier 2D adapter
+1.2.1.
+
 The visual turn pivots on the centre of the body's shapes, where they are
 drawn and collide, whatever the renderable's `anchorPoint`. Before 20.13 it
 ignored the anchor, so a centre-anchored renderable turned about its
@@ -1522,6 +1551,7 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | a body falls through a `TriangleMesh3d` floor (built-in, before 20.19) | the built-in resolved it as its bounding box, of no thickness for a flat floor. Since 20.19 a `Sphere` or a `Capsule3d` lands on its triangles; a `Box3d` or a hull still meets the box, so give that mover a `Sphere` or a `Capsule3d`, or use the Rapier 3D adapter |
 | a `ConvexHull3d` body collides as a box, and no body ever tips over (built-in) | the built-in approximates a hull by an upright bounding box (a `Capsule3d` too before 20.19) and never turns a body; the Rapier 3D adapter builds them exactly and turns them |
 | "unsupported shape type Rect" from the Rapier 3D adapter | a 2D shape has no depth; give the body a `Box3d` (or a `Sphere` for an `Ellipse`) |
+| a sprite, or a tile object resized, rotated or flipped in Tiled, is drawn upright and at its own size with planck, matter or Rapier 2D | the adapter wrote the body's turn over the renderable's transform | update the adapter (planck 1.9.1, matter 1.8.2, Rapier 2D 1.2.1), and scale before `addChild()` |
 | a mesh under the Rapier 3D adapter snaps back after its `currentTransform` is changed | the adapter writes the turn every step, from the transform the mesh had when its body was made; turn it with `setRotation` |
 | 3D bodies start one behind the other along Z | added without a depth, so `autoDepth` numbered them; `addChild(child, child.depth)` |
 | the console says the built-in "resolves a ConvexHull3d as its bounding Box3d" (before 20.19 a Capsule3d or a TriangleMesh3d too), or keeps only the turn or spin about Z, and names `@melonjs/rapier3d-adapter` | the game asks the built-in for real 3D it can only approximate: a hull shape, or a turn or spin about X or Y. Once per page. Use the Rapier 3D adapter, or a `Box3d` / `Sphere` / `Capsule3d` and turns about Z, which the built-in resolves exactly and never warns about |

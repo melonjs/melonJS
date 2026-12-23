@@ -1,12 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	Application,
+	Box3d,
 	boot,
 	Camera2d,
 	Camera3d,
+	Container,
 	Frustum,
 	Matrix3d,
+	Mesh,
 	Renderable,
+	timer,
 	Vector2d,
 	Vector3d,
 	video,
@@ -353,6 +357,145 @@ describe("Camera3d", () => {
 			expect(cam.pos.z).toBe(190); // target.z + -10
 		});
 
+		it("follow() starts at the target, then trails behind it by its damping", () => {
+			const cam = new Camera3d(0, 0, 800, 600);
+			const target = new Vector3d(100, 50, 200);
+			cam.setFollowOffset(0, -5, -10);
+			cam.follow(target, cam.AXIS.BOTH, 0.1);
+			expect(cam.pos.x).toBe(100);
+			expect(cam.pos.y).toBe(45);
+			expect(cam.pos.z).toBe(190);
+
+			// one frame at the target rate covers the damping's share
+			target.set(200, 150, 300);
+			cam.updateTarget(1000 / timer.maxfps);
+			expect(cam.pos.x).toBeCloseTo(110, 3);
+			expect(cam.pos.y).toBeCloseTo(55, 3);
+			expect(cam.pos.z).toBeCloseTo(200, 3);
+		});
+
+		it("a damped follow is as fast at any frame rate", () => {
+			const after = (frames) => {
+				const cam = new Camera3d(0, 0, 800, 600);
+				const target = new Vector3d(0, 0, 0);
+				cam.follow(target, cam.AXIS.BOTH, 0.1);
+				target.set(100, 0, 100);
+				for (let i = 0; i < frames; i++) {
+					cam.updateTarget(500 / frames);
+				}
+				return cam.pos.z;
+			};
+			expect(after(15)).toBeCloseTo(after(60), 3);
+			expect(after(60)).toBeGreaterThan(90);
+		});
+
+		it("follow() without a damping stays exactly on the target", () => {
+			const cam = new Camera3d(0, 0, 800, 600);
+			const target = new Vector3d(0, 0, 0);
+			cam.follow(target);
+			target.set(100, 20, 300);
+			cam.updateTarget(16);
+			expect(cam.pos.x).toBe(100);
+			expect(cam.pos.y).toBe(20);
+			expect(cam.pos.z).toBe(300);
+		});
+
+		/** a turn of a renderable about the vertical */
+		const facing = (yaw) => {
+			const target = new Renderable(100, 50, 32, 32);
+			target.depth = 200;
+			target.currentTransform.rotate(yaw, new Vector3d(0, 1, 0));
+			return target;
+		};
+
+		it("followRotation keeps the camera behind its target, facing the same way", () => {
+			for (const yaw of [0, 0.7, Math.PI / 2, -2.5]) {
+				const cam = new Camera3d(0, 0, 800, 600);
+				cam.setFollowOffset(3, -5, -10);
+				cam.pitch = -0.4;
+				cam.followRotation = true;
+				cam.follow(facing(yaw), cam.AXIS.BOTH, 0.1);
+				expect(cam.yaw).toBeCloseTo(yaw, 5);
+				expect(cam.pitch).toBe(-0.4);
+				// ten behind it, and three to its right
+				const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+				expect(cam.pos.x).toBeCloseTo(100 - 10 * sin + 3 * cos, 3);
+				expect(cam.pos.y).toBeCloseTo(45, 3);
+				expect(cam.pos.z).toBeCloseTo(200 - 10 * cos - 3 * sin, 3);
+			}
+		});
+
+		it("followRotation reads a model's own yaw, whichever way its file faces", () => {
+			const cam = new Camera3d(0, 0, 800, 600);
+			const model = new Mesh(0, 0, {
+				vertices: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+				uvs: new Float32Array(6),
+				indices: new Uint16Array([0, 1, 2]),
+				width: 10,
+				rightHanded: true,
+			});
+			model.yaw = 1.2;
+			cam.followRotation = true;
+			cam.follow(model);
+			expect(cam.yaw).toBeCloseTo(1.2, 5);
+		});
+
+		it("followRotation turns by rotationDamping, the shorter way, round the target", () => {
+			const cam = new Camera3d(0, 0, 800, 600);
+			const target = facing(3);
+			cam.setFollowOffset(0, 0, -10);
+			cam.followRotation = true;
+			cam.rotationDamping = 0.1;
+			cam.follow(target, cam.AXIS.BOTH, 0.1);
+			target.currentTransform
+				.identity()
+				.rotate(3 - 2 * Math.PI + 1, new Vector3d(0, 1, 0));
+			for (let i = 0; i < 5; i++) {
+				cam.updateTarget(1000 / timer.maxfps);
+				// on its circle all the way: it does not cut across
+				expect(Math.hypot(cam.pos.x - 100, cam.pos.z - 200)).toBeCloseTo(10, 3);
+			}
+			expect(cam.yaw).toBeCloseTo(3 + 1 - 0.9 ** 5, 3);
+			// 0 holds it
+			cam.rotationDamping = 0;
+			const held = cam.yaw;
+			cam.updateTarget(100);
+			expect(cam.yaw).toBeCloseTo(held, 10);
+		});
+
+		it("its pitch is an angle of its view, past 1 too: it leans nothing in 2D", () => {
+			const cam = new Camera3d(0, 0, 800, 600);
+			const projection = [...cam.projectionMatrix.val];
+			const { left, top, right, bottom } = cam.worldView;
+			const at = cam.localToWorld(20, 30);
+			cam.pitch = 1.4;
+			expect(cam.pitch).toBe(1.4);
+			expect([...cam.projectionMatrix.val]).toEqual(projection);
+			const seen = cam.worldView;
+			expect([seen.left, seen.top, seen.right, seen.bottom]).toEqual([
+				left,
+				top,
+				right,
+				bottom,
+			]);
+			const again = cam.localToWorld(20, 30);
+			expect([again.x, again.y]).toEqual([at.x, at.y]);
+			expect(cam.getForward(new Vector3d()).y).toBeCloseTo(-Math.sin(1.4), 5);
+		});
+
+		it("followRotation leaves the camera's yaw alone for a position, and is off after a reset", () => {
+			const cam = new Camera3d(0, 0, 800, 600);
+			cam.yaw = 0.5;
+			cam.followRotation = true;
+			cam.setFollowOffset(0, 0, -10);
+			cam.follow(new Vector3d(1, 2, 3));
+			expect(cam.yaw).toBe(0.5);
+			expect(cam.pos.z).toBe(-7);
+			cam.reset();
+			expect(cam.followRotation).toBe(false);
+			expect(cam.rotationDamping).toBe(1);
+		});
+
 		it("updateTarget with Renderable target uses target.pos", () => {
 			const cam = new Camera3d(0, 0, 800, 600);
 			const target = new Renderable(10, 20, 32, 32);
@@ -397,6 +540,45 @@ describe("Camera3d", () => {
 			expect(cam.pos.x).toBe(50);
 			expect(cam.pos.y).toBe(60);
 			expect(cam.pos.z).toBe(70);
+		});
+	});
+
+	describe("isVisible of a mesh modelled away from its origin", () => {
+		/** a road 2 wide and 400 long, from its origin forward */
+		const road = (settings = {}) => {
+			return new Mesh(0, 0, {
+				shape: new Box3d(0, 0, 200, 2, 0, 400),
+				...settings,
+			});
+		};
+		const camera = (x, y, z) => {
+			const cam = new Camera3d(0, 0, 800, 600);
+			cam.setPosition(x, y, z);
+			cam.update(16);
+			return cam;
+		};
+
+		it("sees the far end of one whose origin is behind it", () => {
+			expect(camera(0, -10, 100).isVisible(road())).toBe(true);
+		});
+
+		it("does not see one that is all behind it", () => {
+			expect(camera(0, -10, 700).isVisible(road())).toBe(false);
+		});
+
+		it("follows its turn, its scale and its parents", () => {
+			// turned round, it runs the other way
+			const turned = road();
+			turned.rotate(Math.PI, new Vector3d(0, 1, 0));
+			expect(camera(0, -10, 300).isVisible(turned)).toBe(false);
+			expect(camera(0, -10, -300).isVisible(turned)).toBe(true);
+			// three times as long
+			expect(camera(0, -10, 900).isVisible(road({ scale: 3 }))).toBe(true);
+			const parent = new Container(0, 0, 10, 10);
+			const child = road();
+			parent.addChild(child, 0);
+			parent.pos.z = 600;
+			expect(camera(0, -10, 700).isVisible(child)).toBe(true);
 		});
 	});
 

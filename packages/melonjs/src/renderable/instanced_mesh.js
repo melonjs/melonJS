@@ -95,6 +95,11 @@ const _dirtySpan = [0, 0];
  * act as the **group** transform: moving an `InstancedMesh` moves every
  * instance with one uniform write and re-uploads nothing.
  *
+ * An instance is placed in the space of the model, before that transform: in
+ * the model's units, not in pixels, with Y up. In a `rightHanded` mesh, which
+ * every glTF is, Z goes the other way too: the place (x, y, z) in the world is
+ * `translate(x / scale, -y / scale, -z / scale)` in a set at the origin.
+ *
  * Requires a GPU backend (`renderer.supportsInstancing`). Under the Canvas
  * renderer (2D camera only) the instances are drawn one at a time through
  * the ordinary CPU mesh path: a last-resort fallback that keeps them
@@ -330,7 +335,7 @@ export default class InstancedMesh extends Mesh {
 
 	/**
 	 * Append an instance, growing the buffer as needed.
-	 * @param {Matrix3d} [transform] - where this instance sits, relative to the group. Defaults to the group origin.
+	 * @param {Matrix3d} [transform] - where this instance sits in the group, in the space of the model (see the class). Defaults to the group origin.
 	 * @param {object} [options] - optional per-instance slots
 	 * @param {Color} [options.color] - instance colour (requires `instanceColors`)
 	 * @param {number[]} [options.data] - four numbers for the custom slot (requires `instanceData`)
@@ -387,7 +392,7 @@ export default class InstancedMesh extends Mesh {
 	/**
 	 * Place one instance.
 	 * @param {number} index - the instance to place
-	 * @param {Matrix3d} transform - where it sits, relative to the group
+	 * @param {Matrix3d} transform - where it sits in the group, in the space of the model (see the class)
 	 */
 	setInstance(index, transform) {
 		if (index < 0 || index >= this._instanceCount) {

@@ -19,6 +19,7 @@ import {
 	type World,
 } from "melonjs";
 import * as planck from "planck";
+import { Turns } from "./turns.ts";
 
 declare const __VERSION__: string;
 
@@ -367,6 +368,8 @@ export class PlanckAdapter implements PhysicsAdapter {
 	 * `syncFromPhysics` can place the sprite correctly.
 	 */
 	private readonly posOffsets = new Map<Renderable, { x: number; y: number }>();
+	/** how a body's turn is drawn, on top of how its renderable stood */
+	private readonly turns = new Turns();
 	/**
 	 * Saved reference to the body's native `applyForce` BEFORE we splice
 	 * the portable helper of the same name. Adapter methods that need
@@ -509,6 +512,7 @@ export class PlanckAdapter implements PhysicsAdapter {
 		this.pendingLimits = new WeakMap();
 		this.defMap.clear();
 		this.posOffsets.clear();
+		this.turns.clear();
 		this.reportedShapes.clear();
 		this.started.clear();
 		this.dispatching.length = 0;
@@ -580,6 +584,17 @@ export class PlanckAdapter implements PhysicsAdapter {
 		}
 	}
 
+	/**
+	 * Draw a renderable as its body is turned. The body turns about its own
+	 * origin, which sits `-posOffset` from the renderable's `pos`.
+	 * @param renderable - the renderable
+	 * @param angle - the body's angle, in radians
+	 */
+	private drawTurn(renderable: Renderable, angle: number): void {
+		const offset = this.posOffsets.get(renderable);
+		this.turns.draw(renderable, angle, -(offset?.x ?? 0), -(offset?.y ?? 0));
+	}
+
 	syncFromPhysics(): void {
 		for (const [body, renderable] of this.renderableMap) {
 			// Renderables can be destroyed mid-step (level reset, pool
@@ -599,23 +614,7 @@ export class PlanckAdapter implements PhysicsAdapter {
 				renderable.pos.x = px;
 				renderable.pos.y = py;
 			}
-			// Mirror body angle onto the renderable's transform. Same
-			// centroid-relative rotation pivot as matter-adapter — planck
-			// rotates around the body's anchor (which we set to the shape
-			// centroid at addBody time), but `Renderable.preDraw` pivots
-			// at `renderable.pos`. The difference is exactly `-posOffset`.
-			const angle = body.getAngle();
-			const t = renderable.currentTransform;
-			const cx = off ? -off.x : 0;
-			const cy = off ? -off.y : 0;
-			t.identity();
-			if (cx !== 0 || cy !== 0) {
-				t.translate(cx, cy);
-				t.rotate(angle);
-				t.translate(-cx, -cy);
-			} else {
-				t.rotate(angle);
-			}
+			this.drawTurn(renderable, body.getAngle());
 		}
 	}
 
@@ -765,6 +764,7 @@ export class PlanckAdapter implements PhysicsAdapter {
 		// frame (`pos - anchor`), so the anchor has to come back on here or
 		// every sync would pull the sprite to `pos - anchor` and a body that
 		// never moved would appear to jump on its first step.
+		this.turns.begin(renderable);
 		this.posOffsets.set(renderable, {
 			x: anchorX - centroid.x,
 			y: anchorY - centroid.y,
@@ -994,6 +994,7 @@ export class PlanckAdapter implements PhysicsAdapter {
 			this.velocityLimits.delete(renderable);
 			this.defMap.delete(renderable);
 			this.posOffsets.delete(renderable);
+			this.turns.end(renderable);
 			// `updateShape` is a remove + add, so this also stops a reshaped
 			// body reporting its previous geometry
 			this.reportedShapes.delete(renderable);
@@ -1261,6 +1262,7 @@ export class PlanckAdapter implements PhysicsAdapter {
 		const body = this.bodyMap.get(renderable);
 		if (body) {
 			body.setTransform(body.getPosition(), angle);
+			this.drawTurn(renderable, angle);
 		}
 	}
 

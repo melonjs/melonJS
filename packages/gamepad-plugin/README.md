@@ -225,7 +225,7 @@ A press lasts until a frame has seen it, however quick the tap: a thumb tapping 
 ```ts
 const gamepad = plugin.cache.gamepad as GamepadPlugin;
 
-// a stage that only needs a tap
+// a stage that only needs a tap: a menu, whose buttons the controls would cover
 gamepad.enabled = false;
 
 // light the use button only when there is something in reach

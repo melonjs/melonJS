@@ -1,6 +1,6 @@
 {
 	"name": "@melonjs/inspector-plugin",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "A scene inspector for melonJS games: the scene tree and properties of a running game, 2D and 3D, with a query API and an MCP server for coding assistants",
 	"homepage": "https://www.npmjs.com/package/@melonjs/inspector-plugin",
 	"type": "module",

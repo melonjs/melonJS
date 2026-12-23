@@ -288,6 +288,46 @@ app.world.addJoint({
 - **The world keeps the joint.** It is removed when either body leaves the world, and built again by `world.setAdapter()`. `updateShape()` keeps the body, so it keeps its joints too, `joint.native` included.
 - **Motors and the rest of Rapier's joint settings** are on the Rapier joint itself, `joint.native` (a `RevoluteImpulseJoint`, …). That code is Rapier-only, and the setting is lost when `setAdapter()` builds the joint again.
 
+## Vehicles
+
+`adapter.addVehicle()` puts a body on wheels. Each wheel is sprung from the body and holds it off the ground, so the body's own shapes are its coachwork, clear of the ground. Its front is its +Z side, away from a camera that has not turned. A glTF model whose front is the file's +Z side loads facing the other way: set `car.yaw = 0` before adding it to the world. One made facing -Z, as Kenney's cars are, is right as it loads: give it `front: "-z"` (melonJS 20.24), so that `yaw`, `lookAt()` and a camera's `followRotation` know its nose from its tail.
+
+```ts
+const car = new GLTFModel("racer", { scale: 64, lit: true });
+car.bodyDef = { type: "dynamic", shapes: [new Box3d(0, -15, 0, 32, 14, 55)] };
+app.world.addChild(car, 0);
+
+const vehicle = adapter.addVehicle(car, {
+    sideFriction: 3, // for every wheel; a wheel can have its own
+    wheels: [
+        // the parts of the model that are its wheels, by their names in the file
+        { node: "wheel-fl", steering: true },
+        { node: "wheel-fr", steering: true },
+        { node: "wheel-bl", traction: true },
+        { node: "wheel-br", traction: true },
+    ],
+});
+
+// in the car's update()
+vehicle.engineForce = input.getAxis("brake", "gas") * 900; // negative drives backward
+vehicle.steering = input.getAxis("left", "right") * 0.4; // radians, positive to the right
+vehicle.brake = input.isKeyPressed("stop") ? 600 : 0;
+
+vehicle.speed; // px/s toward its front, negative backward
+vehicle.isInContact; // any wheel on the ground; each wheel has its own
+```
+
+- **A wheel is a `node` of the car's model**, which says where it is and how large, or is given a place and a radius: `{ x: -20, y: 8, z: 26, radius: 10, renderable: frontLeft }`, measured from the car's `pos`. Its `renderable`, if it has one, goes in the same container as the car, not inside it. The adapter places, steers and rolls either. `node` needs melonJS 20.24 and a `GLTFModel` whose wheels are parts of their own; `car.getNodeNames()` lists them.
+- **Forces are the adapter's**: a vehicle gains `engineForce / mass` px/s each second, as with `applyForce`, and `brake` takes as much off. They last until changed, and while the brake is on the engine does not push.
+- **Grip.** `sideFriction` is how fast a tyre stops a sideways slide: `5` (the default) holds the road, about `1` drifts, whatever the size and the weight of the car. `frictionSlip` is how much it holds at all: `10.5` by default, below `1` it is on ice. Both can be changed on a wheel while it runs, for an oil slick or a handbrake.
+- **Weight.** A body carries it in the middle of its shapes. `centerOfMass: { y: 5 }`, in pixels from the car's `pos`, puts it lower: as low as the middle of the wheels, a car neither tips over in a bend nor rears up when it drives off. An axis left out stays where the shapes have it.
+- **Cars that bump into each other.** Give each a `density` in its `bodyDef`, so that a truck shoves a racer, and a `restitution`. Keep the shapes about as high as the centre of mass: a hit level with it knocks the car away, one above it tips it over. A `Capsule3d` standing at each corner glances off a wall and does not slide under the car in front, as a `Sphere` does. With the default `frictionSlip` the tyres never let go, and a hit from the side goes nowhere: about `1` lets it slide.
+- **Suspension.** `suspensionLength` (default: the wheel's radius) and `suspensionTravel` are in pixels, `suspensionStiffness` does not depend on the mass, and `suspensionDamping` goes from `0`, bouncing, to `1`, not at all.
+- **Ground** is any body the car collides with, except sensors: a finish line or a pickup does not lift it.
+- **`adapter.getVehicle(renderable)`** gives the vehicle a body carries, or `undefined`: the car just hit, in a collision handler.
+- **It goes with its body.** `adapter.removeVehicle(vehicle)` takes the wheels off alone. `world.setAdapter()` rebuilds the body but not the vehicle: add it again.
+- `vehicle.controller` is Rapier's own `DynamicRayCastVehicleController`, in meters, for the rest.
+
 ## Rapier features
 
 `adapter.rapier` is the Rapier module and `adapter.world` the Rapier world, for what the portable interface does not cover. Code that uses them is Rapier-only; test `app.world.physic === "rapier3d"` to branch.

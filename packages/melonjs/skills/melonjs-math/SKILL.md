@@ -1,6 +1,6 @@
 ---
 name: melonjs-math
-description: "Use this skill for vector and matrix maths in melonJS — Vector2d, Vector3d, their observable variants, Matrix2d, Matrix3d, and the math utility functions. Covers which methods mutate and which allocate, the vector pool and when clone() is the wrong tool, interpolation with lerp, lerpAngle, slerp, damp and moveTowards, and the argument defaults that silently drop a component. Triggers on: Vector2d, Vector3d, ObservableVector2d, ObservableVector3d, Matrix2d, Matrix3d, Quaternion, vector, vector maths, dot, cross, normalize, length, distance, angle, lerp, lerpAngle, slerp, damp, moveTowards, project, clamp, degToRad, radToDeg, clone, vector pool, vector3dPool, setMuted, setCallback, my vector is wrong, z is zero, scale ignores z, moveTowards ignores z, setPosition, projectN, currentTransform, setTransform, matrix, transform matrix, column-major, val, Float32Array, basis matrix, orientation matrix, Noise, getNoise1d, flicker, wobble, Color, toArray, color components."
+description: "Use this skill for vector and matrix maths in melonJS — Vector2d, Vector3d, their observable variants, Matrix2d, Matrix3d, and the math utility functions. Covers which methods mutate and which allocate, the vector pool and when clone() is the wrong tool, interpolation with lerp, lerpAngle, slerp, damp and moveTowards, and the argument defaults that silently drop a component. Triggers on: Vector2d, Vector3d, ObservableVector2d, ObservableVector3d, Matrix2d, Matrix3d, Quaternion, vector, vector maths, dot, cross, normalize, length, distance, angle, lerp, lerpAngle, slerp, damp, moveTowards, project, clamp, wrap, degToRad, radToDeg, clone, vector pool, vector3dPool, setMuted, setCallback, my vector is wrong, z is zero, scale ignores z, moveTowards ignores z, setPosition, projectN, currentTransform, setTransform, matrix, transform matrix, column-major, val, Float32Array, orientation matrix, Curve2d, Curve3d, follow a path, Noise, getNoise1d, flicker, wobble, Color, toArray, color components."
 license: MIT
 ---
 
@@ -369,6 +369,7 @@ matrix; a missing `z` is 0 for the position and 1 for the scale.
 import { math } from "melonjs";
 
 math.clamp(v, lo, hi);
+math.wrap(v, lo, hi);            // goes round: hi is lo again, and below lo is its top (20.24)
 math.lerp(a, b, t);              // scalars
 math.lerpAngle(a, b, t);         // angles, the shorter way round (20.23)
 math.damp(a, b, lambda, dt);     // frame-rate independent
@@ -382,6 +383,37 @@ math.lerpArray([1, 0.5, 0], t);  // a value along evenly spaced samples, t in 0.
 math.isPowerOfTwo(n);  math.nextPowerOfTwo(n);  // next: the power of two at or above n, 1 for n <= 1
 math.DEG_TO_RAD  math.RAD_TO_DEG  math.TAU  math.ETA  math.EPSILON
 ```
+
+### A path: `Curve2d` and `Curve3d`
+
+A race track's middle line, a patrol, the wave an enemy flies in (20.24): a
+line through points, measured along its length. A place on it is an **offset**
+in pixels from its start, so `offset += speed * dt / 1000` goes at that speed
+however far apart the points are.
+
+```js
+import { Curve2d } from "melonjs";
+
+// from plain points, a Path2D's, or a polyline drawn in Tiled
+const road = new Curve2d(points, { closed: true, smooth: true });
+
+const place = road.sample(offset);          // a Vector2d; pass one to reuse it
+const ahead = road.sampleDirection(offset); // which way it goes there, one unit long
+const lap = road.getLength();               // the way back to the start included
+const where = road.getClosestOffset(this.pos); // the offset nearest a point
+```
+
+- **`closed`** goes round: an offset past the end, or below 0, is on the next
+  lap or the one before. An open curve stops at its ends.
+- **`smooth`** rounds the corners and still goes through every point. Without
+  it the line is straight from one point to the next.
+- **How far something has come**, laps included, is the sum of its steps, each
+  the shorter way round:
+  `progress += math.wrap(road.getClosestOffset(pos) - progress, -lap / 2, lap / 2)`.
+- **Where a path crosses itself**, or a bridge goes over it, the nearest place
+  can be on the other stretch: skip a step no racer could take in a frame. With
+  a `Curve3d`, the height counts in what is nearest.
+- The points are read once, and `sample()` without a vector to fill makes one.
 
 ### Values that wobble over time
 
@@ -428,6 +460,8 @@ const rgb = color.toArray().slice(0, 3);   // three numbers in 0..1, yours
 | two helper results are the same object | a shared scratch vector was returned |
 | a colour changes by itself, or values read from one change later | `Color#toArray()` is the colour's own array: `slice()` it before changing or keeping it |
 | `.z` is a type error | `Renderable.pos` is declared `Vector2d` (#1510) |
+| `list[(i - 1) % list.length]` is `undefined`, or an index goes negative | `%` keeps the sign of a negative number: `math.wrap(i - 1, 0, list.length)` (20.24) |
+| something moved from point to point speeds up and slows down | the points are not evenly spaced: move an offset along a `Curve2d` / `Curve3d` (20.24) |
 | something turns the long way round, now and then | its angle is eased with `lerp` or `damp`, which know nothing of whole turns: `math.lerpAngle(from, to, math.damp(0, 1, rate, dt / 1000))` |
 | rotation eases oddly between directions | `lerp` on directions; use `slerp` |
 | an orientation came back applied in the wrong order | `a.multiply(b)` applies `b` first; `premultiply` for the other order |

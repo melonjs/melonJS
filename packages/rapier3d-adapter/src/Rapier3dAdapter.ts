@@ -12,7 +12,7 @@
  * - `contacts/`: the collision hooks
  * - `bodies/`: the body's pose on its renderable, its motion, what was set on
  *   it at run time, and the helpers on `renderable.body`
- * - `joints/` and `queries/`
+ * - `joints/`, `queries/` and `vehicles/`
  */
 import type * as RAPIER from "@dimforge/rapier3d-compat";
 import {
@@ -21,6 +21,7 @@ import {
 	type BodyShape,
 	type Bounds,
 	collision,
+	Matrix3d,
 	version as melonjsVersion,
 	type PhysicsAdapter,
 	type PhysicsBody,
@@ -56,6 +57,9 @@ import {
 	REQUIRED_MELONJS_VERSION,
 	type Vector3Like,
 } from "./types";
+import type { VehicleDefinition } from "./vehicles/types";
+import type { Vehicle } from "./vehicles/Vehicle";
+import { Vehicles } from "./vehicles/Vehicles";
 
 // a body's turn about Z, set by `setAngle`
 const _turn = new Quaternion();
@@ -140,6 +144,7 @@ export class Rapier3dAdapter implements PhysicsAdapter {
 	private readonly contacts: ContactDispatcher;
 	private readonly motion: Motion;
 	private readonly joints: Joints;
+	private readonly vehicles: Vehicles;
 	/** what was set on every collider of a body at run time */
 	private readonly overrides = new RuntimeOverrides();
 	/** each body's definition, which `updateShape()` builds from again */
@@ -230,6 +235,7 @@ export class Rapier3dAdapter implements PhysicsAdapter {
 		this.contacts = new ContactDispatcher(this.sim);
 		this.motion = new Motion(this.sim);
 		this.joints = new Joints(this.sim);
+		this.vehicles = new Vehicles(this.sim, this.filters);
 	}
 
 	/** The Rapier world; exposed for advanced use. Made in {@link init}. */
@@ -255,6 +261,7 @@ export class Rapier3dAdapter implements PhysicsAdapter {
 		this.filters.clear();
 		this.motion.clear();
 		this.joints.clear();
+		this.vehicles.clear();
 		this.overrides.clear();
 		this.defs.clear();
 		this.poses.clear();
@@ -282,6 +289,7 @@ export class Rapier3dAdapter implements PhysicsAdapter {
 		// melonJS passes dt in ms; Rapier wants seconds
 		world.timestep = dt / 1000 / this.subSteps;
 		for (let i = 0; i < this.subSteps; i++) {
+			this.vehicles.advance(world.timestep);
 			world.step(this.contacts.queue, this.filters.hooks);
 			this.contacts.dispatchQueuedEvents();
 		}
@@ -300,6 +308,7 @@ export class Rapier3dAdapter implements PhysicsAdapter {
 			}
 			this.writePose(renderable, body);
 		}
+		this.vehicles.draw();
 	}
 
 	// ── bodies ──────────────────────────────────────────────────────────────
@@ -367,6 +376,7 @@ export class Rapier3dAdapter implements PhysicsAdapter {
 		if (this.sim.bodies.get(renderable) !== body) {
 			return;
 		}
+		this.vehicles.forget(renderable);
 		// Rapier removes the body's joints and colliders with it
 		this.joints.forgetJointsOf(body);
 		this.sim.world.removeRigidBody(body);
@@ -447,6 +457,74 @@ export class Rapier3dAdapter implements PhysicsAdapter {
 	 */
 	removeJoint(joint: RAPIER.ImpulseJoint): void {
 		this.joints.remove(joint);
+	}
+
+	// ── vehicles ────────────────────────────────────────────────────────────
+
+	/**
+	 * Put a body on wheels: a car, a truck, a cart. Each wheel is sprung from
+	 * the body and holds it off the ground, so the body's own shapes are its
+	 * coachwork, clear of the ground. The front is the body's +Z side.
+	 *
+	 * The vehicle is driven by its `engineForce`, `brake` and `steering`, at
+	 * every sub-step. It goes with its body; a renderable has one vehicle, and
+	 * adding another replaces it. Sensors, and what the body does not collide
+	 * with, are not ground to its wheels.
+	 * @param renderable - the renderable whose body it is, already in the world
+	 * @param def - its wheels, in pixels
+	 * @returns the vehicle
+	 * @throws {Error} for a renderable with no dynamic body, or a wheel with
+	 * no size
+	 * @example
+	 * car.bodyDef = { type: "dynamic", shapes: [new Box3d(0, 0, 0, 40, 16, 70)] };
+	 * app.world.addChild(car, car.depth);
+	 * const vehicle = adapter.addVehicle(car, {
+	 *     wheels: [
+	 *         { x: -20, y: 8, z: 26, radius: 10, steering: true },
+	 *         { x: 20, y: 8, z: 26, radius: 10, steering: true },
+	 *         { x: -20, y: 8, z: -26, radius: 10, traction: true },
+	 *         { x: 20, y: 8, z: -26, radius: 10, traction: true },
+	 *     ],
+	 * });
+	 * @example
+	 * // a car whose wheels are parts of its own model: nothing to measure
+	 * const car = new GLTFModel("racer", { scale: 64 });
+	 * const vehicle = adapter.addVehicle(car, {
+	 *     wheels: [
+	 *         { node: "wheel-fl", steering: true },
+	 *         { node: "wheel-fr", steering: true },
+	 *         { node: "wheel-bl", traction: true },
+	 *         { node: "wheel-br", traction: true },
+	 *     ],
+	 * });
+	 * // each frame
+	 * vehicle.engineForce = input.isKeyPressed("gas") ? 900 : 0;
+	 * vehicle.steering = input.getAxis("left", "right") * 0.4;
+	 */
+	addVehicle(renderable: Renderable, def: VehicleDefinition): Vehicle {
+		const base = this.poses.get(renderable)?.base ?? new Matrix3d();
+		return this.vehicles.add(renderable, def, this.gravity.length(), base);
+	}
+
+	/**
+	 * The vehicle a renderable's body carries, to read or drive one from
+	 * outside it: the car just hit, in a collision handler.
+	 * @param renderable - the renderable
+	 * @returns its vehicle, or `undefined` when it has none
+	 */
+	getVehicle(renderable: Renderable): Vehicle | undefined {
+		return this.vehicles.get(renderable);
+	}
+
+	/**
+	 * Take a vehicle's wheels off: its body stays, and drops to the ground.
+	 * One already gone, with its body, is ignored.
+	 * @param vehicle - the vehicle
+	 */
+	removeVehicle(vehicle: Vehicle): void {
+		if (vehicle.controller !== undefined) {
+			this.vehicles.forget(vehicle.renderable);
+		}
 	}
 
 	// ── velocity, forces and position ───────────────────────────────────────

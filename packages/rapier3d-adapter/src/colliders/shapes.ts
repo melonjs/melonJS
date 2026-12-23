@@ -128,7 +128,13 @@ function shapeToCollider(
 			max: { x: b.max.x, y: b.max.y, z: b.max.z },
 		};
 		if (shape instanceof TriangleMesh3d) {
-			return { desc: ColliderDesc.trimesh(meters, shape.indices), ...bounds };
+			// nothing catches on the edges its triangles share, whichever side of
+			// them it is on
+			const smooth = rapier.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED;
+			return {
+				desc: ColliderDesc.trimesh(meters, shape.indices, smooth),
+				...bounds,
+			};
 		}
 		const hull = ColliderDesc.convexHull(meters);
 		if (hull !== null) {

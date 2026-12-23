@@ -41,8 +41,8 @@ block, before the assets load.
 `I` opens and closes it (`toggleKey` changes the key), and so does the
 **Inspector** button it puts in the game's bottom-left corner, the way in on a
 phone; `button: false` leaves the button out, for a game with its own (it is
-also left out where a script drives the browser). Opening it pauses the game;
-`pause: false` keeps it running.
+also left out where a script drives the browser). Opening it pauses the game
+and its sounds; `pause: false` keeps it running.
 
 ## Ask the running game: the query API
 
@@ -149,9 +149,11 @@ Each row names where a person looks, and what to ask for the same.
 | it is in the wrong place, turned or stretched | **Transform**: `Position` is relative to its parent (named in **Node**), `World position` is where it ends up once its containers moved it; then `Anchor`, `Rotation`, `Scale` (negative for a mirror), `Skew`, `Flipped`, `Moved by transform` (a `translate()` on the transform, which `Position` does not show), the `Matrix` itself and `Bounds`. `F` brings it to the middle of the view | `inspect(id)`, section `Transform` |
 | which object is this on screen | click it; click again for the one under it | `at(x, y)` |
 | it does not collide | the Shapes overlay (`C`): no outline means no body. Then **Physics body**: `Type`, `Sensor`, `Collision type`, `Collision mask` | `collides(a, b)`: `why` names the mask bit that keeps them apart; `collisions(id)` for what overlaps it now; `null` means no body |
+| a car does not drive, slides, or takes off | **Vehicle** (Rapier 3D adapter): `Wheels on the ground`, `Engine force` and `Brake`, `Steering`, `Side friction` and `Friction slip`; the Shapes overlay for a body that touches the ground | `inspect(id)`, section `Vehicle`; `trace` for the frames around a jump |
 | something hits through a wall, or a shot or a sight line is blocked | the Shapes overlay along the way | `ray(from, to)`: `hit` and `reaches` |
 | a Tiled or LDtk property is not read | **Tiled object** or **LDtk entity** on the object: what the level says it has, also for an object a game's own class built. A missing row means the level does not have it; a row there and not on the object means the class did not read it | `inspect(id)`, those sections |
 | the wrong tile, or a tile's property | click the tile layer: **Tile under the click** gives its cell, ids, class and properties | `at(x, y)` then `inspect` |
+| a sprite that should stand up looks flat, or is too tall | **Extrusion** (melonJS 20.24): no such section means it has none; `Height`, `Elevation`, `Taper`, and the camera's `Pitch`, 0 on a view that does not lean | `set(id, "extrusion.height", 40)` to try another, live |
 | an animation does not play | the **Animation** preview: the one marked is the one playing; **Sprite** has `Animation paused` | `inspect(id).animations` |
 | a shader effect does nothing | **Effects**: `off: this renderer runs no shader (Canvas)`, `off: it has no WGSL source`, or just `off`; then its uniforms | `inspect(id).effects[n].status` |
 | a sound does not play | the Assets tab, Sounds: a clip not listed never loaded, and the console says why (`failed loading <name>: <reason>`). A listed clip silent until the first click or key press is waiting for it, by the autoplay policy, and starts on it (`melonjs-audio`) | `assets()`; through the MCP server, `console_messages` for `failed loading` or `could not play` |
@@ -322,6 +324,9 @@ inspector.registerClassNames({ PlayerEntity, Enemy, Coin });
 It reads, and gives the game back as it was on closing: the camera where it
 was, the game resumed unless it was already paused. What to know:
 
+- **The sounds stop with the game** (melonJS 20.24), whatever paused it here:
+  opening, Pause, a step, a trace. They go on from where they were when it
+  runs again. Paused by its own menu, the game keeps the sounds it plays.
 - **Hiding a node** sets its `visibilityLayer` to 0 until it is shown again
   or the inspector closes. It is the one thing it changes in the scene.
 - **The pointer on the canvas is the inspector's** while it is open and Pick
@@ -343,6 +348,7 @@ glTF.
 | symptom | cause |
 |---|---|
 | `$inspector` is not defined | the plugin is not registered on this page, `consoleHandle: false` was passed, or the page already had a global of that name: use `plugin.cache.inspector.query` |
+| in a built game the classes are `x` or `t`, and `find({ class: "Player" })` finds nothing | the bundler shortened their names: with Vite 8, `build: { rolldownOptions: { output: { keepNames: true } } }` |
 | `inspect(id)` returns `null` for an id that worked a moment ago | the node left the scene (removed, or its level unloaded): `find` it again |
 | `performance().drawCalls` is `null` | they are counted on WebGL and WebGPU while the inspector is open: not on Canvas, and not while it is closed (`monitor()` counts them either way) |
 | `performance().costs` is empty | costs are recorded on demand: `inspector.recordCosts(true)`, let some frames run, read, then turn it off |

@@ -4,6 +4,7 @@ import {
 	Camera2d,
 	Camera3d,
 	Container,
+	Light3d,
 	pool,
 	type Renderable,
 	state,
@@ -41,6 +42,7 @@ import { stageCameras } from "../scene/sceneTree.ts";
 import type { Selection } from "../scene/selection.ts";
 import type { InspectorGroup } from "../types.ts";
 import { formatValue, thousandths } from "../util/format.ts";
+import { pauseGame } from "../util/gamePause.ts";
 import { asText, read } from "../util/read.ts";
 import { framePicture } from "./framePicture.ts";
 import {
@@ -699,8 +701,8 @@ export class InspectorQuery {
 		frames = 1,
 		options: { pause?: boolean; resume?: boolean } = {},
 	): boolean {
-		if (options.pause === true && !state.isPaused()) {
-			state.pause();
+		if (options.pause === true) {
+			pauseGame();
 		}
 		const ran = this.sources.step(frames);
 		if (ran && options.resume === true && state.isPaused()) {
@@ -895,8 +897,8 @@ export class InspectorQuery {
 			frames: [{ frame: 0, values: values() }],
 			ran: 0,
 		};
-		if (count > 0 && !state.isPaused()) {
-			state.pause();
+		if (count > 0) {
+			pauseGame();
 		}
 		for (let frame = 1; frame <= count; frame++) {
 			if (!this.sources.step(1)) {
@@ -1125,9 +1127,11 @@ export class InspectorQuery {
 		if (target.visibilityLayer === 0) {
 			return "layer";
 		}
-		// the world is what the cameras look at, not something in their sight
+		// the world is what the cameras look at, not something in their sight,
+		// and a 3D light shines from its own `position`, in view or not
 		if (
 			target !== this.sources.app.world &&
+			!(target instanceof Light3d) &&
 			read(target, "inViewport") !== true &&
 			read(target, "isFloating") !== true
 		) {

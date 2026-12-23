@@ -158,7 +158,9 @@ function cullFrozen(cameras, obj, floating) {
 }
 
 /**
- * Send `onActivateEvent` to a child that has not had one yet.
+ * Send `onActivateEvent` to a child that has not had one yet, and to what is
+ * in it if it is a container: also when its class has a hook of its own that
+ * does not call `super`.
  * @ignore
  * @internal
  * @param {Renderable} child - the child entering the world
@@ -172,11 +174,16 @@ function activateChild(child) {
 		// does not activate it a second time
 		activeChildren.add(child);
 		child.onActivateEvent();
+		// unless the hook took it out again
+		if (child instanceof Container && activeChildren.has(child)) {
+			child.forEach(activateChild);
+		}
 	}
 }
 
 /**
- * Send `onDeactivateEvent` to a child, once for each `onActivateEvent` it had.
+ * Send `onDeactivateEvent` to a child, once for each `onActivateEvent` it had,
+ * and to what is in it if it is a container, as for {@link activateChild}.
  * @ignore
  * @internal
  * @param {Renderable} child - the child leaving the world
@@ -187,6 +194,9 @@ function deactivateChild(child) {
 		typeof child.onDeactivateEvent === "function"
 	) {
 		child.onDeactivateEvent();
+		if (child instanceof Container) {
+			child.forEach(deactivateChild);
+		}
 	}
 }
 
@@ -241,6 +251,44 @@ function captureDepthCamera() {
 		_depthCamY = 0;
 		_depthCamZ = 0;
 	}
+}
+
+// How far right and how far down the screen a place in the world is, for the
+// `"x"` and `"y"` sorts under a view that is turned. As for `"depth"`, by the
+// default camera: a second one, turned another way, sees the same order.
+let _acrossX = 1;
+let _acrossY = 0;
+let _downX = 0;
+let _downY = 1;
+let _turnedAxes = false;
+
+// Captured once per sort or check, as the camera's position is for `"depth"`.
+function captureViewAxes(container) {
+	const camera = state.current()?.cameras?.get("default");
+	_turnedAxes = camera?._isTurned?.() === true && !container.isFloating;
+	if (_turnedAxes) {
+		const view = camera.currentTransform.val;
+		_acrossX = view[0];
+		_acrossY = view[4];
+		_downX = view[1];
+		_downY = view[5];
+	}
+}
+
+// where a child stands on the `"x"` and `"y"` sorts; one that floats is on the
+// screen already
+function acrossKey(child) {
+	const { x, y } = child.pos;
+	return (
+		(child.floating === true ? x : x * _acrossX + y * _acrossY) +
+		child.sortOffset
+	);
+}
+function downKey(child) {
+	const { x, y } = child.pos;
+	return (
+		(child.floating === true ? y : x * _downX + y * _downY) + child.sortOffset
+	);
 }
 
 /**
@@ -927,7 +975,10 @@ export default class Container extends Renderable {
 	 *   at `pos.x` / `pos.y` plus its {@link Renderable#sortOffset}, which
 	 *   changes the order and never the position. With
 	 *   {@link Container#autoSort} on (the default), the children are kept in
-	 *   that order every frame as they move.
+	 *   that order every frame as they move. While the view is turned
+	 *   ({@link Camera2d#roll}, {@link Camera2d#followRotation}) it is across
+	 *   and down the screen, so what is lower on it still covers what is above:
+	 *   the screen of the default camera, when there are several.
 	 * - `"z"` — descending pos.z (higher z draws on top). Default for
 	 *   `Camera2d` — matches the painter's-algorithm 2D layering model
 	 *   where pos.z is "layer index".
@@ -1336,8 +1387,14 @@ export default class Container extends Renderable {
 
 	/**
 	 * returns the list of children with the specified class type
-	 * @param {object} classType - Class type
-	 * @returns {Renderable[]} Array of children
+	 * @template {Renderable} T
+	 * @param {abstract new (...args: any[]) => T} classType - the class; its subclasses count too
+	 * @param {T[]} [objList] - an array to add them to, a new one by default
+	 * @returns {T[]} Array of children, those of nested containers included
+	 * @example
+	 * for (const coin of app.world.getChildByType(Coin)) {
+	 *     coin.collect();
+	 * }
 	 */
 	getChildByType(classType, objList = []) {
 		this.forEach((child) => {
@@ -1654,6 +1711,10 @@ export default class Container extends Renderable {
 	 * themselves and come with it, because depth is resolved per container. This
 	 * is how one overlapping panel is brought in front of another, for drawing
 	 * and for pointer hit-testing alike.
+	 *
+	 * In a container sorted by distance (`sortOn` `"depth"`, the world under a
+	 * {@link Camera3d}) it is for a `floating` child, such as a HUD panel. What
+	 * stands in the 3D scene stays where it is, at its own distance.
 	 * @param {Renderable|Entity|Sprite|Collectable|Trigger|Draggable|DropTarget|NineSliceSprite|ImageLayer|ColorLayer|Light2d|UIBaseElement|UISpriteElement|UITextButton|Text|BitmapText} child - Child to be moved
 	 */
 	moveToTop(child) {
@@ -1662,15 +1723,24 @@ export default class Container extends Renderable {
 			const children = this.getChildren();
 			// note : we use an inverted loop
 			children.splice(0, 0, children.splice(childIndex, 1)[0]);
-			// increment our child z value based on the previous child depth
-			child.pos.z = children[1].pos.z + 1;
+			if (this._sortOn === "depth") {
+				// the smaller depth is in front
+				if (child.floating) {
+					child.pos.z = this._distanceOf(children[1]) / 2;
+				}
+			} else {
+				// increment our child z value based on the previous child depth
+				child.pos.z = children[1].pos.z + 1;
+			}
 			// mark the container as dirty
 			this.isDirty = true;
 		}
 	}
 
 	/**
-	 * Move the specified child the bottom (z depth).
+	 * Move the specified child to the bottom (z depth). As for
+	 * {@link Container#moveToTop}, only a `floating` child in a container sorted
+	 * by distance.
 	 * @param {Renderable|Entity|Sprite|Collectable|Trigger|Draggable|DropTarget|NineSliceSprite|ImageLayer|ColorLayer|Light2d|UIBaseElement|UISpriteElement|UITextButton|Text|BitmapText} child - Child to be moved
 	 */
 	moveToBottom(child) {
@@ -1683,11 +1753,31 @@ export default class Container extends Renderable {
 				0,
 				children.splice(childIndex, 1)[0],
 			);
-			// increment our child z value based on the next child depth
-			child.pos.z = children[children.length - 2].pos.z - 1;
+			const last = children[children.length - 2];
+			if (this._sortOn === "depth") {
+				if (child.floating) {
+					child.pos.z = this._distanceOf(last) + 1;
+				}
+			} else {
+				// decrement our child z value based on the next child depth
+				child.pos.z = last.pos.z - 1;
+			}
 			// mark the container as dirty
 			this.isDirty = true;
 		}
+	}
+
+	/**
+	 * How far from the camera the `"depth"` sort counts a child.
+	 * @param {Renderable} child - one of its children
+	 * @returns {number} a distance, or the depth of a floating child
+	 * @ignore
+	 * @internal
+	 */
+	_distanceOf(child) {
+		captureDepthCamera();
+		captureDepthOffset(this);
+		return Math.sqrt(depthKey(child));
 	}
 
 	/**
@@ -1718,6 +1808,7 @@ export default class Container extends Renderable {
 				if (this._sortOn === "depth") {
 					sortByDepth(this.getChildren());
 				} else {
+					captureViewAxes(this);
 					this.getChildren().sort(this._comparator);
 				}
 				// clear the defer id
@@ -1747,6 +1838,7 @@ export default class Container extends Renderable {
 			if (this._sortOn === "depth") {
 				sortByDepth(children);
 			} else {
+				captureViewAxes(this);
 				children.sort(this._comparator);
 			}
 			this.isDirty = true;
@@ -1906,7 +1998,10 @@ export default class Container extends Renderable {
 	 */
 	_sortX(a, b) {
 		return (
-			b.pos.z - a.pos.z || b.pos.x + b.sortOffset - (a.pos.x + a.sortOffset)
+			b.pos.z - a.pos.z ||
+			(_turnedAxes
+				? acrossKey(b) - acrossKey(a)
+				: b.pos.x + b.sortOffset - (a.pos.x + a.sortOffset))
 		);
 	}
 
@@ -1917,7 +2012,10 @@ export default class Container extends Renderable {
 	 */
 	_sortY(a, b) {
 		return (
-			b.pos.z - a.pos.z || b.pos.y + b.sortOffset - (a.pos.y + a.sortOffset)
+			b.pos.z - a.pos.z ||
+			(_turnedAxes
+				? downKey(b) - downKey(a)
+				: b.pos.y + b.sortOffset - (a.pos.y + a.sortOffset))
 		);
 	}
 
@@ -2093,6 +2191,7 @@ export default class Container extends Renderable {
 	keepSorted() {
 		const children = this.getChildren();
 		const compare = this._comparator;
+		captureViewAxes(this);
 		for (let i = 1; i < children.length; i++) {
 			if (compare(children[i - 1], children[i]) > 0) {
 				children.sort(compare);

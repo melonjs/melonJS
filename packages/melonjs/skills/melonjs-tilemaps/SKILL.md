@@ -897,8 +897,11 @@ per-pixel GID lookup in the fragment shader. It requires **all** of:
 - `world.gpuTilemap !== false` (the `gpuTilemap` application setting, default `true`),
 - an **orthogonal**, **isometric**, **staggered** or **hexagonal** layer —
   oblique always falls back,
-- no collection-of-image tileset, and a tileset tile render size of "Tile
-  size" (`tilerendersize`, not "Map grid size"),
+- no tile from a collection-of-image tileset, or from one whose tile render
+  size is not "Tile size" (`tilerendersize`, not "Map grid size"). Only the
+  tilesets the layer has tiles of count: a collection the map's **objects**
+  are placed from is fine (before 20.24 it sent every orthogonal layer of the
+  map to the CPU),
 - on an orthogonal map: no non-zero `tileoffset`, and tiles that reach at most
   4 cells past their own; a layer of tiles **larger than a cell** takes them
   from one tileset, on a map in the default render order ("right-down"),

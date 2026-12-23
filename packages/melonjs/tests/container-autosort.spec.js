@@ -11,16 +11,26 @@
  *   - one sort per update, however many children moved; drawing never sorts
  *   - a `"z"` sort is unchanged: a new `depth` still waits for `sort()`
  *   - with `autoSort` off, the order is left alone
+ *   - while the view is turned, `"y"` is down the screen and `"x"` across it
  *
  * Order is read as the children array, topmost first (`Container.draw`
  * walks it backwards, so index 0 is drawn last).
  */
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import {
 	Application,
 	boot,
 	Container,
 	Renderable,
+	state,
 	video,
 } from "../src/index.js";
 
@@ -185,5 +195,80 @@ describe("Container#autoSort keeps an x / y sort in order", () => {
 		walker.pos.y = 50;
 		outer.update(16);
 		expect(topFirst(inner)).toEqual(["walker", "wall"]);
+	});
+
+	describe("while the view is turned", () => {
+		let camera;
+
+		beforeAll(() => {
+			camera = state.current().cameras.get("default");
+		});
+		afterEach(() => {
+			camera.roll = 0;
+		});
+
+		const three = () => {
+			return [box("west", 0, 50), box("middle", 50, 50), box("east", 100, 50)];
+		};
+
+		it('puts what is lower on the screen in front, on "y"', () => {
+			const c = sorted("y", ...three());
+			// what was on the right is at the bottom, then at the top
+			camera.roll = Math.PI / 2;
+			c.update(16);
+			expect(camera.worldToLocal(100, 50).y).toBeGreaterThan(
+				camera.worldToLocal(0, 50).y,
+			);
+			expect(topFirst(c)).toEqual(["east", "middle", "west"]);
+			camera.roll = -Math.PI / 2;
+			c.update(16);
+			expect(topFirst(c)).toEqual(["west", "middle", "east"]);
+		});
+
+		it('goes across the screen on "x"', () => {
+			const c = sorted("x", ...three());
+			expect(topFirst(c)).toEqual(["east", "middle", "west"]);
+			camera.roll = Math.PI;
+			c.update(16);
+			expect(topFirst(c)).toEqual(["west", "middle", "east"]);
+		});
+
+		it("still takes the depth first, and a sortOffset down the screen", () => {
+			const [west, middle, east] = three();
+			const c = sorted("y", west, middle, east);
+			camera.roll = Math.PI / 2;
+			west.sortOffset = 60;
+			east.pos.z = -1;
+			c.update(16);
+			expect(topFirst(c)).toEqual(["west", "middle", "east"]);
+		});
+
+		it("leaves the order of a HUD alone", () => {
+			const c = sorted("y", box("top", 90, 0), box("bottom", 0, 40));
+			c.floating = true;
+			camera.roll = Math.PI / 2;
+			c.update(16);
+			expect(topFirst(c)).toEqual(["bottom", "top"]);
+		});
+
+		it("leaves what floats in the world alone too", () => {
+			const top = box("top", 90, 0);
+			const bottom = box("bottom", 0, 40);
+			top.floating = bottom.floating = true;
+			const c = sorted("y", top, bottom);
+			camera.roll = Math.PI / 2;
+			c.update(16);
+			expect(topFirst(c)).toEqual(["bottom", "top"]);
+		});
+
+		it("does not sort again while the view holds still", () => {
+			const c = sorted("y", ...three());
+			camera.roll = 0.7;
+			c.update(16);
+			const sort = vi.spyOn(c.getChildren(), "sort");
+			c.update(16);
+			expect(sort).not.toHaveBeenCalled();
+			sort.mockRestore();
+		});
 	});
 });

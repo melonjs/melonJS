@@ -121,6 +121,10 @@ first, so keep the children that should interleave at one z.
   character needs no `sort()` call. A frame where nothing moved costs one pass
   over the children and does not cause a redraw. Turn `autoSort` off to keep
   the children in the order you put them.
+- **It follows the view when it is turned** (20.24): under a `Camera2d` with a
+  `roll` or `followRotation`, `"y"` is down the screen and `"x"` across it, so
+  what is lower on the screen still covers what is behind it. A container that
+  floats (a HUD) keeps its own axes.
 - **Ties keep insertion order, and the child added LAST is drawn BEHIND.** A
   torch placed at its wall's exact position disappears behind the wall.
 

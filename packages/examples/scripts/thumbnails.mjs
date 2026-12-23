@@ -44,10 +44,11 @@ const examples = [];
 for (const folder of readdirSync(resolve(ROOT, "src/examples"), {
 	withFileTypes: true,
 })) {
-	if (!folder.isDirectory()) {
+	const file = resolve(ROOT, "src/examples", folder.name, "meta.ts");
+	// a folder without one is code that examples share
+	if (!folder.isDirectory() || !existsSync(file)) {
 		continue;
 	}
-	const file = resolve(ROOT, "src/examples", folder.name, "meta.ts");
 	const meta = (await import(pathToFileURL(file).href)).default;
 	examples.push(...(Array.isArray(meta) ? meta : [meta]));
 }
