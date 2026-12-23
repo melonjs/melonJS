@@ -87,8 +87,8 @@ export function extrusionChecks(backend, type) {
 			const { zoom, roll, pitch } = camera;
 			const dx = x - (camera.pos.x + WIDTH / zoom / 2);
 			const dy = y - (camera.pos.y + HEIGHT / zoom / 2);
-			const right = dx * Math.cos(roll) - dy * Math.sin(roll);
-			const down = dx * Math.sin(roll) + dy * Math.cos(roll);
+			const right = dx * Math.cos(-roll) - dy * Math.sin(-roll);
+			const down = dx * Math.sin(-roll) + dy * Math.cos(-roll);
 			const eye = HEIGHT / zoom;
 			const away = eye - down * Math.sin(pitch) - up * Math.cos(pitch);
 			const scale = (zoom * eye) / away;
@@ -106,7 +106,7 @@ export function extrusionChecks(backend, type) {
 			ctx.skip(app === null, "no such renderer here");
 			camera.moveTo(300, 200);
 			camera.zoom = 2;
-			camera.roll = 0.7;
+			camera.roll = -0.7;
 			camera.pitch = 0.5;
 			const at = camera.worldToLocal(320, 240);
 			expect(seen(320, 240).x).toBeCloseTo(at.x, 2);
@@ -124,7 +124,7 @@ export function extrusionChecks(backend, type) {
 				ctx.skip(app === null, "no such renderer here");
 				camera.zoom = zoom;
 				camera.moveTo(x, y);
-				camera.roll = roll;
+				camera.roll = -roll;
 				camera.pitch = 0.6;
 				const at = [x + (80 + 24) / zoom, y + (60 - 10) / zoom];
 				const color = await scene(
@@ -204,7 +204,7 @@ export function extrusionChecks(backend, type) {
 				ctx.skip(app === null, "no such renderer here");
 				camera.moveTo(200, 100);
 				camera.pitch = 0.6;
-				camera.roll = roll;
+				camera.roll = -roll;
 				const sprite = new Sprite(280, 160, {
 					image: picture(12, 12),
 					extrusion: {

@@ -784,7 +784,10 @@ app.world.addChild(crate, crate.depth);   // the depth, or autoDepth renumbers i
 - **Move a 3D body with `setPosition` and `setRotation`**, never by writing
   `pos` or `currentTransform`: the next step writes them back from the body.
 - **A car is `adapter.addVehicle(car, { wheels })`** (Rapier 3D adapter 1.2),
-  not four bodies on hinges. Its front is the body's +Z side: a glTF modelled
+  not four bodies on hinges. It wraps Rapier's own vehicle controller
+  (`DynamicRayCastVehicleController`: a ray cast down from each wheel), which
+  `vehicle.controller` gives, in meters, for a setting the adapter lacks. It is
+  for wheels only: move a boat or a plane with `applyForce`. Its front is the body's +Z side: a glTF modelled
   facing the file's +Z loads the other way round, so set `car.yaw = 0` before
   adding it, and one modelled facing -Z is right as it loads. The body's shapes
   stay clear of the ground, which the wheels hold it off. A `Capsule3d`
@@ -801,8 +804,12 @@ app.world.addChild(crate, crate.depth);   // the depth, or autoDepth renumbers i
   car of any size. With a
   `GLTFModel` whose wheels are parts of their own, a wheel is
   `{ node: "wheel-fl", steering: true }` (20.24): the model gives its place and
-  size, and the adapter draws it steered and rolling. The adapter's README has
-  the whole of it.
+  size, and the adapter draws it steered and rolling.
+  Any number of wheels will do, but a bike's two in line fall over in the first
+  bend: balance it each frame with `setAngularVelocity`, as the README shows,
+  and lean its model rather than its body.
+  `adapter.getVehicle(other)` gives the vehicle of the car just hit, or
+  `undefined`: the adapter's own link, Rapier has none. The adapter's README has the whole of it.
 - **Joints take a `z`**: `anchorA`, `anchorB` and `axis` may carry one, and a
   hinge turns about `axis` (default Z, as in 2D), given in `a`'s own space.
   Bodies are joined as they stand, however each is turned. `maxVelocity`

@@ -235,9 +235,9 @@ export const buildScenery = (world: Container, track: Track) => {
 		["gate-finish", 0],
 		["gate", 0.5],
 	] as const) {
-		const { x, y, z, heading } = track.place(share * length, 0);
+		const { x, y, z } = track.road.sample(share * length);
 		const gate = prop(model, x, y);
-		gate.yaw = heading;
+		gate.yaw = track.headingAt(share * length);
 		// the kit's arch is a little narrower than its wide road
 		gate.scale(1.35);
 		world.addChild(gate, z);
@@ -253,17 +253,17 @@ export const buildScenery = (world: Container, track: Track) => {
 	}
 
 	for (const [share, lane] of BOXES) {
-		const { x, y, z } = track.place(share * length, lane * UNIT);
+		const { x, y, z } = track.road.sample(share * length, lane * UNIT);
 		world.addChild(new ItemBox(x, y - 0.12 * UNIT), z);
 	}
 	for (const [share, lane] of BANANAS) {
 		const banana = { offset: share * length, aside: lane * UNIT };
-		const { x, y, z } = track.place(banana.offset, banana.aside);
+		const { x, y, z } = track.road.sample(banana.offset, banana.aside);
 		addBanana(world, x, y - 0.1 * UNIT, z);
 		track.hazards.push(banana);
 	}
 	for (const [share, lane] of CONES) {
-		const { x, y, z } = track.place(share * length, lane * UNIT);
+		const { x, y, z } = track.road.sample(share * length, lane * UNIT);
 		addCone(world, x, y - 0.12 * UNIT, z);
 	}
 };

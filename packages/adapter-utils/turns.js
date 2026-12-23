@@ -2,23 +2,19 @@
  * How a body's turn is drawn: on top of the transform its renderable had when
  * the body was made, so a sprite scaled, flipped or turned beforehand (a tile
  * object of a Tiled map) stays that way.
+ * The adapters bundle it: this package is not published.
  */
-import type { Matrix3d, Renderable } from "melonjs";
-
 export class Turns {
 	/** how each renderable stood when its body was made, unless it was plain */
-	private readonly stood = new Map<Renderable, Matrix3d>();
+	stood = new Map();
 	/** the same for one whose body is gone, and how that body left it */
-	private readonly left = new WeakMap<
-		Renderable,
-		{ stood: Matrix3d | undefined; drawn: Matrix3d }
-	>();
+	left = new WeakMap();
 
 	/**
 	 * A renderable's body is made: its turn adds to how the renderable stands.
 	 * @param renderable - the renderable
 	 */
-	begin(renderable: Renderable): void {
+	begin(renderable) {
 		const now = renderable.currentTransform;
 		const before = this.left.get(renderable);
 		this.left.delete(renderable);
@@ -36,10 +32,10 @@ export class Turns {
 	 * A renderable's body is taken out.
 	 * @param renderable - the renderable
 	 */
-	end(renderable: Renderable): void {
+	end(renderable) {
 		const stood = this.stood.get(renderable);
 		this.stood.delete(renderable);
-		const now = renderable.currentTransform as Matrix3d | undefined;
+		const now = renderable.currentTransform;
 		if (now !== undefined && (stood !== undefined || !now.isIdentity())) {
 			this.left.set(renderable, { stood, drawn: now.clone() });
 		}
@@ -52,7 +48,7 @@ export class Turns {
 	 * @param x - the point it turns about, from the renderable's `pos`
 	 * @param y - the same, down
 	 */
-	draw(renderable: Renderable, angle: number, x: number, y: number): void {
+	draw(renderable, angle, x, y) {
 		const transform = renderable.currentTransform;
 		transform.identity();
 		// `preDraw` turns about `pos`, and a body about its own origin
@@ -66,7 +62,7 @@ export class Turns {
 	}
 
 	/** Forget them all: the adapter is destroyed. */
-	clear(): void {
+	clear() {
 		this.stood.clear();
 	}
 }

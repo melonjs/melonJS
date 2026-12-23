@@ -58,10 +58,93 @@ describe("Curve2d", () => {
 		expect(new Curve2d(SQUARE).getClosestOffset({ x: -50, y: 120 })).toBe(300);
 	});
 
+	it("samples to the side: the right is above 0", () => {
+		const line = new Curve2d(SQUARE, { closed: true });
+		// along the top to the right, y going down: its right is below it
+		const right = line.sample(30, 10);
+		expect([right.x, right.y]).toEqual([30, 10]);
+		const left = line.sample(150, -10);
+		expect([left.x, left.y]).toEqual([110, 50]);
+		expect(line.sample(-50, 10).x).toBe(10);
+	});
+
+	it("measures how far to the side a point is", () => {
+		const line = new Curve2d(SQUARE, { closed: true });
+		expect(line.getAside({ x: 30, y: 10 })).toBe(10);
+		expect(line.getAside({ x: 112, y: 40 })).toBe(-12);
+		// from the first side, whatever is nearer
+		expect(line.getAside({ x: 99, y: 40 }, 50)).toBe(40);
+		const bent = new Curve2d(SQUARE, { closed: true, smooth: true });
+		for (let offset = 3; offset < bent.getLength(); offset += 11) {
+			const place = bent.sample(offset, -7);
+			expect(bent.getAside(place, offset)).toBeCloseTo(-7, 8);
+		}
+	});
+
+	describe("the offset nearest a point, around another", () => {
+		// there and back, 10 apart
+		const HAIRPIN = [
+			{ x: 0, y: 0 },
+			{ x: 100, y: 0 },
+			{ x: 100, y: 10 },
+			{ x: 0, y: 10 },
+		];
+
+		it("keeps to the stretch it is on", () => {
+			const line = new Curve2d(HAIRPIN);
+			const point = { x: 40, y: 8 };
+			expect(line.getClosestOffset(point)).toBe(170);
+			expect(line.getClosestOffset(point, 35, 20)).toBe(40);
+			// no further than its reach
+			expect(line.getClosestOffset(point, 10, 20)).toBe(30);
+			expect(line.getClosestOffset(point, 75, 20)).toBe(55);
+			expect(line.getClosestOffset(point, 35, 0)).toBe(35);
+			// all of it without one
+			expect(line.getClosestOffset(point, 35)).toBe(170);
+		});
+
+		it("stays between the ends of an open one", () => {
+			const line = new Curve2d(HAIRPIN);
+			expect(line.getClosestOffset({ x: -20, y: 0 }, 5, 50)).toBe(0);
+			expect(line.getClosestOffset({ x: -20, y: 10 }, 205, 50)).toBe(210);
+			expect(line.getClosestOffset({ x: 5, y: 0 }, -500, 10)).toBe(0);
+		});
+
+		it("counts on from lap to lap, and back", () => {
+			const line = new Curve2d(SQUARE, { closed: true, smooth: true });
+			const length = line.getLength();
+			for (const step of [9, -9]) {
+				let progress = 0;
+				for (let i = 1; i < 150; i++) {
+					const place = line.sample(i * step, 3);
+					progress = line.getClosestOffset(place, progress, 25);
+					expect(Math.abs(progress - i * step)).toBeLessThan(4);
+				}
+				expect(Math.abs(progress)).toBeGreaterThan(2.5 * length);
+			}
+		});
+
+		it("finds what the whole search does, on the lap it is given", () => {
+			const line = new Curve2d(SQUARE, { closed: true, smooth: true });
+			const length = line.getLength();
+			for (let i = 0; i < 60; i++) {
+				const point = { x: (i * 37) % 140, y: (i * 53) % 130 };
+				const anywhere = line.getClosestOffset(point);
+				const near = 5 * length + i * 7;
+				const around = line.getClosestOffset(point, near);
+				expect(Math.abs(around - near)).toBeLessThan(length / 2 + 1e-6);
+				expect(line.sample(around).distance(point)).toBeCloseTo(
+					line.sample(anywhere).distance(point),
+					6,
+				);
+			}
+		});
+	});
+
 	it("writes into the vector it is given", () => {
 		const out = new Vector2d();
 		const line = new Curve2d(SQUARE);
-		expect(line.sample(20, out)).toBe(out);
+		expect(line.sample(20, 0, out)).toBe(out);
 		expect(out.x).toBe(20);
 		expect(line.sampleDirection(20, out)).toBe(out);
 		expect(out.x).toBe(1);
@@ -192,10 +275,45 @@ describe("Curve3d", () => {
 		expect(road.sample(over).y).toBe(-50);
 	});
 
+	it("its side is level with the ground", () => {
+		// away from the camera and up: the right is the right of the screen
+		const ramp = new Curve3d([
+			{ x: 0, y: 0, z: 0 },
+			{ x: 0, y: -30, z: 40 },
+		]);
+		const place = ramp.sample(25, 10);
+		expect([place.x, place.y, place.z]).toEqual([10, -15, 20]);
+		// the height does not count
+		expect(ramp.getAside({ x: -8, y: -100, z: 20 })).toBeCloseTo(-8, 10);
+		const across = new Curve3d([
+			{ x: 0, y: 0, z: 0 },
+			{ x: 100, y: 0, z: 0 },
+		]);
+		expect(across.sample(50, 10).z).toBe(-10);
+		expect(across.getAside({ x: 50, y: 0, z: 10 })).toBe(-10);
+	});
+
+	it("has no side where it goes straight up", () => {
+		const lift = new Curve3d([
+			{ x: 5, y: 0, z: 0 },
+			{ x: 5, y: -100, z: 0 },
+		]);
+		const place = lift.sample(50, 10);
+		expect([place.x, place.y, place.z]).toEqual([5, -50, 0]);
+		expect(lift.getAside({ x: 30, y: -50, z: 0 })).toBe(0);
+	});
+
+	it("keeps under a bridge, or on it", () => {
+		const road = new Curve3d(EIGHT);
+		const point = { x: 0, y: -30, z: 0 };
+		expect(road.getClosestOffset(point)).toBeGreaterThan(200);
+		expect(road.getClosestOffset(point, 90, 40)).toBe(100);
+	});
+
 	it("writes into the vector it is given", () => {
 		const out = new Vector3d();
 		const road = new Curve3d(EIGHT, { closed: true, smooth: true });
-		expect(road.sample(20, out)).toBe(out);
+		expect(road.sample(20, 0, out)).toBe(out);
 		expect(road.sampleDirection(20, out)).toBe(out);
 		expect(out.length()).toBeCloseTo(1, 10);
 	});

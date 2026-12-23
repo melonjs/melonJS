@@ -7,7 +7,7 @@
 - Audio: `audio.volume(name, volume, id)` reads or sets how loud a sound is, also while it plays
 - Camera2d: `pitch` leans the view back, as `Camera3d#pitch` does: the top of the screen is farther away, in perspective, for a game seen from above that should not look flat. The HUD stays flat, and the pointer, the culling and the lights follow. Every renderer draws it, Canvas included
 - Camera2d, Camera3d: `followRotation` turns the view with what the camera follows, as soon as `rotationDamping` says. A car seen from above always drives up the screen, its left on the left; in 3D the camera stays behind it
-- Geometry: `Curve2d` and `Curve3d`, a path through points measured along its length, straight or smooth, open or closed: a place and a direction at an offset, and the offset nearest a point
+- Geometry: `Curve2d` and `Curve3d`, a path through points measured along its length, straight or smooth, open or closed: a place at an offset, on it or to its side, the direction there, and for a point the nearest offset, laps counted, and how far to the side it is
 - GLTFModel: `setNodePose()`, `getNodePose()` and `resetNodePose()` move one part of a model by hand, such as a turret, a door or a wheel, with or without a clip playing
 - GLTFModel, Mesh: `front: "-z"` for a model made facing the other way, as Kenney's cars are, so that `lookAt()`, `yaw` and `followRotation` take its nose for its front, not its tail
 - Loader: the `"xml"` asset type, read back with `loader.getXML(name)`
@@ -19,6 +19,7 @@
 - UIPanel: `modal: true` keeps the keyboard and gamepad focus inside a popup, so the arrows no longer reach the buttons behind it
 
 ### Fixed
+- Camera2d: a positive `roll` turns the camera clockwise, as `Camera3d#roll` does, so the world tilts anticlockwise on the screen. It turned the other way: a game that sets the `roll` of a 2D camera changes its sign to look the same
 - Container: a container sorted on `"y"` puts in front what is lower on the screen while the camera is turned, where it kept to the world's `y`; `"x"` goes across the screen in the same way
 - Camera3d: `follow()` ignored its `damping`; it now trails behind the target as a 2D camera does
 - Camera3d: a mesh modelled away from its origin, such as a piece of road drawn from one of its ends, was hidden as soon as that origin left the screen

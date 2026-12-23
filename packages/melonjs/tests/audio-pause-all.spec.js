@@ -116,6 +116,30 @@ describe("pauseAll / resumeAll", () => {
 		expect(audio.playing("pa-click", click)).toBe(false);
 	});
 
+	it("waits for everyone who asked, in any order", async () => {
+		const engine = audio.play("pa-engine", { loop: true });
+		await settle();
+		for (const [first, second] of [
+			[undefined, "ad"],
+			["ad", undefined],
+		]) {
+			audio.pauseAll();
+			audio.pauseAll("ad");
+			audio.resumeAll(first);
+			await settle();
+			expect(audio.playing("pa-engine", engine)).toBe(false);
+			audio.resumeAll(second);
+			await settle();
+			expect(audio.playing("pa-engine", engine)).toBe(true);
+		}
+		// one that asked for nothing has nothing to give back
+		audio.pauseAll();
+		audio.resumeAll("ad");
+		await settle();
+		expect(audio.playing("pa-engine", engine)).toBe(false);
+		audio.resumeAll();
+	});
+
 	it("does not bring back what was stopped, unloaded or ended meanwhile", async () => {
 		audio.play("pa-engine", { loop: true });
 		audio.play("pa-click");

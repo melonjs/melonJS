@@ -1362,7 +1362,7 @@ describe.each([
 
 				front.currentTransform.rotate(0.4);
 				app.viewport.update(16);
-				expect(app.viewport.roll).toBeCloseTo(-1.5, 5);
+				expect(app.viewport.roll).toBeCloseTo(1.5, 5);
 			});
 
 			it("slides under the pointer", () => {

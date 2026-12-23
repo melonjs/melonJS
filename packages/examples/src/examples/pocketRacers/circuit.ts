@@ -20,8 +20,6 @@ import {
 import { COLLISION } from "../racing/collision";
 import type { Circuit } from "../racing/Race";
 
-export type Place = { x: number; y: number; heading: number };
-
 /** The middle of the road, all the way round: there is nothing to see. */
 class Road extends Renderable {
 	readonly line: Curve2d;
@@ -136,7 +134,7 @@ export class Track implements Circuit {
 		this.hazards = world.getChildByName("oil").map((oil) => {
 			const { centerX: x, centerY: y } = oil.getBounds();
 			const offset = this.road.getClosestOffset({ x, y });
-			return { offset, aside: this.asideOf(x, y, offset) };
+			return { offset, aside: this.road.getAside({ x, y }, offset) };
 		});
 	}
 
@@ -144,25 +142,5 @@ export class Track implements Circuit {
 	headingAt(offset: number) {
 		const { x, y } = this.road.sampleDirection(offset);
 		return Math.atan2(x, -y);
-	}
-
-	/** A place on the road: how far round it, and how far to its right. */
-	place(offset: number, aside: number): Place {
-		const { x, y } = this.road.sample(offset);
-		const heading = this.headingAt(offset);
-		return {
-			x: x + Math.cos(heading) * aside,
-			y: y + Math.sin(heading) * aside,
-			heading,
-		};
-	}
-
-	/** How far a point is to the right of the middle of the road. */
-	asideOf(x: number, y: number, offset: number) {
-		const place = this.place(offset, 0);
-		return (
-			(x - place.x) * Math.cos(place.heading) +
-			(y - place.y) * Math.sin(place.heading)
-		);
 	}
 }

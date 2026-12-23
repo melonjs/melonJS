@@ -25,7 +25,8 @@ const scratch: [number, number, number] = [0, 0, 0];
  * car.yaw = Math.atan2(ahead.x, ahead.z);
  * @example
  * // how far round the track a car driven by the player is, from 0 to 1
- * const lap = road.getClosestOffset(car.pos) / road.getLength();
+ * const { x, y } = car.pos;
+ * const lap = road.getClosestOffset({ x, y, z: car.depth }) / road.getLength();
  */
 export class Curve3d {
 	private readonly line: BakedLine;
@@ -61,14 +62,24 @@ export class Curve3d {
 	}
 
 	/**
-	 * The place at an offset.
+	 * The place at an offset, on the curve or beside it.
 	 * @param offset - how far from the start, in world units. Past an end a closed curve goes round, and an open one stays at that end
+	 * @param aside - how far to its right, level with the ground: as seen by who goes along it, in world units; below 0, to its left. A stretch that goes straight up or down has no side: it is the middle there.
 	 * @param out - the vector to write into; a new one when omitted
 	 * @returns `out`
+	 * @example
+	 * // a car that keeps to the right-hand lane
+	 * road.sample(offset, 40, place);
 	 */
-	sample(offset: number, out = new Vector3d()): Vector3d {
+	sample(offset: number, aside = 0, out = new Vector3d()): Vector3d {
 		const [x, y, z] = this.line.sample(offset, scratch);
-		return out.set(x, y, z);
+		out.set(x, y, z);
+		if (aside !== 0) {
+			const right = this.rightAt(offset);
+			out.x += right.x * aside;
+			out.z += right.z * aside;
+		}
+		return out;
 	}
 
 	/**
@@ -84,13 +95,58 @@ export class Curve3d {
 
 	/**
 	 * The offset of the place on the curve nearest a point.
+	 *
+	 * Given where the point was a moment ago, it looks only that near: not on a
+	 * stretch that crosses this one, or runs beside it. The offset is then
+	 * counted on from `near`, so on a closed curve it goes on growing from lap to
+	 * lap.
 	 * @param point - a point of the world, on the curve or not
 	 * @param point.x - its x
 	 * @param point.y - its y
 	 * @param point.z - its z
+	 * @param near - the offset to look around; the whole curve when omitted
+	 * @param reach - how far from `near` to look, in world units, either way; as far as the curve goes when omitted
 	 * @returns how far from the start, in world units
+	 * @example
+	 * // in update(): how far round the track a car has come, laps included
+	 * const { x, y } = this.pos;
+	 * const here = { x, y, z: this.depth };
+	 * this.progress = road.getClosestOffset(here, this.progress, 100);
+	 * const lap = Math.floor(this.progress / road.getLength()) + 1;
 	 */
-	getClosestOffset({ x, y, z }: { x: number; y: number; z: number }): number {
-		return this.line.closest(x, y, z);
+	getClosestOffset(
+		{ x, y, z }: { x: number; y: number; z: number },
+		near?: number,
+		reach?: number,
+	): number {
+		return this.line.closest(x, y, z, near, reach);
+	}
+
+	/**
+	 * How far a point is to the side of the curve.
+	 * @param point - a point of the world
+	 * @param point.x - its x
+	 * @param point.y - its y
+	 * @param point.z - its z
+	 * @param offset - where on the curve to measure from; the place nearest the point when omitted
+	 * @returns in world units: above 0 to its right, level with the ground: as seen by who goes along it, below 0 to its left. The height does not count
+	 * @example
+	 * // off the road?
+	 * const lost = Math.abs(road.getAside({ x, y, z: car.depth })) > ROAD_WIDTH / 2;
+	 */
+	getAside(
+		point: { x: number; y: number; z: number },
+		offset = this.getClosestOffset(point),
+	): number {
+		const right = this.rightAt(offset);
+		const [x, , z] = this.line.sample(offset, scratch);
+		return (point.x - x) * right.x + (point.z - z) * right.z;
+	}
+
+	// One unit to the right, level with the ground.
+	private rightAt(offset: number) {
+		const [x, , z] = this.line.direction(offset, scratch);
+		const length = Math.hypot(x, z) || 1;
+		return { x: z / length, z: -x / length };
 	}
 }

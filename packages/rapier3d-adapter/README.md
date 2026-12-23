@@ -292,6 +292,8 @@ app.world.addJoint({
 
 `adapter.addVehicle()` puts a body on wheels. Each wheel is sprung from the body and holds it off the ground, so the body's own shapes are its coachwork, clear of the ground. Its front is its +Z side, away from a camera that has not turned. A glTF model whose front is the file's +Z side loads facing the other way: set `car.yaw = 0` before adding it to the world. One made facing -Z, as Kenney's cars are, is right as it loads: give it `front: "-z"` (melonJS 20.24), so that `yaw`, `lookAt()` and a camera's `followRotation` know its nose from its tail.
 
+`addVehicle()`, `getVehicle()` and `removeVehicle()` are the adapter's, built on Rapier's own vehicle controller, the `DynamicRayCastVehicleController`: Rapier casts a ray down from each wheel and works out the suspension and the grip, and the adapter gives it in pixels, draws the wheels, and finds a renderable's vehicle. That controller is for wheels only. A boat or a plane is a body moved with `applyForce()`.
+
 ```ts
 const car = new GLTFModel("racer", { scale: 64, lit: true });
 car.bodyDef = { type: "dynamic", shapes: [new Box3d(0, -15, 0, 32, 14, 55)] };
@@ -324,9 +326,23 @@ vehicle.isInContact; // any wheel on the ground; each wheel has its own
 - **Cars that bump into each other.** Give each a `density` in its `bodyDef`, so that a truck shoves a racer, and a `restitution`. Keep the shapes about as high as the centre of mass: a hit level with it knocks the car away, one above it tips it over. A `Capsule3d` standing at each corner glances off a wall and does not slide under the car in front, as a `Sphere` does. With the default `frictionSlip` the tyres never let go, and a hit from the side goes nowhere: about `1` lets it slide.
 - **Suspension.** `suspensionLength` (default: the wheel's radius) and `suspensionTravel` are in pixels, `suspensionStiffness` does not depend on the mass, and `suspensionDamping` goes from `0`, bouncing, to `1`, not at all.
 - **Ground** is any body the car collides with, except sensors: a finish line or a pickup does not lift it.
+- **Two wheels, or three.** Any number of wheels will do. A three-wheeler drives like a car. A motorbike or a bicycle has a wheel in front and one behind, and falls over in its first bend, as nothing holds it up: the game balances it, each frame, by its spin about the way it faces.
+
+    ```ts
+    // in the bike's update(), after its steering
+    const turn = adapter.getRotation(this);
+    const ahead = turn.apply(new Vector3d(0, 0, 1));
+    const lean = Math.asin(math.clamp(turn.apply(new Vector3d(1, 0, 0)).y, -1, 1));
+    const spin = adapter.getAngularVelocity3d(this);
+    const roll = -10 * lean - spin.dot(ahead);
+    spin.add(ahead.scale(roll, roll, roll));
+    adapter.setAngularVelocity(this, spin);
+    ```
+
+    Keep the body upright and lean the model alone into the bend: a body that leans far lifts its wheels off the ground.
 - **`adapter.getVehicle(renderable)`** gives the vehicle a body carries, or `undefined`: the car just hit, in a collision handler.
 - **It goes with its body.** `adapter.removeVehicle(vehicle)` takes the wheels off alone. `world.setAdapter()` rebuilds the body but not the vehicle: add it again.
-- `vehicle.controller` is Rapier's own `DynamicRayCastVehicleController`, in meters, for the rest.
+- **`vehicle.controller`** is that Rapier controller, in meters, for the settings not covered here.
 
 ## Rapier features
 

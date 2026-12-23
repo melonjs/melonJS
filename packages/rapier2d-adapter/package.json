@@ -50,6 +50,7 @@
 		"@dimforge/rapier2d-compat": "^0.21.0"
 	},
 	"devDependencies": {
+		"@melonjs/adapter-utils": "workspace:*",
 		"concurrently": "^9.2.1",
 		"esbuild": "^0.28.0",
 		"melonjs": "workspace:*",

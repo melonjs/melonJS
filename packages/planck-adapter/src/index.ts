@@ -1,3 +1,4 @@
+import { Turns } from "@melonjs/adapter-utils/turns";
 import {
 	type AdapterCapabilities,
 	type BodyDefinition,
@@ -19,7 +20,6 @@ import {
 	type World,
 } from "melonjs";
 import * as planck from "planck";
-import { Turns } from "./turns.ts";
 
 declare const __VERSION__: string;
 

@@ -112,31 +112,52 @@ export class BakedLine {
 		return out;
 	}
 
-	closest(x: number, y: number, z: number) {
-		const { coords, offsets } = this;
-		let best = 0;
-		let nearest = Number.POSITIVE_INFINITY;
-		for (let i = 0; i < offsets.length - 1; i++) {
+	/**
+	 * The offset nearest a point: anywhere on the line, or no further than
+	 * `reach` from `near`, and then counted on from it, lap after lap.
+	 */
+	closest(x: number, y: number, z: number, near?: number, reach = Infinity) {
+		const { coords, offsets, closed, length } = this;
+		let from = 0;
+		let to = length;
+		if (near !== undefined) {
+			// once round a closed line is all of it
+			const around = Math.max(0, closed ? Math.min(reach, length / 2) : reach);
+			from = closed ? near - around : clamp(near - around, 0, length);
+			to = closed ? near + around : clamp(near + around, 0, length);
+		}
+		let i = this.stretchAt(this.bring(from));
+		// where the stretch starts, on the lap being looked at
+		let start = from - (this.bring(from) - offsets[i]);
+		let best = from;
+		let nearest = Infinity;
+		do {
 			const p = i * 3;
-			const length = offsets[i + 1] - offsets[i];
-			const dx = (coords[p + 3] - coords[p]) / length;
-			const dy = (coords[p + 4] - coords[p + 1]) / length;
-			const dz = (coords[p + 5] - coords[p + 2]) / length;
+			const size = offsets[i + 1] - offsets[i];
+			const dx = (coords[p + 3] - coords[p]) / size;
+			const dy = (coords[p + 4] - coords[p + 1]) / size;
+			const dz = (coords[p + 5] - coords[p + 2]) / size;
 			const fx = x - coords[p];
 			const fy = y - coords[p + 1];
 			const fz = z - coords[p + 2];
-			const along = clamp(fx * dx + fy * dy + fz * dz, 0, length);
+			const along = clamp(
+				fx * dx + fy * dy + fz * dz,
+				Math.max(0, from - start),
+				Math.min(size, to - start),
+			);
 			const away =
 				(fx - dx * along) ** 2 +
 				(fy - dy * along) ** 2 +
 				(fz - dz * along) ** 2;
 			if (away < nearest) {
 				nearest = away;
-				best = offsets[i] + along;
+				best = start + along;
 			}
-		}
+			start += size;
+			i = (i + 1) % (offsets.length - 1);
+		} while (start < to);
 		// the end of a closed line is its start
-		return this.bring(best);
+		return near === undefined ? this.bring(best) : best;
 	}
 }
 

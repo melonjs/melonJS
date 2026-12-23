@@ -49,6 +49,7 @@
 		"planck": "^1.5.1"
 	},
 	"devDependencies": {
+		"@melonjs/adapter-utils": "workspace:*",
 		"@melonjs/matter-adapter": "workspace:*",
 		"@melonjs/rapier2d-adapter": "workspace:*",
 		"concurrently": "^9.2.1",

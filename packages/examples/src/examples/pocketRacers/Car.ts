@@ -153,16 +153,16 @@ export class Car extends Sprite implements Racer {
 	}
 
 	headingTo(offset: number, aside: number) {
-		const { x, y } = this.track.place(offset, aside);
+		const { x, y } = this.track.road.sample(offset, aside);
 		return Math.atan2(x - this.pos.x, this.pos.y - y);
 	}
 
 	putAt(offset: number, aside: number) {
-		const { adapter } = this.track.world;
-		const { x, y, heading } = this.track.place(offset, aside);
+		const { road, world } = this.track;
+		const { adapter } = world;
 		this.progress = offset;
-		adapter.setPosition(this, new Vector2d(x, y));
-		adapter.setAngle?.(this, heading);
+		adapter.setPosition(this, road.sample(offset, aside));
+		adapter.setAngle?.(this, this.track.headingAt(offset));
 		adapter.setVelocity(this, this.velocity.set(0, 0));
 		adapter.setAngularVelocity?.(this, 0);
 		this.lostFor = 0;
@@ -183,20 +183,11 @@ export class Car extends Sprite implements Racer {
 
 	/** How far along the road it is, and whether it is lost. */
 	private locate(dt: number) {
-		const { track } = this;
-		const { x, y } = this.pos;
+		const { road } = this.track;
 		// further along the same stretch of road, not on one that runs beside it
-		const length = track.road.getLength();
-		const step = math.wrap(
-			track.road.getClosestOffset(this.pos) - this.progress,
-			-length / 2,
-			length / 2,
-		);
-		if (Math.abs(step) < JUMP) {
-			this.progress += step;
-		}
-		this.aside = track.asideOf(x, y, this.progress);
-		const away = track.road.sample(this.progress).distance(this.pos);
+		this.progress = road.getClosestOffset(this.pos, this.progress, JUMP);
+		this.aside = road.getAside(this.pos, this.progress);
+		const away = road.sample(this.progress).distance(this.pos);
 		this.lostFor = away > OFF_ROAD ? this.lostFor + dt : 0;
 		if (this.lostFor > LOST_AFTER) {
 			this.putAt(this.progress, 0);

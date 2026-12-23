@@ -467,7 +467,16 @@ export class Rapier3dAdapter implements PhysicsAdapter {
 	 * coachwork, clear of the ground. The front is the body's +Z side.
 	 *
 	 * The vehicle is driven by its `engineForce`, `brake` and `steering`, at
-	 * every sub-step. It goes with its body; a renderable has one vehicle, and
+	 * every sub-step.
+	 *
+	 * It is built on Rapier's own vehicle controller, the
+	 * `DynamicRayCastVehicleController`, which casts a ray down from each wheel
+	 * and works out the suspension and the grip. The adapter adds pixels, the
+	 * wheels it draws, and the link from a renderable to its vehicle. It is for
+	 * what goes on wheels: a boat or a plane is a body moved with
+	 * {@link Rapier3dAdapter#applyForce}.
+	 *
+	 * It goes with its body; a renderable has one vehicle, and
 	 * adding another replaces it. Sensors, and what the body does not collide
 	 * with, are not ground to its wheels.
 	 * @param renderable - the renderable whose body it is, already in the world
@@ -508,7 +517,9 @@ export class Rapier3dAdapter implements PhysicsAdapter {
 
 	/**
 	 * The vehicle a renderable's body carries, to read or drive one from
-	 * outside it: the car just hit, in a collision handler.
+	 * outside it: the car just hit, in a collision handler. Rapier keeps no such
+	 * link: this is the adapter's, to what {@link Rapier3dAdapter#addVehicle}
+	 * made. Rapier's vehicle controller is its {@link Vehicle#controller}.
 	 * @param renderable - the renderable
 	 * @returns its vehicle, or `undefined` when it has none
 	 */
@@ -517,7 +528,8 @@ export class Rapier3dAdapter implements PhysicsAdapter {
 	}
 
 	/**
-	 * Take a vehicle's wheels off: its body stays, and drops to the ground.
+	 * Take a vehicle's wheels off, and free Rapier's controller for them: its
+	 * body stays, and drops to the ground.
 	 * One already gone, with its body, is ignored.
 	 * @param vehicle - the vehicle
 	 */

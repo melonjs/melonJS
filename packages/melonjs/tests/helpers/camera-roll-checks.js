@@ -96,7 +96,7 @@ export function cameraRollChecks(backend, type) {
 				ctx.skip(app === null, "no such renderer here");
 				camera.zoom = zoom;
 				camera.moveTo(x, y);
-				camera.roll = QUARTER;
+				camera.roll = -QUARTER;
 				// 40 pixels to the right of the middle, so below it once turned
 				const at = {
 					x: x + WIDTH / zoom / 2 + 40 / zoom,
@@ -118,7 +118,7 @@ export function cameraRollChecks(backend, type) {
 		it("draws what only the turned view sees", async (ctx) => {
 			ctx.skip(app === null, "no such renderer here");
 			camera.moveTo(300, 200);
-			camera.roll = Math.PI / 4;
+			camera.roll = -Math.PI / 4;
 			// under the unturned view by 15 pixels, in its corner once turned
 			const red = await scene(new Square(380, 340, 10));
 			const at = camera.worldToLocal(380, 340);
@@ -154,7 +154,7 @@ export function cameraRollChecks(backend, type) {
 					for (const zoom of [1, 0.8]) {
 						camera.zoom = zoom;
 						camera.moveTo(400, 400);
-						camera.roll = 0.6;
+						camera.roll = -0.6;
 						const { frame } = await drawIn(app, layers, mode);
 						expect(drawn(frame)).toBe(WIDTH * HEIGHT);
 					}
@@ -198,7 +198,7 @@ export function cameraRollChecks(backend, type) {
 				ctx.skip(app === null, "no such renderer here");
 				camera.pos.set(1000, 500);
 				camera.zoom = 2;
-				camera.roll = roll;
+				camera.roll = -roll;
 				audio.setListener(camera);
 				const [x, y] = audio.listener();
 				const [fx, fy, fz, ux, uy, uz] = audio.listenerOrientation();
@@ -233,7 +233,7 @@ export function cameraRollChecks(backend, type) {
 				ctx.skip(app === null, "no such renderer here");
 				camera.zoom = zoom;
 				camera.moveTo(640, 480);
-				camera.roll = roll;
+				camera.roll = -roll;
 				camera.pitch = 0.6;
 				const middle = { x: 640 + 80 / zoom, y: 480 + 60 / zoom };
 				/** a place so far up the screen, and to its right, unleaned */
@@ -309,7 +309,7 @@ export function cameraRollChecks(backend, type) {
 				]) {
 					camera.zoom = zoom;
 					camera.moveTo(400, 400);
-					camera.roll = roll;
+					camera.roll = -roll;
 					camera.pitch = 0.7;
 					const { frame } = await drawIn(app, layers, mode);
 					expect(drawn(frame)).toBe(WIDTH * HEIGHT);
@@ -414,7 +414,7 @@ export function cameraRollChecks(backend, type) {
 				second.screenX = 80;
 				second.moveTo(340, 200);
 				second.pitch = pitch;
-				second.roll = roll;
+				second.roll = -roll;
 				second.cullMask = 1;
 				const light = new Light2d(380, 260, 600, 600, "#ffffff", 1);
 				light.illuminationOnly = true;
@@ -439,7 +439,7 @@ export function cameraRollChecks(backend, type) {
 		it("leaves the HUD and a fade upright", async (ctx) => {
 			ctx.skip(app === null, "no such renderer here");
 			camera.moveTo(300, 200);
-			camera.roll = QUARTER;
+			camera.roll = -QUARTER;
 			camera.pitch = 0.6;
 			const hud = new Square(20, 20, 12);
 			hud.floating = true;
@@ -460,7 +460,7 @@ export function cameraRollChecks(backend, type) {
 			it(`cuts the darkness where its lights are (softness ${softness})`, async (ctx) => {
 				ctx.skip(app === null, "no such renderer here");
 				camera.moveTo(300, 200);
-				camera.roll = QUARTER;
+				camera.roll = -QUARTER;
 				const light = new Light2d(420, 260, 12, 12, "#ffffff", 1);
 				light.illuminationOnly = true;
 				light.softness = softness;

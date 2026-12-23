@@ -3,6 +3,9 @@ import { audio, event, state } from "melonjs";
 // both since melonJS 20.24: before, only the game stops
 const { pauseAll, resumeAll } = audio as Partial<typeof audio>;
 
+/** so that sounds the game silenced itself stay so when the inspector closes */
+const BY = "inspector";
+
 /** whether the game's sounds wait for it to run again */
 let holding = false;
 
@@ -10,7 +13,7 @@ let holding = false;
 const onResume = (): void => {
 	event.off(event.STATE_RESUME, onResume);
 	holding = false;
-	resumeAll?.();
+	resumeAll?.(BY);
 };
 
 /**
@@ -25,7 +28,7 @@ export function pauseGame(): void {
 	state.pause();
 	if (state.isPaused()) {
 		holding = true;
-		pauseAll?.();
+		pauseAll?.(BY);
 		event.on(event.STATE_RESUME, onResume);
 	}
 }
@@ -33,6 +36,6 @@ export function pauseGame(): void {
 /** After a stepped frame: the sounds it started wait with the others. */
 export function holdSounds(): void {
 	if (holding) {
-		pauseAll?.();
+		pauseAll?.(BY);
 	}
 }

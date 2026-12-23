@@ -585,8 +585,8 @@ export function stop(sound_name?: string, id?: number): void {
 	}
 }
 
-/** what {@link pauseAll} paused, for {@link resumeAll} to go on with */
-let pausedVoices: { sound: SpatialSound; id: number }[] = [];
+/** what {@link pauseAll} paused, and who asked for it */
+let pausedVoices: { sound: SpatialSound; id: number; by: Set<string> }[] = [];
 
 /**
  * Pause a clip by its name: {@link resumeAll} does not bring it back then.
@@ -718,6 +718,7 @@ export function resumeVoice(sound: SpatialSound, id: number): boolean {
  * {@link muteAll} silences the game instead, its sounds playing on unheard,
  * and {@link pauseTrack} pauses the music alone. A sound paused by its name
  * meanwhile, or the music with `pauseTrack`, stays so after `resumeAll`.
+ * @param by - for the engine's own tools, which must not undo a game's pause
  * @example
  * // the game and its sounds
  * me.state.pause();
@@ -728,7 +729,10 @@ export function resumeVoice(sound: SpatialSound, id: number): boolean {
  * @since 20.24.0
  * @category Audio
  */
-export function pauseAll(): void {
+export function pauseAll(by = "game"): void {
+	for (const voice of pausedVoices) {
+		voice.by.add(by);
+	}
 	for (const sound of Object.values(audioState.tracks)) {
 		if (sound === undefined) {
 			continue;
@@ -737,7 +741,7 @@ export function pauseAll(): void {
 			if (isOn(sound, voice)) {
 				const id = voice._id;
 				sound.pause(id);
-				pausedVoices.push({ sound, id });
+				pausedVoices.push({ sound, id, by: new Set([by]) });
 			}
 		}
 	}
@@ -746,14 +750,19 @@ export function pauseAll(): void {
 /**
  * Go on with the sounds {@link pauseAll} paused, each from where it was. One
  * stopped or unloaded since does not come back.
+ * @param by - for the engine's own tools, as in {@link pauseAll}
  * @example
  * me.audio.resumeAll();
  * @since 20.24.0
  * @category Audio
  */
-export function resumeAll(): void {
-	const voices = pausedVoices;
-	pausedVoices = [];
+export function resumeAll(by = "game"): void {
+	const voices = pausedVoices.filter((voice) => {
+		return voice.by.delete(by) && voice.by.size === 0;
+	});
+	pausedVoices = pausedVoices.filter((voice) => {
+		return voice.by.size > 0;
+	});
 	for (const { sound, id } of voices) {
 		resumeVoice(sound, id);
 	}

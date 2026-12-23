@@ -28,7 +28,11 @@ export interface ExtrusionSettings {
 	taper?: number;
 	/** how dark its sides are at the bottom, from 0 to 1 */
 	shade?: number;
-	/** how many times the picture is drawn: one every 3 units by default */
+	/**
+	 * how fine its sides are: today, how many times the picture is drawn, one
+	 * every 3 units by default. A hint: leave it out unless its sides show
+	 * steps, or cost too much
+	 */
 	layers?: number;
 	/** how dark its shadow on the ground is, 0 for none */
 	shadowOpacity?: number;

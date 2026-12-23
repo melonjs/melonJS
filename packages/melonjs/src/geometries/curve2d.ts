@@ -58,14 +58,19 @@ export class Curve2d {
 	}
 
 	/**
-	 * The place at an offset.
+	 * The place at an offset, on the curve or beside it.
 	 * @param offset - how far from the start, in pixels. Past an end a closed curve goes round, and an open one stays at that end
+	 * @param aside - how far to its right, as seen by who goes along it, in pixels; below 0, to its left.
 	 * @param out - the vector to write into; a new one when omitted
 	 * @returns `out`
+	 * @example
+	 * // a car that keeps to the right-hand lane
+	 * road.sample(offset, 40, place);
 	 */
-	sample(offset: number, out = new Vector2d()): Vector2d {
+	sample(offset: number, aside = 0, out = new Vector2d()): Vector2d {
 		const [x, y] = this.line.sample(offset, scratch);
-		return out.set(x, y);
+		const [dx, dy] = this.line.direction(offset, scratch);
+		return out.set(x - dy * aside, y + dx * aside);
 	}
 
 	/**
@@ -81,12 +86,40 @@ export class Curve2d {
 
 	/**
 	 * The offset of the place on the curve nearest a point.
+	 *
+	 * Given where the point was a moment ago, it looks only that near: not on a
+	 * stretch that crosses this one, or runs beside it. The offset is then
+	 * counted on from `near`, so on a closed curve it goes on growing from lap to
+	 * lap.
 	 * @param point - a point of the world, on the curve or not
 	 * @param point.x - its x
 	 * @param point.y - its y
+	 * @param near - the offset to look around; the whole curve when omitted
+	 * @param reach - how far from `near` to look, in pixels, either way; as far as the curve goes when omitted
 	 * @returns how far from the start, in pixels
+	 * @example
+	 * // in update(): how far round the track a car has come, laps included
+	 * this.progress = road.getClosestOffset(this.pos, this.progress, 100);
+	 * const lap = Math.floor(this.progress / road.getLength()) + 1;
 	 */
-	getClosestOffset({ x, y }: XYPoint): number {
-		return this.line.closest(x, y, 0);
+	getClosestOffset({ x, y }: XYPoint, near?: number, reach?: number): number {
+		return this.line.closest(x, y, 0, near, reach);
+	}
+
+	/**
+	 * How far a point is to the side of the curve.
+	 * @param point - a point of the world
+	 * @param point.x - its x
+	 * @param point.y - its y
+	 * @param offset - where on the curve to measure from; the place nearest the point when omitted
+	 * @returns in pixels: above 0 to its right, as seen by who goes along it, below 0 to its left
+	 * @example
+	 * // off the road?
+	 * const lost = Math.abs(road.getAside(car.pos)) > ROAD_WIDTH / 2;
+	 */
+	getAside(point: XYPoint, offset = this.getClosestOffset(point)): number {
+		const [x, y] = this.line.sample(offset, scratch);
+		const [dx, dy] = this.line.direction(offset, scratch);
+		return (point.y - y) * dx - (point.x - x) * dy;
 	}
 }

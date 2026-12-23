@@ -355,6 +355,7 @@ Hand-rolled equivalents miss the batching and the multi-backend support.
 
 | symptom | cause |
 |---|---|
+| TypeScript: "Class 'Hero' incorrectly extends base class 'Sprite'", `update` is protected but public in `Sprite` | since 20.24 `update()` is public on `Sprite` and `GLTFModel`, as on `Renderable`: write `override update(dt)`, without `protected` |
 | something that calls `lookAt` each frame spins (before 20.23) | each call added to the last: update, or reset `currentTransform` first |
 | object draws at its parent's origin, ignores its position | `draw()` not reading `this.pos` |
 | pointer handler registered but never fires | `isKinematic` left at its `true` default |

@@ -214,13 +214,13 @@ describe("Container#autoSort keeps an x / y sort in order", () => {
 		it('puts what is lower on the screen in front, on "y"', () => {
 			const c = sorted("y", ...three());
 			// what was on the right is at the bottom, then at the top
-			camera.roll = Math.PI / 2;
+			camera.roll = -Math.PI / 2;
 			c.update(16);
 			expect(camera.worldToLocal(100, 50).y).toBeGreaterThan(
 				camera.worldToLocal(0, 50).y,
 			);
 			expect(topFirst(c)).toEqual(["east", "middle", "west"]);
-			camera.roll = -Math.PI / 2;
+			camera.roll = Math.PI / 2;
 			c.update(16);
 			expect(topFirst(c)).toEqual(["west", "middle", "east"]);
 		});
@@ -236,7 +236,7 @@ describe("Container#autoSort keeps an x / y sort in order", () => {
 		it("still takes the depth first, and a sortOffset down the screen", () => {
 			const [west, middle, east] = three();
 			const c = sorted("y", west, middle, east);
-			camera.roll = Math.PI / 2;
+			camera.roll = -Math.PI / 2;
 			west.sortOffset = 60;
 			east.pos.z = -1;
 			c.update(16);
@@ -246,7 +246,7 @@ describe("Container#autoSort keeps an x / y sort in order", () => {
 		it("leaves the order of a HUD alone", () => {
 			const c = sorted("y", box("top", 90, 0), box("bottom", 0, 40));
 			c.floating = true;
-			camera.roll = Math.PI / 2;
+			camera.roll = -Math.PI / 2;
 			c.update(16);
 			expect(topFirst(c)).toEqual(["bottom", "top"]);
 		});
@@ -256,7 +256,7 @@ describe("Container#autoSort keeps an x / y sort in order", () => {
 			const bottom = box("bottom", 0, 40);
 			top.floating = bottom.floating = true;
 			const c = sorted("y", top, bottom);
-			camera.roll = Math.PI / 2;
+			camera.roll = -Math.PI / 2;
 			c.update(16);
 			expect(topFirst(c)).toEqual(["bottom", "top"]);
 		});

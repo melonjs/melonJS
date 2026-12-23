@@ -3,6 +3,7 @@ import {
 	Application,
 	boot,
 	Camera2d,
+	Camera3d,
 	CameraEffect,
 	ColorMatrix,
 	Ellipse,
@@ -14,6 +15,7 @@ import {
 	ShakeEffect,
 	timer,
 	Vector2d,
+	Vector3d,
 	video,
 } from "../src/index.js";
 
@@ -479,16 +481,16 @@ describe("Camera2d", () => {
 
 			const { target } = cam;
 			cam.unfollow();
-			expect(cam.roll).toBeCloseTo(-1.1, 5);
+			expect(cam.roll).toBeCloseTo(1.1, 5);
 			expect(cam.worldView.centerX).toBe(centerX);
 			expect(cam.worldView.centerY).toBe(centerY);
 
 			car.rotate(0.4);
 			cam.updateTarget();
-			expect(cam.roll).toBeCloseTo(-1.1, 5);
+			expect(cam.roll).toBeCloseTo(1.1, 5);
 			cam.target = target;
 			cam.updateTarget();
-			expect(cam.roll).toBeCloseTo(-1.5, 5);
+			expect(cam.roll).toBeCloseTo(1.5, 5);
 		});
 	});
 
@@ -508,11 +510,11 @@ describe("Camera2d", () => {
 		it("turns at once when smoothFollow is off, whatever the damping", () => {
 			const { cam } = following();
 			cam.updateTarget(16);
-			expect(cam.roll).toBeLessThan(0);
-			expect(cam.roll).toBeGreaterThan(-0.5);
+			expect(cam.roll).toBeGreaterThan(0);
+			expect(cam.roll).toBeLessThan(0.5);
 			cam.smoothFollow = false;
 			cam.updateTarget(16);
-			expect(cam.roll).toBeCloseTo(-1, 5);
+			expect(cam.roll).toBeCloseTo(1, 5);
 		});
 
 		it("does not turn with what it followed before its target was set by hand", () => {
@@ -2329,6 +2331,23 @@ describe("Camera2d", () => {
 			expect(new Camera2d(0, 0, 800, 600).roll).toBe(0);
 		});
 
+		it("turns the way a Camera3d does: clockwise, so the world goes anticlockwise", () => {
+			// from the middle of the view to a place on its right, down the screen
+			const flat = new Camera2d(0, 0, 800, 600);
+			flat.roll = 0.3;
+			const drop2d =
+				flat.worldToLocal(500, 300).y - flat.worldToLocal(400, 300).y;
+			const deep = new Camera3d(0, 0, 800, 600);
+			deep.pos.set(0, 0);
+			deep.depth = -500;
+			deep.roll = 0.3;
+			const drop3d =
+				deep.worldToScreen(new Vector3d(100, 0, 0)).y -
+				deep.worldToScreen(new Vector3d(0, 0, 0)).y;
+			expect(drop2d).toBeCloseTo(-100 * Math.sin(0.3), 3);
+			expect(Math.sign(drop2d)).toBe(Math.sign(drop3d));
+		});
+
 		it("is absolute, not cumulative", () => {
 			const cam = new Camera2d(0, 0, 800, 600);
 			cam.roll = 0.4;
@@ -2336,7 +2355,7 @@ describe("Camera2d", () => {
 			expect(cam.roll).toBeCloseTo(0.4, 6);
 			// one rotation's worth in the matrix, not two
 			const once = new Camera2d(0, 0, 800, 600);
-			once.rotate(0.4);
+			once.rotate(-0.4);
 			const a = cam.currentTransform.val;
 			const b = once.currentTransform.val;
 			for (let i = 0; i < 16; i++) {

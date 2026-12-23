@@ -1,4 +1,5 @@
 import type * as RAPIER from "@dimforge/rapier2d-compat";
+import { Turns } from "@melonjs/adapter-utils/turns";
 import {
 	type AdapterCapabilities,
 	type BodyDefinition,
@@ -19,7 +20,6 @@ import {
 	Vector2d,
 	type World,
 } from "melonjs";
-import { Turns } from "./turns.ts";
 
 declare const __VERSION__: string;
 

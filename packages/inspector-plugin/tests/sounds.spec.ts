@@ -132,6 +132,17 @@ describe("the game's sounds", () => {
 		expect(running()).toBe(true);
 	});
 
+	it("stay silent when the game had silenced them itself", async () => {
+		// a menu over a game that goes on
+		audio.pauseAll();
+		inspector.open();
+		inspector.close();
+		await wait(100);
+		expect(running()).toBe(false);
+		audio.resumeAll();
+		await expect.poll(running).toBe(true);
+	});
+
 	it("started by a stepped frame, wait for the game to run", async () => {
 		// the stage's loop is what steps
 		await wait(50);

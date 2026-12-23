@@ -191,16 +191,4 @@ export class Track implements Circuit {
 		const { x, z } = this.road.sampleDirection(offset);
 		return Math.atan2(x, z);
 	}
-
-	/** A place on the road: how far round it, and how far to its right. */
-	place(offset: number, aside: number): Place {
-		const { x, y, z } = this.road.sample(offset);
-		const heading = this.headingAt(offset);
-		return {
-			x: x + Math.cos(heading) * aside,
-			y,
-			z: z - Math.sin(heading) * aside,
-			heading,
-		};
-	}
 }

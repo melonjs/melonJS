@@ -397,23 +397,30 @@ import { Curve2d } from "melonjs";
 // from plain points, a Path2D's, or a polyline drawn in Tiled
 const road = new Curve2d(points, { closed: true, smooth: true });
 
-const place = road.sample(offset);          // a Vector2d; pass one to reuse it
+const place = road.sample(offset);          // a Vector2d
 const ahead = road.sampleDirection(offset); // which way it goes there, one unit long
 const lap = road.getLength();               // the way back to the start included
 const where = road.getClosestOffset(this.pos); // the offset nearest a point
+const lane = road.sample(offset, 40);       // 40 px to its right; below 0, its left
+const aside = road.getAside(this.pos);      // and how far to its right a point is
 ```
 
 - **`closed`** goes round: an offset past the end, or below 0, is on the next
   lap or the one before. An open curve stops at its ends.
 - **`smooth`** rounds the corners and still goes through every point. Without
   it the line is straight from one point to the next.
-- **How far something has come**, laps included, is the sum of its steps, each
-  the shorter way round:
-  `progress += math.wrap(road.getClosestOffset(pos) - progress, -lap / 2, lap / 2)`.
+- **How far something has come**, laps included: give `getClosestOffset` where it
+  was and how far it can get in a frame,
+  `progress = road.getClosestOffset(pos, progress, reach)`. It counts on from
+  lap to lap; the lap is `Math.floor(progress / road.getLength()) + 1`.
 - **Where a path crosses itself**, or a bridge goes over it, the nearest place
-  can be on the other stretch: skip a step no racer could take in a frame. With
-  a `Curve3d`, the height counts in what is nearest.
-- The points are read once, and `sample()` without a vector to fill makes one.
+  can be on the other stretch: that same `reach` keeps to this one. Pass the
+  offset to `getAside(pos, progress)` too, for the same reason.
+- **Right is as seen by who goes along it.** In a `Curve3d` it is level with the
+  ground, and a point's height counts in what is nearest, not in how far aside
+  it is. A 3D renderable's z is its `depth`: `{ x: pos.x, y: pos.y, z: depth }`.
+- The points are read once. `sample()` makes a vector unless given one to fill:
+  `road.sample(offset, 0, place)`, `road.sampleDirection(offset, ahead)`.
 
 ### Values that wobble over time
 
@@ -462,6 +469,7 @@ const rgb = color.toArray().slice(0, 3);   // three numbers in 0..1, yours
 | `.z` is a type error | `Renderable.pos` is declared `Vector2d` (#1510) |
 | `list[(i - 1) % list.length]` is `undefined`, or an index goes negative | `%` keeps the sign of a negative number: `math.wrap(i - 1, 0, list.length)` (20.24) |
 | something moved from point to point speeds up and slows down | the points are not evenly spaced: move an offset along a `Curve2d` / `Curve3d` (20.24) |
+| a lap counter or a place in a race jumps where the road crosses itself or doubles back | the nearest place is on the other stretch: `getClosestOffset(pos, progress, reach)` looks only around where it was (20.24) |
 | something turns the long way round, now and then | its angle is eased with `lerp` or `damp`, which know nothing of whole turns: `math.lerpAngle(from, to, math.damp(0, 1, rate, dt / 1000))` |
 | rotation eases oddly between directions | `lerp` on directions; use `slerp` |
 | an orientation came back applied in the wrong order | `a.multiply(b)` applies `b` first; `premultiply` for the other order |

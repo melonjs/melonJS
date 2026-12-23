@@ -181,7 +181,7 @@ function listenerPositionOf(target: Renderable) {
 function rollListener(roll: number) {
 	if (roll !== 0 || listenerRolled) {
 		listenerRolled = roll !== 0;
-		listenerOrientation(0, 0, -1, -Math.sin(roll), -Math.cos(roll), 0);
+		listenerOrientation(0, 0, -1, Math.sin(roll), -Math.cos(roll), 0);
 	}
 }
 

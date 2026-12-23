@@ -240,15 +240,17 @@ export class Car extends GLTFModel implements Racer {
 	}
 
 	headingTo(offset: number, aside: number) {
-		const { x, z } = this.track.place(offset, aside);
+		const { x, z } = this.track.road.sample(offset, aside);
 		return Math.atan2(x - this.pos.x, z - this.depth);
 	}
 
 	putAt(offset: number, aside: number) {
 		const { adapter, track } = this;
-		const { x, y, z, heading } = track.place(offset, aside);
+		const place = track.road.sample(offset, aside);
+		place.y -= 0.3 * UNIT;
 		this.progress = offset;
-		adapter.setPosition(this, new Vector3d(x, y - 0.3 * UNIT, z));
+		adapter.setPosition(this, place);
+		const heading = track.headingAt(offset);
 		adapter.setRotation(this, new Quaternion().rotate(heading, UP));
 		adapter.setVelocity(this, this.velocity.set(0, 0, 0));
 		adapter.setAngularVelocity(this, new Vector3d());
@@ -257,7 +259,8 @@ export class Car extends GLTFModel implements Racer {
 	}
 
 	override update(dt: number) {
-		const { adapter, track, vehicle, velocity } = this;
+		const { adapter, vehicle, velocity } = this;
+		const { road } = this.track;
 		this.speed = vehicle.speed;
 		const turn = adapter.getRotation(this);
 		const before = velocity.clone();
@@ -274,19 +277,12 @@ export class Car extends GLTFModel implements Racer {
 		const upright = -turn.apply(axis.set(0, -1, 0)).y;
 
 		// further along the same stretch of road, not on one that crosses it
-		const { x, y } = this.pos;
-		const length = track.road.getLength();
-		const step = math.wrap(
-			track.road.getClosestOffset({ x, y, z: this.depth }) - this.progress,
-			-length / 2,
-			length / 2,
-		);
-		if (Math.abs(step) < JUMP) {
-			this.progress += step;
-		}
-		const place = track.place(this.progress, 0);
+		const here = { x: this.pos.x, y: this.pos.y, z: this.depth };
+		this.progress = road.getClosestOffset(here, this.progress, JUMP);
+		this.aside = road.getAside(here, this.progress);
 		if (this.coachwork) {
-			this.coachwork.shadowGroundY = Math.min(0, place.y) - 0.1 * UNIT;
+			this.coachwork.shadowGroundY =
+				Math.min(0, road.sample(this.progress).y) - 0.1 * UNIT;
 		}
 
 		this.turboFor -= dt;
@@ -296,9 +292,6 @@ export class Car extends GLTFModel implements Racer {
 		}
 
 		// off the road, or on its roof
-		this.aside =
-			(x - place.x) * Math.cos(place.heading) -
-			(this.depth - place.z) * Math.sin(place.heading);
 		this.lostFor =
 			Math.abs(this.aside) > OFF_ROAD || upright < 0.4 ? this.lostFor + dt : 0;
 		if (this.lostFor > LOST_AFTER) {

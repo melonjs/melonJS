@@ -228,6 +228,10 @@ hairlines between them once turned: set `app.world.preRender = true` before the
 level loads, which bakes each layer into one picture there. Before 20.24 the view swung about a point
 that moved with the camera, and on Canvas it did not turn.
 
+A positive `roll` turns the camera clockwise, so the world tilts anticlockwise,
+as on a `Camera3d`. Before 20.24 a 2D camera turned the other way: change the
+sign of a `roll` written for it.
+
 `roll` is absolute (assigning the same angle twice changes nothing), and the
 pointer conversions undo it, so picking under a rolled camera needs nothing.
 It OWNS the camera's `currentTransform`: each assignment rebuilds it, so a
@@ -644,6 +648,7 @@ const data = await rt.toImageData(0, 0, w, h);
 | a `MaskEffect` closes on the middle of the screen | it closes on `center`, the screen's centre by default: pass the renderable or point |
 | a game seen from above looks flat | `viewport.pitch = 0.5` leans the view back, and an `extrusion` on its sprites gives them a height and a shadow (20.24): see `melonjs-sprites-and-animation` |
 | the background shows in the top corners under `pitch` or `followRotation` | the view sees past the map there: more ground round it |
+| a 2D camera tilts the other way since 20.24 | a positive `roll` now turns the camera clockwise, as on a `Camera3d`: change its sign |
 | a `rotate()` or `scale()` on the camera is lost | `roll` owns the camera's `currentTransform` and rebuilds it; use `roll` and `zoom` |
 | an SVG path from an editor comes out scrambled | `parseSVGPath` reads absolute commands only, and `H` / `V` as offsets |
 | an SVG path with its numbers run together (`10-5`, `20.5.5`) loses points | before 20.20 `parseSVGPath` split numbers on spaces and commas only; upgrade |

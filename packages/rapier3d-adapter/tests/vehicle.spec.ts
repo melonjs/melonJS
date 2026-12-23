@@ -10,6 +10,7 @@ import {
 	collision,
 	GLTFModel,
 	Mesh,
+	math,
 	Renderable,
 	Vector3d,
 	video,
@@ -103,6 +104,45 @@ beforeAll(async () => {
 });
 
 describe("addVehicle: driving", () => {
+	it("goes on two wheels, as long as the game balances it", () => {
+		for (const balanced of [false, true]) {
+			const { adapter, car, vehicle, run, mass } = scene({
+				shape: new Box3d(0, 0, 0, 8, 14, 60),
+				def: {
+					wheels: [
+						{ x: 0, y: 8, z: 26, radius: RADIUS, steering: true },
+						{ x: 0, y: 8, z: -26, radius: RADIUS, traction: true },
+					],
+				},
+			});
+			const leanOf = () => {
+				const { y } = adapter.getRotation(car).apply(new Vector3d(1, 0, 0));
+				return Math.asin(math.clamp(y, -1, 1));
+			};
+			for (let i = 0; i < 240; i++) {
+				vehicle.engineForce = vehicle.speed < 200 ? mass() * 150 : 0;
+				vehicle.steering = i > 90 ? 0.15 : 0;
+				if (balanced) {
+					// as the README has it
+					const ahead = adapter.getRotation(car).apply(new Vector3d(0, 0, 1));
+					const spin = adapter.getAngularVelocity3d(car);
+					const roll = -10 * leanOf() - spin.dot(ahead);
+					spin.add(ahead.scale(roll, roll, roll));
+					adapter.setAngularVelocity(car, spin);
+				}
+				run(1 / 60);
+			}
+			if (balanced) {
+				expect(Math.abs(leanOf())).toBeLessThan(0.1);
+				expect(vehicle.speed).toBeGreaterThan(150);
+				const ahead = adapter.getRotation(car).apply(new Vector3d(0, 0, 1));
+				expect(Math.atan2(ahead.x, ahead.z)).toBeGreaterThan(0.5);
+			} else {
+				expect(Math.abs(leanOf())).toBeGreaterThan(1);
+			}
+		}
+	});
+
 	it("stands on its wheels, sunk by a quarter of its suspension", () => {
 		for (const gravity of [320, 980]) {
 			for (const pixelsPerMeter of [16, 32, 100]) {

@@ -213,7 +213,7 @@ tent.extrusion = null;            // lying down again
 | `taper` (0) | how much its top narrows: 0 for a box or a car, 0.3 for a tree, 0.8 for a tent, 1 for a point |
 | `shade` (0.45) | how dark its sides are at the bottom |
 | `shadowOpacity` (0.25), `shadowOffset` (`{ x: 0.5, y: 0.5 }`) | its shadow, moved by so much for each unit of height, in the world's axes: it falls the same way whichever way the sprite or the view turns |
-| `layers` (one every 3 units, 32 at most) | how many times the picture is drawn: more for something tall under a camera zoomed in, when its sides show steps |
+| `layers` (one every 3 units, 32 at most) | a quality hint, how many times the picture is drawn: leave it out, or set more for something tall under a camera zoomed in, when its sides show steps |
 
 The picture is drawn once per layer, so its sides take the colours of its edge.
 Things to know:

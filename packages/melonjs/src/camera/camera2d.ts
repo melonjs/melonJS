@@ -28,6 +28,7 @@ import type CameraEffect from "./effects/camera_effect.ts";
 import FadeEffect from "./effects/fade_effect.ts";
 import ShakeEffect from "./effects/shake_effect.ts";
 import type { Fog3dState } from "./fog.ts";
+import { leanPoint, leanProjection, placeEye } from "./lean.ts";
 import type { Sky3dState } from "./sky.ts";
 
 /**
@@ -55,16 +56,12 @@ interface Reach {
 
 const CORNER = new Vector2d();
 const MIDDLE = new Vector2d();
-const BEHIND = new Vector2d();
+const DOWN = new Vector2d();
 // the offset, turned back into the world's axes
 const SHIFT = new Vector2d();
 
 /** the furthest a view leans, in radians: the horizon is just out of sight */
 const MAX_PITCH = 1;
-/** how far the eye of a leaning view is from its middle, in view heights */
-const EYE_DISTANCE = 1;
-/** never through the eye, nor past the horizon */
-const NEAREST = 1e-3;
 
 /**
  * How fast a damped move goes, for `math.damp`: `damping` is the share of the
@@ -509,7 +506,10 @@ export default class Camera2d extends Renderable {
 		// `projectionMatrix`.
 		this.screenProjection.copy(this.projectionMatrix);
 		// the world leans, what floats over it does not
-		this._leanProjection(this.projectionMatrix, this.width, this.height);
+		if (this._isPitched()) {
+			const { projectionMatrix, _pitch, width, height, _lean } = this;
+			leanProjection(projectionMatrix, _pitch, width, height, _lean);
+		}
 	}
 
 	/**
@@ -523,51 +523,6 @@ export default class Camera2d extends Renderable {
 	}
 
 	/**
-	 * Lean the view a projection draws, about its middle.
-	 * @param projection - changed in place
-	 * @param width - the width of the view, in world units
-	 * @param height - its height
-	 * @ignore
-	 */
-	private _leanProjection(
-		projection: Matrix3d,
-		width: number,
-		height: number,
-	): void {
-		if (!this._isPitched()) {
-			return;
-		}
-		const x = width / 2;
-		const y = height / 2;
-		const cos = Math.cos(this._pitch);
-		const away = this._leanPerUnit(height);
-		// so that the nearest of what is drawn keeps its depth in the range
-		const depth = cos / (cos + Math.abs(away) * y);
-		// [x, y, z, w] of what x, y, z and 1 become: `w` is what `x` and `y`
-		// are divided by, more than 1 for what is farther than the middle
-		projection.multiply(
-			this._lean.setTransform(
-				1,
-				0,
-				0,
-				0,
-				-x * away,
-				cos - y * away,
-				0,
-				-away,
-				0,
-				0,
-				depth,
-				0,
-				x * y * away,
-				y * (1 - cos) + y * y * away,
-				0,
-				1 + y * away,
-			),
-		);
-	}
-
-	/**
 	 * Where the view sees the ground from.
 	 * @param x - the middle of the view, in the axes the answer is wanted in
 	 * @param y - the same, down
@@ -577,47 +532,11 @@ export default class Camera2d extends Renderable {
 	 * @internal
 	 */
 	_placeEye(x: number, y: number, height: number): Eye | null {
-		const eye = this._seenFrom;
-		const away = height * EYE_DISTANCE;
-		// behind the middle of the view, down the screen, whichever way that is
-		BEHIND.set(0, 1);
+		DOWN.set(0, 1);
 		if (this._isTurned()) {
-			this._inverse().apply(BEHIND);
+			this._inverse().apply(DOWN);
 		}
-		const behind = Math.sin(this._pitch) * away;
-		eye.x = x + BEHIND.x * behind;
-		eye.y = y + BEHIND.y * behind;
-		eye.near = 1 / (Math.cos(this._pitch) * away);
-		return eye;
-	}
-
-	/**
-	 * How much farther each unit up a leaning view is, as a share of the
-	 * distance to its middle.
-	 * @param height - the height of the view, in world units
-	 * @ignore
-	 */
-	private _leanPerUnit(height: number): number {
-		return Math.sin(this._pitch) / (height * EYE_DISTANCE);
-	}
-
-	/**
-	 * Where a point of the view, measured from its middle, is drawn once the
-	 * view leans; or the other way round.
-	 * @param v - the point, in world units, changed in place
-	 * @param back - from where it is drawn to the point itself
-	 * @ignore
-	 */
-	private _leanPoint(v: Vector2d, back: boolean): void {
-		const cos = Math.cos(this._pitch);
-		const away = this._leanPerUnit(this.height / this.zoom);
-		if (back) {
-			const y = v.y / Math.max(cos + v.y * away, NEAREST);
-			v.set(v.x * Math.max(1 - y * away, NEAREST), y);
-		} else {
-			const w = Math.max(1 - v.y * away, NEAREST);
-			v.set(v.x / w, (v.y * cos) / w);
-		}
+		return placeEye(this._seenFrom, this._pitch, x, y, height, DOWN);
 	}
 
 	/**
@@ -688,7 +607,9 @@ export default class Camera2d extends Renderable {
 	/**
 	 * Roll this camera in the screen plane, in radians — the 2D spelling of
 	 * {@link Camera3d#roll}, so a helper that banks "a camera" works on either.
-	 * The view turns about its middle, wherever the camera is; what floats
+	 * A positive angle turns the camera clockwise, so the world tilts
+	 * anticlockwise on the screen. Before 20.24 a 2D camera turned the other
+	 * way. The view turns about its middle, wherever the camera is; what floats
 	 * (the HUD) and the camera's effects stay upright.
 	 *
 	 * Absolute and idempotent: assigning the same angle twice leaves the view
@@ -697,8 +618,8 @@ export default class Camera2d extends Renderable {
 	 * what `worldToLocal` / `localToWorld` already undo — so picking under a
 	 * rolled 2D camera stays correct for free.
 	 *
-	 * To lean the view back instead, see {@link Camera2d#pitch}. On a `Camera3d` the roll is a real view angle instead, because
-	 * a 3D view is built from its three angles and never reads
+	 * To lean the view back instead, see {@link Camera2d#pitch}. On a
+	 * `Camera3d` the roll is a real view angle, because a 3D view is built from its three angles and never reads
 	 * `currentTransform`.
 	 *
 	 * This OWNS the camera's `currentTransform`: the setter rebuilds it rather
@@ -763,7 +684,8 @@ export default class Camera2d extends Renderable {
 		// Rebuilt, not composed — see the note above on drift.
 		this.currentTransform.identity();
 		if (value !== 0) {
-			this.currentTransform.rotate(value);
+			// the camera turns one way, so what it sees turns the other
+			this.currentTransform.rotate(-value);
 		}
 		this.updateBounds();
 		this.isDirty = true;
@@ -977,7 +899,7 @@ export default class Camera2d extends Renderable {
 				((i & 2) === 0 ? -height : height) / 2,
 			);
 			if (this._isPitched()) {
-				this._leanPoint(CORNER, true);
+				leanPoint(CORNER, this._pitch, this.height / this.zoom, true);
 			}
 			if (turned) {
 				inverse.apply(CORNER);
@@ -1299,7 +1221,7 @@ export default class Camera2d extends Renderable {
 		if (!this.followRotation || !this._isTurned()) {
 			return this.offset;
 		}
-		return SHIFT.copy(this.offset).rotate(-this._roll);
+		return SHIFT.copy(this.offset).rotate(this._roll);
 	}
 
 	/**
@@ -1310,13 +1232,9 @@ export default class Camera2d extends Renderable {
 		if (this.target) {
 			const turning = this._turnsWith();
 			if (turning !== null) {
-				// facing up the screen: the view turned back by as much
+				// facing up the screen: the camera turned by as much
 				const { val } = turning.currentTransform;
-				this.roll = this._easeAngle(
-					this._roll,
-					-Math.atan2(val[1], val[0]),
-					dt,
-				);
+				this.roll = this._easeAngle(this._roll, Math.atan2(val[1], val[0]), dt);
 			}
 
 			targetV.setV(this.pos);
@@ -1708,7 +1626,7 @@ export default class Camera2d extends Renderable {
 		// drawn, a point is turned and then leans
 		if (back) {
 			if (pitched) {
-				this._leanPoint(v, true);
+				leanPoint(v, this._pitch, this.height / this.zoom, true);
 			}
 			if (turned) {
 				this._inverse().apply(v);
@@ -1718,7 +1636,7 @@ export default class Camera2d extends Renderable {
 				this.currentTransform.apply(v);
 			}
 			if (pitched) {
-				this._leanPoint(v, false);
+				leanPoint(v, this._pitch, this.height / this.zoom, false);
 			}
 		}
 		v.set(v.x + x, v.y + y);
@@ -1787,11 +1705,15 @@ export default class Camera2d extends Renderable {
 			this.near,
 			this.far,
 		);
-		this._leanProjection(
-			this.worldProjection,
-			this.width / this.zoom,
-			this.height / this.zoom,
-		);
+		if (this._isPitched()) {
+			leanProjection(
+				this.worldProjection,
+				this._pitch,
+				this.width / this.zoom,
+				this.height / this.zoom,
+				this._lean,
+			);
+		}
 		renderer.setProjection(this.worldProjection);
 
 		this.screenProjection.ortho(

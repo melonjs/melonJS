@@ -9,6 +9,7 @@ import * as decomp from "poly-decomp";
 // the global themselves.
 Matter.Common.setDecomp(decomp);
 
+import { Turns } from "@melonjs/adapter-utils/turns";
 import {
 	type AdapterCapabilities,
 	type BodyDefinition,
@@ -28,7 +29,6 @@ import {
 	Vector2d,
 	type World,
 } from "melonjs";
-import { Turns } from "./turns.ts";
 
 declare const __VERSION__: string;
 
