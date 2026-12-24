@@ -41,6 +41,7 @@
 - Physics: on the built-in adapter, an ellipse always collides as the same polygon. `Ellipse.toPolygon(segments)` kept the first one for any number of segments, so asking for a coarse one changed what the ellipse collides as; it now returns the number asked for
 - Tiled: a layer of an orthogonal map is drawn on the GPU as long as its own tiles allow it. One collection of images, or one tileset with an offset, sent every layer of the map to the slower CPU path, also when only the objects used it
 - Tiled: a rotated ellipse object collides where Tiled shows it, where its body stood in the place it had before the turn
+- Timer: a timeout or an interval cleared with `timer.clearTimeout()` or `timer.clearInterval()` in another timer's callback no longer runs when both were due on the same frame (thanks @xfurqan0)
 - Tween: a relative target (`to({ x: "+100" })`) with `yoyo` no longer turns the property into a string on the way back: it returns to its start and repeats the same distance
 - TypeScript: a `Sprite` or a `GLTFModel` can be passed where a `Renderable` is asked for, such as `camera.follow(sprite)`. Their `update()` was declared protected: a subclass that wrote `protected override update` writes `override update` instead
 - TypeScript: `getChildByType(Coin)` gives `Coin`s, and `TMXObject#points` has its `x` and `y`
