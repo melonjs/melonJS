@@ -11,6 +11,7 @@ import {
 	input,
 	loader,
 	plugin,
+	Stage,
 	state,
 	video,
 } from "melonjs";
@@ -55,6 +56,15 @@ const loadCharacter = (char: (typeof characters)[number]) => {
 	currentSpine = spineObj;
 };
 
+// the character is made as the stage is built, so what it draws with is ready
+// before the first frame
+class CharacterStage extends Stage {
+	override onResetEvent(app: Application) {
+		app.world.backgroundColor.parseCSS("#202020");
+		loadCharacter(characters[0]);
+	}
+}
+
 const createGame = async () => {
 	if (app) {
 		return;
@@ -94,13 +104,8 @@ const createGame = async () => {
 			}
 		});
 
+		state.set(state.DEFAULT, new CharacterStage());
 		state.change(state.DEFAULT, true);
-		if (app) {
-			app.world.backgroundColor.parseCSS("#202020");
-		}
-
-		// load default character
-		loadCharacter(characters[0]);
 	});
 };
 

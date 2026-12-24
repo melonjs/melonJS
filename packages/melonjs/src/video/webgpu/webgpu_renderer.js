@@ -25,6 +25,7 @@ import BlendEffect from "../effects/blendEffect.js";
 import { meshHostingBlocker } from "../effects/mesh_splice.js";
 import RadialGradientEffect from "../effects/radialGradient.js";
 import { frameClampMode } from "../gpu/frame.js";
+import { instanceRecordLayout } from "../gpu/instancerecord.ts";
 import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
 import { Gradient } from "../gradient.js";
@@ -60,6 +61,30 @@ import TileLayerGPURenderer from "./renderers/tilelayer/tilelayer.js";
 import { COMPRESSION_FEATURES } from "./texture/compressed.js";
 import { WebGPUFrameTexture } from "./texture/frametexture.js";
 import WebGPUTextureStore from "./texture/store.js";
+
+/**
+ * Every shape an instance record comes in, the one a run of meshes drawn as
+ * a group uses first (`GROUP_LAYOUT`).
+ * @ignore
+ */
+const INSTANCE_LAYOUTS = [
+	instanceRecordLayout(true, false),
+	instanceRecordLayout(false, false),
+	instanceRecordLayout(false, true),
+	instanceRecordLayout(true, true),
+];
+
+/**
+ * The renderer's own batchers, whose states the warm-up knows.
+ * @ignore
+ */
+const BUILT_IN_BATCHERS = new Set([
+	"quad",
+	"litQuad",
+	"primitive",
+	"mesh",
+	"litMesh",
+]);
 
 /**
  * additional import for TypeScript
@@ -1361,7 +1386,41 @@ export default class WebGPURenderer extends Renderer {
 		if (this.pipelineCache == null) {
 			return super._collectWarms(warm);
 		}
-		return this.pipelineCache.collect(warm);
+		return this.pipelineCache.collect(() => {
+			warm();
+			this._warmPluginBatchers();
+		});
+	}
+
+	/**
+	 * Warm what draws with a batcher that is not the engine's. A plugin may
+	 * add its own as late as the first object that needs it (a Spine
+	 * skeleton), so they are looked at with every warm-up, in the one state
+	 * they can be assumed to draw in.
+	 * @ignore
+	 * @internal
+	 */
+	_warmPluginBatchers() {
+		if (!this._canWarm()) {
+			return;
+		}
+		for (const [name, batcher] of this.batchers) {
+			if (BUILT_IN_BATCHERS.has(name) || batcher.shaderKey === undefined) {
+				continue;
+			}
+			for (const [format, sampleCount] of this._sceneTargets()) {
+				void this.pipelineCache.warm(
+					batcher.shaderKey,
+					"triangle-list",
+					"normal",
+					true,
+					"none",
+					undefined,
+					format,
+					sampleCount,
+				);
+			}
+		}
 	}
 
 	/**
@@ -1438,6 +1497,8 @@ export default class WebGPURenderer extends Renderer {
 				// toggling either neighbour moves it between the two
 				blit(family, "none", [this._colorFormat, 1]);
 				blit(family, "none", canvas);
+				// or blended over the camera drawn before it (a minimap)
+				blit(family, "normal", canvas);
 			}
 			this._warmToneMap();
 			return;
@@ -1541,23 +1602,36 @@ export default class WebGPURenderer extends Renderer {
 			return;
 		}
 		const batcher = this._meshBatcherFor(mesh);
-		if (
-			batcher === undefined ||
-			realization.meshModule(batcher.shaderSource?.() ?? "") === null
-		) {
-			return;
+		const family = this._hostedFamily(batcher, effect);
+		if (family !== null) {
+			this._warmMeshDraw(mesh, family, scene);
 		}
-		// the family is registered by the batcher's own lookup, so the warm-up
-		// and the draw cannot disagree on which module and layout it is
+	}
+
+	/**
+	 * The pipeline family a mesh batcher draws a hosted effect with,
+	 * registered by the batcher's own lookup, so a warm-up and the draw
+	 * cannot disagree on which module and layout it is.
+	 * @param {object|undefined} batcher - the mesh batcher
+	 * @param {ShaderEffect} effect - the effect it hosts
+	 * @returns {string|null} the family, or `null` when it cannot be hosted
+	 * @ignore
+	 * @internal
+	 */
+	_hostedFamily(batcher, effect) {
+		const module = effect.wgslRealization.meshModule?.(
+			batcher?.shaderSource?.() ?? "",
+		);
+		if (batcher === undefined || module === null || module === undefined) {
+			return null;
+		}
 		const previous = batcher.hostedEffect;
-		let family;
 		batcher.hostedEffect = effect;
 		try {
-			family = batcher.activeShaderKey();
+			return batcher.activeShaderKey();
 		} finally {
 			batcher.hostedEffect = previous;
 		}
-		this._warmMeshDraw(mesh, family, scene);
 	}
 
 	/**
@@ -1715,9 +1789,15 @@ export default class WebGPURenderer extends Renderer {
 			return;
 		}
 		const blendMode = renderable.blendMode ?? "normal";
+		// a tile layer the GPU draws whole has a shader of its own
+		const family =
+			renderable.renderMode === "shader" &&
+			TILELAYER_ORIENTATIONS[renderable.orientation] !== undefined
+				? this._tileLayerRendererFor(renderable.orientation).key
+				: "quad";
 		for (const [format, sampleCount] of scene) {
 			void this.pipelineCache.warm(
-				"quad",
+				family,
 				"triangle-list",
 				blendMode,
 				true,
@@ -1800,14 +1880,7 @@ export default class WebGPURenderer extends Renderer {
 	 * @internal
 	 */
 	_warmAdvancedBlend() {
-		if (!this._canWarm()) {
-			return;
-		}
-		if (typeof this._advancedBlendEffect === "undefined") {
-			this._advancedBlendEffect = new BlendEffect(this);
-		}
-		const effect = this._advancedBlendEffect;
-		if (effect.enabled !== true || effect.wgslRealization?.valid !== true) {
+		if (!this._canWarm() || !this._warmAdvancedBlendShader()) {
 			return;
 		}
 		const { width, height } = this.getCanvas();
@@ -1830,6 +1903,23 @@ export default class WebGPURenderer extends Renderer {
 			this.preferredFormat,
 			1,
 		);
+	}
+
+	/**
+	 * Warm the shader the advanced blend modes composite with, whichever of
+	 * them is drawn: the mode is a value it reads.
+	 * @returns {boolean} false when these modes cannot be drawn here
+	 * @ignore
+	 * @internal
+	 */
+	_warmAdvancedBlendShader() {
+		if (typeof this._advancedBlendEffect === "undefined") {
+			this._advancedBlendEffect = new BlendEffect(this);
+		}
+		const effect = this._advancedBlendEffect;
+		if (effect.enabled !== true || effect.wgslRealization?.valid !== true) {
+			return false;
+		}
 		const family = this._effectFamily(effect);
 		for (const [format, sampleCount] of this._sceneTargets()) {
 			void this.pipelineCache.warm(
@@ -2265,29 +2355,26 @@ export default class WebGPURenderer extends Renderer {
 	}
 
 	/**
-	 * Compile the WGSL module of every shader asset the loader has, ahead of
-	 * the frame that first draws it.
+	 * Build what the engine and the preloaded shaders can draw with, behind
+	 * the loading screen.
 	 *
 	 * WebGPU splits what WebGL fuses into one program. The **modules** for
-	 * the engine's own families — quad, blit, primitive, clear, and the mesh
-	 * tiers — are already created when the pipeline cache and the batchers
-	 * are constructed. A **pipeline** is where the real compile happens, and
-	 * it is the expensive part: tens of milliseconds each, paid in the frame
-	 * that first draws with it. But it is keyed by draw state (blend, cull,
-	 * depth write) and by the format of the target being drawn into, as well
-	 * as by shader, so the set a scene will ask for cannot be known from
-	 * here. Those are warmed when an effect is attached to a renderable
-	 * ({@link Renderable#addPostEffect}), which is the first moment the
-	 * renderable that decides them is known.
+	 * the engine's own families (quad, blit, primitive, clear, and the mesh
+	 * tiers) are created along with the pipeline cache and the batchers. A
+	 * **pipeline** is where the real compile happens: tens of milliseconds
+	 * each, paid in the frame that first draws with it. So the pipelines are
+	 * built here too, see {@link WebGPURenderer#_warmBuiltIns}: the ones a
+	 * scene asks for are then ready whatever it holds, and however late it is
+	 * loaded, added to or fogged.
 	 *
-	 * What this does warm is what needs no renderable. A `ShaderEffect`'s
-	 * module: `prepareEffectBinding` builds it, and only ever from inside the
-	 * draw path. Every effect the loader compiled from a `{type: "shader"}`
-	 * asset is already in `shaderList`, so those can be brought forward —
-	 * which is what makes declaring a level's effects alongside that level's
-	 * assets worth doing. And the mip-chain blitter every mipmapped texture
-	 * goes through on upload, when textures are filtered (`textureFilter`
-	 * resolving to `"linear"`; nearest filtering never builds a chain).
+	 * The same goes for every effect the loader compiled from a
+	 * `{type: "shader"}` asset, which is what makes declaring a level's
+	 * effects alongside that level's assets worth doing. What is left for the
+	 * moment a renderable is known is the rarer state it alone decides: an
+	 * unusual blend mode, an effect made in code. And the mip-chain blitter
+	 * every mipmapped texture goes through on upload, when textures are
+	 * filtered (`textureFilter` resolving to `"linear"`; nearest filtering
+	 * never builds a chain).
 	 * @returns {Promise<void>} settles once those are built
 	 * @see {@link Renderer#prewarm}
 	 */
@@ -2319,9 +2406,7 @@ export default class WebGPURenderer extends Renderer {
 					buildEffectGPU(this, effect, realization);
 				}
 			}
-			if (this.getDefaultTextureFilter() === "linear") {
-				this.textureStore.warmMipmaps();
-			}
+			this.textureStore.warmMipmaps();
 			// the full-target clear every frame opens with, in each target
 			// format a frame draws into. Awaited, unlike the warm-ups made while
 			// a game runs: the loader waits on this promise, so the compile
@@ -2342,10 +2427,153 @@ export default class WebGPURenderer extends Renderer {
 						),
 					);
 				}
+				warms.push(
+					...this._collectWarms(() => {
+						this._warmBuiltIns();
+					}),
+				);
 			}
 			// a warm-up never rejects: a failed compile settles empty
 			return Promise.all(warms).then(() => {});
 		});
+	}
+
+	/**
+	 * Ask for the pipelines of the engine's own shaders, and of the preloaded
+	 * effects, in the states a scene draws them in.
+	 *
+	 * The WebGL backend builds one program per shader and sets the rest as it
+	 * draws. Here blending, culling and depth writes are part of the
+	 * pipeline, so each shader is asked for in its common state first and in
+	 * the others after: the compiler has the shader's code by then, and only
+	 * has the state to add.
+	 * @ignore
+	 * @internal
+	 */
+	_warmBuiltIns() {
+		const cache = this.pipelineCache;
+		const scene = this._sceneTargets();
+		const ask = (family, topology, blendMode, state, stencil = "none") => {
+			for (const [format, sampleCount] of scene) {
+				void cache.warm(
+					family,
+					topology,
+					blendMode,
+					true,
+					stencil,
+					state,
+					format,
+					sampleCount,
+				);
+			}
+		};
+		// the 2D tier: sprites and text, lit sprites, shapes and lines
+		ask("quad", "triangle-list", "normal");
+		const litQuad = this.batchers.get("litQuad")?.shaderKey;
+		if (litQuad !== undefined) {
+			ask(litQuad, "triangle-list", "normal");
+		}
+		ask("primitive", "triangle-list", "normal");
+		ask("primitive", "line-list", "normal");
+		ask("quad", "triangle-list", "additive");
+		ask("primitive", "triangle-list", "additive");
+		// masks, and a gradient drawn through a shape: the shape goes into the
+		// stencil, then what it cuts out is drawn against it
+		for (const stencil of ["write", "tag", "mark", "test"]) {
+			ask("primitive", "triangle-list", "normal", undefined, stencil);
+		}
+		ask("quad", "triangle-list", "normal", undefined, "test");
+		this._warmAdvancedBlendShader();
+		// the layers of a Tiled map, whichever way it is laid out
+		for (const orientation of Object.keys(TILELAYER_ORIENTATIONS)) {
+			ask(
+				this._tileLayerRendererFor(orientation).key,
+				"triangle-list",
+				"normal",
+			);
+		}
+
+		// each `[family, fog, whether it is a ground shadow]` of the mesh tiers
+		const meshes = [];
+		const effects = Object.values(shaderList).filter((effect) => {
+			return effect?.wgslRealization?.valid === true;
+		});
+		for (const name of ["mesh", "litMesh"]) {
+			const batcher = this.batchers.get(name);
+			if (batcher?.shaderKey === undefined) {
+				continue;
+			}
+			const families = [[batcher.shaderKey, false]];
+			if (this.supportsInstancing === true) {
+				for (const layout of INSTANCE_LAYOUTS) {
+					families.push([batcher.instancedFamilyFor(layout), false]);
+					families.push([batcher.instancedShadowFamily(layout), true]);
+				}
+			}
+			for (const effect of effects) {
+				const { builtins, textures } = effect.wgslRealization;
+				if (meshHostingBlocker(builtins, textures, "wgsl") === null) {
+					const family = this._hostedFamily(batcher, effect);
+					if (family !== null) {
+						families.push([family, false]);
+					}
+				}
+			}
+			for (const [family, shadow] of families) {
+				meshes.push([family, undefined, shadow], [family, true, shadow]);
+			}
+		}
+		for (const effect of effects) {
+			ask(this._effectFamily(effect), "triangle-list", "normal");
+		}
+
+		const mesh = ([family, fog], cullMode, frontFace, blendMode, more) => {
+			ask(family, "triangle-list", blendMode, {
+				cullMode,
+				frontFace,
+				fog,
+				...more,
+			});
+		};
+		const blended = { depthWrite: false };
+		const overlay = { depthWrite: false, overlay: true };
+		// every shader once, in its common state...
+		for (const entry of meshes) {
+			if (entry[2]) {
+				mesh(entry, "none", "ccw", "normal", blended);
+			} else {
+				mesh(entry, "back", "ccw", "none");
+			}
+		}
+		// ...then the other states a mesh is drawn in
+		for (const entry of meshes) {
+			if (!entry[2]) {
+				mesh(entry, "none", "ccw", "none");
+				mesh(entry, "back", "cw", "none");
+				mesh(entry, "none", "ccw", "normal", blended);
+				mesh(entry, "back", "ccw", "normal", blended);
+			}
+		}
+		// a decal, a halo, the shadow of a single mesh
+		for (const name of ["mesh", "litMesh"]) {
+			const family = this.batchers.get(name)?.shaderKey;
+			if (family === undefined) {
+				continue;
+			}
+			for (const fog of [undefined, true]) {
+				for (const cullMode of ["none", "back"]) {
+					const entry = [family, fog];
+					mesh(entry, cullMode, "ccw", "normal", overlay);
+					mesh(entry, cullMode, "ccw", "additive", blended);
+					mesh(entry, cullMode, "ccw", "additive", overlay);
+					mesh(entry, cullMode, "cw", "normal", blended);
+				}
+				// drawn over everything: a glow, a marker
+				const onTop = { depthWrite: false, depthTest: false };
+				mesh([family, fog], "none", "ccw", "normal", onTop);
+				mesh([family, fog], "none", "ccw", "additive", onTop);
+			}
+		}
 	}
 
 	/**
@@ -2557,17 +2785,28 @@ export default class WebGPURenderer extends Renderer {
 			layer.renderMode === "shader" &&
 			TILELAYER_ORIENTATIONS[layer.orientation]?.draws(layer) === true
 		) {
-			// device-scoped, lazily (re)built: a device loss rebuilds the
-			// pipeline cache, detected via the epoch stamp
-			let gpu = this.tileLayerRenderers.get(layer.orientation);
-			if (gpu === undefined || gpu.epoch !== this.pipelineCache.epoch) {
-				gpu = new TileLayerGPURenderer(this, layer.orientation);
-				this.tileLayerRenderers.set(layer.orientation, gpu);
-			}
-			gpu.draw(layer, rect);
+			this._tileLayerRendererFor(layer.orientation).draw(layer, rect);
 			return;
 		}
 		super.drawTileLayer(layer, rect);
+	}
+
+	/**
+	 * What draws the tile layers of maps of one orientation. Device-scoped,
+	 * and (re)built when first asked for: a device loss rebuilds the pipeline
+	 * cache, detected via the epoch stamp.
+	 * @param {string} orientation - one of `TILELAYER_ORIENTATIONS`
+	 * @returns {TileLayerGPURenderer} the renderer of those layers
+	 * @ignore
+	 * @internal
+	 */
+	_tileLayerRendererFor(orientation) {
+		let gpu = this.tileLayerRenderers.get(orientation);
+		if (gpu === undefined || gpu.epoch !== this.pipelineCache.epoch) {
+			gpu = new TileLayerGPURenderer(this, orientation);
+			this.tileLayerRenderers.set(orientation, gpu);
+		}
+		return gpu;
 	}
 
 	/**

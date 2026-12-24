@@ -81,6 +81,18 @@ export default class LitMeshBatcher extends MeshBatcher {
 	}
 
 	/**
+	 * Point a program about to be drawn at our uniform buffer. Asking where
+	 * a program keeps its block waits for the driver, so having asked here
+	 * also saves the first frame that wait.
+	 * @param {WebGLProgram} program - the program
+	 * @ignore
+	 * @internal
+	 */
+	prepareProgram(program) {
+		this.lightBlock.bindTo(program, "Light3dBlock");
+	}
+
+	/**
 	 * Point the active program's `Light3dBlock` at our uniform buffer.
 	 *
 	 * A block binding is program state, so it has to be re-established

@@ -819,6 +819,17 @@ export class WebGLBatcher extends Batcher {
 	prewarm() {
 		return Promise.resolve();
 	}
+
+	/**
+	 * Queue the first draw of every shader this batcher has built, in the
+	 * states it draws them in (see `FirstDraws`).
+	 * @param {FirstDraws} draws - what makes them
+	 * @ignore
+	 * @internal
+	 */
+	queueFirstDraws(draws) {
+		draws.add(this, this.defaultShader, ["normal", "additive"]);
+	}
 }
 
 export default WebGLBatcher;

@@ -8,6 +8,7 @@ import {
 } from "../../effects/mesh_splice.js";
 import {
 	instanceAttributes,
+	instanceRecordLayout,
 	writePackedColor,
 } from "../../gpu/instancerecord.ts";
 import {
@@ -47,7 +48,7 @@ import meshVertex from "./../shaders/mesh.vert";
 import meshInstancedVertex from "./../shaders/mesh-instanced.vert";
 import meshShadowInstancedVertex from "./../shaders/mesh-shadow-instanced.vert";
 import { injectDefines } from "../utils/string.js";
-import { MaterialBatcher } from "./material_batcher.js";
+import { MaterialBatcher, textureLevels } from "./material_batcher.js";
 
 // the instanced shadow's four uniforms, and a row of its values for each:
 // copied in per draw (`setUniform` keeps its own copy) rather than viewed
@@ -134,7 +135,7 @@ const _FOG_HEIGHT = new Float32Array(4);
  * @ignore
  * @internal
  */
-function prewarmYield() {
+export function prewarmYield() {
 	if (globalThis.document?.hidden === true) {
 		return Promise.resolve();
 	}
@@ -503,6 +504,17 @@ export default class MeshBatcher extends MaterialBatcher {
 		gl.depthFunc(gl.LEQUAL);
 		gl.depthMask(true);
 		gl.disable(gl.BLEND);
+	}
+
+	/**
+	 * Whether what this batcher draws is blended unless a draw says
+	 * otherwise: `bind()` turned blending off.
+	 * @type {boolean}
+	 * @ignore
+	 * @internal
+	 */
+	get blending() {
+		return false;
 	}
 
 	/**
@@ -1480,6 +1492,58 @@ export default class MeshBatcher extends MaterialBatcher {
 	}
 
 	/**
+	 * Meshes are drawn opaque, and blended when they are see-through; a halo
+	 * adds its light; a ground shadow is only ever blended.
+	 * @param {FirstDraws} draws - what makes the draws
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	queueFirstDraws(draws) {
+		const plain = ["none", "normal", "additive"];
+		draws.add(this, this.defaultShader, plain);
+		const geometry = { stride: this.stride, attributes: this.attributes };
+		const instanced = (hasColor, hasData, rows) => {
+			const layout = instanceRecordLayout(hasColor, hasData);
+			return {
+				stride: layout.stride,
+				stepMode: "instance",
+				attributes: this._instanceAttributeRecords(layout).slice(0, rows),
+			};
+		};
+		for (const [key, shader] of this.shaderVariants) {
+			const [kind, variant] = key.split("|");
+			// a scene in fog and an effect on a mesh are the less common ones
+			const fogged = /#define FOG/.test(shader._sourceFragment);
+			const rank = (fogged ? 1 : 0) + (kind === "effect" ? 1 : 0);
+			if (kind === "instanced") {
+				draws.add(this, shader, ["none", "normal"], {
+					rank,
+					layout: key,
+					groups: [
+						geometry,
+						instanced((variant & 1) !== 0, (variant & 2) !== 0),
+					],
+				});
+			} else if (kind === "shadow") {
+				// reads the placement of each instance and nothing else of it
+				draws.add(this, shader, ["normal"], {
+					rank,
+					layout: key,
+					groups: [
+						{ ...geometry, attributes: this.attributes.slice(0, 3) },
+						instanced(false, false, 3),
+					],
+				});
+			} else {
+				draws.add(this, shader, kind === "mesh" ? plain : ["none", "normal"], {
+					rank,
+				});
+			}
+		}
+	}
+
+	/**
 	 * Whether a warm-up may keep building into this batcher. A yield is a
 	 * window in which the application can be destroyed or the context lost,
 	 * and building into a batcher that has been torn down leaks a `GLShader`
@@ -2146,14 +2210,22 @@ export default class MeshBatcher extends MaterialBatcher {
 				// TextureResource-backed: it owns its upload and carries no chain
 				hasChain = false;
 			} else {
-				// uploads/bind tracking can skip real GL calls — force the
-				// binding so the query reads the right texture
-				gl.activeTexture(gl.TEXTURE0 + unit);
-				gl.bindTexture(gl.TEXTURE_2D, glTexture);
-				// 0 for a mutable texture (a compressed one uploaded level by
-				// level), which is then left on the upload's own sampler
-				hasChain =
-					gl.getTexParameter(gl.TEXTURE_2D, gl.TEXTURE_IMMUTABLE_LEVELS) > 1;
+				let levels = textureLevels(glTexture);
+				if (levels === undefined) {
+					// not one the upload made: GL has to be asked, which waits
+					// for all it has queued. Uploads/bind tracking can skip
+					// real GL calls — force the binding so the query reads the
+					// right texture
+					gl.activeTexture(gl.TEXTURE0 + unit);
+					gl.bindTexture(gl.TEXTURE_2D, glTexture);
+					// 0 for a mutable texture (a compressed one uploaded level
+					// by level), left on the upload's own sampler
+					levels = gl.getTexParameter(
+						gl.TEXTURE_2D,
+						gl.TEXTURE_IMMUTABLE_LEVELS,
+					);
+				}
+				hasChain = levels > 1;
 			}
 			this.trilinearTextures.set(glTexture, hasChain);
 		}

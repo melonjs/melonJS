@@ -8,6 +8,7 @@ import {
 	ShaderEffect,
 	WebGPURenderer,
 } from "../src/index.js";
+import { shaderList } from "../src/loader/cache.js";
 import state from "../src/state/state.ts";
 import ToneMappingEffect from "../src/video/effects/tonemap.js";
 import { instanceRecordLayout } from "../src/video/gpu/instancerecord.ts";
@@ -57,9 +58,15 @@ const WARM_METHODS = [
 	"_warmLight",
 	"drawLight",
 	"_warmHostedEffect",
+	"_hostedFamily",
+	"_warmBuiltIns",
+	"_tileLayerRendererFor",
+	"prewarm",
 	"_warmMeshDraw",
 	"_warmMeshDrawFog",
 	"_warmAdvancedBlend",
+	"_warmAdvancedBlendShader",
+	"_warmPluginBatchers",
 	"_warmToneMap",
 	"_sceneTargets",
 	"_canWarm",
@@ -111,6 +118,7 @@ function makeRenderer(options = {}) {
 		supportsInstancing: true,
 		settings: { prewarm: true },
 		_fog3d: null,
+		tileLayerRenderers: new Map(),
 		batchers: new Map([
 			["quad", quad],
 			["mesh", mesh],
@@ -298,6 +306,50 @@ describe("warm-up keys match the draw path (WebGPU)", () => {
 			// last: onto the canvas
 			bindTarget(renderer, "bgra8unorm", 1);
 			quad.blitTexture(source, 0, 0, 320, 240, effect, false);
+		}
+		expect(renderer.pipelinesBuilt()).toBe(warmed);
+	});
+
+	it("a camera over another one: its chain blended onto the canvas", async () => {
+		const vignette = makeEffect();
+		const minimap = {
+			postEffects: [vignette],
+			_postEffectManaged: true,
+			blendMode: "normal",
+		};
+		renderer._warmPostEffects(minimap);
+		await settle();
+		const warmed = renderer.pipelinesBuilt();
+		const source = {
+			getMaterialBindGroup() {
+				return {};
+			},
+		};
+		bindTarget(renderer, "bgra8unorm", 1);
+		renderer.currentBlendMode = "normal";
+		quad.blitTexture(source, 0, 0, 320, 240, vignette, true);
+		expect(renderer.pipelinesBuilt()).toBe(warmed);
+	});
+
+	it("a tile layer's own draw, with its blend mode", async () => {
+		renderer._warmDraw({
+			renderMode: "shader",
+			orientation: "orthogonal",
+			blendMode: "multiply",
+		});
+		await settle();
+		const warmed = renderer.pipelinesBuilt();
+		expect(warmed).toBeGreaterThan(0);
+		const { key } = renderer._tileLayerRendererFor("orthogonal");
+		for (const format of ["bgra8unorm", "rgba16float"]) {
+			bindTarget(renderer, format, 1);
+			renderer.pipelineCache.get(
+				key,
+				"triangle-list",
+				"multiply",
+				true,
+				"none",
+			);
 		}
 		expect(renderer.pipelinesBuilt()).toBe(warmed);
 	});
@@ -740,6 +792,218 @@ describe("warm-up keys match the draw path (WebGPU)", () => {
 			// the same stage, entered a second time
 			renderer._queueWarm({ blendMode: "multiply" });
 			expect(renderer._whenWarmed()).toBeUndefined();
+		});
+	});
+
+	// the loading screen's own warm-up: whatever a scene holds, and however
+	// late it is loaded, spawned or fogged, its first frame builds nothing
+	describe("behind the loading screen", () => {
+		const TARGETS = ["bgra8unorm", "rgba16float"];
+		// as a `Camera3d` hands it to the renderer
+		const FOG = {
+			mode: 1,
+			near: 10,
+			invRange: 0.01,
+			density: 0,
+			color: [0.5, 0.5, 0.5],
+			heightAxis: [0, 0, 0],
+			heightBase: 1,
+		};
+
+		const prewarm = async () => {
+			renderer.textureStore.warmMipmaps = () => {};
+			await renderer.prewarm();
+			await settle();
+			renderer.customShader = undefined;
+			return renderer.pipelinesBuilt();
+		};
+
+		// draw a mesh in the opaque pass, then as the transparent pass
+		// replays it, onto each target and with and without fog
+		const drawEverywhere = (host, blends = ["normal"]) => {
+			for (const format of TARGETS) {
+				bindTarget(renderer, format, 1);
+				for (const fog of [null, FOG]) {
+					renderer._fog3d = fog;
+					renderer._transparentFlushing = false;
+					renderer._replayBlend = null;
+					renderer.drawMesh(host, MODEL);
+					renderer._transparentFlushing = true;
+					for (const blend of blends) {
+						renderer._replayBlend = blend;
+						renderer.drawMesh(host, MODEL);
+					}
+				}
+			}
+			renderer._fog3d = null;
+			renderer._transparentFlushing = false;
+			renderer._replayBlend = null;
+		};
+
+		it.each([
+			["culled, as a glTF scene is", { rightHanded: true }],
+			["culled, as a loaded OBJ model is", { rightHanded: false }],
+			["two-sided", { cullBackFaces: false }],
+		])("a mesh %s, opaque or faded, fogged or not", async (_, over) => {
+			const warmed = await prewarm();
+			drawEverywhere(makeMesh(over));
+			expect(renderer.pipelinesBuilt()).toBe(warmed);
+		});
+
+		it.each([
+			["an overlay", { overlay: true, rightHanded: true }],
+			["a glow over everything", { depthTest: false, cullBackFaces: false }],
+		])("%s, in both of the blend modes it comes in", async (_, over) => {
+			const warmed = await prewarm();
+			drawEverywhere(makeMesh({ transparent: true, ...over }), [
+				"normal",
+				"additive",
+			]);
+			expect(renderer.pipelinesBuilt()).toBe(warmed);
+		});
+
+		it.each([
+			[false, false],
+			[true, false],
+			[false, true],
+			[true, true],
+		])(
+			"an instanced set, colours %s and data %s",
+			async (hasColor, hasData) => {
+				const warmed = await prewarm();
+				const layout = instanceRecordLayout(hasColor, hasData);
+				drawEverywhere(
+					makeInstancedMesh({
+						instanceLayout: layout,
+						instanceBuffer: new Float32Array((layout.stride / 4) * 2),
+					}),
+				);
+				expect(renderer.pipelinesBuilt()).toBe(warmed);
+			},
+		);
+
+		it("a mask, and a gradient drawn through a shape", async () => {
+			const warmed = await prewarm();
+			for (const format of TARGETS) {
+				bindTarget(renderer, format, 1);
+				for (const [family, stencil] of [
+					["primitive", "write"],
+					["primitive", "tag"],
+					["primitive", "mark"],
+					["primitive", "test"],
+					["quad", "test"],
+				]) {
+					renderer.pipelineCache.get(
+						family,
+						"triangle-list",
+						"normal",
+						true,
+						stencil,
+					);
+				}
+			}
+			expect(renderer.pipelinesBuilt()).toBe(warmed);
+		});
+
+		it("a glowing trail", async () => {
+			const warmed = await prewarm();
+			for (const format of TARGETS) {
+				bindTarget(renderer, format, 1);
+				renderer.pipelineCache.get(
+					"primitive",
+					"triangle-list",
+					"additive",
+					true,
+					"none",
+				);
+			}
+			expect(renderer.pipelinesBuilt()).toBe(warmed);
+		});
+
+		it("what a plugin's batcher draws, though added with the stage", async () => {
+			await prewarm();
+			const key = renderer.pipelineCache.registerShader("// plugin", {
+				bindGroupLayouts: [],
+				vertexLayoutKey: "quad",
+				label: "plugin",
+			});
+			renderer.batchers.set("plugin", { shaderKey: key });
+			// what a state change waits on before the stage's first frame
+			await renderer._whenWarmed();
+			const warmed = renderer.pipelinesBuilt();
+			for (const format of TARGETS) {
+				bindTarget(renderer, format, 1);
+				renderer.pipelineCache.get(
+					key,
+					"triangle-list",
+					"normal",
+					true,
+					"none",
+				);
+			}
+			expect(renderer.pipelinesBuilt()).toBe(warmed);
+		});
+
+		it("a sprite", async () => {
+			const warmed = await prewarm();
+			for (const format of TARGETS) {
+				bindTarget(renderer, format, 1);
+				for (const blend of ["normal", "additive"]) {
+					renderer.currentBlendMode = blend;
+					quad.addQuad(ATLAS, 0, 0, 8, 8, 0, 0, 1, 1, 0xffffffff);
+					quad.flush();
+				}
+			}
+			expect(renderer.pipelinesBuilt()).toBe(warmed);
+		});
+
+		it.each(["orthogonal", "isometric", "staggered", "hexagonal"])(
+			"the layers of an %s map",
+			async (orientation) => {
+				const warmed = await prewarm();
+				const { key } = renderer._tileLayerRendererFor(orientation);
+				for (const format of TARGETS) {
+					bindTarget(renderer, format, 1);
+					renderer.pipelineCache.get(
+						key,
+						"triangle-list",
+						"normal",
+						true,
+						"none",
+					);
+				}
+				expect(renderer.pipelinesBuilt()).toBe(warmed);
+			},
+		);
+
+		it("a preloaded effect, on a sprite or hosted by a mesh", async () => {
+			const effect = makeEffect();
+			shaderList.__glow = effect;
+			try {
+				const warmed = await prewarm();
+				for (const format of TARGETS) {
+					bindTarget(renderer, format, 1);
+					renderer.currentBlendMode = "normal";
+					renderer.customShader = effect;
+					quad.addQuad(ATLAS, 0, 0, 8, 8, 0, 0, 1, 1, 0xffffffff);
+					quad.flush();
+					for (const fog of [null, FOG]) {
+						renderer._fog3d = fog;
+						renderer.customShader = effect;
+						renderer.drawMesh(makeMesh(), MODEL);
+					}
+				}
+				expect(renderer.pipelinesBuilt()).toBe(warmed);
+			} finally {
+				renderer._fog3d = null;
+				delete shaderList.__glow;
+			}
+		});
+
+		it("builds nothing again on a later preload", async () => {
+			const warmed = await prewarm();
+			expect(warmed).toBeGreaterThan(0);
+			expect(await prewarm()).toBe(warmed);
 		});
 	});
 

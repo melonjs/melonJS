@@ -277,7 +277,13 @@ Since 20.6 the engine's own programs are built during `preload()` instead —
 `loader.preload()` calls `renderer.prewarm()` itself, on every call, when the
 application's `prewarm` setting is on, which is the default. So on a current
 version this is one cause you can rule out before looking further, **unless the
-game does not use the preloader at all**, which is the one way to miss it — see `melonjs-loading-assets`. Since 20.10 the
+game does not use the preloader at all**, which is the one way to miss it — see `melonjs-loading-assets`.
+On WebGPU this holds from 20.24.1: before, the engine's pipelines were left to
+the scene, which froze for 0.2 to 0.3s on a first visit when fog was turned on
+after the level was loaded, or when meshes were drawn as a group. On WebGL each
+program is also drawn with once, off the screen, from 20.24.1: a driver only
+finishes a program on its first draw, and the first frame of a level froze for
+about 0.1s on programs that were already linked. Since 20.10 the
 pipelines that depend on the renderable (effects, blend modes, render targets)
 are warmed when an effect is attached or a renderable is added to the world, as
 long as that happens at least a frame before it is drawn: a pool built at stage
@@ -310,29 +316,33 @@ case went 852ms of stall (worst frame 479ms) on first entry to 277ms (worst
 102ms) on the second.
 
 **Careful with the conclusion, though — "the programs were cached" is the
-tempting reading and it is wrong.** Prewarming the engine's own programs ahead
-of that first entry moves the worst frame by about 3ms, measured. So the 575ms
-is not program linking: it is everything else the first *submit* pays for —
-texture residency, buffer uploads, and the driver specializing a pipeline
-against real bindings — all of which the second entry finds already done.
+tempting reading and it is wrong.** Linking the engine's own programs ahead of
+that first entry moved the worst frame by about 3ms, measured. So the 575ms was
+not program linking: it was everything else the first *submit* pays for — the
+driver finishing each program for the draw it is used in, texture residency and
+buffer uploads — all of which the second entry finds already done.
 
 That distinction decides which lever to reach for. Linking is what `prewarm`
-covers and what shrinking your shader count helps. The rest only goes away if
-the geometry is actually **drawn** once beforehand.
+covers, and since 20.24.1 finishing the programs too; shrinking your shader
+count helps both. Textures and geometry only get there early if the scene is
+actually **drawn** once beforehand.
 
-Three things follow.
+Four things follow.
 
 - **Cut the number of programs.** Identical `ShaderEffect`s each link their own,
   so preload one as a `"shader"` asset and share it.
+- **Do not ask GL a question in a frame.** `getError`, `getParameter`,
+  `getTexParameter`, `getUniformLocation` or `getUniformBlockIndex` in a custom
+  batcher waits for everything queued before it. Ask when it is created, and
+  keep the answer.
 - **Declare effects as assets, not inline**, so the loader can prepare them
   before a scene draws — an inline effect does not exist until the stage that
   builds it runs.
 - **Pay what remains behind the loading screen** by drawing the scene once there
   and discarding it (see `melonjs-loading-assets`). Linking is only part of a
-  first frame: texture residency, buffer uploads and the driver specializing
-  against real bindings all land on the first *submit*, and only an actual draw
-  front-loads those. A measured case on a fast desktop GPU had shader prewarming
-  move the worst frame by ~3ms while a warm-up draw moved it by hundreds.
+  first frame: texture residency and buffer uploads land on the first *submit*,
+  and only an actual draw front-loads those. Measure first: since 20.24.1 the
+  first frame of most scenes has no freeze left for it to remove.
 
 Do not profile this on a software rasterizer — headless Chromium falls back to
 SwiftShader, where the absolute numbers are wildly pessimistic and the JS

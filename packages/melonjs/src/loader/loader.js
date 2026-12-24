@@ -1000,6 +1000,10 @@ on(GAME_INIT, (app) => {
  * Every shader declared as an asset is already compiled and in `shaderList`
  * by now, which is what lets a level's own effects be warmed by declaring
  * them alongside that level's assets.
+ *
+ * It runs once more as a preload starts: the engine's own shaders need no
+ * asset, so they are built while the files download, and what is waited for
+ * here is only what is left. Both backends join the work already under way.
  * @returns {Promise<void>} settles when warm, or immediately when disabled
  * @ignore
  * @internal
@@ -1592,6 +1596,16 @@ export function preload(assets, onloadcb, switchToLoadState = true) {
 		// switch to the loading screen
 		state.change(state.LOADING);
 	}
+
+	// The engine's own shaders depend on no asset: start on them now, while
+	// the files are on their way, a task later so the loading screen comes up
+	// first. The call below then waits for what is left of them, and adds the
+	// shaders this preload brought.
+	setTimeout(() => {
+		if (call.pending > 0) {
+			void runShaderPrewarm();
+		}
+	}, 0);
 
 	// Resolve once every asset has loaded; call the completion callback on
 	// success (back-compat). Returned so callers can `await loader.preload(...)`

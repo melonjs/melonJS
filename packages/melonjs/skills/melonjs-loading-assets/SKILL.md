@@ -276,9 +276,14 @@ The one precondition for this part: **a game that never calls
 `loader.preload()` does not get it**. If you load assets another way, call
 `await app.renderer.prewarm()` yourself. On
 WebGL that links the mesh batchers' variants, for the unlit tier and the lit
-one that inherits from it; on WebGPU it compiles the
-WGSL module of every shader the loader holds, and the mip-chain blitter when
-textures are filtered.
+one that inherits from it, and since 20.24.1 the shaders of the Tiled layers,
+then draws once with every program into a small target off the screen: a driver
+only finishes a program on its first draw, so linking alone still left a freeze
+of about 0.1s on the level's first frame. On WebGPU, since 20.24.1, it builds the *pipelines*
+of the engine's shaders (sprites, shapes, masks, Tiled map layers, lit,
+instanced and shadowed meshes, with and without fog, opaque and blended) and of every shader the loader holds;
+before, it stopped at their WGSL modules, and a scene compiled the rest on its
+first frame, a freeze between the loading screen and the level.
 
 **4. Everything that depends on the renderable — warmed as you build, since
 20.10.** The rest cannot be done at preload, because it depends on what draws:
@@ -295,18 +300,24 @@ That work starts after your code has run and finishes off the frame, so it
 needs **at least a frame between setting a renderable up and drawing it**. The
 pattern that gets it for free is the one you want anyway: build pools (and
 attach their effects) when the stage starts, then show and hide them during
-play. Something created and drawn in the same frame still compiles on that
+play. When the stage starts means in its `onResetEvent`: the stage's first frame
+waits for what is built there, and not for what the code after `state.change()`
+adds. Something created and drawn in the same frame still compiles on that
 frame.
 
-Cost to a game that uses none of it is about 60ms of preload on a desktop GPU.
+It costs two to three seconds of preload on a first visit, on a fast desktop
+GPU (WebGL; less on WebGPU), and little once the browser has kept them. It
+starts while the assets download, so a slower connection hides part of it. On
+WebGL the first draws stop after 2 seconds, so a slow device is not kept waiting
+for shaders it may never use; every effect preloaded adds to them, so preload an
+effect with the level that uses it.
 Set it to `false` only for a target where linking is slow enough that the
 preload itself would suffer.
 
 **What it does not do.** It makes the shaders *ready* earlier. It does not
-remove the hitch on a scene's first frame, because most of that frame is
-first-**submit** work — texture residency, buffer uploads, the driver
-specializing against real bindings — which compiling a program does not touch.
-For that, the lever is still to **draw** the scene once while the loading screen
+touch the rest of a scene's first **submit**: textures and vertex buffers
+uploaded, the scene built. That is short for most scenes, and a hitch for a
+heavy one. For that, the lever is still to **draw** the scene once while the loading screen
 is up and then throw it away; the warmed GPU state stays behind.
 
 ```js

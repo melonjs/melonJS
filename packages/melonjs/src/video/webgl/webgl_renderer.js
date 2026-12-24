@@ -43,13 +43,14 @@ import {
 import { WebGLBatcher } from "./batchers/batcher.js";
 import LitMeshBatcher from "./batchers/lit_mesh_batcher";
 import LitQuadBatcher from "./batchers/lit_quad_batcher";
-import MeshBatcher from "./batchers/mesh_batcher";
+import MeshBatcher, { prewarmYield } from "./batchers/mesh_batcher";
 import PrimitiveBatcher from "./batchers/primitive_batcher";
 import QuadBatcher from "./batchers/quad_batcher";
 import { markContextLost } from "./buffer/deletable.js";
 import { createLightUniformScratch, packLights } from "./lighting/pack.ts";
 import TileLayerGPURenderer from "./renderers/tilelayer/tilelayer.js";
 import { WebGLTextureStore } from "./texture/store.js";
+import FirstDraws from "./utils/firstdraws.js";
 import { resolveMaxTextures } from "./utils/maxtextures.js";
 import { getMaxShaderPrecision } from "./utils/precision.js";
 import { GLSamplerCache } from "./utils/samplercache.js";
@@ -164,6 +165,22 @@ function applyBlendState(gl, state) {
  * @internal
  */
 const MESH_EFFECT_LINK_BUDGET = 4;
+
+/**
+ * How long, in milliseconds, the first draws of a stage's effects may go on:
+ * less than a state change waits for (see `state.change`), or they would run
+ * into the frames being played.
+ * @ignore
+ * @internal
+ */
+const STAGE_DRAW_BUDGET = 1000;
+
+/**
+ * The names of the drivers that draw on the processor, without a GPU.
+ * @ignore
+ * @internal
+ */
+const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|basic render/i;
 
 /**
  * a WebGL renderer object
@@ -683,6 +700,8 @@ export default class WebGLRenderer extends Renderer {
 				// variants silently go back to being built on first draw
 				this._prewarmed = undefined;
 				this._prewarmedEffects = new WeakSet();
+				this._firstDraws?.destroy();
+				this._firstDraws = undefined;
 				// and nothing else would rebuild them: the loader only warms
 				// on a preload, and the game has long finished preloading
 				if (this.settings.prewarm === true) {
@@ -997,11 +1016,13 @@ export default class WebGLRenderer extends Renderer {
 				batchers.map((batcher) => {
 					return batcher.prewarm(effects);
 				}),
-			).then(() => {
+			).then(async () => {
+				await this._prewarmTileLayers();
 				// the batchers each leave their own program bound; put the
 				// renderer back on the one it started the frame with, or the
 				// next draw inherits whichever batcher finished last
 				this.setBatcher("quad");
+				await this._drawFirst(effects);
 			});
 		} else if (effects.length > 0) {
 			// chained, so a warm-up never runs while the previous one is
@@ -1013,10 +1034,62 @@ export default class WebGLRenderer extends Renderer {
 					}),
 				).then(() => {
 					this.setBatcher("quad");
+					return this._drawFirst(effects);
 				});
 			});
 		}
 		return this._prewarmed;
+	}
+
+	/**
+	 * Draw every shader built so far once, off the screen: a driver finishes
+	 * a shader on its first draw, whatever was compiled before (see
+	 * `FirstDraws`).
+	 * @param {object[]} effects - the preloaded effects to draw with as well
+	 * @returns {Promise<void>} settles once the driver is done
+	 * @ignore
+	 * @internal
+	 */
+	_drawFirst(effects) {
+		// lost, or destroyed, while the shaders were linked
+		if (this.gl?.isContextLost?.() !== false) {
+			return Promise.resolve();
+		}
+		// drawn by the processor, there is no driver to get ahead of, and a
+		// draw takes seconds from everything else
+		if (SOFTWARE_RENDERER.test(this.GPURenderer ?? "")) {
+			return Promise.resolve();
+		}
+		const draws = (this._firstDraws ??= new FirstDraws(this));
+		for (const batcher of this.batchers.values()) {
+			batcher.queueFirstDraws?.(draws);
+		}
+		for (const layers of this._tileLayerRenderers?.values() ?? []) {
+			if (layers) {
+				draws.add(this.batchers.get("quad"), layers.shader, ["normal"]);
+			}
+		}
+		for (const effect of effects) {
+			this._queueEffectDraw(effect);
+		}
+		return draws.run();
+	}
+
+	/**
+	 * Queue the first draws of an effect: over a sprite, and copied as it is
+	 * for a camera.
+	 * @param {object|undefined} effect - the effect
+	 * @param {string[]} [blendModes] - the blend modes it is drawn in
+	 * @ignore
+	 * @internal
+	 */
+	_queueEffectDraw(effect, blendModes = ["normal", "none"]) {
+		const batcher = this.batchers.get("quad");
+		if (batcher !== undefined && effect?._shader !== undefined) {
+			this._firstDraws.add(batcher, effect._shader, blendModes, {
+				copied: true,
+			});
+		}
 	}
 
 	/**
@@ -1079,6 +1152,15 @@ export default class WebGLRenderer extends Renderer {
 		});
 		if (effects.length === 0) {
 			return;
+		}
+
+		// while a stage is entered its first frame waits, so what a driver
+		// does on the first draw of an effect can be done ahead of it; in
+		// play the draw is about to come anyway
+		if (this._warmingStage === true) {
+			for (const fx of effects) {
+				this._queueEffectDraw(fx);
+			}
 		}
 
 		// Render targets: only outside any effect pass, because making a
@@ -1152,16 +1234,44 @@ export default class WebGLRenderer extends Renderer {
 	 * the spliced mesh programs it queued, which are linked over the next
 	 * tasks rather than all at once.
 	 * @param {Function} warm - issues the warm-ups
-	 * @returns {Promise<void>[]} the queued links, as one promise, or nothing
+	 * @param {boolean} [stage=false] - whether a stage is being entered, whose
+	 * first frame waits for them
+	 * @returns {Promise<void>[]} the queued links and first draws, if any
 	 * @override
 	 * @ignore
 	 * @internal
 	 */
-	_collectWarms(warm) {
-		warm();
-		return this._meshEffectWarmScheduled === true
-			? [this._meshEffectWarmDone]
-			: [];
+	_collectWarms(warm, stage = false) {
+		this._warmingStage = stage && this._firstDraws !== undefined;
+		try {
+			warm();
+		} finally {
+			this._warmingStage = false;
+		}
+		const waits = [];
+		const linked =
+			this._meshEffectWarmScheduled === true
+				? this._meshEffectWarmDone
+				: undefined;
+		if (linked !== undefined) {
+			waits.push(linked);
+		}
+		if (stage && this._firstDraws !== undefined) {
+			const draws = this._firstDraws;
+			if (linked !== undefined) {
+				waits.push(
+					linked.then(() => {
+						for (const name of ["mesh", "litMesh"]) {
+							this.batchers.get(name)?.queueFirstDraws(draws);
+						}
+						return draws.run(STAGE_DRAW_BUDGET);
+					}),
+				);
+			} else if (draws.queue.length > 0) {
+				waits.push(draws.run(STAGE_DRAW_BUDGET));
+			}
+		}
+		return waits;
 	}
 
 	/**
@@ -1278,6 +1388,8 @@ export default class WebGLRenderer extends Renderer {
 	}
 
 	destroy() {
+		this._firstDraws?.destroy();
+		this._firstDraws = undefined;
 		// a warm-up slice still pending must not link into batchers that are
 		// about to be torn down
 		if (this._meshEffectWarmQueue !== undefined) {
@@ -1558,6 +1670,24 @@ export default class WebGLRenderer extends Renderer {
 		this.batchers.forEach((batcher) => {
 			batcher.syncFrameClamp?.();
 		});
+	}
+
+	/**
+	 * Link the shaders that draw a Tiled map's layers, one per orientation,
+	 * otherwise linked in the frame that first draws a map of it.
+	 * @returns {Promise<void>} settles once they are linked
+	 * @ignore
+	 * @internal
+	 */
+	async _prewarmTileLayers() {
+		for (const orientation of Object.keys(TILELAYER_ORIENTATIONS)) {
+			// a yield is a window in which the context can be lost
+			if (this.gl?.isContextLost?.() !== false) {
+				return;
+			}
+			this._getTileLayerRendererFor(orientation);
+			await prewarmYield();
+		}
 	}
 
 	/**
