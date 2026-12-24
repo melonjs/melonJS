@@ -121,6 +121,59 @@ describe("Tween : array (path) targets", () => {
 		});
 	});
 
+	describe("an easing that overshoots", () => {
+		const { Easing, Interpolation } = Tween;
+
+		// every frame of a run, as { x, y }
+		const frames = (path, easing) => {
+			const obj = { x: 0, y: 100 };
+			const tween = make(obj).to(path, {
+				duration: 100,
+				easing,
+				interpolation: Interpolation.CatmullRom,
+			});
+			tween.start();
+			const seen = [];
+			for (let i = 0; i < 100; i++) {
+				tween.update(1);
+				seen.push({ ...obj });
+			}
+			return seen;
+		};
+
+		it.each(["In", "Out", "InOut"])(
+			"Elastic.%s goes on round a closed path",
+			(way) => {
+				const seen = frames(
+					{ x: [100, 200, 100, 0], y: [0, 100, 200, 100] },
+					Easing.Elastic[way],
+				);
+				// never NaN, and never far from the loop
+				for (const { x, y } of seen) {
+					expect(x).toBeGreaterThan(-20);
+					expect(x).toBeLessThan(220);
+					expect(y).toBeGreaterThan(-20);
+					expect(y).toBeLessThan(220);
+				}
+				expect(seen.at(-1).x).toBeCloseTo(0, 5);
+				expect(seen.at(-1).y).toBeCloseTo(100, 5);
+			},
+		);
+
+		it("Back.Out does too on a path of many points", () => {
+			const x = [];
+			const y = [];
+			for (let i = 1; i <= 24; i++) {
+				x.push(i === 24 ? 0 : 100 - 100 * Math.cos((i / 24) * 2 * Math.PI));
+				y.push(i === 24 ? 100 : 100 - 100 * Math.sin((i / 24) * 2 * Math.PI));
+			}
+			for (const frame of frames({ x, y }, Easing.Back.Out)) {
+				// on the circle, overshoot included
+				expect(Math.hypot(frame.x - 100, frame.y - 100)).toBeCloseTo(100, 0);
+			}
+		});
+	});
+
 	describe("yoyo", () => {
 		it("plays the path back instead of producing NaN", () => {
 			const obj = { x: 0 };
