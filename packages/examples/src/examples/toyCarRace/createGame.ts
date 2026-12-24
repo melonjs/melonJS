@@ -1,8 +1,8 @@
 /**
  * Toy Car Race, a tiny 3D racing game: three laps of a toy track against three
- * computer drivers. Read this first, then `ToyRaceStage.ts`, `buildRace.ts`,
- * `Track.ts` and `Car.ts`. The race itself, the rivals and the text are in
- * `racing/`, shared with Pocket Racers, its 2D sister.
+ * computer drivers. Read this first, then `buildRace.ts`, `track/Track.ts` and
+ * `entities/Car.ts`. The race itself, the rivals and the text are in `racing/`,
+ * shared with Pocket Racers, its 2D sister.
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
@@ -20,8 +20,8 @@ import {
 import { bindControls } from "../racing/controls";
 import { registerRapier, toyCarRaceAssets } from "./assets";
 import { UNIT } from "./constants";
-import { TitleStage } from "./TitleStage";
-import { ToyRaceStage } from "./ToyRaceStage";
+import { TitleStage } from "./scenes/TitleStage";
+import { ToyRaceStage } from "./scenes/ToyRaceStage";
 
 /** in units of the kit a second²: strong, as small things fall fast */
 const GRAVITY = 35;

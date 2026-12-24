@@ -5,12 +5,17 @@ import { pointPool } from "../../geometries/point.ts";
 import { polygonPool } from "../../geometries/polygon.ts";
 import { roundedRectanglePool } from "../../geometries/roundrect.ts";
 import { degToRad } from "../../math/math.ts";
+import { Matrix2d } from "../../math/matrix2d.ts";
 import { vector2dPool } from "../../math/vector2d.ts";
 import Tile from "./TMXTile.js";
 import { applyTMXProperties, tiledColor } from "./TMXUtils.js";
+import { tileShapes } from "./tileshapes.ts";
 
 /**
  * @import TileMap from "./TileMap.js";
+ * @import { Ellipse } from "../../geometries/ellipse.ts";
+ * @import { Line } from "../../geometries/line.ts";
+ * @import { Polygon } from "../../geometries/polygon.ts";
  */
 
 /**
@@ -209,8 +214,11 @@ export default class TMXObject {
 		}
 
 		/**
-		 * the collision shapes defined for this object
-		 * @type {object[]}
+		 * The collision shapes of this object: the one it is in Tiled or, for
+		 * a tile object, those drawn on its tile in Tiled's collision editor,
+		 * stretched, flipped and turned with it. A tile with none drawn on it
+		 * collides as its whole box.
+		 * @type {(Polygon|Line|Ellipse)[]|undefined}
 		 */
 		this.shapes = undefined;
 
@@ -406,12 +414,36 @@ export default class TMXObject {
 	}
 
 	/**
+	 * the shapes drawn on the tile of a tile object, as the object places it
+	 * @returns {Polygon[]|Line[]|Ellipse[]} none when none was drawn
+	 */
+	#drawnShapes() {
+		const { tile } = this;
+		const drawn = tile?.tileset.tileShapes?.get(tile.tileId);
+		if (drawn === undefined) {
+			return [];
+		}
+		// in the order `Tile.getRenderable` does it for the picture
+		const placed = new Matrix2d()
+			.rotate(this.rotation)
+			.scale(
+				(this.width || tile.width) / tile.width,
+				(this.height || tile.height) / tile.height,
+			);
+		tile.setTileTransform(placed);
+		return tileShapes(drawn, placed);
+	}
+
+	/**
 	 * parses the TMX shape definition and returns a corresponding array of shape objects
 	 * @private
 	 * @returns {Polygon[]|Line[]|Ellipse[]|RoundRect[]} an array of shape objects
 	 */
 	parseTMXShapes() {
-		const shapes = [];
+		const shapes = this.#drawnShapes();
+		if (shapes.length > 0) {
+			return shapes;
+		}
 
 		switch (this.shapeType) {
 			case "ellipse":

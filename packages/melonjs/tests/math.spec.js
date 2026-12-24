@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { math } from "../src/index.js";
+import { math, Vector2d } from "../src/index.js";
 
 describe("Math", () => {
 	describe("degToRad", () => {
@@ -127,6 +127,82 @@ describe("Math", () => {
 			expect(math.lerp(0, Number.POSITIVE_INFINITY, 0.5)).toBe(
 				Number.POSITIVE_INFINITY,
 			);
+		});
+	});
+
+	describe("angleDifference", () => {
+		const { angleDifference, TAU } = math;
+
+		it("is the shorter way round, with its sign", () => {
+			expect(angleDifference(0.2, 0.5)).toBeCloseTo(0.3, 12);
+			expect(angleDifference(0.5, 0.2)).toBeCloseTo(-0.3, 12);
+			expect(
+				angleDifference(math.degToRad(350), math.degToRad(10)),
+			).toBeCloseTo(math.degToRad(20), 12);
+			expect(
+				angleDifference(math.degToRad(10), math.degToRad(350)),
+			).toBeCloseTo(math.degToRad(-20), 12);
+			expect(angleDifference(-3, 3)).toBeCloseTo(6 - TAU, 12);
+		});
+
+		it("is 0 for the same angle, whole turns away too", () => {
+			expect(angleDifference(1, 1)).toBe(0);
+			expect(angleDifference(1, 1 + 5 * TAU)).toBeCloseTo(0, 9);
+			expect(angleDifference(1 - 5 * TAU, 1)).toBeCloseTo(0, 9);
+		});
+
+		it("goes back from the lower of two opposite angles, on from the higher", () => {
+			expect(angleDifference(0, Math.PI)).toBe(-Math.PI);
+			expect(angleDifference(Math.PI, 0)).toBe(Math.PI);
+		});
+
+		it("takes any angle to the other, and never the long way", () => {
+			for (let from = -20; from < 20; from += 0.73) {
+				for (let to = -20; to < 20; to += 0.61) {
+					const turn = angleDifference(from, to);
+					expect(Math.abs(turn)).toBeLessThanOrEqual(Math.PI);
+					expect(Math.cos(from + turn)).toBeCloseTo(Math.cos(to), 9);
+					expect(Math.sin(from + turn)).toBeCloseTo(Math.sin(to), 9);
+					// it is the turn lerpAngle makes
+					expect(math.lerpAngle(from, to, 1)).toBe(from + turn);
+				}
+			}
+		});
+	});
+
+	describe("moveTowards", () => {
+		const { moveTowards } = math;
+
+		it("goes one step closer, from either side", () => {
+			expect(moveTowards(0, 10, 3)).toBe(3);
+			expect(moveTowards(10, 0, 3)).toBe(7);
+			expect(moveTowards(-5, 5, 4)).toBe(-1);
+		});
+
+		it("lands on the value, never past it", () => {
+			expect(moveTowards(9, 10, 3)).toBe(10);
+			expect(moveTowards(0.1 + 0.2, 0.3, 0.001)).toBe(0.3);
+			expect(moveTowards(4, 4, 1)).toBe(4);
+			let value = 1;
+			for (let i = 0; i < 200; i++) {
+				value = moveTowards(value, -0.35, 0.07);
+				expect(value).toBeGreaterThanOrEqual(-0.35);
+			}
+			expect(value).toBe(-0.35);
+		});
+
+		it("stays with no step, and goes away with a negative one", () => {
+			expect(moveTowards(2, 10, 0)).toBe(2);
+			expect(moveTowards(2, 10, -3)).toBe(-1);
+			expect(moveTowards(10, 2, -3)).toBe(13);
+		});
+
+		it("does as Vector2d.moveTowards on a line", () => {
+			for (const step of [-2, 0, 1.5, 40]) {
+				const vector = new Vector2d(3, 0);
+				vector.moveTowards(new Vector2d(12, 0), step);
+				expect(moveTowards(3, 12, step)).toBeCloseTo(vector.x, 9);
+			}
 		});
 	});
 

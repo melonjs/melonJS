@@ -1,15 +1,15 @@
 /**
- * Toy Car Race: the race. What happens in it is in `racing/RaceStage.ts`.
+ * Toy Car Race: the race. What happens in it is in `racing/scenes/RaceStage.ts`.
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
 import type { Application } from "melonjs";
-import { player } from "../racing/drivers";
-import { RaceStage } from "../racing/RaceStage";
-import { buildRace } from "./buildRace";
-import { HUD_DEPTH } from "./constants";
-import { rival } from "./drivers";
-import { followFromBehind, setUpCamera } from "./view";
+import { player } from "../../racing/drivers/player";
+import { RaceStage } from "../../racing/scenes/RaceStage";
+import { buildRace } from "../buildRace";
+import { HUD_DEPTH } from "../constants";
+import { rival } from "../drivers";
+import { followFromBehind, setUpCamera } from "../view";
 
 export class ToyRaceStage extends RaceStage {
 	constructor() {

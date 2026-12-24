@@ -3,24 +3,32 @@
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
-import { type Application, type Camera3d, Stage } from "melonjs";
-import { addTitle } from "../racing/title";
-import { buildRace } from "./buildRace";
-import { HUD_DEPTH, TABLE_MIDDLE, UNIT } from "./constants";
-import { rival } from "./drivers";
-import { setUpCamera } from "./view";
+import { type Application, type Camera3d, math, Stage, Tween } from "melonjs";
+import { addTitle } from "../../racing/ui/title";
+import { buildRace } from "../buildRace";
+import { HUD_DEPTH, TABLE_MIDDLE, UNIT } from "../constants";
+import { rival } from "../drivers";
+import { setUpCamera } from "../view";
 
 /** how the camera circles the table */
 const PITCH = -0.6;
 const DISTANCE = 52 * UNIT;
-const TURN_RATE = 0.09;
+/** once round the table, in ms */
+const ROUND = 70000;
 
 export class TitleStage extends Stage {
 	private camera!: Camera3d;
-	private yaw = 0;
+	/** how far round the table the camera is */
+	yaw = 0;
 
 	override onResetEvent(app: Application) {
 		this.camera = setUpCamera(app);
+		// a tween stops while the game is paused, as the cars do
+		this.yaw = 0;
+		new Tween(this).to(
+			{ yaw: math.TAU },
+			{ duration: ROUND, repeat: Number.POSITIVE_INFINITY, autoStart: true },
+		);
 		buildRace(app, [
 			rival(0.1, 0.95),
 			rival(-0.2, 0.86),
@@ -32,7 +40,6 @@ export class TitleStage extends Stage {
 	}
 
 	override update(dt: number) {
-		this.yaw += (TURN_RATE * dt) / 1000;
 		this.camera.orbit(TABLE_MIDDLE, this.yaw, PITCH, DISTANCE);
 		return super.update(dt);
 	}

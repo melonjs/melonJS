@@ -1290,8 +1290,15 @@ export default class Camera2d extends Renderable {
 	 * @internal
 	 */
 	override update(dt?: number): boolean {
-		// update the camera position
-		this.updateTarget(dt);
+		// what it follows holds still during a pause, and so does the view, also
+		// when it was still on its way there
+		if (
+			!state.isPaused() ||
+			this.updateWhenPaused ||
+			this._followed?.updateWhenPaused
+		) {
+			this.updateTarget(dt);
+		}
 
 		// update all active camera effects
 		if (this.cameraEffects.length > 0) {

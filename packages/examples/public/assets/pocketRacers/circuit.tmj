@@ -3257,7 +3257,31 @@
 					"x": 862,
 					"y": 56,
 					"width": 56,
-					"height": 56
+					"height": 56,
+					"objectgroup": {
+						"id": 2,
+						"name": "",
+						"type": "objectgroup",
+						"draworder": "index",
+						"x": 0,
+						"y": 0,
+						"opacity": 1,
+						"visible": true,
+						"objects": [
+							{
+								"id": 1,
+								"name": "",
+								"type": "",
+								"x": 2.8,
+								"y": 2.8,
+								"width": 50.4,
+								"height": 50.4,
+								"rotation": 0,
+								"ellipse": true,
+								"visible": true
+							}
+						]
+					}
 				},
 				{
 					"id": 3,
@@ -3280,7 +3304,31 @@
 					"x": 681,
 					"y": 863,
 					"width": 70,
-					"height": 48
+					"height": 48,
+					"objectgroup": {
+						"id": 2,
+						"name": "",
+						"type": "objectgroup",
+						"draworder": "index",
+						"x": 0,
+						"y": 0,
+						"opacity": 1,
+						"visible": true,
+						"objects": [
+							{
+								"id": 1,
+								"name": "",
+								"type": "",
+								"x": 3.5,
+								"y": 2.4,
+								"width": 63.0,
+								"height": 43.2,
+								"rotation": 0,
+								"ellipse": true,
+								"visible": true
+							}
+						]
+					}
 				},
 				{
 					"id": 4,
@@ -3298,7 +3346,31 @@
 					"x": 802,
 					"y": 384,
 					"width": 56,
-					"height": 56
+					"height": 56,
+					"objectgroup": {
+						"id": 2,
+						"name": "",
+						"type": "objectgroup",
+						"draworder": "index",
+						"x": 0,
+						"y": 0,
+						"opacity": 1,
+						"visible": true,
+						"objects": [
+							{
+								"id": 1,
+								"name": "",
+								"type": "",
+								"x": 2.8,
+								"y": 2.8,
+								"width": 50.4,
+								"height": 50.4,
+								"rotation": 0,
+								"ellipse": true,
+								"visible": true
+							}
+						]
+					}
 				},
 				{
 					"id": 5,
@@ -3321,7 +3393,31 @@
 					"x": 751,
 					"y": 869,
 					"width": 70,
-					"height": 48
+					"height": 48,
+					"objectgroup": {
+						"id": 2,
+						"name": "",
+						"type": "objectgroup",
+						"draworder": "index",
+						"x": 0,
+						"y": 0,
+						"opacity": 1,
+						"visible": true,
+						"objects": [
+							{
+								"id": 1,
+								"name": "",
+								"type": "",
+								"x": 3.5,
+								"y": 2.4,
+								"width": 63.0,
+								"height": 43.2,
+								"rotation": 0,
+								"ellipse": true,
+								"visible": true
+							}
+						]
+					}
 				},
 				{
 					"id": 6,
@@ -3416,7 +3512,31 @@
 					"x": 608,
 					"y": 724,
 					"width": 46,
-					"height": 44
+					"height": 44,
+					"objectgroup": {
+						"id": 2,
+						"name": "",
+						"type": "objectgroup",
+						"draworder": "index",
+						"x": 0,
+						"y": 0,
+						"opacity": 1,
+						"visible": true,
+						"objects": [
+							{
+								"id": 1,
+								"name": "",
+								"type": "",
+								"x": 2.3,
+								"y": 2.2,
+								"width": 41.4,
+								"height": 39.6,
+								"rotation": 0,
+								"ellipse": true,
+								"visible": true
+							}
+						]
+					}
 				},
 				{
 					"id": 11,
@@ -3439,7 +3559,31 @@
 					"x": 862,
 					"y": 168,
 					"width": 45,
-					"height": 44
+					"height": 44,
+					"objectgroup": {
+						"id": 2,
+						"name": "",
+						"type": "objectgroup",
+						"draworder": "index",
+						"x": 0,
+						"y": 0,
+						"opacity": 1,
+						"visible": true,
+						"objects": [
+							{
+								"id": 1,
+								"name": "",
+								"type": "",
+								"x": 2.25,
+								"y": 2.2,
+								"width": 40.5,
+								"height": 39.6,
+								"rotation": 0,
+								"ellipse": true,
+								"visible": true
+							}
+						]
+					}
 				},
 				{
 					"id": 12,
@@ -3468,7 +3612,31 @@
 					"x": 681,
 					"y": 768,
 					"width": 109,
-					"height": 95
+					"height": 95,
+					"objectgroup": {
+						"id": 2,
+						"name": "",
+						"type": "objectgroup",
+						"draworder": "index",
+						"x": 0,
+						"y": 0,
+						"opacity": 1,
+						"visible": true,
+						"objects": [
+							{
+								"id": 1,
+								"name": "",
+								"type": "",
+								"x": 21.8,
+								"y": 14.8,
+								"width": 65.4,
+								"height": 65.4,
+								"rotation": 0,
+								"ellipse": true,
+								"visible": true
+							}
+						]
+					}
 				},
 				{
 					"id": 14,
@@ -3647,7 +3815,31 @@
 					"x": 821,
 					"y": 869,
 					"width": 56,
-					"height": 56
+					"height": 56,
+					"objectgroup": {
+						"id": 2,
+						"name": "",
+						"type": "objectgroup",
+						"draworder": "index",
+						"x": 0,
+						"y": 0,
+						"opacity": 1,
+						"visible": true,
+						"objects": [
+							{
+								"id": 1,
+								"name": "",
+								"type": "",
+								"x": 2.8,
+								"y": 2.8,
+								"width": 50.4,
+								"height": 50.4,
+								"rotation": 0,
+								"ellipse": true,
+								"visible": true
+							}
+						]
+					}
 				},
 				{
 					"id": 22,
@@ -3665,7 +3857,31 @@
 					"x": 858,
 					"y": 384,
 					"width": 56,
-					"height": 56
+					"height": 56,
+					"objectgroup": {
+						"id": 2,
+						"name": "",
+						"type": "objectgroup",
+						"draworder": "index",
+						"x": 0,
+						"y": 0,
+						"opacity": 1,
+						"visible": true,
+						"objects": [
+							{
+								"id": 1,
+								"name": "",
+								"type": "",
+								"x": 2.8,
+								"y": 2.8,
+								"width": 50.4,
+								"height": 50.4,
+								"rotation": 0,
+								"ellipse": true,
+								"visible": true
+							}
+						]
+					}
 				},
 				{
 					"id": 23,
@@ -3683,7 +3899,31 @@
 					"x": 862,
 					"y": 0,
 					"width": 56,
-					"height": 56
+					"height": 56,
+					"objectgroup": {
+						"id": 2,
+						"name": "",
+						"type": "objectgroup",
+						"draworder": "index",
+						"x": 0,
+						"y": 0,
+						"opacity": 1,
+						"visible": true,
+						"objects": [
+							{
+								"id": 1,
+								"name": "",
+								"type": "",
+								"x": 2.8,
+								"y": 2.8,
+								"width": 50.4,
+								"height": 50.4,
+								"rotation": 0,
+								"ellipse": true,
+								"visible": true
+							}
+						]
+					}
 				},
 				{
 					"id": 24,
@@ -3701,7 +3941,31 @@
 					"x": 862,
 					"y": 112,
 					"width": 56,
-					"height": 56
+					"height": 56,
+					"objectgroup": {
+						"id": 2,
+						"name": "",
+						"type": "objectgroup",
+						"draworder": "index",
+						"x": 0,
+						"y": 0,
+						"opacity": 1,
+						"visible": true,
+						"objects": [
+							{
+								"id": 1,
+								"name": "",
+								"type": "",
+								"x": 2.8,
+								"y": 2.8,
+								"width": 50.4,
+								"height": 50.4,
+								"rotation": 0,
+								"ellipse": true,
+								"visible": true
+							}
+						]
+					}
 				},
 				{
 					"id": 25,
@@ -3729,7 +3993,31 @@
 					"x": 448,
 					"y": 512,
 					"width": 214,
-					"height": 212
+					"height": 212,
+					"objectgroup": {
+						"id": 2,
+						"name": "",
+						"type": "objectgroup",
+						"draworder": "index",
+						"x": 0,
+						"y": 0,
+						"opacity": 1,
+						"visible": true,
+						"objects": [
+							{
+								"id": 1,
+								"name": "",
+								"type": "",
+								"x": 80.25,
+								"y": 79.25,
+								"width": 53.5,
+								"height": 53.5,
+								"rotation": 0,
+								"ellipse": true,
+								"visible": true
+							}
+						]
+					}
 				},
 				{
 					"id": 26,
@@ -3757,7 +4045,31 @@
 					"x": 540,
 					"y": 788,
 					"width": 141,
-					"height": 141
+					"height": 141,
+					"objectgroup": {
+						"id": 2,
+						"name": "",
+						"type": "objectgroup",
+						"draworder": "index",
+						"x": 0,
+						"y": 0,
+						"opacity": 1,
+						"visible": true,
+						"objects": [
+							{
+								"id": 1,
+								"name": "",
+								"type": "",
+								"x": 52.9,
+								"y": 52.9,
+								"width": 35.2,
+								"height": 35.2,
+								"rotation": 0,
+								"ellipse": true,
+								"visible": true
+							}
+						]
+					}
 				},
 				{
 					"id": 27,

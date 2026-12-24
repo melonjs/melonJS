@@ -271,7 +271,7 @@ export class Matrix2d {
 	 * @param v - the vector object to be transformed
 	 * @returns result vector object.
 	 */
-	apply(v: Vector2d | Vector3d | Point) {
+	apply<T extends Vector2d | Vector3d | Point>(v: T): T {
 		const a = this.val;
 		const x = v.x;
 		const y = v.y;

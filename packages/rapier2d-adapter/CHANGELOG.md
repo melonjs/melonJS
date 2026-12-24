@@ -1,6 +1,9 @@
 # Changelog
 
-## 1.2.1 - _unreleased_
+## 1.3.0 - _unreleased_
+
+### Added
+- `response.impulse` in `onCollisionStart`: how hard the hit was, in the unit of `applyImpulse`, for a louder crash or more damage (the type needs melonJS 20.24)
 
 ### Fixed
 - A renderable scaled, flipped or turned before its body is made stays that way, and the body's turn is drawn on top. It was drawn plain from the first step, so a tile object resized, rotated or flipped in Tiled was drawn upright and at its tile's size, away from its body

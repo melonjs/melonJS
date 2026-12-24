@@ -111,6 +111,7 @@ response = {
     b:      Renderable,                 // the other renderable
     normal: { x: number, y: number },   // unit MTV for `a` (direction to escape)
     depth:  number,                     // penetration depth in pixels (never negative)
+    impulse: number | undefined,        // how hard the hit was (onCollisionStart only)
     pair:   planck.Contact,             // raw planck Contact (manifold, points, fixtures, …)
 }
 ```
@@ -124,6 +125,8 @@ In canvas coordinates (y grows downward):
 - `Math.abs(normal.x) > 0.7` → mostly horizontal contact ⇒ side hit.
 
 A contact with no contact points has no normal: a sensor contact, and a contact in `onCollisionEnd` once the bodies have separated. There `normal` is `(0, 0)` and `depth` is `0`.
+
+**`impulse`** — how hard the hit was, in `onCollisionStart`: the push both sides got along the normal, in the unit of `applyImpulse`, whatever their weights, speeds and spins. Play a crash louder or take more health with `response.impulse / HARD_HIT`, where `HARD_HIT` is what your own game measures in a hard hit. It is `0` for a sensor, `undefined` in the other hooks, and there is one for each pair of shapes that starts to touch.
 
 `response.pair` is planck's native `Contact` (with `getFixtureA()`, `getFixtureB()`, `getManifold()`, `getWorldManifold()`, etc.) for advanced use. `normal` is the world manifold's normal, and `depth` is its deepest `separations` entry, converted to pixels.
 

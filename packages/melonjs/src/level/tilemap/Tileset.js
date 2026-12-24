@@ -68,6 +68,14 @@ export default class Tileset {
 		this.tileClasses = new Map();
 
 		/**
+		 * the collision shapes drawn on each tile, indexed by gid
+		 * @type {Map<number, object[]>}
+		 * @ignore
+		 * @internal
+		 */
+		this.tileShapes = new Map();
+
+		/**
 		 * per-tile images for "Collection of Image" tilesets, indexed by gid
 		 * @type {Map<number, HTMLImageElement|HTMLCanvasElement>}
 		 * @ignore

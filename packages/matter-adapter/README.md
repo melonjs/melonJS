@@ -95,6 +95,7 @@ response = {
     b:      Renderable,                 // the other renderable
     normal: { x: number, y: number },   // unit MTV for `a` (direction to escape)
     depth:  number,                     // penetration depth (always positive)
+    impulse: number | undefined,        // how hard the hit was (onCollisionStart only)
     pair:   Matter.Pair,                // raw matter pair (supports, tangent, bodies, …)
 }
 ```
@@ -106,6 +107,8 @@ In canvas coordinates (y grows downward):
 - `normal.y < -0.7` → push me **up** to escape ⇒ I'm sitting on top of `other` (classic stomp / landing).
 - `normal.y >  0.7` → push me **down** to escape ⇒ I'm underneath (head-bumped a ceiling, got stomped on).
 - `Math.abs(normal.x) > 0.7` → mostly horizontal contact ⇒ side hit.
+
+**`impulse`** — how hard the hit was, in `onCollisionStart`: the push both sides got along the normal, in the unit of `applyImpulse`, whatever their weights, speeds and spins. Play a crash louder or take more health with `response.impulse / HARD_HIT`, where `HARD_HIT` is what your own game measures in a hard hit. It is `0` for a sensor, `undefined` in the other hooks, and there is one for each pair of shapes that starts to touch.
 
 `response.pair` is matter's native `Pair` (with `bodyA`, `bodyB`, `collision.supports`, `collision.tangent`, etc.) for advanced use. Note that `pair.collision.normal` is matter's raw normal (always the MTV of `pair.bodyA`); use the symmetric `response.normal` unless you specifically need the body-A-relative form.
 

@@ -190,6 +190,27 @@ export interface CollisionResponse {
 	/** Penetration depth along the shortest-separation axis (always positive). */
 	depth: number;
 	/**
+	 * How hard the two hit each other, in `onCollisionStart`: the impulse that
+	 * pushes them apart along `normal`, in the unit of
+	 * {@link PhysicsAdapter.applyImpulse}. The same number for both: divided by
+	 * a body's mass, it is how much the hit changes that body's speed. A
+	 * lighter body, a slower hit or a glancing one gives less, and `0` is a
+	 * touch with no force behind it, or a sensor.
+	 *
+	 * Given by the physics engines with masses (`@melonjs/planck-adapter`,
+	 * `@melonjs/matter-adapter`, `@melonjs/rapier2d-adapter` and
+	 * `@melonjs/rapier3d-adapter`), once for each pair of shapes that start
+	 * touching. `undefined` in `onCollisionActive`, and under the built-in
+	 * physics.
+	 * @example
+	 * // a knock, louder the harder it is
+	 * onCollisionStart(response) {
+	 *     const { impulse = 0 } = response;
+	 *     audio.play("knock", { volume: math.clamp(impulse / HARD_HIT, 0, 1) });
+	 * }
+	 */
+	impulse?: number;
+	/**
 	 * The depth (z) part of `normal`, which holds x and y only: with it, the
 	 * three are the unit direction `a` must move in to separate from `b`.
 	 * `normalZ < -0.7` pushes me toward the viewer, out of something further

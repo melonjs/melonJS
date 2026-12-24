@@ -5,8 +5,8 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
 import { KENNEY_LOGO } from "../kenneyCredit";
-import { FONT_ASSET } from "../racing/hud";
 import { RACING_SOUNDS } from "../racing/sounds";
+import { FONT_ASSET } from "../racing/ui/theme";
 
 const BASE = `${import.meta.env.BASE_URL}assets/pocketRacers/`;
 

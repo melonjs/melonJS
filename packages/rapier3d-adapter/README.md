@@ -218,6 +218,8 @@ class Pet extends Mesh {
 
 `response.normal` is `{ x, y, z }`, the unit direction this renderable must move to separate, and `response.depth` the overlap in pixels; both are zero for a sensor contact and in `onCollisionEnd`. `response.pair` is `{ collider1, collider2 }`, the two Rapier collider handles. The shape-level hooks (`onShapeCollisionStart`, …) name each pair of shapes, with the z of the normal in `normalZ`. A renderable with no `onCollisionActive` gets `onCollision` instead, once a frame.
 
+**`impulse`** — how hard the hit was, in `onCollisionStart`: the push both sides got along the normal, in the unit of `applyImpulse`, whatever their weights, speeds and spins. Play a crash louder or take more health with `response.impulse / HARD_HIT`, where `HARD_HIT` is what your own game measures in a hard hit. It is `0` for a sensor, `undefined` in the other hooks, and there is one for each pair of shapes that starts to touch.
+
 A hook can remove a body, its own or the other one, or change its shapes with `updateShape()`. Every renderable that heard a contact start hears it end, after the start: the one whose body is taken out at once, the other when the hooks of that contact are done. A renderable whose body is gone hears nothing more.
 
 `adapter.isGrounded(renderable)` is true while a contact pushes the body up (against Y), on a surface up to 45° from level: a ramp is ground, a wall or a steep bank is not. The built-in physics has the same limit between bodies with depth. (Up to about 84° before 1.1.0.)
@@ -317,11 +319,13 @@ vehicle.brake = input.isKeyPressed("stop") ? 600 : 0;
 
 vehicle.speed; // px/s toward its front, negative backward
 vehicle.isInContact; // any wheel on the ground; each wheel has its own
+vehicle.wheels[2].skidInfo; // how well a tyre holds: 1 full grip, toward 0 it skids
 ```
 
 - **A wheel is a `node` of the car's model**, which says where it is and how large, or is given a place and a radius: `{ x: -20, y: 8, z: 26, radius: 10, renderable: frontLeft }`, measured from the car's `pos`. Its `renderable`, if it has one, goes in the same container as the car, not inside it. The adapter places, steers and rolls either. `node` needs melonJS 20.24 and a `GLTFModel` whose wheels are parts of their own; `car.getNodeNames()` lists them.
 - **Forces are the adapter's**: a vehicle gains `engineForce / mass` px/s each second, as with `applyForce`, and `brake` takes as much off. They last until changed, and while the brake is on the engine does not push.
 - **Grip.** `sideFriction` is how fast a tyre stops a sideways slide: `5` (the default) holds the road, about `1` drifts, whatever the size and the weight of the car. `frictionSlip` is how much it holds at all: `10.5` by default, below `1` it is on ice. Both can be changed on a wheel while it runs, for an oil slick or a handbrake.
+- **Skidding.** `wheel.skidInfo` is the share of what the tyre needed that it could hold in the last step: `1` with full grip, toward `0` when it slides. Below about `0.9` is the moment for smoke, a tyre mark and a squeal, as much of them as `1 - skidInfo`. It takes a `frictionSlip` a tyre can use up: the default never lets go, about `1` does under hard braking or in a slide.
 - **Weight.** A body carries it in the middle of its shapes. `centerOfMass: { y: 5 }`, in pixels from the car's `pos`, puts it lower: as low as the middle of the wheels, a car neither tips over in a bend nor rears up when it drives off. An axis left out stays where the shapes have it.
 - **Cars that bump into each other.** Give each a `density` in its `bodyDef`, so that a truck shoves a racer, and a `restitution`. Keep the shapes about as high as the centre of mass: a hit level with it knocks the car away, one above it tips it over. A `Capsule3d` standing at each corner glances off a wall and does not slide under the car in front, as a `Sphere` does. With the default `frictionSlip` the tyres never let go, and a hit from the side goes nowhere: about `1` lets it slide.
 - **Suspension.** `suspensionLength` (default: the wheel's radius) and `suspensionTravel` are in pixels, `suspensionStiffness` does not depend on the mass, and `suspensionDamping` goes from `0`, bouncing, to `1`, not at all.

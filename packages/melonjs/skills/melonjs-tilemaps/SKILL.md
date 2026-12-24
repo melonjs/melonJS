@@ -234,6 +234,34 @@ something else, say), `settings.tile.getRenderable()` returns the tile's sprite
 as a plain tile object would get it: from a tileset image, an image collection
 or an animated tile alike, with no region names to build by hand.
 
+### Collision shapes drawn on a tile
+
+A tile object collides as its whole box, unless its tile has shapes of its own
+(20.24). Draw them once, in Tiled's **Tile Collision Editor** (View > Views and
+Toolbars, with the tileset open): select the tree tile, draw an ellipse on its
+trunk, save. Every tree placed from it on an object layer is then solid at the
+trunk alone. Rectangles, ellipses, capsules, polygons (a concave one is cut in
+convex pieces) and polylines work, and are stretched, flipped and turned with
+the object. A point is not a shape, and a tile with nothing drawn keeps its
+whole box.
+
+A tile object with no class has them on its static body. A class of the game's
+gets them in `settings.shapes`, ready for its `bodyDef`:
+
+```ts
+class Tree extends Sprite {
+    constructor(x: number, y: number, settings: TMXObject) {
+        super(x, y, { image: "tree" });
+        this.anchorPoint.set(0, 0);     // the shapes start at the top left
+        this.bodyDef = { type: "static", shapes: settings.shapes };
+    }
+}
+```
+
+This is for tile **objects**. A tile painted on a tile layer does not collide:
+draw its shapes in a collision layer (below). So for scenery placed as objects,
+the shapes on the tiles can stand in for a collision layer.
+
 melonJS pre-registers `Renderable`, `Sprite`, `NineSliceSprite`, `Text`,
 `BitmapText`, `ImageLayer`, `ColorLayer`, `Light2d`, `Collectable`, `Trigger`
 and `Entity` as Tiled classes, so `Collectable` and `Trigger` work out of the
@@ -543,7 +571,8 @@ collision  object layer   the shapes (not drawn)
 ```
 
 Tile objects with no class are built for you: each one is a `Sprite` with its
-default body, static, over its whole image box and typed `ENEMY_OBJECT`. A
+default body, static and typed `ENEMY_OBJECT`: the shapes drawn on its tile
+(20.24, above), or else its whole image box. A
 character keeping the default `collisionMask` (every type) collides with all of
 them, so when the scenery's real collision is drawn in the collision layer,
 mask the character to it:
@@ -960,7 +989,8 @@ layer into the offscreen-bake path instead.
 | a small prop draws over a character standing in front of it | images of different heights: the y-sort uses `pos.y`, the top of a Tiled object's image. Pad the art, or set `sortOffset = height` on every object to sort by the bottom |
 | a decoration placed at the same position as a wall disappears behind it | a tie keeps insertion order and draws the later one behind: `sortOffset = 1` |
 | particles (or a container) at the foot of something draw over a character standing in front of it | they sort by the top of their spawn area (or the container's top left): set `sortOffset` to line them up with what they belong to |
-| a character is stopped short of walls and props placed as tile objects | it collides with their default bodies (static, `ENEMY_OBJECT`, the whole image box); mask it to `collision.types.WORLD_SHAPE` when the collision layer holds the real shapes |
+| a tile object collides elsewhere since 20.24 | its tile has shapes drawn in Tiled's collision editor, which used to be ignored: correct them, or delete them to have the whole box back |
+| a character is stopped short of walls and props placed as tile objects | it collides with their default bodies (static, `ENEMY_OBJECT`, the whole image box): draw their solid part on the tile in Tiled's collision editor (20.24), or mask it to `collision.types.WORLD_SHAPE` when the collision layer holds the real shapes |
 | a property set on a tile is undefined on the object's `settings` | tile properties are not copied onto `settings`: read them with `settings.resolvedProperty(name)` |
 | a `color` property left unset in Tiled is `true`, or a `file` property is a number or `true` | before 20.21 an empty value was read as the old `true` flag, and a file path as a value; upgrade |
 | objects placed from a classed tile come out as plain sprites | that class is not registered, it is a built-in name, or the object has a class or a registered name of its own, which come first |

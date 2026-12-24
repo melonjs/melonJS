@@ -1,15 +1,15 @@
 /**
- * Pocket Racers: the race. What happens in it is in `racing/RaceStage.ts`.
+ * Pocket Racers: the race. What happens in it is in `racing/scenes/RaceStage.ts`.
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
 import { type Application, level } from "melonjs";
-import { player } from "../racing/drivers";
-import { RaceStage } from "../racing/RaceStage";
-import { buildRace } from "./buildRace";
-import { DEPTH } from "./constants";
-import { rival } from "./drivers";
-import { followFromAbove } from "./view";
+import { player } from "../../racing/drivers/player";
+import { RaceStage } from "../../racing/scenes/RaceStage";
+import { buildRace } from "../buildRace";
+import { DEPTH } from "../constants";
+import { rival } from "../drivers";
+import { followFromAbove } from "../view";
 
 /** how far ahead of the car the camera looks */
 const LOOK_AHEAD = 190;
