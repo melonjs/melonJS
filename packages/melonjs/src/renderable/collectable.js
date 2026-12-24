@@ -34,6 +34,7 @@ export default class Collectable extends Sprite {
 				vector2dPool.get(0, 0),
 				vector2dPool.get(this.width, 0),
 				vector2dPool.get(this.width, this.height),
+				vector2dPool.get(0, this.height),
 			]);
 		}
 		// declarative body — adapter-portable, auto-registered on addChild.
