@@ -1,6 +1,6 @@
 # Changelog
 
-## [20.24.0] (melonJS 2) - _unreleased_
+## [20.24.0] (melonJS 2) - _2026-12-24_
 
 **Highlights:** a 3D look for 2D games, with no 3D model to make. `Camera2d#pitch` leans the view back, in perspective, and a sprite's `extrusion` stacks its picture into something that stands up, with a height, sides and a shadow on the ground (sprite stacking). Both work on WebGPU, WebGL and Canvas.
 

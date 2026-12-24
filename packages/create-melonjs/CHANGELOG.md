@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.1 - _unreleased_
+## 2.0.1 - _2026-12-24_
 
 ### Fixed
 - MCP server: `read_example` gives the code an example shares with another along with its own, and a folder of shared code is no longer listed as an example

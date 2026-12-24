@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 - _unreleased_
+## 1.2.0 - _2026-12-24_
 
 ### Added
 - `addVehicle(renderable, { wheels })` puts a body on wheels: suspension, `engineForce`, `brake` and `steering` in the adapter's units, a `centerOfMass`, and tyre grip per wheel. A wheel names the `node` it is in the car's own `GLTFModel` (melonJS 20.24), which gives its place and size, or has a `renderable` of its own; either way it is placed, steered and rolled each frame
