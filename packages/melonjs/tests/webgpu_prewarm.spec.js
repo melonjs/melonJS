@@ -31,7 +31,9 @@ describe("WebGPURenderer.prewarm()", () => {
 	 */
 	const rendererStub = (epoch = 1, filter = "nearest") => {
 		const mipWarms = [];
+		const builtIns = [];
 		return {
+			builtIns,
 			mipWarms,
 			getDefaultTextureFilter: () => {
 				return filter;
@@ -60,6 +62,12 @@ describe("WebGPURenderer.prewarm()", () => {
 				},
 			},
 			prewarm: WebGPURenderer.prototype.prewarm,
+			// what it asks for is pinned by `webgpu_warm_keys.spec.js`
+			_warmBuiltIns: () => {},
+			_collectWarms: (warm) => {
+				warm();
+				return builtIns;
+			},
 		};
 	};
 
@@ -164,11 +172,17 @@ describe("WebGPURenderer.prewarm()", () => {
 		expect(renderer.mipWarms).toHaveLength(1);
 	});
 
-	it("settles only once the clear pipelines it starts are built", async () => {
+	it("settles only once the pipelines it starts are built", async () => {
 		// the loader waits on this promise to keep the loading screen up, so
 		// a compile still running when it settles lands after the screen
 		const renderer = rendererStub();
 		const compiling = [];
+		let builtIn;
+		renderer.builtIns.push(
+			new Promise((resolve) => {
+				builtIn = resolve;
+			}),
+		);
 		renderer._canWarm = () => {
 			return true;
 		};
@@ -206,15 +220,19 @@ describe("WebGPURenderer.prewarm()", () => {
 		await flush();
 		expect(settled).toBe(false);
 		compiling[1].resolve();
+		await flush();
+		// and the engine's own pipelines with them
+		expect(settled).toBe(false);
+		builtIn();
 		await warming;
 		expect(settled).toBe(true);
 	});
 
-	it("leaves the mip blitter alone under nearest filtering", async () => {
-		// `textureFilter: "nearest"`, or `"auto"` with `antiAlias: false`,
-		// never builds a mip chain, so there is nothing to warm
+	it("warms the mip blitter under nearest filtering too", async () => {
+		// the setting is the sprites' own: a mesh's texture builds a mip
+		// chain whatever it says
 		const renderer = rendererStub(1, "nearest");
 		await renderer.prewarm();
-		expect(renderer.mipWarms).toHaveLength(0);
+		expect(renderer.mipWarms).toHaveLength(1);
 	});
 });

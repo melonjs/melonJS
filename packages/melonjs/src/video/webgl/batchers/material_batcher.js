@@ -18,6 +18,18 @@ import { WebGLBatcher } from "./batcher.js";
 const immutableStorage = new WeakMap();
 
 /**
+ * How many mip levels a texture was created with, as the upload recorded it:
+ * asking GL (`getTexParameter`) waits for everything queued before it.
+ * @param {WebGLTexture} texture - the GL texture
+ * @returns {number|undefined} its levels, or `undefined` for one that was not
+ * given its storage here
+ * @ignore
+ */
+export function textureLevels(texture) {
+	return immutableStorage.get(texture)?.levels;
+}
+
+/**
  * full mip chain length for a base size (immutable storage allocates the
  * whole pyramid up front)
  * @ignore

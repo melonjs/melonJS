@@ -542,11 +542,13 @@ export default class Renderer {
 	 * nobody is waiting on a frame.
 	 *
 	 * Resolves immediately on a backend with nothing to compile (Canvas).
-	 * What "ready" means is backend-specific and worth knowing: WebGL's link
-	 * blocks, so a resolved promise there means the programs are genuinely
-	 * built; WebGPU's `createShaderModule` returns before its compilation
-	 * finishes, so a resolved promise there means the modules have been
-	 * requested and validation is under way.
+	 * On both GPU backends a resolved promise means that the engine's own
+	 * shaders and the preloaded effects are built, in the states a scene
+	 * commonly draws them in. WebGPU compiles their pipelines off the main
+	 * thread. WebGL links each program, which blocks for that long, then
+	 * draws once with it into a small target off the screen, which is what
+	 * makes a driver finish it; that part stops after 2 seconds, on a device
+	 * too slow for all of them.
 	 *
 	 * **You normally do not call this.** `loader.preload()` calls it for you,
 	 * once the assets are in and before `LOADER_COMPLETE` fires — so it runs
@@ -563,10 +565,9 @@ export default class Renderer {
 	 *   before anything is on screen, so warming there would only lengthen a
 	 *   blank page instead of hiding behind a progress bar.
 	 *
-	 * This is the half that needs no renderable. The other half cannot run
-	 * here, because what it compiles depends on the renderable drawing: under
-	 * WebGPU a pipeline is keyed by blend mode, culling, transparency and the
-	 * format of the target as well as by shader. So, behind the same
+	 * This is the part that needs no renderable, and all that most scenes
+	 * draw with. The rest depends on the renderable drawing: an effect made
+	 * in code, an unusual blend mode, an effect chain. So, behind the same
 	 * `prewarm` setting, the renderer also warms a renderable when it gains
 	 * a post effect ({@link Renderable#addPostEffect}) and when it is added
 	 * to the world ({@link Container#addChild}): its effect pipelines, its
@@ -2324,7 +2325,7 @@ export default class Renderer {
 						// as above: the draw builds it on first use
 					}
 				}
-			});
+			}, stage);
 		} finally {
 			this._warmFog = undefined;
 		}
@@ -2335,11 +2336,13 @@ export default class Renderer {
 	 * as one promise each. Every warm-up on this base is done by the time it
 	 * returns, so nothing.
 	 * @param {Function} warm - issues the warm-ups
+	 * @param {boolean} [stage=false] - whether a stage is being entered
 	 * @returns {Promise<void>[]} the warm-ups still on their way
 	 * @ignore
 	 * @internal
 	 */
-	_collectWarms(warm) {
+	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
+	_collectWarms(warm, stage = false) {
 		warm();
 		return [];
 	}

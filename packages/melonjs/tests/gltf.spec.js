@@ -1714,6 +1714,106 @@ describe("nodeLocalMatrix() — TRS composition", () => {
 // ── ADVERSARIAL: accessor reading (stride / offset / interleave) ──────────────
 
 describe("readAccessor() — stride & offset", () => {
+	// every component type, packed and interleaved, at offsets a typed array
+	// could not be laid over: whichever way it is read, the values are the
+	// ones a DataView finds there
+	describe("gives what is in the file", () => {
+		const TYPES = [
+			["BYTE", 5120, 1, "getInt8", Int8Array],
+			["UNSIGNED_BYTE", 5121, 1, "getUint8", Uint8Array],
+			["SHORT", 5122, 2, "getInt16", Int16Array],
+			["UNSIGNED_SHORT", 5123, 2, "getUint16", Uint16Array],
+			["UNSIGNED_INT", 5125, 4, "getUint32", Uint32Array],
+			["FLOAT", 5126, 4, "getFloat32", Float32Array],
+		];
+		const COUNT = 7;
+		// bytes that are finite floats whatever four of them are read together
+		const file = new Uint8Array(400).map((_, i) => {
+			return (i * 37 + 11) % 120;
+		});
+		// the file as a view into a larger download, as a GLB's chunk is
+		const download = new Uint8Array(file.length + 5);
+		download.set(file, 5);
+		const bytes = download.subarray(5);
+
+		for (const [name, componentType, size, get, Ctor] of TYPES) {
+			for (const [layout, stride, viewOffset, offset] of [
+				["packed", undefined, 0, 0],
+				["packed, not aligned", undefined, 3, size],
+				["interleaved", size * 5, 1, size],
+				["interleaved, at an uneven stride", size * 3 + 1, 0, 0],
+			]) {
+				it(`${name}, ${layout}`, () => {
+					const out = readAccessor(
+						{
+							accessors: [
+								{
+									bufferView: 0,
+									byteOffset: offset,
+									componentType,
+									count: COUNT,
+									type: "VEC3",
+								},
+							],
+							bufferViews: [
+								{ buffer: 0, byteOffset: viewOffset, byteStride: stride },
+							],
+						},
+						[bytes],
+						0,
+					);
+					const dv = new DataView(file.buffer);
+					const expected = [];
+					for (let i = 0; i < COUNT; i++) {
+						for (let c = 0; c < 3; c++) {
+							expected.push(
+								dv[get](
+									viewOffset + offset + i * (stride ?? size * 3) + c * size,
+									true,
+								),
+							);
+						}
+					}
+					expect(out).toBeInstanceOf(Ctor);
+					expect([...out]).toEqual(expected);
+					// its own copy, holding nothing else of the download
+					expect(out.byteOffset).toBe(0);
+					expect(out.buffer.byteLength).toBe(COUNT * 3 * size);
+				});
+			}
+		}
+
+		it("nothing, for an accessor with no elements", () => {
+			const out = readAccessor(
+				{
+					accessors: [
+						{ bufferView: 0, componentType: 5126, count: 0, type: "VEC3" },
+					],
+					bufferViews: [{ buffer: 0 }],
+				},
+				[bytes],
+				0,
+			);
+			expect(out).toBeInstanceOf(Float32Array);
+			expect(out).toHaveLength(0);
+		});
+
+		it("an error, for a file cut short", () => {
+			expect(() => {
+				readAccessor(
+					{
+						accessors: [
+							{ bufferView: 0, componentType: 5126, count: 4, type: "VEC3" },
+						],
+						bufferViews: [{ buffer: 0 }],
+					},
+					[bytes.subarray(0, 40)],
+					0,
+				);
+			}).toThrow(RangeError);
+		});
+	});
+
 	it("reads interleaved attributes via byteStride", () => {
 		// two VEC3s interleaved (POSITION, NORMAL) at stride 24; read POSITION
 		const f = new Float32Array([

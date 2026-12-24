@@ -3,8 +3,16 @@
 ## [20.24.1] (melonJS 2) - _unreleased_
 
 ### Fixed
-- Tiled: a tile rotated on a hexagonal map is drawn as Tiled draws it: there a gid's third flag (`0x20000000`) rotates the tile 60° clockwise and its fourth (`0x10000000`) 120°, where the first was drawn as a diagonal flip and the second ignored. A layer that holds such a tile is drawn by the CPU renderer, and code that passed 4 to `setCell()` on a hexagonal layer now gets the 60° rotation (8 is 120°, which a `Tile` says with `rotatedHexagonal120`) ([#1900](https://github.com/melonjs/melonJS/issues/1900)) (thanks @fcfim)
+- WebGPU: a game no longer freezes as its level first shows, on a first visit. `loader.preload()` now builds what the engine draws with behind the loading screen, which takes a little longer: meshes (instanced, grouped, in fog), Tiled map layers, masks, trails, and the preloaded shaders
+- WebGPU: an effect on a second camera, such as a minimap, and the shader of a plugin, such as Spine, are ready before the first frame that draws them
+- WebGL: a game no longer freezes as its level first shows either, for about 0.1 second on a first visit. `loader.preload()` now also builds the shaders of a Tiled map's layers, and draws once with every shader, off the screen: a graphics driver only finishes one the first time it draws. A first visit can stay on the loading screen up to 2 seconds longer, later ones do not
+- WebGL: drawing a mesh's texture or lights for the first time no longer waits for everything the graphics driver has queued
+- Tiled: a tile rotated on a hexagonal map is drawn as Tiled draws it: there a gid's third flag (`0x20000000`) rotates the tile 60° clockwise and its fourth (`0x10000000`) 120°, where the first was drawn as a diagonal flip and the second ignored. A layer that holds such a tile is drawn tile by tile instead of by the GPU tile shader, the other layers as before, and code that passed 4 to `setCell()` on a hexagonal layer now gets the 60° rotation (8 is 120°, which a `Tile` says with `rotatedHexagonal120`) ([#1900](https://github.com/melonjs/melonJS/issues/1900)) (thanks @fcfim)
 - Collectable, Trigger: made without `shapes`, the body covers the whole box. It was a triangle with no bottom left corner, so a player coming from that side walked into a coin without picking it up, or into a trigger without setting it off. Objects placed in Tiled already had the full box (thanks @xfurqan0)
+
+### Performance
+- Loader: the engine's shaders are built while the assets download instead of after, on WebGL and WebGPU, so a slower download hides most or all of that work
+- glTF: about **60%** less time to load a heavy scene once downloaded (a 3.2 MB forest: 16.8 to 6.9 ms): its vertices, indices and animation data are read as whole blocks instead of one number at a time
 
 ## [20.24.0] (melonJS 2) - _2026-12-24_
 

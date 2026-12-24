@@ -279,6 +279,17 @@ export default class LitQuadBatcher extends QuadBatcher {
 	}
 
 	/**
+	 * Point a program about to be drawn at our uniform buffer: one with an
+	 * unbound block cannot be drawn at all.
+	 * @param {WebGLProgram} program - the program
+	 * @ignore
+	 * @internal
+	 */
+	prepareProgram(program) {
+		this.lightBlock.bindTo(program, "Light2dBlock");
+	}
+
+	/**
 	 * Point the active program's `Light2dBlock` at our uniform buffer.
 	 *
 	 * A block binding is *program* state, and the program can change under us

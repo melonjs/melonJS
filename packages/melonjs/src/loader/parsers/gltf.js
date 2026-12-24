@@ -191,9 +191,17 @@ function resolveBuffers(json, bin, baseURI, settings) {
 	);
 }
 
+// glTF numbers are little-endian, as every device a browser runs on is: they
+// can be read where they lie. A big-endian one reads them one at a time.
+const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+
 /**
- * Read an accessor into a flat TypedArray (stride-aware, non-interleaved
- * fast-path covered as a subset).
+ * Read an accessor into a flat TypedArray of its own.
+ *
+ * Copied as one block where its elements follow each other, which is how
+ * nearly every exporter writes them, and element by element where they are
+ * interleaved with something else (`byteStride`). A `DataView` read per number
+ * is what a scene of any size would otherwise spend its parsing on.
  * @ignore
  * @internal
  */
@@ -218,9 +226,32 @@ export function readAccessor(json, buffers, accessorIndex) {
 	const elementSize = comp.size * numComp;
 	const stride = view.byteStride || elementSize;
 	const bytes = buffers[view.buffer];
-	const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const base = (view.byteOffset || 0) + (accessor.byteOffset || 0);
 	const TypedArrayCtor = comp.array;
+	const end = base + (accessor.count - 1) * stride + elementSize;
+	if (
+		LITTLE_ENDIAN &&
+		accessor.count > 0 &&
+		stride % comp.size === 0 &&
+		end <= bytes.byteLength
+	) {
+		// `slice` copies the bytes to a buffer that starts with them, so they
+		// are aligned wherever in the file they were
+		const values = new TypedArrayCtor(bytes.slice(base, end).buffer);
+		if (stride === elementSize) {
+			return values;
+		}
+		const step = stride / comp.size;
+		const picked = new TypedArrayCtor(accessor.count * numComp);
+		for (let i = 0, from = 0, to = 0; i < accessor.count; i++, from += step) {
+			for (let c = 0; c < numComp; c++) {
+				picked[to++] = values[from + c];
+			}
+		}
+		return picked;
+	}
+	// one at a time: the general case, and what reports a file cut short
+	const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const out = new TypedArrayCtor(accessor.count * numComp);
 	for (let i = 0; i < accessor.count; i++) {
 		const elementOffset = base + i * stride;
@@ -299,7 +330,7 @@ export function readFloatAccessor(json, buffers, accessorIndex) {
 	if (accessor.normalized === true) {
 		return denormalize(raw, accessor.componentType);
 	}
-	return Float32Array.from(raw);
+	return new Float32Array(raw);
 }
 
 /**
@@ -1179,7 +1210,7 @@ function readSkinInfluences(json, buffers, prim, vertexCount, skin) {
 	if (jointsIndex === undefined || weightsIndex === undefined) {
 		return undefined;
 	}
-	const joints = Uint16Array.from(readAccessor(json, buffers, jointsIndex));
+	const joints = new Uint16Array(readAccessor(json, buffers, jointsIndex));
 	const rawWeights = readAccessor(json, buffers, weightsIndex);
 	if (joints.length < vertexCount * 4 || rawWeights.length < vertexCount * 4) {
 		return undefined;
@@ -1604,7 +1635,7 @@ export async function parseGLTF(arrayBuffer, baseURI, settings) {
 		let indices;
 		if (prim.indices !== undefined) {
 			const raw = readAccessor(json, buffers, prim.indices);
-			indices = raw instanceof Uint32Array ? raw : Uint16Array.from(raw);
+			indices = raw instanceof Uint32Array ? raw : new Uint16Array(raw);
 		} else {
 			// non-indexed primitive (drawArrays-style): synthesize a
 			// sequential index buffer so the geometry is still drawable.

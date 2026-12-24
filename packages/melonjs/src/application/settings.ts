@@ -310,10 +310,11 @@ export type ApplicationSettings = {
 	 * up moves it to where a progress bar is already on screen.
 	 *
 	 * **On by default.** The cost is small and it is paid where nothing is
-	 * waiting on a frame: a purely 2D game links the mesh-tier programs
-	 * it will never bind — both the unlit tier and the lit one that inherits
-	 * from it — measured at about 60ms on a fast desktop GPU, inside a preload
-	 * that is already showing a progress bar. A tiny 2D game with a near-empty
+	 * waiting on a frame: a purely 2D game also builds the mesh shaders it
+	 * will never draw with, inside a preload that is already showing a
+	 * progress bar. That is two to three seconds on a first visit on a fast
+	 * desktop GPU with WebGL, part of it while the assets download, less with
+	 * WebGPU, and little on later ones, the browser having kept them. A tiny 2D game with a near-empty
 	 * preload is the one case that pays without any possible benefit. Set it to
 	 * `false` for a target where linking is slow enough that the preload
 	 * itself would suffer.
