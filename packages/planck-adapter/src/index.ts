@@ -20,6 +20,7 @@ import {
 	type World,
 } from "melonjs";
 import * as planck from "planck";
+import { hitImpulse } from "./impact";
 
 declare const __VERSION__: string;
 
@@ -72,6 +73,8 @@ interface Dispatch {
 	nx: number;
 	ny: number;
 	depth: number;
+	/** how hard they hit, in a start */
+	impulse: number | undefined;
 	/** the shapes the two fixtures were built from, kept for a later end */
 	entryA: ShapeEntry | undefined;
 	entryB: ShapeEntry | undefined;
@@ -1782,6 +1785,7 @@ export class PlanckAdapter implements PhysicsAdapter {
 			nx,
 			ny,
 			depth,
+			impulse: phase === "start" ? this._hitImpulse(contact) : undefined,
 			entryA: this.fixtureShapeMap.get(contact.getFixtureA()),
 			entryB: this.fixtureShapeMap.get(contact.getFixtureB()),
 			// a contact already active had its start on every side
@@ -1866,6 +1870,57 @@ export class PlanckAdapter implements PhysicsAdapter {
 			ny: worldManifold.normal.y,
 			depth: this._contactDepth(contact, worldManifold),
 		};
+	}
+
+	/**
+	 * How hard two fixtures that start touching hit each other. Box2D reports
+	 * the contact before it solves it, so this is worked out, from what its
+	 * solver is about to use.
+	 * @param contact the Box2D contact being reported
+	 * @returns the impulse, in the unit of `applyImpulse`: 0 for a sensor
+	 */
+	private _hitImpulse(contact: planck.Contact): number {
+		const fixtureA = contact.getFixtureA();
+		const fixtureB = contact.getFixtureB();
+		if (fixtureA.isSensor() || fixtureB.isSensor()) {
+			return 0;
+		}
+		const manifold = new planck.WorldManifold();
+		contact.getWorldManifold(manifold);
+		const moving = (body: planck.Body) => {
+			const center = body.getWorldCenter();
+			const velocity = body.getLinearVelocity();
+			const mass = body.isDynamic() ? body.getMass() : 0;
+			// `getInertia` is about the body's origin, and it turns about its
+			// centre of mass
+			const { x, y } = body.getLocalCenter();
+			const inertia =
+				mass > 0 && !body.isFixedRotation()
+					? body.getInertia() - mass * (x * x + y * y)
+					: 0;
+			return {
+				x: center.x,
+				y: center.y,
+				vx: velocity.x,
+				vy: velocity.y,
+				spin: body.getAngularVelocity(),
+				invMass: mass > 0 ? 1 / mass : 0,
+				invInertia: inertia > 0 ? 1 / inertia : 0,
+			};
+		};
+		const impulse = hitImpulse(
+			moving(fixtureA.getBody()),
+			moving(fixtureB.getBody()),
+			manifold.normal,
+			manifold.points.slice(0, contact.getManifold().pointCount),
+			(closing) => {
+				// Box2D lets a slow hit settle rather than bounce
+				return closing > planck.Settings.velocityThreshold
+					? contact.getRestitution()
+					: 0;
+			},
+		);
+		return this.m2px(impulse);
 	}
 
 	/**
@@ -1961,6 +2016,7 @@ export class PlanckAdapter implements PhysicsAdapter {
 					// (`+ 0` keeps a zero component from reading as -0)
 					normal: { x: sign * nx + 0, y: sign * ny + 0 },
 					depth,
+					impulse: phase === "start" ? known?.impulse : undefined,
 					pair: contact,
 				},
 				other,

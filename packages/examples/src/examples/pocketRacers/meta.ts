@@ -3,7 +3,7 @@ import type { ExampleMeta } from "../../catalog/types";
 export default {
 	title: "Pocket Racers",
 	description:
-		"A tiny 2D racing game: three laps of a circuit drawn in Tiled against three computer drivers, under a camera that turns with the car and leans back. The cars drift, bump into each other and send cones flying, on Planck physics.",
+		"A tiny 2D racing game that looks 3D, without a 3D model: stacked sprites (`extrusion`) give the cars and the scenery height and shadows, under a `Camera2d` that leans back (`pitch`) and turns with the car. A circuit drawn in Tiled, three computer drivers, and Planck physics.",
 	slug: "pocket-racers",
 	module: "ExamplePocketRacers.tsx",
 	component: "ExamplePocketRacers",
@@ -12,6 +12,7 @@ export default {
 		"Game",
 		"2D",
 		"Racing",
+		"Sprites",
 		"Physics",
 		"Tile maps",
 		"Camera",

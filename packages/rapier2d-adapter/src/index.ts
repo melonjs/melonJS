@@ -1614,23 +1614,27 @@ export class RapierAdapter implements PhysicsAdapter {
 
 	/**
 	 * The contact between two colliders: the normal from the first to the
-	 * second, and how deep they overlap, in pixels. Zero for a sensor pair,
-	 * which Rapier computes no contact for.
+	 * second, how deep they overlap, in pixels, and the impulse that kept them
+	 * apart in the last step. Zero for a sensor pair, which Rapier computes no
+	 * contact for.
 	 * @param h1 - the first collider handle
 	 * @param h2 - the second
-	 * @returns the normal and the depth
+	 * @returns the normal, the depth and the impulse
 	 */
 	private _contact(
 		h1: number,
 		h2: number,
-	): { nx: number; ny: number; depth: number } {
+	): { nx: number; ny: number; depth: number; impulse: number } {
 		const c1 = this.world.getCollider(h1);
 		const c2 = this.world.getCollider(h2);
 		let nx = 0;
 		let ny = 0;
 		let depth = 0;
+		// what each manifold pushes with, along its own normal
+		let pushX = 0;
+		let pushY = 0;
 		if (c1.isSensor() || c2.isSensor()) {
-			return { nx, ny, depth };
+			return { nx, ny, depth, impulse: 0 };
 		}
 		this.world.contactPair(c1, c2, (manifold, flipped) => {
 			const count = manifold.numContacts();
@@ -1641,6 +1645,9 @@ export class RapierAdapter implements PhysicsAdapter {
 			for (let i = 0; i < count; i++) {
 				const d = -manifold.contactDist(i);
 				if (d > deepest) deepest = d;
+				const push = manifold.contactImpulse(i);
+				pushX += push * n.x;
+				pushY += push * n.y;
 			}
 			if (deepest >= depth) {
 				depth = deepest;
@@ -1648,7 +1655,12 @@ export class RapierAdapter implements PhysicsAdapter {
 				ny = flipped ? -n.y : n.y;
 			}
 		});
-		return { nx, ny, depth: this.m2px(depth) };
+		return {
+			nx,
+			ny,
+			depth: this.m2px(depth),
+			impulse: this.m2px(Math.hypot(pushX, pushY)),
+		};
 	}
 
 	/**
@@ -1751,8 +1763,10 @@ export class RapierAdapter implements PhysicsAdapter {
 		};
 
 		// a separated pair has no contact: identity only, as on the others
-		const { nx, ny, depth } =
-			phase === "end" ? { nx: 0, ny: 0, depth: 0 } : this._contact(h1, h2);
+		const { nx, ny, depth, impulse } =
+			phase === "end"
+				? { nx: 0, ny: 0, depth: 0, impulse: 0 }
+				: this._contact(h1, h2);
 
 		const methodForSide = (receiver: Renderable): string => {
 			if (phase === "start") return "onCollisionStart";
@@ -1832,6 +1846,7 @@ export class RapierAdapter implements PhysicsAdapter {
 					b: other,
 					normal: { x: sign * nx + 0, y: sign * ny + 0 },
 					depth,
+					impulse: phase === "start" ? impulse : undefined,
 					pair,
 				},
 				other,

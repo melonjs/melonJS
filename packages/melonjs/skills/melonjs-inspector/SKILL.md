@@ -245,10 +245,29 @@ from a click, as a browser opens a window for nothing less),
 with the inspector and come back with it, where they were, a reload
 included.
 
-**Reload.** While registered it reloads the page when a file the page loaded
-changes on the server, and comes back as it was: open, with its selection,
-overlays and panels. Under Vite, which reloads by itself, only the coming
-back applies. `watch: false` and `restore: false` turn each off.
+**Reload on change.** While registered, open or closed, it loads the page again
+when a file the page loaded changes on the server (a script, a map, an image),
+and comes back as it was: open, with its selection, overlays and panels
+(`restore: false` for a fresh start). Under Vite, which reloads by itself, only
+the coming back applies. The `watch` option says when:
+
+| `watch` | the page is watched |
+|---|---|
+| left out | at a local address only: `localhost`, or a computer on the same network, so a phone that opens the game from it follows too |
+| `true` | anywhere |
+| `false` | never |
+| `{ interval, reload }` | anywhere: `interval` between two rounds of checks in ms (1000); `reload(url)` called once, in place of the reload |
+
+```js
+plugin.register(InspectorPlugin, "inspector", { watch: { interval: 2000 } });
+```
+
+**Never pass `watch: true` to a game that is online**: each new version put
+there reloads the page under whoever is playing, which looks like a crash. Up
+to inspector-plugin 0.2 that was the default: upgrade, or pass `watch: false`.
+The server must send an `ETag` or a `Last-Modified`; the status bar says how
+many files are watched, and nothing where none are. The option is not
+`inspector.watch(node, path)`, which keeps a value in the Watch panel.
 
 On a narrow screen the docks share a sheet under the game, behind tabs, and
 a pinch zooms. The Pick button stays in the top bar: off, a phone's game is
@@ -356,7 +375,9 @@ glTF.
 | `performance().heapBytes` is `null` | only Chromium browsers tell the heap; `assetBytes` is an estimate that works everywhere |
 | the tree shows classes as `e`, `IF`, `pz` | a minified build: `inspector.registerClassNames({ PlayerEntity, … })` |
 | the Assets tab shows no source for an asset | it loaded before the plugin was registered: register it before `loader.preload` |
-| the page reloads by itself during development | a loaded file changed on the server: that is `watch`, on by default; `watch: false` turns it off |
+| the page reloads by itself during development | a loaded file changed on the server: that is `watch`, on by default at a local address; `watch: false` turns it off |
+| a game that is online reloads by itself while it is played, as if it had crashed | before inspector-plugin 0.3 `watch` was on there too, and a new version put online reloaded the page: upgrade, or `watch: false` |
+| an `extrusion` or a scene of many sprites adds no draw calls | what shares a texture is sent to the graphics card in one call; `triangles`, in the Profiler and `monitor()`, counts every layer |
 | the inspector opens by itself on page load | it was open when this page was last loaded in this tab: `restore`, on by default |
 | the game stopped and the toolbar shows Play, though nobody paused it | the window, or the frame the game is in, lost focus: the engine pauses on blur. Click back in the game |
 | with the inspector open, dragging and the arrow keys do not move the view | the game is running: the camera is the game's until it is paused |

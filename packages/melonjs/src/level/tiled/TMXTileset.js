@@ -212,6 +212,18 @@ export default class TMXTileset extends Tileset {
 				this.setTileClass(tileId + this.firstgid, tileClass);
 			}
 
+			// the shapes drawn in Tiled's collision editor: a group of objects,
+			// which a TMX file reads as a layer of the tile
+			const { objects } =
+				tile.objectgroup ??
+				tile.layers?.find(({ type }) => {
+					return type === "objectgroup";
+				}) ??
+				{};
+			if (objects?.length > 0) {
+				this.tileShapes.set(tileId + this.firstgid, objects);
+			}
+
 			// parse animation frames
 			if (tile.animation) {
 				// key by the tile's own local id, not the first frame's tileid

@@ -3,7 +3,7 @@
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
-import { makeRival } from "../racing/drivers";
+import { makeRival } from "../racing/drivers/rival";
 import { UNIT } from "./constants";
 
 const SETTINGS = {

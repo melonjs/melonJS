@@ -11,6 +11,7 @@ import { type Pose, poseOf, writeTransform } from "../bodies/pose";
 import type { Simulation } from "../Simulation";
 import { type CenterOfMass, moveCenterOfMass } from "./centerOfMass";
 import { sideStiffness } from "./grip";
+import { motionOf, skids } from "./skid";
 import type { PlacedWheel } from "./types";
 import type { WheelNode } from "./WheelNode";
 
@@ -43,6 +44,20 @@ export class VehicleWheel {
 	frictionSlip: number;
 	/** how fast the tyre stops a sideways slide: lower it to drift */
 	sideFriction: number;
+	/**
+	 * How well the tyre held in the last step: 1 with full grip, down to 0
+	 * when it slides as on ice, held back by its `frictionSlip`. Below 1 it
+	 * skids: the moment for smoke, a tyre mark and a squeal. A wheel in the
+	 * air has 1: see {@link VehicleWheel#isInContact}.
+	 * @example
+	 * // smoke behind each tyre that skids, the more it does the thicker
+	 * for (const wheel of vehicle.wheels) {
+	 *     if (wheel.skidInfo < 0.9) {
+	 *         smoke(wheel.getPosition(), 1 - wheel.skidInfo);
+	 *     }
+	 * }
+	 */
+	skidInfo = 1;
 	/** what draws the wheel, when it is not a part of the vehicle's model */
 	readonly renderable: Renderable | undefined;
 
@@ -116,7 +131,7 @@ export class VehicleWheel {
 	 * @ignore
 	 */
 	stiffness(seconds: number, wheels: number): number {
-		const { body, steering, units } = this.vehicle;
+		const { body, units } = this.vehicle;
 		if (!this.placeInBody(_point)) {
 			return 0;
 		}
@@ -133,8 +148,7 @@ export class VehicleWheel {
 			_point.y + p.y - com.y,
 			_point.z + p.z - com.z,
 		);
-		const angle = this.steering ? finite(steering) : 0;
-		_turn.apply(_axle.set(Math.cos(angle), 0, -Math.sin(angle)));
+		this.axle(_axle);
 		_turn.apply(_down.set(0, 1, 0));
 		return sideStiffness(
 			body,
@@ -145,6 +159,21 @@ export class VehicleWheel {
 			seconds,
 			wheels,
 		);
+	}
+
+	/**
+	 * Which way the wheel's axle points in the world, steered.
+	 * @param out - the vector to write it to
+	 * @returns `out`, one unit long
+	 * @ignore
+	 */
+	axle(out: Vector3d): Vector3d {
+		const { body, steering } = this.vehicle;
+		const { x, y, z, w } = body.rotation();
+		const angle = this.steering ? finite(steering) : 0;
+		_turn.set(x, y, z, w);
+		_turn.apply(out.set(Math.cos(angle), 0, -Math.sin(angle)));
+		return out;
 	}
 
 	/**
@@ -327,6 +356,9 @@ export class Vehicle {
 		if (body.isSleeping()) {
 			// parked: nothing moves it until it is driven
 			if (force === 0 && steering === this.steered) {
+				for (const wheel of wheels) {
+					wheel.skidInfo = 1;
+				}
 				return;
 			}
 			body.wakeUp();
@@ -360,7 +392,14 @@ export class Vehicle {
 				wheel.stiffness(seconds, wheels.length),
 			);
 		}
+		const before = motionOf(body);
 		controller.updateVehicle(seconds, flags, undefined, stands);
+		const axles = wheels.map((wheel) => {
+			return wheel.axle(new Vector3d());
+		});
+		skids(body, controller, before, axles, seconds).forEach((skid, i) => {
+			wheels[i].skidInfo = skid;
+		});
 		this.hasRun = true;
 	}
 

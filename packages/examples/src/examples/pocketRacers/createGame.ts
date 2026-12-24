@@ -1,8 +1,8 @@
 /**
  * Pocket Racers, a tiny 2D racing game: three laps of a circuit drawn in Tiled
- * against three computer drivers. Read this first, then `PocketRaceStage.ts`,
- * `buildRace.ts`, `circuit.ts` and `Car.ts`. The race itself, the rivals and
- * the text are in `racing/`, shared with Toy Car Race, its 3D sister.
+ * against three computer drivers. Read this first, then `buildRace.ts`,
+ * `Track.ts` and `entities/Car.ts`. The race itself, the rivals and the text are
+ * in `racing/`, shared with Toy Car Race, its 3D sister.
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
@@ -11,9 +11,9 @@ import { PlanckAdapter } from "@melonjs/planck-adapter";
 import { Application, audio, loader, plugin, state, video } from "melonjs";
 import { bindControls } from "../racing/controls";
 import { pocketRacersAssets } from "./assets";
-import { registerCircuit } from "./circuit";
-import { PocketRaceStage } from "./PocketRaceStage";
-import { TitleStage } from "./TitleStage";
+import { PocketRaceStage } from "./scenes/PocketRaceStage";
+import { TitleStage } from "./scenes/TitleStage";
+import { registerCircuit } from "./Track";
 
 export const createGame = async () => {
 	const app = new Application(1280, 720, {

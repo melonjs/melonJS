@@ -583,7 +583,7 @@ export class Matrix3d {
 	 * turn.identity().rotate(angle, axis).apply(light.direction.set(0, 1, 0));
 	 * @see {@link Matrix3d#applyInverse} for the way back
 	 */
-	apply(v: Vector3d | Vector2d | Point) {
+	apply<T extends Vector3d | Vector2d | Point>(v: T): T {
 		const a = this.val;
 		const x = v.x;
 		const y = v.y;
@@ -608,7 +608,7 @@ export class Matrix3d {
 	 * @param v - the vector or point to transform, changed in place
 	 * @returns the same vector or point
 	 */
-	applyInverse(v: Vector3d | Vector2d) {
+	applyInverse<T extends Vector3d | Vector2d>(v: T): T {
 		// invert the current matrix
 		const im = matrix3dPool.get(this).invert();
 		// apply the inverted matrix

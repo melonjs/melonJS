@@ -117,9 +117,12 @@ response = {
     b:      Renderable,              // the other renderable
     normal: { x: number, y: number },// unit vector: the direction `a` must move to separate from `b`
     depth:  number,                  // how deep the two overlap, in pixels (never negative)
+    impulse: number | undefined,        // how hard the hit was (onCollisionStart only)
     pair:   { collider1, collider2 },// the two Rapier collider handles, for `adapter.world.getCollider()`
 }
 ```
+
+**`impulse`** — how hard the hit was, in `onCollisionStart`: the push both sides got along the normal, in the unit of `applyImpulse`, whatever their weights, speeds and spins. Play a crash louder or take more health with `response.impulse / HARD_HIT`, where `HARD_HIT` is what your own game measures in a hard hit. It is `0` for a sensor, `undefined` in the other hooks, and there is one for each pair of shapes that starts to touch.
 
 In canvas coordinates (y grows downward), `normal.y < -0.7` means "push me up", so I landed on top of `other`. A sensor contact has no contact normal, and neither does a pair in `onCollisionEnd`: there `normal` is `(0, 0)` and `depth` is `0`.
 

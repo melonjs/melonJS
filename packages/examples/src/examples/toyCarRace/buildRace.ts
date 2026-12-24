@@ -6,10 +6,10 @@
 import { Rapier3dAdapter } from "@melonjs/rapier3d-adapter";
 import type { Application } from "melonjs";
 import { type Driver, Race } from "../racing/Race";
-import { Car } from "./Car";
 import { CARS, UNIT } from "./constants";
-import { buildScenery } from "./scenery";
-import { Track } from "./Track";
+import { Car } from "./entities/Car";
+import { buildScenery } from "./scenery/scenery";
+import { Track } from "./track/Track";
 
 const GRID = { start: UNIT, row: 1.2 * UNIT, aside: 0.4 * UNIT };
 

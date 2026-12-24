@@ -5,6 +5,8 @@
 ### Added
 - `addVehicle(renderable, { wheels })` puts a body on wheels: suspension, `engineForce`, `brake` and `steering` in the adapter's units, a `centerOfMass`, and tyre grip per wheel. A wheel names the `node` it is in the car's own `GLTFModel` (melonJS 20.24), which gives its place and size, or has a `renderable` of its own; either way it is placed, steered and rolled each frame
 - `getVehicle(renderable)` gives the vehicle a body carries, such as the car just hit
+- `response.impulse` in `onCollisionStart`: how hard the hit was, in the unit of `applyImpulse`, for a louder crash or more damage (the type needs melonJS 20.24)
+- `wheel.skidInfo` tells how well a tyre holds, from 1 down to 0 when it skids: when to show smoke and play a squeal
 
 ### Fixed
 - `TriangleMesh3d`: a body sliding or rolling over it no longer catches on the edges between its triangles, which stopped a box on a flat floor

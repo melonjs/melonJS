@@ -29,6 +29,7 @@ import {
 	Vector2d,
 	type World,
 } from "melonjs";
+import { hitImpulse } from "./impact";
 
 declare const __VERSION__: string;
 
@@ -52,6 +53,8 @@ interface Dispatch {
 	/** the pair's normal and depth when the hooks began, for a later end */
 	normal: { x: number; y: number };
 	depth: number;
+	/** how hard they hit, in a start */
+	impulse: number | undefined;
 	/** the shapes the two parts were built from, kept for a later end */
 	entryA: ShapeEntry | undefined;
 	entryB: ShapeEntry | undefined;
@@ -65,6 +68,9 @@ interface Dispatch {
 
 /** The melonJS shape a part was built from, and its index in the body. */
 type ShapeEntry = { shape: BodyShape; index: number };
+
+/** the step matter's speeds are given for, in ms */
+const MATTER_STEP = 1000 / 60;
 
 /** Which hooks of a pair a dispatch reaches: one bit per side and level. */
 const SIDE_A = 1;
@@ -255,6 +261,8 @@ export class MatterAdapter implements PhysicsAdapter {
 	private readonly started = new Set<string>();
 	/** the pairs whose start or active hooks are running, innermost last */
 	private readonly dispatching: Dispatch[] = [];
+	/** the length of the running step, as a share of matter's own */
+	private stepScale = 1;
 	/** per-body bodyDef hash kept for shape introspection / removeBody */
 	private readonly defMap = new Map<Renderable, BodyDefinition>();
 	/**
@@ -465,10 +473,11 @@ export class MatterAdapter implements PhysicsAdapter {
 		// or a thin wall. Smaller per-tick deltas keep the inter-body
 		// motion under that threshold; default `subSteps=1` reproduces
 		// the previous single-step behaviour exactly.
+		const sub = dt / this.subSteps;
+		this.stepScale = sub / MATTER_STEP;
 		if (this.subSteps === 1) {
 			Matter.Engine.update(this.engine, dt);
 		} else {
-			const sub = dt / this.subSteps;
 			for (let i = 0; i < this.subSteps; i++) {
 				Matter.Engine.update(this.engine, sub);
 			}
@@ -579,7 +588,9 @@ export class MatterAdapter implements PhysicsAdapter {
 		if (def.type === "static") {
 			Matter.Body.setStatic(body, true);
 		}
-		if (typeof def.density === "number") {
+		// a static body has no weight: with a density, matter gives it an inertia
+		// that is not a number, and what lands on it a speed that is not either
+		if (typeof def.density === "number" && !body.isStatic) {
 			Matter.Body.setDensity(body, def.density);
 		}
 		if (def.frictionAir !== undefined) {
@@ -1480,6 +1491,13 @@ export class MatterAdapter implements PhysicsAdapter {
 			rB,
 			normal: { x: normal.x, y: normal.y },
 			depth: pair.collision.depth,
+			// a sensor stops nothing
+			impulse:
+				phase !== "start"
+					? undefined
+					: pair.isSensor
+						? 0
+						: hitImpulse(pair, this.engine.velocityIterations, this.stepScale),
 			entryA: this.partShapeMap.get(pair.bodyA),
 			entryB: this.partShapeMap.get(pair.bodyB),
 			// a pair already active had its start on every side
@@ -1644,6 +1662,7 @@ export class MatterAdapter implements PhysicsAdapter {
 					// (`+ 0` keeps a zero component from reading as -0)
 					normal: { x: sign * normal.x + 0, y: sign * normal.y + 0 },
 					depth,
+					impulse: phase === "start" ? known?.impulse : undefined,
 					pair,
 				},
 				other,

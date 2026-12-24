@@ -273,16 +273,17 @@ describe.each([
 	};
 
 	it("removes the trail once its last point has faded, not before", async () => {
-		const trail = add({ autoDestroyOnComplete: true });
+		// the game runs too: a life so long that its frames do not count
+		const trail = add({ autoDestroyOnComplete: true, lifetime: 100000 });
 		// nothing to fade yet
-		trail.update(500);
+		trail.update(500000);
 		trail.addPoint(0, 0);
-		trail.update(60);
+		trail.update(60000);
 		trail.addPoint(10, 0);
-		trail.update(60);
+		trail.update(60000);
 		await nextFrame();
 		expect(app.world.hasChild(trail)).toBe(true);
-		trail.update(60);
+		trail.update(60000);
 		await nextFrame();
 		expect(app.world.hasChild(trail)).toBe(false);
 	});

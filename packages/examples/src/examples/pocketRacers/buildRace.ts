@@ -5,9 +5,9 @@
  */
 import { type Application, loader, TextureAtlas } from "melonjs";
 import { type Driver, Race } from "../racing/Race";
-import { Car } from "./Car";
-import { Track } from "./circuit";
 import { CARS, DEPTH } from "./constants";
+import { Car } from "./entities/Car";
+import { Track } from "./Track";
 
 const GRID = { start: 70, row: 85, aside: 50 };
 

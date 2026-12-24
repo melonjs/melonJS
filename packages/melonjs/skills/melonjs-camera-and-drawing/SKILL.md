@@ -22,6 +22,11 @@ laggier, `1` snaps. Omit it for a hard lock (it defaults to `1`). It is
 frame-rate independent since 19.7. `AXIS.HORIZONTAL` / `AXIS.VERTICAL` /
 `AXIS.BOTH` / `AXIS.NONE`.
 
+During a pause the camera stops where it is, also when damping still had it on
+its way (since 20.24). It goes on if what it follows has `updateWhenPaused`, or
+the camera itself: `app.viewport.updateWhenPaused = true`, for a photo mode.
+Shakes and fades play on during a pause.
+
 Call it from the followed entity's `onActivateEvent`, using `this.parentApp`.
 
 **To frame the target off centre, set `offset`; do not follow a helper

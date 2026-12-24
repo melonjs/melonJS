@@ -7,10 +7,10 @@
 import { Rapier3dAdapter } from "@melonjs/rapier3d-adapter";
 import { loader } from "melonjs";
 import { KENNEY_LOGO } from "../kenneyCredit";
-import { FONT_ASSET } from "../racing/hud";
 import { RACING_SOUNDS } from "../racing/sounds";
+import { FONT_ASSET } from "../racing/ui/theme";
 import { CARS } from "./constants";
-import { TRACK_MODELS } from "./Track";
+import { TRACK_MODELS } from "./track/pieces";
 
 const BASE = `${import.meta.env.BASE_URL}assets/toyCarRace/`;
 

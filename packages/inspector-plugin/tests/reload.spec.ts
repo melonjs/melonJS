@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FileWatcher } from "../src/index.ts";
+import { isLocalAddress } from "../src/reload/fileWatcher.ts";
+import { ReloadWatch } from "../src/reload/reloadWatch.ts";
 
 // a server of files, each with what it says identifies its version
 function server(
@@ -218,5 +220,74 @@ describe("FileWatcher", () => {
 		expect(rounds).toBeLessThanOrEqual(6);
 		await new Promise((resolve) => setTimeout(resolve, 80));
 		expect(asked.length).toBe(rounds);
+	});
+
+	it("takes a file sent compressed or not for the same one", async () => {
+		const files: Record<string, Record<string, string>> = {
+			"/game.js": { etag: '"a1"' },
+		};
+		const changed: string[] = [];
+		const watcher = new FileWatcher({
+			fetch: server(files).fetch,
+			urls: () => Object.keys(files),
+			onChange: (url) => changed.push(url),
+		});
+		await watcher.check();
+		files["/game.js"] = { etag: 'W/"a1"' };
+		await watcher.check();
+		expect(changed).toEqual([]);
+		files["/game.js"] = { etag: 'W/"b2"' };
+		await watcher.check();
+		expect(changed).toEqual(["/game.js"]);
+	});
+});
+
+describe("where a page is watched", () => {
+	const LOCAL = [
+		"localhost",
+		"game.localhost",
+		"127.0.0.1",
+		"192.168.1.20",
+		"10.0.0.4",
+		"172.16.3.2",
+		"172.31.3.2",
+		"my-mac.local",
+		"[::1]",
+		"[fe80::1]",
+		"[fd12:3456::1]",
+	];
+	const ONLINE = [
+		"melonjs.github.io",
+		"localhost.example.com",
+		"10.example.com",
+		"172.32.0.1",
+		"172.15.0.1",
+		"8.8.8.8",
+		"[2606:4700::1]",
+	];
+	// it watches from the moment it is made: stopped at once
+	const isWatching = (
+		option: ConstructorParameters<typeof ReloadWatch>[0],
+		hostname: string,
+	) => {
+		const reload = new ReloadWatch(option, () => undefined, hostname);
+		reload.stop();
+		return reload.note !== "";
+	};
+
+	it.each(LOCAL)("%s is local", (hostname) => {
+		expect(isLocalAddress(hostname)).toBe(true);
+	});
+
+	it.each(ONLINE)("%s is not", (hostname) => {
+		expect(isLocalAddress(hostname)).toBe(false);
+	});
+
+	it("is at a local address alone, unless it is asked for", () => {
+		expect(isWatching(undefined, "192.168.1.20")).toBe(true);
+		expect(isWatching(undefined, "melonjs.github.io")).toBe(false);
+		expect(isWatching(true, "melonjs.github.io")).toBe(true);
+		expect(isWatching({ interval: 2000 }, "melonjs.github.io")).toBe(true);
+		expect(isWatching(false, "localhost")).toBe(false);
 	});
 });

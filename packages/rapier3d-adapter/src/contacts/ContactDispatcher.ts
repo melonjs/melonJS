@@ -60,6 +60,11 @@ export class ContactDispatcher {
 	private eventQueue!: RAPIER.EventQueue;
 	/** a step's events, collected before any is dispatched */
 	private readonly pendingEvents: number[] = [];
+	/**
+	 * what a triangle mesh and another shape pushed each other with in the last
+	 * step, by pair: their contact does not say it, but an event does
+	 */
+	private readonly meshImpulses = new Map<string, number>();
 	/** the pairs whose start or active hooks are running, innermost last */
 	private readonly dispatching: Dispatch[] = [];
 
@@ -88,6 +93,7 @@ export class ContactDispatcher {
 		this.eventQueue.free();
 		this.activePairs.clear();
 		this.pendingEvents.length = 0;
+		this.meshImpulses.clear();
 		this.dispatching.length = 0;
 	}
 
@@ -101,6 +107,15 @@ export class ContactDispatcher {
 		events.length = 0;
 		this.eventQueue.drainCollisionEvents((h1, h2, started) => {
 			events.push(h1, h2, started ? 1 : 0);
+		});
+		this.meshImpulses.clear();
+		this.eventQueue.drainContactForceEvents((event) => {
+			const { x, y, z } = event.totalForce();
+			this.meshImpulses.set(
+				pairKey(event.collider1(), event.collider2()),
+				// a force over the step
+				Math.hypot(x, y, z) * this.sim.world.timestep,
+			);
 		});
 		for (let i = 0; i < events.length; i += 3) {
 			const h1 = events[i];
@@ -253,9 +268,9 @@ export class ContactDispatcher {
 		};
 
 		// a separated pair has no contact: identity only
-		const { nx, ny, nz, depth } =
+		const { nx, ny, nz, depth, impulse } =
 			phase === "end"
-				? { nx: 0, ny: 0, nz: 0, depth: 0 }
+				? { nx: 0, ny: 0, nz: 0, depth: 0, impulse: 0 }
 				: this.contact(h1, h2);
 
 		// each melonJS shape is one collider, so Rapier's events name the
@@ -337,6 +352,7 @@ export class ContactDispatcher {
 					b: other,
 					normal: { x: sign * nx + 0, y: sign * ny + 0, z: sign * nz + 0 },
 					depth,
+					impulse: phase === "start" ? impulse : undefined,
 					pair,
 				},
 				other,
@@ -352,16 +368,17 @@ export class ContactDispatcher {
 
 	/**
 	 * The contact between two colliders: the normal from the first to the
-	 * second, and how deep they overlap, in pixels. Zero for a sensor pair,
-	 * which Rapier computes no contact for.
+	 * second, how deep they overlap, in pixels, and the impulse that kept them
+	 * apart in the last step. Zero for a sensor pair, which Rapier computes no
+	 * contact for.
 	 * @param h1 - the first collider handle
 	 * @param h2 - the second
-	 * @returns the normal and the depth
+	 * @returns the normal, the depth and the impulse
 	 */
 	private contact(
 		h1: number,
 		h2: number,
-	): { nx: number; ny: number; nz: number; depth: number } {
+	): { nx: number; ny: number; nz: number; depth: number; impulse: number } {
 		const { world, units } = this.sim;
 		const c1 = world.getCollider(h1);
 		const c2 = world.getCollider(h2);
@@ -369,8 +386,12 @@ export class ContactDispatcher {
 		let ny = 0;
 		let nz = 0;
 		let depth = 0;
+		// what each manifold pushes with, along its own normal
+		let pushX = 0;
+		let pushY = 0;
+		let pushZ = 0;
 		if (c1.isSensor() || c2.isSensor()) {
-			return { nx, ny, nz, depth };
+			return { nx, ny, nz, depth, impulse: 0 };
 		}
 		world.contactPair(c1, c2, (manifold, flipped) => {
 			const count = manifold.numContacts();
@@ -380,6 +401,10 @@ export class ContactDispatcher {
 			for (let i = 0; i < count; i++) {
 				const d = -manifold.contactDist(i);
 				if (d > deepest) deepest = d;
+				const push = manifold.contactImpulse(i);
+				pushX += push * n.x;
+				pushY += push * n.y;
+				pushZ += push * n.z;
 			}
 			if (deepest >= depth) {
 				depth = deepest;
@@ -389,6 +414,15 @@ export class ContactDispatcher {
 				nz = s * n.z;
 			}
 		});
-		return { nx, ny, nz, depth: units.toPixels(depth) };
+		return {
+			nx,
+			ny,
+			nz,
+			depth: units.toPixels(depth),
+			impulse: units.toPixels(
+				this.meshImpulses.get(pairKey(h1, h2)) ??
+					Math.hypot(pushX, pushY, pushZ),
+			),
+		};
 	}
 }

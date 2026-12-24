@@ -4,13 +4,13 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
 import { type Application, level, Stage, state } from "melonjs";
-import type { Racer } from "../racing/Race";
-import { addTitle } from "../racing/title";
-import { holdWhileSpinning } from "../racing/view";
-import { buildRace } from "./buildRace";
-import { DEPTH } from "./constants";
-import { rival } from "./drivers";
-import { followFromAbove } from "./view";
+import type { Racer } from "../../racing/Race";
+import { addTitle } from "../../racing/ui/title";
+import { holdWhileSpinning } from "../../racing/view";
+import { buildRace } from "../buildRace";
+import { DEPTH } from "../constants";
+import { rival } from "../drivers";
+import { followFromAbove } from "../view";
 
 export class TitleStage extends Stage {
 	private app!: Application;

@@ -31,6 +31,7 @@ import {
 	type Renderable,
 	type Sphere,
 	state,
+	TriangleMesh3d,
 	utils,
 	Vector2d,
 	Vector3d,
@@ -1020,6 +1021,14 @@ export class Rapier3dAdapter implements PhysicsAdapter {
 				// contributes nothing to the solver
 				.setSensor(over?.sensor ?? (def.isSensor === true || trigger))
 				.setActiveEvents(this.rapier.ActiveEvents.COLLISION_EVENTS);
+			if (shape instanceof TriangleMesh3d) {
+				// its contacts do not say how hard they were: ask for the force
+				const { COLLISION_EVENTS, CONTACT_FORCE_EVENTS } =
+					this.rapier.ActiveEvents;
+				desc
+					.setActiveEvents(COLLISION_EVENTS | CONTACT_FORCE_EVENTS)
+					.setContactForceEventThreshold(0);
+			}
 			const collider = this.sim.world.createCollider(desc, body);
 			// a shape's own collision settings override the body's
 			this.filters.apply(

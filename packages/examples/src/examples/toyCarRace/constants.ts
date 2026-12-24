@@ -11,6 +11,9 @@ export const UNIT = 64;
 /** the middle of the table, and of the track on it */
 export const TABLE_MIDDLE = new Vector3d(4 * UNIT, 0, 6 * UNIT);
 
+/** how long and wide the table is */
+export const TABLE_SIZE = 90 * UNIT;
+
 /** the player's car first, then its rivals */
 export const CARS = [
 	"vehicle-racer",

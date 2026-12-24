@@ -1,8 +1,12 @@
 # Changelog
 
-## 1.8.2 - _unreleased_
+## 1.9.0 - _unreleased_
+
+### Added
+- `response.impulse` in `onCollisionStart`: how hard the hit was, in the unit of `applyImpulse`, for a louder crash or more damage (the type needs melonJS 20.24)
 
 ### Fixed
+- A static body with a `density` no longer sends what lands on it to a `NaN` position
 - A renderable scaled, flipped or turned before its body is made stays that way, and the body's turn is drawn on top. It was drawn plain from the first step, so a tile object resized, rotated or flipped in Tiled was drawn upright and at its tile's size, away from its body
 - `setAngle()` turns the renderable at once, as the built-in adapter does, rather than at the next step
 

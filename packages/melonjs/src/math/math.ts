@@ -246,6 +246,50 @@ export function lerp(a: number, b: number, t: number): number {
 }
 
 /**
+ * How far to turn from one angle to another, the shorter way round: from 350°
+ * to 10° it is 20°, and -20° the other way.
+ *
+ * Both angles can be any number of turns away.
+ * @param from - the angle to turn from, in radians
+ * @param to - the angle to turn to, in radians
+ * @returns the turn, in radians, between -PI and PI: below 0, it goes back.
+ * Of two angles that face away from each other, it is -PI when `from` is below
+ * `to`, and PI when it is above
+ * @since 20.24.0
+ * @example
+ * // which way to steer toward a point: negative to the left, positive to the right
+ * const aim = Math.atan2(target.y - car.pos.y, target.x - car.pos.x);
+ * const steering = math.clamp(math.angleDifference(heading, aim), -1, 1);
+ * @example
+ * // is it in front, less than 45° away on either side?
+ * const seen = Math.abs(math.angleDifference(heading, aim)) < math.ETA / 2;
+ */
+export function angleDifference(from: number, to: number): number {
+	const turn = (to - from) % TAU;
+	// the same turn, brought between -PI and PI
+	return ((2 * turn) % TAU) - turn;
+}
+
+/**
+ * Bring a value closer to another by a fixed step, and never past it: what
+ * {@link Vector2d#moveTowards} does with a position. For something that goes
+ * at a constant pace, where {@link damp} slows down as it gets there.
+ * @param from - the value now
+ * @param to - the value it goes to
+ * @param step - how far it goes, at most. A negative step takes it away from `to`
+ * @returns the value one step closer, or `to` once it is that near
+ * @since 20.24.0
+ * @example
+ * // steer by 3 a second, and straighten up as fast
+ * const step = (3 * dt) / 1000;
+ * this.steering = math.moveTowards(this.steering, input.getAxis("left", "right"), step);
+ */
+export function moveTowards(from: number, to: number, step: number): number {
+	const left = to - from;
+	return Math.abs(left) <= step ? to : from + Math.sign(left) * step;
+}
+
+/**
  * Linear interpolation between two angles, the shorter way round: from 350° to
  * 10° it goes through 0°, not back through 180°.
  *
@@ -267,10 +311,7 @@ export function lerp(a: number, b: number, t: number): number {
  * hero.yaw = math.lerpAngle(hero.yaw, Math.atan2(moveX, moveZ), share);
  */
 export function lerpAngle(from: number, to: number, weight: number): number {
-	const turn = (to - from) % TAU;
-	// the same turn, brought between -PI and PI
-	const shorter = ((2 * turn) % TAU) - turn;
-	return from + shorter * weight;
+	return from + angleDifference(from, to) * weight;
 }
 
 /**

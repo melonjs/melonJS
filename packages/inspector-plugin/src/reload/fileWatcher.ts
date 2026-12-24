@@ -51,6 +51,26 @@ export function hasDevServerReload(): boolean {
 }
 
 /**
+ * Whether an address is that of the computer the game is made on, or of one
+ * on the same network: a phone that opens it there still follows its files.
+ * A game on the web is not watched: a new version put online would load the
+ * page again under whoever is playing.
+ * @param hostname - as `location.hostname` gives it
+ * @returns true for a local address
+ */
+export function isLocalAddress(hostname: string): boolean {
+	return (
+		hostname === "" ||
+		/^(?:.+\.)?localhost$/.test(hostname) ||
+		hostname.endsWith(".local") ||
+		/^(?:127|10|192\.168|169\.254|172\.(?:1[6-9]|2\d|3[01]))\.[\d.]+$/.test(
+			hostname,
+		) ||
+		/^\[(?:::1|f[cd][\da-f]{2}:.*|fe80:.*)\]$/.test(hostname)
+	);
+}
+
+/**
  * Watches the files a page has loaded, the only way a page can: by asking
  * the server about each in turn, and comparing what it says of the file
  * (its `ETag`, or its date and size) with what it said before. A server
@@ -165,7 +185,8 @@ export class FileWatcher {
 			}
 			const etag = response.headers.get("etag");
 			if (etag !== null) {
-				return etag;
+				// `W/` is the same file, compressed on its way
+				return etag.replace(/^W\//, "");
 			}
 			const modified = response.headers.get("last-modified");
 			return modified === null

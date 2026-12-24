@@ -372,7 +372,9 @@ math.clamp(v, lo, hi);
 math.wrap(v, lo, hi);            // goes round: hi is lo again, and below lo is its top (20.24)
 math.lerp(a, b, t);              // scalars
 math.lerpAngle(a, b, t);         // angles, the shorter way round (20.23)
+math.angleDifference(a, b);      // how far to turn from a to b, -PI to PI: which way, and how much (20.24)
 math.damp(a, b, lambda, dt);     // frame-rate independent
+math.moveTowards(a, b, step);    // a fixed step closer, never past b: step = speed * dt / 1000 (20.24)
 math.degToRad(deg);  math.radToDeg(rad);
 math.random(lo, hi);             // integer, hi EXCLUDED: random(1, 6) never gives 6
 math.randomFloat(lo, hi);
@@ -471,6 +473,8 @@ const rgb = color.toArray().slice(0, 3);   // three numbers in 0..1, yours
 | something moved from point to point speeds up and slows down | the points are not evenly spaced: move an offset along a `Curve2d` / `Curve3d` (20.24) |
 | a lap counter or a place in a race jumps where the road crosses itself or doubles back | the nearest place is on the other stretch: `getClosestOffset(pos, progress, reach)` looks only around where it was (20.24) |
 | something turns the long way round, now and then | its angle is eased with `lerp` or `damp`, which know nothing of whole turns: `math.lerpAngle(from, to, math.damp(0, 1, rate, dt / 1000))` |
+| something shakes around the value it was going to | a fixed step added each frame goes past it: `math.moveTowards(value, target, step)` lands on it (20.24) |
+| a turn between two angles is off by a whole one, or its sign flips at 180° | they were subtracted: `math.angleDifference(from, to)` (20.24) |
 | rotation eases oddly between directions | `lerp` on directions; use `slerp` |
 | an orientation came back applied in the wrong order | `a.multiply(b)` applies `b` first; `premultiply` for the other order |
 | a quaternion built in a loop turns further every frame | `rotate` adds to the turn, as on a matrix: `q.identity().rotate(angle, axis)` to set it |
