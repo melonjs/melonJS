@@ -88,6 +88,71 @@ describe("Tween : restarting a repeating tween", () => {
 		expect(obj.x).toBe(0);
 	});
 
+	it("a relative yoyo tween comes back to its start, as a number", () => {
+		const obj = { x: 50, y: 10 };
+		const tween = make(obj).to(
+			{ x: "+100", y: "-4" },
+			{ duration: 100, yoyo: true, repeat: 3 },
+		);
+		tween.start();
+		// there and back, twice: the same way each time
+		for (let lap = 0; lap < 2; lap++) {
+			tween.update(50);
+			expect(obj).toEqual({ x: 100, y: 8 });
+			tween.update(50);
+			expect(obj).toEqual({ x: 150, y: 6 });
+			tween.update(50);
+			expect(obj).toEqual({ x: 100, y: 8 });
+			tween.update(50);
+			expect(obj).toEqual({ x: 50, y: 10 });
+		}
+	});
+
+	it("a relative yoyo tween restarted on its way back heads out again", () => {
+		const obj = { x: 0 };
+		const tween = make(obj).to(
+			{ x: "+100" },
+			{ duration: 100, yoyo: true, repeat: 1 },
+		);
+		tween.start();
+		tween.update(100);
+		tween.update(50);
+		expect(obj.x).toBe(50);
+		tween.start();
+		tween.update(100);
+		expect(obj.x).toBe(150);
+		expect(tween.update(100)).toBe(false);
+		expect(obj.x).toBe(50);
+	});
+
+	it("a relative tween without yoyo goes on from where it is", () => {
+		const obj = { x: 0 };
+		const tween = make(obj).to({ x: "+10" }, { duration: 100, repeat: 2 });
+		tween.start();
+		tween.update(100);
+		expect(obj.x).toBe(10);
+		tween.update(50);
+		expect(obj.x).toBe(15);
+		tween.update(50);
+		expect(obj.x).toBe(20);
+		expect(tween.update(100)).toBe(false);
+		expect(obj.x).toBe(30);
+	});
+
+	it("a string that is not a number is left alone on every cycle", () => {
+		const obj = { x: 0, name: "hero" };
+		const tween = make(obj).to(
+			{ x: 10, name: "villain" },
+			{ duration: 100, yoyo: true, repeat: 1 },
+		);
+		tween.start();
+		tween.update(100);
+		tween.update(50);
+		expect(obj).toEqual({ x: 5, name: "hero" });
+		expect(tween.update(50)).toBe(false);
+		expect(obj).toEqual({ x: 0, name: "hero" });
+	});
+
 	it("restarting mid-run starts the count over", () => {
 		const obj = { x: 0 };
 		const tween = make(obj).to({ x: 10 }, { duration: 100 }).repeat(3);

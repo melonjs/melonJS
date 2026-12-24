@@ -128,6 +128,29 @@ describe("Interpolation", () => {
 			expect(isNaN(val)).toBe(false);
 		});
 
+		it("should go on round a closed curve past either end", () => {
+			const values = [0, 10, 25, -5, 0];
+			for (let k = 0; k < 1; k += 0.05) {
+				const val = Interpolation.CatmullRom(values, k);
+				for (const laps of [-2, -1, 1, 2]) {
+					expect(Interpolation.CatmullRom(values, k + laps)).toBeCloseTo(
+						val,
+						6,
+					);
+				}
+			}
+		});
+
+		it("should pass through each point of a closed curve on every lap", () => {
+			const values = [0, 10, 25, -5, 0];
+			for (let i = -4; i <= 8; i++) {
+				expect(Interpolation.CatmullRom(values, i / 4)).toBeCloseTo(
+					values[(i + 4) % 4],
+					6,
+				);
+			}
+		});
+
 		it("should produce smooth results between points", () => {
 			const values = [0, 10, 20, 30];
 			// Sample the curve and verify it doesn't produce NaN or Infinity
