@@ -1,4 +1,8 @@
-import { FileWatcher, hasDevServerReload } from "./fileWatcher.ts";
+import {
+	FileWatcher,
+	hasDevServerReload,
+	isLocalAddress,
+} from "./fileWatcher.ts";
 
 /** how the page is loaded again on a change: the plugin's `watch` option */
 export type ReloadOption =
@@ -17,12 +21,21 @@ export class ReloadWatch {
 	private said = "";
 
 	/**
-	 * @param option - `false` for no watching; how often, and how to reload
+	 * @param option - `false` for no watching; how often, and how to reload.
+	 * Left out, the files are watched at a local address alone
 	 * @param onChange - called before the page is loaded again, to keep
 	 * what should survive it
+	 * @param hostname - where the page is
 	 */
-	constructor(option: ReloadOption, onChange: () => void) {
-		if (option === false) {
+	constructor(
+		option: ReloadOption,
+		onChange: () => void,
+		hostname = globalThis.location.hostname,
+	) {
+		if (
+			option === false ||
+			(option === undefined && !isLocalAddress(hostname))
+		) {
 			return;
 		}
 		if (hasDevServerReload()) {

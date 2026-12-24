@@ -426,7 +426,7 @@ or a `Stage` is simpler and easier to test.
 | a path is offset from an isometric map | the grid is square: `new Grid` / `fromBodies` without `cellShape: "isometric"` |
 | `plugin.cache.pathfinding.grid` is null, with a warning | a staggered or hexagonal level, `layer` names no layer of it, or `subdivide` is not a whole number of 1 or more |
 | a path is offset from the map | the grid's `x` / `y` are not the layer's: built before the layer was in its container, or the container moved since |
-| a changed file does not reload the page | the server sends neither `ETag` nor `Last-Modified` for it (the status bar says how many files are watched), or it was never loaded by the page |
+| a changed file does not reload the page | the server sends neither `ETag` nor `Last-Modified` for it (the status bar says how many files are watched), it was never loaded by the page, or the page is not at a local address (`watch: true` watches it anywhere) |
 | plugin setup never runs | setup written in an `init()` method — there is no such hook |
 | `Plugin should extend the BasePlugin Class !` when registering an adapter | adapters are a construction setting (or `world.setAdapter()`), not a plugin |
 | `PlanckAdapter.create is not a function` (or `MatterAdapter`) | planck-adapter < 1.7 or matter-adapter < 1.6; upgrade, or `new PlanckAdapter(options)` |

@@ -157,7 +157,7 @@ plugin.register(InspectorPlugin, "inspector", {
     profiler: true,               // open with the profiler showing (default: false)
     events: true,                 // open with the Events panel showing (default: false)
     consoleHandle: "$me",         // the selection's name in the console, or false (default: "$me")
-    watch: true,                  // reload the page when a file it loaded changes (default: true)
+    watch: true,                  // reload the page when a file it loaded changes (default: at a local address only)
     restore: true,                // come back as it was after a reload (default: true)
     overlays: { shapes: true },   // drawn over the scene: bounds, shapes, velocity, lights; one left out keeps its default (default: the lights only)
     outline: false,               // leave the selection without its outline (default: true)
@@ -576,6 +576,7 @@ What was pinned from the dock comes back after a reload, with the rest of the in
 A page cannot watch the disk, so the plugin asks the server instead: every second it sends a `HEAD` request for a few of the files the page has loaded, and compares what the server says of each (its `ETag`, or its `Last-Modified` and size) with what it said before. When one differs, the page is loaded again. The status bar says how many files are watched.
 
 - It works with any server that sends one of those headers, as static servers do. A file the server says nothing of is left unwatched.
+- Left out, `watch` is on at a local address alone: `localhost`, or a computer on the same network, as when a phone opens the game from yours. A game that is online is not watched, or each new version would load the page again under whoever is playing. `watch: true` watches it anywhere.
 - Where a development server already reloads the page (Vite), the plugin leaves the watching to it.
 - Either way, the inspector comes back as it was after the reload, in the same tab: open or closed, paused or running, with its selection (found again by its place in the tree), what was watched, its overlays, whether it picks and outlines, and its profiler. What it was is kept for each page: another game served from the same place starts as its own options say.
 

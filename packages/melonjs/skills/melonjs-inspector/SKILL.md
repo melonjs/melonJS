@@ -248,7 +248,9 @@ included.
 **Reload.** While registered it reloads the page when a file the page loaded
 changes on the server, and comes back as it was: open, with its selection,
 overlays and panels. Under Vite, which reloads by itself, only the coming
-back applies. `watch: false` and `restore: false` turn each off.
+back applies. Only a page at a local address is watched (`localhost`, or a
+computer on the same network), unless `watch: true` asks for it anywhere.
+`watch: false` and `restore: false` turn each off.
 
 On a narrow screen the docks share a sheet under the game, behind tabs, and
 a pinch zooms. The Pick button stays in the top bar: off, a phone's game is
@@ -356,7 +358,9 @@ glTF.
 | `performance().heapBytes` is `null` | only Chromium browsers tell the heap; `assetBytes` is an estimate that works everywhere |
 | the tree shows classes as `e`, `IF`, `pz` | a minified build: `inspector.registerClassNames({ PlayerEntity, … })` |
 | the Assets tab shows no source for an asset | it loaded before the plugin was registered: register it before `loader.preload` |
-| the page reloads by itself during development | a loaded file changed on the server: that is `watch`, on by default; `watch: false` turns it off |
+| the page reloads by itself during development | a loaded file changed on the server: that is `watch`, on by default at a local address; `watch: false` turns it off |
+| a game that is online reloads by itself while it is played, as if it had crashed | before inspector-plugin 0.3 `watch` was on there too, and a new version put online reloaded the page: upgrade, or `watch: false` |
+| an `extrusion` or a scene of many sprites adds no draw calls | what shares a texture is sent to the graphics card in one call; `triangles`, in the Profiler and `monitor()`, counts every layer |
 | the inspector opens by itself on page load | it was open when this page was last loaded in this tab: `restore`, on by default |
 | the game stopped and the toolbar shows Play, though nobody paused it | the window, or the frame the game is in, lost focus: the engine pauses on blur. Click back in the game |
 | with the inspector open, dragging and the arrow keys do not move the view | the game is running: the camera is the game's until it is paused |

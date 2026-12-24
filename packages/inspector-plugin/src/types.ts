@@ -120,8 +120,10 @@ export interface InspectorPluginOptions {
 	 * needs a server that sends an `ETag` or a `Last-Modified`, as most do.
 	 * Left to the development server where one already reloads the page
 	 * (Vite). `interval` is the time between rounds of checks, in
-	 * milliseconds; `reload` replaces the reload itself.
-	 * @default true
+	 * milliseconds; `reload` replaces the reload itself. Left out, only a
+	 * page at a local address is watched (`localhost`, or a computer on the
+	 * same network): online, each new version would load the page again
+	 * under whoever is playing. `true` watches it anywhere.
 	 */
 	watch?: boolean | { interval?: number; reload?: (url: string) => void };
 	/**

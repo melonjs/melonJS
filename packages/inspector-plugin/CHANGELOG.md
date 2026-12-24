@@ -11,6 +11,8 @@
 - Pausing the game pauses its sounds too (melonJS 20.24), music and effects: they go on from where they were once it runs again, or the inspector closes
 
 ### Fixed
+- A game that is online no longer reloads by itself while it is played: `watch`, which loads the page again when one of its files changes, was on there too, so each new version put online did it. Left out, it is now on at a local address alone (`localhost`, or a computer on the same network); `watch: true` watches anywhere
+- A file that a server sends compressed at one time and not at another (its `ETag` with and without `W/`) is no longer taken for one that changed
 - Overlays: a 3D body's shapes are drawn turned as the body is, and a capsule as its outline instead of the box around it
 - Inspector dock: the Physics body section of a planck or Rapier body gives its type, velocity, mass and gravity scale, where it showed `function` or nothing
 - Viewport: under a 2D camera that is turned (`roll`, `followRotation`) or leans back (`pitch`, melonJS 20.24), a drag slides the view under the pointer, `F` centres the selection, and the outline of the game's view is where it is; that outline also counts the camera's `offset`
