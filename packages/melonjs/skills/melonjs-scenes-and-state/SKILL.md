@@ -492,6 +492,11 @@ that comes back round runs the same path, and with `yoyo` the return leg plays
 it back the way it came. Before 20.13 a restart ran a longer path each time and
 a `yoyo` path turned the property into `NaN`.
 
+**A target can be relative: a string.** `to({ x: "+50" })` or
+`to({ y: "-20" })` counts from the value the tween starts from. With `repeat`
+each cycle goes on from where the last one ended, and with `yoyo` it goes there
+and back. Before 20.24 a relative `yoyo` turned the property into a string.
+
 **`delay`, `repeat` and `repeatDelay` can be functions** that return the
 number, read again each time it is needed: `delay` and `repeat` at each
 `start()`, `repeatDelay` before each cycle. That is how a loop gets a random
