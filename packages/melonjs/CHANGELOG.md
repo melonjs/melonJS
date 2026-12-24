@@ -3,6 +3,7 @@
 ## [20.24.1] (melonJS 2) - _unreleased_
 
 ### Fixed
+- Tiled: a tile rotated on a hexagonal map is drawn as Tiled draws it: there a gid's third flag (`0x20000000`) rotates the tile 60° clockwise and its fourth (`0x10000000`) 120°, where the first was drawn as a diagonal flip and the second ignored. A layer that holds such a tile is drawn by the CPU renderer, and code that passed 4 to `setCell()` on a hexagonal layer now gets the 60° rotation (8 is 120°, which a `Tile` says with `rotatedHexagonal120`) ([#1900](https://github.com/melonjs/melonJS/issues/1900)) (thanks @fcfim)
 - Collectable, Trigger: made without `shapes`, the body covers the whole box. It was a triangle with no bottom left corner, so a player coming from that side walked into a coin without picking it up, or into a trigger without setting it off. Objects placed in Tiled already had the full box (thanks @xfurqan0)
 
 ## [20.24.0] (melonJS 2) - _2026-12-24_

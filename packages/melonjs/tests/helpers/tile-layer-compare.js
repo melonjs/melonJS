@@ -18,6 +18,8 @@ import { drawOffscreen, grabFrame } from "./pixels.js";
 export const FLIP_H = 0x80000000;
 export const FLIP_V = 0x40000000;
 export const FLIP_AD = 0x20000000;
+// on a hexagonal map FLIP_AD is a turn of 60 degrees, and this one of 120
+export const ROTATE_120 = 0x10000000;
 
 let nextName = 0;
 
@@ -203,7 +205,8 @@ export function makeMap(options) {
  * their `staggeraxis`, `staggerindex` and `hexsidelength` from the scene's
  * `extra`). Tiles are drawn whole, bottom-aligned on their cell and moved by
  * their tileset's `tileoffset`; flipped across, down or along the diagonal (the
- * last on square tiles only, where a flip is a quarter turn in place).
+ * last on square tiles only, where a flip is a quarter turn in place), and on
+ * a hexagonal map rotated 60 and 120 degrees in place of the diagonal flip.
  * A layer is moved by its offset in Tiled (`offsetx`, `offsety`). Layer
  * opacity and tint are for the caller to apply to the picture.
  * @param {object} scene - what {@link makeMap} was given
@@ -244,11 +247,20 @@ export function reference(scene, viewX, viewY, width, height) {
 		const y = bottom - h + (set.tileoffset?.y ?? 0);
 		ctx.save();
 		ctx.translate(x + w / 2, y + h / 2);
-		if ((raw & FLIP_AD) !== 0) {
+		// A hexagonal map's third and fourth flags turn the tile, 60 and 120
+		// degrees clockwise about its centre, after it is flipped: Tiled's
+		// `CellRenderer::render`, which draws a cell translated to its
+		// centre, rotated, then scaled by -1 for each flip
+		const hexagonal = orientation === "hexagonal";
+		const ad = !hexagonal && (raw & FLIP_AD) !== 0;
+		if (hexagonal) {
+			const turn =
+				((raw & FLIP_AD) !== 0 ? 60 : 0) + ((raw & ROTATE_120) !== 0 ? 120 : 0);
+			ctx.rotate((turn * Math.PI) / 180);
+		} else if (ad) {
 			ctx.rotate(-Math.PI / 2);
 			ctx.scale(-1, 1);
 		}
-		const ad = (raw & FLIP_AD) !== 0;
 		if ((raw & FLIP_H) !== 0) {
 			ctx.scale(ad ? 1 : -1, ad ? -1 : 1);
 		}

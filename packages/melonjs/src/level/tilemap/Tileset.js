@@ -701,10 +701,11 @@ export default class Tileset {
 	 * @param {number} dy - destination y position
 	 * @param {number} gid - the tile's global id (with flip bits already stripped)
 	 * @param {number} flipMask - 3-bit packed flip mask (H=1, V=2, AD=4)
+	 * @param {boolean} [hexagonal=false] - whether the tile is on a hexagonal map, where the mask's third bit rotates it 60° and a fourth (8) 120°
 	 * @ignore
 	 * @internal
 	 */
-	drawTileRaw(renderer, dx, dy, gid, flipMask) {
+	drawTileRaw(renderer, dx, dy, gid, flipMask, hexagonal = false) {
 		let dw, dh;
 		let tileImage;
 
@@ -773,6 +774,7 @@ export default class Tileset {
 					flipMask,
 					this.isCollection ? tileImage.width : this.tilewidth,
 					this.isCollection ? tileImage.height : this.tileheight,
+					hexagonal,
 				),
 			);
 			dx = dy = 0;
