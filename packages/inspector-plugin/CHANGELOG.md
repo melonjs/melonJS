@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.3.0] - _unreleased_
+## [0.3.0] - _2026-12-24_
 
 ### Added
 - Inspector dock and query: a Vehicle section for a body on wheels (Rapier 3D adapter 1.2): speed, engine force, brake, steering, wheels on the ground and tyre grip

@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.9.0 - _unreleased_
+## 1.9.0 - _2026-12-24_
 
 ### Added
 - `response.impulse` in `onCollisionStart`: how hard the hit was, in the unit of `applyImpulse`, for a louder crash or more damage (the type needs melonJS 20.24)
