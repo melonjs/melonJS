@@ -89,4 +89,52 @@ describe("Default body shape of Collectable and Trigger", () => {
 		});
 		expect(touches(trigger, x, y)).toEqual(true);
 	});
+
+	const makers = [
+		[
+			"Collectable",
+			(settings) => {
+				return new Collectable(100, 100, {
+					image,
+					framewidth: 64,
+					frameheight: 64,
+					...settings,
+				});
+			},
+		],
+		[
+			"Trigger",
+			(settings) => {
+				return new Trigger(100, 100, {
+					width: 64,
+					height: 64,
+					to: "map2",
+					...settings,
+				});
+			},
+		],
+	];
+
+	it.each(makers)("%s is not touched from just outside its box", (_, make) => {
+		// left, right, above and below, 2 pixels away
+		for (const [x, y] of [
+			[90, 128],
+			[166, 128],
+			[128, 90],
+			[128, 166],
+		]) {
+			world = new World(0, 0, 800, 600);
+			expect(touches(make(), x, y), `${x}, ${y}`).toEqual(false);
+		}
+	});
+
+	it.each(makers)("%s keeps the shapes it is given", (_, make) => {
+		// the top left quarter of the box only
+		const shapes = () => {
+			return { shapes: [new Rect(0, 0, 32, 32)] };
+		};
+		expect(touches(make(shapes()), 102, 102)).toEqual(true);
+		world = new World(0, 0, 800, 600);
+		expect(touches(make(shapes()), 102, 154)).toEqual(false);
+	});
 });
