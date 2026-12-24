@@ -26,10 +26,8 @@ import {
 	Application,
 	audio,
 	Camera3d,
-	Color,
 	event,
 	input,
-	Light3d,
 	loader,
 	state,
 	video,
@@ -41,7 +39,6 @@ import {
 	SPEEDER_ASSET_BASE,
 	SPEEDER_MODEL,
 } from "./constants";
-import { GameController } from "./GameController";
 import { SkyboxStage } from "./SkyboxStage";
 
 const createGame = async () => {
@@ -147,33 +144,9 @@ const createGame = async () => {
 			},
 		],
 		() => {
-			// swap in the gradient-painting stage as the default
+			// swap in the stage that builds the scene as the default
 			state.set(state.DEFAULT, new SkyboxStage());
 			state.change(state.DEFAULT, true);
-
-			const controller = new GameController(app);
-			app.world.addChild(controller);
-
-			// Lights for the OBJ craft. They shade against the vertex normals
-			// the OBJ loader now supplies (#1572) — without them a `lit` mesh
-			// has no surface to shade and reads flat whatever the lighting.
-			// A key light plus an ambient fill so the shadowed side stays
-			// readable rather than black.
-			app.world.addChild(
-				new Light3d({
-					type: "directional",
-					direction: [-0.35, 0.7, -0.6],
-					color: new Color(255, 244, 226),
-					intensity: 1.2,
-				}),
-			);
-			app.world.addChild(
-				new Light3d({
-					type: "ambient",
-					color: new Color(128, 146, 178),
-					intensity: 0.6,
-				}),
-			);
 
 			// Start the music loop via `playTrack` (not `play`) — that
 			// registers BGM_NAME as the engine's currentTrack, which

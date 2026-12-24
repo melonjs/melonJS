@@ -685,9 +685,11 @@ too; see `melonjs-loading-assets`.
 
 With `prewarm` on (the default since 20.6), `loader.preload()` warms on its way
 through — automatically, on every call — and compiles the GPU-side objects for
-every shader it holds — on WebGPU that is the
-WGSL module, which is otherwise built inside the draw path the first time the
-effect is used.
+every shader it holds. On WebGPU that is, since 20.24.1, the pipelines it draws
+with on a sprite or hosted by a mesh, with and without fog (its WGSL module
+alone before), which are otherwise built in the frame that first uses the
+effect. On WebGL it links the program, and since 20.24.1 also draws with it once
+off the screen, which is when a driver really finishes it.
 
 Since 20.10 the rest is warmed when the effect is **attached**, inline effects
 included: `addPostEffect` (or assigning `shader`) compiles the pipelines that

@@ -167,4 +167,39 @@ describe("createTexture2D — immutable storage", () => {
 		);
 		expect(gl.getError()).toBe(gl.NO_ERROR);
 	});
+
+	it("a mesh knows a texture's mip chain without asking GL, which would wait on the GPU", (ctx) => {
+		requireWebGL(ctx, renderer);
+		const gl = renderer.gl;
+		const b = renderer.setBatcher("mesh");
+		const ask = vi.spyOn(gl, "getTexParameter");
+		const use = vi.spyOn(renderer.samplerCache, "bind");
+		try {
+			for (const [mipmap, sampled] of [
+				[true, 1],
+				[false, 0],
+			]) {
+				use.mockClear();
+				const pixels = new Uint8Array(8 * 8 * 4).fill(255);
+				b.createTexture2D(
+					7,
+					pixels,
+					gl.LINEAR,
+					"no-repeat",
+					8,
+					8,
+					false,
+					mipmap,
+				);
+				b.ensureTrilinear({ filter: gl.LINEAR, repeat: "no-repeat" }, 7);
+				// the mip sampler, only over a chain that exists
+				expect(use).toHaveBeenCalledTimes(sampled);
+			}
+			expect(ask).not.toHaveBeenCalled();
+		} finally {
+			ask.mockRestore();
+			use.mockRestore();
+			renderer.setBatcher("quad");
+		}
+	});
 });

@@ -274,4 +274,18 @@ export default class PrimitiveBatcher extends WebGLBatcher {
 			},
 		);
 	}
+
+	/**
+	 * Shapes are drawn into the stencil as well, without their colour, to cut
+	 * out a mask or a gradient.
+	 * @param {FirstDraws} draws - what makes the draws
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	queueFirstDraws(draws) {
+		draws.add(this, this.defaultShader, ["normal", "additive"], {
+			colorless: true,
+		});
+	}
 }

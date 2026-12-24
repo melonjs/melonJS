@@ -288,7 +288,10 @@ describe("loader bundles", () => {
 			const prewarm = vi.spyOn(game.renderer, "prewarm");
 			loader.setBundle("pw", [img("pw-a")]);
 			await loader.load("pw");
-			expect(prewarm).toHaveBeenCalledTimes(1);
+			// the last one is the one waited for, with the assets in; one may
+			// have started while they were on their way
+			expect(prewarm).toHaveBeenCalled();
+			expect(prewarm.mock.calls.length).toBeLessThanOrEqual(2);
 		});
 
 		it("a failing asset rejects load(id); the rest stays, and reload(src) completes it", async () => {

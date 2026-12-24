@@ -314,6 +314,38 @@ describe("renderer.prewarm()", () => {
 			expect(order).toEqual(["prewarm", "complete"]);
 		});
 
+		it("starts while the assets are still on their way", async () => {
+			// the engine's own shaders need no asset, so they are built during
+			// the download rather than after it
+			app.settings.prewarm = true;
+			const order = [];
+			const real = app.renderer.prewarm.bind(app.renderer);
+			app.renderer.prewarm = () => {
+				order.push("prewarm");
+				return real();
+			};
+			loader.setParser("pw-slow", (asset, onload) => {
+				setTimeout(() => {
+					order.push("loaded");
+					onload();
+				}, 50);
+				return 1;
+			});
+			try {
+				await loader.preload(
+					[{ name: "pw-slow", type: "pw-slow", src: "pw://slow" }],
+					() => {
+						order.push("complete");
+					},
+					false,
+				);
+			} finally {
+				app.renderer.prewarm = real;
+				app.settings.prewarm = false;
+			}
+			expect(order).toEqual(["prewarm", "loaded", "prewarm", "complete"]);
+		});
+
 		it("never fails a preload because the warm-up failed", async () => {
 			// the frame it would have saved is not worth a game that cannot
 			// start, so a throwing prewarm is swallowed
