@@ -60,9 +60,10 @@ export class Label extends Text {
 
 /** A time in ms, as 1:02.3 */
 export const clockTime = (ms: number) => {
-	const seconds = ms / 1000;
-	const rest = (seconds % 60).toFixed(1).padStart(4, "0");
-	return `${Math.floor(seconds / 60)}:${rest}`;
+	// round to tenths first so 59.96s is 1:00.0 and not 0:60.0
+	const tenths = Math.round(ms / 100);
+	const rest = ((tenths % 600) / 10).toFixed(1).padStart(4, "0");
+	return `${Math.floor(tenths / 600)}:${rest}`;
 };
 
 export class Hud {
