@@ -844,6 +844,9 @@ layer.setCell(4, 2, tileset.firstgid + 5, 1);    // mirrored across (2: down, 4:
 app.world.addChild(layer, 1);
 ```
 
+On a hexagonal layer, as in Tiled, 4 rotates the tile 60° clockwise instead,
+and 8 rotates it 120° (12 for half a turn), after it is flipped.
+
 It is the same class as a Tiled layer (`TMXLayer` extends it): drawn by the
 GPU where it can, read and changed with `cellAt`, `getTile`, `setTile`,
 `clearTile`. `image` is a loaded image's name or the image itself; a tileset's
@@ -940,6 +943,8 @@ per-pixel GID lookup in the fragment shader. It requires **all** of:
   usually does already), tiles at most 4 cells wide and 8 tall, a grid of
   even size (64 × 32, not 65 × 33; a hexagon side of even length), and the
   normal blend mode. A `tileoffset` is fine,
+- on a hexagonal map: no rotated tile (60° or 120°, the shader flips tiles
+  and rotates none),
 - no tile that is not square flipped diagonally (rotated, in Tiled), and no
   more columns or rows than the largest texture has pixels (4096 on the
   smallest devices).
@@ -1022,8 +1027,10 @@ layer into the offscreen-bake path instead.
 | the tops of tall tiles vanish when the map itself scrolls out of view | before 20.17 a layer was skipped once its grid left the view, though tiles larger than a cell (or moved by a `tileoffset`) still reached in: update |
 | an orthogonal layer warns `tiles larger than the grid, of more than one tileset in a layer` | tiles larger than a cell overlap, and the shader path keeps their order within one tileset: put each tileset's large tiles on a layer of their own (trees apart from the ground they stand on) |
 | tilemap slow on some machines | layer fell back off the shader path — check the console warning for the reason |
+| a tile rotated in Tiled on a hexagonal map is drawn flipped along its diagonal, or not rotated at all | before 20.24.1 the 60° rotation was read as a diagonal flip and the 120° one was dropped: update. A layer built in code that passed 4 to `setCell` on a hexagonal layer gets the 60° rotation Tiled has there |
 | a staggered or hexagonal map sits higher than before 20.17, by how much its tiles are taller than a cell (or by its tileset's `tileoffset`) | it is drawn as Tiled draws it: until then a tile hung from the top of its cell and the offset was ignored, away from the map's objects |
 | an isometric (staggered, hexagonal) layer warns `tiles of more than one tileset in an isometric layer` and is slow | the shader path draws such a layer with one tileset: put the tiles of each tileset on a layer of their own, or pack them into one tileset |
+| a hexagonal layer warns `a tile rotated in a hexagonal layer` | one of its tiles is rotated 60° or 120° in Tiled, which the shader path does not draw: this layer alone is drawn tile by tile (still through WebGL or WebGPU), the others are not affected. Nothing to fix; on a large layer, put the rotated tiles on a layer of their own to keep the rest on the shader path |
 | a half-transparent isometric (staggered, hexagonal) layer of tall tiles looks flatter than before 20.17 | on the shader path a layer fades as one picture, and a tile no longer shows through the one in front: set that layer's `renderMode` to `"perTile"` (a `renderMode` custom property in Tiled) for the old look |
 | the soft edges of tiles larger than the grid showed a thin dark outline on the shader path | before 20.17 the edge of such a tile was not blended over the tile behind it: update |
 

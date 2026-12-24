@@ -14,6 +14,8 @@ import {
 	GID_FLIP_H,
 	GID_FLIP_V,
 	GID_MASK,
+	GID_ROTATE_120,
+	ROTATE_120_BIT,
 } from "./constants.js";
 import {
 	applyLayerDefinition,
@@ -40,7 +42,7 @@ import Tile from "./Tile.js";
  * @import Camera2d from "../../camera/camera2d.ts";
  */
 // flip-mask bit layout for layerData's G channel
-export { FLIP_AD_BIT, FLIP_H_BIT, FLIP_V_BIT };
+export { FLIP_AD_BIT, FLIP_H_BIT, FLIP_V_BIT, ROTATE_120_BIT };
 
 // The largest tiles the shader path draws are the bounds of the loops of the
 // fragment shaders, which are declared from the same numbers (see
@@ -59,6 +61,10 @@ const oneTilesetReason = (orientation) => {
 // other pixels than its own image's rectangle, which is all the shader looks
 // at.
 const DIAGONAL_NOT_SQUARE = "a tile that is not square, flipped diagonally";
+// On a hexagonal map a cell's third and fourth flags rotate its tile, by 60
+// and 120 degrees: the shader path flips tiles, and rotates none.
+const ROTATED = FLIP_AD_BIT | ROTATE_120_BIT;
+const ROTATED_HEXAGONAL = "a tile rotated in a hexagonal layer";
 
 // where the view starts in a layer's coordinates, while it is drawn
 const VIEW_START = { x: 0, y: 0 };
@@ -71,7 +77,8 @@ let viewRect;
 let cellRect;
 
 /**
- * extract a 3-bit flip mask from a Tile object's boolean flip flags
+ * extract a flip mask from a Tile object's boolean flip flags: 3 bits, and a
+ * fourth for a tile of a hexagonal map rotated 120°
  * @ignore
  * @internal
  */
@@ -79,13 +86,14 @@ function flipMaskFromTile(tile) {
 	return (
 		(tile.flippedX ? FLIP_H_BIT : 0) |
 		(tile.flippedY ? FLIP_V_BIT : 0) |
-		(tile.flippedAD ? FLIP_AD_BIT : 0)
+		(tile.flippedAD ? FLIP_AD_BIT : 0) |
+		(tile.rotatedHexagonal120 ? ROTATE_120_BIT : 0)
 	);
 }
 
 /**
  * reconstruct a legacy 32-bit GID (with Tiled's high flip bits set) from the
- * cleaned GID and a 3-bit flip mask, for passing to the Tile constructor
+ * cleaned GID and a flip mask, for passing to the Tile constructor
  * @ignore
  * @internal
  */
@@ -94,7 +102,8 @@ function gidWithFlips(gid, flipMask) {
 		gid |
 		(flipMask & FLIP_H_BIT ? GID_FLIP_H : 0) |
 		(flipMask & FLIP_V_BIT ? GID_FLIP_V : 0) |
-		(flipMask & FLIP_AD_BIT ? GID_FLIP_AD : 0)
+		(flipMask & FLIP_AD_BIT ? GID_FLIP_AD : 0) |
+		(flipMask & ROTATE_120_BIT ? GID_ROTATE_120 : 0)
 	);
 }
 
@@ -222,6 +231,13 @@ export default class TileLayer extends Renderable {
 		 */
 		this.maxTileOffset = { x: 0, y: 0 };
 		/**
+		 * how far a tile rotated on a hexagonal map can pass its box, on
+		 * either side across and down: 0 while the layer has held no such
+		 * tile
+		 * @ignore
+		 */
+		this.maxTileTurn = { x: 0, y: 0 };
+		/**
 		 * The one tileset a layer of an isometric, staggered or hexagonal
 		 * map draws with on the shader path:
 		 * `undefined` for an empty layer (it takes the tileset of the first
@@ -271,8 +287,9 @@ export default class TileLayer extends Renderable {
 		const upRight = this.orientation !== "oblique";
 		/**
 		 * How far past the layer's grid its tiles can be drawn, on each
-		 * side: by tiles larger than a cell, and by a tileset's
-		 * `tileoffset`. The layer is in view as far as they reach (see
+		 * side: by tiles larger than a cell, by a tileset's `tileoffset`,
+		 * and by a tile rotated on a hexagonal map (see `_reachRotated`).
+		 * The layer is in view as far as they reach (see
 		 * {@link TileLayer#getDrawBounds}).
 		 * @ignore
 		 */
@@ -421,7 +438,8 @@ export default class TileLayer extends Renderable {
 		/**
 		 * The raw tile data for this layer. Each cell occupies two consecutive
 		 * `Uint16` slots: the GID (with flip bits stripped) and a 3-bit flip
-		 * mask. Cell `(x, y)` is at `layerData[(y * cols + x) * 2]` (row-major),
+		 * mask (4-bit in a hexagonal layer, where 4 and 8 are rotations).
+		 * Cell `(x, y)` is at `layerData[(y * cols + x) * 2]` (row-major),
 		 * counted from the layer's first cell: the map's tile
 		 * `(x + startx, y + starty)`.
 		 *
@@ -466,6 +484,9 @@ export default class TileLayer extends Renderable {
 		// the cells the layer starts with, when the format that read it has
 		// them: the game fills an empty layer with `setCell`
 		def._fill?.(this);
+		if (this._hasRotatedTile()) {
+			this._reachRotated();
+		}
 
 		// the layer's place and size in the world: the area its tiles are
 		// drawn in, which `contains` (and so `getTile`) checks. On a
@@ -492,11 +513,11 @@ export default class TileLayer extends Renderable {
 
 	/**
 	 * The area the layer draws in: its bounds, which are its grid's, and as
-	 * far past them as its tiles reach. A tile larger than its cell, or
-	 * moved by its tileset's `tileoffset`, is drawn outside the grid, and a
-	 * camera has the layer in view while such a tile is (see
-	 * `Camera2d#isVisible`). The layer's bounds, `width` and `height` stay
-	 * the grid's.
+	 * far past them as its tiles reach. A tile larger than its cell, moved
+	 * by its tileset's `tileoffset` or rotated on a hexagonal map is drawn
+	 * outside the grid, and a camera has the layer in view while such a
+	 * tile is (see `Camera2d#isVisible`). The layer's bounds, `width` and
+	 * `height` stay the grid's.
 	 * @param {Camera2d} [camera] - the camera asking: a layer with a
 	 * {@link TileLayer#ratio} of its own is drawn in another place for each one
 	 * @returns {Bounds} that area, in the same coordinates as `getBounds()`
@@ -517,6 +538,47 @@ export default class TileLayer extends Renderable {
 			parallaxBounds(this, this._drawBounds, camera, this._drawBounds);
 		}
 		return this._drawBounds;
+	}
+
+	/**
+	 * Whether a tile of this layer is rotated: on a hexagonal map, where a
+	 * cell's third and fourth flags are rotations of 60 and 120 degrees.
+	 * @returns {boolean}
+	 * @ignore
+	 * @internal
+	 */
+	_hasRotatedTile() {
+		if (this.orientation !== "hexagonal") {
+			return false;
+		}
+		const data = this.layerData;
+		for (let i = 0; i < data.length; i += 2) {
+			if (data[i] !== 0 && (data[i + 1] & ROTATED) !== 0) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Count a rotated tile in how far the layer's tiles reach, from the
+	 * first one it holds. A tile rotated about its centre passes its box
+	 * by less than half its other side, on either side.
+	 * @ignore
+	 * @internal
+	 */
+	_reachRotated() {
+		if (this.maxTileTurn.x !== 0 || this.maxTileTurn.y !== 0) {
+			return;
+		}
+		const x = Math.ceil(this.maxTileSize.height / 2);
+		const y = Math.ceil(this.maxTileSize.width / 2);
+		this.maxTileTurn.x = x;
+		this.maxTileTurn.y = y;
+		this._reach.left += x;
+		this._reach.right += x;
+		this._reach.top += y;
+		this._reach.bottom += y;
 	}
 
 	/**
@@ -595,8 +657,9 @@ export default class TileLayer extends Renderable {
 	 * covers what the map renderer gives as the layer's bounds, which on a
 	 * hexagonal, staggered or oblique map reach past `cols * tilewidth`
 	 * (and on an oblique one, left of or above 0), grown on every side by
-	 * how far an oversized or offset tile can reach past its cell. `_preRenderX` /
-	 * `_preRenderY` are where the canvas's top left corner sits.
+	 * how far an oversized, offset or rotated tile can reach past its cell.
+	 * `_preRenderX` / `_preRenderY` are where the canvas's top left corner
+	 * sits.
 	 * @ignore
 	 * @internal
 	 */
@@ -604,8 +667,9 @@ export default class TileLayer extends Renderable {
 		const renderer = this.getRenderer();
 		const bounds = renderer.getBounds(this);
 		// an oversized tile reaches past its cell (which way depends on the
-		// orientation: up and to the right, any way on an oblique map), and
-		// a tileset's offset moves all of its tiles
+		// orientation: up and to the right, any way on an oblique map), a
+		// rotated one past its box, and a tileset's offset moves all of its
+		// tiles
 		const overX = Math.max(
 			this.maxTileSize.width - (renderer.tilewidth ?? this.tilewidth),
 			0,
@@ -614,10 +678,10 @@ export default class TileLayer extends Renderable {
 			this.maxTileSize.height - (renderer.tileheight ?? this.tileheight),
 			0,
 		);
-		let left = bounds.left - overX;
-		let top = bounds.top - overY;
-		let right = bounds.right + overX;
-		let bottom = bounds.bottom + overY;
+		let left = bounds.left - overX - this.maxTileTurn.x;
+		let top = bounds.top - overY - this.maxTileTurn.y;
+		let right = bounds.right + overX + this.maxTileTurn.x;
+		let bottom = bounds.bottom + overY + this.maxTileTurn.y;
 		boundsPool.release(bounds);
 		let offset = false;
 		for (let i = 0; i < this.tilesets.length; i++) {
@@ -1093,6 +1157,9 @@ export default class TileLayer extends Renderable {
 				return { ok: false, reason };
 			}
 		}
+		if (this._hasRotatedTile()) {
+			return { ok: false, reason: ROTATED_HEXAGONAL };
+		}
 		if (this._hasDiagonalFlipNotSquare()) {
 			return { ok: false, reason: DIAGONAL_NOT_SQUARE };
 		}
@@ -1137,9 +1204,10 @@ export default class TileLayer extends Renderable {
 	 * A tile set at run time on a layer on the shader path: one that path
 	 * cannot draw moves the layer back to the legacy renderer.
 	 *
-	 * That is a tile flipped diagonally and not square, and on a layer of an
-	 * isometric, staggered or hexagonal map, which draws with one tileset, a
-	 * tile of another one, or of one the path cannot draw.
+	 * That is a tile flipped diagonally and not square, a tile rotated on a
+	 * hexagonal map, and on a layer of an isometric, staggered or hexagonal
+	 * map, which draws with one tileset, a tile of another one, or of one
+	 * the path cannot draw.
 	 * @param {number} gid - the gid of the tile just set
 	 * @param {number} flipMask - its flips
 	 * @ignore
@@ -1173,7 +1241,11 @@ export default class TileLayer extends Renderable {
 				}
 			}
 		}
-		if (reason === undefined && (flipMask & FLIP_AD_BIT) !== 0) {
+		if (this.orientation === "hexagonal") {
+			if (reason === undefined && (flipMask & ROTATED) !== 0) {
+				reason = ROTATED_HEXAGONAL;
+			}
+		} else if (reason === undefined && (flipMask & FLIP_AD_BIT) !== 0) {
 			const tileset = this.tilesets.getTilesetByGid(gid);
 			if (tileset.tilewidth !== tileset.tileheight) {
 				reason = DIAGONAL_NOT_SQUARE;
@@ -1283,7 +1355,15 @@ export default class TileLayer extends Renderable {
 			flipMaskFromTile(tile),
 			"setTile",
 		);
-		if (slot >= 0 && this.cachedTile !== null) {
+		// (a tile made for another kind of map, whose third flag is drawn
+		// another way here, is read again from the cell)
+		const otherMap =
+			(tile.hexagonal === true) !== (this.orientation === "hexagonal");
+		if (
+			slot >= 0 &&
+			this.cachedTile !== null &&
+			!(otherMap && (tile.flippedAD || tile.rotatedHexagonal120))
+		) {
 			this.cachedTile[slot] = tile;
 		}
 		return tile;
@@ -1315,7 +1395,7 @@ export default class TileLayer extends Renderable {
 	 * @param {number} x - column, in the map's tile coordinates
 	 * @param {number} y - row, in the map's tile coordinates
 	 * @param {number} gid - global tile id, without flip bits; 0 for an empty cell
-	 * @param {number} flipMask - the tile's flips
+	 * @param {number} flipMask - the tile's flips (and rotations, which only a hexagonal layer keeps)
 	 * @param {string} caller - the public method, for the warning
 	 * @returns {number} the cell's slot in the layer, or -1 outside the layer (nothing written)
 	 * @ignore
@@ -1329,6 +1409,8 @@ export default class TileLayer extends Renderable {
 			return -1;
 		}
 		const idx = slot * 2;
+		const hexagonal = this.orientation === "hexagonal";
+		flipMask &= hexagonal ? 15 : 7;
 		// `layerData` is a Uint16Array; writes silently truncate above
 		// 0xFFFF. Warn once so a GID >= 65536 doesn't corrupt the cell
 		// undetected.
@@ -1351,6 +1433,9 @@ export default class TileLayer extends Renderable {
 		}
 		this.dataVersion++;
 		this.isDirty = true;
+		if (hexagonal && gid !== 0 && (flipMask & ROTATED) !== 0) {
+			this._reachRotated();
+		}
 		this._preRenderCell(x, y);
 		// whichever way the layer is drawn now: it may be asked for the
 		// shader path again
@@ -1367,7 +1452,7 @@ export default class TileLayer extends Renderable {
 	 * @param {number} x - column, in the map's tile coordinates (see {@link TileLayer#startx})
 	 * @param {number} y - row, in the map's tile coordinates (see {@link TileLayer#starty})
 	 * @param {number} gid - global tile id: the tileset's `firstgid` plus the tile's id in the tileset; 0 clears the cell
-	 * @param {number} [flipMask=0] - how the tile is flipped: 1 across, 2 down, 4 along its diagonal, added together
+	 * @param {number} [flipMask=0] - how the tile is flipped: 1 across, 2 down, 4 along its diagonal, added together. On a hexagonal map, as in Tiled, 4 rotates the tile 60° clockwise instead, and 8 rotates it 120°
 	 * @example
 	 * // a checkerboard of the tileset's first two tiles
 	 * for (let row = 0; row < layer.rows; row++) {
@@ -1377,7 +1462,7 @@ export default class TileLayer extends Renderable {
 	 * }
 	 */
 	setCell(x, y, gid, flipMask = 0) {
-		this._writeCell(x, y, gid, flipMask & 7, "setCell");
+		this._writeCell(x, y, gid, flipMask, "setCell");
 	}
 
 	/**
@@ -1396,7 +1481,13 @@ export default class TileLayer extends Renderable {
 			// look for the corresponding tileset
 			this.tileset = this.tilesets.getTilesetByGid(tileId);
 		}
-		return new Tile(x, y, tileId, this.tileset);
+		return new Tile(
+			x,
+			y,
+			tileId,
+			this.tileset,
+			this.orientation === "hexagonal",
+		);
 	}
 
 	/**

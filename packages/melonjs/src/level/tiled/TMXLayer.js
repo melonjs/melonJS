@@ -4,12 +4,14 @@ import TileLayer, {
 	FLIP_AD_BIT,
 	FLIP_H_BIT,
 	FLIP_V_BIT,
+	ROTATE_120_BIT,
 } from "../tilemap/TileLayer.js";
 import {
 	TMX_CLEAR_BIT_MASK,
 	TMX_FLIP_AD,
 	TMX_FLIP_H,
 	TMX_FLIP_V,
+	TMX_ROTATE_120,
 } from "./constants.js";
 import * as TMXUtils from "./TMXUtils.js";
 
@@ -20,15 +22,17 @@ import * as TMXUtils from "./TMXUtils.js";
 
 /**
  * extract a 3-bit flip mask from a raw 32-bit GID (Tiled's flip bits live in
- * the upper 3 bits)
+ * the upper 3 bits), and on a hexagonal map a fourth bit from the one below
+ * them: the 120° rotation, which no other map has
  * @ignore
  * @internal
  */
-function flipMaskFromGid(gid) {
+function flipMaskFromGid(gid, hexagonal) {
 	return (
 		(gid & TMX_FLIP_H ? FLIP_H_BIT : 0) |
 		(gid & TMX_FLIP_V ? FLIP_V_BIT : 0) |
-		(gid & TMX_FLIP_AD ? FLIP_AD_BIT : 0)
+		(gid & TMX_FLIP_AD ? FLIP_AD_BIT : 0) |
+		(hexagonal && gid & TMX_ROTATE_120 ? ROTATE_120_BIT : 0)
 	);
 }
 
@@ -54,6 +58,7 @@ function setLayerData(layer, data, x, y, width, height, chunk = false) {
 	const cols = layer.cols;
 	const rows = layer.rows;
 	const layerData = layer.layerData;
+	const hexagonal = layer.orientation === "hexagonal";
 	// where the data's first cell sits in the layer's grid
 	const offsetX = x - layer.startx;
 	const offsetY = y - layer.starty;
@@ -74,7 +79,7 @@ function setLayerData(layer, data, x, y, width, height, chunk = false) {
 					overflowedGid = cleanGid;
 				}
 				layerData[flatIdx] = cleanGid;
-				layerData[flatIdx + 1] = flipMaskFromGid(rawGid);
+				layerData[flatIdx + 1] = flipMaskFromGid(rawGid, hexagonal);
 			}
 		}
 	}

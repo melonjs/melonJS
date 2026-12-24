@@ -22,6 +22,7 @@ import {
 	makeApp,
 	makeMap,
 	makeTileset,
+	ROTATE_120,
 	reference,
 	show,
 } from "./tile-layer-compare.js";
@@ -44,6 +45,7 @@ const GRIDS = [
 	{ orientation: "staggered", tw: 64, th: 32 },
 	{ orientation: "hexagonal", tw: 28, th: 24, hexsidelength: 12 },
 ];
+const [STAGGERED, HEXAGONAL] = GRIDS;
 
 /**
  * A staggered or hexagonal scene.
@@ -133,6 +135,92 @@ for (const grid of GRIDS) {
 	}
 }
 
+/**
+ * How a hexagonal map's tile is turned and flipped. Tiled's third flag turns
+ * it 60 degrees and its fourth 120, clockwise about its centre, after it is
+ * flipped: sixteen sets of flags, for twelve orientations (flipped both ways
+ * is half a turn).
+ */
+export const HEX_TURNS = [0, FLIP_AD, ROTATE_120, FLIP_AD + ROTATE_120].flatMap(
+	(turn) => {
+		return [0, FLIP_H, FLIP_V, FLIP_H + FLIP_V].map((flip) => {
+			return turn + flip;
+		});
+	},
+);
+
+/**
+ * The tiles of the turned scenes: clear two pixels from their edge, so that
+ * what is compared is the tile's own pixels and not how a renderer smooths
+ * the edge of a turned image. Their corners still pass their box when turned.
+ */
+const TURNED_TILES = [
+	{
+		label: "tiles the size of a cell",
+		tw: 28,
+		th: 24,
+	},
+	{
+		label: "tiles taller than a cell, moved by a tileoffset",
+		tw: 28,
+		th: 40,
+		extra: { tileoffset: { x: 6, y: -4 } },
+	},
+];
+export const turnedTileset = ({ tw, th, extra }) => {
+	return makeTileset({
+		tw,
+		th,
+		opaque: (x, y) => {
+			return x >= 2 && y >= 2 && x < tw - 2 && y < th - 2;
+		},
+		extra,
+	});
+};
+
+/**
+ * A hexagonal scene whose every cell has a tile, turned and flipped.
+ * @param {string} staggeraxis - "x" or "y"
+ * @param {string} staggerindex - "odd" or "even"
+ * @param {object} tileset - from `makeTileset`
+ * @param {(col: number, row: number) => number} [flagsOf] - the flags of
+ * each cell's tile (by default every one of `HEX_TURNS`, over the map)
+ * @returns {object} the scene, for `makeMap` and `reference`
+ */
+export const turnedScene = (
+	staggeraxis,
+	staggerindex,
+	tileset,
+	flagsOf = (c, r) => {
+		return HEX_TURNS[(c * 5 + r * 3) % 16];
+	},
+) => {
+	return staggeredScene(HEXAGONAL, staggeraxis, staggerindex, tileset, {
+		layers: [
+			{
+				data: fill(COLS, ROWS, (c, r) => {
+					return 1 + ((c + r * 2) % 8) + flagsOf(c, r);
+				}),
+			},
+		],
+	});
+};
+
+/** hexagons either way up, either index, their tiles turned every way */
+export const TURNED_SCENES = [];
+for (const staggeraxis of ["y", "x"]) {
+	for (const staggerindex of ["odd", "even"]) {
+		for (const tiles of TURNED_TILES) {
+			TURNED_SCENES.push({
+				label: `hexagonal, axis ${staggeraxis}, ${staggerindex}: ${tiles.label}, turned and flipped every way`,
+				scene: () => {
+					return turnedScene(staggeraxis, staggerindex, turnedTileset(tiles));
+				},
+			});
+		}
+	}
+}
+
 export const STAGGERED_VIEWS = [
 	[0, 0],
 	[70, 20],
@@ -176,7 +264,6 @@ export function staggeredScenarios(renderer, type) {
 				warn.mockRestore();
 			}
 		};
-		const [STAGGERED, HEXAGONAL] = GRIDS;
 		const blocks = (grid, tall = 2, options = {}) => {
 			return makeTileset({
 				tw: grid.tw,
@@ -253,8 +340,9 @@ export function staggeredScenarios(renderer, type) {
 
 			it("tiles flipped across and down, on hexagons", async (ctx) => {
 				need(ctx);
-				// (a hexagonal map's third flag is a turn of 60 degrees in
-				// Tiled, which the engine does not draw: left out here)
+				// (a hexagonal map's third and fourth flags rotate the tile,
+				// which the GPU path leaves to the CPU renderer: see "layers
+				// the GPU path does not take")
 				const flips = [0, FLIP_H, FLIP_V, FLIP_H + FLIP_V];
 				for (const axis of ["y", "x"]) {
 					const scene = staggeredScene(
@@ -542,6 +630,85 @@ export function staggeredScenarios(renderer, type) {
 					);
 				} finally {
 					warn.mockRestore();
+				}
+			});
+
+			// a layer left to the CPU renderer, against the reference
+			const asTiled = async (scene, layers, mode, said) => {
+				let total = 0;
+				for (const [x, y] of STAGGERED_VIEWS.slice(0, 4)) {
+					app.viewport.moveTo(x, y);
+					const { frame, cpuDraws } = await drawIn(app, layers, mode);
+					const at = `${said}, ${mode}, view (${x}, ${y})`;
+					const d = diff(reference(scene, x, y, WIDTH, HEIGHT), frame);
+					expect(d.different, `${at}: ${d.first}`).toBe(0);
+					if (drawn(frame) > 0 && mode !== "prerender") {
+						expect(cpuDraws, at).toBeGreaterThan(0);
+					}
+					total += drawn(frame);
+				}
+				expect(total, said).toBeGreaterThan(0);
+			};
+
+			it("hexagons with a rotated tile: drawn tile by tile, as Tiled draws them", async (ctx) => {
+				need(ctx);
+				for (const { label, scene: build } of TURNED_SCENES) {
+					const scene = build();
+					const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+					let layers;
+					try {
+						layers = show(app, makeMap(scene));
+						expect(layers[0].renderMode, label).toBe("perTile");
+						expect(warn.mock.calls.flat().join(" "), label).toMatch(
+							/a tile rotated in a hexagonal layer/,
+						);
+					} finally {
+						warn.mockRestore();
+					}
+					await asTiled(scene, layers, "perTile", label);
+					// asked for the GPU path by hand, it is still drawn
+					// by the CPU renderer
+					await asTiled(scene, layers, "shader", label);
+					await asTiled(
+						scene,
+						show(app, makeMap(scene), "prerender"),
+						"prerender",
+						label,
+					);
+				}
+			});
+
+			it("a tile rotated while the game runs", async (ctx) => {
+				need(ctx);
+				for (const byTile of [true, false]) {
+					const scene = turnedScene(
+						"x",
+						"even",
+						turnedTileset({ tw: 28, th: 24 }),
+						() => {
+							return 0;
+						},
+					);
+					const layers = show(app, makeMap(scene));
+					const layer = layers[0];
+					expect(layer.renderMode).toBe("shader");
+					const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+					try {
+						if (byTile) {
+							layer.setTile(layer.getTileById(3 + FLIP_AD, 2, 2), 2, 2);
+							scene.layers[0].data[2 * COLS + 2] = 3 + FLIP_AD;
+						} else {
+							layer.setCell(2, 2, 3, 8 + 1);
+							scene.layers[0].data[2 * COLS + 2] = 3 + ROTATE_120 + FLIP_H;
+						}
+						expect(layer.renderMode).toBe("perTile");
+						expect(warn.mock.calls.flat().join(" ")).toMatch(
+							/back to the legacy tile renderer \(a tile rotated in a hexagonal layer\)/,
+						);
+					} finally {
+						warn.mockRestore();
+					}
+					await asTiled(scene, layers, "perTile", `by tile: ${byTile}`);
 				}
 			});
 

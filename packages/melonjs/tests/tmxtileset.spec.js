@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { Application, boot, video } from "../src/index.js";
+import { Application, boot, Vector2d, video } from "../src/index.js";
 import Tile from "../src/level/tiled/TMXTile.js";
 import TMXTileset from "../src/level/tiled/TMXTileset.js";
 import { imgList, jsonList } from "../src/loader/cache.js";
@@ -911,6 +911,60 @@ describe("TMXTileset", () => {
 				expect(tile.flippedX).toEqual(true);
 				expect(tile.flippedY).toEqual(true);
 				expect(tile.flippedAD).toEqual(true);
+			});
+		});
+
+		// on a hexagonal map Tiled reads the third flag as a rotation of 60
+		// degrees (`flippedAD`, as in Tiled) and the fourth as one of 120
+		describe("rotations of a hexagonal map", () => {
+			const ROTATE_60 = 0x20000000;
+			const ROTATE_120 = 0x10000000;
+
+			// where the middle of the tile's top edge is drawn, from its centre
+			const top = (tile) => {
+				const { width, height } = tile;
+				const at = tile.currentTransform.apply(new Vector2d(width / 2, 0));
+				return [(at.x - width / 2) / height, (at.y - height / 2) / height];
+			};
+
+			it.each([
+				[60, ROTATE_60, true, false],
+				[120, ROTATE_120, false, true],
+				[180, ROTATE_60 + ROTATE_120, true, true],
+			])("%i degrees clockwise", (degrees, flags, flippedAD, rotated120) => {
+				const tile = new Tile(0, 0, 3 + flags, makeRegularTileset(), true);
+				expect(tile.tileId).toBe(3);
+				expect(tile.flipped).toBe(true);
+				expect([tile.flippedX, tile.flippedY]).toEqual([false, false]);
+				expect(tile.flippedAD).toBe(flippedAD);
+				expect(tile.rotatedHexagonal120).toBe(rotated120);
+				const angle = (degrees * Math.PI) / 180;
+				const [x, y] = top(tile);
+				expect(x).toBeCloseTo(Math.sin(angle) / 2, 4);
+				expect(y).toBeCloseTo(-Math.cos(angle) / 2, 4);
+			});
+
+			it("an unrotated tile reports no rotation", () => {
+				const tile = new Tile(0, 0, 3, makeRegularTileset(), true);
+				expect(tile.flipped).toBe(false);
+				expect(tile.flippedAD).toBe(false);
+				expect(tile.rotatedHexagonal120).toBe(false);
+				expect(tile.currentTransform).toBeNull();
+			});
+
+			it("on any other map, the third flag stays a diagonal flip and the fourth does nothing", () => {
+				const diagonal = new Tile(0, 0, 3 + ROTATE_60, makeRegularTileset());
+				expect(diagonal.flippedAD).toBe(true);
+				expect(diagonal.rotatedHexagonal120).toBe(false);
+				// the middle of the top edge goes to the middle of the left one
+				const [x, y] = top(diagonal);
+				expect(x).toBeCloseTo(-0.5, 4);
+				expect(y).toBeCloseTo(0, 4);
+
+				const fourth = new Tile(0, 0, 3 + ROTATE_120, makeRegularTileset());
+				expect(fourth.tileId).toBe(3);
+				expect(fourth.flipped).toBe(false);
+				expect(fourth.rotatedHexagonal120).toBe(false);
 			});
 		});
 

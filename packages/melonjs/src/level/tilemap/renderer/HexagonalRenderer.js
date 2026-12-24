@@ -34,11 +34,14 @@ export default class HexagonalRenderer extends TileMapRenderer {
 		this.hexsidelength = map.hexsidelength || 0;
 		this.staggerX = map.staggeraxis === "x";
 		this.staggerEven = map.staggerindex === "even";
+		// a hexagonal map's tiles can be rotated, where a staggered one's
+		// are flipped along their diagonal
+		this.hexagonal = map.orientation === "hexagonal";
 
 		this.sidelengthx = 0;
 		this.sidelengthy = 0;
 
-		if (map.orientation === "hexagonal") {
+		if (this.hexagonal) {
 			if (this.staggerX) {
 				this.sidelengthx = this.hexsidelength;
 			} else {
@@ -378,6 +381,7 @@ export default class HexagonalRenderer extends TileMapRenderer {
 			tileset.tileoffset.y + point.y + (this.tileheight - tileset.tileheight),
 			gid,
 			flipMask,
+			this.hexagonal,
 		);
 
 		vector2dPool.release(point);
@@ -392,8 +396,9 @@ export default class HexagonalRenderer extends TileMapRenderer {
 		// The cells whose tile can reach the view. A tile stands on the
 		// bottom left of its cell, as on every map: one larger than the cell
 		// reaches up and to the right of it, so the cells that matter past
-		// the view are those to its left and below it, and a tileset's
-		// `tileoffset` moves its tiles either way.
+		// the view are those to its left and below it, a tileset's
+		// `tileoffset` moves its tiles either way, and a tile rotated on a
+		// hexagonal map passes its box on every side.
 		const overX = Math.max(
 			(layer.maxTileSize?.width ?? this.tilewidth) - this.tilewidth,
 			0,
@@ -402,8 +407,8 @@ export default class HexagonalRenderer extends TileMapRenderer {
 			(layer.maxTileSize?.height ?? this.tileheight) - this.tileheight,
 			0,
 		);
-		const offsetX = layer.maxTileOffset?.x ?? 0;
-		const offsetY = layer.maxTileOffset?.y ?? 0;
+		const offsetX = (layer.maxTileOffset?.x ?? 0) + (layer.maxTileTurn?.x ?? 0);
+		const offsetY = (layer.maxTileOffset?.y ?? 0) + (layer.maxTileTurn?.y ?? 0);
 		const left = rect.pos.x - overX - offsetX;
 		const top = rect.pos.y - offsetY;
 		const right = rect.right + offsetX;
@@ -456,6 +461,7 @@ export default class HexagonalRenderer extends TileMapRenderer {
 		// from layer-cell coords via tileToPixelCoords and lose the gain.
 		const layerCols = layer.cols;
 		const data = layer.layerData;
+		const hexagonal = this.hexagonal;
 		const tilesets = layer.tilesets;
 		let tilesetCache = layer.tileset;
 		if (tilesetCache === null) {
@@ -505,6 +511,7 @@ export default class HexagonalRenderer extends TileMapRenderer {
 									(this.tileheight - tilesetCache.tileheight),
 								gid,
 								flipMask,
+								hexagonal,
 							);
 						}
 					}
@@ -569,6 +576,7 @@ export default class HexagonalRenderer extends TileMapRenderer {
 									(this.tileheight - tilesetCache.tileheight),
 								gid,
 								flipMask,
+								hexagonal,
 							);
 						}
 					}

@@ -16,6 +16,8 @@ import {
 	GID_FLIP_H,
 	GID_FLIP_V,
 	GID_MASK,
+	GID_ROTATE_120,
+	ROTATE_120_BIT,
 } from "./constants.js";
 
 /**
@@ -29,39 +31,62 @@ import {
  * without constructing a Tile.
  *
  * @param {Matrix2d} transform - the matrix to fill (mutated in place)
- * @param {number} flipMask - 3-bit packed flip mask
+ * @param {number} flipMask - 3-bit packed flip mask (4-bit on a hexagonal map)
  * @param {number} width - tile width in pixels
  * @param {number} height - tile height in pixels
+ * @param {boolean} [hexagonal=false] - whether the tile is on a hexagonal map, see `applyFlip`
  * @returns {Matrix2d} the same matrix, for chaining
  * @ignore
  * @internal
  */
-export function buildFlipTransform(transform, flipMask, width, height) {
+export function buildFlipTransform(
+	transform,
+	flipMask,
+	width,
+	height,
+	hexagonal = false,
+) {
 	transform.identity();
-	return applyFlip(transform, flipMask, width, height);
+	return applyFlip(transform, flipMask, width, height, hexagonal);
 }
 
 /**
  * Flip a tile of `width` x `height` pixels around its centre, on top of what
  * the matrix already holds: the H / V / AD operations of a packed 3-bit mask
  * (H=1, V=2, AD=4).
+ *
+ * On a hexagonal map no tile is flipped along its diagonal: as Tiled draws
+ * it, the third bit rotates the tile 60° clockwise and a fourth (8) 120°,
+ * once it is flipped across and down.
  * @param {Matrix2d} transform - the matrix to apply the flip to
- * @param {number} flipMask - 3-bit packed flip mask
+ * @param {number} flipMask - 3-bit packed flip mask (4-bit on a hexagonal map)
  * @param {number} width - tile width in pixels
  * @param {number} height - tile height in pixels
+ * @param {boolean} [hexagonal=false] - whether the tile is on a hexagonal map
  * @returns {Matrix2d} the same matrix, for chaining
  * @ignore
  * @internal
  */
-function applyFlip(transform, flipMask, width, height) {
+function applyFlip(transform, flipMask, width, height, hexagonal = false) {
 	const halfW = width / 2;
 	const halfH = height / 2;
-	const flippedH = (flipMask & FLIP_H_BIT) !== 0;
-	const flippedV = (flipMask & FLIP_V_BIT) !== 0;
-	const flippedAD = (flipMask & FLIP_AD_BIT) !== 0;
+	let flippedH = (flipMask & FLIP_H_BIT) !== 0;
+	let flippedV = (flipMask & FLIP_V_BIT) !== 0;
+	const flippedAD = !hexagonal && (flipMask & FLIP_AD_BIT) !== 0;
 
 	transform.translate(halfW, halfH);
-	if (flippedAD) {
+	if (hexagonal) {
+		const angle =
+			((flipMask & FLIP_AD_BIT) !== 0 ? 60 : 0) +
+			((flipMask & ROTATE_120_BIT) !== 0 ? 120 : 0);
+		if (angle === 180) {
+			// half a turn is both flips, which leave whole pixels whole
+			flippedH = !flippedH;
+			flippedV = !flippedV;
+		} else if (angle !== 0) {
+			transform.rotate(degToRad(angle));
+		}
+	} else if (flippedAD) {
 		transform.rotate(degToRad(-90));
 		transform.scale(-1, 1);
 	}
@@ -85,8 +110,9 @@ export default class Tile extends Bounds {
 	 * @param {number} y - y index of the Tile in the map
 	 * @param {number} gid - tile gid
 	 * @param {Tileset} tileset - the corresponding tileset object
+	 * @param {boolean} [hexagonal=false] - whether the tile is for a hexagonal map, where the gid's third and fourth flags rotate it (see {@link Tile#flippedAD} and {@link Tile#rotatedHexagonal120})
 	 */
-	constructor(x, y, gid, tileset) {
+	constructor(x, y, gid, tileset, hexagonal = false) {
 		super();
 
 		// determine the tile size from per-tile image or tileset grid
@@ -148,16 +174,37 @@ export default class Tile extends Bounds {
 		this.flippedY = (this.tileId & GID_FLIP_V) !== 0;
 
 		/**
-		 * True if the tile is flipped anti-diagonally
+		 * True if the tile is flipped anti-diagonally. On a hexagonal map,
+		 * true if the tile is rotated 60° clockwise instead.
 		 * @type {boolean}
 		 */
 		this.flippedAD = (this.tileId & GID_FLIP_AD) !== 0;
 
 		/**
-		 * Global flag that indicates if the tile is flipped
+		 * True if the tile is rotated 120° clockwise, which only a tile of
+		 * a hexagonal map can be (60° more when {@link Tile#flippedAD} is
+		 * true as well)
 		 * @type {boolean}
 		 */
-		this.flipped = this.flippedX || this.flippedY || this.flippedAD;
+		this.rotatedHexagonal120 =
+			hexagonal && (this.tileId & GID_ROTATE_120) !== 0;
+
+		/**
+		 * whether the tile is for a hexagonal map
+		 * @type {boolean}
+		 * @ignore
+		 */
+		this.hexagonal = hexagonal;
+
+		/**
+		 * Global flag that indicates if the tile is flipped or rotated
+		 * @type {boolean}
+		 */
+		this.flipped =
+			this.flippedX ||
+			this.flippedY ||
+			this.flippedAD ||
+			this.rotatedHexagonal120;
 
 		// create and apply transformation matrix if required
 		if (this.flipped) {
@@ -179,8 +226,9 @@ export default class Tile extends Bounds {
 		const mask =
 			(this.flippedX ? FLIP_H_BIT : 0) |
 			(this.flippedY ? FLIP_V_BIT : 0) |
-			(this.flippedAD ? FLIP_AD_BIT : 0);
-		applyFlip(transform, mask, this.width, this.height);
+			(this.flippedAD ? FLIP_AD_BIT : 0) |
+			(this.rotatedHexagonal120 ? ROTATE_120_BIT : 0);
+		applyFlip(transform, mask, this.width, this.height, this.hexagonal);
 	}
 
 	/**
