@@ -1,6 +1,6 @@
 # Changelog
 
-## [20.25.0] (melonJS 2) - _unreleased_
+## [20.24.1] (melonJS 2) - _unreleased_
 
 ### Fixed
 - Collectable, Trigger: made without `shapes`, the body covers the whole box. It was a triangle with no bottom left corner, so a player coming from that side walked into a coin without picking it up, or into a trigger without setting it off. Objects placed in Tiled already had the full box (thanks @xfurqan0)
