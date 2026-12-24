@@ -491,6 +491,9 @@ the current value through each entry in turn, and
 that comes back round runs the same path, and with `yoyo` the return leg plays
 it back the way it came. Before 20.13 a restart ran a longer path each time and
 a `yoyo` path turned the property into `NaN`.
+With `CatmullRom`, a path that ends on the value it starts from is a closed
+loop, and an easing that overshoots (`Back`, `Elastic`) goes on round it. Before
+20.24 that turned the property into `NaN` for part of the overshoot.
 
 **A target can be relative: a string.** `to({ x: "+50" })` or
 `to({ y: "-20" })` counts from the value the tween starts from. With `repeat`

@@ -40,6 +40,7 @@
 - Tween: a relative target (`to({ x: "+100" })`) with `yoyo` no longer turns the property into a string on the way back: it returns to its start and repeats the same distance
 - TypeScript: a `Sprite` or a `GLTFModel` can be passed where a `Renderable` is asked for, such as `camera.follow(sprite)`. Their `update()` was declared protected: a subclass that wrote `protected override update` writes `override update` instead
 - TypeScript: `getChildByType(Coin)` gives `Coin`s, and `TMXObject#points` has its `x` and `y`
+- Tween: `Interpolation.CatmullRom` on a closed path no longer returns `NaN` when the easing overshoots (`Elastic`, `Back`): it goes on round the path
 
 ## [20.23.0] (melonJS 2) - _2026-12-22_
 
