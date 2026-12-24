@@ -245,12 +245,29 @@ from a click, as a browser opens a window for nothing less),
 with the inspector and come back with it, where they were, a reload
 included.
 
-**Reload.** While registered it reloads the page when a file the page loaded
-changes on the server, and comes back as it was: open, with its selection,
-overlays and panels. Under Vite, which reloads by itself, only the coming
-back applies. Only a page at a local address is watched (`localhost`, or a
-computer on the same network), unless `watch: true` asks for it anywhere.
-`watch: false` and `restore: false` turn each off.
+**Reload on change.** While registered, open or closed, it loads the page again
+when a file the page loaded changes on the server (a script, a map, an image),
+and comes back as it was: open, with its selection, overlays and panels
+(`restore: false` for a fresh start). Under Vite, which reloads by itself, only
+the coming back applies. The `watch` option says when:
+
+| `watch` | the page is watched |
+|---|---|
+| left out | at a local address only: `localhost`, or a computer on the same network, so a phone that opens the game from it follows too |
+| `true` | anywhere |
+| `false` | never |
+| `{ interval, reload }` | anywhere: `interval` between two rounds of checks in ms (1000); `reload(url)` called once, in place of the reload |
+
+```js
+plugin.register(InspectorPlugin, "inspector", { watch: { interval: 2000 } });
+```
+
+**Never pass `watch: true` to a game that is online**: each new version put
+there reloads the page under whoever is playing, which looks like a crash. Up
+to inspector-plugin 0.2 that was the default: upgrade, or pass `watch: false`.
+The server must send an `ETag` or a `Last-Modified`; the status bar says how
+many files are watched, and nothing where none are. The option is not
+`inspector.watch(node, path)`, which keeps a value in the Watch panel.
 
 On a narrow screen the docks share a sheet under the game, behind tabs, and
 a pinch zooms. The Pick button stays in the top bar: off, a phone's game is

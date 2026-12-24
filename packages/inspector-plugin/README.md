@@ -573,12 +573,14 @@ What was pinned from the dock comes back after a reload, with the rest of the in
 
 ## Reload on change
 
-A page cannot watch the disk, so the plugin asks the server instead: every second it sends a `HEAD` request for a few of the files the page has loaded, and compares what the server says of each (its `ETag`, or its `Last-Modified` and size) with what it said before. When one differs, the page is loaded again. The status bar says how many files are watched.
+Save a script, a map, an image, a sound or a model, and the page is loaded again with it, for as long as the plugin is registered, whether the inspector is open or closed. The `watch` option says when:
 
-- It works with any server that sends one of those headers, as static servers do. A file the server says nothing of is left unwatched.
-- Left out, `watch` is on at a local address alone: `localhost`, or a computer on the same network, as when a phone opens the game from yours. A game that is online is not watched, or each new version would load the page again under whoever is playing. `watch: true` watches it anywhere.
-- Where a development server already reloads the page (Vite), the plugin leaves the watching to it.
-- Either way, the inspector comes back as it was after the reload, in the same tab: open or closed, paused or running, with its selection (found again by its place in the tree), what was watched, its overlays, whether it picks and outlines, and its profiler. What it was is kept for each page: another game served from the same place starts as its own options say.
+| `watch` | the page is watched |
+|---|---|
+| left out | at a local address only: `localhost`, a `.local` name, or a computer on the same network (`192.168.x.x`, `10.x.x.x`...), as when a phone opens the game from yours |
+| `true` | anywhere, a game that is online included |
+| `false` | never |
+| `{ interval, reload }` | anywhere, with settings: `interval` is the time between two rounds of checks, in milliseconds (1000), and `reload` is called with the address of the changed file, in place of the reload |
 
 ```js
 plugin.register(InspectorPlugin, "inspector", {
@@ -587,6 +589,15 @@ plugin.register(InspectorPlugin, "inspector", {
     // restore: false,           // start as the options say on every load
 });
 ```
+
+**A game that is online** is not watched unless you ask for it: each new version you put there would load the page again under whoever is playing, as if the game had crashed. Up to 0.2 it was watched there too: upgrade, or pass `watch: false`.
+
+**How it knows.** A page cannot watch the disk, so the plugin asks the server: at each round it sends a `HEAD` request for the next few files the page has loaded from its own address, and compares what the server says of each (its `ETag`, or its `Last-Modified` and size) with what it said before. A server that sends neither for a file leaves that file unwatched.
+
+- The status bar says how many files are watched, `reloads with the dev server` where a development server does it already (Vite), and nothing where the page is not watched.
+- `reload` is called once, for the first file found changed: the watching ends there, as the page is expected to load again.
+- The inspector comes back as it was after a reload, in the same tab: open or closed, paused or running, with its selection (found again by its place in the tree), what was watched, its overlays, whether it picks and outlines, and its profiler. `restore: false` turns that off. What it was is kept for each page: another game served from the same place starts as its own options say.
+- The option is not the `watch()` method, which keeps a value in the Watch panel.
 
 ## Your own sections
 

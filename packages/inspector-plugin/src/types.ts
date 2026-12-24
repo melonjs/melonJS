@@ -114,16 +114,25 @@ export interface InspectorPluginOptions {
 	events?: boolean;
 	/**
 	 * Reload the page when one of the files it loaded changes on the server:
-	 * a script, a map, an image, a sound, a model. The plugin asks the
-	 * server about each in turn (a `HEAD` request, a few a second) and
-	 * compares what it says of the file with what it said before, so it
-	 * needs a server that sends an `ETag` or a `Last-Modified`, as most do.
-	 * Left to the development server where one already reloads the page
-	 * (Vite). `interval` is the time between rounds of checks, in
-	 * milliseconds; `reload` replaces the reload itself. Left out, only a
-	 * page at a local address is watched (`localhost`, or a computer on the
-	 * same network): online, each new version would load the page again
-	 * under whoever is playing. `true` watches it anywhere.
+	 * a script, a map, an image, a sound, a model.
+	 *
+	 * - left out: at a local address only (`localhost`, or a computer on the
+	 *   same network). Online, each new version would load the page again
+	 *   under whoever is playing.
+	 * - `true`: anywhere, a game that is online included.
+	 * - `false`: never.
+	 * - an object: anywhere. `interval` is the time between two rounds of
+	 *   checks, in milliseconds (1000); `reload` is called once, with the
+	 *   address of the file that changed, in place of the reload.
+	 *
+	 * The plugin asks the server about each file in turn (a `HEAD` request, a
+	 * few a second), so it needs one that sends an `ETag` or a
+	 * `Last-Modified`, as most do. Where a development server already reloads
+	 * the page (Vite), it is left to it.
+	 * @example
+	 * plugin.register(InspectorPlugin, "inspector", {
+	 *     watch: { interval: 2000 },
+	 * });
 	 */
 	watch?: boolean | { interval?: number; reload?: (url: string) => void };
 	/**
