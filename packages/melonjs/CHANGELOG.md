@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.25.0] (melonJS 2) - _unreleased_
+
+### Fixed
+- Collectable, Trigger: made without `shapes`, the body covers the whole box. It was a triangle with no bottom left corner, so a player coming from that side walked into a coin without picking it up, or into a trigger without setting it off. Objects placed in Tiled already had the full box (thanks @xfurqan0)
+
 ## [20.24.0] (melonJS 2) - _2026-12-24_
 
 **Highlights:** a 3D look for 2D games, with no 3D model to make. `Camera2d#pitch` leans the view back, in perspective, and a sprite's `extrusion` stacks its picture into something that stands up, with a height, sides and a shadow on the ground (sprite stacking). Both work on WebGPU, WebGL and Canvas.
