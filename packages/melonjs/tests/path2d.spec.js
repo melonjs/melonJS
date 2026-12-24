@@ -511,6 +511,38 @@ describe("Path2D", () => {
 			expect(pointInTriangulation(v, 10, 50)).toBe(true);
 		});
 
+		it("REGRESSION: a hole that starts with a curve is cut where it is", () => {
+			// the curve started from (0, 0), the last point of the outline
+			path.parseSVGPath(
+				"M 0 0 L 100 0 L 100 100 L 0 100 Z " +
+					"M 50 30 C 39 30 30 39 30 50 C 30 61 39 70 50 70 " +
+					"C 61 70 70 61 70 50 C 70 39 61 30 50 30 Z",
+			);
+			for (const { x, y } of path.points.slice(path.subPaths[0])) {
+				expect(Math.hypot(x - 50, y - 50)).toBeCloseTo(20, 0);
+			}
+			const v = path.triangulatePath();
+			expect(pointInTriangulation(v, 50, 50)).toBe(false);
+			expect(pointInTriangulation(v, 40, 40)).toBe(false);
+			expect(pointInTriangulation(v, 20, 20)).toBe(true);
+			expect(pointInTriangulation(v, 50, 15)).toBe(true);
+		});
+
+		it("REGRESSION: a hole that starts with an arcTo is cut where it is", () => {
+			path.rect(0, 0, 100, 100);
+			path.moveTo(50, 30);
+			path.arcTo(30, 30, 30, 50, 10);
+			path.lineTo(30, 70);
+			path.lineTo(70, 70);
+			path.closePath();
+			for (const { x, y } of path.points.slice(path.subPaths[0])) {
+				expect(x).toBeGreaterThanOrEqual(30 - 1e-9);
+				expect(x).toBeLessThanOrEqual(70);
+				expect(y).toBeGreaterThanOrEqual(30 - 1e-9);
+				expect(y).toBeLessThanOrEqual(70);
+			}
+		});
+
 		it("beginPath clears recorded sub-paths", () => {
 			path.parseSVGPath("M 0 0 L 10 0 Z M 5 5 L 8 5");
 			expect(path.subPaths.length).toBeGreaterThan(0);

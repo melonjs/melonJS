@@ -653,6 +653,7 @@ const data = await rt.toImageData(0, 0, w, h);
 | an SVG path from an editor comes out scrambled | `parseSVGPath` reads absolute commands only, and `H` / `V` as offsets |
 | an SVG path with its numbers run together (`10-5`, `20.5.5`) loses points | before 20.20 `parseSVGPath` split numbers on spaces and commas only; upgrade |
 | a stroked round rectangle with a large radius (a pill) is scrambled on WebGL or WebGPU | before 20.20 `strokeRoundRect` did not limit the radius to half the shorter side as the fill does; upgrade |
+| a hole that starts with a curve is torn open, `arcTo()` loops round a corner to the left, or part of an `ellipse()` is closed by a line | before 20.24 the engine's `Path2D` differed from the browser's there: `renderer.path2D` on every renderer, `renderer.arcTo()` and the curves on WebGL and WebGPU; upgrade |
 | a hole in a path fills in, on Canvas only | it is wound the same way as the outline; wind it the opposite way |
 | a filled path or polygon misses part of its shape, or fills part of a hole, on WebGL or WebGPU only | before 20.21 the triangulation went wrong on some outlines of over 80 points, and on holes touching each other; upgrade |
 | `fill(new Path2D(...))` throws `Invalid geometry for fill/stroke` | that is the browser's `Path2D`; build on `renderer.path2D` and call `fill()` |
