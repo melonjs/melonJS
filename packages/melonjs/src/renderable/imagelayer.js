@@ -345,9 +345,14 @@ export default class ImageLayer extends Sprite {
 		let x, y;
 
 		if (rx === 0 && ry === 0) {
-			// static image
-			x = this.pos.x + ax * (bw - width);
-			y = this.pos.y + ay * (bh - height);
+			// static image. On a tiling axis the layer is Infinity wide/high, so
+			// there is no room left to anchor it in: it starts where it is put
+			x = this.repeatX
+				? wrapOffset(this.pos.x, this.image.width)
+				: this.pos.x + ax * (bw - width);
+			y = this.repeatY
+				? wrapOffset(this.pos.y, this.image.height)
+				: this.pos.y + ay * (bh - height);
 		} else {
 			// parallax — compute position from the current viewport passed to
 			// draw(), where it looks: its position shifted by its offset

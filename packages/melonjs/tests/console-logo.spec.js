@@ -5,7 +5,7 @@
  * `consoleHeader` is on, so this file creates its applications in order.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bannerArgs, logoMessage } from "../src/application/logo.ts";
+import { bannerArgs, drawsLogo, logoMessage } from "../src/application/logo.ts";
 import { Application, version } from "../src/index.js";
 
 /** the text of a logo message, its lines, without the `%c` */
@@ -63,16 +63,11 @@ describe("the logo", () => {
 		);
 	});
 
-	it("is the same characters with no colours for Safari, whose console can lose them", () => {
-		const plain = logoMessage(true, true);
-		expect(plain).toHaveLength(1);
-		expect(plain[0]).not.toContain("%c");
-		// two colours in one character are one with its two halves filled
-		const colored = linesOf(logoMessage(true)[0]);
-		linesOf(plain[0]).forEach((line, y) => {
-			expect(line.replace(/█/g, "▀")).toBe(colored[y].replace(/█/g, "▀"));
-		});
-		expect(bannerArgs(true, true, true)).toEqual(plain);
+	it("is drawn on a page a person opens, but for Safari, whose console can lose the styles", () => {
+		expect(drawsLogo(true, false, false)).toBe(true);
+		expect(drawsLogo(true, false, true)).toBe(false);
+		expect(drawsLogo(true, true, false)).toBe(false);
+		expect(drawsLogo(false, false, false)).toBe(false);
 	});
 
 	it("is the version and the address on one line where it is not drawn", () => {

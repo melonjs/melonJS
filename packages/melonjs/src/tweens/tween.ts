@@ -413,7 +413,7 @@ export default class Tween {
 
 	/**
 	 * Define the target property values and tween options.
-	 * @param properties - target property values to tween to (e.g. `{ x: 200, y: 100 }`)
+	 * @param properties - target property values to tween to (e.g. `{ x: 200, y: 100 }`). A string is relative to the value the tween starts from (e.g. `{ x: "+50" }`)
 	 * @param [options] - tween configuration
 	 * @param [options.duration] - tween duration in milliseconds
 	 * @param [options.easing] - easing function (e.g. `Tween.Easing.Quadratic.InOut`)
@@ -786,33 +786,37 @@ export default class Tween {
 
 				// reassign starting values, restart by making startTime = now
 				for (const property in this._valuesStartRepeat) {
-					if (typeof this._valuesEnd[property] === "string") {
-						this._valuesStartRepeat[property] =
-							// @ts-expect-error todo
-							// eslint-disable-next-line @typescript-eslint/restrict-plus-operands
-							this._valuesStartRepeat[property] +
-							// @ts-ignore
-							parseFloat(this._valuesEnd[property]);
+					const end = this._valuesEnd[property];
+					if (this._yoyo && Array.isArray(end)) {
+						// A path plays back the way it came. Swapping it with
+						// the start value, as for a number, put the array in
+						// `_valuesStart` and a number in `_valuesEnd`, and the
+						// return leg computed NaN. `update()` reads a path from
+						// `_valuesEnd` alone, so reversing it is the whole swap.
+						this._valuesEnd[property] = end.slice().reverse();
+						continue;
 					}
-
-					if (this._yoyo) {
-						const end = this._valuesEnd[property];
-						if (Array.isArray(end)) {
-							// A path plays back the way it came. Swapping it with
-							// the start value, as for a number, put the array in
-							// `_valuesStart` and a number in `_valuesEnd`, and the
-							// return leg computed NaN. `update()` reads a path from
-							// `_valuesEnd` alone, so reversing it is the whole swap.
-							this._valuesEnd[property] = end.slice().reverse();
-							continue;
+					const from = this._valuesStartRepeat[property] as number;
+					let reached = end;
+					if (typeof end === "string") {
+						const parsed = parseFloat(end);
+						if (isNaN(parsed)) {
+							continue; // skipped by the update above too
 						}
-						const tmp = this._valuesStartRepeat[property];
-						this._valuesStartRepeat[property] = end;
-						this._valuesEnd[property] = tmp;
+						// a relative value ("+10") counts from where its cycle
+						// began, and the next cycle goes on from there
+						reached = from + parsed;
+						this._valuesStartRepeat[property] = reached;
+					}
+					if (this._yoyo) {
+						// swap the two numbers: with the relative string itself as
+						// the start value, `update()` joined it to the sum, and
+						// "+10" + 5 is "+105"
+						this._valuesStartRepeat[property] = reached;
+						this._valuesEnd[property] = from;
 					}
 					this._valuesStart[property] = this._valuesStartRepeat[property];
 				}
-
 				if (this._yoyo) {
 					this._reversed = !this._reversed;
 				}

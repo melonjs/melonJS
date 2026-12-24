@@ -24,7 +24,7 @@
 - UIPanel: `modal: true` keeps the keyboard and gamepad focus inside a popup, so the arrows no longer reach the buttons behind it
 
 ### Fixed
-- Audio: with `audio.setListener()` on a `Camera2d` that is turned, what is on the right of the screen is heard on the right
+- Audio: with `audio.setListener()` on a `Camera2d` that is turned, what is on the right of the screen is heard on the right, as it already was with a `Camera3d`
 - Camera2d: a positive `roll` turns the camera clockwise, as `Camera3d#roll` does, so the world tilts anticlockwise on the screen. It turned the other way: a game that sets the `roll` of a 2D camera changes its sign to look the same
 - Camera2d: a turned or scaled camera (`roll`, `rotate()`, `scale()`) does so about the middle of the view, wherever it is in the world, and on Canvas too, where it did not turn at all. `worldToLocal()` and `localToWorld()` match what is drawn, and the corners of the view are no longer left empty
 - Camera2d, Camera3d: a camera that follows with `damping` stops during a pause, where it went on to its target over a world that stood still. It goes on with `updateWhenPaused`, set on it or on what it follows
@@ -35,12 +35,19 @@
 - Container: sorted on `"y"`, it puts in front what is lower on the screen while the camera is turned, where it kept to the world's `y`; `"x"` goes across the screen in the same way
 - Container: under a `Camera3d`, `moveToTop()` puts a HUD panel in front and `moveToBottom()` behind, where they did the opposite, and a dragged `UIPanel` comes to the front. What stands in the scene keeps its own depth
 - Container, GLTFModel: the children of a subclass with its own `onActivateEvent()` or `onDeactivateEvent()` are told too when it does not call `super`; the parts of such a model were drawn beside its place under a `Camera3d`
+- Geometry: `Ellipse.transform()` gives the ellipse the matrix makes: a rotated one mirrored or stretched one way leaned to the wrong side or grew along the wrong axis, and a skew was dropped (thanks @Jivhesh)
+- ImageLayer: a repeating layer with a `ratio` of 0, which stays still on the screen, was missing on WebGL (since 19.7) and WebGPU, and on Canvas it was drawn from the corner: its place came out as `NaN`. It is drawn, from where it is put. On Canvas, put the layer at 0, 0 if you want it in the corner as before (thanks @AurkoDatta)
 - Input: a pointer event registered on `app.viewport` answers anywhere on the screen, where a press near the edges was missed with a camera zoomed out, turned or with an `offset`
 - Input: `getAxis()` and `getVector()` read an on-screen button held while an on-screen stick leans; steering a car with one thumb used to let go of the gas under the other
 - Level: `level.getCurrentLevel()` and `getCurrentLevelId()` give nothing until a level is loaded, where they gave the first one the loader had read
+- Path2D: a path has the shape the browser's `Path2D` gives it, for `renderer.path2D` on every renderer and for `renderer.arcTo()` and the curves on WebGL and WebGPU. A curve or an `arcTo()` right after a `moveTo()` started from the last point drawn, so a hole whose outline starts with a curve was torn open; `arcTo()` rounds a corner to the left too, and draws a line where there is no corner instead of writing `NaN`; `ellipse()` over part of a turn stops at its end angle instead of coming back to its start; `arc()` and `ellipse()` no longer turn all the way round for angles that lie more than a turn back (thanks @Jivhesh)
 - Physics: on the built-in adapter, a renderable that was scaled, flipped or rotated stays so when its body turns
+- Physics: on the built-in adapter, an ellipse always collides as the same polygon. `Ellipse.toPolygon(segments)` kept the first one for any number of segments, so asking for a coarse one changed what the ellipse collides as; it now returns the number asked for (thanks @Jivhesh)
 - Tiled: a layer of an orthogonal map is drawn on the GPU as long as its own tiles allow it. One collection of images, or one tileset with an offset, sent every layer of the map to the slower CPU path, also when only the objects used it
 - Tiled: a rotated ellipse object collides where Tiled shows it, where its body stood in the place it had before the turn
+- Timer: a timeout or an interval cleared with `timer.clearTimeout()` or `timer.clearInterval()` in another timer's callback no longer runs when both were due on the same frame (thanks @xfurqan0)
+- Tween: a relative target (`to({ x: "+100" })`) with `yoyo` no longer turns the property into a string on the way back: it returns to its start and repeats the same distance (thanks @Jivhesh)
+- Tween: `Interpolation.CatmullRom` on a closed path no longer returns `NaN` when the easing overshoots (`Elastic`, `Back`): it goes on round the path (thanks @Jivhesh)
 - TypeScript: a `Sprite` or a `GLTFModel` can be passed where a `Renderable` is asked for, such as `camera.follow(sprite)`. Their `update()` was declared protected: a subclass that wrote `protected override update` writes `override update` instead
 - TypeScript: `getChildByType(Coin)` gives `Coin`s, `Matrix2d#apply()` and `Matrix3d#apply()` give back the type of vector they were given, and `TMXObject#points` and `shapes` say what they hold
 

@@ -1575,6 +1575,7 @@ yourself through `adapter.world` with `world.removeImpulseJoint()` /
 | a circle body is shoved by a polygon it is nowhere near (built-in) | before 20.13 a counter-clockwise polygon (Tiled, mirrored with `scale(-1, 1)`) had inward edge normals; upgrade |
 | a body with an `Ellipse` mirrored with `scale(-1, 1)` misses collisions, and rays pass through it (built-in) | before 20.21 a negative scale or size turned the ellipse's radii and bounds inside out; upgrade |
 | `raycast` throws "reading 'x'" / "reading 'length'" (built-in) | before 20.13 a body carrying a `Point`, `Sphere` or `Box3d` broke the ray walk; upgrade |
+| an `Ellipse` leans the wrong way, or grows along the wrong axis, after `transform(matrix)` | before 20.24 a rotated ellipse took a mirror or a one-way stretch along its own axes, and a skew was dropped; upgrade |
 | a ray passes through a rotated ellipse, or stops short of it (built-in) | before 20.13 the raycast ignored `Ellipse#angle`; upgrade |
 | a ray, or `queryAABB`, misses a shape that reaches beyond its renderable, such as a level's ground (built-in) | before 20.21 both only looked within the renderable's bounds; upgrade |
 | the debug hitbox does not follow a spinning body | pre-1.2.1 matter-adapter / pre-1.3.1 planck-adapter returned the authored shapes rather than the rotated ones |

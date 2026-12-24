@@ -3,7 +3,7 @@ import type { ExampleMeta } from "../../catalog/types";
 export default {
 	title: "SVG Shapes",
 	description:
-		"Rendering complex shapes via SVG path parsing (M, L, Q, C, A commands) on both WebGL and Canvas.",
+		"Forty shapes drawn from SVG paths (M, L, Q, C and A commands) and Path2D calls: curves, arcs, rounded corners and holes, the same on WebGPU, WebGL and Canvas.",
 	slug: "svg-shapes",
 	module: "ExampleSVGShapes.tsx",
 	component: "ExampleSVGShapes",

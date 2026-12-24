@@ -12,7 +12,8 @@ export const placeName = (place: number) => {
 
 /** A time in milliseconds, as "1:02.3". */
 export const clockTime = (time: number) => {
-	const seconds = time / 1000;
-	const minutes = Math.floor(seconds / 60);
-	return `${minutes}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
+	// rounded first: 59.96 seconds are 1:00.0, not 0:60.0
+	const tenths = Math.round(time / 100);
+	const seconds = ((tenths % 600) / 10).toFixed(1).padStart(4, "0");
+	return `${Math.floor(tenths / 600)}:${seconds}`;
 };

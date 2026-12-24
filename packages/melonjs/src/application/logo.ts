@@ -130,12 +130,11 @@ function css(rgb: RGB): string {
  * one style, and the styles. The wordmark sits beside the mark, and the
  * version and the address under the wordmark.
  * @param dark - whether the console is dark, which the wordmark is drawn light on
- * @param [plain] - the characters alone, with no colour: a message with no styles
  * @returns what to pass to `console.log`: the format, then the styles
  * @ignore
  * @internal
  */
-export function logoMessage(dark: boolean, plain = false): string[] {
+export function logoMessage(dark: boolean): string[] {
 	const mark = drawMark();
 	const word = drawWord(dark ? LIGHT : DARK);
 	// the wordmark three columns right of the mark, from its ninth row
@@ -153,7 +152,7 @@ export function logoMessage(dark: boolean, plain = false): string[] {
 	const styles: string[] = [];
 	let last = "";
 	const add = (style: string, text: string) => {
-		if (!plain && style !== last) {
+		if (style !== last) {
 			format += "%c";
 			styles.push(style);
 			last = style;
@@ -173,7 +172,7 @@ export function logoMessage(dark: boolean, plain = false): string[] {
 			const down = bottom[x];
 			if (up === null && down === null) {
 				add(BASE, " ");
-			} else if (up !== null && (up === down || (plain && down !== null))) {
+			} else if (up !== null && up === down) {
 				add(`${BASE};color:${css(up)}`, "█");
 			} else if (up !== null) {
 				add(
@@ -199,25 +198,36 @@ export function logoMessage(dark: boolean, plain = false): string[] {
 /**
  * What the console header starts with: the logo, or the version and the
  * address on one line.
- * @param styled - whether the console draws the logo: false where it takes no
- * styles (Node.js, nx.js, a worker), and where a script drives the browser
- * (Playwright, Puppeteer, `navigator.webdriver`) and reads the console as text
+ * @param styled - whether the console draws the logo (see {@link drawsLogo})
  * @param [dark] - whether the console is dark, which the wordmark is drawn light on
- * @param [plain] - whether to leave the logo's colours out: Safari keeps the
- * text of a message logged before its console is opened, but not the styles,
- * and shows every `%c` when it is
  * @returns what to pass to `console.log`
  * @ignore
  * @internal
  */
-export function bannerArgs(
-	styled: boolean,
-	dark = true,
-	plain = false,
-): string[] {
-	return styled
-		? logoMessage(dark, plain)
-		: [`melonJS 2 (v${version}) | ${SITE}`];
+export function bannerArgs(styled: boolean, dark = true): string[] {
+	return styled ? logoMessage(dark) : [`melonJS 2 (v${version}) | ${SITE}`];
+}
+
+/**
+ * Whether the console draws the logo. It does not where it takes no styles
+ * (Node.js, nx.js, a worker), and a script that drives the browser
+ * (Playwright, Puppeteer) reads the console as text. Safari keeps the text of
+ * a message logged before its console is opened, but not the styles: it shows
+ * every `%c`, in a font whose characters are not all as wide, which leaves
+ * nothing of the logo in line.
+ * @param page - whether there is a page
+ * @param scripted - whether a script drives the browser
+ * @param safari - whether the browser is Safari
+ * @returns true where it does
+ * @ignore
+ * @internal
+ */
+export function drawsLogo(
+	page: boolean,
+	scripted: boolean,
+	safari: boolean,
+): boolean {
+	return page && !scripted && !safari;
 }
 
 /** whether the banner has been shown on this page */
@@ -234,14 +244,15 @@ export function consoleLogo(): void {
 		return;
 	}
 	shown = true;
-	const styled =
-		typeof globalThis.document !== "undefined" &&
-		!globalThis.navigator.webdriver;
+	const styled = drawsLogo(
+		typeof globalThis.document !== "undefined",
+		globalThis.navigator?.webdriver ?? false,
+		appleVendor,
+	);
 	console.log(
 		...bannerArgs(
 			styled,
 			styled && globalThis.matchMedia("(prefers-color-scheme: dark)").matches,
-			appleVendor,
 		),
 	);
 }
