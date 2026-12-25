@@ -6,7 +6,7 @@ import {
 	Vector2,
 } from "@esotericsoftware/spine-core";
 import * as spineWebGL from "@esotericsoftware/spine-webgl";
-import { Matrix3d, plugin, Renderable } from "melonjs";
+import { Camera3d, Matrix3d, plugin, Renderable, Vector3d } from "melonjs";
 import { drawDebug } from "./debug.js";
 import { drawOutsideTheEngine, getManagedContext } from "./glContext.js";
 import SkeletonRenderer from "./SkeletonRenderer.js";
@@ -17,11 +17,20 @@ import WebGPUSpineBatcher from "./WebGPUSpineBatcher.js";
 /**
  * additional import for TypeScript
  * @import { Bone, Slot, TrackEntry } from "@esotericsoftware/spine-core";
- * @import { Bounds, CanvasRenderer, Quaternion, Vector3d, WebGLRenderer, WebGPURenderer } from "melonjs";
+ * @import { Bounds, Camera2d, CanvasRenderer, Frustum, Quaternion, WebGLRenderer, WebGPURenderer } from "melonjs";
  */
 
 // the model-view-projection of Spine's debug renderer, reused every frame
 const debugMVP = new Matrix3d();
+
+// the axes of a billboard and the transforms that turn it, reused by every
+// draw (one runs at a time)
+const billboardRight = new Vector3d();
+const billboardDown = new Vector3d();
+const billboardNormal = new Vector3d();
+const billboardTurn = new Matrix3d();
+const billboardInverse = new Matrix3d();
+const billboardTransform = new Matrix3d();
 
 // Spine 4.3 ships an official Y-down switch — every Spine integration that
 // targets a Y-down coordinate system does this.
@@ -31,6 +40,22 @@ Skeleton.yDown = true;
 
 // a temporary array used for skeleton.getBounds();
 const tempArray = [];
+
+/**
+ * How far from an object's position a point of its plane is drawn.
+ * @param {ArrayLike<number>} m - the values of the object's transform
+ * @param {number} x - the point, from the position
+ * @param {number} y - the point, from the position
+ * @returns {number} the distance
+ * @ignore
+ */
+function reach(m, x, y) {
+	return Math.hypot(
+		m[0] * x + m[4] * y + m[12],
+		m[1] * x + m[5] * y + m[13],
+		m[2] * x + m[6] * y + m[14],
+	);
+}
 
 /**
  * Union of the five concrete constraint classes Spine 4.3 exposes via
@@ -92,6 +117,7 @@ export default class Spine extends Renderable {
 	 * @param {string} [settings.atlasFile] - the name of the atlasFile to be used to create this spine animation
 	 * @param {string} [settings.jsonFile] - the name of the jsonFile to be used to create this spine animation
 	 * @param {number} [settings.mixTime = 0.2] - the default mix duration to use when no mix duration has been defined between two animations.
+	 * @param {boolean|string} [settings.billboard=false] - billboard mode under a `Camera3d`: `false` (a flat skeleton in its XY plane), `true` / `"cylindrical"` (faces the camera and stays upright) or `"spherical"` (faces the camera on all axes). See {@link Spine#billboard}.
 	 * @example
 	 * import Spine, { SpinePlugin } from '@melonjs/spine-plugin';
 	 * import * as me from 'melonjs';
@@ -202,6 +228,35 @@ export default class Spine extends Renderable {
 
 		// default mixTime
 		this.mixTime = settings.mixTime ?? 0.2;
+
+		/**
+		 * Billboard mode: keeps the skeleton facing the `Camera3d` that draws
+		 * it, turned around its position (`pos` and `depth`), with the same
+		 * values as `Sprite3d#billboard`:
+		 * - `false` (default) / `"none"`: a flat skeleton in its XY plane, which a
+		 *   camera that orbits or pitches sees edge-on.
+		 * - `true` / `"cylindrical"`: faces the camera and stays upright
+		 *   (turns around the world's up axis alone). For a character in a
+		 *   2.5D scene.
+		 * - `"spherical"`: faces the camera on all axes.
+		 *
+		 * Only under a `Camera3d`, on WebGL and WebGPU: a 2D camera has no
+		 * orientation to face, and the skeleton is drawn flat, as is one
+		 * that is `floating`, or in a floating container. The skeleton is
+		 * turned whole, mesh and clipped attachments included, inside the
+		 * object's own transform: `scale()` sizes it and `rotate()` rolls it
+		 * in the plane that faces the camera (where a `Sprite3d` billboard
+		 * ignores `rotate()`). Rotated around another axis than Z, by an angle
+		 * or a quaternion, it leans out of that plane instead, by as much
+		 * whichever side the camera is on. A container that is itself
+		 * rotated turns it away from the camera. The bounds stay those of the
+		 * flat skeleton, a `mask` is not turned with it, and it is drawn in
+		 * the world's sort order, with no depth test against meshes, like a
+		 * `Sprite`.
+		 * @type {boolean|string}
+		 * @default false
+		 */
+		this.billboard = settings.billboard ?? false;
 
 		if (settings.jsonFile) {
 			this.jsonFile = settings.jsonFile;
@@ -327,7 +382,8 @@ export default class Spine extends Renderable {
 
 	/**
 	 * Rotate this Spine object around its position, by the specified angle
-	 * (in radians) or by the rotation a quaternion holds.
+	 * (in radians) or by the rotation a quaternion holds. A billboard is
+	 * rotated as it faces the camera, see {@link Spine#billboard}.
 	 * @param {number|Quaternion} angle - The angle to rotate (in radians), or a quaternion
 	 * @param {Vector3d} [v] - the axis to rotate around (defaults to the Z axis, for a 2D rotation); not used with a quaternion
 	 * @returns {this} Reference to this object for method chaining
@@ -407,6 +463,43 @@ export default class Spine extends Renderable {
 	}
 
 	/**
+	 * Whether any of the skeleton may be in a frustum: a sphere round its
+	 * position that reaches the farthest corner of its box, once through the
+	 * object's transform, which holds it however a billboard is turned and
+	 * however `rotate()` turns it in depth. The one a `Camera3d` tries first
+	 * is as large as the bounds, which are flat, and round the position too,
+	 * and a skeleton is laid out from its root: all of a character is above
+	 * its feet, and it was culled, and no longer animated, with half of it
+	 * still in view.
+	 * @param {Frustum} frustum - the frustum
+	 * @returns {boolean} false when none of it is
+	 * @ignore
+	 */
+	_isInFrustum(frustum) {
+		if (typeof this.skeleton === "undefined") {
+			return false;
+		}
+		// the skeleton's box from its position, as `updateBounds` read it
+		const m = this.currentTransform.val;
+		const left = this.boneOffset.x - this.skeleton.x;
+		const top = this.boneOffset.y - this.skeleton.y;
+		const right = left + this.boneSize.x;
+		const bottom = top + this.boneSize.y;
+		const at = this.getAbsolutePosition();
+		return frustum.intersectsSphere(
+			at.x,
+			at.y,
+			at.z,
+			Math.max(
+				reach(m, left, top),
+				reach(m, right, top),
+				reach(m, left, bottom),
+				reach(m, right, bottom),
+			),
+		);
+	}
+
+	/**
 	 * Update function (automatically called by melonJS).
 	 * @param {number} dt - time since the last update in milliseconds.
 	 * @returns {boolean} true if the renderable is dirty
@@ -437,16 +530,97 @@ export default class Spine extends Renderable {
 	}
 
 	/**
+	 * Turn what is drawn next to face the given camera, around this object's
+	 * position, as its billboard mode asks.
+	 * @param {WebGLRenderer|WebGPURenderer} renderer - A renderer instance.
+	 * @param {Camera3d} camera - the camera drawing this object
+	 * @ignore
+	 */
+	_faceCamera(renderer, camera) {
+		// The camera's axes in the world. Its "up" is +Y, which is down the
+		// screen in the engine's Y-down space, as the y of a skeleton is: a
+		// skeleton laid on its right and its down faces the camera unmirrored.
+		const right = billboardRight;
+		const down = billboardDown;
+		const normal = billboardNormal;
+		camera.getBasis(right, down, normal);
+
+		if (this.billboard === true || this.billboard === "cylindrical") {
+			// upright: down is the world's, and right is level, across the
+			// way the camera looks (as `Sprite3d`: forward × up). Looking
+			// straight up or down, the camera's own right is kept.
+			const level = Math.hypot(normal.x, normal.z);
+			if (level >= 1e-4) {
+				right.set(normal.z / level, 0, -normal.x / level);
+			}
+			down.set(0, 1, 0);
+			// right × down
+			normal.set(-right.z, 0, right.x);
+		}
+
+		const turn = billboardTurn.setTransform(
+			right.x,
+			right.y,
+			right.z,
+			0,
+			down.x,
+			down.y,
+			down.z,
+			0,
+			normal.x,
+			normal.y,
+			normal.z,
+			0,
+			0,
+			0,
+			0,
+			1,
+		);
+
+		// Around the object's position, and before its own transform, which
+		// `preDraw` has already put on the renderer: undone, turned, put
+		// back. Turned after it, a `scale()` would stretch the skeleton
+		// along the world's axes and not its own.
+		const depth = renderer.currentDepth;
+		const transform = billboardTransform
+			.identity()
+			.translate(this.pos.x, this.pos.y, depth);
+		const transformed =
+			this.autoTransform === true && !this.currentTransform.isIdentity();
+		if (transformed) {
+			transform.multiply(billboardInverse.copy(this.currentTransform).invert());
+		}
+		transform.multiply(turn);
+		if (transformed) {
+			transform.multiply(this.currentTransform);
+		}
+		renderer.transform(transform.translate(-this.pos.x, -this.pos.y, -depth));
+	}
+
+	/**
 	 * Draw this Spine object using the appropriate renderer.
 	 * On the GPU backends it uses the melonJS spine batcher for two-color
 	 * tinted rendering (`WebGLSpineBatcher` / `WebGPUSpineBatcher`);
 	 * otherwise it falls back to the canvas skeleton renderer.
 	 *
 	 * @param {CanvasRenderer|WebGLRenderer|WebGPURenderer} renderer - A renderer instance.
+	 * @param {Camera2d} [viewport] - the camera drawing this object, which a billboard faces
 	 */
-	draw(renderer) {
+	draw(renderer, viewport) {
 		if (typeof this.skeleton === "undefined") {
 			return;
+		}
+
+		// a billboard faces the camera that draws it (given for each draw, so
+		// with several cameras it faces each in turn)
+		if (
+			this.billboard !== false &&
+			this.billboard !== "none" &&
+			(this.isWebGL || this.isWebGPU) &&
+			viewport instanceof Camera3d &&
+			this.isFloating !== true
+		) {
+			this._faceCamera(renderer, viewport);
 		}
 
 		// apply melonJS tint and opacity to the Spine skeleton color. The
@@ -497,9 +671,12 @@ export default class Spine extends Renderable {
 					this.shapesShader.bind();
 					this.shapesShader.setUniform4x4f(
 						this.runtime.Shader.MVP_MATRIX,
+						// (its vertices have no z: at the object's depth, as
+						// the skeleton is)
 						debugMVP
 							.copy(renderer.projectionMatrix)
 							.multiply(renderer.currentTransform)
+							.translate(0, 0, renderer.currentDepth)
 							.toArray(),
 					);
 					this.shapes.begin(this.shapesShader);
