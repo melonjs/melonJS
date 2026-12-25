@@ -1,6 +1,6 @@
 # Changelog
 
-## [20.24.2] (melonJS 2) - _2026-12-25_
+## [20.24.2] (melonJS 2) - _unreleased_
 
 ### Fixed
 - Tiled: the camera reaches every painted tile of an infinite map whose tile layers are inside group layers. It stopped at the map's own size, and a player who walked past it left the screen (thanks @DaniilPak)
