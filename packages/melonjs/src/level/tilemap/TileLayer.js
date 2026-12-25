@@ -40,6 +40,8 @@ import Tile from "./Tile.js";
  * @import Tileset from "./Tileset.js";
  * @import TilesetGroup from "./TilesetGroup.js";
  * @import Camera2d from "../../camera/camera2d.ts";
+ * @import {Bounds} from "../../physics/bounds.ts";
+ * @import {Color} from "../../math/color.ts";
  */
 // flip-mask bit layout for layerData's G channel
 export { FLIP_AD_BIT, FLIP_H_BIT, FLIP_V_BIT, ROTATE_120_BIT };

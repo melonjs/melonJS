@@ -136,7 +136,11 @@ export default class Broadphase {
 	/** the world this broadphase belongs to */
 	world: World;
 
-	/** the tree of the objects' boxes */
+	/**
+	 * the tree of the objects' boxes
+	 * @ignore
+	 * @internal
+	 */
 	tree: BVH<BroadphaseItem>;
 
 	/**

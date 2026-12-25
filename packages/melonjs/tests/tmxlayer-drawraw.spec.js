@@ -5,7 +5,7 @@ import {
 	TMX_FLIP_H,
 	TMX_FLIP_V,
 } from "../src/level/tiled/constants.js";
-import Tile, { buildFlipTransform } from "../src/level/tiled/TMXTile.js";
+import Tile, { buildFlipTransform } from "../src/level/tilemap/Tile.js";
 import { imgList } from "../src/loader/cache.js";
 import { Matrix2d } from "../src/math/matrix2d.ts";
 
