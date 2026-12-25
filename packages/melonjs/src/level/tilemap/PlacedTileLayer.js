@@ -20,6 +20,7 @@ import {
  * @import Tileset from "./Tileset.js";
  * @import {Bounds} from "../../physics/bounds.ts";
  * @import Camera2d from "../../camera/camera2d.ts";
+ * @import {Color} from "../../math/color.ts";
  */
 
 // where the view starts in a layer's coordinates, while it is drawn

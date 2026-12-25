@@ -1,4 +1,3 @@
-import { Jsonifiable } from "type-fest";
 import { isStringArray } from "../utils/utils.js";
 import { getLocalStorage } from "./dom.ts";
 import { BOOT, once } from "./event.js";
@@ -231,6 +230,24 @@ once(BOOT, () => {
 });
 
 /**
+ * `T` where it can be saved, and `never` for the part of it that cannot: a
+ * function, or an object with methods, which JSON does not give back. An
+ * object that says itself how it is written (`toJSON`, as a `Date` does) can.
+ *
+ * It goes through the fields one by one, rather than being one type every
+ * value fits, because an object typed by an `interface` never fits such a type.
+ */
+type Savable<T> = T extends string | number | boolean | null | undefined
+	? T
+	: T extends { toJSON: () => unknown }
+		? T
+		: T extends (...args: never[]) => unknown
+			? never
+			: T extends object
+				? { [K in keyof T]: Savable<T[K]> }
+				: never;
+
+/**
  * The shape of the {@link save} namespace.
  *
  * Declared rather than left as a bare index signature: typed as
@@ -260,7 +277,7 @@ export interface SaveAPI {
 	 * const store = me.save.add({ score : 0, lives : 3 });
 	 * store.lives -= 1;
 	 */
-	add<T extends Record<string, Jsonifiable>>(props: T): this & T;
+	add<T extends { [K in keyof T]: Savable<T[K]> }>(props: T): this & T;
 
 	/**
 	 * Remove a key from the storage. The key stays registered: setting it
@@ -398,10 +415,10 @@ const save: SaveAPI = {
 	 * // get or set the value through me.save
 	 * me.save.score = 1000;
 	 */
-	add<T extends Record<string, Jsonifiable>>(props: T) {
+	add<T extends { [K in keyof T]: Savable<T[K]> }>(props: T) {
 		const obj = save;
 
-		for (const key of Object.keys(props)) {
+		for (const [key, value] of Object.entries(props)) {
 			if (isReserved(key)) {
 				continue;
 			}
@@ -413,13 +430,13 @@ const save: SaveAPI = {
 				get() {
 					return data[key];
 				},
-				set(value) {
+				set(written) {
 					// a key written again after `remove()` keeps its accessor but
 					// had left the index, so the value reached the storage and
 					// was never read back: boot restores only the keys listed
 					// in "me.save"
 					const listed = key in data;
-					data[key] = value;
+					data[key] = written;
 					saveKey(key);
 					if (!listed) {
 						saveIndex();
@@ -428,7 +445,7 @@ const save: SaveAPI = {
 			});
 
 			if (!(key in data)) {
-				save[key] = props[key];
+				save[key] = value;
 			}
 		}
 

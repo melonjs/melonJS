@@ -71,7 +71,6 @@
 		"serve": "^14.2.8",
 		"tsconfig": "workspace:^",
 		"tsx": "^4.23.16",
-		"type-fest": "^5.8.0",
 		"typedoc": "^0.28.20",
 		"typescript": "^6.0.2",
 		"vite": "8.4.6",

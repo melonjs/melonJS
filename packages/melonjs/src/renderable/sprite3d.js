@@ -9,6 +9,7 @@ import Mesh from "./mesh.js";
 
 /**
  * additional import for TypeScript
+ * @import {CompressedImage} from "../loader/parsers/compressed_textures/compressed_image.js";
  * @import {Vector2d} from "../math/vector2d.ts";
  */
 // reusable basis vectors for the billboard projection (one draw runs at a time)

@@ -4,7 +4,6 @@ import { ServerResponse } from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { playwright } from "@vitest/browser-playwright";
-import { PackageJson } from "type-fest";
 import { default as glsl } from "vite-plugin-glsl";
 import { defineConfig, type Plugin } from "vitest/config";
 import { stripShaderComments } from "./scripts/strip-shader-comments.ts";
@@ -15,7 +14,7 @@ const packageJson = (
 	await import("../../package.json", {
 		with: { type: "json" },
 	})
-).default as PackageJson.PackageJsonStandard;
+).default as { version?: string };
 
 const version = packageJson.version;
 if (!version) {
