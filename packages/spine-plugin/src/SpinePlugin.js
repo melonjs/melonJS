@@ -10,6 +10,11 @@ import AssetManager from "./AssetManager";
 import Spine from "./Spine.js";
 
 /**
+ * additional import for TypeScript
+ * @import { Application } from "melonjs";
+ */
+
+/**
  * a Spine 4.x plugin implementation for melonJS
  * @augments plugin.BasePlugin
  * @category Plugins

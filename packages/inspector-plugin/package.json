@@ -83,7 +83,7 @@
 		"build:watch": "tsx scripts/build.ts watch",
 		"prepublishOnly": "pnpm clean && pnpm build",
 		"clean": "tsx scripts/clean.ts",
-		"types": "tsc --project tsconfig.build.json",
+		"types": "tsc --project tsconfig.build.json && tsx ../../scripts/check-plugin-types.ts @modelcontextprotocol/sdk zod",
 		"tsc:watch": "tsc --project tsconfig.build.json --watch --noUnusedParameters false --noUnusedLocals false --preserveWatchOutput",
 		"test": "vitest run && vitest run --config vitest.mcp.config.ts",
 		"test:types": "tsc",

@@ -6,6 +6,12 @@ import {
 import { Color as MColor, Math as MMath } from "melonjs";
 import { clippingPolygons } from "./clipping.js";
 
+/**
+ * additional import for TypeScript
+ * @import { Bone, NumberArrayLike, Skeleton, Slot, SlotPose, TextureRegion } from "@esotericsoftware/spine-core";
+ * @import { CanvasRenderer } from "melonjs";
+ */
+
 // World vertices are stored positions-only (stride 2). UVs come straight
 // from the spine sequence (`sequence.getUVs(index)`), passed to drawMesh
 // alongside the position buffer — no interleave step, no copy.

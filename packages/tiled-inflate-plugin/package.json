@@ -57,7 +57,7 @@
 		"build": "tsx scripts/build.ts && pnpm types",
 		"prepublishOnly": "pnpm clean && pnpm build",
 		"clean": "tsx scripts/clean.ts",
-		"types": "tsc --project tsconfig.build.json",
+		"types": "tsc --project tsconfig.build.json && tsx ../../scripts/check-plugin-types.ts",
 		"test": "vitest run",
 		"test:types": "tsc",
 		"lint": "eslint ."
