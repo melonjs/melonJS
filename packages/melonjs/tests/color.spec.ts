@@ -752,6 +752,30 @@ describe("Color", () => {
 			expect(uint32).toEqual(0x80ff0000);
 		});
 
+		it("an alpha past 1 is opaque, and one below 0 transparent", () => {
+			// what a light's intensity can be: 1.002 rounds to 256, one more
+			// than its byte holds
+			const color = new Color(255, 0, 0);
+			for (const alpha of [1, 1.002, 1.5, 2]) {
+				expect(color.toUint32(alpha), `alpha ${alpha}`).toEqual(0xffff0000);
+				expect(color.toHex8(alpha), `alpha ${alpha}`).toEqual("#FF0000FF");
+			}
+			for (const alpha of [0, -0.002, -1]) {
+				expect(color.toUint32(alpha), `alpha ${alpha}`).toEqual(0x00ff0000);
+				expect(color.toHex8(alpha), `alpha ${alpha}`).toEqual("#FF000000");
+			}
+		});
+
+		it("every whole byte survives the way through the stored floats", () => {
+			for (let n = 0; n < 256; n++) {
+				const color = new Color(n, 255 - n, n);
+				expect([color.r, color.g, color.b]).toEqual([n, 255 - n, n]);
+				expect(color.toUint32(n / 255)).toEqual(
+					((n << 24) | (n << 16) | ((255 - n) << 8) | n) >>> 0,
+				);
+			}
+		});
+
 		it("should shift the alpha value to the first byte", () => {
 			const color = new Color(0, 0, 0);
 			const uint32 = color.toUint32(0.25);

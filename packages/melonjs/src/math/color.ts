@@ -777,9 +777,11 @@ export class Color {
 		// consumer writes it into a `Uint32Array` or a shader attribute, where
 		// the bit pattern is identical either way; what broke was reading it
 		// back, comparing it, or printing it.
-		return (
-			((Math.round(alpha * 255) << 24) | (ur << 16) | (ug << 8) | ub) >>> 0
-		);
+		// clamped, or an alpha past 1 (a light's intensity can be) spills out of
+		// its byte: 1.002 would round to 256, which is an alpha of 0
+		const ua = Math.round(clamp(alpha, 0, 1) * 255);
+
+		return ((ua << 24) | (ur << 16) | (ug << 8) | ub) >>> 0;
 	}
 
 	/**
@@ -809,7 +811,7 @@ export class Color {
 	 */
 	toHex8(alpha = this.normalizedRGBA[3]) {
 		const a = this.normalizedRGBA;
-		return `#${toHex(Math.round(a[0] * 255))}${toHex(Math.round(a[1] * 255))}${toHex(Math.round(a[2] * 255))}${toHex(Math.round(alpha * 255))}`;
+		return `#${toHex(Math.round(a[0] * 255))}${toHex(Math.round(a[1] * 255))}${toHex(Math.round(a[2] * 255))}${toHex(Math.round(clamp(alpha, 0, 1) * 255))}`;
 	}
 
 	/**
