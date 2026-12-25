@@ -8,6 +8,7 @@
 - Color: `parseCSS()` and `parseRGB()` accept the CSS colors they threw on: `hsl()` and `hsla()`, percentages, decimals, the space syntax (`rgb(255 0 0 / 50%)`), and values out of range, which are clamped (thanks @SwastikTripathi)
 - Color: `setLinear()` with a NaN channel stores 0, not NaN (thanks @SwastikTripathi)
 - Light2d: a light with an `intensity` past 1 is drawn at full strength on WebGL and WebGPU, as on Canvas. At 1.5 it was as dim as at 0.5
+- Audio: when the browser refuses to restart the sound, such as with no output device, the console shows a warning alone, not an error too (`Cannot read properties of undefined (reading 'length')`). A refusal meant for an audio context the engine has already replaced is ignored
 
 ## [20.24.1] (melonJS 2) - _2026-12-25_
 
