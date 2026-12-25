@@ -7,6 +7,7 @@
 - Color: `r`, `g`, `b`, `toHex()`, `toHex8()`, `toRGB()`, `toRGBA()` and `toUint32()` round a channel to the nearest byte instead of cutting it down. A color halfway between black and white was `#7F7F7F` here and `#808080` in CSS, and as a background it was one step darker on Canvas than on WebGL and WebGPU. `setHSL(1 / 3, 1, 0.25)` is now `#008000`, the CSS green (thanks @SwastikTripathi)
 - Color: `setLinear()` with a NaN channel stores 0, not NaN (thanks @SwastikTripathi)
 - Color: `toUint32()` and `toHex8()` take an alpha past 1 as opaque. It spilled out of its byte, so a `Light2d` with an `intensity` of 1.5 was drawn on WebGL and WebGPU at half its strength
+- Color: `parseCSS()` and `parseRGB()` accept the CSS colors they used to throw on: `hsl()` and `hsla()`, percentages (`rgb(50%, 0%, 100%)`, `rgba(0, 0, 0, 50%)`), decimal values (`rgb(127.5, 0, 0)`), the space syntax with a slash alpha (`rgb(255 0 0 / 50%)`), and out of range values, which are clamped as in CSS (thanks @SwastikTripathi)
 
 ## [20.24.1] (melonJS 2) - _2026-12-25_
 

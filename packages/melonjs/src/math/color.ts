@@ -34,8 +34,68 @@ function hue2rgb(p: number, q: number, t: number) {
 }
 
 // CSS allows whitespace around each value and the function name in any case
-const rgbaRx =
-	/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(,\s*([\d.]+)\s*)?\)$/i;
+const colorFnRx = /^(rgba?|hsla?)\(([^()]*)\)$/i;
+// a CSS <number> (decimals and exponents included), optionally a percentage
+// or an angle
+const cssNumberRx =
+	/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|deg|grad|rad|turn)?$/i;
+const angleTurns: Record<string, number> = {
+	"": 360,
+	deg: 360,
+	grad: 400,
+	rad: 2 * Math.PI,
+	turn: 1,
+};
+
+// split on the separator alone and trim after: a pattern that also takes the
+// whitespace around it is slow on a long run of spaces
+function splitTrimmed(text: string, separator: string) {
+	return text.split(separator).map((part) => {
+		return part.trim();
+	});
+}
+
+/**
+ * Split the arguments of a CSS color function, in either the legacy comma
+ * syntax (`255, 0, 0, 0.5`) or the CSS Color 4 space syntax (`255 0 0 / 50%`),
+ * into 3 or 4 [value, unit] pairs.
+ * @ignore
+ */
+function parseColorArgs(args: string): [number, string][] | null {
+	let parts: string[];
+	let alpha: string | undefined;
+	if (args.includes(",")) {
+		parts = splitTrimmed(args, ",");
+		if (parts.length === 4) {
+			alpha = parts.pop();
+		}
+	} else {
+		const slash = splitTrimmed(args, "/");
+		if (slash.length > 2) {
+			return null;
+		}
+		parts = slash[0].split(/\s+/);
+		alpha = slash[1];
+	}
+	if (parts.length !== 3) {
+		return null;
+	}
+	if (typeof alpha !== "undefined") {
+		parts.push(alpha);
+	}
+	const values: [number, string][] = [];
+	for (const part of parts) {
+		const match = cssNumberRx.exec(part);
+		if (!match) {
+			return null;
+		}
+		values.push([
+			+match[1],
+			((match[2] as string | undefined) ?? "").toLowerCase(),
+		]);
+	}
+	return values;
+}
 const hex3Rx = /^#([\da-fA-F])([\da-fA-F])([\da-fA-F])$/;
 const hex4Rx = /^#([\da-fA-F])([\da-fA-F])([\da-fA-F])([\da-fA-F])$/;
 const hex6Rx = /^#([\da-fA-F]{2})([\da-fA-F]{2})([\da-fA-F]{2})$/;
@@ -688,21 +748,51 @@ export class Color {
 	}
 
 	/**
-	 * Parse an RGB or RGBA CSS color string
-	 * @param rgbColor - The RGB or RGBA color string to parse
+	 * Parse an RGB(A) or HSL(A) CSS color string, in the legacy comma syntax
+	 * (`"rgba(255, 0, 0, 0.5)"`) or the CSS Color 4 space syntax
+	 * (`"rgb(255 0 0 / 50%)"`). Values may be decimals or percentages, and
+	 * out of range values are clamped, as in CSS.
+	 * @param rgbColor - The RGB(A) or HSL(A) color string to parse
 	 * @returns Reference to this object for method chaining
 	 */
 	parseRGB(rgbColor: string) {
-		const match = rgbaRx.exec(rgbColor);
-		if (!match) {
+		const match = colorFnRx.exec(rgbColor);
+		const values = match ? parseColorArgs(match[2]) : null;
+		if (!match || !values) {
 			return this.parseHex(rgbColor as `#${string}`);
 		}
-		return this.setColor(
-			+match[1],
-			+match[2],
-			+match[3],
-			typeof match[5] !== "undefined" ? +match[5] : 1,
-		);
+		const [c0, c1, c2, a] = values;
+		let alpha = 1;
+		if (typeof a !== "undefined") {
+			if (a[1] !== "" && a[1] !== "%") {
+				return this.parseHex(rgbColor as `#${string}`);
+			}
+			alpha = a[1] === "%" ? a[0] / 100 : a[0];
+		}
+		if (match[1].toLowerCase().startsWith("hsl")) {
+			const isPercent = (unit: string) => unit === "" || unit === "%";
+			if (!(c0[1] in angleTurns) || !isPercent(c1[1]) || !isPercent(c2[1])) {
+				return this.parseHex(rgbColor as `#${string}`);
+			}
+			// saturation and lightness are percentages (plain numbers in the
+			// CSS Color 4 syntax mean the same)
+			const s = clamp(c1[0] / 100, 0, 1);
+			const l = clamp(c2[0] / 100, 0, 1);
+			this.setHSL(c0[0] / angleTurns[c0[1]], s, l);
+		} else {
+			const channels = [c0, c1, c2].map(([value, unit]) => {
+				if (unit === "%") {
+					return (value * 255) / 100;
+				}
+				return unit === "" ? value : Number.NaN;
+			});
+			if (channels.some(Number.isNaN)) {
+				return this.parseHex(rgbColor as `#${string}`);
+			}
+			this.setColor(channels[0], channels[1], channels[2]);
+		}
+		this.alpha = alpha;
+		return this;
 	}
 
 	/**

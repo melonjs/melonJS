@@ -113,6 +113,105 @@ describe("Color", () => {
 		});
 	});
 
+	describe("parseRGB Function (CSS Color 4 syntax)", () => {
+		const parse = (css: string) => {
+			const c = new Color().parseCSS(css);
+			return [c.r, c.g, c.b, c.alpha];
+		};
+
+		it("still parses the legacy integer comma syntax", () => {
+			expect(parse("rgb(255, 0, 0)")).toEqual([255, 0, 0, 1]);
+			expect(parse("RGBA( 0 , 0 , 255 , 0.5 )")).toEqual([0, 0, 255, 0.5]);
+		});
+
+		it("accepts percentages for channels and alpha", () => {
+			expect(parse("rgb(20%, 0%, 100%)")).toEqual([51, 0, 255, 1]);
+			expect(parse("rgba(0, 0, 0, 50%)")).toEqual([0, 0, 0, 0.5]);
+		});
+
+		it("accepts decimal and exponent channel values", () => {
+			const c = new Color().parseCSS("rgb(12.5, 0, 1e2)");
+			expect(c.toArray()[0]).toBeCloseTo(12.5 / 255, 6);
+			expect(c.b).toEqual(100);
+		});
+
+		it("clamps out of range values, like CSS", () => {
+			expect(parse("rgb(300, -5, 0)")).toEqual([255, 0, 0, 1]);
+			expect(parse("rgba(0, 0, 0, 2)")).toEqual([0, 0, 0, 1]);
+		});
+
+		it("accepts the space syntax with a slash alpha", () => {
+			expect(parse("rgb(255 0 0)")).toEqual([255, 0, 0, 1]);
+			expect(parse("rgb(0 0 255 / 25%)")).toEqual([0, 0, 255, 0.25]);
+			expect(parse("rgba(0 255 0 / 0.5)")).toEqual([0, 255, 0, 0.5]);
+		});
+
+		it("parses hsl() and hsla()", () => {
+			expect(parse("hsl(120, 100%, 50%)")).toEqual([0, 255, 0, 1]);
+			expect(parse("hsla(240, 100%, 50%, 0.5)")).toEqual([0, 0, 255, 0.5]);
+			expect(parse("hsl(240deg 100% 50% / 50%)")).toEqual([0, 0, 255, 0.5]);
+			expect(parse("hsl(0.5turn 100% 50%)")).toEqual([0, 255, 255, 1]);
+			expect(parse("hsl(0, 0%, 100%)")).toEqual([255, 255, 255, 1]);
+		});
+
+		it("accepts a color written over several lines", () => {
+			expect(parse("rgb(1,\n2,\n3)")).toEqual([1, 2, 3, 1]);
+			expect(parse("rgb(\n\t1\n\t2\n\t3\n\t/ 0.5\n)")).toEqual([1, 2, 3, 0.5]);
+		});
+
+		it("reads every unit of a hue, and wraps it", () => {
+			for (const hue of [
+				"180",
+				"180deg",
+				"200grad",
+				"0.5turn",
+				"-180",
+				"540",
+			]) {
+				expect(parse(`hsl(${hue} 100% 50%)`), hue).toEqual([0, 255, 255, 1]);
+			}
+			const c = new Color().parseCSS(`hsl(${Math.PI}rad 100% 50%)`);
+			expect(c.toHex()).toEqual("#00FFFF");
+		});
+
+		it("leaves the color as it was when it throws", () => {
+			const c = new Color(1, 2, 3, 0.25);
+			for (const css of [
+				"rgb(9, 9, 9deg)",
+				"hsl(9, 9deg, 9%)",
+				"rgb(9 9 9 / 1deg)",
+			]) {
+				expect(() => c.parseCSS(css), css).toThrow();
+				expect([c.r, c.g, c.b, c.alpha], css).toEqual([1, 2, 3, 0.25]);
+			}
+		});
+
+		it("a long run of spaces in a malformed color costs nothing", () => {
+			// 2000 spaces took over a second with a pattern that backtracks
+			const spaces = " ".repeat(2000);
+			const before = performance.now();
+			for (const css of [`rgb(${spaces}x`, `rgb(1${spaces}2${spaces}x)`]) {
+				expect(() => new Color().parseCSS(css)).toThrow();
+			}
+			expect(performance.now() - before).toBeLessThan(300);
+		});
+
+		it("still rejects malformed colors", () => {
+			for (const css of [
+				"rgb()",
+				"rgb(1 2)",
+				"rgb(1, 2, 3, 4, 5)",
+				"rgb(1, 2, 3 / 4)",
+				"rgb(1 2 3 / 4 / 5)",
+				"rgb(1deg, 0, 0)",
+				"hsl(0, 10deg, 5%)",
+				"rgb(a, b, c)",
+			]) {
+				expect(() => new Color().parseCSS(css), css).toThrow();
+			}
+		});
+	});
+
 	describe("parseHSV Function", () => {
 		// reuse blue_color to test the HSV2RGB functions
 		it("(0, 0, 0) value is rgb(0, 0, 0)", () => {
