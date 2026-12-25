@@ -1,5 +1,11 @@
 # Changelog
 
+## [20.24.2] (melonJS 2) - _unreleased_
+
+### Fixed
+- Color: `r`, `g`, `b`, `toHex()`, `toHex8()`, `toRGB()`, `toRGBA()` and `toUint32()` round a channel to the nearest byte instead of cutting it down. A color halfway between black and white was `#7F7F7F` here and `#808080` in CSS, and the Canvas renderer drew it one step darker than WebGL, which takes the float. `setHSL(1 / 3, 1, 0.25)` is now `#008000`, the CSS green
+- Color: `setLinear()` with a NaN channel stores 0, not NaN
+
 ## [20.24.1] (melonJS 2) - _2026-12-25_
 
 ### Fixed
