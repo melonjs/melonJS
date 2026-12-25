@@ -154,6 +154,48 @@ describe("Color", () => {
 			expect(parse("hsl(0, 0%, 100%)")).toEqual([255, 255, 255, 1]);
 		});
 
+		it("accepts a color written over several lines", () => {
+			expect(parse("rgb(1,\n2,\n3)")).toEqual([1, 2, 3, 1]);
+			expect(parse("rgb(\n\t1\n\t2\n\t3\n\t/ 0.5\n)")).toEqual([1, 2, 3, 0.5]);
+		});
+
+		it("reads every unit of a hue, and wraps it", () => {
+			for (const hue of [
+				"180",
+				"180deg",
+				"200grad",
+				"0.5turn",
+				"-180",
+				"540",
+			]) {
+				expect(parse(`hsl(${hue} 100% 50%)`), hue).toEqual([0, 255, 255, 1]);
+			}
+			const c = new Color().parseCSS(`hsl(${Math.PI}rad 100% 50%)`);
+			expect(c.toHex()).toEqual("#00FFFF");
+		});
+
+		it("leaves the color as it was when it throws", () => {
+			const c = new Color(1, 2, 3, 0.25);
+			for (const css of [
+				"rgb(9, 9, 9deg)",
+				"hsl(9, 9deg, 9%)",
+				"rgb(9 9 9 / 1deg)",
+			]) {
+				expect(() => c.parseCSS(css), css).toThrow();
+				expect([c.r, c.g, c.b, c.alpha], css).toEqual([1, 2, 3, 0.25]);
+			}
+		});
+
+		it("a long run of spaces in a malformed color costs nothing", () => {
+			// 2000 spaces took over a second with a pattern that backtracks
+			const spaces = " ".repeat(2000);
+			const before = performance.now();
+			for (const css of [`rgb(${spaces}x`, `rgb(1${spaces}2${spaces}x)`]) {
+				expect(() => new Color().parseCSS(css)).toThrow();
+			}
+			expect(performance.now() - before).toBeLessThan(300);
+		});
+
 		it("still rejects malformed colors", () => {
 			for (const css of [
 				"rgb()",

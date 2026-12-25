@@ -34,7 +34,7 @@ function hue2rgb(p: number, q: number, t: number) {
 }
 
 // CSS allows whitespace around each value and the function name in any case
-const colorFnRx = /^(rgba?|hsla?)\(\s*(.*?)\s*\)$/i;
+const colorFnRx = /^(rgba?|hsla?)\(([^()]*)\)$/i;
 // a CSS <number> (decimals and exponents included), optionally a percentage
 // or an angle
 const cssNumberRx =
@@ -47,6 +47,14 @@ const angleTurns: Record<string, number> = {
 	turn: 1,
 };
 
+// split on the separator alone and trim after: a pattern that also takes the
+// whitespace around it is slow on a long run of spaces
+function splitTrimmed(text: string, separator: string) {
+	return text.split(separator).map((part) => {
+		return part.trim();
+	});
+}
+
 /**
  * Split the arguments of a CSS color function, in either the legacy comma
  * syntax (`255, 0, 0, 0.5`) or the CSS Color 4 space syntax (`255 0 0 / 50%`),
@@ -57,12 +65,12 @@ function parseColorArgs(args: string): [number, string][] | null {
 	let parts: string[];
 	let alpha: string | undefined;
 	if (args.includes(",")) {
-		parts = args.split(/\s*,\s*/);
+		parts = splitTrimmed(args, ",");
 		if (parts.length === 4) {
 			alpha = parts.pop();
 		}
 	} else {
-		const slash = args.split(/\s*\/\s*/);
+		const slash = splitTrimmed(args, "/");
 		if (slash.length > 2) {
 			return null;
 		}
