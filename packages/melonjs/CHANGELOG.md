@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.24.2] (melonJS 2) - _unreleased_
+
+### Fixed
+- Color: `parseCSS()` and `parseRGB()` accept the CSS colors they used to throw on: `hsl()` and `hsla()`, percentages (`rgb(50%, 0%, 100%)`, `rgba(0, 0, 0, 50%)`), decimal values (`rgb(127.5, 0, 0)`), the space syntax with a slash alpha (`rgb(255 0 0 / 50%)`), and out of range values, which are clamped as in CSS
+
 ## [20.24.1] (melonJS 2) - _2026-12-25_
 
 ### Fixed

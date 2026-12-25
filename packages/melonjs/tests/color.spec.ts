@@ -113,6 +113,63 @@ describe("Color", () => {
 		});
 	});
 
+	describe("parseRGB Function (CSS Color 4 syntax)", () => {
+		const parse = (css: string) => {
+			const c = new Color().parseCSS(css);
+			return [c.r, c.g, c.b, c.alpha];
+		};
+
+		it("still parses the legacy integer comma syntax", () => {
+			expect(parse("rgb(255, 0, 0)")).toEqual([255, 0, 0, 1]);
+			expect(parse("RGBA( 0 , 0 , 255 , 0.5 )")).toEqual([0, 0, 255, 0.5]);
+		});
+
+		it("accepts percentages for channels and alpha", () => {
+			expect(parse("rgb(20%, 0%, 100%)")).toEqual([51, 0, 255, 1]);
+			expect(parse("rgba(0, 0, 0, 50%)")).toEqual([0, 0, 0, 0.5]);
+		});
+
+		it("accepts decimal and exponent channel values", () => {
+			const c = new Color().parseCSS("rgb(12.5, 0, 1e2)");
+			expect(c.toArray()[0]).toBeCloseTo(12.5 / 255, 6);
+			expect(c.b).toEqual(100);
+		});
+
+		it("clamps out of range values, like CSS", () => {
+			expect(parse("rgb(300, -5, 0)")).toEqual([255, 0, 0, 1]);
+			expect(parse("rgba(0, 0, 0, 2)")).toEqual([0, 0, 0, 1]);
+		});
+
+		it("accepts the space syntax with a slash alpha", () => {
+			expect(parse("rgb(255 0 0)")).toEqual([255, 0, 0, 1]);
+			expect(parse("rgb(0 0 255 / 25%)")).toEqual([0, 0, 255, 0.25]);
+			expect(parse("rgba(0 255 0 / 0.5)")).toEqual([0, 255, 0, 0.5]);
+		});
+
+		it("parses hsl() and hsla()", () => {
+			expect(parse("hsl(120, 100%, 50%)")).toEqual([0, 255, 0, 1]);
+			expect(parse("hsla(240, 100%, 50%, 0.5)")).toEqual([0, 0, 255, 0.5]);
+			expect(parse("hsl(240deg 100% 50% / 50%)")).toEqual([0, 0, 255, 0.5]);
+			expect(parse("hsl(0.5turn 100% 50%)")).toEqual([0, 255, 255, 1]);
+			expect(parse("hsl(0, 0%, 100%)")).toEqual([255, 255, 255, 1]);
+		});
+
+		it("still rejects malformed colors", () => {
+			for (const css of [
+				"rgb()",
+				"rgb(1 2)",
+				"rgb(1, 2, 3, 4, 5)",
+				"rgb(1, 2, 3 / 4)",
+				"rgb(1 2 3 / 4 / 5)",
+				"rgb(1deg, 0, 0)",
+				"hsl(0, 10deg, 5%)",
+				"rgb(a, b, c)",
+			]) {
+				expect(() => new Color().parseCSS(css), css).toThrow();
+			}
+		});
+	});
+
 	describe("parseHSV Function", () => {
 		// reuse blue_color to test the HSV2RGB functions
 		it("(0, 0, 0) value is rgb(0, 0, 0)", () => {
