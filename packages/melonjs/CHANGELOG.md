@@ -2,6 +2,9 @@
 
 ## [20.24.2] (melonJS 2) - _unreleased_
 
+### Added
+- Trail: a `texture` option (an image, a loader key, or a `TextureAtlas` with the name of a `region`) draws an image along the ribbon, from the head to the tail and across the width, tinted and faded by `color` or `gradient`, with the trail's opacity and blend mode. `textureMode` lays it `"stretch"` (once over the whole ribbon, the default), `"tile"` (repeated at its own proportions, held where it was laid) or `"fit"` (repeated a whole number of times), and `setTexture()` changes or removes it (thanks @fcfim)
+
 ### Fixed
 - Tiled: the camera reaches every painted tile of an infinite map whose tile layers are inside group layers. It stopped at the map's own size, and a player who walked past it left the screen (thanks @DaniilPak)
 - Color: a channel is rounded to the nearest whole number, as in CSS, instead of down: halfway between black and white is `#808080`, not `#7F7F7F`. It applies to `r`, `g`, `b`, `toHex()`, `toHex8()`, `toRGB()`, `toRGBA()`, `toUint32()` and what is drawn, so a color between two whole numbers can be one step brighter than before (thanks @SwastikTripathi)
