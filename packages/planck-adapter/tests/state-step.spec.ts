@@ -78,6 +78,9 @@ describe("state.step() on the planck adapter", () => {
 		for (let i = 0; i < n; i++) {
 			// a hair over a frame: two large timestamps can be a hair short
 			time += FRAME + 0.001;
+			// the loop skips an update after one that really took longer than a
+			// frame, which a busy machine can make of any of these
+			app.lastUpdateDelta = 0;
 			event.emit(event.TICK, time);
 		}
 	};

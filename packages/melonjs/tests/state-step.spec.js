@@ -138,6 +138,9 @@ describe("state.step()", () => {
 		let time = timer.getTime();
 		for (let i = 0; i < n; i++) {
 			time += ms + 0.001;
+			// the loop skips an update after one that really took longer than a
+			// frame, which a busy machine can make of any of these
+			app.lastUpdateDelta = 0;
 			event.emit(event.TICK, time);
 		}
 	};
