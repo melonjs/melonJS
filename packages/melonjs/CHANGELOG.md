@@ -3,6 +3,7 @@
 ## [20.24.2] (melonJS 2) - _unreleased_
 
 ### Fixed
+- Tiled: the camera reaches every painted tile of an infinite map whose tile layers are inside group layers. `getBounds()` looked at the layers outside groups only, so tiles painted past the map's own size, or left of or above its origin, stayed off the screen (thanks @DaniilPak)
 - Color: `r`, `g`, `b`, `toHex()`, `toHex8()`, `toRGB()`, `toRGBA()` and `toUint32()` round a channel to the nearest byte instead of cutting it down. A color halfway between black and white was `#7F7F7F` here and `#808080` in CSS, and as a background it was one step darker on Canvas than on WebGL and WebGPU. `setHSL(1 / 3, 1, 0.25)` is now `#008000`, the CSS green (thanks @SwastikTripathi)
 - Color: `setLinear()` with a NaN channel stores 0, not NaN (thanks @SwastikTripathi)
 - Color: `toUint32()` and `toHex8()` take an alpha past 1 as opaque. It spilled out of its byte, so a `Light2d` with an `intensity` of 1.5 was drawn on WebGL and WebGPU at half its strength
