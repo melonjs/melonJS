@@ -13,7 +13,7 @@
 		"test:types": "tsc -b --noEmit"
 	},
 	"dependencies": {
-		"@astrojs/react": "^7.1.9",
+		"@astrojs/react": "^7.1.11",
 		"@melonjs/debug-plugin": "workspace:*",
 		"@melonjs/gamepad-plugin": "workspace:*",
 		"@melonjs/gltf-compression-plugin": "workspace:*",
@@ -25,12 +25,12 @@
 		"@melonjs/rapier3d-adapter": "workspace:*",
 		"@melonjs/spine-plugin": "workspace:*",
 		"@melonjs/tiled-inflate-plugin": "workspace:*",
-		"@types/react": "^19.2.17",
-		"@types/react-dom": "^19.2.3",
-		"astro": "7.4.13",
+		"@types/react": "^19.3.4",
+		"@types/react-dom": "^19.3.0",
+		"astro": "7.5.3",
 		"melonjs": "workspace:^",
-		"react": "^19.2.8",
-		"react-dom": "^19.2.8",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1",
 		"tsconfig": "workspace:^",
 		"typescript": "^6.0.2"
 	}

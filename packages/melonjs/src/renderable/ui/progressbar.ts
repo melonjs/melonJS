@@ -21,10 +21,7 @@ type EventName = Parameters<typeof on>[0];
  * @category UI
  */
 export type ProgressBarDirection =
-	| "left-to-right"
-	| "right-to-left"
-	| "top-to-bottom"
-	| "bottom-to-top";
+	"left-to-right" | "right-to-left" | "top-to-bottom" | "bottom-to-top";
 
 /**
  * The settings a {@link ProgressBar} takes. Only `width` and `height` are

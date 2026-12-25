@@ -13,12 +13,7 @@
  * - `unknown`: anything else
  */
 export type AudioFailure =
-	| "blocked"
-	| "interrupted"
-	| "unsupported"
-	| "decode"
-	| "network"
-	| "unknown";
+	"blocked" | "interrupted" | "unsupported" | "decode" | "network" | "unknown";
 
 /**
  * An error for a failure the backend finds itself, named as the browser

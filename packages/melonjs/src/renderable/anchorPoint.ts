@@ -30,8 +30,7 @@ export const ANCHOR_POINT_PRESETS = Object.freeze({
  * @internal
  */
 export type AnchorPointValue =
-	| keyof typeof ANCHOR_POINT_PRESETS
-	| { x: number; y: number };
+	keyof typeof ANCHOR_POINT_PRESETS | { x: number; y: number };
 
 const isAnchorPair = (value: unknown): value is { x: number; y: number } => {
 	if (typeof value !== "object" || value === null) {

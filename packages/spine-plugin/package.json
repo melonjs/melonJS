@@ -47,16 +47,16 @@
 		"melonjs": ">=20.0.0"
 	},
 	"dependencies": {
-		"@esotericsoftware/spine-canvas": "^4.3.15",
-		"@esotericsoftware/spine-core": "^4.3.15",
-		"@esotericsoftware/spine-webgl": "^4.3.15"
+		"@esotericsoftware/spine-canvas": "^4.3.17",
+		"@esotericsoftware/spine-core": "^4.3.17",
+		"@esotericsoftware/spine-webgl": "^4.3.17"
 	},
 	"devDependencies": {
 		"concurrently": "^9.2.1",
-		"esbuild": "0.28.0",
+		"esbuild": "0.28.2",
 		"melonjs": "workspace:*",
 		"tsconfig": "workspace:*",
-		"tsx": "^4.23.1",
+		"tsx": "^4.23.16",
 		"typescript": "^6.0.3",
 		"vitest": "^4.1.12"
 	},

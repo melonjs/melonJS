@@ -21,10 +21,7 @@ import CameraEffect from "./camera_effect.ts";
  * @category Camera
  */
 export type MaskImage =
-	| HTMLImageElement
-	| HTMLCanvasElement
-	| OffscreenCanvas
-	| ImageBitmap;
+	HTMLImageElement | HTMLCanvasElement | OffscreenCanvas | ImageBitmap;
 
 /**
  * What a {@link MaskEffect} is shaped like:

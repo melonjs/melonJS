@@ -44,10 +44,7 @@ type BlendMode =
  * - `{ adapter: PhysicsAdapter }`: explicit form, reserved for future per-app physics options.
  */
 type PhysicsType =
-	| "builtin"
-	| "none"
-	| PhysicsAdapter
-	| { adapter: PhysicsAdapter };
+	"builtin" | "none" | PhysicsAdapter | { adapter: PhysicsAdapter };
 
 type PowerPreference = "default" | "low-power" | "high-performance";
 
