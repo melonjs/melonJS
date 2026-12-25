@@ -1,13 +1,13 @@
 # Changelog
 
-## [20.24.2] (melonJS 2) - _unreleased_
+## [20.24.2] (melonJS 2) - _2026-12-25_
 
 ### Fixed
-- Tiled: the camera reaches every painted tile of an infinite map whose tile layers are inside group layers. `getBounds()` looked at the layers outside groups only, so tiles painted past the map's own size, or left of or above its origin, stayed off the screen (thanks @DaniilPak)
-- Color: `r`, `g`, `b`, `toHex()`, `toHex8()`, `toRGB()`, `toRGBA()` and `toUint32()` round a channel to the nearest byte instead of cutting it down. A color halfway between black and white was `#7F7F7F` here and `#808080` in CSS, and as a background it was one step darker on Canvas than on WebGL and WebGPU. `setHSL(1 / 3, 1, 0.25)` is now `#008000`, the CSS green (thanks @SwastikTripathi)
+- Tiled: the camera reaches every painted tile of an infinite map whose tile layers are inside group layers. It stopped at the map's own size, and a player who walked past it left the screen (thanks @DaniilPak)
+- Color: a channel is rounded to the nearest whole number, as in CSS, instead of down: halfway between black and white is `#808080`, not `#7F7F7F`. It applies to `r`, `g`, `b`, `toHex()`, `toHex8()`, `toRGB()`, `toRGBA()`, `toUint32()` and what is drawn, so a color between two whole numbers can be one step brighter than before (thanks @SwastikTripathi)
+- Color: `parseCSS()` and `parseRGB()` accept the CSS colors they threw on: `hsl()` and `hsla()`, percentages, decimals, the space syntax (`rgb(255 0 0 / 50%)`), and values out of range, which are clamped (thanks @SwastikTripathi)
 - Color: `setLinear()` with a NaN channel stores 0, not NaN (thanks @SwastikTripathi)
-- Color: `toUint32()` and `toHex8()` take an alpha past 1 as opaque. It spilled out of its byte, so a `Light2d` with an `intensity` of 1.5 was drawn on WebGL and WebGPU at half its strength
-- Color: `parseCSS()` and `parseRGB()` accept the CSS colors they used to throw on: `hsl()` and `hsla()`, percentages (`rgb(50%, 0%, 100%)`, `rgba(0, 0, 0, 50%)`), decimal values (`rgb(127.5, 0, 0)`), the space syntax with a slash alpha (`rgb(255 0 0 / 50%)`), and out of range values, which are clamped as in CSS (thanks @SwastikTripathi)
+- Light2d: a light with an `intensity` past 1 is drawn at full strength on WebGL and WebGPU, as on Canvas. At 1.5 it was as dim as at 0.5
 
 ## [20.24.1] (melonJS 2) - _2026-12-25_
 

@@ -1,6 +1,6 @@
 {
 	"name": "melonjs",
-	"version": "20.24.1",
+	"version": "20.24.2",
 	"description": "A modern & fully featured HTML5 game engine (2D & 3D) for JavaScript/TypeScript, with WebGPU/WebGL 2 rendering, 25 stackable shader effects, automatic GPU instancing, built-in physics, Tiled, LDtk & glTF scenes, WebAudio, and agent skills for AI coding assistants.",
 	"homepage": "https://www.melonjs.org/",
 	"type": "module",
