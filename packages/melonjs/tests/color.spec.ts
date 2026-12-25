@@ -137,8 +137,8 @@ describe("Color", () => {
 		it("(0, 0, 1) value is rgb(255,255,255)", () => {
 			expect(blue_color.setHSL(0, 0, 1).toRGB()).toEqual("rgb(255,255,255)");
 		});
-		it("(0.5, 1, 0.25) value is rgb(0,127,127)", () => {
-			expect(blue_color.setHSL(0.5, 1, 0.25).toRGB()).toEqual("rgb(0,127,127)");
+		it("(0.5, 1, 0.25) value is rgb(0,128,128), CSS teal", () => {
+			expect(blue_color.setHSL(0.5, 1, 0.25).toRGB()).toEqual("rgb(0,128,128)");
 		});
 		it("(0, 0, .75) value is rgb(191,191,191)", () => {
 			expect(blue_color.setHSL(0, 0, 0.75).toRGB()).toEqual("rgb(191,191,191)");
@@ -195,21 +195,21 @@ describe("Color", () => {
 		});
 
 		// ── partial saturation desaturates toward grey ──
-		it("(1/3, 0.5, 0.5) is desaturated green rgb(63,191,63)", () => {
+		it("(1/3, 0.5, 0.5) is desaturated green rgb(64,191,64)", () => {
 			// hue stays green; saturation 0.5 pulls r,b channels toward
-			// the mid-grey at p≈0.25 (63 after `~~` truncation in `get r`),
+			// the mid-grey at p≈0.25 (63.75, rounded to 64 in `get r`),
 			// g stays at q≈0.75 (191).
 			expect(blue_color.setHSL(1 / 3, 0.5, 0.5).toRGB()).toEqual(
-				"rgb(63,191,63)",
+				"rgb(64,191,64)",
 			);
 		});
 
 		// ── lightness above 0.5 uses the upper-half branch (q = l+s-l*s) ──
 		// distinct codepath from the l<0.5 branch — must produce the
 		// pastel variant of the same hue rather than the saturated one.
-		it("(0.5, 1, 0.75) is pastel cyan rgb(127,255,255)", () => {
+		it("(0.5, 1, 0.75) is pastel cyan rgb(128,255,255)", () => {
 			expect(blue_color.setHSL(0.5, 1, 0.75).toRGB()).toEqual(
-				"rgb(127,255,255)",
+				"rgb(128,255,255)",
 			);
 		});
 
@@ -310,8 +310,8 @@ describe("Color", () => {
 			expect(red_color.toHex()).toEqual("#FF0000");
 		});
 
-		it("red_color RGBA hex value is #FF00007F", () => {
-			expect(red_color.toHex8()).toEqual("#FF00007F");
+		it("red_color RGBA hex value is #FF000080", () => {
+			expect(red_color.toHex8()).toEqual("#FF000080");
 		});
 
 		it("red_color rgba value is rgba(255,0,0,0.5)", () => {
@@ -344,12 +344,12 @@ describe("Color", () => {
 			expect(red_color.add(green_color).toHex()).toEqual("#FF8000");
 		});
 
-		it("darken (green_color + red_color) by 0.5 hex value is #7F4000", () => {
-			expect(red_color.darken(0.5).toHex()).toEqual("#7F4000");
+		it("darken (green_color + red_color) by 0.5 hex value is #804000", () => {
+			expect(red_color.darken(0.5).toHex()).toEqual("#804000");
 		});
 
-		it("final red_color rgba value is rgba(127,64,0,0.75)", () => {
-			expect(red_color.toRGBA()).toEqual("rgba(127,64,0,0.75)");
+		it("final red_color rgba value is rgba(128,64,0,0.75)", () => {
+			expect(red_color.toRGBA()).toEqual("rgba(128,64,0,0.75)");
 		});
 	});
 
@@ -367,8 +367,8 @@ describe("Color", () => {
 			expect(blue_color.alpha).toBeCloseTo(128 / 255);
 		});
 
-		it("lighten blue_color hex by 0.5 value is #7F7FFF", () => {
-			expect(blue_color.lighten(0.5).toHex()).toEqual("#7F7FFF");
+		it("lighten blue_color hex by 0.5 value is #8080FF", () => {
+			expect(blue_color.lighten(0.5).toHex()).toEqual("#8080FF");
 		});
 	});
 
@@ -439,7 +439,19 @@ describe("Color", () => {
 		it("handles color created via setFloat", () => {
 			const c = new Color();
 			c.setFloat(1.0, 0.0, 0.5);
-			expect(c.toHex()).toEqual("#FF007F");
+			expect(c.toHex()).toEqual("#FF0080");
+		});
+
+		it("rounds fractional channels to the nearest byte, like CSS", () => {
+			// CSS hsl(120 100% 25%) is green, #008000: its g channel is 127.5
+			expect(new Color().setHSL(1 / 3, 1, 0.25).toHex()).toEqual("#008000");
+			// halfway from black to white is #808080 in CSS color-mix()
+			const mid = new Color(0, 0, 0).lerp(new Color(255, 255, 255), 0.5);
+			expect(mid.toHex()).toEqual("#808080");
+			expect(mid.toRGB()).toEqual("rgb(128,128,128)");
+			expect(mid.toUint32()).toEqual(0xff808080);
+			// the byte the GPU gets from the same float, round to nearest
+			expect(Math.round(mid.toArray()[0] * 255)).toEqual(mid.r);
 		});
 	});
 
@@ -456,9 +468,8 @@ describe("Color", () => {
 			const linear = new Color().setLinear(0.42, 0.37, 0.33);
 			const asIs = new Color().setFloat(0.42, 0.37, 0.33);
 			expect(linear.r).not.toBe(asIs.r);
-			// the byte getters TRUNCATE (`~~(v * 255)`), so these are the
-			// encoded values floored, not rounded
-			expect([linear.r, linear.g, linear.b]).toEqual([173, 163, 155]);
+			// the byte getters round the encoded values to the nearest byte
+			expect([linear.r, linear.g, linear.b]).toEqual([173, 164, 155]);
 			expect([asIs.r, asIs.g, asIs.b]).toEqual([107, 94, 84]);
 		});
 
@@ -507,6 +518,8 @@ describe("Color", () => {
 			expect(c.r).toBe(0);
 			expect(c.g).toBe(255);
 			expect(Number.isNaN(c.b)).toBe(false);
+			// the stored float the WebGL renderer reads, not only the byte getter
+			expect(c.toArray()[2]).toBe(0);
 		});
 
 		it("passes alpha through untouched — it carries no transfer function", () => {
@@ -540,11 +553,11 @@ describe("Color", () => {
 		});
 
 		it("converts half alpha", () => {
-			expect(new Color(0, 255, 0, 0.5).toHex8()).toEqual("#00FF007F");
+			expect(new Color(0, 255, 0, 0.5).toHex8()).toEqual("#00FF0080");
 		});
 
 		it("converts quarter alpha", () => {
-			expect(new Color(0, 0, 255, 0.25).toHex8()).toEqual("#0000FF3F");
+			expect(new Color(0, 0, 255, 0.25).toHex8()).toEqual("#0000FF40");
 		});
 
 		it("converts black with full alpha", () => {
@@ -558,7 +571,7 @@ describe("Color", () => {
 		it("accepts alpha override parameter", () => {
 			expect(new Color(0, 0, 255, 1).toHex8(0)).toEqual("#0000FF00");
 			expect(new Color(0, 0, 255, 0).toHex8(1)).toEqual("#0000FFFF");
-			expect(new Color(0, 0, 255, 0).toHex8(0.5)).toEqual("#0000FF7F");
+			expect(new Color(0, 0, 255, 0).toHex8(0.5)).toEqual("#0000FF80");
 		});
 
 		it("round-trips every 8-bit hex alpha", () => {
@@ -599,10 +612,10 @@ describe("Color", () => {
 			expect(new Color("Transparent").alpha).toEqual(0);
 		});
 
-		it("keeps its output for an rgba() alpha that is not a whole byte", () => {
-			// 0.5 is 127.5 of 255: toHex8 truncates, as it always has
+		it("rounds an rgba() alpha that is not a whole byte", () => {
+			// 0.5 is 127.5 of 255, which rounds to 0x80 like CSS does
 			expect(new Color().parseRGB("rgba(0, 0, 255, 0.5)").toHex8()).toEqual(
-				"#0000FF7F",
+				"#0000FF80",
 			);
 		});
 
@@ -690,7 +703,7 @@ describe("Color", () => {
 
 			_colorA.lerp(_colorB, 0.5);
 
-			expect(_colorA.r).toEqual(127);
+			expect(_colorA.r).toEqual(128);
 			expect(_colorA.g).toEqual(64);
 			expect(_colorA.b).toEqual(32);
 		});
@@ -736,13 +749,37 @@ describe("Color", () => {
 		it("should handle alpha values", () => {
 			const color = new Color(255, 0, 0);
 			const uint32 = color.toUint32(0.5);
-			expect(uint32).toEqual(0x7fff0000);
+			expect(uint32).toEqual(0x80ff0000);
+		});
+
+		it("an alpha past 1 is opaque, and one below 0 transparent", () => {
+			// what a light's intensity can be: 1.002 rounds to 256, one more
+			// than its byte holds
+			const color = new Color(255, 0, 0);
+			for (const alpha of [1, 1.002, 1.5, 2]) {
+				expect(color.toUint32(alpha), `alpha ${alpha}`).toEqual(0xffff0000);
+				expect(color.toHex8(alpha), `alpha ${alpha}`).toEqual("#FF0000FF");
+			}
+			for (const alpha of [0, -0.002, -1]) {
+				expect(color.toUint32(alpha), `alpha ${alpha}`).toEqual(0x00ff0000);
+				expect(color.toHex8(alpha), `alpha ${alpha}`).toEqual("#FF000000");
+			}
+		});
+
+		it("every whole byte survives the way through the stored floats", () => {
+			for (let n = 0; n < 256; n++) {
+				const color = new Color(n, 255 - n, n);
+				expect([color.r, color.g, color.b]).toEqual([n, 255 - n, n]);
+				expect(color.toUint32(n / 255)).toEqual(
+					((n << 24) | (n << 16) | ((255 - n) << 8) | n) >>> 0,
+				);
+			}
 		});
 
 		it("should shift the alpha value to the first byte", () => {
 			const color = new Color(0, 0, 0);
 			const uint32 = color.toUint32(0.25);
-			expect(uint32).toEqual(0x3f000000);
+			expect(uint32).toEqual(0x40000000);
 		});
 
 		it("should shift the red value to the second byte", () => {

@@ -74,11 +74,10 @@ describe("glTF loader applies the encode to the mesh tint", () => {
 		// if the loader goes back to `Math.round(f * 255)`, which would give
 		// 128.
 		//
-		// 187 and not 188: `setLinear` keeps the encoded value as a float and
-		// the byte getters truncate, where the old 8-bit helper rounded on the
-		// way in. What reaches the renderer is the float, so this is the more
-		// accurate of the two by half a count.
-		expect(tintOf([0.5, 0.5, 0.5, 1])).toEqual([187, 187, 187]);
+		// 188: `setLinear` keeps the encoded value as a float (187.52 of 255),
+		// and the byte getters round it to the nearest byte. What reaches the
+		// renderer is the float itself.
+		expect(tintOf([0.5, 0.5, 0.5, 1])).toEqual([188, 188, 188]);
 	});
 
 	it("carries the road material's authored green through intact", () => {
