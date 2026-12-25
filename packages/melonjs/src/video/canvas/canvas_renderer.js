@@ -279,7 +279,7 @@ export default class CanvasRenderer extends Renderer {
 	 */
 	reset() {
 		super.reset();
-		this.clearColor(this.currentColor, this.settings.transparent !== true);
+		this.clear();
 		// drop the per-light gradient cache; entries will lazily re-bake on
 		// the next `drawLight()` call.
 		/**
@@ -656,9 +656,10 @@ export default class CanvasRenderer extends Renderer {
 	 * prepare the framebuffer for drawing a new frame
 	 */
 	clear() {
-		if (this.backgroundColor.alpha > 0) {
-			this.clearColor(this.backgroundColor);
-		}
+		// takes the place of the last frame instead of being painted over it:
+		// with `transparent: true` the background's alpha is 0, and painting
+		// it would leave the last frame on the canvas
+		this.clearColor(this.backgroundColor, true);
 	}
 
 	/**

@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.24.3] (melonJS 2) - _unreleased_
+
+### Fixed
+- Canvas: with `transparent: true` the page shows through and each frame replaces the last one, as on WebGL. The canvas was filled with black and never erased, so everything that moved left a trail (thanks @Claniel)
+
 ## [20.24.2] (melonJS 2) - _2026-12-26_
 
 ### Fixed

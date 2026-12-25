@@ -194,6 +194,7 @@ or the `#webgpu` / `#webgl` URI fragment on a page you can open by hand.
 | sprites render unlit though lights are in the scene | Canvas fallback — normal-map shading is inert (check the console) |
 | a few triangles of a mesh drawn over the wrong ones where it overlaps itself | Canvas fallback — painter's algorithm sorts whole triangles, no depth buffer |
 | a mesh shows its far side through its near one (looks inside-out) on Canvas | melonJS older than 20.14 sorted the triangles the wrong way round; update |
+| with `transparent: true`, everything that moves leaves a trail on Canvas, over black instead of the page | melonJS older than 20.24.3 did not erase the last frame; update |
 | a textured OBJ + MTL mesh is a white silhouette on Canvas | melonJS older than 20.14 filled it with its material color and skipped the texture; update |
 | a low-poly (palette) model looks faceted on Canvas, with faint lines between its triangles | melonJS older than 20.14 filled each of its triangles with one texel; update |
 | shader works on one machine only | GLSL-only effect, AUTO chose WebGPU elsewhere — the console carries the warning |
