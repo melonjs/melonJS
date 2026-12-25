@@ -287,6 +287,20 @@ export class Vector3d {
 			| [Vector3d]
 			| [number, number]
 			| [number, number, number]
+	): boolean;
+	/**
+	 * Never callable: it stands for the plain `{x, y}` the 2D `equals` takes,
+	 * so that a 3D vector is accepted where a 2D one is asked for.
+	 * @ignore
+	 */
+	equals(v: never): boolean;
+	equals(
+		...args:
+			| [number]
+			| [Vector2d]
+			| [Vector3d]
+			| [number, number]
+			| [number, number, number]
 	): boolean {
 		let _x: number;
 		let _y: number;
@@ -365,6 +379,13 @@ export class Vector3d {
 	 * @param v other vector
 	 * @returns Reference to this object for method chaining
 	 */
+	cross(v: Vector3d): this;
+	/**
+	 * Never callable: it stands for the 2D `cross`, which returns a number,
+	 * so that a 3D vector is accepted where a 2D one is asked for.
+	 * @ignore
+	 */
+	cross(v: never): never;
 	cross(v: Vector3d) {
 		const ax = this.x;
 		const ay = this.y;

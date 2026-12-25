@@ -264,13 +264,7 @@ export default class Particle extends Renderable {
 		// bounds on every single assignment — for one that just marks them
 		// stale. See `_boundsDirty`. Re-installed on every reset because a
 		// pooled instance may have been handed back with the default.
-		//
-		// The cast is the `pos` type mismatch tracked in melonjs/melonJS#817:
-		// `pos` is declared `Vector2d` up the shape chain but is really an
-		// `ObservableVector3d`, so `setCallback` is invisible from TypeScript.
-		(
-			this.pos as unknown as { setCallback: (cb: () => void) => void }
-		).setCallback(() => {
+		this.pos.setCallback(() => {
 			this._boundsDirty = true;
 			this.isDirty = true;
 		});
@@ -712,8 +706,6 @@ export default class Particle extends Renderable {
 		if (typeof this._absPos === "undefined") {
 			this._absPos = vector3dPool.get();
 		}
-		// `depth` proxies to `pos.z` — the statically-declared `pos` is a
-		// Vector2d even though a Renderable holds an ObservableVector3d
 		this._absPos.set(this.pos.x, this.pos.y, this.depth);
 		if (!this.floating) {
 			// Z is measured from the EMITTER even when x and y are not.

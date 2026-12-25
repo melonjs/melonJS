@@ -78,8 +78,7 @@ export function absCenter(renderable: Renderable, box: Placed): Float64Array {
 	// different amounts and the contact was simply never reported.
 	out[0] = renderable.pos.x + anc.x + box.pos.x - anchorOffsetX(renderable);
 	out[1] = renderable.pos.y + anc.y + box.pos.y - anchorOffsetY(renderable);
-	// (`pos` is declared a `Vector2d`, and holds the z that `depth` reads)
-	out[2] = (renderable.pos as unknown as { z: number }).z + anc.z + box.pos.z;
+	out[2] = renderable.pos.z + anc.z + box.pos.z;
 	return out;
 }
 

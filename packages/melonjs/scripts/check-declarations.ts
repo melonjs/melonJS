@@ -62,15 +62,19 @@ const fixture = `
 import {
 	BitmapText,
 	Body,
+	type Camera3d,
 	CanvasRenderTarget,
 	createPool,
 	getPool,
 	loader,
+	type ObservableVector2d,
 	type PhysicsBody,
 	Rect,
 	Renderable,
 	type RenderTarget,
 	Texture2d,
+	type Vector2d,
+	Vector3d,
 } from "../index.js";
 
 // \`createPool\` is public, and a game needs it to move off the legacy pool
@@ -80,6 +84,16 @@ const bulletPool = createPool((x: number, y: number) => {
 });
 export const bullet: Renderable = bulletPool.get(1, 2);
 bulletPool.release(bullet);
+
+// a renderable's position is the 3D vector it holds, and still a shape's
+bullet.pos.set(1, 2, 3);
+export const depth: number = bullet.pos.z;
+export const flat: ObservableVector2d = bullet.pos;
+export const plain: Vector2d = new Vector3d(1, 2, 3);
+export const box: Rect = bullet;
+export function aim(camera: Camera3d): number {
+	return camera.pos.set(1, 2, 3).z;
+}
 
 // the typed pools the engine ships, through the public key
 export const label = getPool("text").get(0, 0, { font: "Arial", size: 12, text: "hi" });

@@ -178,7 +178,7 @@ class GameStage extends Stage {
   Objects beyond the far plane clip or project with bad w-divides; a `near` that
   is too small wastes depth precision and distant props z-fight. Use
   `camera.setClipPlanes(near, far)`.
-- **`camera.pos.set(x, y)` is 2-argument and zeroes z.** Use
+- **`camera.pos.set(x, y)` zeroes z**, as `pos.set(x, y, z)` takes all three. Use
   `camera.setPosition(x, y, z)`, which leaves the depth untouched when `z` is
   omitted; `camera.depth` is the z accessor if you only want that.
 - **`lookAt(target)` solves pitch and yaw only**, so on its own it cannot
