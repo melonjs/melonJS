@@ -536,14 +536,14 @@ importers:
   packages/spine-plugin:
     dependencies:
       '@esotericsoftware/spine-canvas':
-        specifier: ^4.3.15
-        version: 4.3.15
+        specifier: ^4.3.17
+        version: 4.3.17
       '@esotericsoftware/spine-core':
-        specifier: ^4.3.15
-        version: 4.3.15
+        specifier: ^4.3.17
+        version: 4.3.17
       '@esotericsoftware/spine-webgl':
-        specifier: ^4.3.15
-        version: 4.3.15
+        specifier: ^4.3.17
+        version: 4.3.17
     devDependencies:
       concurrently:
         specifier: ^9.2.1
@@ -1115,14 +1115,14 @@ packages:
     resolution: {integrity: sha512-+CNAzxglkrpNf/kKywqQfk74QjtceuOE7Qm+AF8miRvPF/wmmK5+OJOgVh3AVTT3RP2mH3+FOaxlE5v72owk0A==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@esotericsoftware/spine-canvas@4.3.15':
-    resolution: {integrity: sha512-v1E2riPxH8phd8nsOPz9jqlSLq9bhc5Z6jOsIERROHELmlehdAIZYqTyH3aIZOjBTPAR71j7DMm6UXpdKSZmag==}
+  '@esotericsoftware/spine-canvas@4.3.17':
+    resolution: {integrity: sha512-sU5aRFhbhLkasnWX7pSMLarM8ZYqws1Yuc5iNr3NK2Ca5RLkk4Kq9MJAkt/enThv9iEwn07Ccg5pgiXJKx4BAw==}
 
-  '@esotericsoftware/spine-core@4.3.15':
-    resolution: {integrity: sha512-auZmF3Lf8KJfDgNS/9mChMrTgQzF/Ojfj7UT+AL2jsTlDD2I6yeckKROWx0QaUfqIYdW7/flM5UXL4+aT+oN3Q==}
+  '@esotericsoftware/spine-core@4.3.17':
+    resolution: {integrity: sha512-y4D0vR98umvmVFEOLqZYY28wAFq1flyXc82lcuZFFRRyD30TYGzkc42oscMvagNa6Jp//QFyA3jdWz12fwsUsA==}
 
-  '@esotericsoftware/spine-webgl@4.3.15':
-    resolution: {integrity: sha512-WbcalkTk2eNcmBFrzvFLwjzuqOWkfJ8qdSIps3PcxQLNKTlsRKlNsRyu/YMRRFGatMoO33TzyF+V27gj7x8jvw==}
+  '@esotericsoftware/spine-webgl@4.3.17':
+    resolution: {integrity: sha512-H18T7HE+tOJW2BZQRAeb7UevFzBE80SIYTeZMoatfd7ORYiQ0uBhZKirdz4jkQP6At0Htr+fHu/Zi1EQ9pWgOA==}
 
   '@gerrit0/mini-shiki@3.23.0':
     resolution: {integrity: sha512-bEMORlG0cqdjVyCEuU0cDQbORWX+kYCeo0kV1lbxF5bt4r7SID2l9bqsxJEM0zndaxpOUT7riCyIVEuqq/Ynxg==}
@@ -4259,15 +4259,15 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@esotericsoftware/spine-canvas@4.3.15':
+  '@esotericsoftware/spine-canvas@4.3.17':
     dependencies:
-      '@esotericsoftware/spine-core': 4.3.15
+      '@esotericsoftware/spine-core': 4.3.17
 
-  '@esotericsoftware/spine-core@4.3.15': {}
+  '@esotericsoftware/spine-core@4.3.17': {}
 
-  '@esotericsoftware/spine-webgl@4.3.15':
+  '@esotericsoftware/spine-webgl@4.3.17':
     dependencies:
-      '@esotericsoftware/spine-core': 4.3.15
+      '@esotericsoftware/spine-core': 4.3.17
 
   '@gerrit0/mini-shiki@3.23.0':
     dependencies:

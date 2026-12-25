@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.1.2 - _unreleased_
+
+### Added
+- Spine runtime 4.3.17: the bundled runtimes are updated from 4.3.15. For the three the plugin uses (core, canvas and WebGL), 4.3.16 and 4.3.17 change the version number alone: what they fix is in Spine's Construct 3 runtime
+
 ## 4.1.1 - _2026-12-22_
 
 ### Fixed

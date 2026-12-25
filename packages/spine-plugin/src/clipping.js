@@ -29,7 +29,7 @@
 
 // The two functions below are `SkeletonClipping.makeClockwise()` and
 // `SkeletonClipping.makeConvex()` of the Spine runtime (spine-ts, spine-core
-// 4.3.15), which keeps them private, as plain functions: types removed, and
+// 4.3.17), which keeps them private, as plain functions: types removed, and
 // the class's scratch array made the module's. They are under the license
 // above, as the Spine runtimes this plugin bundles are. Keep them as the
 // runtime has them: clippingPolygons() exists so that Canvas clips to the

@@ -47,9 +47,9 @@
 		"melonjs": ">=20.0.0"
 	},
 	"dependencies": {
-		"@esotericsoftware/spine-canvas": "^4.3.15",
-		"@esotericsoftware/spine-core": "^4.3.15",
-		"@esotericsoftware/spine-webgl": "^4.3.15"
+		"@esotericsoftware/spine-canvas": "^4.3.17",
+		"@esotericsoftware/spine-core": "^4.3.17",
+		"@esotericsoftware/spine-webgl": "^4.3.17"
 	},
 	"devDependencies": {
 		"concurrently": "^9.2.1",
