@@ -42,12 +42,29 @@ import {
 } from "./TMXUtils.js";
 
 /**
+ * the tile layers of a map, those inside its group layers included
+ * @param {Array<object>} layers - the map's layers and group layers, or what
+ * a group layer holds
+ * @returns {TMXLayer[]} the tile layers
+ * @ignore
+ * @internal
+ */
+function tileLayersOf(layers) {
+	return layers.flatMap((layer) => {
+		if (layer instanceof TMXGroup) {
+			return tileLayersOf(layer.objects);
+		}
+		return layer instanceof TMXLayer ? [layer] : [];
+	});
+}
+
+/**
  * the cells an infinite map's level covers, in the map's tile coordinates:
  * the map's own area, grown to every painted tile of its tile layers. Tiled
  * saves whole chunks (16 x 16 cells by default), so a layer's chunks usually
  * reach past its last painted tile: those empty cells are left out
  * @param {TileMap} map - the map
- * @param {Array<object>} layers - the map's layers
+ * @param {TMXLayer[]} layers - the map's tile layers
  * @returns {{x: number, y: number, cols: number, rows: number}} the area
  * @ignore
  * @internal
@@ -58,9 +75,6 @@ function paintedExtent(map, layers) {
 	let maxX = map.cols;
 	let maxY = map.rows;
 	for (const layer of layers) {
-		if (!(layer instanceof TMXLayer)) {
-			continue;
-		}
 		const data = layer.layerData;
 		const cols = layer.cols;
 		for (let i = 0, len = cols * layer.rows; i < len; i++) {
@@ -681,7 +695,10 @@ export default class TileMap {
 	 * @internal
 	 */
 	_growToPaintedTiles() {
-		const area = paintedExtent(this, this.layers);
+		const area = paintedExtent(
+			this,
+			tileLayersOf([...this.layers, ...this.objectGroups]),
+		);
 		if (
 			area.x === 0 &&
 			area.y === 0 &&
