@@ -64,10 +64,10 @@
 		"@capacitor/screen-orientation": "^6.0.0",
 		"@capacitor/splash-screen": "^6.0.0",
 		"concurrently": "^9.2.1",
-		"esbuild": "^0.28.0",
+		"esbuild": "^0.28.2",
 		"melonjs": "workspace:*",
 		"tsconfig": "workspace:*",
-		"tsx": "^4.23.1",
+		"tsx": "^4.23.16",
 		"typescript": "^6.0.2",
 		"vitest": "^4.1.12"
 	},

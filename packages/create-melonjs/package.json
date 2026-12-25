@@ -34,7 +34,7 @@
 		"@melonjs/inspector-plugin": "workspace:*",
 		"melonjs": "workspace:*",
 		"typescript": "^6.0.2",
-		"vite": "8.3.8"
+		"vite": "8.4.6"
 	},
 	"keywords": [
 		"melonjs",

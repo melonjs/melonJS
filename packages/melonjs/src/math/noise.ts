@@ -1,9 +1,5 @@
 export type NoiseType =
-	| "simplex"
-	| "perlin"
-	| "value"
-	| "valueCubic"
-	| "cellular";
+	"simplex" | "perlin" | "value" | "valueCubic" | "cellular";
 export type FractalType = "none" | "fbm" | "ridged" | "pingPong";
 
 export interface NoiseSettings {

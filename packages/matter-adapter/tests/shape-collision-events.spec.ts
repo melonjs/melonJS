@@ -182,7 +182,7 @@ describe("MatterAdapter — shape-level collision events", () => {
 			shapes: [new Rect(0, 0, 400, 20)],
 		});
 		const ball = new Probe(160, 150, 32, 32);
-		const body = adapter.addBody(ball, {
+		adapter.addBody(ball, {
 			type: "dynamic",
 			shapes: [new Rect(0, 0, 32, 32)],
 		});
@@ -193,7 +193,6 @@ describe("MatterAdapter — shape-level collision events", () => {
 		// and it throws inside TimeOfImpact, which is a physics-engine
 		// limitation and not what this test is about.
 		adapter.setPosition(ball, new Vector2d(160, 60));
-		void body;
 		run(20);
 
 		expect(ended.length).toBeGreaterThan(0);

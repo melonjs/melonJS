@@ -194,7 +194,6 @@ export const SceneDock = memo(function SceneDock(props: {
 	// from whoever scrolls it while the game runs.
 	const shown = useRef<object | null>(null);
 	useLayoutEffect(() => {
-		void drawn;
 		if (selected === null) {
 			shown.current = null;
 			return;

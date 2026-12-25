@@ -39,7 +39,7 @@ export default defineConfig({
 		outDir: resolve(here, "dist"),
 		emptyOutDir: true,
 		target: "es2022",
-		rollupOptions: {
+		rolldownOptions: {
 			input: {
 				index: resolve(here, "index.html"),
 				"3d": resolve(here, "3d.html"),

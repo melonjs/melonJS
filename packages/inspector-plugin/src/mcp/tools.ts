@@ -3,8 +3,7 @@ import type { GameSession, PictureRect } from "./gameSession.ts";
 
 /** what a tool gives back: data to print, or a picture */
 export type ToolResult =
-	| { data: unknown }
-	| { image: string; mimeType: string; note: string };
+	{ data: unknown } | { image: string; mimeType: string; note: string };
 
 /** a tool of the server: what it is called, what it takes, what it does */
 export interface Tool {
@@ -228,7 +227,7 @@ export const TOOLS: Tool[] = [
 		description:
 			"Open a melonJS game in a browser and connect to its inspector. Call this first, with the address the game is served at (its dev server, e.g. http://localhost:5173). The game must register @melonjs/inspector-plugin. Returns an overview: engine version, renderer, 2D or 3D, the level, what is in the scene, how fast it runs. `loading: true` means the loading screen is still up: `wait` before reading the scene. Opening another game closes the one open.",
 		input: {
-			url: z.string().url().describe("Where the game is served."),
+			url: z.url().describe("Where the game is served."),
 			width: z
 				.number()
 				.int()
