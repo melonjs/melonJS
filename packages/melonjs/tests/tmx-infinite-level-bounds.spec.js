@@ -87,10 +87,26 @@ const chunksOf = (painted) => {
 };
 
 let mapId = 0;
-const infiniteMap = (orientation, painted, extraChunks = []) => {
+// `groups` is how many group layers the tile layer is in, one inside the other
+const infiniteMap = (orientation, painted, extraChunks = [], groups = 0) => {
 	const { map } = ORIENTATIONS[orientation];
 	const name = `level-bounds-${orientation}`;
-	const chunks = [...chunksOf(painted), ...extraChunks];
+	let layer = {
+		type: "tilelayer",
+		name: "ground",
+		chunks: [...chunksOf(painted), ...extraChunks],
+		visible: true,
+		opacity: 1,
+	};
+	for (let i = 0; i < groups; i++) {
+		layer = {
+			type: "group",
+			name: `group ${i}`,
+			layers: [layer],
+			visible: true,
+			opacity: 1,
+		};
+	}
 	return new TileMap(`level-bounds-${mapId++}`, {
 		width: MAP_COLS,
 		height: MAP_ROWS,
@@ -112,15 +128,7 @@ const infiniteMap = (orientation, painted, extraChunks = []) => {
 				image: tilesetImage(name, map.tilewidth, map.tileheight),
 			},
 		],
-		layers: [
-			{
-				type: "tilelayer",
-				name: "ground",
-				chunks,
-				visible: true,
-				opacity: 1,
-			},
-		],
+		layers: [layer],
 	});
 };
 
@@ -206,6 +214,18 @@ describe("an infinite map's level bounds cover every painted tile", () => {
 		expect(edges(map.getBounds())).toEqual([-96, -64, 192, 224]);
 	});
 
+	it.each([1, 2])(
+		"covers the tiles of a layer inside %i group layer(s)",
+		(groups) => {
+			const painted = [
+				[-3, -2],
+				[5, 6],
+			];
+			const map = infiniteMap("orthogonal", painted, [], groups);
+			expect(edges(map.getBounds())).toEqual([-96, -64, 192, 224]);
+		},
+	);
+
 	it("empty chunk cells past the last painted tile are not part of the level", () => {
 		// as Tiled saves a 4 x 4 map painted inside its own area, with empty
 		// chunks reaching past it on every side
@@ -270,8 +290,8 @@ describe("an infinite map's level bounds cover every painted tile", () => {
 	});
 
 	describe("added to the world with setViewportBounds", () => {
-		const addLevel = (painted) => {
-			const map = infiniteMap("orthogonal", painted);
+		const addLevel = (painted, groups = 0) => {
+			const map = infiniteMap("orthogonal", painted, [], groups);
 			app.world.reset();
 			map.addTo(app.world, true, true);
 			return map;
@@ -291,6 +311,21 @@ describe("an infinite map's level bounds cover every painted tile", () => {
 				[-3, -2],
 				[5, 6],
 			]);
+			const camera = app.viewport;
+			camera.moveTo(-1000, -1000);
+			expect([camera.pos.x, camera.pos.y]).toEqual([-96, -64]);
+			camera.moveTo(1000, 1000);
+			expect([camera.pos.x, camera.pos.y]).toEqual([192 - 64, 224 - 64]);
+		});
+
+		it("the camera can scroll to the tiles of a layer inside a group layer", () => {
+			addLevel(
+				[
+					[-3, -2],
+					[5, 6],
+				],
+				1,
+			);
 			const camera = app.viewport;
 			camera.moveTo(-1000, -1000);
 			expect([camera.pos.x, camera.pos.y]).toEqual([-96, -64]);

@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.24.2] (melonJS 2) - _unreleased_
+
+### Fixed
+- Tiled: the camera reaches every painted tile of an infinite map whose tile layers are inside group layers. `getBounds()` looked at the layers outside groups only, so tiles painted past the map's own size, or left of or above its origin, stayed off the screen
+
 ## [20.24.1] (melonJS 2) - _2026-12-25_
 
 ### Fixed
