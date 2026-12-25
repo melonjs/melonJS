@@ -282,8 +282,9 @@ for (const [name, rgb] of CSS_COLORS) {
 export function linearToSrgb(c: number) {
 	// clamp first: exporters emit slightly out-of-range factors, and a
 	// negative base under a fractional power is NaN, which would poison the
-	// whole colour rather than just one channel
-	const v = c <= 0 ? 0 : c >= 1 ? 1 : c;
+	// whole colour rather than just one channel. Written so that NaN, which
+	// fails every comparison, also lands on 0
+	const v = c > 0 ? (c < 1 ? c : 1) : 0;
 	return v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055;
 }
 
@@ -321,7 +322,7 @@ export class Color {
 	 * @returns The red component [0 .. 255].
 	 */
 	get r() {
-		return ~~(this.normalizedRGBA[0] * 255);
+		return Math.round(this.normalizedRGBA[0] * 255);
 	}
 
 	/**
@@ -337,7 +338,7 @@ export class Color {
 	 * @returns The green component [0 .. 255].
 	 */
 	get g() {
-		return ~~(this.normalizedRGBA[1] * 255);
+		return Math.round(this.normalizedRGBA[1] * 255);
 	}
 
 	/**
@@ -353,7 +354,7 @@ export class Color {
 	 * @returns The blue component [0 .. 255].
 	 */
 	get b() {
-		return ~~(this.normalizedRGBA[2] * 255);
+		return Math.round(this.normalizedRGBA[2] * 255);
 	}
 
 	/**
@@ -856,9 +857,9 @@ export class Color {
 	toUint32(alpha = 1.0) {
 		const a = this.normalizedRGBA;
 
-		const ur = (a[0] * 255) >> 0;
-		const ug = (a[1] * 255) >> 0;
-		const ub = (a[2] * 255) >> 0;
+		const ur = Math.round(a[0] * 255);
+		const ug = Math.round(a[1] * 255);
+		const ub = Math.round(a[2] * 255);
 
 		// `>>> 0` and not `| 0`: any alpha at or above 0.5 sets bit 31, and the
 		// bitwise operators above yield a SIGNED int32 — so a method named
@@ -866,7 +867,11 @@ export class Color {
 		// consumer writes it into a `Uint32Array` or a shader attribute, where
 		// the bit pattern is identical either way; what broke was reading it
 		// back, comparing it, or printing it.
-		return ((((alpha * 255) >> 0) << 24) | (ur << 16) | (ug << 8) | ub) >>> 0;
+		// clamped, or an alpha past 1 (a light's intensity can be) spills out of
+		// its byte: 1.002 would round to 256, which is an alpha of 0
+		const ua = Math.round(clamp(alpha, 0, 1) * 255);
+
+		return ((ua << 24) | (ur << 16) | (ug << 8) | ub) >>> 0;
 	}
 
 	/**
@@ -886,7 +891,7 @@ export class Color {
 	 */
 	toHex() {
 		const a = this.normalizedRGBA;
-		return `#${toHex((a[0] * 255) >> 0)}${toHex((a[1] * 255) >> 0)}${toHex((a[2] * 255) >> 0)}`;
+		return `#${toHex(Math.round(a[0] * 255))}${toHex(Math.round(a[1] * 255))}${toHex(Math.round(a[2] * 255))}`;
 	}
 
 	/**
@@ -896,7 +901,7 @@ export class Color {
 	 */
 	toHex8(alpha = this.normalizedRGBA[3]) {
 		const a = this.normalizedRGBA;
-		return `#${toHex((a[0] * 255) >> 0)}${toHex((a[1] * 255) >> 0)}${toHex((a[2] * 255) >> 0)}${toHex((alpha * 255) >> 0)}`;
+		return `#${toHex(Math.round(a[0] * 255))}${toHex(Math.round(a[1] * 255))}${toHex(Math.round(a[2] * 255))}${toHex(Math.round(clamp(alpha, 0, 1) * 255))}`;
 	}
 
 	/**
