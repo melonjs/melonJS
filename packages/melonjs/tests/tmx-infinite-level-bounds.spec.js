@@ -87,8 +87,15 @@ const chunksOf = (painted) => {
 };
 
 let mapId = 0;
-// `groups` is how many group layers the tile layer is in, one inside the other
-const infiniteMap = (orientation, painted, extraChunks = [], groups = 0) => {
+// `groups` is how many group layers the tile layer is in, one inside the
+// other, and `others` the layers of the map after it
+const infiniteMap = (
+	orientation,
+	painted,
+	extraChunks = [],
+	groups = 0,
+	others = [],
+) => {
 	const { map } = ORIENTATIONS[orientation];
 	const name = `level-bounds-${orientation}`;
 	let layer = {
@@ -128,7 +135,7 @@ const infiniteMap = (orientation, painted, extraChunks = [], groups = 0) => {
 				image: tilesetImage(name, map.tilewidth, map.tileheight),
 			},
 		],
-		layers: [layer],
+		layers: [layer, ...others],
 	});
 };
 
@@ -225,6 +232,30 @@ describe("an infinite map's level bounds cover every painted tile", () => {
 			expect(edges(map.getBounds())).toEqual([-96, -64, 192, 224]);
 		},
 	);
+
+	it("covers the layers outside groups and those of every group together", () => {
+		const tiles = (painted) => {
+			return { type: "tilelayer", name: "tiles", chunks: chunksOf(painted) };
+		};
+		const map = infiniteMap("orthogonal", [[-3, 0]], [], 0, [
+			{ type: "group", name: "sky", layers: [tiles([[0, -2]])] },
+			{
+				type: "group",
+				name: "world",
+				layers: [
+					// what is not a tile layer paints nothing
+					{
+						type: "objectgroup",
+						name: "objects",
+						objects: [{ id: 1, x: 5000, y: 5000, width: 8, height: 8 }],
+					},
+					tiles([[5, 0]]),
+					{ type: "group", name: "caves", layers: [tiles([[0, 6]])] },
+				],
+			},
+		]);
+		expect(edges(map.getBounds())).toEqual([-96, -64, 192, 224]);
+	});
 
 	it("empty chunk cells past the last painted tile are not part of the level", () => {
 		// as Tiled saves a 4 x 4 map painted inside its own area, with empty
