@@ -1,16 +1,16 @@
 # Changelog
 
-## [20.24.2] (melonJS 2) - _unreleased_
+## [20.24.2] (melonJS 2) - _2026-12-26_
 
 ### Fixed
 - Tiled: the camera reaches every painted tile of an infinite map whose tile layers are inside group layers. It stopped at the map's own size, and a player who walked past it left the screen (thanks @DaniilPak)
-- Color: a channel is rounded to the nearest whole number, as in CSS, instead of down: halfway between black and white is `#808080`, not `#7F7F7F`. It applies to `r`, `g`, `b`, `toHex()`, `toHex8()`, `toRGB()`, `toRGBA()`, `toUint32()` and what is drawn, so a color between two whole numbers can be one step brighter than before (thanks @SwastikTripathi)
+- Color: a channel is rounded to the nearest whole number, as in CSS, instead of down: halfway between black and white is `#808080`, not `#7F7F7F`. A color can be one step brighter than before (thanks @SwastikTripathi)
 - Color: `parseCSS()` and `parseRGB()` accept the CSS colors they threw on: `hsl()` and `hsla()`, percentages, decimals, the space syntax (`rgb(255 0 0 / 50%)`), and values out of range, which are clamped (thanks @SwastikTripathi)
 - Color: `setLinear()` with a NaN channel stores 0, not NaN (thanks @SwastikTripathi)
 - Light2d: a light with an `intensity` past 1 is drawn at full strength on WebGL and WebGPU, as on Canvas. At 1.5 it was as dim as at 0.5
-- Audio: when the browser refuses to restart the sound, such as with no output device, the console shows a warning alone, not an error too (`Cannot read properties of undefined (reading 'length')`). A refusal meant for an audio context the engine has already replaced is ignored
-- TypeScript: `save.add()` refuses what cannot be saved, such as a function, again. The published types relied on a library that melonJS does not install, so it accepted anything
-- TypeScript: the published types compile with `skipLibCheck` off, and `renderer.transform()`, `renderer.stroke()`, the `uvScale`, `uvOffset` and `uvPivot` of a glTF level, a tile layer's `tint`, a trigger's `shapes` and a `Sprite3d`'s `image` are checked: any value passed
+- Audio: no more `Cannot read properties of undefined (reading 'length')` in the console when the browser refuses to restart the sound, such as with no output device
+- TypeScript: `save.add()` refuses what cannot be saved, such as a function. It accepted anything unless `type-fest` was installed
+- TypeScript: wrong values given to `renderer.transform()`, `renderer.stroke()`, a glTF level's `uvScale` and a few others are now reported, and the published types compile with `skipLibCheck` off
 
 ## [20.24.1] (melonJS 2) - _2026-12-25_
 
