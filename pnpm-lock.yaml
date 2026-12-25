@@ -338,6 +338,9 @@ importers:
 
   packages/matter-adapter:
     dependencies:
+      '@types/matter-js':
+        specifier: ^0.20.0
+        version: 0.20.2
       matter-js:
         specifier: ^0.20.0
         version: 0.20.0
@@ -348,9 +351,6 @@ importers:
       '@melonjs/adapter-utils':
         specifier: workspace:*
         version: link:../adapter-utils
-      '@types/matter-js':
-        specifier: ^0.20.0
-        version: 0.20.2
       concurrently:
         specifier: ^9.2.1
         version: 9.2.1
