@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.9.1 - _unreleased_
+## 1.9.1 - _2026-12-26_
 
 ### Fixed
 - TypeScript: `adapter.matter`, `adapter.engine` and the matter-js bodies are typed without anything more to install: `@types/matter-js` now comes with the adapter
