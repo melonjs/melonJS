@@ -18,6 +18,8 @@
 - Mesh: the ground shadow of a mesh with a shader or an effect stays a shadow, and its outline keeps `outlineColor` under a shader of its own. The shader drew them too: a white flash lit up the shadow
 - Mesh: on WebGL, a mesh with an effect or a shader keeps its own tint and material when the mesh drawn before it has the same ones. A white `FlashEffect` could come out grey
 - GLShader: on WebGL, several vertex attributes declared on one line each get their own data. Only the first of them did
+- Audio: the position of a looping sound stays the one that is heard. It fell behind a little at each loop, and more in a busy page: `audio.seek()`, the `onend` callback and where a paused sound resumes were off
+- Audio: `audio.rate(name, 0)` holds a sound where it is. It ended it
 - Color: a malformed color with a very long run of digits no longer blocks the page while it is read
 - TypeScript: a `Collectable` accepts the settings of a `Sprite` (`image`, `framewidth`...), and `onLoaded` and `objects` of `level.load()` no longer ask for the type of their parameter
 - Tiled: an image layer hidden in Tiled stays hidden when the map is a TMX file. Its `visible="0"` was read as shown, so the layer was drawn, at full opacity unless it had one of its own (thanks @Claniel)
