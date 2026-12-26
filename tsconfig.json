@@ -5,5 +5,5 @@
 		"allowImportingTsExtensions": true,
 		"types": ["node"]
 	},
-	"include": ["vitest.workspace.ts", "scripts/release.ts"]
+	"include": ["vitest.workspace.ts", "scripts/*.ts"]
 }

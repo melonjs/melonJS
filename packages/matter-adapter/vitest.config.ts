@@ -1,13 +1,12 @@
 /// <reference types="vitest" />
 import { playwright } from "@vitest/browser-playwright";
-import { PackageJson } from "type-fest";
 import { defineConfig } from "vitest/config";
 
 const packageJson = (
 	await import("./package.json", {
 		with: { type: "json" },
 	})
-).default as PackageJson.PackageJsonStandard;
+).default as { version?: string };
 
 const version = packageJson.version;
 if (!version) {

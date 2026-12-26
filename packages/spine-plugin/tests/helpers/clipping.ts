@@ -23,7 +23,10 @@
  * Read on the pixels drawn, on a black background.
  */
 
-import type { ClippingAttachment } from "@esotericsoftware/spine-core";
+import {
+	BlendMode,
+	type ClippingAttachment,
+} from "@esotericsoftware/spine-core";
 import { type Application, Container, Rect, video } from "melonjs";
 import {
 	afterEach,
@@ -189,8 +192,8 @@ export const clippingTests = (
 				});
 
 				for (const [mode, name, blended] of [
-					[1, "additive", [255, 0, 255]],
-					[2, "multiply", [0, 0, 0]],
+					[BlendMode.Additive, "additive", [255, 0, 255]],
+					[BlendMode.Multiply, "multiply", [0, 0, 0]],
 				] as const) {
 					it(`draws a slot with its blend mode (${name})`, () => {
 						// `after` in blue, on red

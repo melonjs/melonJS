@@ -184,6 +184,11 @@ class Sound {
 	 * @internal
 	 */
 	_onresume: EventListener[] = [];
+	/**
+	 * @ignore
+	 * @internal
+	 */
+	_onresumeerror: EventListener[] = [];
 
 	constructor(o: SoundOptions) {
 		if (!o.src || o.src.length === 0) {
@@ -286,6 +291,7 @@ class Sound {
 		this._onseek = o.onseek ? [{ fn: o.onseek }] : [];
 		this._onunlock = o.onunlock ? [{ fn: o.onunlock }] : [];
 		this._onresume = [];
+		this._onresumeerror = [];
 
 		this._webAudio = audioEngine.usingWebAudio && !this._html5;
 

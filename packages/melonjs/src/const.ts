@@ -71,7 +71,4 @@ export const AUTO = 2;
 export const WEBGPU = 3;
 
 export type RendererType =
-	| typeof CANVAS
-	| typeof WEBGL
-	| typeof AUTO
-	| typeof WEBGPU;
+	typeof CANVAS | typeof WEBGL | typeof AUTO | typeof WEBGPU;

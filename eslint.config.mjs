@@ -194,6 +194,9 @@ export default tseslint.config(
 			"@typescript-eslint/no-unnecessary-condition": "warn",
 			"@typescript-eslint/no-invalid-void-type": "off",
 			"@typescript-eslint/no-unsafe-return": "off",
+			// flags a plain `{ x, y }` given to Matter, whose types name a
+			// class where its documentation asks for exactly that
+			"@typescript-eslint/no-unsafe-class-instance-assignment": "off",
 			"@typescript-eslint/no-non-null-assertion": "warn",
 			"@typescript-eslint/no-unnecessary-type-assertion": "error",
 			"@typescript-eslint/no-empty-object-type": "warn",

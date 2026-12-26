@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.1] - _2026-12-26_
+
+### Fixed
+- MCP server: zod, which it bundles to check what each tool is given, is updated to 4.6.7, with its fix to a security flaw: a very large list or text could use up the memory
+
 ## [0.3.0] - _2026-12-24_
 
 ### Added

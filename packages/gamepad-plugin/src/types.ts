@@ -36,9 +36,7 @@ export interface StickKeys {
  * @category Plugins
  */
 export type ControlArea =
-	| "half"
-	| "screen"
-	| { x: number; y: number; width: number; height: number };
+	"half" | "screen" | { x: number; y: number; width: number; height: number };
 
 /**
  * What a quick tap on a stick presses: see {@link StickOptions.tap}.

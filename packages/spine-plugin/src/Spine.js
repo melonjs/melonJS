@@ -14,6 +14,12 @@ import { SpinePlugin } from "./SpinePlugin.js";
 import WebGLSpineBatcher from "./WebGLSpineBatcher.js";
 import WebGPUSpineBatcher from "./WebGPUSpineBatcher.js";
 
+/**
+ * additional import for TypeScript
+ * @import { Bone, Slot, TrackEntry } from "@esotericsoftware/spine-core";
+ * @import { Bounds, CanvasRenderer, Quaternion, Vector3d, WebGLRenderer, WebGPURenderer } from "melonjs";
+ */
+
 // the model-view-projection of Spine's debug renderer, reused every frame
 const debugMVP = new Matrix3d();
 
@@ -320,11 +326,11 @@ export default class Spine extends Renderable {
 	}
 
 	/**
-	 * Rotate this Spine object by the specified angle (in radians), around
-	 * its position, or around `v` when it is given.
-	 * @param {number} angle - The angle to rotate (in radians)
-	 * @param {Vector2d|ObservableVector2d} [v] - an optional point to rotate around
-	 * @returns {Spine} Reference to this object for method chaining
+	 * Rotate this Spine object around its position, by the specified angle
+	 * (in radians) or by the rotation a quaternion holds.
+	 * @param {number|Quaternion} angle - The angle to rotate (in radians), or a quaternion
+	 * @param {Vector3d} [v] - the axis to rotate around (defaults to the Z axis, for a 2D rotation); not used with a quaternion
+	 * @returns {this} Reference to this object for method chaining
 	 */
 	rotate(angle, v) {
 		// Through the object's transform, which every renderer draws through,
@@ -338,7 +344,7 @@ export default class Spine extends Renderable {
 	 * Scale the Spine object around its anchor point.
 	 * @param {number} x - a number representing the abscissa of the scaling vector.
 	 * @param {number} [y=x] - a number representing the ordinate of the scaling vector.
-	 * @returns {Spine} Reference to this object for method chaining
+	 * @returns {this} Reference to this object for method chaining
 	 */
 	scale(x, y = x) {
 		// Through the object's transform, which every renderer draws through,
@@ -436,7 +442,7 @@ export default class Spine extends Renderable {
 	 * tinted rendering (`WebGLSpineBatcher` / `WebGPUSpineBatcher`);
 	 * otherwise it falls back to the canvas skeleton renderer.
 	 *
-	 * @param {CanvasRenderer|WebGLRenderer} renderer - A renderer instance.
+	 * @param {CanvasRenderer|WebGLRenderer|WebGPURenderer} renderer - A renderer instance.
 	 */
 	draw(renderer) {
 		if (typeof this.skeleton === "undefined") {

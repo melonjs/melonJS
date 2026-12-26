@@ -4,6 +4,8 @@
  * @import {Color} from "../../math/color.ts";
  * @import {Bounds} from "../../physics/bounds.ts";
  * @import Camera2d from "../../camera/camera2d.ts";
+ * @import {Rect} from "../../geometries/rectangle.ts";
+ * @import Renderer from "../../video/renderer.js";
  */
 
 /**

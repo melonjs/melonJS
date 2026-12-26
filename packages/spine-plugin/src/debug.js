@@ -7,6 +7,12 @@ import {
 } from "@esotericsoftware/spine-core";
 import { Color } from "melonjs";
 
+/**
+ * additional import for TypeScript
+ * @import { Skeleton, Slot, VertexAttachment } from "@esotericsoftware/spine-core";
+ * @import { Renderer } from "melonjs";
+ */
+
 // What is drawn, in what order and in which colors, is what the debug
 // renderer of the Spine runtime draws (spine-webgl's SkeletonDebugRenderer,
 // which WebGL uses as it is): see its `draw()`.

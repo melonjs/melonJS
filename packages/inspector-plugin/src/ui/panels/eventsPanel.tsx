@@ -75,7 +75,6 @@ export function EventsPanel(props: {
 
 	const drawn = `${String(log.version)}\n${wanted}\n${String(showing)}`;
 	useLayoutEffect(() => {
-		void drawn;
 		if (follow.current && list.current !== null) {
 			list.current.scrollTop = list.current.scrollHeight;
 		}

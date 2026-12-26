@@ -1,16 +1,19 @@
 # Changelog
 
-## [20.24.2] (melonJS 2) - _unreleased_
+## [20.24.2] (melonJS 2) - _2026-12-26_
 
 ### Changed
 - TypeScript: a renderable's `pos` is typed as the `ObservableVector3d` it is, so `pos.set(x, y, z)`, `pos.z`, `pos.setMuted()` and `pos.setCallback()` need no cast, on a `Camera3d` as on a sprite. A `Vector3d` is accepted where a `Vector2d` is asked for, and an `ObservableVector3d` where a `Vector2d` or an `ObservableVector2d` is. Nothing changes at run time, but code that treated that `pos` as 2D no longer compiles: assigning it a `Vector2d`, reading its `cross()` as a number (it returns the vector), or giving its `lerp()`, `slerp()` or `scaleV()` a 2D vector (give them a `Vector3d`). `Vector2d#toString()` and `ObservableVector2d#toString()` are typed `string` ([#1510](https://github.com/melonjs/melonJS/issues/1510)) (thanks @fcfim)
 
 ### Fixed
 - Tiled: the camera reaches every painted tile of an infinite map whose tile layers are inside group layers. It stopped at the map's own size, and a player who walked past it left the screen (thanks @DaniilPak)
-- Color: a channel is rounded to the nearest whole number, as in CSS, instead of down: halfway between black and white is `#808080`, not `#7F7F7F`. It applies to `r`, `g`, `b`, `toHex()`, `toHex8()`, `toRGB()`, `toRGBA()`, `toUint32()` and what is drawn, so a color between two whole numbers can be one step brighter than before (thanks @SwastikTripathi)
+- Color: a channel is rounded to the nearest whole number, as in CSS, instead of down: halfway between black and white is `#808080`, not `#7F7F7F`. A color can be one step brighter than before (thanks @SwastikTripathi)
 - Color: `parseCSS()` and `parseRGB()` accept the CSS colors they threw on: `hsl()` and `hsla()`, percentages, decimals, the space syntax (`rgb(255 0 0 / 50%)`), and values out of range, which are clamped (thanks @SwastikTripathi)
 - Color: `setLinear()` with a NaN channel stores 0, not NaN (thanks @SwastikTripathi)
 - Light2d: a light with an `intensity` past 1 is drawn at full strength on WebGL and WebGPU, as on Canvas. At 1.5 it was as dim as at 0.5
+- Audio: no more `Cannot read properties of undefined (reading 'length')` in the console when the browser refuses to restart the sound, such as with no output device
+- TypeScript: `save.add()` refuses what cannot be saved, such as a function. It accepted anything unless `type-fest` was installed
+- TypeScript: wrong values given to `renderer.transform()`, `renderer.stroke()`, a glTF level's `uvScale` and a few others are now reported, and the published types compile with `skipLibCheck` off
 
 ## [20.24.1] (melonJS 2) - _2026-12-25_
 

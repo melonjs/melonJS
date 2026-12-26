@@ -1006,6 +1006,67 @@ describe("audio backend", () => {
 			audio.unload("recover-books");
 		});
 
+		it("survives a refused restart, and plays once the next one works", async () => {
+			// The device can refuse: disconnected, busy, or a context the
+			// browser closed. The engine then told every sound about it with
+			// an event no sound has a listener list for, and threw a
+			// TypeError of its own from inside the handler: an unhandled
+			// rejection on top of the refusal it had just dealt with.
+			await loadClip("refused-books");
+			const sound = state.tracks["refused-books"];
+			const resumed = vi.fn();
+			sound.on("resume", resumed);
+			const refused = vi.fn();
+			sound.on("resumeerror", refused);
+			const refusal = new DOMException("no output device", "InvalidStateError");
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+			const unhandled = vi.fn((event) => {
+				event.preventDefault();
+			});
+			window.addEventListener("unhandledrejection", unhandled);
+			try {
+				audioEngine.state = "running";
+				ctx.resume = () => {
+					return Promise.reject(refusal);
+				};
+				ctx.dispatchEvent(new Event("statechange"));
+				// the browser reports an unhandled rejection in a task of its
+				// own, after the microtasks
+				await tick();
+				await tick();
+				expect(
+					unhandled.mock.calls.map(([event]) => {
+						return String(event.reason);
+					}),
+				).toEqual([]);
+				expect(warn).toHaveBeenCalledTimes(1);
+				expect(warn.mock.calls[0][0]).toContain("no output device");
+				expect(audioEngine.state).toBe("suspended");
+				expect(resumed).not.toHaveBeenCalled();
+				expect(refused).toHaveBeenCalledTimes(1);
+				expect(refused.mock.calls[0]).toEqual([
+					null,
+					"no output device",
+					refusal,
+				]);
+
+				// the device is back: the voices waiting get their event
+				ctx.resume = () => {
+					return Promise.resolve();
+				};
+				audioEngine._autoResume();
+				await tick();
+				expect(audioEngine.state).toBe("running");
+				expect(resumed).toHaveBeenCalledTimes(1);
+			} finally {
+				window.removeEventListener("unhandledrejection", unhandled);
+				warn.mockRestore();
+				sound.off("resume", resumed);
+				sound.off("resumeerror", refused);
+				audio.unload("refused-books");
+			}
+		});
+
 		it("unlocks from a resolved resume() even if the scratch source never ends", async () => {
 			// It completes the unlock for the page, and the listeners it
 			// removes do not come back: every gesture test below relies on
@@ -1173,7 +1234,7 @@ describe("audio backend", () => {
 		});
 
 		it("follows the context the engine is actually using", () => {
-			// LAST: `unload()` closes the live context and builds another, the
+			// LAST, with the next one: `unload()` closes the live context and builds another, the
 			// way the mobile sample-rate path does at the first unlock. A
 			// watch bound to the first one guards nothing, and its "closed"
 			// notification must not act on the successor.
@@ -1193,5 +1254,54 @@ describe("audio backend", () => {
 			replaced.dispatchEvent(new Event("statechange"));
 			expect(resume).toHaveBeenCalledTimes(1);
 		});
+
+		it.each(["resume", "suspend"])(
+			"ignores what a replaced context answers to a %s",
+			async (request) => {
+				// Closing a context settles what it was still asked for: a
+				// resume waiting for a gesture is refused. That answer is about
+				// the context that is gone, and the engine took it for its new
+				// one: marked suspended while it ran, with a warning for each
+				// request that was waiting.
+				const answers = [];
+				const pending = () => {
+					return new Promise((resolve, reject) => {
+						answers.push({ resolve, reject });
+					});
+				};
+				const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+				const savedSuspend = ctx.suspend;
+				try {
+					for (const settle of ["resolve", "reject"]) {
+						const replaced = audioEngine.ctx;
+						replaced[request] = pending;
+						if (request === "resume") {
+							audioEngine.state = "suspended";
+							audioEngine._autoResume();
+						} else {
+							vi.useFakeTimers();
+							audioEngine._autoSuspend();
+							vi.advanceTimersByTime(30000);
+							vi.useRealTimers();
+						}
+						expect(answers).toHaveLength(1);
+						audioEngine.unload();
+						expect(audioEngine.ctx).not.toBe(replaced);
+						// a state neither answer leaves behind
+						audioEngine.state = "interrupted";
+						answers.pop()[settle](new Error("AudioContext is closed."));
+						await tick();
+						expect(audioEngine.state).toBe("interrupted");
+					}
+					expect(warn).not.toHaveBeenCalled();
+				} finally {
+					vi.useRealTimers();
+					ctx.suspend = savedSuspend;
+					warn.mockRestore();
+					ctx = audioEngine.ctx;
+					savedResume = ctx.resume;
+				}
+			},
+		);
 	});
 });

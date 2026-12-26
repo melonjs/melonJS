@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.1.2 - _2026-12-26_
+
+### Fixed
+- TypeScript: what the methods of `Spine` take and return, such as the `TrackEntry` of `setAnimation()`, the bone of `findBone()` or the slot of `findSlot()`, is known and checked. The published types named types they did not import, so each was `any`
+- `rotate()`: its second argument is documented as what it is, the axis to rotate around, as on any other object. It was described as a point, and given one, a 2D vector, nothing rotates
+
 ## 4.1.1 - _2026-12-22_
 
 ### Fixed

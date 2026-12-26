@@ -57,10 +57,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PlanckAdapter } from "../src/index";
 
 type AnyAdapter =
-	| BuiltinAdapter
-	| MatterAdapter
-	| PlanckAdapter
-	| RapierAdapter;
+	BuiltinAdapter | MatterAdapter | PlanckAdapter | RapierAdapter;
 
 interface Backend {
 	name: string;

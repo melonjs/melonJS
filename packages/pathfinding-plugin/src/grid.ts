@@ -19,10 +19,7 @@ import { IndexHeap } from "./heap.ts";
  *   are open, so a path never cuts a corner
  */
 export type DiagonalMode =
-	| "never"
-	| "always"
-	| "atLeastOneWalkable"
-	| "onlyIfNoObstacles";
+	"never" | "always" | "atLeastOneWalkable" | "onlyIfNoObstacles";
 
 /**
  * How far a cell looks from the goal, from the column and row distances:

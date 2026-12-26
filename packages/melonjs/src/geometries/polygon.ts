@@ -11,9 +11,7 @@ export type PolygonVertices =
 	| [number, number, number, number, number, number, ...number[]];
 
 export type LineVertices =
-	| [XYPoint, XYPoint]
-	| [Vector2d, Vector2d]
-	| [number, number, number, number];
+	[XYPoint, XYPoint] | [Vector2d, Vector2d] | [number, number, number, number];
 
 /**
  * a polygon Object.<br>

@@ -18,6 +18,7 @@
  * and a bone that is not along an axis.
  */
 
+import { BlendMode } from "@esotericsoftware/spine-core";
 import { type Application, Renderable, video } from "melonjs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { drawDebug } from "../../src/debug.js";
@@ -235,7 +236,7 @@ export const debugOverlayTests = (
 			it(`${kind}: they are drawn in full, whatever the object's opacity and blend modes`, () => {
 				const spine = add(jsonFile);
 				// its last slot additive: a line over white would not show
-				spine.findSlot("after").data.blendMode = 1;
+				spine.findSlot("after").data.blendMode = BlendMode.Additive;
 				let at = frame(app);
 				if (kind === "meshes") {
 					expect(near(at, 220, 100, isWarm)).toBe(true);
@@ -369,8 +370,18 @@ export const debugOverlayTests = (
 					}
 					return undefined;
 				};
-				expect(tint(80)).toBeDefined();
-				expect(tint(80 + BELOW)).toEqual(tint(80));
+				const spineTint = tint(80);
+				const pluginTint = tint(80 + BELOW);
+				if (spineTint === undefined || pluginTint === undefined) {
+					throw new Error("no blue line over the skeleton");
+				}
+				// half strength is between two whole numbers: one step apart is
+				// the same tint
+				for (let channel = 0; channel < 3; channel++) {
+					expect(
+						Math.abs(pluginTint[channel] - spineTint[channel]),
+					).toBeLessThanOrEqual(1);
+				}
 			},
 		);
 	});

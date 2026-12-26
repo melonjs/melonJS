@@ -46,10 +46,10 @@
 		"fzstd": "^0.1.1"
 	},
 	"devDependencies": {
-		"esbuild": "^0.28.0",
+		"esbuild": "^0.28.2",
 		"melonjs": "workspace:*",
 		"tsconfig": "workspace:*",
-		"tsx": "^4.23.1",
+		"tsx": "^4.23.16",
 		"typescript": "^6.0.2",
 		"vitest": "^4.1.12"
 	},
@@ -57,7 +57,7 @@
 		"build": "tsx scripts/build.ts && pnpm types",
 		"prepublishOnly": "pnpm clean && pnpm build",
 		"clean": "tsx scripts/clean.ts",
-		"types": "tsc --project tsconfig.build.json",
+		"types": "tsc --project tsconfig.build.json && tsx ../../scripts/check-plugin-types.ts",
 		"test": "vitest run",
 		"test:types": "tsc",
 		"lint": "eslint ."
