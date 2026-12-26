@@ -169,6 +169,46 @@ for (const [name, backend] of GPU_BACKENDS) {
 			expect(differing(alone.image, grouped.image)).toBe(0);
 		});
 
+		it("draws what it holds before a blended mesh changes the state", async (ctx) => {
+			const renderer = use(ctx);
+			// what a textured Trail draws: no matrix, blended, no depth
+			const ribbon = {
+				vertices: new Float32Array([0, 0, 0, 8, 0, 0, 8, 8, 0]),
+				uvs: new Float32Array([0, 0, 1, 0, 1, 1]),
+				indices: new Uint16Array([0, 1, 2]),
+				vertexCount: 3,
+				cullBackFaces: false,
+				alphaCutoff: 0,
+				transparent: true,
+				depthTest: false,
+			};
+			// one in front of the other, whichever is drawn first
+			for (const depths of [
+				[0, 5],
+				[5, 0],
+			]) {
+				const { alone, grouped } = await both(
+					renderer,
+					() => {
+						return depths.map((z, i) => {
+							const mesh = quad(32, 32, {}, 12);
+							mesh.pos.z = z;
+							mesh.tint.setColor(i === 0 ? 255 : 0, 255, i === 0 ? 0 : 255);
+							ribbon.texture = mesh.texture;
+							return mesh;
+						});
+					},
+					(i) => {
+						if (i === 1) {
+							renderer.drawMesh(ribbon);
+						}
+					},
+				);
+				expect(grouped.draws.instanced).toEqual([2]);
+				expect(differing(alone.image, grouped.image)).toBe(0);
+			}
+		});
+
 		// every property `sameMeshMaterial` compares, each against a twin
 		// that differs in that one property alone
 		it.for([

@@ -1425,8 +1425,12 @@ export default class Mesh extends Renderable {
 		 *
 		 * Sorting is **per object**, by distance from the camera, so two
 		 * intersecting or mutually enclosing transparent meshes may pop as the
-		 * camera moves; split them, or accept it. Needs a GPU backend and a
-		 * {@link Camera3d} — the 2D-camera path is unaffected.
+		 * camera moves; split them, or accept it. Needs a GPU backend; the
+		 * Canvas renderer always blends.
+		 *
+		 * **Under a 2D camera** there is no transparent pass to sort: only
+		 * `true` blends, in the drawing order (`depth`) of the scene, and a
+		 * mesh left unset stays opaque.
 		 * @type {boolean|undefined}
 		 * @default undefined
 		 * @see Renderable#blendMode
