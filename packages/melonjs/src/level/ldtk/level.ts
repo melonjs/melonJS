@@ -1,7 +1,7 @@
-import { warnOnce } from "../../lang/console.js";
+import { warnOnce } from "../../lang/console.ts";
 import { getImage } from "../../loader/cache.js";
 import { Bounds } from "../../physics/bounds.ts";
-import ColorLayer from "../../renderable/colorlayer.js";
+import ColorLayer from "../../renderable/colorlayer.ts";
 import type Container from "../../renderable/container.js";
 import Renderable from "../../renderable/renderable.js";
 import { createCanvas } from "../../video/canvas_factory.js";

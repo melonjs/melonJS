@@ -5,6 +5,9 @@
 ### Changed
 - TypeScript: a renderable's `pos` is typed as the 3D vector it is, so `pos.z` and `pos.set(x, y, z)` need no cast, and a `Vector3d` is accepted where a `Vector2d` is asked for. Nothing changes at run time, but three things no longer compile: assigning a `Vector2d` to `pos`, reading `pos.cross()` as a number, and giving `pos.lerp()` or `pos.slerp()` a 2D vector, which set `z` to `NaN` ([#1510](https://github.com/melonjs/melonJS/issues/1510)) (thanks @fcfim)
 
+### Fixed
+- TypeScript: a `Collectable` accepts the settings of a `Sprite` (`image`, `framewidth`...), and `onLoaded` and `objects` of `level.load()` no longer ask for the type of their parameter
+
 ## [20.24.2] (melonJS 2) - _2026-12-26_
 
 ### Fixed

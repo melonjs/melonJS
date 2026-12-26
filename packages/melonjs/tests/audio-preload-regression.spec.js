@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { load as loadSound } from "../src/audio/playback.ts";
 import { setStopOnAudioError, state } from "../src/audio/state.ts";
 import { audio, loader } from "../src/index.js";
-import { fetchData } from "../src/utils/fetchdata.js";
+import { fetchData } from "../src/utils/fetchdata.ts";
 
 /**
  * Two regressions from the in-tree audio backend (20.3.0), both of which

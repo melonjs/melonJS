@@ -8,7 +8,7 @@ import {
 	Text,
 	video,
 } from "../src/index.js";
-import { colorLayerPool } from "../src/renderable/colorlayer.js";
+import { colorLayerPool } from "../src/renderable/colorlayer.ts";
 import { textPool } from "../src/renderable/text/text.js";
 
 /**

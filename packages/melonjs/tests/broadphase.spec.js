@@ -12,7 +12,7 @@ import {
 	video,
 	World,
 } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 import { AABB3d } from "../src/physics/broadphase/aabb3d.ts";
 import Broadphase from "../src/physics/broadphase/broadphase.ts";
 

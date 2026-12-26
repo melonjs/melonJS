@@ -1,4 +1,4 @@
-import { warnOnce } from "../../../lang/console.js";
+import { warnOnce } from "../../../lang/console.ts";
 import { Matrix3d } from "../../../math/matrix3d.ts";
 import { off, on, RENDER_TARGET_CHANGED } from "../../../system/event.ts";
 import {

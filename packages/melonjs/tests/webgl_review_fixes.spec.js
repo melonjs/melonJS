@@ -8,8 +8,8 @@ import {
 	vi,
 } from "vitest";
 import { GLShader, Mesh } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
-import ShineEffect from "../src/video/effects/shine.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
+import ShineEffect from "../src/video/effects/shine.ts";
 import {
 	getWebGLRenderer,
 	releaseWebGLRenderer,

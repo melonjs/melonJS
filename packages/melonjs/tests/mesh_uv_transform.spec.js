@@ -1,7 +1,7 @@
 import "./helpers/webgpu-globals.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { InstancedMesh, Matrix3d, Mesh, Vector2d } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 import {
 	meshHasUVTransform,
 	meshMappingMode,

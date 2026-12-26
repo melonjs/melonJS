@@ -1,6 +1,6 @@
 import type Tween from "../../tweens/tween.ts";
 import { tweenPool } from "../../tweens/tween.ts";
-import PixelateEffect from "../../video/effects/pixelate.js";
+import PixelateEffect from "../../video/effects/pixelate.ts";
 import type Renderer from "../../video/renderer.js";
 import type Camera2d from "../camera2d.ts";
 import CameraEffect from "./camera_effect.ts";

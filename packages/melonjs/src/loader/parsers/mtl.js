@@ -1,4 +1,4 @@
-import { fetchData } from "../../utils/fetchdata.js";
+import { fetchData } from "../../utils/fetchdata.ts";
 import { getBasename } from "../../utils/file.ts";
 import { mtlList } from "../cache.js";
 import { preloadImage } from "./image.js";

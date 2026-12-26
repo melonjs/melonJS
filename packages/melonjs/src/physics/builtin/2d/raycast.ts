@@ -5,7 +5,7 @@ import { linePool } from "../../../geometries/line.ts";
 import type { Polygon } from "../../../geometries/polygon.ts";
 import type { Sphere } from "../../../geometries/sphere.ts";
 import type { TriangleMesh3d } from "../../../geometries/trianglemesh3d.ts";
-import { warnOnce } from "../../../lang/console.js";
+import { warnOnce } from "../../../lang/console.ts";
 import { Vector2d } from "../../../math/vector2d.ts";
 import type Renderable from "../../../renderable/renderable.js";
 import type { RaycastHit } from "../../adapter.ts";

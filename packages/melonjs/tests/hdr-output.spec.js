@@ -14,7 +14,7 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { WebGPURenderer } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 import {
 	getWebGLRenderer,
 	releaseWebGLRenderer,

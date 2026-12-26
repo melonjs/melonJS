@@ -10,7 +10,7 @@ import {
 } from "../src/index.js";
 import { shaderList } from "../src/loader/cache.js";
 import state from "../src/state/state.ts";
-import ToneMappingEffect from "../src/video/effects/tonemap.js";
+import ToneMappingEffect from "../src/video/effects/tonemap.ts";
 import { instanceRecordLayout } from "../src/video/gpu/instancerecord.ts";
 import WebGPUMeshBatcher from "../src/video/webgpu/batchers/mesh_batcher.js";
 import WebGPUQuadBatcher from "../src/video/webgpu/batchers/quad_batcher.js";

@@ -1,4 +1,4 @@
-import { level } from "../../level/level.js";
+import { level } from "../../level/level.ts";
 import {
 	isSpriteFusionMap,
 	SPRITESHEET,
@@ -6,7 +6,7 @@ import {
 	usesSpritesheet,
 } from "../../level/tiled/spritefusion.ts";
 import * as TMXUtils from "../../level/tiled/TMXUtils.js";
-import { fetchData } from "../../utils/fetchdata.js";
+import { fetchData } from "../../utils/fetchdata.ts";
 import { getExtension } from "../../utils/file.ts";
 import { MAP_TYPES, tmxList } from "../cache.js";
 import { loadReference } from "../loader.js";

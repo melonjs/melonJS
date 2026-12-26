@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
 import { boot, loader } from "../src/index.js";
-import { fetchData } from "../src/utils/fetchdata.js";
+import { fetchData } from "../src/utils/fetchdata.ts";
 
 /**
  * Asset requests are always made in CORS mode.

@@ -183,7 +183,7 @@ export const screenOrientation = hasScreenOrientation();
 export const hasAccelerometer = !!globalThis.DeviceMotionEvent;
 
 // `hasFullscreenSupport` + `isFullscreen` live in `system/fullscreen.ts` —
-// factored out so `lang/deprecated.js` can use them without depending on
+// factored out so `lang/deprecated.ts` can use them without depending on
 // `device.ts` (would create a circular dep with the deprecated-wrapper
 // re-exports below). Re-exported here so `me.device.hasFullscreenSupport`
 // / `me.device.isFullscreen` stay unchanged for consumers.
@@ -517,13 +517,13 @@ export function enableSwipe(enable?: boolean) {
 
 // `requestFullscreen` / `exitFullscreen` were deprecated in 19.7.0 — the
 // implementations live with the rest of the engine's deprecation surface in
-// `lang/deprecated.js`. Re-exported here so they stay reachable as
+// `lang/deprecated.ts`. Re-exported here so they stay reachable as
 // `me.device.requestFullscreen` / `me.device.exitFullscreen` for backwards
 // compat; the disable below covers the re-export of `@deprecated` symbols
 // (the whole point — consumers still get the JSDoc + runtime warning when
 // they call them).
 // eslint-disable-next-line @typescript-eslint/no-deprecated
-export { exitFullscreen, requestFullscreen } from "../lang/deprecated.js";
+export { exitFullscreen, requestFullscreen } from "../lang/deprecated.ts";
 
 /**
  * Return a string representing the orientation of the device screen.

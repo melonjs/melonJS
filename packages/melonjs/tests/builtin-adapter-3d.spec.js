@@ -35,7 +35,7 @@ import {
 	video,
 	World,
 } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 
 describe("Physics : BuiltinAdapter 3D interface", () => {
 	/** @type {BuiltinAdapter} */

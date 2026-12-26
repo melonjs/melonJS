@@ -1,4 +1,4 @@
-import { warnOnce } from "../../lang/console.js";
+import { warnOnce } from "../../lang/console.ts";
 import { EPSILON } from "../../math/math.ts";
 import { Vector2d } from "../../math/vector2d.ts";
 import ResponseObject, { pushContactNormal } from "../response.js";

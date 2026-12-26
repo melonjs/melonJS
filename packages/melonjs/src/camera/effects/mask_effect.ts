@@ -1,6 +1,6 @@
 import { Ellipse, ellipsePool } from "../../geometries/ellipse.ts";
 import { Polygon, polygonPool } from "../../geometries/polygon.ts";
-import { warnOnce } from "../../lang/console.js";
+import { warnOnce } from "../../lang/console.ts";
 import { getImage } from "../../loader/cache.js";
 import type { Color } from "../../math/color.ts";
 import { colorPool } from "../../math/color.ts";

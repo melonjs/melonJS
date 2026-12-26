@@ -1,5 +1,5 @@
 import Camera3d from "../camera/camera3d.ts";
-import { warnOnce } from "../lang/console.js";
+import { warnOnce } from "../lang/console.ts";
 import { colorPool } from "../math/color.ts";
 import { lerpArray } from "../math/math.ts";
 import { Vector3d } from "../math/vector3d.ts";

@@ -20,7 +20,7 @@ import {
 	TextureAtlas,
 	video,
 } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 import { readPixel } from "./helpers/pixels.js";
 
 /** what the console says, once, when a change finds its sprite gone with a level */

@@ -32,7 +32,7 @@ import {
 	ToneMappingEffect,
 	video,
 } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 import WebGLRenderTarget from "../src/video/rendertarget/webglrendertarget.js";
 import {
 	getWebGLRenderer,

@@ -1,5 +1,5 @@
 import { Rect } from "../../geometries/rectangle.ts";
-import { warnOnce } from "../../lang/console.js";
+import { warnOnce } from "../../lang/console.ts";
 import { Vector2d, vector2dPool } from "../../math/vector2d.ts";
 import { boundsPool } from "../../physics/bounds.ts";
 import Renderable from "../../renderable/renderable.js";
