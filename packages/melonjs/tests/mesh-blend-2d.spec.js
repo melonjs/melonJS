@@ -15,6 +15,7 @@ import {
 } from "vitest";
 import { Color, TextureAtlas } from "../src/index.js";
 import WebGPUMeshBatcher from "../src/video/webgpu/batchers/mesh_batcher.js";
+import WebGPURenderer from "../src/video/webgpu/webgpu_renderer.js";
 import { readPixel } from "./helpers/pixels.js";
 import {
 	getWebGLRenderer,
@@ -249,5 +250,44 @@ describe("a transparent mesh under a 2D camera (WebGPU, mock device)", () => {
 			depthWrite: undefined,
 			depthTest: undefined,
 		});
+	});
+
+	it("is what `drawMesh` asks for, one mesh at a time", () => {
+		const flushes = [];
+		vi.spyOn(batcher, "flush").mockImplementation(() => {
+			flushes.push([batcher.flatBlend, batcher.flatDepthTest]);
+		});
+		vi.spyOn(batcher, "addMesh").mockImplementation(() => {});
+		const flat = [];
+		const target = {
+			batchers: new Map([["mesh", batcher]]),
+			currentTint: new Color(255, 255, 255),
+			currentBlendMode: "additive",
+			meshDepthActive: true,
+			getGlobalAlpha: () => {
+				return 1;
+			},
+			setBatcher() {
+				// what an advanced blend mode is opened for
+				flat.push(this._flatMeshDraw);
+				return batcher;
+			},
+		};
+		const draw = (settings) => {
+			WebGPURenderer.prototype.drawMesh.call(target, quad(settings));
+			expect(batcher.flatBlend).toBeNull();
+			expect(target._flatMeshDraw).toBe(false);
+		};
+		draw({ transparent: true });
+		draw({ transparent: true, depthTest: false });
+		draw({});
+		draw({ transparent: false, depthTest: false });
+		expect(
+			flushes.map(([blend]) => {
+				return blend;
+			}),
+		).toEqual(["additive", "additive", null, null]);
+		expect(flushes[1][1]).toBe(false);
+		expect(flat).toEqual([false, true, false, false]);
 	});
 });

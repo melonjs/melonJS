@@ -370,6 +370,13 @@ export default class WebGPURenderer extends Renderer {
 		 */
 		this._advancedBlendBusy = 0;
 		/**
+		 * a mesh is being drawn that neither tests nor writes depth, which an
+		 * advanced blend mode can bracket as it does a sprite
+		 * @ignore
+		 * @internal
+		 */
+		this._flatMeshDraw = false;
+		/**
 		 * @ignore
 		 * @internal
 		 */
@@ -2905,7 +2912,10 @@ export default class WebGPURenderer extends Renderer {
 				this._closeAdvancedBlend();
 			}
 			if (isAdvancedBlendMode(this.currentBlendMode) === true) {
-				if (name === "mesh" || name === "litMesh") {
+				if (
+					(name === "mesh" || name === "litMesh") &&
+					this._flatMeshDraw !== true
+				) {
 					// the offscreen gets its own depth state and the composite
 					// is a screen-space quad writing no depth, so later meshes
 					// would not test against it
@@ -3087,11 +3097,14 @@ export default class WebGPURenderer extends Renderer {
 			);
 		}
 
+		this._flatMeshDraw =
+			!retained && mesh.transparent === true && mesh.depthTest === false;
 		const batcher = this.setBatcher(
 			meshUsesLitPipeline(mesh) && this.batchers.has("litMesh")
 				? "litMesh"
 				: "mesh",
 		);
+		this._flatMeshDraw = false;
 		batcher.customShader = customShader;
 		// An INSTANCED draw does not host an effect. Its module and pipeline
 		// layout come from the instanced family, which knows nothing about the

@@ -1095,7 +1095,7 @@ export default class CanvasRenderer extends Renderer {
 		const seeThrough =
 			mesh.transparent === true &&
 			(context.globalAlpha < 0.94 ||
-				context.globalCompositeOperation === "lighter");
+				context.globalCompositeOperation !== "source-over");
 
 		for (let t = 0; t < visCount; t++) {
 			const j = sortBuf[t * 2 + 1];

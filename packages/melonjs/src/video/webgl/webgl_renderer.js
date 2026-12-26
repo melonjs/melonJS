@@ -348,6 +348,13 @@ export default class WebGLRenderer extends Renderer {
 		 */
 		this._advancedBlendBusy = 0;
 		/**
+		 * a mesh is being drawn that neither tests nor writes depth, which an
+		 * advanced blend mode can bracket as it does a sprite
+		 * @ignore
+		 * @internal
+		 */
+		this._flatMeshDraw = false;
+		/**
 		 * @ignore
 		 * @internal
 		 */
@@ -1774,7 +1781,10 @@ export default class WebGLRenderer extends Renderer {
 				this._closeAdvancedBlend();
 			}
 			if (isAdvancedBlendMode(this.currentBlendMode) === true) {
-				if (name === "mesh" || name === "litMesh") {
+				if (
+					(name === "mesh" || name === "litMesh") &&
+					this._flatMeshDraw !== true
+				) {
 					// the offscreen gets a fresh depth buffer and the composite
 					// is a screen-space quad writing no depth, so later meshes
 					// would not test against it
@@ -3363,7 +3373,10 @@ export default class WebGLRenderer extends Renderer {
 		// `unbind()`. Consecutive same-kind `drawMesh` calls pay zero state cost
 		// between them; the GPU's LEQUAL depth test resolves inter-mesh
 		// occlusion per pixel against the accumulated depth buffer.
+		this._flatMeshDraw =
+			!retained && mesh.transparent === true && mesh.depthTest === false;
 		this.setBatcher(meshUsesLitPipeline(mesh) ? "litMesh" : "mesh");
+		this._flatMeshDraw = false;
 
 		// apply custom shader if set on the renderable (via preDraw) —
 		// hostable only when it carries a live GL program (a WGSL-only
@@ -3454,14 +3467,18 @@ export default class WebGLRenderer extends Renderer {
 				const blended = mesh.transparent === true;
 				const batcher = this.currentBatcher;
 				if (blended) {
-					// before the state below: it may clear the depth buffer,
-					// which does nothing while depth writes are off
+					// both before the state below. The opaque meshes held for
+					// instancing are drawn without it, and clearing the depth
+					// buffer does nothing while depth writes are off
+					batcher.flush();
 					batcher.updatePassState();
 					batcher.beginBlendedDraw(this.currentBlendMode, mesh.depthTest);
 				}
 				try {
 					batcher.addMesh(mesh, tint);
-					this.flush();
+					// the batcher only: an advanced blend mode is composited by the
+					// next draw, out of this one's state
+					batcher.flush();
 				} finally {
 					if (blended) {
 						batcher.endBlendedDraw();

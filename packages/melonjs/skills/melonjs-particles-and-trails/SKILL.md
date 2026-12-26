@@ -380,6 +380,9 @@ const chain = new Trail({
 - The ribbon bends without gaps. One wider than the turn it takes overlaps
   itself on the inside, as a plain one does, which shows when it is see-through
   or additive.
+- Every blend mode works on it, as on a plain trail.
+- On Canvas each piece is clipped and drawn on its own, several times the cost
+  of a plain trail: keep `length` short there when many are on screen.
 - On Canvas, a tint other than white keeps a tinted copy of the whole image,
   up to 17 of them for a gradient: give a coloured trail a small image of its
   own rather than a region of a large atlas.

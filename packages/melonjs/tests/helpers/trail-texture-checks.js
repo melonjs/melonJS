@@ -158,6 +158,12 @@ export function trailTextureChecks(backend, type) {
 			expect(() => {
 				return new Trail({ textureMode: "repeat" });
 			}).toThrow(/textureMode/);
+			// set later, too: it keeps the one it had
+			const trail = new Trail({ textureMode: "fit" });
+			expect(() => {
+				trail.textureMode = "Tile";
+			}).toThrow(/textureMode/);
+			expect(trail.textureMode).toBe("fit");
 			expect(() => {
 				return new Trail({ texture: "no-such-image" });
 			}).toThrow(/not found/);
@@ -178,6 +184,7 @@ export function trailTextureChecks(backend, type) {
 			expect(trail._image).toBeNull();
 			trail.setTexture(image);
 			trail.destroy();
+			expect(trail._image).toBeNull();
 			expect(image.width).toBe(TEX_W);
 		});
 
@@ -204,12 +211,13 @@ export function trailTextureChecks(backend, type) {
 					trail.addPoint(x, 60);
 				}
 			}
-			app.world.addChild(trail);
+			app.world.addChild(trail, settings.z ?? 1);
 			return trail;
 		};
 
 		/** draw a frame, then read pixels off it */
 		const frame = async () => {
+			app.world.sortNow();
 			const { frame } = await drawIn(app, [], undefined);
 			return (x, y) => {
 				const o = (y * WIDTH + x) * 4;
@@ -405,6 +413,8 @@ export function trailTextureChecks(backend, type) {
 			const column = document.createElement("canvas");
 			column.width = 1;
 			column.height = 64;
+			// (WebGPU takes no canvas that never had a context)
+			column.getContext("2d");
 			ribbon({ texture: column, textureMode: "tile" });
 			const ribbonDrawn = drawn();
 			await frame();
@@ -563,6 +573,211 @@ export function trailTextureChecks(backend, type) {
 			const at = await frame();
 			// added to the background, which a normal blend would cover
 			close(at(90, 55), [255, BACKGROUND[1], BACKGROUND[2]]);
+		});
+
+		const solid = (color) => {
+			const canvas = document.createElement("canvas");
+			canvas.width = canvas.height = 16;
+			const ctx = canvas.getContext("2d");
+			ctx.fillStyle = color;
+			ctx.fillRect(0, 0, 16, 16);
+			return canvas;
+		};
+
+		it("draws a ribbon of any length, whole", async (ctx) => {
+			ctx.skip(app === null, "no such renderer here");
+			// 61 points, two pixels apart, added between frames: the ribbon is
+			// drawn while it still fits, then once it no longer does
+			const trail = ribbon(
+				{ texture: solid("#ff0000"), length: 100, minDistance: 2 },
+				0,
+				[
+					[20, 60],
+					[22, 60],
+				],
+			);
+			await frame();
+			for (let x = 24; x <= 140; x += 2) {
+				trail.addPoint(x, 60);
+			}
+			const calls = vi.spyOn(app.renderer, "drawMesh");
+			const ribbonDrawn = drawn();
+			const at = await frame();
+			const pairs = ribbonDrawn();
+			expect(pairs.length).toBe(120);
+			expectJoined(pairs);
+			expect(pairs[0].left[0]).toBeCloseTo(20, 3);
+			expect(pairs[119].left[0]).toBeCloseTo(140, 3);
+			// every pair is in a triangle, and nothing past them is
+			const { indices, vertexCount } = calls.mock.calls[0][0];
+			expect(indices.length).toBe(360);
+			expect(new Set(indices).size).toBe(vertexCount);
+			expect(Math.max(...indices)).toBe(vertexCount - 1);
+			for (let x = 21; x < 139; x++) {
+				// (Canvas smooths the edges of each piece)
+				close(at(x, 55), [255, 0, 0], backend === video.CANVAS ? 40 : 6);
+			}
+		});
+
+		it("keeps a tiled texture in place as its oldest points go", async (ctx) => {
+			ctx.skip(app === null, "no such renderer here");
+			// 9 points at most: 20 to 100, then 50 to 130
+			const trail = ribbon({
+				texture: makeImage(),
+				textureMode: "tile",
+				length: 9,
+			});
+			for (let x = 110; x <= 130; x += 10) {
+				trail.addPoint(x, 60);
+			}
+			expect(trail._points.length).toBe(9);
+			const at = await frame();
+			close(at(90, 55), [255, 0, 0]);
+			close(at(70, 60), [0, 0, 255]);
+			close(at(110, 60), [0, 0, 255]);
+			close(at(40, 60), BACKGROUND);
+		});
+
+		it("fits the texture once on a ribbon shorter than half of it", async (ctx) => {
+			ctx.skip(app === null, "no such renderer here");
+			ribbon({ texture: makeImage(), textureMode: "fit" }, 0, [
+				[60, 60],
+				[72, 60],
+			]);
+			const ribbonDrawn = drawn();
+			await frame();
+			const pairs = ribbonDrawn();
+			expect(pairs.length).toBe(2);
+			expect(pairs[0].u).toBeGreaterThan(TEX_W * 0.7);
+			expect(pairs[1].u).toBeLessThan(TEX_W * 0.3);
+		});
+
+		it("draws another texture once it is given one", async (ctx) => {
+			ctx.skip(app === null, "no such renderer here");
+			const trail = ribbon({ texture: solid("#ff0000") });
+			let at = await frame();
+			close(at(60, 60), [255, 0, 0]);
+			trail.setTexture(solid("#00ff00"));
+			at = await frame();
+			close(at(60, 60), [0, 255, 0]);
+		});
+
+		it("fades between two points by their ages", async (ctx) => {
+			ctx.skip(app === null, "no such renderer here");
+			ctx.skip(backend === video.CANVAS, "one color per triangle there");
+			const trail = ribbon({ texture: solid("#ffffff") }, 0, [
+				[20, 60],
+				[140, 60],
+			]);
+			// (as old as its lifetime, it would be gone)
+			trail._points[0].age = 960;
+			const at = await frame();
+			expect(at(135, 60)[0]).toBeGreaterThan(200);
+			close(at(80, 60), [136, 140, 152], 12);
+			close(at(22, 60), BACKGROUND, 20);
+		});
+
+		it("is drawn over the scene at its own depth, in no tint nor fog", async (ctx) => {
+			ctx.skip(app === null, "no such renderer here");
+			const trail = ribbon({ texture: solid("#ffffff") });
+			trail.tint.setColor(255, 0, 0);
+			let depth;
+			const drawMesh = app.renderer.drawMesh;
+			const calls = vi
+				.spyOn(app.renderer, "drawMesh")
+				.mockImplementation(function (...args) {
+					depth = app.renderer.currentDepth;
+					return drawMesh.apply(this, args);
+				});
+			const at = await frame();
+			close(at(60, 60), [255, 255, 255]);
+			const mesh = calls.mock.calls[0][0];
+			expect(mesh).toMatchObject({
+				transparent: true,
+				depthTest: false,
+				alphaCutoff: 0,
+				fog: false,
+			});
+			for (let v = 0; v < mesh.vertexCount; v++) {
+				expect(mesh.vertices[v * 3 + 2]).toBe(Math.fround(depth));
+			}
+		});
+
+		it("blends evenly from end to end, in any blend mode", async (ctx) => {
+			ctx.skip(app === null, "no such renderer here");
+			for (const [blendMode, white] of [
+				["additive", "#ffffff80"],
+				["multiply", "#ffffff80"],
+				["screen", "#ffffff80"],
+				["overlay", "#ffffff80"],
+				["multiply", "#ffffff"],
+			]) {
+				// over something light, which each of them changes
+				const under = ribbon({
+					gradient: ["#c0b0a0", "#c0b0a0"],
+					width: 60,
+					z: 0,
+				});
+				const trail = ribbon({
+					texture: solid("#4060ff"),
+					gradient: [white, white],
+					blendMode,
+				});
+				const at = await frame();
+				const middle = at(60, 57);
+				for (let x = 24; x < 97; x++) {
+					// (Canvas smooths the edges of each piece)
+					close(at(x, 57), middle, backend === video.CANVAS ? 24 : 12);
+				}
+				expect(middle, blendMode).not.toEqual(at(65, 38));
+				app.world.removeChildNow(trail);
+				app.world.removeChildNow(under);
+			}
+		});
+
+		it("blends as a trail without a texture, in every blend mode", async (ctx) => {
+			ctx.skip(app === null, "no such renderer here");
+			const modes = [
+				"normal",
+				"additive",
+				"multiply",
+				"screen",
+				"overlay",
+				"difference",
+				"hard-light",
+				"color-dodge",
+			];
+			for (const blendMode of modes) {
+				const pixels = [];
+				for (const settings of [
+					{ gradient: ["#c08040", "#c08040"] },
+					{ texture: solid("#c08040") },
+				]) {
+					const under = ribbon({
+						gradient: ["#406080", "#406080"],
+						width: 60,
+						z: 0,
+					});
+					const trail = ribbon({ ...settings, blendMode });
+					const at = await frame();
+					pixels.push(at(65, 57));
+					// around it, what was there
+					close(at(65, 38), [64, 96, 128]);
+					app.world.removeChildNow(trail);
+					app.world.removeChildNow(under);
+				}
+				if (blendMode === "normal") {
+					close(pixels[0], [192, 128, 64]);
+				} else {
+					expect(pixels[0]).not.toEqual([192, 128, 64]);
+				}
+				expect(
+					pixels[1].every((channel, i) => {
+						return Math.abs(channel - pixels[0][i]) <= 6;
+					}),
+					`${blendMode}: ${pixels[1]} for ${pixels[0]}`,
+				).toBe(true);
+			}
 		});
 
 		it("goes back to the plain color when its texture is removed", async (ctx) => {

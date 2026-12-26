@@ -112,34 +112,18 @@ export default class Trail extends Renderable {
 		this.autoDestroyOnComplete = options.autoDestroyOnComplete ?? false;
 
 		/**
-		 * How the texture is laid along the ribbon, its left edge towards
-		 * the head:
-		 * - `"stretch"`: once over the whole ribbon, however long it is
-		 * - `"tile"`: repeated at its own proportions for the trail's
-		 * `width`, and held where it was laid as the trail moves on (so
-		 * the head is not on its left edge, and a change of `width` moves
-		 * it along)
-		 * - `"fit"`: repeated as `"tile"`, a whole number of times: resized
-		 * a little so that the ribbon ends on the edge of the texture
-		 *
-		 * A texture too thin to repeat (less than a pixel of ribbon for each
-		 * repeat) is stretched.
-		 * @type {string}
-		 * @default "stretch"
+		 * @ignore
+		 * @internal
 		 */
+		this._textureMode = "stretch";
 		this.textureMode = options.textureMode ?? "stretch";
-		if (!["stretch", "tile", "fit"].includes(this.textureMode)) {
-			throw new Error(
-				`Trail: unknown textureMode "${this.textureMode}", expected "stretch", "tile" or "fit"`,
-			);
-		}
 
 		/**
 		 * @ignore
 		 * @internal
 		 */
-		// Every segment is a path filled through `renderer.fill()`, which goes
-		// to the primitive batcher. That batcher never reads `customShader`,
+		// Without a texture, every segment is a path filled through
+		// `renderer.fill()`, which goes to the primitive batcher. That batcher never reads `customShader`,
 		// so the renderer's single-effect shader-swap would apply to nothing
 		// at all: a trail with one post effect has to be captured instead.
 		this.postEffectNeedsCapture = true;
@@ -205,6 +189,35 @@ export default class Trail extends Renderable {
 		if (options.blendMode) {
 			this.blendMode = options.blendMode;
 		}
+	}
+
+	/**
+	 * How the texture is laid along the ribbon, its left edge towards
+	 * the head:
+	 * - `"stretch"`: once over the whole ribbon, however long it is
+	 * - `"tile"`: repeated at its own proportions for the trail's
+	 * `width`, and held where it was laid as the trail moves on (so
+	 * the head is not on its left edge, and a change of `width` moves
+	 * it along)
+	 * - `"fit"`: repeated as `"tile"`, a whole number of times: resized
+	 * a little so that the ribbon ends on the edge of the texture
+	 *
+	 * A texture too thin to repeat (less than a pixel of ribbon for each
+	 * repeat) is stretched.
+	 * @type {string}
+	 * @default "stretch"
+	 */
+	get textureMode() {
+		return this._textureMode;
+	}
+
+	set textureMode(value) {
+		if (!["stretch", "tile", "fit"].includes(value)) {
+			throw new Error(
+				`Trail: unknown textureMode "${value}", expected "stretch", "tile" or "fit"`,
+			);
+		}
+		this._textureMode = value;
 	}
 
 	/**
@@ -438,6 +451,9 @@ export default class Trail extends Renderable {
 			if (!(span > 0)) {
 				continue;
 			}
+			// across the ribbon, at both ends of this segment
+			computeVertexNormal(points, i, this._n0);
+			computeVertexNormal(points, i + 1, this._n1);
 			// from the older point to the newer one, U goes down: one piece
 			// per repeat of the texture this segment crosses
 			for (let k = Math.ceil(u0) - 1; k >= Math.floor(u1); k--) {
@@ -495,10 +511,8 @@ export default class Trail extends Renderable {
 		const t = 1 - (i + f) / (points.length - 1);
 		const hw = lerpArray(this.widthCurve, t) * this.width * 0.5;
 
-		const n0 = computeVertexNormal(points, i, this._n0);
-		const n1 = computeVertexNormal(points, i + 1, this._n1);
-		const nx = lerp(n0.x, n1.x, f) * hw;
-		const ny = lerp(n0.y, n1.y, f) * hw;
+		const nx = lerp(this._n0.x, this._n1.x, f) * hw;
+		const ny = lerp(this._n0.y, this._n1.y, f) * hw;
 		const x = lerp(p0.x, p1.x, f);
 		const y = lerp(p0.y, p1.y, f);
 
