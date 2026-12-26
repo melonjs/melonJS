@@ -390,6 +390,12 @@ export default class MeshBatcher extends MaterialBatcher {
 			this.currentShader !== shader ||
 			this.renderer.currentProgram !== shader.program
 		) {
+			// Draws held back to be grouped go out first, under the program
+			// they were queued with. Left to the switch below, they would
+			// fill the values forgotten here with what THAT program was sent,
+			// and the new one would miss any that are the same: a mesh drawn
+			// by an effect lost its own tint, and took its shadow's.
+			this.flush();
 			this.currentAlphaCutoff = -1;
 			this.currentEmissiveR = -1;
 			this.currentEmissiveG = -1;

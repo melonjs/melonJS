@@ -29,6 +29,7 @@ import { meshHasNormalMap } from "../video/gpu/meshmaterial.js";
 import Renderer from "./../video/renderer.js";
 import { TextureAtlas } from "./../video/texture/atlas.js";
 import Texture2d from "./../video/texture/texture2d.ts";
+import GLShader from "../video/webgl/glshader.js";
 import {
 	aimAlong,
 	modelTurn,
@@ -61,7 +62,6 @@ import { shapeMeshSettings } from "./shapegeometry.ts";
  * @import {Sphere} from "../geometries/sphere.ts";
  * @import {Light3d} from "../lighting/light3d.ts";
  * @import {CompressedImage} from "../loader/parsers/compressed_textures/compressed_image.js";
- * @import GLShader from "../video/webgl/glshader.js";
  * @import { MeshHit, Ray3d } from "../geometries/ray3d.ts";
  */
 
@@ -3360,9 +3360,14 @@ export default class Mesh extends Renderable {
 		renderer.setGlobalAlpha(
 			this.shadowOpacity * strength * stretchFade * savedAlpha,
 		);
+		// the object's shader or effect draws the object, not the mark it
+		// leaves on the floor
+		const savedShader = renderer.customShader;
+		renderer.customShader = undefined;
 		try {
 			renderer.drawMesh(quad, quad._modelMatrix);
 		} finally {
+			renderer.customShader = savedShader;
 			tint.setColor(savedR, savedG, savedB, savedTintAlpha);
 			renderer.setGlobalAlpha(savedAlpha);
 		}
@@ -4025,9 +4030,16 @@ export default class Mesh extends Renderable {
 		const tint = renderer.currentTint;
 		_savedTint.copy(tint);
 		renderer.setTint(this.outlineColor, _savedTint.alpha);
+		// a shader of the mesh's own draws the mesh, and knows nothing of the
+		// outline's color. An effect still applies: it changes the color drawn
+		const savedShader = renderer.customShader;
+		if (savedShader instanceof GLShader) {
+			renderer.customShader = undefined;
+		}
 		try {
 			hull.draw(renderer, viewport);
 		} finally {
+			renderer.customShader = savedShader;
 			tint.copy(_savedTint);
 		}
 	}

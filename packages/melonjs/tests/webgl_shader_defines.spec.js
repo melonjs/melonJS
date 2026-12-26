@@ -124,6 +124,36 @@ describe("extractAttributes", () => {
 		).toEqual({ aVertex: 0, aColor: 1 });
 	});
 
+	it("finds several declarations on one line", () => {
+		// only the first was: the others got the locations the driver
+		// picked, and were given another attribute's data
+		const expected = { aVertex: 0, aRegion: 1, aColor: 2, aNormal: 3 };
+		for (const separator of [";", "; ", ";\t", ";\n", ";\n\t"]) {
+			for (const qualifier of ["attribute", "in"]) {
+				const source = [
+					"vec3 aVertex",
+					"vec2 aRegion",
+					"vec4 aColor",
+					"vec3 aNormal",
+				]
+					.map((declaration) => {
+						return `${qualifier} ${declaration}`;
+					})
+					.join(separator);
+				expect(extractAttributes(null, shaderOf(`${source};`)), source).toEqual(
+					expected,
+				);
+			}
+		}
+		// a function's parameters are not attributes
+		expect(
+			extractAttributes(
+				null,
+				shaderOf("in vec3 aVertex;float f(in vec3 a, in vec2 b){return a.x;}"),
+			),
+		).toEqual({ aVertex: 0 });
+	});
+
 	it("counts #ifdef-guarded declarations too — known, and load-bearing", () => {
 		// This is a regex over the SOURCE, not a query of the linked program,
 		// so a guarded-out attribute still gets a number. That is benign but

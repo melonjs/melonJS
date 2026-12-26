@@ -881,6 +881,10 @@ crate.outlineWidth = 0;      // off
   middle of the mesh, so a long wall seen end-on is inked thicker at its far
   end. A mesh moving in depth rebuilds its hull when the width changes by
   more than about 2%.
+- **A shader or an effect on the mesh:** a `GLShader` of the mesh's own draws
+  the mesh alone, and the outline stays flat in `outlineColor`. A
+  `ShaderEffect` changes the outline's color with the mesh's (a `FlashEffect`
+  flashes both). Neither touches the ground shadow.
 - **`rimLight`** adds a glow along the silhouette, where the surface turns
   away from the camera, in `rimColor` (white by default) at that strength:
   `1` is the full colour, more overdrives it. It is added on top of the
@@ -2111,6 +2115,9 @@ if (!app.renderer.supportsDepthBuffer) {
 | no rim light shows | the mesh is not `lit`, or `rimLight` is 0, or its normals face the camera everywhere (a flat card) |
 | a rim light glows on the dark side too | as intended: it is added like `emissive`; lower `rimLight` or pick a dimmer `rimColor` |
 | an outline is a hairline on distant meshes and a thick band up close | `outlineWidth` is in world units; `outlineMode: "screen"` keeps it in pixels |
+| the ground shadow or the outline is drawn with the mesh's own shader, or a flash lights up the shadow | melonJS older than 20.25; update |
+| on WebGPU a mesh ignores its `GLShader`, with "Pipeline overridable constant enable_fog not found" in the console | melonJS 20.4 to 20.24; update, or add `override enable_fog : bool = false;` to the WGSL module |
+| on WebGL a mesh with an effect has the wrong tint, a white flash is grey | melonJS 20.20 to 20.24; update |
 | an outline is missing on an instanced scatter or a billboard | `InstancedMesh` and `Sprite3d` do not draw one |
 | a tiled or scrolled texture is stretched at its edges, or shows streaks | the mesh has `textureRepeat: "no-repeat"` (or `"repeat-x"` / `"repeat-y"`), which wins over the repeat a UV transform asks for: remove it, or set `"repeat"` |
 | a scrolling texture steps or jitters after running a while | its `uvOffset` grew without bound and lost float precision on the GPU: wrap it with `% 1` |
