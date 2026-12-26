@@ -3,7 +3,7 @@ import type { ExampleMeta } from "../../catalog/types";
 export default {
 	title: "Trail",
 	description:
-		"Trail renderable that draws a fading, tapering ribbon behind a moving sprite.",
+		"Ribbons that follow a moving sprite: a rainbow gradient, a flame, a chain and a caterpillar, plain or drawn with a texture that is stretched, tiled or fitted.",
 	slug: "trail",
 	module: "ExampleTrail.tsx",
 	component: "ExampleTrail",

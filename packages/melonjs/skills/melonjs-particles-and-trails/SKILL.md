@@ -1,6 +1,6 @@
 ---
 name: melonjs-particles-and-trails
-description: "Use this skill for particle effects and motion trails in melonJS — ParticleEmitter configuration, burst versus stream emission, the referenceSpace frame of reference introduced in 20.2, 3D particle motion through elevation and minSpread/maxSpread in 20.8, and the Trail renderable. Covers the emitter that silently does nothing until you call an emit method. Triggers on: Trail3d, ribbon, exhaust trail, speed streak, ski track, tyre mark, ribbonNormal, ParticleEmitter, particles, particle editor, tune particles, spawn depth, volume, burstParticles, streamParticles, stopStream, autoDestroyOnComplete, onComplete, sprite sheet particles, framewidth, randomFrame, cone, sphere, referenceSpace, ParticleEmitterSettings, elevation, minSpread, maxSpread, spawn area, Trail, explosion, smoke, sparks, debris, ring, exhaust, emitter, tintOverLife, colour over life, color over life, flame, fire."
+description: "Use this skill for particle effects and motion trails in melonJS — ParticleEmitter configuration, burst versus stream emission, the referenceSpace frame of reference introduced in 20.2, 3D particle motion through elevation and minSpread/maxSpread in 20.8, and the Trail renderable. Covers the emitter that silently does nothing until you call an emit method. Triggers on: Trail3d, ribbon, exhaust trail, speed streak, ski track, tyre mark, ribbonNormal, textured trail, textureMode, setTexture, ParticleEmitter, particles, particle editor, tune particles, spawn depth, volume, burstParticles, streamParticles, stopStream, autoDestroyOnComplete, onComplete, sprite sheet particles, framewidth, randomFrame, cone, sphere, referenceSpace, ParticleEmitterSettings, elevation, minSpread, maxSpread, spawn area, Trail, explosion, smoke, sparks, debris, ring, exhaust, emitter, tintOverLife, colour over life, color over life, flame, fire."
 license: MIT
 ---
 
@@ -346,6 +346,52 @@ world.addChild(mark, 1);
 mark.addPoint(wheel.x, wheel.y);              // each frame the wheel slides
 ```
 
+**A `texture` draws an image along the ribbon** (20.25, `Trail` only), in
+place of the plain colour: a blade for a slash, a glow for a spell, a link for
+a chain. It takes an image, a loader key, or a `TextureAtlas` with the name of
+a `region`:
+
+```js
+const chain = new Trail({
+    target: hook,
+    width: 12,
+    widthCurve: [1, 1],
+    gradient: ["#fff", "#fff"],   // the image as it is, from end to end
+    texture: atlas,               // or loader.getImage("link"), or "link"
+    region: "link",
+    textureMode: "tile",
+});
+```
+
+- The image's left edge is at the head and its right edge towards the tail;
+  its height spans the ribbon's width.
+- `textureMode` is `"stretch"` (the default: the image once over the whole
+  ribbon, however long), `"tile"` (repeated at its own proportions for the
+  trail's `width`, and staying where it was laid as the trail moves on: a
+  rope, a chain, a tyre tread) or `"fit"` (as `"tile"`, but a whole number of
+  repeats, so the ribbon never ends on a cut image). A tiled image starts
+  where the trail started, not at the head, and moves along when `width`
+  changes: keep `width` as it is while the trail is drawn.
+- **`color` and `gradient` tint the image, and still fade it.** With neither,
+  the default is white fading to transparent at the tail, which suits a slash;
+  `gradient: ["#fff", "#fff"]` draws the image untouched.
+- `setTexture(texture, region)` changes it, and `setTexture(null)` goes back to
+  the plain colour.
+- The ribbon bends without gaps. One wider than the turn it takes overlaps
+  itself on the inside, as a plain one does, which shows when it is see-through
+  or additive.
+- Every blend mode works on it, as on a plain trail.
+- On Canvas each piece is clipped and drawn on its own, several times the cost
+  of a plain trail: keep `length` short there when many are on screen.
+- On Canvas, a tint other than white keeps a tinted copy of the whole image,
+  up to 17 of them for a gradient: give a coloured trail a small image of its
+  own rather than a region of a large atlas.
+- A region packed rotated in its atlas is refused; pack that one unrotated.
+  One packed trimmed is drawn without its transparent border.
+- An image much taller than it is long (a strip one pixel wide) is for
+  `"stretch"`: tiled, each repeat adds vertices, and one that would be shorter
+  than a pixel is stretched instead.
+
 **`Trail` is 2D. Use `Trail3d` in a 3D scene** (20.9.0 and later). `Trail`
 stores points without a `z` and draws connected screen-space quads, which carry
 one depth for the whole renderable, so under a `Camera3d` the ribbon stays flat
@@ -415,6 +461,8 @@ answer when you want discrete puffs rather than a continuous ribbon.
 | a camera that draws only the emitter's layer shows no particles | before 20.13 particles stayed on layer 1 whatever their emitter was on; update |
 | `Trail3d` draws nothing, with a console warning | it needs a `Camera3d`; the app's `cameraClass` is still the 2D default |
 | `trail.tint` does nothing | `Trail` cannot be tinted at all; `Trail3d` can |
+| a textured trail is invisible towards its tail | the default colour fades to transparent: pass `gradient: ["#fff", "#fff"]` |
+| `Trail: region "…" is packed turned in its atlas` | a rotated atlas region cannot be drawn along a trail: pack it unrotated |
 | assigning `maxPoints` throws | `Trail3d` sizes its geometry once; pass `length` to the constructor |
 | `Trail3d: \`length\` must be a finite number` | a computed `length` came out `NaN`; it is refused rather than silently rendering nothing |
 | emitter added but nothing appears | `streamParticles()` / `burstParticles()` never called |
