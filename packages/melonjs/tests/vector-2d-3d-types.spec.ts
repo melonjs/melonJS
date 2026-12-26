@@ -60,6 +60,19 @@ describe("2D and 3D vector types", () => {
 		r.pos.lerp(v, 0);
 	});
 
+	it("scales by a 2D vector and leaves z as it is", () => {
+		const by = new Vector2d(2, 3);
+		const r = new Renderable(1, 2, 8, 8);
+		r.pos.set(1, 2, 5);
+		r.pos.scaleV(by);
+		expect([r.pos.x, r.pos.y, r.pos.z]).toEqual([2, 6, 5]);
+
+		const w = new Vector3d(1, 2, 5).scaleV(by);
+		expect([w.x, w.y, w.z]).toEqual([2, 6, 5]);
+		w.scaleV(new Vector3d(1, 1, 2));
+		expect(w.z).toEqual(10);
+	});
+
 	it("keeps 2D types 2D", () => {
 		expectTypeOf<Rect["pos"]>().toEqualTypeOf<Vector2d>();
 		expectTypeOf<Polygon["pos"]>().toEqualTypeOf<Vector2d>();

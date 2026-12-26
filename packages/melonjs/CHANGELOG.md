@@ -1,9 +1,11 @@
 # Changelog
 
-## [20.24.2] (melonJS 2) - _2026-12-26_
+## [20.25.0] (melonJS 2) - _unreleased_
 
 ### Changed
-- TypeScript: a renderable's `pos` is typed as the `ObservableVector3d` it is, so `pos.set(x, y, z)`, `pos.z`, `pos.setMuted()` and `pos.setCallback()` need no cast, on a `Camera3d` as on a sprite. A `Vector3d` is accepted where a `Vector2d` is asked for, and an `ObservableVector3d` where a `Vector2d` or an `ObservableVector2d` is. Nothing changes at run time, but code that treated that `pos` as 2D no longer compiles: assigning it a `Vector2d`, reading its `cross()` as a number (it returns the vector), or giving its `lerp()`, `slerp()` or `scaleV()` a 2D vector (give them a `Vector3d`). `Vector2d#toString()` and `ObservableVector2d#toString()` are typed `string` ([#1510](https://github.com/melonjs/melonJS/issues/1510)) (thanks @fcfim)
+- TypeScript: a renderable's `pos` is typed as the 3D vector it is, so `pos.z` and `pos.set(x, y, z)` need no cast, and a `Vector3d` is accepted where a `Vector2d` is asked for. Nothing changes at run time, but three things no longer compile: assigning a `Vector2d` to `pos`, reading `pos.cross()` as a number, and giving `pos.lerp()` or `pos.slerp()` a 2D vector, which set `z` to `NaN` ([#1510](https://github.com/melonjs/melonJS/issues/1510)) (thanks @fcfim)
+
+## [20.24.2] (melonJS 2) - _2026-12-26_
 
 ### Fixed
 - Tiled: the camera reaches every painted tile of an infinite map whose tile layers are inside group layers. It stopped at the map's own size, and a player who walked past it left the screen (thanks @DaniilPak)

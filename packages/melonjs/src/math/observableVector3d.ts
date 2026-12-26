@@ -219,11 +219,11 @@ export class ObservableVector3d {
 
 	/**
 	 * Multiply this vector values by the passed vector
-	 * @param v other vector
+	 * @param v other vector. A 2D one leaves `z` as it is
 	 * @returns Reference to this object for method chaining
 	 */
-	scaleV(v: Vector3d | ObservableVector3d) {
-		return this.scale(v.x, v.y, v.z);
+	scaleV(v: Vector2d | Vector3d | ObservableVector3d) {
+		return this.scale(v.x, v.y, "z" in v ? v.z : 1);
 	}
 
 	/**

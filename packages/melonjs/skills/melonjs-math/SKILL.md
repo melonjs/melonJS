@@ -100,7 +100,7 @@ v.set(10, 20);       // z is now 0, whatever it was
 To move a renderable, `setPosition(x, y)` (20.8) is the call that keeps its
 depth: leave out `z` and it stays as it was, where `pos.set(x, y)` zeroes it.
 
-**A renderable's `pos` is an `ObservableVector3d`**, and typed as one:
+**A renderable's `pos` is an `ObservableVector3d`**, and typed as one (20.25):
 `pos.set(x, y, z)`, `.z`, `.setMuted` and `.setCallback` need no cast. A shape's
 `pos` (`Rect`, `Polygon`, `Ellipse`) is a `Vector2d`. A 3D vector is accepted
 wherever a 2D one is asked for, not the other way round.
