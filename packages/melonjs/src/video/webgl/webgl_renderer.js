@@ -3004,8 +3004,8 @@ export default class WebGLRenderer extends Renderer {
 		// clear instead of under it
 		this._drainAdvancedBlend();
 		const gl = this.gl;
-		const clearColor = this.backgroundColor.toArray();
-		gl.clearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+		const [r, g, b, a] = this._clearValueOf(this.backgroundColor);
+		gl.clearColor(r, g, b, a);
 		this.lineWidth = 1;
 		// Color + stencil are cleared here. Depth (if any batcher cares
 		// — currently only `MeshBatcher`) is cleared lazily on the first
@@ -3022,25 +3022,20 @@ export default class WebGLRenderer extends Renderer {
 	clearColor(color = "#000000", opaque = false) {
 		// see clear() — also covers clearRect, which routes through here
 		this._drainAdvancedBlend();
-		let glArray;
+		let rgba;
 		const gl = this.gl;
 
 		if (color instanceof Color) {
-			glArray = color.toArray();
+			rgba = this._clearValueOf(color, opaque);
 		} else {
 			const _color = colorPool.get();
 			// reuse temporary the renderer default color object
-			glArray = _color.parseCSS(color).toArray();
+			rgba = this._clearValueOf(_color.parseCSS(color), opaque);
 			colorPool.release(_color);
 		}
 
 		// clear gl context with the specified color
-		gl.clearColor(
-			glArray[0],
-			glArray[1],
-			glArray[2],
-			opaque === true ? 1.0 : glArray[3],
-		);
+		gl.clearColor(rgba[0], rgba[1], rgba[2], rgba[3]);
 		gl.clear(gl.COLOR_BUFFER_BIT);
 	}
 

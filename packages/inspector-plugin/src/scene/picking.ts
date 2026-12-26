@@ -4,10 +4,12 @@ import {
 	Container,
 	PlacedTileLayer,
 	type Renderable,
+	Trail,
 	Vector2d,
 } from "melonjs";
 
 import { tileAt } from "../levels/tileLayers.ts";
+import { isOnRibbon } from "../properties/trail.ts";
 
 const worldPoint = new Vector2d();
 
@@ -68,6 +70,9 @@ function collect(container: Container, query: PickQuery): void {
 		) {
 			continue;
 		}
+		if (child instanceof Trail && !isOnRibbon(child, x, y)) {
+			continue;
+		}
 		(isDrawn(child) ? query.drawn : query.hidden).push(child);
 	}
 }
@@ -77,7 +82,7 @@ function collect(container: Container, query: PickQuery): void {
  *
  * Under a 2D camera this is every leaf renderable whose bounds hold the
  * point, in the order they are drawn, and a tile layer only where it has a
- * tile; those that paint nothing come last. Nothing needs registering for
+ * tile and a trail only on its ribbon; those that paint nothing come last. Nothing needs registering for
  * pointer events. Containers are not returned: what is in them is.
  *
  * Under a `Camera3d` it is whatever is drawn in screen space there (a HUD),

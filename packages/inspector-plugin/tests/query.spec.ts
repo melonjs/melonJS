@@ -14,6 +14,7 @@ import {
 	Stage,
 	state,
 	Text,
+	Trail,
 	video,
 } from "melonjs";
 import {
@@ -542,6 +543,64 @@ describe("the query API", () => {
 				["Roll", "90°"],
 			]),
 		);
+	});
+
+	it("sees a trail: what it is drawn with, and where its ribbon is", () => {
+		const trail = new Trail({
+			width: 10,
+			length: 30,
+			lifetime: 1e6,
+			gradient: ["#ff0000", "#0000ff"],
+			texture: "query-sheet",
+			textureMode: "tile",
+		});
+		trail.name = "rope";
+		app.world.addChild(trail);
+		// round three sides of a square, whose middle is empty
+		for (const [x, y] of [
+			[180, 20],
+			[280, 20],
+			[280, 100],
+			[180, 100],
+		]) {
+			trail.addPoint(x, y);
+		}
+		app.world.update(16);
+
+		const [node] = query.find({ name: "rope" });
+		expect(node.class).toBe("Trail");
+		expect(node.screen).toEqual({ x: 175, y: 15, width: 110, height: 90 });
+		const rows = () =>
+			query
+				.inspect(node.id)
+				?.sections.find((section) => section.title === "Trail")
+				?.rows.map((row) => [row.label, row.value]);
+		expect(rows()).toEqual([
+			["Points", "4 of 30"],
+			["Thickness", "10"],
+			["Colors", "#ff0000, #0000ff"],
+			["Texture", "64 × 16"],
+			["Texture mode", "tile"],
+		]);
+		trail.setTexture(null);
+		expect(rows()?.slice(3)).toEqual([["Texture", "none"]]);
+
+		const at = (x: number, y: number) =>
+			query.at(x, y).map((found) => found.name);
+		expect(at(230, 22)).toEqual(["rope"]);
+		expect(at(282, 60)).toEqual(["rope"]);
+		expect(at(230, 60)).toEqual([]);
+		// turned, it is found by its box
+		trail.rotate(0.01);
+		expect(at(230, 60)).toEqual(["rope"]);
+		app.world.removeChildNow(trail);
+	});
+
+	it("CONTROL: only a trail has a Trail section", () => {
+		const [heroNode] = query.find({ name: "hero" });
+		expect(
+			query.inspect(heroNode.id)?.sections.map((section) => section.title),
+		).not.toContain("Trail");
 	});
 
 	it("says what is under a point of the screen, and selects for the person looking", () => {

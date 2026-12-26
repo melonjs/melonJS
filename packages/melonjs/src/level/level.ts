@@ -474,16 +474,15 @@ function load(
 	// before — deferring it would change when the level exists for anyone
 	// loading one before the game starts.
 	if (wantsPromise) {
-		// wrapped so a failure arrives as a REJECTION here too: letting it
-		// escape as an exception would make the error surface depend on
+		// in the promise, so a failure arrives as a REJECTION here too: letting
+		// it escape as an exception would make the error surface depend on
 		// whether the loop happened to be running, and `.catch()` could not
-		// see it, since the throw beats the handler being attached
-		try {
+		// see it, since the throw beats the handler being attached. What is
+		// in there runs at once: the level is loaded when this returns.
+		return new Promise((resolve) => {
 			safeLoadLevel(levelId, options);
-		} catch (error) {
-			return Promise.reject(error as Error);
-		}
-		return Promise.resolve(true);
+			resolve(true);
+		});
 	}
 	safeLoadLevel(levelId, options);
 	return true;
@@ -662,7 +661,9 @@ export const level = {
 			loadOptions?: readonly string[];
 		},
 	) {
-		if (typeof definition?.create !== "function") {
+		// also called from JavaScript, with anything
+		const given = definition as { create?: unknown } | undefined;
+		if (typeof given?.create !== "function") {
 			throw new Error(
 				`level format "${format}" needs a create(levelId) function`,
 			);
