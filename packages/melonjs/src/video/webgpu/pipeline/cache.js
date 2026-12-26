@@ -1,4 +1,5 @@
 import { blendStateFor, normalizeBlendMode } from "../../blendmodes.js";
+import { stripComments } from "../../effects/wgsl/parse.js";
 import {
 	OVERLAY_DEPTH_BIAS,
 	OVERLAY_SLOPE_BIAS,
@@ -153,6 +154,18 @@ const STENCIL_STATES = {
 		colorWriteMask: 0,
 	},
 };
+
+/**
+ * Whether a WGSL module declares the `enable_fog` constant the engine sets
+ * when it builds a mesh pipeline. A custom mesh shader need not. One given an
+ * `@id` is set by that number, not by its name, so it does not count.
+ * @param {string} code - the module text
+ * @returns {boolean} true when the constant can be set by its name
+ * @ignore
+ */
+function declaresFog(code) {
+	return /(?:^|[;}])\s*override\s+enable_fog\b/.test(stripComments(code));
+}
 
 /**
  * Lazily-built cache of `GPURenderPipeline`s for the WebGPU backend, keyed
@@ -366,6 +379,14 @@ export default class WebGPUPipelineCache {
 		this.vertexLayoutAliases = new Map();
 		// the blit family rides the frozen quad vertex layout
 		this.vertexLayoutAliases.set("blit", "quad");
+		/**
+		 * the registered families whose module declares the `enable_fog`
+		 * constant: WebGPU refuses a pipeline given one its module lacks
+		 * @type {Set<string>}
+		 * @ignore
+		 * @internal
+		 */
+		this.fogFamilies = new Set();
 		/** @type {Map<string, GPUBindGroupLayout>} shape signature → group-3 layout */
 		this.effectLayouts = new Map();
 
@@ -448,6 +469,9 @@ export default class WebGPUPipelineCache {
 				],
 			});
 			this.vertexLayoutAliases.set(key, alias);
+			if (declaresFog(code)) {
+				this.fogFamilies.add(key);
+			}
 		}
 		return key;
 	}
@@ -969,7 +993,10 @@ export default class WebGPUPipelineCache {
 		}
 		// booleans are not valid override values in the WebGPU API — the
 		// constants record takes numbers, and 0/1 specialize a `bool` override
-		const fogFlag = meshState?.fog === true ? 1 : 0;
+		const constants =
+			meshState && this.fogFamilies.has(shaderKey)
+				? { constants: { enable_fog: meshState.fog === true ? 1 : 0 } }
+				: {};
 		return {
 			label: `melonJS ${key}`,
 			layout: this.pipelineLayouts[shaderKey],
@@ -977,12 +1004,12 @@ export default class WebGPUPipelineCache {
 				module: this.modules[shaderKey],
 				entryPoint: "vertex_main",
 				buffers: vertexLayout ?? [],
-				...(meshState ? { constants: { enable_fog: fogFlag } } : {}),
+				...constants,
 			},
 			fragment: {
 				module: this.modules[shaderKey],
 				entryPoint: "fragment_main",
-				...(meshState ? { constants: { enable_fog: fogFlag } } : {}),
+				...constants,
 				targets: [
 					{
 						format,

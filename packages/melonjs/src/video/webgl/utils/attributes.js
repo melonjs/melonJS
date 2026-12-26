@@ -3,7 +3,8 @@
  * GLSL version. GLSL 1.00 marks attributes with the `attribute` storage
  * qualifier; GLSL ES 3.00 reuses `in` at file scope for the same purpose
  * (and `in` inside function parameter lists, which we exclude by requiring
- * the qualifier to start at the beginning of a line). Skipping the 3.00
+ * the qualifier to start a line, or to follow another declaration on the
+ * same one). Skipping the 3.00
  * form leaves the shader with no bound vertex data and the rasterizer
  * silently degenerates every triangle.
  * @ignore
@@ -19,7 +20,7 @@ export function extractAttributes(gl, shader) {
 	// ambiguous around line boundaries and CodeQL flagged it as a
 	// polynomial-time ReDoS risk on shader sources with many newlines.
 	// Declarations span one line in practice, so this is a non-issue.
-	const attrRx = /(?:^|\n)[ \t]*(?:attribute|in)[ \t]+(?:\w+[ \t]+)+(\w+)/g;
+	const attrRx = /(?:^|[\n;])[ \t]*(?:attribute|in)[ \t]+(?:\w+[ \t]+)+(\w+)/g;
 	let match;
 	let i = 0;
 

@@ -14,6 +14,8 @@ import {
 	GROUP_MATERIAL,
 } from "../src/video/webgpu/pipeline/bindgroups.js";
 import WebGPUPipelineCache, {} from "../src/video/webgpu/pipeline/cache.js";
+import meshWGSL from "../src/video/webgpu/shaders/mesh.wgsl";
+import litMeshWGSL from "../src/video/webgpu/shaders/mesh-lit.wgsl";
 
 /**
  * A mock GPUDevice capturing createRenderPipeline descriptors, so the
@@ -495,6 +497,46 @@ describe("WebGPU pipeline (device-free units)", () => {
 			expect(cache.get(key, "triangle-list", "normal", true)).toBe(
 				cache.get(key, "triangle-list", "normal", true),
 			);
+		});
+
+		it("a mesh pipeline sets `enable_fog` only on a module declaring it", () => {
+			// WebGPU refuses the pipeline otherwise: a custom mesh shader
+			// that does not fog fell back to the built-in shading
+			const { cache } = makeCache();
+			const constantsOf = (code, fog) => {
+				const { vertex, fragment } = cache.get(
+					cache.registerShader(code),
+					"triangle-list",
+					"none",
+					true,
+					"none",
+					{ cullMode: "back", frontFace: "ccw", fog },
+				).descriptor;
+				expect(vertex.constants).toEqual(fragment.constants);
+				return vertex.constants;
+			};
+			const declared = "override enable_fog : bool = false;";
+			expect(constantsOf("fn custom() {}", false)).toBeUndefined();
+			expect(constantsOf("fn custom() {}", true)).toBeUndefined();
+			expect(constantsOf(`struct A { a : f32 };${declared}`, false)).toEqual({
+				enable_fog: 0,
+			});
+			expect(constantsOf(`// a comment\n${declared}`, true)).toEqual({
+				enable_fog: 1,
+			});
+			// named in a comment, part of a longer name, or set by a number
+			for (const code of [
+				`// ${declared}`,
+				`/* ${declared} */`,
+				"override enable_fog_too : bool = false;",
+				`@id(3) ${declared}`,
+			]) {
+				expect(constantsOf(code, true), code).toBeUndefined();
+			}
+			// the engine's own shaders declare it
+			for (const code of [meshWGSL, litMeshWGSL]) {
+				expect(constantsOf(code, true)).toEqual({ enable_fog: 1 });
+			}
 		});
 
 		it("effect layouts are cached by shape signature", () => {

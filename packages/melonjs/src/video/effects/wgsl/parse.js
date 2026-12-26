@@ -41,7 +41,7 @@ const GROUP3_ANY = /@group\(\s*3\s*\)\s*@binding\(\s*(\d+)\s*\)/g;
  * @ignore
  * @internal
  */
-function stripComments(source) {
+export function stripComments(source) {
 	const parts = [];
 	const length = source.length;
 	let start = 0;
