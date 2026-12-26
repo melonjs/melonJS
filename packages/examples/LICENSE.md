@@ -275,6 +275,29 @@ licensed under **Creative Commons Attribution-NoDerivatives 3.0**
 (<http://creativecommons.org/licenses/by-nd/3.0/>). The archive's own
 `license.txt` and `readme.txt` ship alongside it, as that license requires.
 
+### `spine` example
+
+The characters in `public/assets/spine/data/` are the example projects of the
+Spine Runtimes, by Esoteric Software:
+
+<https://github.com/EsotericSoftware/spine-runtimes/tree/4.3/examples>
+
+They are shown here to demonstrate the Spine plugin, and are not covered by
+the license of the source code above. Each keeps its own license, as it comes
+with the character, in `public/assets/spine/licenses/`:
+
+- **Alien, Celestial Circus, Cloud Pot, Coin, Diamond, Goblins, Mix and Match,
+  Owl, Powerup, Raptor, Snowglobe, Speedy, Spineboy, Stretchyman, Tank, Vine
+  and Windmill**: Copyright (c) Esoteric Software LLC. The images may be
+  redistributed with their license file, and not used commercially.
+- **Dragon**: Copyright (c) 2013, Thiago Brayner
+  (<http://www.thiagobrayner.com>). Provided for demonstration purposes only:
+  not to be redistributed, nor used as the basis for derivative work.
+- **Hero**: Copyright (c) 2014, XDTech. Provided for demonstration purposes
+  only: not to be redistributed, nor used as the basis for derivative work.
+
+For a game of your own, use characters of your own.
+
 ### `toyCarRace` example
 
 The 3D models in `public/assets/toyCarRace/` (the cars, the pieces of road, the
