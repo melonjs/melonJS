@@ -15,6 +15,15 @@ the full notice.
 ## [3.1.0] - _unreleased_
 
 ### Fixed
+- The position of a Web Audio loop started over from 0 each time its end timer
+  ran, which is always a little late, while the buffer looped on time: `seek()`,
+  the `end` events and where a `pause()` resumes fell behind what was heard,
+  further at each pass, and by up to a whole pass after a busy page. The timer
+  now takes the position from the audio clock, which it leaves alone when it
+  runs before the clock is there or while the clock is stopped. Upstream
+  goldfire/howler.js#1787 (which corrects a late timer only)
+- `rate(0)` ended a sound at once: its end timer was given an infinite delay,
+  which a browser takes for none
 - `resumeerror` had no listener list, so sending it threw a `TypeError` from
   inside the handler of the refusal, and `on("resumeerror")` threw too
 - The answer to a `resume()` or a `suspend()` asked of a context `unload()` has

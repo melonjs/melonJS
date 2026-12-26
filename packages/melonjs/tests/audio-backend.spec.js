@@ -58,14 +58,14 @@ const makeSilentWavDataUrl = (durationSec = 0.01) => {
 	return `data:audio/wav;base64,${btoa(bin)}`;
 };
 
-const loadClip = (name) => {
+const loadClip = (name, seconds) => {
 	audio.init("wav");
 	return new Promise((resolve, reject) => {
 		const timeout = setTimeout(() => {
 			reject(new Error(`timeout loading ${name}`));
 		}, 2000);
 		audio.load(
-			{ name, src: makeSilentWavDataUrl() },
+			{ name, src: makeSilentWavDataUrl(seconds) },
 			() => {
 				clearTimeout(timeout);
 				resolve();
@@ -273,26 +273,6 @@ describe("audio backend", () => {
 
 	describe("sprites and clip state (20.3 additions)", () => {
 		// these are additive: every existing call form still works, asserted below
-		const loadClipOfLength = (name, seconds) => {
-			audio.init("wav");
-			return new Promise((resolve, reject) => {
-				const timeout = setTimeout(() => {
-					reject(new Error(`timeout loading ${name}`));
-				}, 2000);
-				audio.load(
-					{ name, src: makeSilentWavDataUrl(seconds) },
-					() => {
-						clearTimeout(timeout);
-						resolve();
-					},
-					() => {
-						clearTimeout(timeout);
-						reject(new Error(`load failed for ${name}`));
-					},
-				);
-			});
-		};
-
 		const loadSprited = (name) => {
 			audio.init("wav");
 			return new Promise((resolve, reject) => {
@@ -457,7 +437,7 @@ describe("audio backend", () => {
 			// start here. What can be pinned is that the accessor reads instance
 			// state rather than throwing or guessing: false before any play, false
 			// for an id that does not exist, and false once stopped.
-			await loadClipOfLength("sp-playing", 0.5);
+			await loadClip("sp-playing", 0.5);
 			expect(audio.playing("sp-playing")).toBe(false);
 			expect(audio.playing("sp-playing", 999999)).toBe(false);
 			const id = audio.play("sp-playing");
@@ -832,6 +812,166 @@ describe("audio backend", () => {
 
 			audio.stop("loop-window");
 			audio.unload("loop-window");
+		});
+	});
+
+	// The buffer loops by itself, on the audio clock; the position we report,
+	// the `end` events and where a pause resumes come from a timer, which is
+	// late, and very late in a page that was busy or in the background. The
+	// clock and the timers are moved apart here (goldfire/howler.js#1787).
+	describe("a loop keeps to the audio clock", () => {
+		const LENGTH = 0.5;
+		let clock;
+		let engineState;
+		let clip;
+		let id;
+		let ends;
+
+		/** the clip looping, its first pass started at 0 on the audio clock */
+		const start = async (name, options = { loop: true }) => {
+			await loadClip(name, LENGTH);
+			const ctx = audio.getAudioContext();
+			Object.defineProperty(ctx, "currentTime", {
+				configurable: true,
+				get: () => {
+					return clock;
+				},
+			});
+			engineState = audioEngine.state;
+			audioEngine.state = "running";
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+			clip = state.tracks[name];
+			id = audio.play(name, options);
+			clip.on("end", () => {
+				ends++;
+			});
+			expect(clip.playing(id)).toBe(true);
+		};
+
+		/** move the audio clock, then the timers, both in milliseconds */
+		const pass = (audioMs, timerMs = audioMs) => {
+			clock += audioMs / 1000;
+			vi.advanceTimersByTime(timerMs);
+		};
+
+		beforeEach(() => {
+			clock = 0;
+			ends = 0;
+		});
+
+		afterEach(() => {
+			clip.unload();
+			vi.useRealTimers();
+			const ctx = audio.getAudioContext();
+			delete ctx.currentTime;
+			audioEngine.state = engineState;
+		});
+
+		it("late timers do not add up", async () => {
+			await start("loop-late");
+			// the first pass ends 10 ms late, and so does each after it
+			pass(510, 500);
+			for (let i = 1; i < 40; i++) {
+				expect(clip.seek(id)).toBeCloseTo(0.01, 6);
+				// (what is left of this pass is all the timer waits for)
+				pass(500, 490);
+			}
+			expect(ends).toBeGreaterThan(35);
+			expect(clip.seek(id)).toBeCloseTo(clock % LENGTH, 6);
+		});
+
+		it("a page that was busy for several passes catches up", async () => {
+			await start("loop-busy");
+			pass(1700, 500);
+			expect(clip.seek(id)).toBeCloseTo(0.2, 6);
+			vi.advanceTimersByTime(1);
+			expect(ends).toBe(1);
+			// the next end is that of the pass being played
+			pass(298);
+			expect(ends).toBe(1);
+			pass(2);
+			vi.advanceTimersByTime(1);
+			expect(ends).toBe(2);
+		});
+
+		it("a pause keeps the place that was heard", async () => {
+			await start("loop-pause");
+			pass(640, 500);
+			pass(60);
+			clip.pause(id);
+			expect(clip._soundById(id)._seek).toBeCloseTo(0.2, 6);
+			clip.play(id);
+			pass(100);
+			expect(clip.seek(id)).toBeCloseTo(0.3, 6);
+		});
+
+		it("a timer ahead of the clock leaves the position alone", async () => {
+			await start("loop-early");
+			pass(495, 501);
+			expect(ends).toBe(1);
+			expect(clip.seek(id)).toBeCloseTo(0.495, 6);
+			// the next one comes at the end of the next pass, not early again
+			pass(500, 503);
+			expect(ends).toBe(1);
+			expect(clip.seek(id)).toBeCloseTo(0.495, 6);
+			pass(6);
+			expect(ends).toBe(2);
+			expect(clip.seek(id)).toBeCloseTo(0.001, 6);
+		});
+
+		it("stays in place while the audio clock is stopped, and goes on after", async () => {
+			await start("loop-stopped");
+			pass(200);
+			// `end` is on the timers, and still comes, as it always has: a
+			// browser with no sound output has a clock that stands still
+			pass(0, 5000);
+			expect(ends).toBeGreaterThan(4);
+			expect(clip.seek(id)).toBeCloseTo(0.2, 6);
+			pass(2000);
+			expect(clip.seek(id)).toBeCloseTo(0.2, 6);
+			pass(100);
+			expect(clip.seek(id)).toBeCloseTo(0.3, 6);
+		});
+
+		it("follows the rate, and a region's own bounds", async () => {
+			await start("loop-rate");
+			clip.rate(2, id);
+			pass(260, 250);
+			expect(clip.seek(id)).toBeCloseTo(0.02, 6);
+			clip.rate(1, id);
+			pass(480);
+			expect(clip.seek(id)).toBeCloseTo(0, 6);
+
+			const voice = clip._soundById(id);
+			voice._start = 0.1;
+			voice._stop = 0.3;
+			voice._seek = 0.1;
+			voice._rateSeek = 0;
+			voice._playStart = clock;
+			clock += 0.25;
+			clip._ended(voice);
+			expect(clip.seek(id)).toBeCloseTo(0.15, 6);
+		});
+
+		it("a rate of 0 holds a sound where it is, looping or not", async () => {
+			for (const loop of [true, false]) {
+				if (loop === false) {
+					clip.unload();
+					vi.useRealTimers();
+				}
+				await start(`rate-0-${loop}`, { loop });
+				pass(200);
+				clip.rate(0, id);
+				pass(3000);
+				expect(ends, `loop ${loop}`).toBe(0);
+				expect(clip.playing(id)).toBe(true);
+				expect(clip.seek(id)).toBeCloseTo(0.2, 6);
+				clip.rate(1, id);
+				pass(310);
+				vi.advanceTimersByTime(1);
+				expect(ends, `loop ${loop}`).toBe(1);
+				ends = 0;
+			}
 		});
 	});
 
