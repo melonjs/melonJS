@@ -20,6 +20,9 @@
 - GLShader: on WebGL, several vertex attributes declared on one line each get their own data. Only the first of them did
 - Color: a malformed color with a very long run of digits no longer blocks the page while it is read
 - TypeScript: a `Collectable` accepts the settings of a `Sprite` (`image`, `framewidth`...), and `onLoaded` and `objects` of `level.load()` no longer ask for the type of their parameter
+- Tiled: an image layer hidden in Tiled stays hidden when the map is a TMX file. Its `visible="0"` was read as shown, so the layer was drawn, at full opacity unless it had one of its own (thanks @Claniel)
+- Tiled: a custom color property that is not opaque has the right color when the map is a TMX file. Its alpha was moved twice, and a half transparent red came out blue. An empty color or file property is empty there too, not `true`
+- Tiled: a custom color property of a tile has the right color when the map or the tileset is a JSON file, and a list property holds its values. Both were left as Tiled writes them
 
 ## [20.24.2] (melonJS 2) - _2026-12-26_
 

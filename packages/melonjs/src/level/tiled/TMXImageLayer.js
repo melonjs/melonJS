@@ -81,8 +81,8 @@ export function readImageLayer(map, data, z) {
 		),
 	);
 
-	// set some additional flags
-	const visible = data.visible ?? true;
+	// set some additional flags (hidden is `false` in JSON and "0" in TMX)
+	const visible = +(data.visible ?? 1) !== 0;
 	imageLayer.setOpacity(visible ? +data.opacity : 0);
 
 	// layer blend mode (Tiled 1.12+)

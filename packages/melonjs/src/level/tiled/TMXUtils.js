@@ -195,6 +195,10 @@ export function tiledColor(color) {
 	return match ? `#${match[2]}${match[1]}` : color;
 }
 
+// the custom properties read from a TMX file, whose values are typed as they
+// are parsed: a second conversion would turn a color's alpha around again
+const typedProperties = new WeakSet();
+
 /**
  * Coerce a raw TMX property string into its typed JS value.
  * Handles int, float, bool, json:, eval:, #ARGB colors,
@@ -206,7 +210,7 @@ export function tiledColor(color) {
  * @param {*} raw - raw value (string from XML, or already-typed from JSON)
  * @returns {*} coerced value
  */
-function coerceTMXValue(name, type, raw) {
+export function coerceTMXValue(name, type, raw) {
 	if (typeof raw !== "string" && type !== "list") {
 		// already typed (e.g. JSON maps with native bool/number values)
 		return raw;
@@ -465,6 +469,7 @@ function normalizeTMX(obj, item, parse) {
 
 		case "properties":
 			obj.properties = parse(item);
+			typedProperties.add(obj.properties);
 			break;
 
 		case "item": {
@@ -569,6 +574,12 @@ function applyProperties(obj, data) {
 				prop.value,
 			);
 		}
+		return;
+	}
+
+	// a TMX file's: flat { key: value }, the values converted already
+	if (typedProperties.has(properties)) {
+		Object.assign(obj, properties);
 		return;
 	}
 
