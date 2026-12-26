@@ -346,7 +346,7 @@ world.addChild(mark, 1);
 mark.addPoint(wheel.x, wheel.y);              // each frame the wheel slides
 ```
 
-**A `texture` draws an image along the ribbon** (20.24.2, `Trail` only), in
+**A `texture` draws an image along the ribbon** (20.25, `Trail` only), in
 place of the plain colour: a blade for a slash, a glow for a spell, a link for
 a chain. It takes an image, a loader key, or a `TextureAtlas` with the name of
 a `region`:
@@ -377,18 +377,16 @@ const chain = new Trail({
   `gradient: ["#fff", "#fff"]` draws the image untouched.
 - `setTexture(texture, region)` changes it, and `setTexture(null)` goes back to
   the plain colour.
-- Each segment draws a straight piece of the image, as wide from one end to
-  the other. A wide ribbon in a tight turn shows thin gaps on the outside of
-  the turn and draws twice on the inside (which shows when it is see-through
-  or additive), and a tapering one narrows in steps: lower `minDistance` (and
-  raise `length`) for more, shorter segments.
+- The ribbon bends without gaps. One wider than the turn it takes overlaps
+  itself on the inside, as a plain one does, which shows when it is see-through
+  or additive.
 - On Canvas, a tint other than white keeps a tinted copy of the whole image,
   up to 17 of them for a gradient: give a coloured trail a small image of its
   own rather than a region of a large atlas.
 - A region packed rotated in its atlas is refused; pack that one unrotated.
   One packed trimmed is drawn without its transparent border.
 - An image much taller than it is long (a strip one pixel wide) is for
-  `"stretch"`: tiled, each repeat is a draw, and one that would be shorter
+  `"stretch"`: tiled, each repeat adds vertices, and one that would be shorter
   than a pixel is stretched instead.
 
 **`Trail` is 2D. Use `Trail3d` in a 3D scene** (20.9.0 and later). `Trail`
@@ -461,7 +459,6 @@ answer when you want discrete puffs rather than a continuous ribbon.
 | `Trail3d` draws nothing, with a console warning | it needs a `Camera3d`; the app's `cameraClass` is still the 2D default |
 | `trail.tint` does nothing | `Trail` cannot be tinted at all; `Trail3d` can |
 | a textured trail is invisible towards its tail | the default colour fades to transparent: pass `gradient: ["#fff", "#fff"]` |
-| a textured trail shows thin gaps on the outside of a turn | each segment is a straight piece of the image: lower `minDistance`, raise `length` |
 | `Trail: region "…" is packed turned in its atlas` | a rotated atlas region cannot be drawn along a trail: pack it unrotated |
 | assigning `maxPoints` throws | `Trail3d` sizes its geometry once; pass `length` to the constructor |
 | `Trail3d: \`length\` must be a finite number` | a computed `length` came out `NaN`; it is refused rather than silently rendering nothing |

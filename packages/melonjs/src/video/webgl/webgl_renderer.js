@@ -3449,8 +3449,24 @@ export default class WebGLRenderer extends Renderer {
 			} else if (retained) {
 				this.currentBatcher.drawRetainedMesh(mesh, modelMatrix, tint);
 			} else {
-				this.currentBatcher.addMesh(mesh, tint);
-				this.flush();
+				// a 2D camera has no transparent pass: a mesh asking to be
+				// blended is, in its place in the drawing order
+				const blended = mesh.transparent === true;
+				const batcher = this.currentBatcher;
+				if (blended) {
+					// before the state below: it may clear the depth buffer,
+					// which does nothing while depth writes are off
+					batcher.updatePassState();
+					batcher.beginBlendedDraw(this.currentBlendMode, mesh.depthTest);
+				}
+				try {
+					batcher.addMesh(mesh, tint);
+					this.flush();
+				} finally {
+					if (blended) {
+						batcher.endBlendedDraw();
+					}
+				}
 			}
 		} finally {
 			if (mesh.cullBackFaces) {

@@ -3145,11 +3145,17 @@ export default class WebGPURenderer extends Renderer {
 			} else if (retained) {
 				batcher.drawRetainedMesh(mesh, modelMatrix, tint);
 			} else {
+				// a 2D camera has no transparent pass: a mesh asking to be
+				// blended is, in its place in the drawing order
+				batcher.flatBlend =
+					mesh.transparent === true ? this.currentBlendMode : null;
+				batcher.flatDepthTest = mesh.depthTest;
 				batcher.addMesh(mesh, tint);
 				// drain the batcher only — renderer.flush() submits the frame
 				batcher.flush();
 			}
 		} finally {
+			batcher.flatBlend = null;
 			batcher.customShader = null;
 			// ...and the hosted effect with it. Left set, it reaches the one
 			// batcher entry point that does NOT come through here — the

@@ -2,13 +2,14 @@
 
 ## [20.25.0] (melonJS 2) - _unreleased_
 
+### Added
+- Trail: a `texture` option (an image, a loader key, or a `TextureAtlas` with the name of a `region`) draws an image along the ribbon, for a sword slash, a rope or a chain. `textureMode` stretches it over the whole ribbon, tiles it, or fits a whole number of repeats, `color` and `gradient` tint it, and `setTexture()` changes it ([#1383](https://github.com/melonjs/melonJS/issues/1383)) (thanks @fcfim)
+- Mesh: `transparent: true` also blends a mesh under a 2D camera, on WebGL and WebGPU. It was ignored there, and the mesh drawn opaque
+
 ### Changed
 - TypeScript: a renderable's `pos` is typed as the 3D vector it is, so `pos.z` and `pos.set(x, y, z)` need no cast, and a `Vector3d` is accepted where a `Vector2d` is asked for. Nothing changes at run time, but three things no longer compile: assigning a `Vector2d` to `pos`, reading `pos.cross()` as a number, and giving `pos.lerp()` or `pos.slerp()` a 2D vector, which set `z` to `NaN` ([#1510](https://github.com/melonjs/melonJS/issues/1510)) (thanks @fcfim)
 
 ## [20.24.2] (melonJS 2) - _2026-12-26_
-
-### Added
-- Trail: a `texture` option (an image, a loader key, or a `TextureAtlas` with the name of a `region`) draws an image along the ribbon, from the head to the tail and across the width, tinted and faded by `color` or `gradient`, with the trail's opacity and blend mode. `textureMode` lays it `"stretch"` (once over the whole ribbon, the default), `"tile"` (repeated at its own proportions, held where it was laid) or `"fit"` (repeated a whole number of times), and `setTexture()` changes or removes it (thanks @fcfim)
 
 ### Fixed
 - Tiled: the camera reaches every painted tile of an infinite map whose tile layers are inside group layers. It stopped at the map's own size, and a player who walked past it left the screen (thanks @DaniilPak)

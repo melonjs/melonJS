@@ -485,6 +485,10 @@ The glTF loader does **not** set this for you: one loaded mesh can merge several
 materials and the flag routes the whole mesh, so a `"BLEND"` material sharing
 geometry with an opaque one would drag the opaque half into the transparent pass.
 
+**Under a 2D camera** (20.25) there is no such pass: `transparent: true` blends
+the mesh in its place in the drawing order (`depth`), with its `blendMode`, and
+one left unset stays opaque, so a faded mesh there needs `transparent: true`.
+
 **`transparent: false`** pins a mesh to the opaque pass however it is faded.
 
 ### `depthTest: false` for something with no surface to be occluded on

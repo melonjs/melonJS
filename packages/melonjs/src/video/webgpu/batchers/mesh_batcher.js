@@ -169,6 +169,20 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 		// or null
 		this.customShader = null;
 		this.hostedEffect = null;
+		/**
+		 * the blend mode of a mesh drawn without a matrix (the 2D-camera
+		 * path), `null` when it is opaque, and whether it is depth tested
+		 * @type {string|null}
+		 * @ignore
+		 * @internal
+		 */
+		this.flatBlend = null;
+		/**
+		 * @type {boolean|undefined}
+		 * @ignore
+		 * @internal
+		 */
+		this.flatDepthTest = undefined;
 
 		// CPU index staging for the accumulated path (uint32 — matches the
 		// backend's index convention and keeps writeBuffer 4-byte aligned)
@@ -1213,8 +1227,8 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 	/**
 	 * Record the pending mesh vertices as one indexed draw: vertex bytes
 	 * into the vertex arena, index bytes into the index arena, pipeline
-	 * from the mesh family with the depth/cull axes and blend forced
-	 * "none" (the GL mesh mode disables BLEND).
+	 * from the mesh family with the depth/cull axes, and no blending unless
+	 * the mesh is `transparent` (the GL mesh mode disables BLEND).
 	 * @override
 	 */
 	flush() {
@@ -1264,15 +1278,21 @@ export default class WebGPUMeshBatcher extends WebGPUBatcher {
 			indexBytes,
 		);
 
-		// the accumulated path is opaque; a blended draw only reaches the
-		// retained path, so this must never inherit a stale flag
-		this.setDrawAxes(undefined, undefined, undefined);
+		// opaque, unless `drawMesh` said this one is blended. Set for every
+		// draw, so none inherits the state of the one before
+		const blend = this.flatBlend;
+		const blended = blend !== null;
+		this.setDrawAxes(
+			blended ? false : undefined,
+			blended && this.flatDepthTest === false ? false : undefined,
+			undefined,
+		);
 		const pipeline = renderer.pipelineCache.get(
 			this.activeShaderKey(),
 			"triangle-list",
-			// mesh mode never blends — occlusion comes from the depth test
-			"none",
-			renderer.premultipliedAlpha,
+			blend ?? "none",
+			// the mesh shaders premultiply what they output
+			blended ? true : renderer.premultipliedAlpha,
 			renderer.stencilMode,
 			this.meshState,
 		);

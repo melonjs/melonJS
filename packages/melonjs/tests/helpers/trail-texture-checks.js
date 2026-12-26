@@ -223,24 +223,49 @@ export function trailTextureChecks(backend, type) {
 			expect(Math.abs(pixel[2] - b)).toBeLessThanOrEqual(tolerance);
 		};
 
-		/** the source rectangles asked of `drawImage`, in the order drawn */
-		const sources = () => {
-			const calls = vi.spyOn(app.renderer, "drawImage");
+		/**
+		 * the ribbon as it is drawn: the pairs of vertices of the only mesh of
+		 * the frame, oldest first, with where in the image they are, in pixels
+		 */
+		const drawn = () => {
+			const calls = vi.spyOn(app.renderer, "drawMesh");
 			return () => {
-				return calls.mock.calls.map(([, sx, sy, sw, sh]) => {
-					return { sx, sy, sw, sh };
-				});
+				expect(calls).toHaveBeenCalledTimes(1);
+				const { vertices, uvs, vertexCount, texture } = calls.mock.calls[0][0];
+				const { width, height } = texture.getTexture();
+				const pairs = [];
+				for (let v = 0; v < vertexCount; v += 2) {
+					expect(uvs[v * 2]).toBe(uvs[v * 2 + 2]);
+					pairs.push({
+						left: [vertices[v * 3], vertices[v * 3 + 1]],
+						right: [vertices[v * 3 + 3], vertices[v * 3 + 4]],
+						u: uvs[v * 2] * width,
+						top: uvs[v * 2 + 1] * height,
+						bottom: uvs[v * 2 + 3] * height,
+					});
+				}
+				return pairs;
 			};
 		};
 
-		it("draws a trail without a texture as before: fills, and no image", async (ctx) => {
+		/** each piece starts where the one before it ends, on both edges */
+		const expectJoined = (pairs) => {
+			for (let i = 1; i < pairs.length - 1; i += 2) {
+				for (const edge of ["left", "right"]) {
+					expect(pairs[i + 1][edge][0]).toBeCloseTo(pairs[i][edge][0], 3);
+					expect(pairs[i + 1][edge][1]).toBeCloseTo(pairs[i][edge][1], 3);
+				}
+			}
+		};
+
+		it("draws a trail without a texture as before: fills, and no mesh", async (ctx) => {
 			ctx.skip(app === null, "no such renderer here");
 			const trail = ribbon({ gradient: ["#ff0000", "#ff0000"] });
 			expect(trail._points[0]).toMatchObject({ x: 20, y: 60, age: 0 });
-			const drawImage = vi.spyOn(app.renderer, "drawImage");
+			const drawMesh = vi.spyOn(app.renderer, "drawMesh");
 			const fill = vi.spyOn(app.renderer, "fill");
 			const at = await frame();
-			expect(drawImage).not.toHaveBeenCalled();
+			expect(drawMesh).not.toHaveBeenCalled();
 			expect(fill).toHaveBeenCalledTimes(trail._points.length - 1);
 			close(at(60, 60), [255, 0, 0]);
 			close(at(60, 40), BACKGROUND);
@@ -249,7 +274,7 @@ export function trailTextureChecks(backend, type) {
 		it("stretches the texture from the head to the tail, across the width", async (ctx) => {
 			ctx.skip(app === null, "no such renderer here");
 			ribbon({ texture: makeImage() });
-			const drawn = sources();
+			const ribbonDrawn = drawn();
 			const at = await frame();
 			// U: the left of the image at the head, its right at the tail
 			// V: the top of the image on the left of the way the trail goes
@@ -264,21 +289,55 @@ export function trailTextureChecks(backend, type) {
 			close(at(110, 60), BACKGROUND);
 			close(at(10, 60), BACKGROUND);
 
-			// one piece per segment, the whole image between them
-			const pieces = drawn();
-			expect(pieces.length).toBe(8);
-			let covered = 0;
-			for (const { sx, sy, sw, sh } of pieces) {
-				expect(sx).toBeGreaterThanOrEqual(0);
-				expect(sx + sw).toBeLessThanOrEqual(TEX_W + 1e-9);
-				expect(sy).toBe(0);
-				expect(sh).toBe(TEX_H);
-				covered += sw;
-			}
-			expect(covered).toBeCloseTo(TEX_W, 6);
+			// one piece per segment, the whole image between them, less half a
+			// pixel of it at the most
+			const pairs = ribbonDrawn();
+			expect(pairs.length).toBe(16);
+			expectJoined(pairs);
 			// the oldest segment first, which ends on the right of the image
-			expect(pieces[0].sx + pieces[0].sw).toBeCloseTo(TEX_W, 6);
-			expect(pieces[7].sx).toBeCloseTo(0, 6);
+			expect(pairs[0].u).toBeGreaterThanOrEqual(TEX_W - 0.5);
+			expect(pairs[0].u).toBeLessThanOrEqual(TEX_W);
+			expect(pairs[15].u).toBeGreaterThanOrEqual(0);
+			expect(pairs[15].u).toBeLessThanOrEqual(0.5);
+			for (const { top, bottom } of pairs) {
+				expect(top).toBeGreaterThanOrEqual(0);
+				expect(bottom).toBeLessThanOrEqual(TEX_H);
+				expect(bottom - top).toBeGreaterThanOrEqual(TEX_H - 1);
+			}
+		});
+
+		it("leaves no gap on the outside of a turn, nor a step where it narrows", async (ctx) => {
+			ctx.skip(app === null, "no such renderer here");
+			// half a circle of radius 30 in eight points, 30 wide: its outer
+			// edge is 45 away from the middle
+			const turn = [];
+			for (let i = 0; i <= 8; i++) {
+				const a = Math.PI + (Math.PI * i) / 8;
+				turn.push([80 + 30 * Math.cos(a), 80 + 30 * Math.sin(a)]);
+			}
+			const solid = document.createElement("canvas");
+			solid.width = 16;
+			solid.height = 16;
+			const paintbrush = solid.getContext("2d");
+			paintbrush.fillStyle = "#ff0000";
+			paintbrush.fillRect(0, 0, 16, 16);
+			const wide = ribbon({ texture: solid, width: 30 }, 0, turn);
+			const ribbonDrawn = drawn();
+			const at = await frame();
+			expectJoined(ribbonDrawn());
+			for (let i = 4; i <= 60; i++) {
+				const a = Math.PI + (Math.PI * i) / 64;
+				const x = Math.round(80 + 41 * Math.cos(a));
+				const y = Math.round(80 + 41 * Math.sin(a));
+				expect(at(x, y)[0], `at ${x}, ${y}`).toBeGreaterThan(180);
+			}
+			app.world.removeChildNow(wide);
+
+			vi.restoreAllMocks();
+			ribbon({ texture: solid, widthCurve: [1, 0] }, 0, turn);
+			const narrowing = drawn();
+			await frame();
+			expectJoined(narrowing());
 		});
 
 		it("follows the way the trail goes", async (ctx) => {
@@ -347,9 +406,9 @@ export function trailTextureChecks(backend, type) {
 			column.width = 1;
 			column.height = 64;
 			ribbon({ texture: column, textureMode: "tile" });
-			const drawn = sources();
+			const ribbonDrawn = drawn();
 			await frame();
-			expect(drawn().length).toBe(8);
+			expect(ribbonDrawn().length).toBe(16);
 		});
 
 		it("leaves no gap between the segments", async (ctx) => {
@@ -364,16 +423,25 @@ export function trailTextureChecks(backend, type) {
 		it("draws a region of an atlas, and nothing around it", async (ctx) => {
 			ctx.skip(app === null, "no such renderer here");
 			ribbon({ texture: makeAtlas(), region: "ribbon" });
-			const drawn = sources();
+			const ribbonDrawn = drawn();
 			const at = await frame();
 			close(at(90, 55), [255, 0, 0]);
 			close(at(90, 65), [0, 255, 0]);
 			close(at(40, 60), [0, 0, 255]);
-			for (const { sx, sy, sw, sh } of drawn()) {
-				expect(sx).toBeGreaterThanOrEqual(AT_X);
-				expect(sx + sw).toBeLessThanOrEqual(AT_X + TEX_W + 1e-9);
-				expect(sy).toBe(AT_Y);
-				expect(sh).toBe(TEX_H);
+			// no magenta at its edges, from the page around the region
+			for (const [x, y] of [
+				[60, 51],
+				[60, 68],
+				[22, 60],
+			]) {
+				const [red, , blue] = at(x, y);
+				expect(Math.min(red, blue), `at ${x}, ${y}`).toBeLessThan(40);
+			}
+			for (const { u, top, bottom } of ribbonDrawn()) {
+				expect(u).toBeGreaterThan(AT_X);
+				expect(u).toBeLessThan(AT_X + TEX_W);
+				expect(top).toBeGreaterThan(AT_Y);
+				expect(bottom).toBeLessThan(AT_Y + TEX_H);
 			}
 		});
 
@@ -407,7 +475,7 @@ export function trailTextureChecks(backend, type) {
 			ctx.skip(app === null, "no such renderer here");
 			// 100 pixels long, a repeat every 40: three of them, 33.3 each
 			ribbon({ texture: makeImage(), textureMode: "fit" }, 120);
-			const drawn = sources();
+			const ribbonDrawn = drawn();
 			const at = await frame();
 			close(at(112, 55), [255, 0, 0]);
 			close(at(95, 60), [0, 0, 255]);
@@ -416,13 +484,15 @@ export function trailTextureChecks(backend, type) {
 			close(at(45, 65), [0, 255, 0]);
 			close(at(28, 60), [0, 0, 255]);
 			// from one edge of the image at the head to the other at the tail
-			const pieces = drawn();
-			expect(pieces[0].sx + pieces[0].sw).toBeCloseTo(TEX_W, 6);
-			expect(pieces[pieces.length - 1].sx).toBeCloseTo(0, 6);
-			const covered = pieces.reduce((sum, { sw }) => {
-				return sum + sw;
-			}, 0);
-			expect(covered).toBeCloseTo(TEX_W * 3, 6);
+			const pairs = ribbonDrawn();
+			expectJoined(pairs);
+			expect(pairs[0].u).toBeGreaterThanOrEqual(TEX_W - 0.5);
+			expect(pairs[pairs.length - 1].u).toBeLessThanOrEqual(0.5);
+			// U goes down along a piece, and back up where the image starts again
+			const restarts = pairs.filter(({ u }, i) => {
+				return i > 0 && u > pairs[i - 1].u + 1;
+			});
+			expect(restarts.length).toBe(2);
 		});
 
 		it("tints the texture with the gradient", async (ctx) => {
@@ -431,8 +501,13 @@ export function trailTextureChecks(backend, type) {
 			const at = await frame();
 			// green at the head: the red of the image goes, its green stays
 			close(at(95, 55), [0, 0, 0]);
-			// (the first eighth of the way to blue, where its last segment starts)
-			close(at(95, 65), [0, 223, 0], 12);
+			// (a sixteenth of the way to blue, or on Canvas, where a segment has one
+			// color, an eighth: where it starts)
+			close(
+				at(95, 65),
+				backend === video.CANVAS ? [0, 223, 0] : [0, 239, 0],
+				12,
+			);
 			// blue at the tail
 			const tail = at(25, 60);
 			expect(tail[0]).toBeLessThan(8);
@@ -450,10 +525,10 @@ export function trailTextureChecks(backend, type) {
 			// no `color` or `gradient`: white at the head, nothing at the tail
 			const faded = ribbon({ texture: makeImage(), gradient: undefined });
 			let at = await frame();
-			expect(at(97, 55)[0]).toBeGreaterThan(200);
+			expect(at(93, 53)[0]).toBeGreaterThan(200);
 			expect(at(55, 60)[2]).toBeGreaterThan(80);
 			expect(at(55, 60)[2]).toBeLessThan(180);
-			close(at(25, 60), BACKGROUND);
+			close(at(21, 60), BACKGROUND, 8);
 			app.world.removeChildNow(faded);
 
 			const transparent = ribbon({
@@ -461,7 +536,12 @@ export function trailTextureChecks(backend, type) {
 				gradient: ["#ffffff80", "#ffffff80"],
 			});
 			at = await frame();
-			close(at(90, 55), halfRed, 8);
+			close(at(93, 53), halfRed, 8);
+			// and the same where two pieces of it meet, neither twice as strong
+			// nor missing
+			for (let x = 62; x < 98; x++) {
+				close(at(x, 53), halfRed, 20);
+			}
 			app.world.removeChildNow(transparent);
 
 			const old = ribbon({ texture: makeImage() });
@@ -469,12 +549,12 @@ export function trailTextureChecks(backend, type) {
 				point.age = 500;
 			}
 			at = await frame();
-			close(at(90, 55), halfRed, 8);
+			close(at(93, 53), halfRed, 8);
 			app.world.removeChildNow(old);
 
 			ribbon({ texture: makeImage(), opacity: 0.5 });
 			at = await frame();
-			close(at(90, 55), halfRed, 8);
+			close(at(93, 53), halfRed, 8);
 		});
 
 		it("blends as its blendMode says", async (ctx) => {
@@ -492,9 +572,9 @@ export function trailTextureChecks(backend, type) {
 				gradient: ["#ffff00", "#ffff00"],
 			});
 			trail.setTexture(null);
-			const drawImage = vi.spyOn(app.renderer, "drawImage");
+			const drawMesh = vi.spyOn(app.renderer, "drawMesh");
 			const at = await frame();
-			expect(drawImage).not.toHaveBeenCalled();
+			expect(drawMesh).not.toHaveBeenCalled();
 			close(at(50, 60), [255, 255, 0]);
 		});
 

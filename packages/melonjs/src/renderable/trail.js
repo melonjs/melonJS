@@ -1,20 +1,21 @@
 import { getImage } from "../loader/cache.js";
-import { colorPool } from "../math/color.ts";
-import { lerpArray } from "../math/math.ts";
+import { Color, colorPool } from "../math/color.ts";
+import { clamp, lerp, lerpArray } from "../math/math.ts";
 import { computeVertexNormal } from "../math/vertex.ts";
 import { gradientFromOptions } from "../video/gradient.js";
 import Texture2d from "../video/texture/texture2d.ts";
 import Renderable from "./renderable.js";
 
 /**
- * @import {Color} from "../math/color.ts";
  * @import {Vector2d} from "../math/vector2d.ts";
  * @import Renderer from "../video/renderer.js";
  */
 
-// how many colors a textured ribbon is tinted with along its length: the
-// Canvas renderer keeps a tinted copy of the image for each
+// how many colors a textured ribbon is tinted with along its length on
+// Canvas, whose renderer keeps a tinted copy of the image for each
 const TINT_STEPS = 16;
+
+const WHITE = new Color(255, 255, 255);
 
 /**
  * A Trail renderable that draws a fading, tapering ribbon behind a moving object.
@@ -141,7 +142,6 @@ export default class Trail extends Renderable {
 		// to the primitive batcher. That batcher never reads `customShader`,
 		// so the renderer's single-effect shader-swap would apply to nothing
 		// at all: a trail with one post effect has to be captured instead.
-		// (With a texture, it would apply to each segment on its own.)
 		this.postEffectNeedsCapture = true;
 
 		/**
@@ -155,6 +155,23 @@ export default class Trail extends Renderable {
 		 * @internal
 		 */
 		this._frame = { x: 0, y: 0, width: 0, height: 0 };
+		/**
+		 * the mesh a textured ribbon is drawn from (see `_reserve`), and how
+		 * many pairs of vertices it holds
+		 * @ignore
+		 * @internal
+		 */
+		this._ribbon = null;
+		/**
+		 * @ignore
+		 * @internal
+		 */
+		this._indices = null;
+		/**
+		 * @ignore
+		 * @internal
+		 */
+		this._pairs = 0;
 		this.setTexture(options.texture, options.region);
 
 		this._gradient = this._buildGradient(options);
@@ -218,12 +235,10 @@ export default class Trail extends Renderable {
 	 *
 	 * The texture is tinted by the trail's `color` or `gradient`, and fades
 	 * with them: `gradient: ["#fff", "#fff"]` draws it as it is from end to
-	 * end. Each segment draws a straight piece of it, as wide from one end to
-	 * the other: a wide ribbon shows small gaps on the outside of a tight
-	 * turn and draws twice on the inside, and its width changes in steps. A
-	 * smaller `minDistance` makes both smaller. A region packed turned in
-	 * its atlas is refused, and one packed trimmed is drawn without its
-	 * transparent border.
+	 * end. A ribbon wider than the turn it takes overlaps itself on the
+	 * inside, as one without a texture. A region packed turned in its atlas
+	 * is refused, and one packed trimmed is drawn without its transparent
+	 * border.
 	 * @param {HTMLImageElement|HTMLCanvasElement|OffscreenCanvas|ImageBitmap|Texture2d|string|null} [texture] - an image, a canvas, a {@link Texture2d} asset (e.g. a {@link TextureAtlas}) or a loader key. `null` goes back to the plain color
 	 * @param {string} [region] - the name of the region to draw, when `texture` is a {@link TextureAtlas}
 	 * @returns {Trail} this, for chaining
@@ -368,8 +383,9 @@ export default class Trail extends Renderable {
 	}
 
 	/**
-	 * Draw the ribbon with its texture: each segment is a piece of the
-	 * image, as long as the segment and as wide as the ribbon is there.
+	 * Draw the ribbon with its texture, as one mesh: a pair of vertices
+	 * across the ribbon at each point, and two pairs where the texture
+	 * starts again.
 	 * @param {Renderer} renderer - the renderer to draw with
 	 * @param {number} baseAlpha - the alpha set by preDraw
 	 * @ignore
@@ -377,14 +393,8 @@ export default class Trail extends Renderable {
 	 */
 	_drawTextured(renderer, baseAlpha) {
 		const points = this._points;
-		const count = points.length;
-		const last = count - 1;
+		const last = points.length - 1;
 		const frame = this._frame;
-		const color = this._segmentColor;
-
-		const invCount = 1 / last;
-		const halfWidth = this.width * 0.5;
-		const invLifetime = 1 / this.lifetime;
 
 		const total = points[last].dist - points[0].dist;
 		if (!(total > 0)) {
@@ -406,65 +416,167 @@ export default class Trail extends Renderable {
 			}
 		}
 
+		// the Canvas renderer keeps a tinted copy of the image per color
+		const steps = renderer.supportsRetainedMesh ? 0 : TINT_STEPS;
+		// Keep the samples inside the image: half a texel, so an atlas does
+		// not show its next region, and half a pixel, by which the Canvas
+		// renderer draws a triangle larger to close the seams.
+		const insetU = Math.min(
+			Math.max(0.5 / frame.width, steps > 0 ? scale * 0.5 : 0),
+			0.25,
+		);
+		const insetV = Math.min(
+			Math.max(0.5 / frame.height, steps > 0 ? 0.5 / this.width : 0),
+			0.25,
+		);
+
+		this._pairs = 0;
 		for (let i = 0; i < last; i++) {
-			const p0 = points[i];
-			const p1 = points[i + 1];
-			const dx = p0.x - p1.x;
-			const dy = p0.y - p1.y;
-			const len = Math.sqrt(dx * dx + dy * dy);
-			if (len === 0) {
+			const u0 = (origin - points[i].dist) * scale;
+			const u1 = (origin - points[i + 1].dist) * scale;
+			const span = u0 - u1;
+			if (!(span > 0)) {
 				continue;
 			}
-
-			// position ratio: 0 = head (newest), 1 = tail (oldest)
-			const t = 1 - i * invCount;
-			const t1 = 1 - (i + 1) * invCount;
-
-			// one width for the segment: a drawn image has parallel edges
-			const hw =
-				(lerpArray(this.widthCurve, t) + lerpArray(this.widthCurve, t1)) *
-				0.5 *
-				halfWidth;
-
-			// alpha by position and age, as without a texture
-			this._gradient.getColorAt(t, color);
-			const alpha = color.alpha * (1.0 - p0.age * invLifetime);
-			if (alpha <= 0 || hw <= 0) {
-				continue;
-			}
-			// the tint in steps: see TINT_STEPS
-			this._gradient.getColorAt(Math.round(t * TINT_STEPS) / TINT_STEPS, color);
-
-			const u0 = (origin - p0.dist) * scale;
-			const u1 = (origin - p1.dist) * scale;
-			const invU = len / (u0 - u1);
-
-			renderer.save();
-			renderer.setGlobalAlpha(baseAlpha * alpha);
-			renderer.setTint(color, 1.0);
-			// x from the newer point to the older one, as U grows, and y
-			// across the ribbon, V = 0 on the side the solid one starts from
-			renderer.transform(dx / len, dy / len, dy / len, -dx / len, p1.x, p1.y);
-			// one piece per repeat of the texture this segment crosses
-			for (let k = Math.floor(u1); k < u0; k++) {
-				const from = Math.max(u1, k);
-				const to = Math.min(u0, k + 1);
-				if (to > from) {
-					renderer.drawImage(
-						this._image,
-						frame.x + (from - k) * frame.width,
-						frame.y,
-						(to - from) * frame.width,
-						frame.height,
-						(from - u1) * invU,
-						-hw,
-						(to - from) * invU,
-						hw * 2,
-					);
+			// from the older point to the newer one, U goes down: one piece
+			// per repeat of the texture this segment crosses
+			for (let k = Math.ceil(u0) - 1; k >= Math.floor(u1); k--) {
+				const from = Math.min(u0, k + 1);
+				const to = Math.max(u1, k);
+				if (from > to) {
+					this._addPair(i, (u0 - from) / span, from - k, insetU, insetV, steps);
+					this._addPair(i, (u0 - to) / span, to - k, insetU, insetV, steps);
 				}
 			}
-			renderer.restore();
 		}
+		if (this._pairs === 0) {
+			return;
+		}
+
+		const mesh = this._ribbon;
+		// where a drawn image would be, under a camera that sees depth
+		const depth = renderer.currentDepth;
+		for (let j = 2; j < this._pairs * 6; j += 3) {
+			mesh.vertices[j] = depth;
+		}
+		mesh.texture = renderer.cache.get(this._image);
+		mesh.vertexCount = this._pairs * 2;
+		// two triangles for every two pairs
+		const indexCount = this._pairs * 3;
+		if (mesh.indices.length !== indexCount) {
+			mesh.indices = this._indices.subarray(0, indexCount);
+		}
+		renderer.setGlobalAlpha(baseAlpha);
+		// `tint` does not color a trail, with or without a texture
+		renderer.setTint(WHITE, 1.0);
+		renderer.drawMesh(mesh);
+	}
+
+	/**
+	 * Add a pair of vertices to the ribbon, one on each of its edges.
+	 * @param {number} i - the older point of the segment they are on
+	 * @param {number} f - how far along the segment, from 0 to 1
+	 * @param {number} u - how far into the texture, from 0 to 1
+	 * @param {number} insetU - the part of the texture's length left out at each end
+	 * @param {number} insetV - the part of its height left out at each edge
+	 * @param {number} steps - how many colors the gradient is cut into, 0 for all
+	 * @ignore
+	 * @internal
+	 */
+	_addPair(i, f, u, insetU, insetV, steps) {
+		const points = this._points;
+		const p0 = points[i];
+		const p1 = points[i + 1];
+		const frame = this._frame;
+		const color = this._segmentColor;
+		const mesh = this._reserve(this._pairs + 1);
+
+		// position ratio: 0 = head (newest), 1 = tail (oldest)
+		const t = 1 - (i + f) / (points.length - 1);
+		const hw = lerpArray(this.widthCurve, t) * this.width * 0.5;
+
+		const n0 = computeVertexNormal(points, i, this._n0);
+		const n1 = computeVertexNormal(points, i + 1, this._n1);
+		const nx = lerp(n0.x, n1.x, f) * hw;
+		const ny = lerp(n0.y, n1.y, f) * hw;
+		const x = lerp(p0.x, p1.x, f);
+		const y = lerp(p0.y, p1.y, f);
+
+		const v = this._pairs * 2;
+		const { vertices, uvs, vertexColors } = mesh;
+		vertices[v * 3] = x - nx;
+		vertices[v * 3 + 1] = y - ny;
+		vertices[v * 3 + 3] = x + nx;
+		vertices[v * 3 + 4] = y + ny;
+
+		const s =
+			(frame.x + clamp(u, insetU, 1 - insetU) * frame.width) /
+			this._image.width;
+		uvs[v * 2] = s;
+		uvs[v * 2 + 1] = (frame.y + insetV * frame.height) / this._image.height;
+		uvs[v * 2 + 2] = s;
+		uvs[v * 2 + 3] =
+			(frame.y + (1 - insetV) * frame.height) / this._image.height;
+
+		// alpha by position and age, as without a texture
+		this._gradient.getColorAt(t, color);
+		const alpha =
+			color.alpha * clamp(1 - lerp(p0.age, p1.age, f) / this.lifetime, 0, 1);
+		if (steps > 0) {
+			this._gradient.getColorAt(Math.round(t * steps) / steps, color);
+		}
+		vertexColors[v] = vertexColors[v + 1] = color.toUint32(alpha);
+		this._pairs++;
+	}
+
+	/**
+	 * The mesh the textured ribbon is drawn from, with room for a number of
+	 * pairs of vertices.
+	 * @param {number} pairs - how many pairs it must hold
+	 * @returns {object} the mesh
+	 * @ignore
+	 * @internal
+	 */
+	_reserve(pairs) {
+		const mesh = this._ribbon;
+		if (mesh !== null && mesh.vertices.length >= pairs * 6) {
+			return mesh;
+		}
+		const room = Math.max(32, pairs * 2);
+		const vertices = new Float32Array(room * 6);
+		const uvs = new Float32Array(room * 4);
+		const vertexColors = new Uint32Array(room * 2);
+		const indices = new Uint32Array(room * 3);
+		if (mesh !== null) {
+			vertices.set(mesh.vertices);
+			uvs.set(mesh.uvs);
+			vertexColors.set(mesh.vertexColors);
+		}
+		for (let v = 0, j = 0; j < indices.length; v += 4, j += 6) {
+			indices[j] = v;
+			indices[j + 1] = v + 1;
+			indices[j + 2] = v + 2;
+			indices[j + 3] = v + 1;
+			indices[j + 4] = v + 3;
+			indices[j + 5] = v + 2;
+		}
+		this._indices = indices;
+		this._ribbon = {
+			vertices,
+			uvs,
+			vertexColors,
+			indices: indices.subarray(0, 0),
+			vertexCount: 0,
+			texture: null,
+			cullBackFaces: false,
+			// what a drawn image is: blended, over what is already there,
+			// down to its faintest pixel, and in no fog
+			transparent: true,
+			depthTest: false,
+			alphaCutoff: 0,
+			fog: false,
+		};
+		return this._ribbon;
 	}
 
 	/** clear all trail points */
@@ -494,6 +606,8 @@ export default class Trail extends Renderable {
 		this._points.length = 0;
 		this.target = null;
 		this._image = null;
+		this._ribbon = null;
+		this._indices = null;
 		super.destroy();
 	}
 }
