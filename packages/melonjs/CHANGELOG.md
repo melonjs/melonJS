@@ -16,6 +16,7 @@
 - WebGL, WebGPU: a half transparent background color (`renderer.backgroundColor`, a container's, `clearColor()`) is as bright as on Canvas. It was drawn at full strength
 - Color: a malformed color with a very long run of digits no longer blocks the page while it is read
 - TypeScript: a `Collectable` accepts the settings of a `Sprite` (`image`, `framewidth`...), and `onLoaded` and `objects` of `level.load()` no longer ask for the type of their parameter
+- Tiled: an image layer hidden in Tiled stays hidden when the map is a TMX file. Its `visible="0"` was read as shown, so the layer was drawn, at full opacity unless it had one of its own
 
 ## [20.24.2] (melonJS 2) - _2026-12-26_
 

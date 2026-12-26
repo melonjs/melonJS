@@ -803,6 +803,20 @@ describe.each([
 			expect(jewel.getOpacity()).toBeCloseTo(0.5, 6);
 		});
 
+		it('hides an image layer saved with visible="0"', () => {
+			const far = (visible) => {
+				return fromXML(
+					TMX.replace('name="far"', `name="far" visible="${visible}"`),
+				)
+					.getObjects(true)
+					.find((child) => {
+						return child.name === "far";
+					});
+			};
+			expect(far(0).getOpacity()).toBe(0);
+			expect(far(1).getOpacity()).toBeCloseTo(0.5, 6);
+		});
+
 		it("loads, and builds each layer as what it is", () => {
 			const built = fromXML().getObjects(true);
 			expect(kinds(built)).toEqual([
