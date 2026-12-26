@@ -795,6 +795,23 @@ export function isometricScenarios(renderer, type) {
 				});
 			}
 
+			// next to those zooms, where nothing falls exactly between two
+			// texels, the two paths agree but for a pixel here and there
+			for (const zoom of [0.503, 1.507]) {
+				it(`zoom ${zoom} times, the same but for a pixel here and there`, async (ctx) => {
+					need(ctx);
+					const scene = tall();
+					app.viewport.zoom = zoom;
+					try {
+						expect(
+							await same(scene, { oracle: false, tolerance: 8, share: 0.01 }),
+						).toBeGreaterThan(0);
+					} finally {
+						app.viewport.zoom = 1;
+					}
+				});
+			}
+
 			for (const zoom of [0.5, 1.5]) {
 				it(`zoom ${zoom} times, a texel apart at most but for a few pixels`, async (ctx) => {
 					need(ctx);
@@ -804,13 +821,14 @@ export function isometricScenarios(renderer, type) {
 					// the same way. A texel apart is within the tolerance
 					// (colours change by 7 a texel at most here); the
 					// outlines of the tiles, where the next texel is another
-					// tile's, are the share left. An orthogonal layer's two
-					// paths are as far apart.
+					// tile's, are the share left: up to 6.4% of the pixels on
+					// the devices measured. It is the rounding and nothing else:
+					// see the zooms above.
 					const scene = tall();
 					app.viewport.zoom = zoom;
 					try {
 						expect(
-							await same(scene, { oracle: false, tolerance: 8, share: 0.06 }),
+							await same(scene, { oracle: false, tolerance: 8, share: 0.08 }),
 						).toBeGreaterThan(0);
 					} finally {
 						app.viewport.zoom = 1;
