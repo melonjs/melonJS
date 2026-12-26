@@ -6,9 +6,6 @@
 - Trail: a `texture` option (an image, a loader key, or a `TextureAtlas` with the name of a `region`) draws an image along the ribbon, for a sword slash, a rope or a chain. `textureMode` stretches it over the whole ribbon, tiles it, or fits a whole number of repeats, `color` and `gradient` tint it, and `setTexture()` changes it ([#1383](https://github.com/melonjs/melonJS/issues/1383)) (thanks @fcfim)
 - Mesh: `transparent: true` also blends a mesh under a 2D camera, on WebGL and WebGPU. It was ignored there, and the mesh drawn opaque. Such a mesh writes no depth, as under a `Camera3d`, so it no longer hides its own far side
 
-### Changed
-- TypeScript: a renderable's `pos` is typed as the 3D vector it is, so `pos.z` and `pos.set(x, y, z)` need no cast, and a `Vector3d` is accepted where a `Vector2d` is asked for. Nothing changes at run time, but three things no longer compile: assigning a `Vector2d` to `pos`, reading `pos.cross()` as a number, and giving `pos.lerp()` or `pos.slerp()` a 2D vector, which set `z` to `NaN` ([#1510](https://github.com/melonjs/melonJS/issues/1510)) (thanks @fcfim)
-
 ### Fixed
 - Canvas: with `transparent: true` the page shows through and each frame replaces the last one, as on WebGL. The canvas was filled with black and never erased, so everything that moved left a trail (thanks @Claniel)
 - Trail: a 2D trail no longer disappears while the game is paused with the camera away from the world's origin, and `getBounds()` gives the box around its ribbon, no longer one the size of its `width` at the origin
@@ -21,6 +18,7 @@
 - Audio: the position of a looping sound stays the one that is heard. It fell behind a little at each loop, and more in a busy page: `audio.seek()`, the `onend` callback and where a paused sound resumes were off
 - Audio: `audio.rate(name, 0)` holds a sound where it is. It ended it
 - Color: a malformed color with a very long run of digits no longer blocks the page while it is read
+- TypeScript: a renderable's `pos` is typed as the 3D vector it is, so `pos.z` and `pos.set(x, y, z)` need no cast, and a `Vector3d` is accepted where a `Vector2d` is asked for. Nothing changes at run time, but three things no longer compile: assigning a `Vector2d` to `pos`, reading `pos.cross()` as a number, and giving `pos.lerp()` or `pos.slerp()` a 2D vector, which set `z` to `NaN` ([#1510](https://github.com/melonjs/melonJS/issues/1510)) (thanks @fcfim)
 - TypeScript: a `Collectable` accepts the settings of a `Sprite` (`image`, `framewidth`...), and `onLoaded` and `objects` of `level.load()` no longer ask for the type of their parameter
 - Tiled: an image layer hidden in Tiled stays hidden when the map is a TMX file. Its `visible="0"` was read as shown, so the layer was drawn, at full opacity unless it had one of its own (thanks @Claniel)
 - Tiled: a custom color property that is not opaque has the right color when the map is a TMX file. Its alpha was moved twice, and a half transparent red came out blue. An empty color or file property is empty there too, not `true`
