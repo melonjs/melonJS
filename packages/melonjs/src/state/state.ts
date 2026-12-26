@@ -9,7 +9,7 @@ import MaskEffect, {
 	type MaskShape,
 } from "../camera/effects/mask_effect.ts";
 import PixelateTransitionEffect from "../camera/effects/pixelate_transition_effect.ts";
-import { warnOnce } from "../lang/console.js";
+import { warnOnce } from "../lang/console.ts";
 import DefaultLoadingScreen from "./../loader/loadingscreen.js";
 import type Renderable from "./../renderable/renderable.js";
 import Stage from "./../state/stage.ts";

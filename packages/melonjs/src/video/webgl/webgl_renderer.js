@@ -1,4 +1,4 @@
-import { warnOnce } from "../../lang/console.js";
+import { warnOnce } from "../../lang/console.ts";
 import Light2d from "../../lighting/light2d.ts";
 import { shaderList } from "../../loader/cache.js";
 import { Color, colorPool } from "./../../math/color.ts";
@@ -23,7 +23,7 @@ import {
 } from "../blendmodes.js";
 import AmbientLightEffect from "../effects/ambientlight.js";
 import BlendEffect from "../effects/blendEffect.js";
-import RadialGradientEffect from "../effects/radialGradient.js";
+import RadialGradientEffect from "../effects/radialGradient.ts";
 import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
 import { Gradient } from "../gradient.js";

@@ -38,7 +38,7 @@ const colorFnRx = /^(rgba?|hsla?)\(([^()]*)\)$/i;
 // a CSS <number> (decimals and exponents included), optionally a percentage
 // or an angle
 const cssNumberRx =
-	/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|deg|grad|rad|turn)?$/i;
+	/^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(%|deg|grad|rad|turn)?$/i;
 const angleTurns: Record<string, number> = {
 	"": 360,
 	deg: 360,

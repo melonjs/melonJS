@@ -1,4 +1,4 @@
-import { fetchData } from "../../utils/fetchdata.js";
+import { fetchData } from "../../utils/fetchdata.ts";
 import { getExtension } from "../../utils/file.ts";
 import { imgList } from "../cache.js";
 import {

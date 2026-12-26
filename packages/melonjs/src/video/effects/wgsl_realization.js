@@ -1,4 +1,4 @@
-import { warnOnce } from "../../lang/console.js";
+import { warnOnce } from "../../lang/console.ts";
 import { ME_LAYOUT } from "./local_space.js";
 import { shiftGroup3, spliceEffect } from "./mesh_splice.js";
 import { parseWGSLBody } from "./wgsl/parse.js";

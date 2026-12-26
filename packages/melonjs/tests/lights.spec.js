@@ -12,7 +12,7 @@ import {
 	state,
 	video,
 } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 import Renderer from "../src/video/renderer.js";
 import { MAX_LIGHTS } from "../src/video/webgl/lighting/constants.ts";
 import {
@@ -1947,7 +1947,7 @@ describe("RadialGradientEffect (standalone API, WebGL)", () => {
 		// Sanity: the test only makes sense if WebGL actually came up.
 		expect(renderer.WebGLVersion).toBe(2);
 		const { default: RadialGradientEffect } = await import(
-			"../src/video/effects/radialGradient.js"
+			"../src/video/effects/radialGradient.ts"
 		);
 		const { Color } = await import("../src/math/color.ts");
 		expect(() => {
@@ -1963,7 +1963,7 @@ describe("RadialGradientEffect (standalone API, WebGL)", () => {
 	it("constructor with no options uses sensible defaults (white, 1.0)", async () => {
 		expect(renderer.WebGLVersion).toBe(2);
 		const { default: RadialGradientEffect } = await import(
-			"../src/video/effects/radialGradient.js"
+			"../src/video/effects/radialGradient.ts"
 		);
 		expect(() => {
 			return new RadialGradientEffect(renderer);

@@ -1,4 +1,4 @@
-import { fetchData } from "../../utils/fetchdata.js";
+import { fetchData } from "../../utils/fetchdata.ts";
 import { imgList, jsonList } from "../cache.js";
 
 // Aseprite file format spec: https://github.com/aseprite/aseprite/blob/main/docs/ase-file-specs.md

@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { boot, loader } from "../src/index.js";
-import { fetchData } from "../src/utils/fetchdata.js";
+import { fetchData } from "../src/utils/fetchdata.ts";
 
 /**
  * Asset requests carry the browser's credentials to the game's own origin

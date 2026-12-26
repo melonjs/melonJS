@@ -11,7 +11,7 @@ import {
 	Vector3d,
 	video,
 } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 
 /**
  * A `Trail3d` is a `Mesh`, so it needs a live renderer for the white-pixel

@@ -16,8 +16,8 @@ import {
 	video,
 } from "../src/index.js";
 import GLTFScene from "../src/level/gltf/GLTFScene.js";
-import { LEVEL_LOAD_OPTIONS } from "../src/level/level.js";
-import triggerSource from "../src/renderable/trigger.js?raw";
+import { LEVEL_LOAD_OPTIONS } from "../src/level/level.ts";
+import triggerSource from "../src/renderable/trigger.ts?raw";
 import state from "../src/state/state.ts";
 
 /**

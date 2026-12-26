@@ -7,7 +7,7 @@ import {
 	rayTriangles,
 	rayTrianglesHit,
 } from "../geometries/ray3d.ts";
-import { warnOnce } from "../lang/console.js";
+import { warnOnce } from "../lang/console.ts";
 import { gltfMeshSettings } from "../level/gltf/gltf_part.js";
 import { getGLTF, getImage, getMTL, getOBJ } from "./../loader/loader.js";
 import { specularFromMetallicRoughness } from "./../loader/parsers/pbr.ts";

@@ -1,6 +1,6 @@
 import Camera3d from "../camera/camera3d.ts";
 import { createMeshHit } from "../geometries/ray3d.ts";
-import { warnOnce } from "../lang/console.js";
+import { warnOnce } from "../lang/console.ts";
 import { Matrix3d } from "../math/matrix3d.ts";
 import { AABB3d } from "../physics/broadphase/aabb3d.ts";
 import {

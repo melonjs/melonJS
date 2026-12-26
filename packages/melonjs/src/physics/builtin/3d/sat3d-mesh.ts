@@ -4,7 +4,7 @@ import type { Ellipse } from "../../../geometries/ellipse.ts";
 import type { Polygon } from "../../../geometries/polygon.ts";
 import type { Sphere } from "../../../geometries/sphere.ts";
 import type { TriangleMesh3d } from "../../../geometries/trianglemesh3d.ts";
-import { warnOnce } from "../../../lang/console.js";
+import { warnOnce } from "../../../lang/console.ts";
 import type Renderable from "../../../renderable/renderable.js";
 import type ResponseObject from "../../response.js";
 import { resolveRoundMesh } from "./resolve.ts";

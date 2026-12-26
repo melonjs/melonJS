@@ -14,7 +14,7 @@ import type Particle from "./particles/particle";
 import { boundsPool } from "./physics/bounds";
 // `textPool` / `colorLayerPool` register themselves in their own modules,
 // the same way `particlePool` does, so these are types only
-import type { colorLayerPool } from "./renderable/colorlayer.js";
+import type { colorLayerPool } from "./renderable/colorlayer.ts";
 import { bitmapTextDataPool } from "./renderable/text/bitmaptextdata";
 import type { textPool } from "./renderable/text/text.js";
 import type { Pool } from "./system/pool";

@@ -22,7 +22,7 @@ import {
 	VIEWPORT_ONRESIZE,
 } from "../system/event.ts";
 import timer from "../system/timer.ts";
-import ColorMatrixEffect from "./../video/effects/colorMatrix.js";
+import ColorMatrixEffect from "./../video/effects/colorMatrix.ts";
 import type Renderer from "./../video/renderer.js";
 import type CameraEffect from "./effects/camera_effect.ts";
 import FadeEffect from "./effects/fade_effect.ts";

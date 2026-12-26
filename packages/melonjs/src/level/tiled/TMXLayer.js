@@ -1,4 +1,4 @@
-import { warnOnce } from "../../lang/console.js";
+import { warnOnce } from "../../lang/console.ts";
 import { SCROLLING_SETTINGS, setLayerScrolling } from "../tilemap/layer.js";
 import TileLayer, {
 	FLIP_AD_BIT,

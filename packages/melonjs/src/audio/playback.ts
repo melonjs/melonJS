@@ -6,7 +6,7 @@
  * loaded sounds.
  */
 
-import { warnOnce } from "../lang/console.js";
+import { warnOnce } from "../lang/console.ts";
 import { clamp } from "../math/math.ts";
 import { isDataUrl } from "../utils/string.ts";
 import { Sound } from "./backend/core.ts";

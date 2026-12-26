@@ -4,11 +4,11 @@ import {
 	normalizeSkinWeights,
 	skinVertices,
 } from "../../level/gltf/gltf_skin.js";
-import { level } from "../../level/level.js";
+import { level } from "../../level/level.ts";
 import { writeRotationScale } from "../../math/rotation.ts";
 import { transformedBounds } from "../../math/vertex.ts";
 import { hasDOM } from "../../system/dom.ts";
-import { fetchData } from "../../utils/fetchdata.js";
+import { fetchData } from "../../utils/fetchdata.ts";
 import { meshUVTransformInto } from "../../video/gpu/meshmaterial.js";
 import { gltfList } from "../cache.js";
 import {

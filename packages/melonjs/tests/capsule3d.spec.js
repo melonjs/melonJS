@@ -35,7 +35,7 @@ import {
 	video,
 	World,
 } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 import {
 	testBox3dCapsule3d,
 	testCapsule3dBox3d,

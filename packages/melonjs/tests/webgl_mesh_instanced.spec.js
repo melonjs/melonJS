@@ -8,7 +8,7 @@ import {
 	Mesh,
 	Vector3d,
 } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 import {
 	getWebGLRenderer,
 	releaseWebGLRenderer,

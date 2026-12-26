@@ -4,7 +4,7 @@ import {
 	pickInContainer,
 	Ray3d,
 } from "../geometries/ray3d.ts";
-import { warnOnce } from "../lang/console.js";
+import { warnOnce } from "../lang/console.ts";
 import { Color } from "../math/color.ts";
 import { clamp, damp, EPSILON } from "../math/math.ts";
 import { Matrix3d } from "../math/matrix3d.ts";

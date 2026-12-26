@@ -25,7 +25,7 @@ import {
 	Vector3d,
 	video,
 } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 
 /**
  * A builtin adapter that also holds a full 3D rotation per body, as a 3D

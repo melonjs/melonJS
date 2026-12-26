@@ -1,4 +1,4 @@
-import { fetchData } from "../../utils/fetchdata.js";
+import { fetchData } from "../../utils/fetchdata.ts";
 import { cache } from "./cache.ts";
 import type { Sound } from "./core.ts";
 import { audioEngine } from "./core.ts";

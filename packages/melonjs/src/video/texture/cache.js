@@ -1,5 +1,5 @@
 import { emit, GPU_TEXTURE_CACHE_RESET } from "../../system/event.ts";
-import { ArrayMultimap } from "../../utils/array-multimap.js";
+import { ArrayMultimap } from "../../utils/array-multimap.ts";
 import { getBasename } from "../../utils/file.ts";
 import { TextureSlotTable } from "../gpu/textureslots.js";
 import { createAtlas, TextureAtlas } from "./atlas.js";

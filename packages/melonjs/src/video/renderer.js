@@ -1,5 +1,5 @@
 import Path2D from "./../geometries/path2d.ts";
-import { warnOnce } from "../lang/console.js";
+import { warnOnce } from "../lang/console.ts";
 import { Color } from "./../math/color.ts";
 import { Matrix3d } from "../math/matrix3d.ts";
 import { Vector2d } from "../math/vector2d.ts";
@@ -8,7 +8,7 @@ import { CANVAS_ONRESIZE, emit } from "../system/event.ts";
 import { isAdvancedBlendMode } from "./blendmodes.js";
 import { createCanvas } from "./canvas_factory.js";
 import { LOCAL_MODE } from "./effects/local_space.js";
-import ToneMappingEffect, { CURVES } from "./effects/tonemap.js";
+import ToneMappingEffect, { CURVES } from "./effects/tonemap.ts";
 import { Gradient } from "./gradient.js";
 import RenderState from "./renderstate.js";
 import CanvasRenderTarget from "./rendertarget/canvasrendertarget.js";

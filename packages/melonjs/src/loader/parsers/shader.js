@@ -1,5 +1,5 @@
 import { on, VIDEO_INIT } from "../../system/event.ts";
-import { fetchData } from "../../utils/fetchdata.js";
+import { fetchData } from "../../utils/fetchdata.ts";
 import ShaderEffect from "../../video/effects/shadereffect.js";
 import GLShader from "../../video/webgl/glshader.js";
 import { shaderList } from "../cache.js";
