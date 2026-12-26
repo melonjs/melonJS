@@ -29,8 +29,9 @@ interface Box {
 	maxY: number;
 }
 
-// spine's two-color vertex: x, y, light rgba, u, v, dark rgba
-const STRIDE = 12;
+// spine's two-color vertex, as the batcher sends it: x, y, z, light rgba,
+// u, v, dark rgba
+const STRIDE = 13;
 
 let app: Application;
 let isWebGL = false;
@@ -151,6 +152,20 @@ describe("Spine on WebGL: camera, parent transforms and opacity", () => {
 		expectBox(flushedBox(), atRest());
 	});
 
+	it("a billboard is drawn flat under a 2D camera, which has no side to face", () => {
+		spine.billboard = "cylindrical";
+		app.world.addChild(spine, 50);
+		app.viewport.moveTo(30, 20);
+		frame();
+		expectBox(flushedBox(), shift(atRest(), -30, -20));
+		// and with no depth: under a 2D camera it only sorts
+		for (const v of flushed) {
+			for (let i = 0; i < v.length; i += STRIDE) {
+				expect(v[i + 2]).toEqual(0);
+			}
+		}
+	});
+
 	it("scrolls with the camera", () => {
 		app.world.addChild(spine);
 		app.viewport.moveTo(30, 20);
@@ -254,7 +269,7 @@ describe("Spine on WebGL: camera, parent transforms and opacity", () => {
 		const out: number[] = [];
 		for (const v of flushed) {
 			for (let i = 0; i < v.length; i += STRIDE) {
-				out.push(v[i + 5]);
+				out.push(v[i + 6]);
 			}
 		}
 		return out;
@@ -311,10 +326,10 @@ describe("Spine on WebGL: camera, parent transforms and opacity", () => {
 		// spine-webgl premultiplies the vertex color by its alpha
 		for (const v of flushed) {
 			for (let i = 0; i < v.length; i += STRIDE) {
-				expect(v[i + 2]).toBeCloseTo(0.5, 3);
-				expect(v[i + 3]).toBeCloseTo(0, 3);
+				expect(v[i + 3]).toBeCloseTo(0.5, 3);
 				expect(v[i + 4]).toBeCloseTo(0, 3);
-				expect(v[i + 5]).toBeCloseTo(0.5, 3);
+				expect(v[i + 5]).toBeCloseTo(0, 3);
+				expect(v[i + 6]).toBeCloseTo(0.5, 3);
 			}
 		}
 	});

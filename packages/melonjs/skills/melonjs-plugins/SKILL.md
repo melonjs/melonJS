@@ -153,6 +153,37 @@ before `new Spine`:
 plugin.get(SpinePlugin).assetManager.setPrefix("hero/");
 ```
 
+Under a `Camera3d` (4.2.0 and later, WebGL and WebGPU) a Spine object is
+drawn in perspective at its `depth` (the `z` given to `addChild`), flat in
+its XY plane: a camera that orbits or pitches sees it edge-on. `billboard`
+turns it around its position to face the camera, with the values of
+`Sprite3d`:
+
+```js
+const hero = new Spine(x, y, { atlasFile: "hero.atlas", jsonFile: "hero.json",
+                               billboard: "cylindrical" });
+app.world.addChild(hero, 120);
+```
+
+| `billboard` | behaviour |
+|---|---|
+| `false` (default) / `"none"` | flat in the world's XY plane |
+| `true` / `"cylindrical"` | faces the camera, stays upright (a character in a 2.5D scene) |
+| `"spherical"` | faces the camera on all axes |
+
+It can be changed at any time (`hero.billboard = false`), and any other
+string is spherical, as on a `Sprite3d`. The skeleton turns whole, meshes
+and clipped attachments included, inside its own transform: `scale()` sizes
+it and, unlike a `Sprite3d` billboard, `rotate()` rolls it in the plane that
+faces the camera (around another axis than Z, by an angle or a quaternion,
+it leans out of that plane). A container that is itself rotated turns it
+away from the camera. Under a 2D camera, or when it is `floating` or in a
+floating container, it is drawn flat. It is not a mesh: it is drawn in the
+world's sort order with no depth test, like a `Sprite`, so keep the world
+sorted on `"depth"`, as a `Camera3d` sets it, for it to pass behind and in
+front of the others. Its bounds stay those of the flat skeleton, and a
+`mask` is not turned with it.
+
 `spine.debugRendering = true` draws a skeleton's outlines over it (bones,
 regions, meshes, bounding boxes, paths, clip polygons): Spine's debug
 renderer on WebGL, and from 4.1.0 the same outlines on Canvas and WebGPU.
@@ -437,6 +468,9 @@ or a `Stage` is simpler and easier to test.
 | a part of a Spine skeleton under a clipping attachment is missing, or a mesh is not clipped (Canvas) | spine-plugin < 4.1.0 set the clip polygon inside the attachment's own transform, and never on a mesh; upgrade |
 | every Spine object vanishes on WebGL once `debugRendering` has been on, or `debugRendering` shows nothing on WebGPU | spine-plugin < 4.1.0; upgrade |
 | after `scale()` (WebGL, WebGPU), `rotate()` or a flip, a part of a Spine skeleton is the wrong size or the wrong way round for the rest | spine-plugin < 4.1.0 went through the root bone, which a bone that does not inherit scale, rotation or reflection ignores; upgrade |
+| a Spine object is not drawn under a `Camera3d` (WebGL, WebGPU) | spine-plugin < 4.2.0 sent its vertices with no depth, on the camera's own plane; upgrade |
+| a Spine character goes thin, then edge-on, as a `Camera3d` orbits or pitches | it is flat in the world's XY plane by default; `billboard: "cylindrical"` for a camera that orbits, `"spherical"` for one that also pitches (spine-plugin 4.2.0 and later) |
+| `billboard` does nothing on a Spine object | a 2D camera draws the frame, the object is `floating` or in a floating container, or the renderer is Canvas: it needs a `Camera3d` on WebGL or WebGPU |
 | the half-transparent parts of a Spine skeleton are darker and fainter on WebGPU than on WebGL | spine-plugin < 4.1.0 multiplied an atlas page exported with premultiplied alpha (`pma: true`) by its alpha a second time; upgrade |
 | the half-transparent parts of a Spine skeleton are darker and fainter on Canvas than on WebGL | its atlas is exported with premultiplied alpha (`pma: true`), which a 2D canvas cannot draw as it is (the Spine runtime's canvas renderer has the same limit); for a game that may run on Canvas, export the atlas without premultiplied alpha |
 | a `mask` set on a Spine object only cuts its first slot (Canvas) | spine-plugin < 4.1.0 cleared the mask after every slot; upgrade |
