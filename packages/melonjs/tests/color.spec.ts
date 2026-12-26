@@ -186,6 +186,15 @@ describe("Color", () => {
 			}
 		});
 
+		it("a long run of digits in a malformed color costs nothing", () => {
+			const start = performance.now();
+			expect(() => {
+				new Color().parseCSS(`rgb(${"9".repeat(60000)}x, 0, 0)`);
+			}).toThrow();
+			// 4 seconds, when each way to split the digits was tried
+			expect(performance.now() - start).toBeLessThan(500);
+		});
+
 		it("a long run of spaces in a malformed color costs nothing", () => {
 			// 2000 spaces took over a second with a pattern that backtracks
 			const spaces = " ".repeat(2000);
