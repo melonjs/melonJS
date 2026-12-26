@@ -17,6 +17,7 @@ import { bindViewportToLevel, releaseViewport } from "./tilemap/viewport.js";
  * @import {Bounds} from "../physics/bounds.ts";
  * @import Mesh from "../renderable/mesh.js";
  * @import {Light3d} from "../lighting/light3d.ts";
+ * @import {Vector2d} from "../math/vector2d.ts";
  * @import {Vector3d} from "../math/vector3d.ts";
  * @import {Color} from "../math/color.ts";
  */

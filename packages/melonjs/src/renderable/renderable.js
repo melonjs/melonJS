@@ -100,10 +100,11 @@ export default class Renderable extends Rect {
 		// parent constructor
 		super(x, y, width, height);
 
+		// no `@type` on `pos`: with one, TypeScript keeps the `Vector2d` that
+		// `Polygon` declares instead of the `ObservableVector3d` assigned
 		/**
 		 * Position of the Renderable relative to its parent container
 		 * @public
-		 * @type {ObservableVector3d}
 		 */
 		this.pos = new ObservableVector3d(x, y, 0, () => {
 			this.updateBounds();
@@ -775,13 +776,8 @@ export default class Renderable extends Rect {
 	/**
 	 * Move this renderable, optionally in three dimensions.
 	 *
-	 * `pos` holds an `ObservableVector3d`, but the geometry this class
-	 * inherits from declares it as a 2D vector, so from TypeScript
-	 * `pos.set(x, y)` takes two arguments and silently writes a zero z.
-	 * Anything with a depth then drops to the near plane. Reaching past that
-	 * previously meant a double cast or assigning `pos.x`, `pos.y` and
-	 * `depth` by hand, which is why that pattern is written out dozens of
-	 * times across the examples.
+	 * `pos` is an `ObservableVector3d`, and `pos.set(x, y)` writes a zero z:
+	 * anything with a depth then drops to the near plane.
 	 *
 	 * **Omitting `z` leaves the depth exactly as it was**, rather than
 	 * zeroing it. That is the whole difference from `pos.set(x, y)`, and it

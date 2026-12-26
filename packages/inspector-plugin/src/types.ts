@@ -51,12 +51,7 @@ export interface InspectorGroup {
  * Inspector it is part of, and the bookmarks with the Scene.
  */
 export type InspectorPane =
-	| "scene"
-	| "assets"
-	| "inspector"
-	| "actions"
-	| "profiler"
-	| "events";
+	"scene" | "assets" | "inspector" | "actions" | "profiler" | "events";
 
 /** The options of the {@link InspectorPlugin}. */
 export interface InspectorPluginOptions {

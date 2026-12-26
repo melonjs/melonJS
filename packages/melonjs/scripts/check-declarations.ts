@@ -13,7 +13,8 @@
  * - an `@internal` function becoming public, because an unrelated edit
  *   orphaned the JSDoc block carrying the tag;
  * - a type a public function returns that a consumer cannot name, because the
- *   module defining it is not part of the entry point.
+ *   module defining it is not part of the entry point;
+ * - a type taken from a library that installing melonJS does not install.
  *
  * Every one of those shipped at least once. This compiles a fixture against
  * `build/index.d.ts` and fails the build on any of them.
@@ -62,15 +63,21 @@ const fixture = `
 import {
 	BitmapText,
 	Body,
+	type Camera3d,
 	CanvasRenderTarget,
 	createPool,
 	getPool,
 	loader,
+	type ObservableVector2d,
 	type PhysicsBody,
 	Rect,
 	Renderable,
+	type Renderer,
 	type RenderTarget,
+	save,
 	Texture2d,
+	type Vector2d,
+	Vector3d,
 } from "../index.js";
 
 // \`createPool\` is public, and a game needs it to move off the legacy pool
@@ -80,6 +87,16 @@ const bulletPool = createPool((x: number, y: number) => {
 });
 export const bullet: Renderable = bulletPool.get(1, 2);
 bulletPool.release(bullet);
+
+// a renderable's position is the 3D vector it holds, and still a shape's
+bullet.pos.set(1, 2, 3);
+export const depth: number = bullet.pos.z;
+export const flat: ObservableVector2d = bullet.pos;
+export const plain: Vector2d = new Vector3d(1, 2, 3);
+export const box: Rect = bullet;
+export function aim(camera: Camera3d): number {
+	return camera.pos.set(1, 2, 3).z;
+}
 
 // the typed pools the engine ships, through the public key
 export const label = getPool("text").get(0, 0, { font: "Arial", size: 12, text: "hi" });
@@ -117,6 +134,24 @@ export function nodeCount(name: string): number {
 export function chained(t: BitmapText): BitmapText {
 	return t.resize(2).resize(3);
 }
+
+// what a key can hold is checked, and read back with its own type
+interface Best {
+	name: string;
+	at?: Date;
+}
+const best: Best = { name: "ada" };
+const store = save.add({ lives: 3, best, levels: [1, 2], music: true });
+export const lives: number = store.lives;
+store.music = false;
+// @ts-expect-error a function cannot be saved
+save.add({ onWin: () => 1 });
+
+// a type the declaration does not import turns the parameter into \`any\`
+export function draw(renderer: Renderer): void {
+	// @ts-expect-error not a matrix
+	renderer.transform("matrix");
+}
 `;
 
 // inside `build/` so the fixture resolves `../index.js` the way a consumer
@@ -140,7 +175,8 @@ try {
 			"bundler",
 			"--lib",
 			"es2022,dom",
-			"--skipLibCheck",
+			// no `--skipLibCheck`: it hides the errors INSIDE the declarations,
+			// and a name one of them cannot resolve is then `any` for a game
 			"--ignoreConfig",
 			join(checkDir, "fixture.ts"),
 		],
@@ -203,10 +239,36 @@ const walk = (dir: string) => {
 };
 walk(buildDir);
 
+// what is installed with the package, and so can be imported by its types
+const manifest = JSON.parse(
+	readFileSync(join(pkgRoot, "package.json"), "utf8"),
+) as Partial<
+	Record<"dependencies" | "peerDependencies", Record<string, string>>
+>;
+const installed = Object.keys({
+	...manifest.dependencies,
+	...manifest.peerDependencies,
+});
+
 for (const file of declarations) {
 	// comments are prose: `@internal` is often MENTIONED in a doc block that
 	// documents something else, so only code lines count
 	const code = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+	// a library that is only a devDependency resolves here, and not in a game
+	for (const [, name] of code.matchAll(
+		/(?:from|import|import\()\s*["']([^."'][^"']*)["']/g,
+	)) {
+		if (
+			!installed.some((dependency) => {
+				return name === dependency || name.startsWith(`${dependency}/`);
+			})
+		) {
+			problems.push(
+				`${file.slice(pkgRoot.length + 1)} takes a type from "${name}", ` +
+					"which installing the package does not install.",
+			);
+		}
+	}
 	for (const name of mustNotLeak) {
 		if (new RegExp(`\\b${name}\\b`).test(code)) {
 			problems.push(

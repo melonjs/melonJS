@@ -506,7 +506,7 @@ export class Vector2d {
 	 * @returns stringified representation of this vector
 	 */
 	toString() {
-		return `x:${this.x},y:${this.y}` as const;
+		return `x:${this.x},y:${this.y}`;
 	}
 }
 

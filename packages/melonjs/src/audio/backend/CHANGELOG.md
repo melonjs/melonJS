@@ -15,6 +15,12 @@ the full notice.
 ## [3.1.0] - _unreleased_
 
 ### Fixed
+- `resumeerror` had no listener list, so sending it threw a `TypeError` from
+  inside the handler of the refusal, and `on("resumeerror")` threw too
+- The answer to a `resume()` or a `suspend()` asked of a context `unload()` has
+  since replaced was taken for the new one's. Closing a context refuses every
+  resume waiting on it: the new one was marked suspended, with a warning for
+  each
 - An HTML5 start refused by the autoplay policy was marked ended and never
   tried again, while a Web Audio voice played at the same moment waited for its
   context and started on the first gesture. It now waits, paused, for the

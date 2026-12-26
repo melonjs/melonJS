@@ -60,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       # must match the workspace's playwright version (root devDependencies)
-      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
     steps:
       - uses: actions/checkout@v5
       - name: Setup node
@@ -101,6 +101,7 @@ jobs:
       - run: pnpm -F @melonjs/gamepad-plugin test
       - run: pnpm -F @melonjs/inspector-plugin test
       - run: pnpm -F @melonjs/pathfinding-plugin test
+      - run: pnpm -F @melonjs/spine-plugin test
       - run: pnpm -F @melonjs/tiled-inflate-plugin test
       - run: pnpm -F create-melonjs test
       # a game made by create-melonjs, with this engine: built and run

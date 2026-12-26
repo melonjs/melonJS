@@ -1,16 +1,24 @@
 # Changelog
 
-## [20.24.2] (melonJS 2) - _unreleased_
+## [20.25.0] (melonJS 2) - _unreleased_
+
+### Changed
+- TypeScript: a renderable's `pos` is typed as the 3D vector it is, so `pos.z` and `pos.set(x, y, z)` need no cast, and a `Vector3d` is accepted where a `Vector2d` is asked for. Nothing changes at run time, but three things no longer compile: assigning a `Vector2d` to `pos`, reading `pos.cross()` as a number, and giving `pos.lerp()` or `pos.slerp()` a 2D vector, which set `z` to `NaN` ([#1510](https://github.com/melonjs/melonJS/issues/1510)) (thanks @fcfim)
+
+## [20.24.2] (melonJS 2) - _2026-12-26_
 
 ### Added
 - Trail: a `texture` option (an image, a loader key, or a `TextureAtlas` with the name of a `region`) draws an image along the ribbon, from the head to the tail and across the width, tinted and faded by `color` or `gradient`, with the trail's opacity and blend mode. `textureMode` lays it `"stretch"` (once over the whole ribbon, the default), `"tile"` (repeated at its own proportions, held where it was laid) or `"fit"` (repeated a whole number of times), and `setTexture()` changes or removes it (thanks @fcfim)
 
 ### Fixed
 - Tiled: the camera reaches every painted tile of an infinite map whose tile layers are inside group layers. It stopped at the map's own size, and a player who walked past it left the screen (thanks @DaniilPak)
-- Color: a channel is rounded to the nearest whole number, as in CSS, instead of down: halfway between black and white is `#808080`, not `#7F7F7F`. It applies to `r`, `g`, `b`, `toHex()`, `toHex8()`, `toRGB()`, `toRGBA()`, `toUint32()` and what is drawn, so a color between two whole numbers can be one step brighter than before (thanks @SwastikTripathi)
+- Color: a channel is rounded to the nearest whole number, as in CSS, instead of down: halfway between black and white is `#808080`, not `#7F7F7F`. A color can be one step brighter than before (thanks @SwastikTripathi)
 - Color: `parseCSS()` and `parseRGB()` accept the CSS colors they threw on: `hsl()` and `hsla()`, percentages, decimals, the space syntax (`rgb(255 0 0 / 50%)`), and values out of range, which are clamped (thanks @SwastikTripathi)
 - Color: `setLinear()` with a NaN channel stores 0, not NaN (thanks @SwastikTripathi)
 - Light2d: a light with an `intensity` past 1 is drawn at full strength on WebGL and WebGPU, as on Canvas. At 1.5 it was as dim as at 0.5
+- Audio: no more `Cannot read properties of undefined (reading 'length')` in the console when the browser refuses to restart the sound, such as with no output device
+- TypeScript: `save.add()` refuses what cannot be saved, such as a function. It accepted anything unless `type-fest` was installed
+- TypeScript: wrong values given to `renderer.transform()`, `renderer.stroke()`, a glTF level's `uvScale` and a few others are now reported, and the published types compile with `skipLibCheck` off
 
 ## [20.24.1] (melonJS 2) - _2026-12-25_
 

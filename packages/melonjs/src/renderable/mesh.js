@@ -222,9 +222,7 @@ function readShadowPoint(value) {
 	//
 	// It does NOT catch a 2D value: `Vector3d` defaults a missing `z` to 0,
 	// which is finite, so a `Vector2d` or a two-element array lands the
-	// point silently on the `z = 0` plane. Worth knowing, because
-	// `Renderable#pos` is TYPED `Vector2d` even though it holds three
-	// components, which makes it the most natural thing to hand this.
+	// point silently on the `z = 0` plane.
 	if (
 		!Number.isFinite(out.x) ||
 		!Number.isFinite(out.y) ||

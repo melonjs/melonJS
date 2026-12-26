@@ -3,6 +3,7 @@ import { bindViewportToLevel } from "./viewport.js";
 /**
  * additional import for TypeScript
  * @import Container from "../../renderable/container.js";
+ * @import Renderable from "../../renderable/renderable.js";
  * @import { Bounds } from "../../physics/bounds.ts";
  */
 
@@ -10,7 +11,7 @@ import { bindViewportToLevel } from "./viewport.js";
  * Whether a level builds an object, by the `objects` option of `level.load`:
  * all of them by default, none when it is `false`, and the ones a function
  * says, given the object's settings as its class would be.
- * @param {boolean|Function} [wanted] - the option
+ * @param {boolean|Function|undefined} wanted - the option
  * @param {object} settings - the object's settings
  * @returns {boolean} true if the object is to be built
  * @ignore

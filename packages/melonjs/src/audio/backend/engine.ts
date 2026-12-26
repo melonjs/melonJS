@@ -649,11 +649,16 @@ export class AudioEngine {
 			this._suspendTimer = null;
 			this.state = "suspending";
 
+			const ctx = this.ctx!;
 			const handleSuspension = () => {
-				this.state = "suspended";
+				// `unload()` can have replaced the context meanwhile: this
+				// answer is then not about the one in use
+				if (this.ctx === ctx) {
+					this.state = "suspended";
+				}
 			};
 
-			this.ctx!.suspend().then(handleSuspension, handleSuspension);
+			ctx.suspend().then(handleSuspension, handleSuspension);
 		}, 30000);
 	}
 
@@ -702,9 +707,16 @@ export class AudioEngine {
 			(this.state === "running" &&
 				(this.ctx.state === "interrupted" || this.ctx.state === "suspended"))
 		) {
-			void this.ctx
+			// `unload()` replaces the context, and closing one refuses every
+			// resume still waiting on it: an answer that is not about the
+			// context in use says nothing of its state
+			const ctx = this.ctx;
+			void ctx
 				.resume()
 				.then(() => {
+					if (this.ctx !== ctx) {
+						return;
+					}
 					this.state = "running";
 
 					for (let i = 0; i < this.sounds.length; i++) {
@@ -712,6 +724,9 @@ export class AudioEngine {
 					}
 				})
 				.catch((err: unknown) => {
+					if (this.ctx !== ctx) {
+						return;
+					}
 					// the device can refuse to start — InvalidStateError on a
 					// disconnected or busy output. Left unhandled this rejected
 					// silently and the engine stayed wedged in "suspended"

@@ -33,6 +33,7 @@ import {
 /**
  * additional import for TypeScript
  * @import { AnimationOptionsInput } from "../../renderable/animation.ts";
+ * @import {Vector2d} from "../../math/vector2d.ts";
  * @import {Vector3d} from "../../math/vector3d.ts";
  * @import {Color} from "../../math/color.ts";
  * @import {Bounds} from "../../physics/bounds.ts";

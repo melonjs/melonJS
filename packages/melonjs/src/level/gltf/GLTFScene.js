@@ -13,6 +13,7 @@ import { partSettings } from "./gltf_part.js";
  * @import Container from "../../renderable/container.js";
  * @import Mesh from "../../renderable/mesh.js";
  * @import {Light3d} from "../../lighting/light3d.ts";
+ * @import {Vector2d} from "../../math/vector2d.ts";
  * @import {Vector3d} from "../../math/vector3d.ts";
  * @import {Color} from "../../math/color.ts";
  */

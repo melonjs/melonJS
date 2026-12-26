@@ -1356,7 +1356,7 @@ describe("Rapier3dAdapter, adversarially", () => {
 		}
 
 		it("a mask changed at run time opens and closes a floor under a body", () => {
-			const ground = floor(300, { collisionType: HIGH });
+			floor(300, { collisionType: HIGH });
 			const b = cube(400, 250, 0, { collisionMask: HIGH });
 			run(60);
 			expect(b.pos.y).toBeCloseTo(264, 0);
@@ -1369,7 +1369,6 @@ describe("Rapier3dAdapter, adversarially", () => {
 			adapter.setVelocity(b, new Vector3d(0, 0, 0));
 			run(60);
 			expect(b.pos.y).toBeCloseTo(264, 0);
-			void ground;
 		});
 
 		it("a shape's own type and mask win over the body's", () => {
@@ -1521,7 +1520,7 @@ describe("Rapier3dAdapter, adversarially", () => {
 		});
 
 		it("over a sensor, when the sensor is below", () => {
-			const below = make(400, 300, 0, {
+			make(400, 300, 0, {
 				type: "static",
 				isSensor: true,
 				shapes: [new Box3d(0, 0, 0, 200, 40, 200)],
@@ -1532,7 +1531,6 @@ describe("Rapier3dAdapter, adversarially", () => {
 			adapter.setPosition(b, new Vector3d(400, 330, 0));
 			run(2);
 			expect(adapter.isGrounded(b)).toBe(false);
-			void below;
 		});
 	});
 

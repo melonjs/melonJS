@@ -14,6 +14,7 @@ import Renderable from "./renderable.js";
  * @import {Color} from "../math/color.ts";
  * @import Container from "./container.js";
  * @import {MaskCenter, MaskShape} from "../camera/effects/mask_effect.ts";
+ * @import {Ellipse} from "../geometries/ellipse.ts";
  * @import {Line} from "../geometries/line.ts";
  * @import {Vector3d} from "../math/vector3d.ts";
  * @import {Polygon} from "../geometries/polygon.ts";

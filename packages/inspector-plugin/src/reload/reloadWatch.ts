@@ -6,9 +6,7 @@ import {
 
 /** how the page is loaded again on a change: the plugin's `watch` option */
 export type ReloadOption =
-	| boolean
-	| { interval?: number; reload?: (url: string) => void }
-	| undefined;
+	boolean | { interval?: number; reload?: (url: string) => void } | undefined;
 
 /**
  * Loads the page again when one of its files changes on the server, and

@@ -4,6 +4,11 @@ import { loader, utils } from "melonjs";
 import { getManagedContext } from "./glContext.js";
 
 /**
+ * additional import for TypeScript
+ * @import { CanvasRenderer, WebGLRenderer, WebGPURenderer } from "melonjs";
+ */
+
+/**
  * An Asset Manager class that integrates Spine's asset loading with
  * melonJS's preloader via a custom "spine" parser.
  * Handles loading of atlas, JSON skeleton, and binary skeleton (.skel) files,
@@ -11,7 +16,7 @@ import { getManagedContext } from "./glContext.js";
  */
 export default class AssetManager {
 	/**
-	 * @param {CanvasRenderer|WebGLRenderer} renderer - a melonJS renderer instance
+	 * @param {CanvasRenderer|WebGLRenderer|WebGPURenderer} renderer - a melonJS renderer instance
 	 * @param {string} [pathPrefix=""] - a default path prefix for assets location
 	 */
 	constructor(renderer, pathPrefix = "") {

@@ -3730,9 +3730,7 @@ export class GameController extends Renderable {
 		// is what swings the near geometry across the far geometry
 		fromView(basis, _origin, this.panX, this.panY, 0, _at);
 		this.camera.setPosition(_at[0], _at[1], _at[2]);
-		// kept, because `_at` is scratch and everything below writes over it,
-		// and because `camera.pos` is typed 2D even though it holds three
-		// components. These are the same numbers, with no cast to read `z`.
+		// kept, because `_at` is scratch and everything below writes over it
 		_camAt[0] = _at[0];
 		_camAt[1] = _at[1];
 		_camAt[2] = _at[2];

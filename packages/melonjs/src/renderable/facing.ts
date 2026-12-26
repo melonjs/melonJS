@@ -109,7 +109,7 @@ export const targetPlace = (self: Renderable, target: LookTarget): Vector3d => {
 	const at = (target as { pos?: LookTarget }).pos ?? target;
 	const { x, y, z } = at as { x: number; y: number; z?: number };
 	place.set(x, y, z ?? 0);
-	const from = frameOf(target as Partial<Renderable>);
+	const from = frameOf(target);
 	const to = frameOf(self);
 	if (from !== to) {
 		if (from) {
