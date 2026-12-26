@@ -1,4 +1,4 @@
-import { warnOnce } from "../../lang/console.js";
+import { warnOnce } from "../../lang/console.ts";
 import { imgList } from "../../loader/cache.js";
 import { colorPool } from "../../math/color.ts";
 import { decode, decodeBase64Image } from "../../utils/decode.ts";

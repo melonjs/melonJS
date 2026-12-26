@@ -1093,6 +1093,10 @@ export default class CanvasRenderer extends Renderer {
 
 		// draw sorted triangles using raw context
 		const context = this.getContext();
+		const seeThrough =
+			mesh.transparent === true &&
+			(context.globalAlpha < 0.94 ||
+				context.globalCompositeOperation !== "source-over");
 
 		for (let t = 0; t < visCount; t++) {
 			const j = sortBuf[t * 2 + 1];
@@ -1121,7 +1125,15 @@ export default class CanvasRenderer extends Renderer {
 			const dv2 = v2 - v0;
 			const rawDet = du1 * dv2 - du2 * dv1;
 
-			// expand triangle by 0.5px to cover seams
+			// expand triangle by 0.5px to cover seams, which would show twice
+			// as strong in a see-through one: those meet edge to edge
+			const grow =
+				seeThrough ||
+				(mesh.transparent === true &&
+					vertexColors !== undefined &&
+					vertexColors[i0] >>> 24 < 0xf0)
+					? 0
+					: 0.5;
 			const cx = (x0 + x1 + x2) * 0.333333;
 			const cy = (y0 + y1 + y2) * 0.333333;
 
@@ -1146,16 +1158,16 @@ export default class CanvasRenderer extends Renderer {
 
 			context.beginPath();
 			context.moveTo(
-				x0 + (x0 > cx ? 0.5 : x0 < cx ? -0.5 : 0),
-				y0 + (y0 > cy ? 0.5 : y0 < cy ? -0.5 : 0),
+				x0 + (x0 > cx ? grow : x0 < cx ? -grow : 0),
+				y0 + (y0 > cy ? grow : y0 < cy ? -grow : 0),
 			);
 			context.lineTo(
-				x1 + (x1 > cx ? 0.5 : x1 < cx ? -0.5 : 0),
-				y1 + (y1 > cy ? 0.5 : y1 < cy ? -0.5 : 0),
+				x1 + (x1 > cx ? grow : x1 < cx ? -grow : 0),
+				y1 + (y1 > cy ? grow : y1 < cy ? -grow : 0),
 			);
 			context.lineTo(
-				x2 + (x2 > cx ? 0.5 : x2 < cx ? -0.5 : 0),
-				y2 + (y2 > cy ? 0.5 : y2 < cy ? -0.5 : 0),
+				x2 + (x2 > cx ? grow : x2 < cx ? -grow : 0),
+				y2 + (y2 > cy ? grow : y2 < cy ? -grow : 0),
 			);
 
 			if (solidFill) {

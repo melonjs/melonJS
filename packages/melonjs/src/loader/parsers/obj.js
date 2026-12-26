@@ -1,4 +1,4 @@
-import { fetchData } from "../../utils/fetchdata.js";
+import { fetchData } from "../../utils/fetchdata.ts";
 import { objList } from "../cache.js";
 
 // OBJ line type identifiers

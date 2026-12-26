@@ -128,9 +128,9 @@
  * await level.load("level1", { async: true });
  */
 
-import { warnOnce } from "../lang/console.js";
+import { warnOnce } from "../lang/console.ts";
 import { ldtkProjects } from "../level/ldtk/registry.ts";
-import { level } from "../level/level.js";
+import { level } from "../level/level.ts";
 import state from "./../state/state.ts";
 import { hasDOM } from "../system/dom.ts";
 import {

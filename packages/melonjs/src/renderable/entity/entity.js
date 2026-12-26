@@ -1,5 +1,5 @@
 import { polygonPool } from "../../geometries/polygon.ts";
-import { warning } from "../../lang/console.js";
+import { warning } from "../../lang/console.ts";
 import { vector2dPool } from "../../math/vector2d.ts";
 import Body from "../../physics/builtin/body.js";
 import { resolveAnchorPoint } from "../anchorPoint.ts";

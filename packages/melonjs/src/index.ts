@@ -42,11 +42,11 @@ import Body from "./physics/builtin/body.js";
 import World from "./physics/world.js";
 // utility classes
 import { cache as plugins } from "./plugin/plugin.ts";
-import Collectable from "./renderable/collectable.js";
-import ColorLayer from "./renderable/colorlayer.js";
+import Collectable from "./renderable/collectable.ts";
+import ColorLayer from "./renderable/colorlayer.ts";
 import Container from "./renderable/container.js";
-import { Draggable } from "./renderable/draggable.js";
-import { DropTarget } from "./renderable/dragndrop.js";
+import { Draggable } from "./renderable/draggable.ts";
+import { DropTarget } from "./renderable/dragndrop.ts";
 import Entity from "./renderable/entity/entity.js";
 import FrameAnimation from "./renderable/frameAnimation.js";
 import ImageLayer from "./renderable/imagelayer.js";
@@ -62,7 +62,7 @@ import BitmapTextData from "./renderable/text/bitmaptextdata.ts";
 import Text from "./renderable/text/text.js";
 import Trail from "./renderable/trail.js";
 import Trail3d from "./renderable/trail3d.js";
-import Trigger from "./renderable/trigger.js";
+import Trigger from "./renderable/trigger.ts";
 import ProgressBar from "./renderable/ui/progressbar.ts";
 import UIBaseElement from "./renderable/ui/uibaseelement.ts";
 import UICheckbox from "./renderable/ui/uicheckbox.ts";
@@ -79,32 +79,32 @@ import save from "./system/save.ts";
 import timer from "./system/timer.ts";
 import Tween from "./tweens/tween.ts";
 import CanvasRenderer from "./video/canvas/canvas_renderer.js";
-import BloomEffect from "./video/effects/bloom.js";
-import BlurEffect from "./video/effects/blur.js";
-import ChromaticAberrationEffect from "./video/effects/chromaticAberration.js";
-import ColorMatrixEffect from "./video/effects/colorMatrix.js";
-import DesaturateEffect from "./video/effects/desaturate.js";
-import DissolveEffect from "./video/effects/dissolve.js";
-import DitherEffect from "./video/effects/dither.js";
-import DropShadowEffect from "./video/effects/dropShadow.js";
-import FlashEffect from "./video/effects/flash.js";
-import GlowEffect from "./video/effects/glow.js";
-import GradientMapEffect from "./video/effects/gradientMap.js";
-import HologramEffect from "./video/effects/hologram.js";
-import InvertEffect from "./video/effects/invert.js";
-import OutlineEffect from "./video/effects/outline.js";
-import PixelateEffect from "./video/effects/pixelate.js";
-import RadialGradientEffect from "./video/effects/radialGradient.js";
-import ScanlineEffect from "./video/effects/scanline.js";
-import SepiaEffect from "./video/effects/sepia.js";
+import BloomEffect from "./video/effects/bloom.ts";
+import BlurEffect from "./video/effects/blur.ts";
+import ChromaticAberrationEffect from "./video/effects/chromaticAberration.ts";
+import ColorMatrixEffect from "./video/effects/colorMatrix.ts";
+import DesaturateEffect from "./video/effects/desaturate.ts";
+import DissolveEffect from "./video/effects/dissolve.ts";
+import DitherEffect from "./video/effects/dither.ts";
+import DropShadowEffect from "./video/effects/dropShadow.ts";
+import FlashEffect from "./video/effects/flash.ts";
+import GlowEffect from "./video/effects/glow.ts";
+import GradientMapEffect from "./video/effects/gradientMap.ts";
+import HologramEffect from "./video/effects/hologram.ts";
+import InvertEffect from "./video/effects/invert.ts";
+import OutlineEffect from "./video/effects/outline.ts";
+import PixelateEffect from "./video/effects/pixelate.ts";
+import RadialGradientEffect from "./video/effects/radialGradient.ts";
+import ScanlineEffect from "./video/effects/scanline.ts";
+import SepiaEffect from "./video/effects/sepia.ts";
 import ShaderEffect from "./video/effects/shadereffect.js";
-import ShineEffect from "./video/effects/shine.js";
-import SquishEffect from "./video/effects/squish.js";
-import SwayEffect from "./video/effects/sway.js";
-import TintPulseEffect from "./video/effects/tintPulse.js";
-import ToneMappingEffect from "./video/effects/tonemap.js";
-import VignetteEffect from "./video/effects/vignette.js";
-import WaveEffect from "./video/effects/wave.js";
+import ShineEffect from "./video/effects/shine.ts";
+import SquishEffect from "./video/effects/squish.ts";
+import SwayEffect from "./video/effects/sway.ts";
+import TintPulseEffect from "./video/effects/tintPulse.ts";
+import ToneMappingEffect from "./video/effects/tonemap.ts";
+import VignetteEffect from "./video/effects/vignette.ts";
+import WaveEffect from "./video/effects/wave.ts";
 import { Batcher } from "./video/gpu/batcher.js";
 import {
 	isPortableTopology,
@@ -174,7 +174,7 @@ export {
 } from "./geometries/trianglemesh3d.ts";
 export * as input from "./input/input.ts";
 // Backward compatibility for deprecated method or properties
-export * from "./lang/deprecated.js";
+export * from "./lang/deprecated.ts";
 export type { IntGridRect } from "./level/ldtk/intgrid.ts";
 export type { LDtkLoadOptions } from "./level/ldtk/level.ts";
 export type {
@@ -210,8 +210,8 @@ export type {
 	LDtkTocInstance,
 	LDtkWorldJson,
 } from "./level/ldtk/types.ts";
-export type { LevelLoadOptions } from "./level/level.js";
-export { level } from "./level/level.js";
+export type { LevelLoadOptions } from "./level/level.ts";
+export { level } from "./level/level.ts";
 /* eslint-disable @typescript-eslint/no-deprecated */
 export {
 	TMXHexagonalRenderer,
@@ -275,7 +275,7 @@ export type {
 export { Bounds } from "./physics/bounds.ts";
 export { AABB3d } from "./physics/broadphase/aabb3d.ts";
 export { default as BuiltinAdapter } from "./physics/builtin/builtin-adapter.ts";
-export { collision } from "./physics/collision.js";
+export { collision } from "./physics/collision.ts";
 export * as plugin from "./plugin/plugin.ts";
 // `createPool` is public because the deprecation path needs it: a game moving
 // off `pool.register(name, Class, true)` has to be able to build a pool for

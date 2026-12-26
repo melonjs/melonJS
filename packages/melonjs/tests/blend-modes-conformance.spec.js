@@ -15,7 +15,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Application, Rect, video } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 import { ADVANCED_BLEND_MODES } from "../src/video/blendmodes.js";
 import BlendEffect, { wgslFragment } from "../src/video/effects/blendEffect.js";
 import ShaderEffect from "../src/video/effects/shadereffect.js";

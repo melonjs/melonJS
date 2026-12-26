@@ -1,4 +1,4 @@
-import { warning } from "../lang/console.js";
+import { warning } from "../lang/console.ts";
 import { getTotalPoolSize } from "../pool";
 
 /**

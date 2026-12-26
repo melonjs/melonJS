@@ -1,7 +1,7 @@
 import "./helpers/webgpu-globals.js";
 import { describe, expect, it, vi } from "vitest";
 import { Color, GLShader, WebGPURenderer } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 import WebGPULitMeshBatcher from "../src/video/webgpu/batchers/lit_mesh_batcher.js";
 import WebGPUMeshBatcher from "../src/video/webgpu/batchers/mesh_batcher.js";
 import { createMockWebGPURenderer } from "./helpers/webgpu-mock-renderer.js";

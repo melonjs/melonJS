@@ -1,5 +1,5 @@
 // Fullscreen-capability probes, factored out of `device.ts` so the
-// (small, leaf-level) `lang/deprecated.js` re-export wrappers can use them
+// (small, leaf-level) `lang/deprecated.ts` re-export wrappers can use them
 // without creating a circular import — device.ts re-exports these so
 // `me.device.hasFullscreenSupport` / `me.device.isFullscreen` stay
 // byte-for-byte unchanged for consumers.

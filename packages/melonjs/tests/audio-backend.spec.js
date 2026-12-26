@@ -12,7 +12,7 @@ import { audioEngine } from "../src/audio/backend/core.ts";
 import { Sound } from "../src/audio/backend/sound.ts";
 import { state } from "../src/audio/state.ts";
 import { audio } from "../src/index.js";
-import { fetchData } from "../src/utils/fetchdata.js";
+import { fetchData } from "../src/utils/fetchdata.ts";
 
 // Build a valid silent WAV in-memory and serve it as a data URL (same helper as
 // audio.spec.js / audio-audit.spec.js — kept local, the spec files don't share

@@ -33,7 +33,7 @@ import {
 	video,
 	World,
 } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 import {
 	collectContacts,
 	contacts,

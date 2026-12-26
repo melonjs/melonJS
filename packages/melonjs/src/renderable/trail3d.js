@@ -1,5 +1,5 @@
 import Camera3d from "../camera/camera3d.ts";
-import { warnOnce } from "../lang/console.js";
+import { warnOnce } from "../lang/console.ts";
 import { colorPool } from "../math/color.ts";
 import { lerpArray } from "../math/math.ts";
 import { Vector3d } from "../math/vector3d.ts";
@@ -32,14 +32,14 @@ const _fallback = new Vector3d(1, 0, 0);
  *
  * The 3D sibling of {@link Trail}, and a separate class for the same reason
  * {@link Sprite3d} is separate from {@link Sprite}: the two draw through
- * different tiers. A `Trail` emits its ribbon as 2D paths, which carry one
+ * different tiers. A `Trail` draws its ribbon in the 2D tier, with one
  * depth for the whole renderable and a width measured in the screen plane, so
  * it cannot narrow along its own length or lie on a surface. This one builds
  * a real camera-facing strip and hands it to the mesh pipeline.
  *
  * It is a {@link Mesh}, so everything a mesh can do it can do: a post effect
  * reaches it, `tint` multiplies it, it sorts into the transparent pass, and
- * fog applies. It is also **cheaper to draw than a 2D trail** — one indexed
+ * fog applies. It is also **cheaper to draw than a plain 2D trail** — one indexed
  * draw call rather than one filled path per segment.
  *
  * Needs a {@link Camera3d}. Under a 2D camera it draws nothing and says so

@@ -253,7 +253,7 @@ fn apply(color : vec4f, uv : vec2f) -> vec4f {
 	describe("_setUVYDir (directional-body orientation seam)", () => {
 		it("DropShadow declares uUVYDir, defaults +1, and takes the pooled -1", async () => {
 			const { default: DropShadowEffect } = await import(
-				"../src/video/effects/dropShadow.js"
+				"../src/video/effects/dropShadow.ts"
 			);
 			const effect = new DropShadowEffect(wgslRenderer);
 			expect(effect.wgslRealization.hasUniform("uUVYDir")).toBe(true);

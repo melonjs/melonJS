@@ -1,4 +1,4 @@
-import { warning, warnOnce } from "../../lang/console.js";
+import { warning, warnOnce } from "../../lang/console.ts";
 import { getImage } from "../../loader/loader.js";
 import { vector2dPool } from "../../math/vector2d.ts";
 import { boundsPool } from "../../physics/bounds.ts";

@@ -28,14 +28,18 @@ export class ObservableVector2d {
 	 * @ignore
 	 * @internal
 	 */
-	private _callback: (() => void) | undefined;
+	_callback: (() => void) | undefined;
 	/**
 	 * @ignore
 	 * @internal
 	 */
-	private _vector2d: Vector2d;
+	_vector2d: Vector2d;
 
-	private callBackEnabled: boolean = true;
+	/**
+	 * @ignore
+	 * @internal
+	 */
+	callBackEnabled: boolean = true;
 
 	/**
 	 * Creates a new ObservableVector3d instance.

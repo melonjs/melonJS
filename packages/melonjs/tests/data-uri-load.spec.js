@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { imgList } from "../src/loader/cache.js";
 import { preloadImage } from "../src/loader/parsers/image.js";
-import { decodeDataURI, fetchData } from "../src/utils/fetchdata.js";
+import { decodeDataURI, fetchData } from "../src/utils/fetchdata.ts";
 
 /**
  * `fetch()` of a `data:` URL is checked against the CSP `connect-src`

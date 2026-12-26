@@ -811,13 +811,12 @@ export default class UIBaseElement extends Container {
 		// not gated on `hover`: a drag by touch never had one
 		if (!this.released) {
 			// follow the pointer
-			// pos is ObservableVector3d at runtime but typed as Vector2d in Renderable
 			// the global move carries screen coordinates; a press on an
 			// element in the world was measured in world ones
 			const x = this.isFloating ? event.gameScreenX : event.gameWorldX;
 			const y = this.isFloating ? event.gameScreenY : event.gameWorldY;
-			(this.pos as any).set(x, y, (this.pos as any).z);
-			(this.pos as any).sub(this.grabOffset!);
+			this.pos.set(x, y, this.pos.z);
+			this.pos.sub(this.grabOffset!);
 			// mark the container for redraw
 			this.isDirty = true;
 			this.onMove(event);

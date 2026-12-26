@@ -2,8 +2,8 @@ import { LDtkLevel, LDtkWorld } from "../../level/ldtk/level.ts";
 import { LDtkProject } from "../../level/ldtk/project.ts";
 import { ldtkMaps, ldtkProjects } from "../../level/ldtk/registry.ts";
 import type { LDtkLevelJson, LDtkProjectJson } from "../../level/ldtk/types.ts";
-import { level } from "../../level/level.js";
-import { fetchData } from "../../utils/fetchdata.js";
+import { level } from "../../level/level.ts";
+import { fetchData } from "../../utils/fetchdata.ts";
 import { getBasename, getExtension } from "../../utils/file.ts";
 import { getImage } from "../cache.js";
 import {

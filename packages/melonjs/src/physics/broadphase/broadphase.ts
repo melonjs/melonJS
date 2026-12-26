@@ -1,5 +1,5 @@
 import { Sphere } from "../../geometries/sphere.ts";
-import { warnOnce } from "../../lang/console.js";
+import { warnOnce } from "../../lang/console.ts";
 import { Vector2d } from "../../math/vector2d.ts";
 import type Renderable from "../../renderable/renderable.js";
 import { worldBounds } from "../builtin/detector.js";

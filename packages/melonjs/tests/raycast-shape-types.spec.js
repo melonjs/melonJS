@@ -49,7 +49,7 @@ import {
 	video,
 	World,
 } from "../src/index.js";
-import { resetWarnOnce } from "../src/lang/console.js";
+import { resetWarnOnce } from "../src/lang/console.ts";
 import { raycastQuery } from "../src/physics/builtin/2d/raycast.js";
 
 const rebuild = (world) => {

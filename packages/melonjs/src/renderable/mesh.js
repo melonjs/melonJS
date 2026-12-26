@@ -7,7 +7,7 @@ import {
 	rayTriangles,
 	rayTrianglesHit,
 } from "../geometries/ray3d.ts";
-import { warnOnce } from "../lang/console.js";
+import { warnOnce } from "../lang/console.ts";
 import { gltfMeshSettings } from "../level/gltf/gltf_part.js";
 import { getGLTF, getImage, getMTL, getOBJ } from "./../loader/loader.js";
 import { specularFromMetallicRoughness } from "./../loader/parsers/pbr.ts";
@@ -222,9 +222,7 @@ function readShadowPoint(value) {
 	//
 	// It does NOT catch a 2D value: `Vector3d` defaults a missing `z` to 0,
 	// which is finite, so a `Vector2d` or a two-element array lands the
-	// point silently on the `z = 0` plane. Worth knowing, because
-	// `Renderable#pos` is TYPED `Vector2d` even though it holds three
-	// components, which makes it the most natural thing to hand this.
+	// point silently on the `z = 0` plane.
 	if (
 		!Number.isFinite(out.x) ||
 		!Number.isFinite(out.y) ||
@@ -1427,8 +1425,12 @@ export default class Mesh extends Renderable {
 		 *
 		 * Sorting is **per object**, by distance from the camera, so two
 		 * intersecting or mutually enclosing transparent meshes may pop as the
-		 * camera moves; split them, or accept it. Needs a GPU backend and a
-		 * {@link Camera3d} — the 2D-camera path is unaffected.
+		 * camera moves; split them, or accept it. Needs a GPU backend; the
+		 * Canvas renderer always blends.
+		 *
+		 * **Under a 2D camera** there is no transparent pass to sort: only
+		 * `true` blends, in the drawing order (`depth`) of the scene, and a
+		 * mesh left unset stays opaque.
 		 * @type {boolean|undefined}
 		 * @default undefined
 		 * @see Renderable#blendMode

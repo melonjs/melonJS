@@ -6,8 +6,7 @@ import { rayBox, rayTrianglesHit } from "../../geometries/ray3d.ts";
 import type { Rect } from "../../geometries/rectangle.ts";
 import { Sphere } from "../../geometries/sphere.ts";
 import type { TriangleMesh3d } from "../../geometries/trianglemesh3d.ts";
-import { warnOnce } from "../../lang/console.js";
-import type { ObservableVector3d } from "../../math/observableVector3d.ts";
+import { warnOnce } from "../../lang/console.ts";
 import { Quaternion } from "../../math/quaternion.ts";
 import { Vector2d } from "../../math/vector2d.ts";
 import { Vector3d } from "../../math/vector3d.ts";
@@ -511,7 +510,7 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 
 	constructor(options: AdapterOptions = {}) {
 		// kept as given: a Vector3d's z pulls along the depth axis (see step)
-		this.gravity = (options.gravity ?? new Vector2d(0, 0.98)) as Vector2d;
+		this.gravity = options.gravity ?? new Vector2d(0, 0.98);
 	}
 
 	init(world: World): void {
@@ -791,9 +790,8 @@ export default class BuiltinAdapter implements PhysicsAdapter {
 		// so x, y and depth one by one would cost three, on a call a game may
 		// make for every kinematic body every frame. Straight to `pos` rather
 		// than through `renderable.setPosition`, which a game may override to
-		// call this. `pos` is declared `Vector2d` up the shape chain but is
-		// really an `ObservableVector3d` (melonjs/melonJS#817).
-		(renderable.pos as unknown as ObservableVector3d).set(
+		// call this.
+		renderable.pos.set(
 			p.x,
 			p.y,
 			typeof z === "number" && body?.hasDepth === true ? z : renderable.depth,

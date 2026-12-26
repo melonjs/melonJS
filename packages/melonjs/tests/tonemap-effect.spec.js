@@ -14,7 +14,7 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToneMappingEffect } from "../src/index.js";
-import { CURVES } from "../src/video/effects/tonemap.js";
+import { CURVES } from "../src/video/effects/tonemap.ts";
 import {
 	getWebGLRenderer,
 	releaseWebGLRenderer,

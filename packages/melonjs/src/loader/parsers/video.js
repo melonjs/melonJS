@@ -1,5 +1,5 @@
 import { hasVideoFormat } from "../../system/device.js";
-import { fetchData } from "../../utils/fetchdata.js";
+import { fetchData } from "../../utils/fetchdata.ts";
 import * as fileUtil from "../../utils/file.ts";
 import { isDataUrl } from "../../utils/string.ts";
 import { videoList } from "../cache.js";

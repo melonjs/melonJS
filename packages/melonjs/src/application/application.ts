@@ -92,7 +92,7 @@ type DocumentWithLegacyExitFullscreen = Document & {
  *
  * We deliberately don't import `BuiltinAdapter` here — letting `World`
  * apply its own default avoids a circular import via
- * `physics/collision.js`, which imports the `game` reference back from
+ * `physics/collision.ts`, which imports the `game` reference back from
  * this module.
  * @ignore
  * @internal

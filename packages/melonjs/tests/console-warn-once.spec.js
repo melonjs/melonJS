@@ -5,7 +5,7 @@
  * other test prints (vitest runs each spec file in a page of its own).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetWarnOnce, warning, warnOnce } from "../src/lang/console.js";
+import { resetWarnOnce, warning, warnOnce } from "../src/lang/console.ts";
 
 describe("warnOnce", () => {
 	let warn;

@@ -1,4 +1,4 @@
-import { warnOnce } from "../../lang/console.js";
+import { warnOnce } from "../../lang/console.ts";
 import Light2d from "../../lighting/light2d.ts";
 import { shaderList } from "../../loader/cache.js";
 import { Color, colorPool } from "./../../math/color.ts";
@@ -23,7 +23,7 @@ import {
 } from "../blendmodes.js";
 import AmbientLightEffect from "../effects/ambientlight.js";
 import BlendEffect from "../effects/blendEffect.js";
-import RadialGradientEffect from "../effects/radialGradient.js";
+import RadialGradientEffect from "../effects/radialGradient.ts";
 import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
 import { Gradient } from "../gradient.js";
@@ -347,6 +347,13 @@ export default class WebGLRenderer extends Renderer {
 		 * @internal
 		 */
 		this._advancedBlendBusy = 0;
+		/**
+		 * a mesh is being drawn that neither tests nor writes depth, which an
+		 * advanced blend mode can bracket as it does a sprite
+		 * @ignore
+		 * @internal
+		 */
+		this._flatMeshDraw = false;
 		/**
 		 * @ignore
 		 * @internal
@@ -1774,7 +1781,10 @@ export default class WebGLRenderer extends Renderer {
 				this._closeAdvancedBlend();
 			}
 			if (isAdvancedBlendMode(this.currentBlendMode) === true) {
-				if (name === "mesh" || name === "litMesh") {
+				if (
+					(name === "mesh" || name === "litMesh") &&
+					this._flatMeshDraw !== true
+				) {
 					// the offscreen gets a fresh depth buffer and the composite
 					// is a screen-space quad writing no depth, so later meshes
 					// would not test against it
@@ -3363,7 +3373,10 @@ export default class WebGLRenderer extends Renderer {
 		// `unbind()`. Consecutive same-kind `drawMesh` calls pay zero state cost
 		// between them; the GPU's LEQUAL depth test resolves inter-mesh
 		// occlusion per pixel against the accumulated depth buffer.
+		this._flatMeshDraw =
+			!retained && mesh.transparent === true && mesh.depthTest === false;
 		this.setBatcher(meshUsesLitPipeline(mesh) ? "litMesh" : "mesh");
+		this._flatMeshDraw = false;
 
 		// apply custom shader if set on the renderable (via preDraw) —
 		// hostable only when it carries a live GL program (a WGSL-only
@@ -3449,8 +3462,28 @@ export default class WebGLRenderer extends Renderer {
 			} else if (retained) {
 				this.currentBatcher.drawRetainedMesh(mesh, modelMatrix, tint);
 			} else {
-				this.currentBatcher.addMesh(mesh, tint);
-				this.flush();
+				// a 2D camera has no transparent pass: a mesh asking to be
+				// blended is, in its place in the drawing order
+				const blended = mesh.transparent === true;
+				const batcher = this.currentBatcher;
+				if (blended) {
+					// both before the state below. The opaque meshes held for
+					// instancing are drawn without it, and clearing the depth
+					// buffer does nothing while depth writes are off
+					batcher.flush();
+					batcher.updatePassState();
+					batcher.beginBlendedDraw(this.currentBlendMode, mesh.depthTest);
+				}
+				try {
+					batcher.addMesh(mesh, tint);
+					// the batcher only: an advanced blend mode is composited by the
+					// next draw, out of this one's state
+					batcher.flush();
+				} finally {
+					if (blended) {
+						batcher.endBlendedDraw();
+					}
+				}
 			}
 		} finally {
 			if (mesh.cullBackFaces) {

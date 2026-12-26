@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.1.2 - _unreleased_
+## 4.1.2 - _2026-12-26_
 
 ### Fixed
 - TypeScript: what the methods of `Spine` take and return, such as the `TrackEntry` of `setAnimation()`, the bone of `findBone()` or the slot of `findSlot()`, is known and checked. The published types named types they did not import, so each was `any`

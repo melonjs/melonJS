@@ -253,10 +253,12 @@ const createGame = async () => {
 			2.5,
 		);
 		// authored (Y-up) → render (Y-down): negate Y and Z, ×SCALE. Written
-		// straight into pos/depth as scalars — zero allocations per frame. (x/y
-		// via pos, z via `depth` — `pos.set` is typed 2-arg; `depth` is pos.z.)
-		camera.pos.set(r * Math.cos(a) * SCALE, -y * SCALE);
-		camera.depth = -r * Math.sin(a) * SCALE;
+		// straight into pos as scalars — zero allocations per frame.
+		camera.pos.set(
+			r * Math.cos(a) * SCALE,
+			-y * SCALE,
+			-r * Math.sin(a) * SCALE,
+		);
 		// aim drifts gently around the center at mid-height; frequency 1 (not 0.5)
 		// so the aim returns to its start as the loop wraps (seamless).
 		camera.lookAt(

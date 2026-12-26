@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { ArrayMultimap } from "../src/utils/array-multimap.js";
+import { ArrayMultimap } from "../src/utils/array-multimap.ts";
 
 describe("ArrayMultimap", () => {
 	let map;

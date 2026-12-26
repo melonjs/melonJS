@@ -1,4 +1,4 @@
-import { collision } from "../../physics/collision.js";
+import { collision } from "../../physics/collision.ts";
 import { COLLISION_GROUP } from "./constants.js";
 import { mergeGridRects } from "./grid.js";
 import { createLevelObject } from "./objects.js";
