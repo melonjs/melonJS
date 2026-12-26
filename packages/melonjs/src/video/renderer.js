@@ -327,8 +327,13 @@ export default class Renderer {
 		this.supportsDepthBuffer = false;
 
 		/**
-		 * The background color used to clear the main framebuffer.
-		 * Note: alpha value will be set based on the transparent property of the renderer settings.
+		 * The color each frame is cleared with, before anything is drawn.
+		 * Its alpha is 0 when the application is created with `transparent: true`,
+		 * so the page shows where nothing is drawn, and 1 otherwise.
+		 *
+		 * Not the `backgroundColor` of the application's settings, which is the
+		 * CSS background of the element holding the canvas, nor the one of a
+		 * {@link Container} such as `app.world`, which is painted over this one.
 		 * @default black
 		 * @type {Color}
 		 */

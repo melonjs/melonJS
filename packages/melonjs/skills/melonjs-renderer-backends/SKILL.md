@@ -1,6 +1,6 @@
 ---
 name: melonjs-renderer-backends
-description: "Use this skill when a feature works on one machine and not another, when choosing or pinning a renderer, or when writing code that must degrade gracefully. Covers the WebGPU to WebGL 2 to Canvas fallback ladder, what each backend supports, capability detection, and the subsystems that warn once and then stop working on Canvas. Triggers on: video.AUTO, video.WEBGPU, video.WEBGL, video.CANVAS, renderer.type, supportsDepthBuffer, shaderLanguage, WebGPU, WebGL2, Canvas fallback, failIfMajorPerformanceCaveat, software rendering, supportsHDR, hdrOutput, context loss, backend, works on my machine."
+description: "Use this skill when a feature works on one machine and not another, when choosing or pinning a renderer, or when writing code that must degrade gracefully. Covers the WebGPU to WebGL 2 to Canvas fallback ladder, what each backend supports, capability detection, and the subsystems that warn once and then stop working on Canvas. Triggers on: video.AUTO, video.WEBGPU, video.WEBGL, video.CANVAS, renderer.type, supportsDepthBuffer, shaderLanguage, WebGPU, WebGL2, Canvas fallback, failIfMajorPerformanceCaveat, software rendering, supportsHDR, hdrOutput, transparent canvas, page showing through the game, context loss, backend, works on my machine."
 license: MIT
 ---
 
@@ -130,6 +130,33 @@ fragments `#webgpu`, `#webgl` (or `#webgl2`) and `#canvas` override the
 `renderer` setting for that run, and behave exactly like passing the matching
 constant — `#webgl` on a WebGL-1-only device rejects rather than falling back.
 
+## Showing the page behind the game
+
+It takes two settings, on every backend:
+
+```js
+const app = new Application(800, 600, {
+    transparent: true,                // the canvas lets the page through
+    backgroundColor: "transparent",   // and so does the element holding it
+});
+```
+
+With the first alone the game still sits on black: the element holding the
+canvas is given a background of its own, against a white flash while the page
+loads, unless it has one already.
+
+Three things are called `backgroundColor`:
+
+| | what it colors |
+|---|---|
+| the `backgroundColor` setting | the page element behind the canvas (CSS) |
+| `app.renderer.backgroundColor` | what each frame is cleared with: black, its alpha 0 with `transparent: true` |
+| `app.world.backgroundColor` | painted over that, behind the game's objects; transparent until you set it |
+
+Leave the last two alone for the page to show, and add no full-screen
+`ColorLayer`. Leave `transparent` off otherwise: an opaque canvas is cheaper for
+the browser to put on the page.
+
 ## Context loss
 
 A GPU context can be lost at any time — tab backgrounding, driver reset, memory
@@ -195,6 +222,7 @@ or the `#webgpu` / `#webgl` URI fragment on a page you can open by hand.
 | a few triangles of a mesh drawn over the wrong ones where it overlaps itself | Canvas fallback — painter's algorithm sorts whole triangles, no depth buffer |
 | a mesh shows its far side through its near one (looks inside-out) on Canvas | melonJS older than 20.14 sorted the triangles the wrong way round; update |
 | with `transparent: true`, everything that moves leaves a trail on Canvas, over black instead of the page | melonJS older than 20.25 did not erase the last frame; update |
+| with `transparent: true` the game is still on black, not on the page | the element holding the canvas has a background: set `backgroundColor: "transparent"` too |
 | a textured OBJ + MTL mesh is a white silhouette on Canvas | melonJS older than 20.14 filled it with its material color and skipped the texture; update |
 | a low-poly (palette) model looks faceted on Canvas, with faint lines between its triangles | melonJS older than 20.14 filled each of its triangles with one texel; update |
 | shader works on one machine only | GLSL-only effect, AUTO chose WebGPU elsewhere — the console carries the warning |
