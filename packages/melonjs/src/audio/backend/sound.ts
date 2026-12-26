@@ -1286,14 +1286,9 @@ class Sound {
 						(this._sprite[sound._sprite][0] + this._sprite[sound._sprite][1]) /
 							1000 -
 						seek;
-					const timeout = (duration * 1000) / Math.abs(sound._rate);
 
 					if (this._endTimers[soundIds[i]] || !sound._paused) {
-						this._clearTimer(soundIds[i]);
-						this._endTimers[soundIds[i]] = setTimeout(
-							this._ended.bind(this, sound),
-							timeout,
-						);
+						this._setEndTimer(sound, duration);
 					}
 
 					this._emit("rate", sound._id);
@@ -1402,12 +1397,9 @@ class Sound {
 				}
 			} else {
 				if (this._webAudio) {
-					const realTime = this.playing(id)
-						? audioEngine.ctx!.currentTime - sound._playStart
-						: 0;
-					const rateSeek = sound._rateSeek ? sound._rateSeek - sound._seek : 0;
-					let position =
-						sound._seek + (rateSeek + realTime * Math.abs(sound._rate));
+					let position = this.playing(id)
+						? this._position(sound)
+						: sound._rateSeek || sound._seek;
 					// keep the reported position inside the active loop: the JS end
 					// timer can fire after the buffer has already restarted, which
 					// otherwise reports a position past the loop end
@@ -1682,16 +1674,25 @@ class Sound {
 
 		if (this._webAudio && loop) {
 			this._emit("play", sound._id);
-			sound._seek = sound._start || 0;
-			sound._rateSeek = 0;
-			sound._playStart = audioEngine.ctx!.currentTime;
-
-			const timeout =
-				((sound._stop! - (sound._start || 0)) * 1000) / Math.abs(sound._rate);
-			this._endTimers[sound._id] = setTimeout(
-				this._ended.bind(this, sound),
-				timeout,
-			);
+			const loopStart = sound._start || 0;
+			const loopDuration = sound._stop! - loopStart;
+			// The buffer loops by itself, on time, and a timer is always late:
+			// starting over from 0 here would leave the position behind what is
+			// heard, further at each pass (goldfire/howler.js#1787). So the
+			// next pass starts as far in as the audio clock says it is
+			let past =
+				sound._paused || !(loopDuration > 0)
+					? 0
+					: this._position(sound) - sound._stop!;
+			// (with the timer ahead of the clock, or the clock stopped, this
+			// pass is still playing: the position is right as it is)
+			if (past >= 0) {
+				past %= loopDuration || 1;
+				sound._seek = loopStart + past;
+				sound._rateSeek = 0;
+				sound._playStart = audioEngine.ctx!.currentTime;
+			}
+			this._setEndTimer(sound, loopDuration - past);
 		}
 
 		if (this._webAudio && !loop) {
@@ -1711,6 +1712,37 @@ class Sound {
 		}
 
 		return this;
+	}
+
+	/**
+	 * Where a playing Web Audio voice is by the audio clock, in seconds: past
+	 * its end when it has looped since its end timer last ran.
+	 * @param sound - the voice, playing
+	 * @returns the position in the clip
+	 */
+	_position(sound: Voice): number {
+		const from = sound._rateSeek || sound._seek;
+		return (
+			from +
+			(audioEngine.ctx!.currentTime - sound._playStart) * Math.abs(sound._rate)
+		);
+	}
+
+	/**
+	 * Have a voice end once it has played some more of its clip.
+	 * @param sound - the voice
+	 * @param seconds - how much of the clip is left, at a rate of 1
+	 */
+	_setEndTimer(sound: Voice, seconds: number): void {
+		const timeout = (seconds * 1000) / Math.abs(sound._rate);
+		this._clearTimer(sound._id);
+		// (at a rate of 0 it never does: `rate()` sets the timer again)
+		if (Number.isFinite(timeout)) {
+			this._endTimers[sound._id] = setTimeout(
+				this._ended.bind(this, sound),
+				timeout,
+			);
+		}
 	}
 
 	_clearTimer(id: number): this {
