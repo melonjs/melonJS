@@ -1,5 +1,5 @@
-import { Point } from "../geometries/point.ts";
 import { createPool } from "../system/pool.ts";
+import type { XYPoint } from "../utils/types.ts";
 import { clamp, damp, lerp } from "./math.ts";
 import { Vector2d } from "./vector2d";
 import { Vector3d } from "./vector3d";
@@ -30,14 +30,34 @@ export class ObservableVector3d {
 	 * @ignore
 	 * @internal
 	 */
-	private _callback: (() => void) | undefined;
+	_callback: (() => void) | undefined;
 	/**
 	 * @ignore
 	 * @internal
 	 */
 	private _vector3d: Vector3d;
 
-	private callBackEnabled: boolean = true;
+	/**
+	 * @ignore
+	 * @internal
+	 */
+	callBackEnabled: boolean = true;
+
+	// The two members below exist for TypeScript only, and never at run time:
+	// they are what the 2D vectors declare and this class does not have, so
+	// that it is accepted where a `Vector2d` or an `ObservableVector2d` is
+	// (and, inside the engine only, a `Vector3d`).
+	/**
+	 * @ignore
+	 * @internal
+	 */
+	declare onResetEvent: never;
+
+	/**
+	 * @ignore
+	 * @internal
+	 */
+	declare _vector2d: never;
 
 	/**
 	 * Creates a new ObservableVector3d instance.
@@ -199,11 +219,11 @@ export class ObservableVector3d {
 
 	/**
 	 * Multiply this vector values by the passed vector
-	 * @param v other vector
+	 * @param v other vector. A 2D one leaves `z` as it is
 	 * @returns Reference to this object for method chaining
 	 */
-	scaleV(v: Vector3d | ObservableVector3d) {
-		return this.scale(v.x, v.y, v.z);
+	scaleV(v: Vector2d | Vector3d | ObservableVector3d) {
+		return this.scale(v.x, v.y, "z" in v ? v.z : 1);
 	}
 
 	/**
@@ -362,7 +382,7 @@ export class ObservableVector3d {
 	equals(
 		...args:
 			| [number]
-			| [Vector2d]
+			| [Vector2d | XYPoint]
 			| [Vector3d]
 			| [ObservableVector3d]
 			| [number, number]
@@ -413,7 +433,7 @@ export class ObservableVector3d {
 	 * @param [v] - an optional point to rotate around
 	 * @returns Reference to this object for method chaining
 	 */
-	rotate(angle: number, v?: Vector2d | Point | Vector3d) {
+	rotate(angle: number, v?: XYPoint | Vector3d) {
 		let cx = 0;
 		let cy = 0;
 
@@ -436,8 +456,8 @@ export class ObservableVector3d {
 	 * @param v other vector
 	 * @returns The dot product.
 	 */
-	dot(v: Vector2d | Vector3d | ObservableVector3d) {
-		return this._vector3d.dot(v as Vector3d);
+	dot(v: Vector2d | Vector3d | ObservableVector3d): number {
+		return this._vector3d.dot(v);
 	}
 
 	/**
@@ -445,6 +465,13 @@ export class ObservableVector3d {
 	 * @param v other vector
 	 * @returns Reference to this object for method chaining
 	 */
+	cross(v: Vector3d | ObservableVector3d): this;
+	/**
+	 * Never callable: it stands for the 2D `cross`, which returns a number,
+	 * so that a 3D vector is accepted where a 2D one is asked for.
+	 * @ignore
+	 */
+	cross(v: never): never;
 	cross(v: Vector3d | ObservableVector3d) {
 		const ax = this.x;
 		const ay = this.y;
@@ -509,7 +536,7 @@ export class ObservableVector3d {
 		// sets: writing x, y and z onto the wrapped vector would skip the
 		// callback, and three `set` calls would fire it three times.
 		_slerpScratch.set(this.x, this.y, this.z);
-		_slerpScratch.slerp(v as Vector3d, alpha);
+		_slerpScratch.slerp(v, alpha);
 		this.set(_slerpScratch.x, _slerpScratch.y, _slerpScratch.z);
 		return this;
 	}
@@ -570,8 +597,8 @@ export class ObservableVector3d {
 	 * @param v other vector
 	 * @returns distance
 	 */
-	distance(v: Vector2d | Vector3d | ObservableVector3d) {
-		return this._vector3d.distance(v as Vector3d);
+	distance(v: Vector2d | Vector3d | ObservableVector3d): number {
+		return this._vector3d.distance(v);
 	}
 
 	/**
@@ -579,8 +606,8 @@ export class ObservableVector3d {
 	 * @param v other vector
 	 * @returns angle in radians
 	 */
-	angle(v: Vector2d | Vector3d | ObservableVector3d) {
-		return this._vector3d.angle(v as Vector3d);
+	angle(v: Vector2d | Vector3d | ObservableVector3d): number {
+		return this._vector3d.angle(v);
 	}
 
 	/**

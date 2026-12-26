@@ -100,10 +100,10 @@ v.set(10, 20);       // z is now 0, whatever it was
 To move a renderable, `setPosition(x, y)` (20.8) is the call that keeps its
 depth: leave out `z` and it stays as it was, where `pos.set(x, y)` zeroes it.
 
-**`Vector3d.pos` on a renderable is typed `Vector2d`.** `Renderable.pos` is an
-`ObservableVector3d` at run time but is declared through `Polygon` as a
-`Vector2d`, so `.z`, `.setMuted` and `.setCallback` need a cast from
-TypeScript. See issue #1510.
+**A renderable's `pos` is an `ObservableVector3d`**, and typed as one (20.25):
+`pos.set(x, y, z)`, `.z`, `.setMuted` and `.setCallback` need no cast. A shape's
+`pos` (`Rect`, `Polygon`, `Ellipse`) is a `Vector2d`. A 3D vector is accepted
+wherever a 2D one is asked for, not the other way round.
 
 ## `cross` is two different functions
 
@@ -113,7 +113,9 @@ v2.cross(other);   // Vector2d: returns a NUMBER, mutates nothing
 ```
 
 The 2D one is the z component of the 3D cross, which is the useful scalar for
-"which side is this on". Same name, different shape, different return.
+"which side is this on". Same name, different shape, different return. A
+`Vector3d` held in a variable typed `Vector2d` is still a 3D vector: its `cross`
+returns the vector, whatever TypeScript says there.
 
 ## Interpolation: four of them, and they are not interchangeable
 
@@ -468,7 +470,7 @@ const rgb = color.toArray().slice(0, 3);   // three numbers in 0..1, yours
 | memory taken by dropped `clone()`s never comes back | before 20.9 the pool kept every instance it handed out; upgrade, and release what you clone |
 | two helper results are the same object | a shared scratch vector was returned |
 | a colour changes by itself, or values read from one change later | `Color#toArray()` is the colour's own array: `slice()` it before changing or keeping it |
-| `.z` is a type error | `Renderable.pos` is declared `Vector2d` (#1510) |
+| `.z` is a type error | the `pos` of a shape (`Rect`, `Polygon`, `Ellipse`) is a `Vector2d`; a renderable's has a `z` |
 | `list[(i - 1) % list.length]` is `undefined`, or an index goes negative | `%` keeps the sign of a negative number: `math.wrap(i - 1, 0, list.length)` (20.24) |
 | something moved from point to point speeds up and slows down | the points are not evenly spaced: move an offset along a `Curve2d` / `Curve3d` (20.24) |
 | a lap counter or a place in a race jumps where the road crosses itself or doubles back | the nearest place is on the other stretch: `getClosestOffset(pos, progress, reach)` looks only around where it was (20.24) |

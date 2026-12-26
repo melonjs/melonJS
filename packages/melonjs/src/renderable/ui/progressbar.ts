@@ -581,10 +581,9 @@ export default class ProgressBar extends Renderable {
 
 		if (this.label !== undefined) {
 			// `setPosition` rather than `pos.set(x, y)`, which would write a
-			// zero depth: `pos` is a 3D vector typed as a 2D one. Guarded,
-			// because every write to that observable recomputes the label's
-			// bounds and a bar that has not moved asks for the same point
-			// every frame.
+			// zero depth. Guarded, because every write to that observable
+			// recomputes the label's bounds and a bar that has not moved asks
+			// for the same point every frame.
 			const cx = x + w / 2;
 			const cy = y + h / 2;
 			if (this.label.pos.x !== cx || this.label.pos.y !== cy) {
