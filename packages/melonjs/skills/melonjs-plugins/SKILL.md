@@ -469,6 +469,7 @@ or a `Stage` is simpler and easier to test.
 | every Spine object vanishes on WebGL once `debugRendering` has been on, or `debugRendering` shows nothing on WebGPU | spine-plugin < 4.1.0; upgrade |
 | after `scale()` (WebGL, WebGPU), `rotate()` or a flip, a part of a Spine skeleton is the wrong size or the wrong way round for the rest | spine-plugin < 4.1.0 went through the root bone, which a bone that does not inherit scale, rotation or reflection ignores; upgrade |
 | a Spine object is not drawn under a `Camera3d` (WebGL, WebGPU) | spine-plugin < 4.2.0 sent its vertices with no depth, on the camera's own plane; upgrade |
+| a Spine object is black on WebGL next to a mesh, or a mesh or a sprite takes the image of a Spine object | spine-plugin < 4.2.0 did not tell the engine of the texture unit it used; upgrade |
 | a Spine character goes thin, then edge-on, as a `Camera3d` orbits or pitches | it is flat in the world's XY plane by default; `billboard: "cylindrical"` for a camera that orbits, `"spherical"` for one that also pitches (spine-plugin 4.2.0 and later) |
 | `billboard` does nothing on a Spine object | a 2D camera draws the frame, the object is `floating` or in a floating container, or the renderer is Canvas: it needs a `Camera3d` on WebGL or WebGPU |
 | the half-transparent parts of a Spine skeleton are darker and fainter on WebGPU than on WebGL | spine-plugin < 4.1.0 multiplied an atlas page exported with premultiplied alpha (`pma: true`) by its alpha a second time; upgrade |

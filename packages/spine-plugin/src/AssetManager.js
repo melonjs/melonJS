@@ -1,7 +1,7 @@
 import * as spineCanvas from "@esotericsoftware/spine-canvas";
 import * as spineWebGL from "@esotericsoftware/spine-webgl";
 import { loader, utils } from "melonjs";
-import { getManagedContext } from "./glContext.js";
+import { createPageTexture, getManagedContext } from "./glContext.js";
 
 /**
  * additional import for TypeScript
@@ -52,6 +52,12 @@ export default class AssetManager {
 						getManagedContext(renderer.getCanvas()),
 					)
 				: new spineCanvas.AssetManager();
+		if (renderer.type === "WebGL2") {
+			// the engine is told of the texture units a page takes
+			this.spineAssetManager.textureLoader = (image, pma) => {
+				return createPageTexture(renderer, image, pma);
+			};
+		}
 
 		// register the spine custom parser with the melonJS loader
 		loader.setParser("spine", (data, onload, onerror) => {
