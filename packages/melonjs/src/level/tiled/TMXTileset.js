@@ -3,7 +3,11 @@ import { hasDOM } from "../../system/dom.ts";
 import { getBasename, getExtension } from "../../utils/file.ts";
 import { createCanvas } from "../../video/canvas_factory.js";
 import Tileset from "../tilemap/Tileset.js";
-import { applyTransparentColor, resolveEmbeddedImage } from "./TMXUtils.js";
+import {
+	applyTransparentColor,
+	coerceTMXValue,
+	resolveEmbeddedImage,
+} from "./TMXUtils.js";
 
 /**
  * the tileset a map names by its file: the TSX/XML/JSON/TSJ it was loaded from
@@ -234,10 +238,13 @@ export default class TMXTileset extends Tileset {
 			let tileProperty;
 			if (tile.properties) {
 				if (Array.isArray(tile.properties)) {
-					// JSON (new format) — array of { name, value }
+					// JSON (new format) — array of { name, type, value }: a
+					// color or a list is read as in a TMX file, and a string is
+					// kept as it is written
 					tileProperty = {};
-					for (const prop of tile.properties) {
-						tileProperty[prop.name] = prop.value;
+					for (const { name, type = "string", value } of tile.properties) {
+						tileProperty[name] =
+							type === "string" ? value : coerceTMXValue(name, type, value);
 					}
 				} else {
 					// XML format — flat object
