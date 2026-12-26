@@ -154,7 +154,15 @@ export type ApplicationSettings = {
 	 * whether the canvas composites with the page behind it. `false`, the default, makes the front buffer opaque: the clear alpha is 1, WebGPU is configured `alphaMode: "opaque"`, and the canvas renderer clears rather than erases.
 	 *
 	 * Turn it on only when the page is meant to show through, since an opaque surface is the cheaper one to composite and is what a game filling its container wants. With it on the clear alpha becomes 0 and WebGPU switches to `"premultiplied"`, so anything drawn at partial alpha blends with the page rather than with a known background.
+	 *
+	 * It takes the `backgroundColor` setting on `"transparent"` as well: the element holding the canvas is given a background otherwise, black by default, and that is what shows through instead of the page.
 	 * @default false
+	 * @example
+	 * // the page shows wherever the game draws nothing
+	 * const app = new Application(800, 600, {
+	 *     transparent: true,
+	 *     backgroundColor: "transparent",
+	 * });
 	 */
 	transparent: boolean;
 
@@ -617,8 +625,13 @@ export type ApplicationSettings = {
 
 	/**
 	 * the CSS background color of the parent element that holds the canvas.
-	 * Applied during initialization to prevent a white flash before the first render.
+	 * Applied during initialization to prevent a white flash before the first render,
+	 * unless the element has a background already.
 	 * Set to `"transparent"` to disable, or any valid CSS color value.
+	 *
+	 * It is behind the canvas, not in the game: the color a frame starts from is
+	 * {@link Renderer#backgroundColor}. With `transparent: true`,
+	 * set it to `"transparent"`, or it shows in place of the page.
 	 * @default "#000000"
 	 */
 	backgroundColor: string;
