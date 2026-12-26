@@ -225,6 +225,8 @@ or the `#webgpu` / `#webgl` URI fragment on a page you can open by hand.
 | with `transparent: true` the game is still on black, not on the page | the element holding the canvas has a background: set `backgroundColor: "transparent"` too |
 | a textured OBJ + MTL mesh is a white silhouette on Canvas | melonJS older than 20.14 filled it with its material color and skipped the texture; update |
 | a low-poly (palette) model looks faceted on Canvas, with faint lines between its triangles | melonJS older than 20.14 filled each of its triangles with one texel; update |
+| a half transparent background is brighter on WebGL and WebGPU than on Canvas | melonJS older than 20.25; update |
+| on WebGPU, a camera with a post effect keeps showing the last frame once its scene is empty | melonJS older than 20.25; update |
 | shader works on one machine only | GLSL-only effect, AUTO chose WebGPU elsewhere — the console carries the warning |
 | a solid box where an effect should be | carrier drawn while the effect is disabled |
 | nothing renders at all on an old device | `video.WEBGL` pinned; WebGL 1 is rejected, not downgraded |

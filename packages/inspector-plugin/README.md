@@ -138,7 +138,7 @@ With a second screen, the game can have the first to itself. Six panes move out,
 | `?`, or the toolbar's `?` | list these keys over the view | the same |
 | double click on a row of the Scene dock | select it and centre the view on it | the same |
 
-In a 3D scene a click finds meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), and a floor that set `pickable` to false too: that flag keeps a mesh from the game's own picking, not from the inspector.
+A 2D trail is found on its ribbon, not in the empty part of its box. In a 3D scene a click finds meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), and a floor that set `pickable` to false too: that flag keeps a mesh from the game's own picking, not from the inspector.
 
 With **Pick** off in the toolbar, none of the rows about the pointer apply: clicks, drags, the wheel and touches go to the game, and a node is selected from the Scene dock. The view is moved with the keys and the camera bar.
 

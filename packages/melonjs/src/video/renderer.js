@@ -1759,6 +1759,21 @@ export default class Renderer {
 	setViewport(x = 0, y = 0, w, h) {}
 
 	/**
+	 * What a GPU clear writes for a color. A clear is not blended, and the
+	 * frame holds its colors multiplied by their alpha: a half transparent one
+	 * written as it is would come out at full strength.
+	 * @param {Color} color - the color
+	 * @param {boolean} [opaque=false] - write it as it is, with an alpha of 1
+	 * @returns {number[]} the color to write, as `[r, g, b, a]`
+	 * @ignore
+	 * @internal
+	 */
+	_clearValueOf(color, opaque = false) {
+		const [r, g, b, a] = color.toArray();
+		return opaque === true ? [r, g, b, 1] : [r * a, g * a, b * a, a];
+	}
+
+	/**
 	 * Clear the current render target to transparent black (color + stencil).
 	 * Used to prepare FBOs for post-effect capture.
 	 * No-op on Canvas renderer.

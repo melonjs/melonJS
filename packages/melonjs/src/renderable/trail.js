@@ -9,6 +9,8 @@ import Renderable from "./renderable.js";
 /**
  * @import {Vector2d} from "../math/vector2d.ts";
  * @import Renderer from "../video/renderer.js";
+ * @import {Bounds} from "../physics/bounds.ts";
+ * @import Frustum from "../camera/frustum.ts";
  */
 
 // how many colors a textured ribbon is tinted with along its length on
@@ -330,9 +332,77 @@ export default class Trail extends Renderable {
 			this.ancestor.removeChild(this);
 		}
 
+		this.updateBounds();
 		this.inViewport = this._points.length > 1;
 		this.isDirty = this._points.length > 1;
 		return super.update(dt);
+	}
+
+	/**
+	 * Bounds built from the ribbon's own points: its declared size is its
+	 * thickness, and it is drawn where its points are, wherever `pos` is.
+	 * @param {boolean} [absolute=true] - in world coordinates
+	 * @returns {Bounds} this renderable's bounding box
+	 * @ignore
+	 * @internal
+	 */
+	updateBounds(absolute = true) {
+		const points = this._points;
+		// runs during `super()` too, before the fields exist
+		if (points === undefined || points.length === 0) {
+			return super.updateBounds(absolute);
+		}
+		let minX = Infinity;
+		let minY = Infinity;
+		let maxX = -Infinity;
+		let maxY = -Infinity;
+		for (let i = 0; i < points.length; i++) {
+			const { x, y } = points[i];
+			minX = Math.min(minX, x);
+			minY = Math.min(minY, y);
+			maxX = Math.max(maxX, x);
+			maxY = Math.max(maxY, y);
+		}
+		let widest = 0;
+		for (let i = 0; i < this.widthCurve.length; i++) {
+			widest = Math.max(widest, Math.abs(this.widthCurve[i]));
+		}
+		const pad = Math.abs(this.width) * 0.5 * widest;
+		// from `pos`, which a transform turns it about
+		const x = this.pos.x + this.width * this.anchorPoint.x;
+		const y = this.pos.y + this.height * this.anchorPoint.y;
+		const bounds = this.getBounds();
+		bounds.clear();
+		bounds.addFrame(
+			minX - pad - x,
+			minY - pad - y,
+			maxX + pad - x,
+			maxY + pad - y,
+			this.autoTransform === true ? this.currentTransform : undefined,
+		);
+		if (absolute === true) {
+			const { x: absX, y: absY } = this.getAbsolutePosition();
+			bounds.translate(absX, absY);
+		}
+		return bounds;
+	}
+
+	/**
+	 * Asked by a `Camera3d`, whose own test is a sphere round `pos`: the
+	 * ribbon is round its points.
+	 * @param {Frustum} frustum - the camera's
+	 * @returns {boolean} true if the ribbon may be in view
+	 * @ignore
+	 * @internal
+	 */
+	_isInFrustum(frustum) {
+		const { centerX, centerY, width, height } = this.getBounds();
+		return frustum.intersectsSphere(
+			centerX,
+			centerY,
+			this.getAbsolutePosition().z,
+			Math.hypot(width, height) * 0.5,
+		);
 	}
 
 	/**

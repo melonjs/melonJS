@@ -805,7 +805,7 @@ export default class WebGPURenderer extends Renderer {
 		this.stencilMode = "none";
 		this.maskLevel = 0;
 
-		const [r, g, b, a] = this.backgroundColor.toArray();
+		const [r, g, b, a] = this._clearValueOf(this.backgroundColor);
 		// frame start clears every attachment half, depth included
 		this.pendingDepthClear = true;
 		this.beginPass({
@@ -2026,7 +2026,7 @@ export default class WebGPURenderer extends Renderer {
 		// (a camera drawn over another camera starts transparent too, so that
 		// one shows through: see `Camera2d#draw`)
 		if (isCamera && !renderable._postEffectOver) {
-			const [r, g, b, a] = this.backgroundColor.toArray();
+			const [r, g, b, a] = this._clearValueOf(this.backgroundColor);
 			this.setRenderTarget(rt, {
 				clear: true,
 				clearValue: { r, g, b, a },
@@ -2068,6 +2068,13 @@ export default class WebGPURenderer extends Renderer {
 		// the key is about to be handed back to the pool — so this is the only
 		// moment they can be drawn where they belong.
 		this.flushTransparentPass();
+
+		// The target's clear waits for the pass its first draw opens. With
+		// nothing drawn there was none, and the effects read what the target
+		// held before: the last frame that had something in it
+		if (this.pendingColorClear) {
+			this.ensurePass();
+		}
 
 		const isCamera = renderable._postEffectManaged;
 		const pool = this._renderTargetPool;
@@ -2732,17 +2739,17 @@ export default class WebGPURenderer extends Renderer {
 
 		let rgba;
 		if (color instanceof Color) {
-			rgba = color.toArray();
+			rgba = this._clearValueOf(color, opaque);
 		} else {
 			const _color = colorPool.get();
-			rgba = _color.parseCSS(color).toArray();
+			rgba = this._clearValueOf(_color.parseCSS(color), opaque);
 			colorPool.release(_color);
 		}
 		const slot = this.uniformRing.pushClearColor(
 			rgba[0],
 			rgba[1],
 			rgba[2],
-			opaque === true ? 1.0 : rgba[3],
+			rgba[3],
 		);
 		const pipeline = this.pipelineCache.get(
 			"clear",

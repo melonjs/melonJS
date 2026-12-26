@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0] - _unreleased_
+
+### Added
+- Inspector dock and query: a Trail section for a `Trail` and a `Trail3d`: points, thickness, colors, and a 2D one's texture and how it is laid
+
+### Fixed
+- Viewport and query: a 2D trail is found where its ribbon is, and outlined there (with melonJS 20.25)
+
 ## [0.3.1] - _2026-12-26_
 
 ### Fixed

@@ -11,6 +11,9 @@
 
 ### Fixed
 - Canvas: with `transparent: true` the page shows through and each frame replaces the last one, as on WebGL. The canvas was filled with black and never erased, so everything that moved left a trail (thanks @Claniel)
+- Trail: a 2D trail no longer disappears while the game is paused with the camera away from the world's origin, and `getBounds()` gives the box around its ribbon, no longer one the size of its `width` at the origin
+- WebGPU: a camera with a post effect shows its background once nothing is left to draw. It kept the last frame that had something in it on the screen
+- WebGL, WebGPU: a half transparent background color (`renderer.backgroundColor`, a container's, `clearColor()`) is as bright as on Canvas. It was drawn at full strength
 - Color: a malformed color with a very long run of digits no longer blocks the page while it is read
 - TypeScript: a `Collectable` accepts the settings of a `Sprite` (`image`, `framewidth`...), and `onLoaded` and `objects` of `level.load()` no longer ask for the type of their parameter
 

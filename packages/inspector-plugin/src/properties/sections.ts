@@ -28,6 +28,7 @@ import { asObject, call, read } from "../util/read.ts";
 import { isReference } from "./references.ts";
 import { field } from "./rows.ts";
 import { effectsOf } from "./shaders.ts";
+import { isTrail, TRAIL } from "./trail.ts";
 import { TRANSFORM } from "./transform.ts";
 
 // a property that reads one field of the renderable's physics body
@@ -525,6 +526,10 @@ export function defaultGroups(context: PickContext): InspectorGroup[] {
 			title: "Extrusion",
 			properties: (target) =>
 				extrusionOf(target) === undefined ? [] : EXTRUSION,
+		},
+		{
+			title: "Trail",
+			properties: (target) => (isTrail(target) ? TRAIL : []),
 		},
 		{
 			title: "Physics body",
