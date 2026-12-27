@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Ellipse, Polygon, Rect, Renderable, Vector2d } from "../src/index.js";
+import {
+	Ellipse,
+	Line,
+	Polygon,
+	Rect,
+	Renderable,
+	Vector2d,
+} from "../src/index.js";
 import {
 	testEllipseEllipse,
 	testEllipsePolygon,
@@ -464,6 +471,30 @@ describe("Physics : SAT (Separating Axis Theorem)", () => {
 					expect(answers[1]).toEqual(answers[0]);
 				}
 			}
+		});
+	});
+
+	describe("a shape whose points are all the same", () => {
+		const at = () => {
+			return [new Vector2d(4, 4), new Vector2d(4, 4)];
+		};
+		it.each([
+			["a line", new Line(0, 0, at())],
+			["a polygon", new Polygon(0, 0, [...at(), new Vector2d(4, 4)])],
+		])("%s: a circle meets it as a point", (_, shape) => {
+			const objA = createMockRenderable(0, 0);
+			const objB = createMockRenderable(0, 0);
+			// it hit a circle anywhere
+			const far = new Ellipse(500, 4, 20, 20);
+			expect(testPolygonEllipse(objA, shape, objB, far)).toBe(false);
+			const near = new Ellipse(12, 4, 20, 20);
+			const response = new ResponseObject();
+			expect(testPolygonEllipse(objA, shape, objB, near, response)).toBe(true);
+			expect(response.overlap).toBeCloseTo(2);
+			expect(response.overlapN.x).toBe(1);
+			expect(response.overlapN.y).toBe(0);
+			expect(response.aInB).toBe(true);
+			expect(response.bInA).toBe(false);
 		});
 	});
 
