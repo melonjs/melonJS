@@ -467,9 +467,9 @@ renderer.fill();
   hole wound the same way fills in. Draw separate shapes with separate fills.
 - **`parseSVGPath` reads absolute commands only** (`M L H V Q C A Z`). A
   lowercase, relative command is read as its absolute twin, so a path
-  exported with relative commands comes out scrambled, and `H` / `V` take an
-  OFFSET from the pen, not the coordinate SVG means. Export absolute
-  coordinates.
+  exported with relative commands comes out scrambled. Export absolute
+  coordinates. Before 20.25.1 `H` / `V` took an OFFSET from the pen, not the
+  coordinate SVG means.
 - **The engine's `Path2D` class is not exported.** `new Path2D()` in a game is
   the browser's own, which `fill()` / `stroke()` refuse as invalid geometry:
   use `renderer.path2D`.
@@ -655,7 +655,7 @@ const data = await rt.toImageData(0, 0, w, h);
 | the background shows in the top corners under `pitch` or `followRotation` | the view sees past the map there: more ground round it |
 | a 2D camera tilts the other way since 20.24 | a positive `roll` now turns the camera clockwise, as on a `Camera3d`: change its sign |
 | a `rotate()` or `scale()` on the camera is lost | `roll` owns the camera's `currentTransform` and rebuilds it; use `roll` and `zoom` |
-| an SVG path from an editor comes out scrambled | `parseSVGPath` reads absolute commands only, and `H` / `V` as offsets |
+| an SVG path from an editor comes out scrambled | `parseSVGPath` reads absolute commands only; before 20.25.1 it also read `H` / `V` as offsets from the pen |
 | an SVG path with its numbers run together (`10-5`, `20.5.5`) loses points | before 20.20 `parseSVGPath` split numbers on spaces and commas only; upgrade |
 | a stroked round rectangle with a large radius (a pill) is scrambled on WebGL or WebGPU | before 20.20 `strokeRoundRect` did not limit the radius to half the shorter side as the fill does; upgrade |
 | a hole that starts with a curve is torn open, `arcTo()` loops round a corner to the left, or part of an `ellipse()` is closed by a line | before 20.24 the engine's `Path2D` differed from the browser's there: `renderer.path2D` on every renderer, `renderer.arcTo()` and the curves on WebGL and WebGPU; upgrade |

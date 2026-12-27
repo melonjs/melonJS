@@ -13,7 +13,7 @@ import {
 import { createExampleComponent } from "../utils";
 import { SHAPES, type Shape } from "./shapes";
 
-const COLUMNS = 8;
+const COLUMNS = 9;
 const ROWS = SHAPES.length / COLUMNS;
 
 type Renderer = WebGLRenderer | CanvasRenderer;

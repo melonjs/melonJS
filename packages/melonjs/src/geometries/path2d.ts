@@ -103,8 +103,8 @@ class Path2D {
 	 * Supported commands:
 	 * - **M** x y — move to (starts a new sub-path)
 	 * - **L** x y — line to
-	 * - **H** dx — horizontal line (relative offset from current x)
-	 * - **V** dy — vertical line (relative offset from current y)
+	 * - **H** x — horizontal line to that x
+	 * - **V** y — vertical line to that y
 	 * - **Q** cx cy x y — quadratic Bézier curve
 	 * - **C** cx1 cy1 cx2 cy2 x y — cubic Bézier curve
 	 * - **A** rx ry xRot largeArc sweep x y — elliptical arc
@@ -241,12 +241,12 @@ class Path2D {
 					}
 					break;
 				case "H":
-					// H take 1 coordinate, relative to the current pen position
-					this.lineTo(startPoint.x + coordinates[0], startPoint.y);
+					// H takes 1 coordinate, the x to draw a horizontal line to
+					this.lineTo(coordinates[0], startPoint.y);
 					break;
 				case "V":
-					// V take 1 coordinate, relative to the current pen position
-					this.lineTo(startPoint.x, startPoint.y + coordinates[0]);
+					// V takes 1 coordinate, the y to draw a vertical line to
+					this.lineTo(startPoint.x, coordinates[0]);
 					break;
 				case "M":
 					// M takes 2 coordinates (starts a new sub-path)
