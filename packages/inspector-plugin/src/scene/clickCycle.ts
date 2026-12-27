@@ -5,8 +5,9 @@ const SAME_SPOT = 3;
 
 /**
  * Which of the things under a click it selects: the one on top, and at the
- * next click on the same spot the one under what is selected, round to the
- * top again after the last. It remembers where the last click was.
+ * next click on the same spot the one under what is selected. After the last
+ * comes nothing, so clicking on lets go of the selection, then the one on top
+ * again. It remembers where the last click was.
  */
 export class ClickCycle {
 	private lastX = Number.NaN;
@@ -17,7 +18,8 @@ export class ClickCycle {
 	 * @param current - what is selected now, or `null`
 	 * @param x - where the click landed, in screen pixels
 	 * @param y - where the click landed, in screen pixels
-	 * @returns what the click selects, or `null` for a click on nothing
+	 * @returns what the click selects, or `null` for nothing: there is nothing
+	 * there, or the last of what is there was selected
 	 */
 	next(
 		hits: readonly Renderable[],
@@ -32,6 +34,6 @@ export class ClickCycle {
 			return null;
 		}
 		const index = current === null ? -1 : hits.indexOf(current);
-		return sameSpot && index !== -1 ? hits[(index + 1) % hits.length] : hits[0];
+		return sameSpot && index !== -1 ? (hits[index + 1] ?? null) : hits[0];
 	}
 }

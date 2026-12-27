@@ -223,11 +223,13 @@ export class SceneModel extends Store {
 	}
 
 	/**
-	 * Select the node of a line.
+	 * A click on a line: select its node, or let go of it when it is the one
+	 * selected.
 	 * @param target - the node
 	 */
 	select(target: Renderable): void {
-		this.options.selection.set(target);
+		const { selection } = this.options;
+		selection.set(selection.target === target ? null : target);
 	}
 
 	/**

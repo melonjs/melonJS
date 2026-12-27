@@ -117,7 +117,7 @@ With a second screen, the game can have the first to itself. Six panes move out,
 
 | | 2D | 3D (`Camera3d`) |
 |---|---|---|
-| click | select what is under the pointer; again on the same spot, what is under that | the same, among meshes |
+| click | select what is under the pointer; again on the same spot, what is under that, and nothing after the last | the same, among meshes |
 | drag | slide the view | orbit around what the camera looks at |
 | right-drag, or Shift and drag | slide the view | slide the view |
 | wheel, or a pinch | zoom, around the pointer | go closer or further |
@@ -136,6 +136,7 @@ With a second screen, the game can have the first to itself. Six panes move out,
 | `[` / `]`, or the toolbar's arrows | back to what was selected before, and forward again | the same |
 | `Esc` | clear the selection (or put the list of keys away) | the same |
 | `?`, or the toolbar's `?` | list these keys over the view | the same |
+| click on a row of the Scene dock | select it, or let go of it when it is selected | the same |
 | double click on a row of the Scene dock | select it and centre the view on it | the same |
 
 A 2D trail is found on its ribbon, not in the empty part of its box. In a 3D scene a click finds meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), and a floor that set `pickable` to false too: that flag keeps a mesh from the game's own picking, not from the inspector.

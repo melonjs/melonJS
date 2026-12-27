@@ -1207,6 +1207,9 @@ describe.each([
 			expect(inspector.selection.target).toBe(back);
 			click(130, 120);
 			expect(inspector.selection.target).toBe(zone);
+			// the last one there: the next click lets go of it
+			click(130, 120);
+			expect(inspector.selection.target).toBeNull();
 			click(130, 120);
 			expect(inspector.selection.target).toBe(front);
 			click(300, 20);
@@ -1818,6 +1821,32 @@ describe.each([
 			filter.value = "container";
 			filter.dispatchEvent(new Event("input"));
 			expect(rows()).toEqual(["rootContainer", "group"]);
+		});
+
+		it("lets go of the selection at a click on its row, and keeps it at a double click", () => {
+			inspector.open();
+			inspector.select(back);
+			const row = (): HTMLElement => {
+				const found = Array.from(
+					document.querySelectorAll<HTMLElement>(".mji-row"),
+				).find((node) => {
+					return node.querySelector(".mji-name")?.textContent === "back";
+				});
+				if (found === undefined) {
+					throw new Error("no row");
+				}
+				return found;
+			};
+			row().click();
+			expect(inspector.selection.target).toBeNull();
+			expect(document.querySelector(".mji-row.mji-selected")).toBeNull();
+			row().click();
+			expect(inspector.selection.target).toBe(back);
+			// a browser's double click: two clicks, then the event
+			row().click();
+			row().click();
+			row().dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+			expect(inspector.selection.target).toBe(back);
 		});
 
 		it("shows the selection's properties, and a game's own fields", () => {

@@ -6,6 +6,7 @@
 - Inspector dock and query: a Trail section for a `Trail` and a `Trail3d`: points, thickness, colors, and a 2D one's texture and how it is laid
 
 ### Fixed
+- Viewport and Scene dock: a click lets go of what is selected: on its row of the Scene dock, or on the game once everything under the pointer was gone through, where it went round to the one on top again and `Esc` was the only way
 - Viewport and query: a 2D trail is found where its ribbon is, and outlined there (with melonJS 20.25)
 
 ## [0.3.1] - _2026-12-26_
