@@ -55,9 +55,11 @@ export function playAt(name: string, x: number, y: number, volume = 1) {
 let lastStep = -1;
 // random footstep, never the same one twice in a row
 export function footstep() {
-	let next = math.random(0, SFX.steps.length);
-	if (next === lastStep) {
-		next = (next + 1) % SFX.steps.length;
+	// pick among the other steps: bumping a repeat to the next one made that
+	// step twice as likely, so the walk drifted 0, 1, 2, 3...
+	let next = math.random(0, SFX.steps.length - (lastStep < 0 ? 0 : 1));
+	if (lastStep >= 0 && next >= lastStep) {
+		next++;
 	}
 	lastStep = next;
 	audio.play(SFX.steps[next], false, null, 0.28);
