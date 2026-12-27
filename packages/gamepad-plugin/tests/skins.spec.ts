@@ -1,6 +1,7 @@
 import {
 	Application,
 	Camera2d,
+	CanvasRenderTarget,
 	ColorLayer,
 	event,
 	Stage,
@@ -17,6 +18,7 @@ import {
 	describe,
 	expect,
 	it,
+	vi,
 } from "vitest";
 import { GamepadPlugin, type GamepadPluginOptions } from "../src/index.ts";
 
@@ -247,6 +249,49 @@ describe.each([
 		const rgb = await pixel(240, 100);
 		expect(rgb[0]).toBeGreaterThan(100);
 		expect(rgb[2]).toBeGreaterThan(100);
+	});
+
+	it("draws a label again only when it changes", async () => {
+		gamepad.buttons[0].label = "I";
+		await pixel(240, 100);
+		// what sends the label's picture to the GPU again
+		const uploads = vi.spyOn(CanvasRenderTarget.prototype, "invalidate");
+		try {
+			const before = await pixel(240, 100);
+			await pixel(240, 100);
+			expect(uploads).not.toHaveBeenCalled();
+			expect(before[0]).toBeGreaterThan(100);
+
+			// blank where the "I" was, between the two bars
+			gamepad.buttons[0].label = "I I";
+			expect(await pixel(240, 100)).toEqual([0, 0, 255]);
+			expect(uploads).toHaveBeenCalled();
+
+			uploads.mockClear();
+			await pixel(240, 100);
+			expect(uploads).not.toHaveBeenCalled();
+		} finally {
+			uploads.mockRestore();
+		}
+	});
+
+	it("keeps the label on a floating button that moves", async () => {
+		create({
+			sticks: 0,
+			buttons: [
+				{ radius: 24, floating: true, area: "screen", region: "button" },
+			],
+		});
+		gamepad.buttons[0].label = "I";
+		for (const [x, y] of [
+			[100, 60],
+			[200, 140],
+		]) {
+			pointer("pointerdown", x, y);
+			expect((await pixel(x, y))[0]).toBeGreaterThan(100);
+			event.emit(event.GAME_BEFORE_UPDATE, performance.now());
+			pointer("pointerup", x, y);
+		}
 	});
 
 	it("mixes skinned and shape parts", async () => {
