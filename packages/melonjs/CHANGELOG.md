@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.25.1] (melonJS 2) - _unreleased_
+
+### Fixed
+- Path2D: `H` and `V` in `parseSVGPath()` draw to the coordinate they are given, as in SVG and in a browser's `Path2D`, not that far from the pen: `M 10 10 H 100 V 100 H 10 Z` is a square. A path written around the old reading needs the coordinate itself: `M 10 20 H 40` where it had `H 30` (thanks @seifeddineamireche)
+
 ## [20.25.0] (melonJS 2) - _2026-12-27_
 
 **Highlights:** a `Trail` can wear a picture: a sword slash, a rope or a chain that bends along its path, on WebGPU, WebGL and Canvas. And with the Spine plugin 4.2, Spine characters stand in a 3D scene: they turn to face the camera as a `Sprite3d` billboard does, hide behind what is in front of them, and cast a shadow on the ground.

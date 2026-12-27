@@ -107,9 +107,9 @@ describe("Path2D", () => {
 
 		it("should parse H command as horizontal line", () => {
 			path.parseSVGPath("M 10 20 H 50");
-			// H 50 means move x by 50 from current position
+			// H 50 is the line to x = 50, at the current y
 			expect(path.points.length).toBeGreaterThanOrEqual(2);
-			expect(path.points[1].x).toBe(60);
+			expect(path.points[1].x).toBe(50);
 			expect(path.points[1].y).toBe(20);
 		});
 
@@ -117,7 +117,27 @@ describe("Path2D", () => {
 			path.parseSVGPath("M 10 20 V 30");
 			expect(path.points.length).toBeGreaterThanOrEqual(2);
 			expect(path.points[1].x).toBe(10);
-			expect(path.points[1].y).toBe(50);
+			expect(path.points[1].y).toBe(30);
+		});
+
+		it("REGRESSION: H and V go to the coordinate given, as in SVG", () => {
+			// a 90 x 90 square, whose corner is not at the origin: read as
+			// offsets from the pen, it went to (110, 10), (110, 110), (120, 110)
+			path.parseSVGPath("M 10 10 H 100 V 100 H 10 Z");
+			expect(
+				path.points
+					.filter((_, i) => {
+						return i % 2 === 1;
+					})
+					.map((p) => {
+						return [p.x, p.y];
+					}),
+			).toEqual([
+				[100, 10],
+				[100, 100],
+				[10, 100],
+				[10, 10],
+			]);
 		});
 
 		it("should parse Q command and generate interpolated points", () => {
@@ -919,15 +939,15 @@ describe("Path2D", () => {
 			// same pen-tracking fix as the A command, exercised through H and V
 			path.parseSVGPath(
 				"M 0 0 L 100 0 L 100 100 L 0 100 Z " + // outer
-					"M 25 25 H 50 V 50 H -50 V -50 Z", // hole via relative H/V
+					"M 25 25 H 75 V 75 H 25 V 25 Z", // hole via H/V
 			);
 			expect(path.subPaths.length).toBe(1);
 			const boundary = path.subPaths[0];
 			// the hole starts exactly at the M target (25,25)
 			expect(path.points[boundary].x).toBe(25);
 			expect(path.points[boundary].y).toBe(25);
-			// first H is relative to the pen (25,25) -> (75,25), NOT to the outer
-			// contour's last point
+			// first H keeps the y of the pen (25,25) -> (75,25), NOT the one of
+			// the outer contour's last point
 			expect(path.points[boundary + 1].x).toBe(75);
 			expect(path.points[boundary + 1].y).toBe(25);
 		});
