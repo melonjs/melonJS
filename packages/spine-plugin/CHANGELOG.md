@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.2.0 - _unreleased_
+## 4.2.0 - _2026-12-27_
 
 ### Added
 - `billboard`, a setting and a property of a Spine object: under a `Camera3d`, on WebGL and WebGPU, the skeleton turns around its position to face the camera, so one that orbits no longer sees it edge-on. `true` or `"cylindrical"` keeps it upright, for a character in a 2.5D scene, and `"spherical"` faces the camera on all axes, for one that pitches too; `false`, the default, leaves it flat in its XY plane (thanks @fcfim)

@@ -1,6 +1,8 @@
 # Changelog
 
-## [20.25.0] (melonJS 2) - _unreleased_
+## [20.25.0] (melonJS 2) - _2026-12-27_
+
+**Highlights:** a `Trail` can wear a picture: a sword slash, a rope or a chain that bends along its path, on WebGPU, WebGL and Canvas. And with the Spine plugin 4.2, Spine characters stand in a 3D scene: they turn to face the camera as a `Sprite3d` billboard does, hide behind what is in front of them, and cast a shadow on the ground.
 
 ### Added
 - Trail: a `texture` option (an image, a loader key, or a `TextureAtlas` with the name of a `region`) draws an image along the ribbon, for a sword slash, a rope or a chain. `textureMode` stretches it over the whole ribbon, tiles it, or fits a whole number of repeats, `color` and `gradient` tint it, and `setTexture()` changes it ([#1383](https://github.com/melonjs/melonJS/issues/1383)) (thanks @fcfim)

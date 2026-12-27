@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.0] - _unreleased_
+## [0.4.0] - _2026-12-27_
 
 ### Added
 - Inspector dock and query: a Trail section for a `Trail` and a `Trail3d`: points, thickness, colors, and a 2D one's texture and how it is laid
