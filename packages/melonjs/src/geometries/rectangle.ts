@@ -192,14 +192,13 @@ export class Rect extends Polygon {
 		const x1 = Math.min(this.left, rect.left);
 		const y1 = Math.min(this.top, rect.top);
 
-		this.resize(
-			Math.max(this.right, rect.right) - x1,
-			Math.max(this.bottom, rect.bottom) - y1,
-		);
+		const width = Math.max(this.right, rect.right) - x1;
+		const height = Math.max(this.bottom, rect.bottom) - y1;
 
+		// move first: resizing updates the bounds from the current position
 		this.pos.set(x1, y1);
 
-		return this;
+		return this.resize(width, height);
 	}
 
 	/**

@@ -23,6 +23,7 @@
 - Tiled: an image layer hidden in Tiled stays hidden when the map is a TMX file. Its `visible="0"` was read as shown, so the layer was drawn, at full opacity unless it had one of its own (thanks @Claniel)
 - Tiled: a custom color property that is not opaque has the right color when the map is a TMX file. Its alpha was moved twice, and a half transparent red came out blue. An empty color or file property is empty there too, not `true`
 - Tiled: a custom color property of a tile has the right color when the map or the tileset is a JSON file, and a list property holds its values. Both were left as Tiled writes them
+- Rect: `getBounds()` is right after `union()` with a rectangle further left or up. The bounds kept the old top left corner, with the new size
 
 ## [20.24.2] (melonJS 2) - _2026-12-26_
 
