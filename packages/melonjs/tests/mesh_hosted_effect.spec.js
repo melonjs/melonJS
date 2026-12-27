@@ -293,6 +293,40 @@ fn apply(color : vec4f, uv : vec2f) -> vec4f { return color; }
 		// (its branch writes the CPU mirror the snapshot uploads), so on WebGL
 		// a mesh effect's `uTime` sat frozen at 0 while the animated texture
 		// underneath made it easy to miss.
+		it("draws a queued mesh with the values captured for it, in WGSL", () => {
+			const fx = new ShaderEffect(
+				{ shaderLanguage: "wgsl" },
+				{
+					wgsl: `
+struct Fx { uPaint : vec3f, uAmount : f32, };
+@group(3) @binding(0) var<uniform> fx : Fx;
+fn apply(color : vec4f, uv : vec2f) -> vec4f {
+	return vec4f(fx.uPaint * fx.uAmount, color.a);
+}`,
+				},
+			);
+			const uploaded = () => {
+				return Array.from(fx.wgslRealization.f32.slice(0, 4));
+			};
+			const paint = [1, 0, 0];
+			fx.setUniform("uPaint", paint);
+			fx.setUniform("uAmount", 1);
+			const captured = new Map();
+			fx._captureUniforms(captured);
+
+			paint[0] = 0;
+			paint[1] = 1;
+			fx.setUniform("uPaint", paint);
+			fx.setUniform("uAmount", 0.5);
+
+			let drawn;
+			fx._drawWithUniforms(captured, () => {
+				drawn = uploaded();
+			});
+			expect(drawn).toEqual([1, 0, 0, 1]);
+			expect(uploaded()).toEqual([0, 1, 0, 0.5]);
+		});
+
 		it("records setTime for replay, not just setUniform", () => {
 			const effect = new ShaderEffect(
 				{ shaderLanguage: "glsl", gl: undefined },

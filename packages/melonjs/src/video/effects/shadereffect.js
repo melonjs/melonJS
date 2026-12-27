@@ -557,6 +557,63 @@ export default class ShaderEffect {
 	}
 
 	/**
+	 * Copy the values this effect holds now, for a draw that happens later.
+	 * @param {Map<string, *>} into - what to copy them to, emptied first
+	 * @ignore
+	 * @internal
+	 */
+	_captureUniforms(into) {
+		into.clear();
+		const realization = this.wgslRealization;
+		for (const [name, value] of realization?.values ??
+			this._uniformValues ??
+			[]) {
+			// the realization keeps copies of its own, the GLSL side what it
+			// was given: an array there is the caller's, free to change
+			const held = value?.val ?? value;
+			into.set(
+				name,
+				realization === undefined && typeof held?.slice === "function"
+					? held.slice()
+					: held,
+			);
+		}
+	}
+
+	/**
+	 * Draw a mesh with the values captured for it, and put back the ones the
+	 * effect holds.
+	 * @param {Map<string, *>} values - from {@link ShaderEffect#_captureUniforms}
+	 * @param {Function} draw - what to draw
+	 * @ignore
+	 * @internal
+	 */
+	_drawWithUniforms(values, draw) {
+		const realization = this.wgslRealization;
+		if (realization === undefined) {
+			// a mesh's program takes them from here as it is bound
+			const held = this._uniformValues;
+			this._uniformValues = values;
+			try {
+				draw();
+			} finally {
+				this._uniformValues = held;
+			}
+			return;
+		}
+		const held = new Map(realization.values);
+		const write = (value, name) => {
+			realization.setUniform(name, value);
+		};
+		values.forEach(write);
+		try {
+			draw();
+		} finally {
+			held.forEach(write);
+		}
+	}
+
+	/**
 	 * Set the shader's `uTime` uniform (elapsed time, in seconds). A convenience
 	 * over `setUniform("uTime", ...)`; call it once per frame from your update
 	 * loop to animate a shader that declares `uniform float uTime` (e.g. scrolling

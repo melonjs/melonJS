@@ -807,6 +807,57 @@ describe("the transparent pass (#1516)", () => {
 			}
 		});
 
+		it("keeps the values an effect had for each mesh sharing it", (ctx) => {
+			requireWebGL(ctx);
+			// The replay read the effect's values as they were by then, so
+			// every mesh sharing one came out with those of the last drawn.
+			// An opaque mesh is drawn at once and always had its own.
+			setup();
+			const fx = new ShaderEffect(
+				renderer,
+				`
+				uniform vec3 uPaint;
+				uniform float uTime;
+				vec4 apply(vec4 color, vec2 uv) {
+					return vec4(uPaint * color.a * uTime, color.a);
+				}
+			`,
+			);
+			fx.shared = true;
+			try {
+				// the array is the caller's, which may write into it again
+				const paint = new Float32Array([1, 0, 0]);
+				const paintAt = (x, r, g, time) => {
+					const mesh = quad(8);
+					mesh.transparent = true;
+					mesh.pos.x = x;
+					mesh.addPostEffect(fx);
+					paint[0] = r;
+					paint[1] = g;
+					fx.setUniform("uPaint", paint);
+					fx.setTime(time);
+					draw(mesh);
+				};
+				paintAt(-32, 1, 0, 1);
+				paintAt(0, 0, 1, 1);
+				paintAt(32, 1, 1, 0.5);
+				renderer.flushTransparent();
+
+				const at = (x) => {
+					return Array.from(readPixel(SIZE / 2 + x)).slice(0, 3);
+				};
+				expect(at(-32)).toEqual([255, 0, 0]);
+				expect(at(0)).toEqual([0, 255, 0]);
+				expect(at(32)[0]).toBeCloseTo(128, -1);
+				expect(at(32)[1]).toBeCloseTo(128, -1);
+				// what the game set last is still what the effect holds
+				expect(fx._uniformValues.get("uPaint")).toBe(paint);
+				expect(fx._uniformValues.get("uTime")).toBe(0.5);
+			} finally {
+				fx.destroy();
+			}
+		});
+
 		it("replays an ordinary mesh with no shader at all", (ctx) => {
 			requireWebGL(ctx);
 			// the restore has to put back what was there, including nothing

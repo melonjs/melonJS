@@ -69,7 +69,9 @@ const _dirtySpan = [0, 0];
  */
 
 /**
- * A {@link Mesh} drawn many times from one copy of its geometry.
+ * A {@link Mesh} drawn many times from one copy of its geometry: the first
+ * choice for scenery that repeats, trees, plants, rocks or fences, whatever the
+ * count. Make one for each kind.
  *
  * Ordinary meshes pay for every repeat: a forest of five thousand trees is
  * five thousand geometries on the GPU, each re-uploaded when it changes. An
@@ -124,6 +126,9 @@ const _dirtySpan = [0, 0];
  *   to be declared up front with `instanceColors` and set through
  *   {@link InstancedMesh#setInstanceColor}.
  *
+ * A model with several materials cannot be drawn by one: give it a single
+ * material, with a palette of flat colours as its texture.
+ *
  * So the question is not how many there are, but whether the game addresses
  * them **individually**. Scenery — trees, rocks, grass, debris — instances
  * cleanly, because nothing ever asks about one of them. Collision-tested props
@@ -134,22 +139,32 @@ const _dirtySpan = [0, 0];
  * @augments Mesh
  * @category Rendering
  * @example
+ * const scale = 100;                     // pixels to a unit of the model
  * const forest = new me.InstancedMesh(0, 0, {
- *     model: "tree",
- *     material: "tree",
- *     width: 64,
+ *     model: "tree",                     // a preloaded glTF, in one material
+ *     scale,
  *     lit: true,
- *     instanceCount: 5000,     // pre-allocate
+ *     instanceCount: 5000,               // pre-allocate
  *     instanceColors: true,
- *     instanceData: true,
  * });
  *
- * const placement = new me.Matrix3d();   // one scratch — zero allocation
+ * const up = new me.Vector3d(0, 1, 0);
+ * const placement = new me.Matrix3d();   // one scratch, reused
+ * const color = new me.Color();
  * for (let i = 0; i < forest.instanceCount; i++) {
- *     placement.identity().translate(x, y, z).scale(s);
+ *     const x = me.math.randomFloat(-9000, 9000);
+ *     const z = me.math.randomFloat(-9000, 9000);
+ *     const size = me.math.randomFloat(0.8, 1.4);
+ *     // in the space of the model: its units, and a glTF's z reversed
+ *     placement
+ *         .identity()
+ *         .translate(x / scale, 0, -z / scale)
+ *         .rotate(me.math.randomFloat(0, me.math.TAU), up)
+ *         .scale(size, size, size);
  *     forest.setInstance(i, placement);
- *     forest.setInstanceColor(i, autumnTint);
- *     forest.setInstanceData(i, windPhase, seed, 0, 0);
+ *     // no two of quite the same green
+ *     const shade = me.math.random(190, 256);
+ *     forest.setInstanceColor(i, color.setColor(shade, 255, shade));
  * }
  *
  * // draw only the nearest 1200 — no re-upload, just a smaller draw
