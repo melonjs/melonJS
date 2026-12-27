@@ -387,6 +387,9 @@ const app = new Application(1024, 576, {
 });
 ```
 
+On a phone, prefer the second in a heavy scene: MSAA costs a lot there. With
+`antiAlias: !device.isMobile`, a computer keeps its smooth edges.
+
 ## Symptoms
 
 | symptom | cause |

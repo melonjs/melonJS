@@ -14,10 +14,14 @@ export const UNIT = 100;
 /** how far the raptor runs in a metre of score, in pixels */
 export const METRE = 100;
 
-/** the name the font is loaded under */
-export const FONT = "Kenney Future";
+/** the bitmap fonts: the same letters, one picture for each size */
+export const FONTS = {
+	title: "raptor-rush-title",
+	body: "raptor-rush-body",
+	small: "raptor-rush-small",
+};
 
-/** the outlines, of the models and of the text */
+/** the outlines of the models: those of the text are in its pictures */
 export const INK = "#1d1633";
 
 const { PLAYER_OBJECT, WORLD_SHAPE, ENEMY_OBJECT, COLLECTABLE_OBJECT } =

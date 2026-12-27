@@ -402,6 +402,30 @@ until something is actually using it.
 if (app.renderer.supportsHDR === false) { /* grade for a chain that clamps */ }
 ```
 
+## Phones: turn anti-aliasing off in a heavy 3D scene
+
+A game can start at 60 frames a second on a phone and lose them once the phone
+is hot, so play for a few minutes before calling it fast enough. In a 3D scene
+with post effects, `antiAlias: true` can be most of what the graphics chip does
+for a frame, above all in Safari:
+
+```js
+import { Application, Camera3d, device } from "melonjs";
+
+const app = new Application(1280, 720, {
+	cameraClass: Camera3d,
+	antiAlias: !device.isMobile,
+	textureFilter: "linear", // or the textures turn blocky with it
+});
+```
+
+The price is jagged edges, and a frame stretched to the screen with hard edges:
+see "A 3D setup" in `melonjs-display-and-scaling`. `textureFilter: "linear"`
+keeps the textures of the models smooth, mipmaps included.
+
+Then cut the triangles: a small plant repeated fifty times rarely needs more
+than a few hundred.
+
 ## Where the costs actually are
 
 In rough order for a typical 2D game:
@@ -427,7 +451,9 @@ In rough order for a typical 2D game:
 | off-screen enemies stop moving | `update()` and built-in physics both gate on `inViewport`; set `alwaysUpdate` |
 | a HUD element vanishes | `floating` is culled against the screen rect, and it sits outside it |
 | everything updates even when idle | `update()` returning `true` unconditionally |
+| 60 fps on a phone at first, less after a while | it gets hot and slows itself down: less work per frame, starting with `antiAlias` in 3D (see "Phones") |
 | memory grows with long music | missing `stream: true` |
+| memory grows on Safari while a score counts | a `Text` in a web font that changes often: use a `BitmapText` (see `melonjs-ui-and-text`) |
 | slow only on some machines | Canvas fallback — no GPU tilemap path |
 | a freeze the first time a level shows, never again | shader variants linking on first draw — warm them behind the loading screen |
 | a freeze the first time an effect appears mid-play (a shield, a hit flash) | the effect attached in the same frame it is drawn — attach it when the pool is built, so the warm-up has a frame to finish |

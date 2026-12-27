@@ -6,6 +6,22 @@ license: MIT
 
 # UI, HUD and text
 
+## `BitmapText` first, `Text` when it has to be
+
+In a game, prefer `BitmapText`: its letters come from a picture loaded with the
+other assets, so they look the same in every browser, and changing the words
+redraws and uploads nothing. `Text` paints the words into a canvas of its own
+and uploads that again at each change.
+
+Use `Text` for what a bitmap font cannot do: words in any language or typed by
+the player, a gradient set in code, or a quick prototype. An outline is no
+reason: bake it into the letters.
+
+Make a bitmap font once with any BMFont tool, near each size it is shown at: a
+title and a HUD want a page each, and one stretched far looks soft. White
+letters take any `fillStyle`, but the tint darkens a baked outline too, so bake
+the color in where that shows.
+
 ## Outlined text: behind the glyphs, or over them
 
 An outline is centred on the glyph's edge, so half of it lies inside the
@@ -51,6 +67,11 @@ if (text !== this.shown) {
     clock.setText(text);
 }
 ```
+
+Better, make a number that changes several times a second a `BitmapText`. That
+also avoids a Safari leak: while the page redraws every frame, each change of a
+text in a web font can leave another copy of the font file in memory. System
+fonts are not affected.
 
 If you have a label carrying a leading `\n` to buy headroom, that workaround is
 now dead weight — drop it, and take the line height back off the position you
@@ -1441,6 +1462,7 @@ has. Before 20.24.0 it sent the panel to the back in a 3D scene.
 | a centred or right-aligned label jumps sideways, or is clipped, after `label.measureText("…")` (before 20.13) | measuring another string overwrote the label's own metrics until its next `setText()` | update, or measure on a label that is not displayed |
 | `new UITextButton` with a font name draws in a plain font | the name is not a loaded bitmap font, so it is drawn as a CSS font | load the bitmap font (image and `.fnt`) under that name, or load the web font |
 | `UI skin: no region named "…" in the atlas` thrown where a widget is made | every region a `skin` names is looked up when the widget is built | fix the name, or re-export the atlas with that image |
+| memory grows on Safari for as long as a score or a timer counts | it is a `Text` in a web font, and Safari can keep a copy of the font file at each change | draw that number with a `BitmapText`, or in a system font |
 | a typewriter reveal on a centred `Text` slides sideways as it types | a `Text` aligns only the part shown so far | left-align it, or reveal a `BitmapText`, which keeps each glyph in its final place |
 | a `glyphEffect` decay or intro plays the first time and never again | `ctx.time` runs while any effect is set and never resets, so a later effect starts late | note `ctx.time` on the effect's first call and measure from that |
 

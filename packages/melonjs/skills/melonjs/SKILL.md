@@ -330,7 +330,8 @@ check for:
 - **UI:** `UIPanel` (laid out, scrolling, skinnable), `UITextButton`,
   `UICheckbox` (a radio button with a `group`), `UISlider`, `ProgressBar`,
   `UISpriteElement`, keyboard and gamepad navigation between widgets once one
-  has `focus()`, `NineSliceSprite`, `Draggable` / `DropTarget`, `BitmapText`.
+  has `focus()`, `NineSliceSprite`, `Draggable` / `DropTarget`.
+- **Text:** `BitmapText` rather than `Text`, above all for a score or a timer.
 - **Art:** `TextureAtlas` (TexturePacker, ShoeBox, Aseprite, and any tool that
   exports the TexturePacker or Aseprite JSON layout),
   `CanvasRenderTarget` for bake-once drawing, `NoiseTexture2d`.
