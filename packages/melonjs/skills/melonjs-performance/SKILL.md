@@ -88,6 +88,19 @@ The container returns a child to whichever pool built it, so removal is enough;
 you only call `release()` yourself for something that was never added to the
 world.
 
+A pool makes an object the first time it runs out. When making one is slow (a
+Spine skeleton, a `GLTFModel`), fill the pool while the stage is set up:
+
+```js
+const aliens = createPool(() => ({ instance: new Alien() }));
+const ready = Array.from({ length: 5 }, () => aliens.get());
+ready.forEach((alien) => aliens.release(alien));
+```
+
+Give what comes and goes a `Container` of its own (`course`, `bullets`): its
+children are then exactly what is in play, so clearing it, or looking for what
+fell behind, is a loop over `getChildren()` (a copy of it, when removing).
+
 **`me.pool` is the older, string-keyed version and is deprecated since
 18.0.0.** `pool.register(name, Class, true)` / `pool.pull(name)` still work and
 print a one-off console notice, but a recycled object is no longer returned on
@@ -220,13 +233,14 @@ share a draw.
 
 What that leaves is the per-object cost: each `Mesh` is still updated and
 walked on its own. `InstancedMesh` draws one mesh many times as **one**
-object — the difference between a thousand trees and a hundred thousand.
+object. Start with it for scenery that repeats, trees, plants or rocks,
+whatever the count: one set for each kind, from a model with one material.
 glTF scenes using `EXT_mesh_gpu_instancing` load as an `InstancedMesh`
 automatically.
 
 It trades per-object control for that: the set gets ONE depth sort key
 and ONE ground shadow, and `removeInstance` swaps the last instance into the
-hole so held indices go stale. Scenery yes; anything the game removes or
+hole so held indices go stale. Scenery always; anything the game removes or
 queries one at a time, usually not. See `melonjs-3d` for the decision table.
 
 ## Update loops
