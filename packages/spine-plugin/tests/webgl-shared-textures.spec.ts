@@ -82,12 +82,15 @@ describe("Spine on WebGL: textures shared with the engine", () => {
 		return square;
 	};
 
-	// a white 40x40 box, right of and above its position
+	// a white 40x40 box, right of and above the middle of the screen: on a
+	// HUD, which Spine's own batcher draws (in the world, it is a mesh)
 	const addSpine = (): void => {
-		app.world.addChild(
-			new Spine(X, Y, { atlasFile: "box.atlas", jsonFile: "box.json" }),
-			Z,
-		);
+		const spine = new Spine(160, 120, {
+			atlasFile: "box.atlas",
+			jsonFile: "box.json",
+		});
+		spine.floating = true;
+		app.world.addChild(spine, Z);
 	};
 
 	const frame = (): void => {

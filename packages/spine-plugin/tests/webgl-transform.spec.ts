@@ -122,7 +122,7 @@ describe("Spine on WebGL: camera, parent transforms and opacity", () => {
 			if (n > 0) {
 				flushed.push(Array.from(this.vertexData.bufferF32.subarray(0, n)));
 			}
-			return flush.call(this, mode);
+			flush.call(this, mode);
 		};
 	});
 

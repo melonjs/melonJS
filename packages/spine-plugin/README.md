@@ -25,6 +25,7 @@ A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration
 - **Spine 4.3 Slider constraints** — full runtime support; all constraint classes (`Slider`/`SliderData`/`SliderTimeline`/`SliderMixTimeline`, plus `IkConstraint`, `TransformConstraint`, `PathConstraint`, `PhysicsConstraint`) re-exported for one-import `instanceof` narrowing of `findConstraint()` results
 - **Animation queuing** — `setAnimation()`, `addAnimation()`, `setEmptyAnimation()`
 - **Debug rendering** (`spine.debugRendering = true`) for bones, regions, meshes, bounding boxes, paths and clipping areas: Spine's own debug renderer on WebGL, and the same outlines on Canvas and WebGPU
+- **3D scenes**: under a `Camera3d`, on WebGL and WebGPU, a skeleton is hidden by the meshes in front of it, sorted with the other see-through objects, and in the fog, with a soft shadow on the ground (`castGroundShadow`, `shadowGroundY`)
 - **Billboards under a `Camera3d`** (`billboard: "cylindrical"` or `"spherical"`, as on a `Sprite3d`), on WebGL and WebGPU: the skeleton turns around its position to face a camera that orbits or pitches, upright or on all axes
 - **Auto-detection** of mesh attachments for optimized canvas rendering (fast path for region-only skeletons)
 - **Binary skeleton** (.skel) and JSON skeleton loading via melonJS preloader, from files or from base64 data URIs
@@ -33,7 +34,7 @@ A [Spine](http://en.esotericsoftware.com/spine-in-depth) 4.x runtime integration
 ## Installation
 -------------------------------------------------------------------------------
 This plugin is already bundled with the required Spine [4.x runtime](package.json#dependencies), so there is no need to install it separately.
->Note: this plugin requires melonJS version 20.0.0 or higher.
+>Note: this plugin requires melonJS version 20.25.0 or higher.
 
 To install the plugin using npm:
 
@@ -102,6 +103,67 @@ me.loader.preload([
     const spineAlien = new Spine(100, 100, { atlasFile: "alien.atlas", jsonFile: "alien-ess.json" });
 });
 ```
+
+## Settings
+-------------------------------------------------------------------------------
+`new Spine(x, y, settings)` takes these. The skeleton stands with its root bone at `x`, `y`.
+
+| Setting | Default | Description |
+|---|---|---|
+| `atlasFile` | | File name of the preloaded atlas (`.atlas`) |
+| `jsonFile` | | File name of the preloaded skeleton (`.json`, or `.skel` for a binary one). Left out, call `setSkeleton()` later |
+| `mixTime` | `0.2` | Time to blend from one animation to the next, in seconds, unless set for the two with `setTransitionMixTime()` |
+| `z` | | Depth of the object, when it is not given to `addChild()` |
+| `billboard` | `false` | Under a `Camera3d`: how the skeleton turns to face the camera, see [below](#in-a-3d-scene) |
+| `castGroundShadow` | the application's | Under a `Camera3d`: whether a soft shadow lies on the ground under it |
+| `shadowGroundY` | its lowest point | Under a `Camera3d`: the world `y` of the floor the shadow lies on |
+| `shadowOpacity` | `0.45` | Under a `Camera3d`: how dark the shadow is, from 0 to 1 |
+| `shadowScale` | `1` | Under a `Camera3d`: how large the shadow is, `1` being as wide as the skeleton |
+
+`mixTime`, `billboard` and the shadow settings are also properties. `billboard` and the shadow's can be changed at any time (`hero.billboard = "spherical"`); for the mix time, call `setDefaultMixTime()`.
+
+## In a 3D scene
+-------------------------------------------------------------------------------
+Under a `Camera3d`, on WebGL and WebGPU, a Spine object stands in the 3D world at its `depth`: larger as it comes closer, hidden by the meshes in front of it, in the fog, and with a shadow on the ground.
+
+A skeleton is flat, so a camera that turns around it would see it edge-on. `billboard` renders it as a billboard instead, always turned to the camera. It is the `billboard` of melonJS's own `Sprite3d`: the same values turn both the same way, so sprites and Spine characters can share a scene:
+
+| `billboard` | The skeleton |
+|---|---|
+| `false` or `"none"` (default) | stays flat in the world's XY plane. For a camera that only looks straight ahead |
+| `true` or `"cylindrical"` | faces the camera and stays upright. For characters, trees, anything that stands on the ground |
+| `"spherical"` | faces the camera on all axes, also from above or below. For a coin, a pickup, an effect |
+
+```JavaScript
+const app = new me.Application(1280, 720, {
+    parent: "screen",
+    renderer: me.video.AUTO,
+    cameraClass: me.Camera3d,
+});
+await app.init();
+me.plugin.register(SpinePlugin, "SpinePlugin", app);
+// ... preload the assets, as above
+
+const FLOOR = 0; // y goes down: what is above the floor is below 0
+
+const hero = new Spine(0, FLOOR, {
+    atlasFile: "raptor-pma.atlas",
+    jsonFile: "raptor-pro.json",
+    billboard: "cylindrical",
+    // the shadow stays on the floor when it jumps, and fades as it rises
+    shadowGroundY: FLOOR,
+});
+hero.scale(0.36);
+hero.setAnimation(0, "walk", true);
+// the second argument is its depth: how far into the scene it stands
+app.world.addChild(hero, 200);
+```
+
+- Any other string is read as `"spherical"`, as on a `Sprite3d`.
+- `scale()` sizes a billboard, as on a `Sprite3d`. `rotate()` rolls it as it faces the camera, where a `Sprite3d` billboard ignores it.
+- A Spine object that is `floating`, or has a `mask`, is drawn as in 2D: over the scene, without fog or shadow. A `floating` one does not turn either.
+- It is not lit by the scene's lights. To darken it with the scene, set its `tint`.
+- `billboard` and the shadow do nothing under a 2D camera, where a Spine object is drawn as before, nor on the Canvas renderer, which has no `Camera3d`.
 
 ## API
 -------------------------------------------------------------------------------
@@ -177,7 +239,8 @@ See the [diamond example](https://melonjs.github.io/melonJS/examples/spine/) for
 
 | @melonjs/spine-plugin | melonJS | spine-runtime |
 |---|---|---|
-| v4.x.x | v20.0.0 (or higher) | v4.3.x |
+| v4.2.x | v20.25.0 (or higher) | v4.3.x |
+| v4.0.x, v4.1.x | v20.0.0 (or higher) | v4.3.x |
 | v3.x.x | v19.7.1 (or higher) | v4.3.x |
 | v2.2.x | v18.3.0 (or higher) | v4.2.x |
 | v2.1.x | v18.3.0 (or higher) | v4.2.x |

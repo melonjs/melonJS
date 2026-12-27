@@ -55,6 +55,10 @@ export default defineConfig({
 			dedupe: ["melonjs"],
 		},
 		build: {
+			// a screenshot stays a file, however small: image search cannot list
+			// one that is written into the page
+			assetsInlineLimit: (file) =>
+				file.includes("/src/thumbnails/") ? false : undefined,
 			// classes keep their names, for the inspector on the live site
 			rolldownOptions: { output: { keepNames: true } },
 		},

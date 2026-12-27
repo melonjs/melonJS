@@ -309,6 +309,24 @@ check for:
   that circles a point (rather than placing it with `sin` / `cos` and
   `lookAt`), and `Camera3d#setSky` for a sky behind a 3D scene that lit
   meshes reflect (rather than a textured sphere or box around the camera).
+- **Repeated 3D scenery:** one `InstancedMesh` for each kind of tree, plant,
+  rock or fence that stands there and is never asked about one by one, from the
+  start and whatever the count, rather than a `Mesh` or a `GLTFModel` each (see
+  `melonjs-3d`).
+- **Values and colors that change over time:** a `Tween`, with `repeat` and
+  `yoyo` for what goes on for ever, rather than adding `dt` to a counter;
+  `Gradient#getColorAt` for a color between several (the light of a day, a
+  heat bar) and `math.lerpArray` for a number, rather than blending channels or
+  looking for the two keys by hand; `math.damp`, `math.moveTowards`,
+  `math.clamp`, `math.wrap` and `math.lerpAngle` for one value.
+- **A camera that trails behind:** `camera.follow(target, axis, damping)`, with
+  `setFollowOffset` on a `Camera3d`, rather than writing the camera's position
+  each frame.
+- **What goes at its own speed:** a body with a velocity (`setVelocity`,
+  `gravityScale: 0`), rather than `pos.x += speed * dt`: its contacts are then
+  found along its way, and a paused game holds it.
+- **Delays:** `timer.setTimeout`, which waits while the game is paused, or a
+  tween's `delay`, rather than a counter in `update`.
 - **UI:** `UIPanel` (laid out, scrolling, skinnable), `UITextButton`,
   `UICheckbox` (a radio button with a `group`), `UISlider`, `ProgressBar`,
   `UISpriteElement`, keyboard and gamepad navigation between widgets once one
@@ -321,7 +339,8 @@ check for:
   and closing on the player (`center`), and a `Trigger`'s own transition for a
   level door (`shape: "touching"`, `center: "touching"`), `state.pause()` / `state.resume()` behind a pause menu,
   `save` for localStorage-backed persistence, `createPool` / `getPool` for
-  recycling.
+  recycling (rather than a list of idle objects parked out of sight and an
+  index that goes round it).
 - **Levels:** Tiled maps and LDtk projects, both loaded with `level.load`
   (LDtk's `.ldtk` file as the editor saves it, nothing to convert); tile
   layers read and changed with `cellAt` / `setTile`,

@@ -760,6 +760,7 @@ export default class Renderer {
 				instanced: null,
 				shadowParams: null,
 				shader: null,
+				uniforms: new Map(),
 			};
 			pool[at] = entry;
 		}
@@ -791,6 +792,9 @@ export default class Renderer {
 		// silently losing it the moment it faded — drawn with the built-in
 		// shading instead, at full opacity too under `transparent: true`.
 		entry.shader = this.customShader ?? null;
+		// and the values it holds: shared with other meshes, or animated, an
+		// effect has others by the replay
+		entry.shader?._captureUniforms?.(entry.uniforms);
 		// Squared distance from the camera, taken once here rather than per
 		// comparison. Radial rather than view-space z for the same reason the
 		// fog distance is: no sign-convention trap, and stable as the camera
@@ -1059,6 +1063,10 @@ export default class Renderer {
 							entry.mesh,
 							entry.shadowParams,
 						);
+					} else if (entry.shader?._drawWithUniforms !== undefined) {
+						entry.shader._drawWithUniforms(entry.uniforms, () => {
+							this.drawMesh(entry.mesh, entry.matrix);
+						});
 					} else {
 						this.drawMesh(entry.mesh, entry.matrix);
 					}
@@ -1067,6 +1075,7 @@ export default class Renderer {
 					entry.mesh = null;
 					entry.instanced = null;
 					entry.shader = null;
+					entry.uniforms.clear();
 				}
 			} finally {
 				this._replayBlend = null;
@@ -1123,6 +1132,7 @@ export default class Renderer {
 				entry.mesh = null;
 				entry.instanced = null;
 				entry.shader = null;
+				entry.uniforms.clear();
 				continue;
 			}
 			if (write !== read) {
@@ -1179,6 +1189,7 @@ export default class Renderer {
 				entry.mesh = null;
 				entry.instanced = null;
 				entry.shader = null;
+				entry.uniforms.clear();
 			}
 			queue.count = 0;
 		}

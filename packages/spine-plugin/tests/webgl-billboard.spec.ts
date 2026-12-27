@@ -7,9 +7,11 @@
  * vertex was left at z = 0 in the camera's space: on the camera's own plane,
  * where nothing is drawn. A Spine object was not drawn at all.
  *
- * Checked on the vertices that reach the GPU, as `webgl-transform.spec.ts`
- * does. They are in the camera's space (the shader applies the projection
- * alone): x along the camera's right, y down its screen, z away from it.
+ * Checked on the vertices that reach the GPU: those of the meshes it is drawn
+ * with in depth, placed as the shader places them, and on a HUD those of the
+ * Spine batcher, as `webgl-transform.spec.ts` does. They are in the camera's
+ * space (before the projection): x along the camera's right, y down its
+ * screen, z away from it.
  * `box.json` draws a 40x40 box, right of and above the object's position.
  */
 
@@ -17,10 +19,14 @@ import {
 	Application,
 	Camera3d,
 	Container,
+	Matrix3d,
+	type Mesh,
 	plugin,
 	Quaternion,
+	Sprite3d,
 	Vector3d,
 	video,
+	type WebGLRenderer,
 } from "melonjs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import Spine, { SpinePlugin } from "../src/index.js";
@@ -39,7 +45,7 @@ const Z = 50;
 let app: Application;
 let camera: Camera3d;
 let isWebGL = false;
-// the position of every vertex flushed in the last frame, in the camera's space
+// the position of every vertex drawn in the last frame, in the camera's space
 let flushed: Point[] = [];
 
 // the camera's axes in the world
@@ -216,7 +222,25 @@ describe("Spine on WebGL: a Camera3d and billboards", () => {
 				const i = v * STRIDE;
 				flushed.push([data[i], data[i + 1], data[i + 2]]);
 			}
-			return flush.call(this, mode);
+			flush.call(this, mode);
+		};
+		// (the meshes are drawn once the others are, at the end)
+		const renderer = app.renderer as WebGLRenderer;
+		const drawMesh = renderer.drawMesh;
+		renderer.drawMesh = function (mesh: Mesh, model: Matrix3d) {
+			if (this._transparentFlushing) {
+				const placed = new Matrix3d()
+					.copy(this.currentTransform)
+					.multiply(model);
+				for (let v = 0; v < mesh.vertexCount; v++) {
+					const p = new Vector3d(
+						...mesh.originalVertices.subarray(v * 3, v * 3 + 3),
+					);
+					placed.apply(p);
+					flushed.push([p.x, p.y, p.z]);
+				}
+			}
+			drawMesh.call(this, mesh, model);
 		};
 		// (the depth is given as the object is added: a container sets it)
 		app.world.addChild(spine, Z);
@@ -233,6 +257,8 @@ describe("Spine on WebGL: a Camera3d and billboards", () => {
 				parent: "screen",
 				renderer: video.WEBGL,
 				cameraClass: Camera3d,
+				// the vertices recorded are those of the skeleton
+				castGroundShadow: false,
 				failIfMajorPerformanceCaveat: false,
 			});
 			await app.init();
@@ -264,8 +290,9 @@ describe("Spine on WebGL: a Camera3d and billboards", () => {
 		if (!isWebGL) {
 			return;
 		}
-		// restore the shared batcher's own flush
+		// restore what the shared batcher and the renderer draw with
 		delete (spine.spineBatcher as { flush?: unknown }).flush;
+		delete (app.renderer as { drawMesh?: unknown }).drawMesh;
 		app.world.removeChildNow(spine);
 	});
 
@@ -555,6 +582,84 @@ describe("Spine on WebGL: a Camera3d and billboards", () => {
 			frame();
 			expectFacing(50, -40, 140, 0);
 		});
+	});
+
+	// the same words mean the same thing on both, whatever the camera does
+	describe("matches a Sprite3d", () => {
+		/** the corners drawn, each once, in an order of their own */
+		const corners = (): Point[] => {
+			// compared to a tenth, or the last digits of two that are level
+			// would decide which comes first
+			const order = (p: Point) => p.map((v) => Math.round(v * 10));
+			const seen = new Map<string, Point>();
+			for (const p of flushed) {
+				seen.set(order(p).join(), p);
+			}
+			return [...seen.values()].sort((p, q) => {
+				const [a, b] = [order(p), order(q)];
+				return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+			});
+		};
+
+		for (const billboard of [
+			undefined,
+			false,
+			"none",
+			true,
+			"cylindrical",
+			"spherical",
+			// neither knows this one
+			"upright",
+		]) {
+			it(`billboard: ${JSON.stringify(billboard)}`, () => {
+				add({ billboard });
+				// the box of the skeleton: right of the position, and above it
+				const sprite = new Sprite3d(X, Y, {
+					image: document.createElement("canvas"),
+					width: 40,
+					height: 40,
+					anchorPoint: { x: 0, y: 1 },
+					transparent: true,
+					billboard,
+				});
+				app.world.addChild(sprite, Z);
+				try {
+					for (const [yaw, pitch] of [
+						[0, 0],
+						[0.6, 0],
+						[0, -0.4],
+						[0.6, -0.4],
+						[-2.2, 0.5],
+						[0.6, -Math.PI / 2],
+					]) {
+						for (const scale of [1, 1.5]) {
+							spine.currentTransform.identity();
+							sprite.currentTransform.identity();
+							spine.scale(scale);
+							sprite.scale(scale);
+							orbit(yaw, pitch);
+							sprite.setOpacity(0);
+							spine.setOpacity(1);
+							frame();
+							const ofSpine = corners();
+							sprite.setOpacity(1);
+							spine.setOpacity(0);
+							frame();
+							const ofSprite = corners();
+							expect(ofSpine).toHaveLength(4);
+							expect(ofSprite).toHaveLength(4);
+							ofSpine.forEach((corner, i) => {
+								corner.forEach((value, axis) => {
+									expect(value).toBeCloseTo(ofSprite[i][axis], 2);
+								});
+							});
+						}
+					}
+				} finally {
+					app.world.removeChildNow(sprite);
+				}
+			});
+		}
 	});
 
 	it("a floating billboard is drawn flat, on the screen", () => {

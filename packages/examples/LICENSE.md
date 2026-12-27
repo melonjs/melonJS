@@ -376,6 +376,28 @@ baked in. CC BY-NC-SA 4.0 permits the adaptation and requires it to carry the
 same license, which it does: the same attribution, share-alike and
 non-commercial terms apply to them as to the face they come from.
 
+### `raptorRush` example
+
+The 3D models in `public/assets/raptorRush/` (volcano, mountain, ribs, monolith,
+crystals, fence, trunk, saucer, beam, meteor, bolt, ground, lane, grass, horsetail
+and treefern), the sky panoramas in `sky/` and the pictures in `img/` were made for
+this example and are covered by the MIT license above. The palms, ferns, leaves,
+flowers and rocks are those of the `jungleRabbit` example.
+
+The music track `bgm/jungle-confusion.mp3` is "jungle confusion" by
+**madmakingmistery**, released under **CC0 1.0** (no attribution required,
+credited as a courtesy) and encoded here from the original `.wav`:
+
+<https://madmakingmistery.itch.io/jungle-confusion>
+
+The sprite `particle.png` is that of the `platformer3d` example.
+
+The raptor, the alien and the coin are **Esoteric Software**'s Spine example
+projects: see the `spine` example above for their licenses.
+
+The display face `kenvector_future.woff2` is by **Kenney**
+(<https://kenney.nl>), released under **CC0 1.0**.
+
 ### `ldtkLoader` example
 
 The twelve project files in `public/assets/ldtk/` (`*.ldtk`, and the level

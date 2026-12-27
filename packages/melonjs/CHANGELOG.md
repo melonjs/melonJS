@@ -14,6 +14,7 @@
 - Mesh: on WebGPU, a mesh is drawn with its own WGSL shader (`GLShader`) again. Since 20.4 one that did not declare `enable_fog` was refused, and the mesh drawn with the standard shading
 - Mesh: the ground shadow of a mesh with a shader or an effect stays a shadow, and its outline keeps `outlineColor` under a shader of its own. The shader drew them too: a white flash lit up the shadow
 - Mesh: on WebGL, a mesh with an effect or a shader keeps its own tint and material when the mesh drawn before it has the same ones. A white `FlashEffect` could come out grey
+- Mesh: see-through meshes that share an effect are each drawn with the values it had for them. All of them took the last ones set
 - GLShader: on WebGL, several vertex attributes declared on one line each get their own data. Only the first of them did
 - Audio: the position of a looping sound stays the one that is heard. It fell behind a little at each loop, and more in a busy page: `audio.seek()`, the `onend` callback and where a paused sound resumes were off
 - Audio: `audio.rate(name, 0)` holds a sound where it is. It ended it

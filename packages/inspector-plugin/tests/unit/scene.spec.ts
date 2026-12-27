@@ -163,8 +163,16 @@ describe("ClickCycle", () => {
 		expect(clicks.next(hits, top, 10, 10)).toBe(middle);
 		// a pixel or two away is the same spot
 		expect(clicks.next(hits, middle, 12, 11)).toBe(bottom);
-		// and round to the top again
-		expect(clicks.next(hits, bottom, 12, 11)).toBe(top);
+		// after the last, nothing, then round to the top again
+		expect(clicks.next(hits, bottom, 12, 11)).toBeNull();
+		expect(clicks.next(hits, null, 12, 11)).toBe(top);
+	});
+
+	it("lets go of the only thing there at a second click", () => {
+		const clicks = new ClickCycle();
+		expect(clicks.next([top], null, 10, 10)).toBe(top);
+		expect(clicks.next([top], top, 10, 10)).toBeNull();
+		expect(clicks.next([top], null, 10, 10)).toBe(top);
 	});
 
 	it("starts from the top again at another spot, or from another selection", () => {

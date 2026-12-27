@@ -48,6 +48,7 @@
 	"plinko-planck": ["WebGPU", "WebGL", "Canvas"],
 	"pocket-racers": ["WebGPU", "WebGL", "Canvas"],
 	"pool-matter": ["WebGPU", "WebGL", "Canvas"],
+	"raptor-rush": ["WebGPU", "WebGL"],
 	"ropes-and-joints": ["WebGPU", "WebGL", "Canvas"],
 	"shader-effects": ["WebGPU", "WebGL", "Canvas"],
 	"skinned-character": ["WebGPU", "WebGL"],

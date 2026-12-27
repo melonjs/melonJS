@@ -198,7 +198,8 @@ held for one frame after the other) runs one frame and stops: the engine's
 from it is put back after. `inspector.step(30)` from code.
 
 **Selecting.** A click on the game selects what is under it, and a second
-click on the same spot what is under that. Nothing needs `isKinematic` or a
+click on the same spot what is under that; after the last, a click lets go of
+the selection, as does one on its row of the Scene dock, or `Esc`. Nothing needs `isKinematic` or a
 registered pointer event. Under a `Camera3d` meshes are found too, a floor
 with `pickable: false` included. The Scene dock lists the world as a tree,
 with a filter, and the stage's cameras after it. `[` and `]` (or the
