@@ -134,6 +134,41 @@ describe("CostRecorder", () => {
 		expect(Object.hasOwn(late, "update")).toBe(false);
 	});
 
+	it("lets go of what left the tree, and no longer counts it", () => {
+		const { root, slow, quick } = tree();
+		const costs = new CostRecorder();
+		costs.start(root);
+		root.update(16);
+		costs.frame();
+		root.removeChildNow(slow, true);
+		root.removeChildNow(quick[0], true);
+		costs.include(root);
+		// it has its own methods back, and nothing holds on to it
+		expect(Object.hasOwn(slow, "update")).toBe(false);
+		expect(Object.hasOwn(slow, "draw")).toBe(false);
+		let rows = costs.take();
+		expect(rows.find((row) => row.name === "Quick")?.count).toBe(1);
+		// what it cost before it left is still told, once
+		const gone = rows.find((row) => row.name === "Slow");
+		expect(gone?.count).toBe(0);
+		expect(gone?.update).toBeGreaterThan(3);
+		root.update(16);
+		costs.frame();
+		rows = costs.take();
+		expect(rows.map((row) => row.name)).not.toContain("Slow");
+		// back in the game, as one from a pool is: it is timed again
+		root.addChild(slow);
+		costs.include(root);
+		root.update(16);
+		costs.frame();
+		const back = costs.take().find((row) => row.name === "Slow");
+		expect(back?.count).toBe(1);
+		expect(back?.update).toBeGreaterThan(3);
+		expect(back?.update).toBeLessThan(8);
+		costs.stop();
+		expect(Object.hasOwn(slow, "update")).toBe(false);
+	});
+
 	it("passes on what a method is given and what it returns", () => {
 		const root = new Container(0, 0, 10, 10);
 		const seen: unknown[] = [];
