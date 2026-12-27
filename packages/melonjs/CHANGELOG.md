@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.25.1] (melonJS 2) - _unreleased_
+
+### Fixed
+- Physics: a circle no longer hits the empty space beside a corner of a polygon whose last point is its first one again, or that has the same point twice in a row. The collision there also had an overlap of `Number.MAX_VALUE` and no direction (thanks @seifeddineamireche)
+
 ## [20.25.0] (melonJS 2) - _2026-12-27_
 
 **Highlights:** a `Trail` can wear a picture: a sword slash, a rope or a chain that bends along its path, on WebGPU, WebGL and Canvas. And with the Spine plugin 4.2, Spine characters stand in a 3D scene: they turn to face the camera as a `Sprite3d` billboard does, hide behind what is in front of them, and cast a shadow on the ground.

@@ -422,6 +422,51 @@ describe("Physics : SAT (Separating Axis Theorem)", () => {
 		});
 	});
 
+	describe("a polygon given a point twice in a row", () => {
+		const square = [
+			[0, 0],
+			[32, 0],
+			[32, 32],
+			[0, 32],
+		];
+		const polygon = (points) => {
+			return new Polygon(
+				0,
+				0,
+				points.map(([x, y]) => {
+					return new Vector2d(x, y);
+				}),
+			);
+		};
+		const [a, b, c, e] = square;
+
+		it.each([
+			["closed on its first point", [a, b, c, e, a]],
+			["closed twice", [a, b, c, e, a, a]],
+			["with a corner given twice", [a, b, b, c, e]],
+		])("%s, meets a circle as the square does", (_, points) => {
+			const objA = createMockRenderable(0, 0);
+			const objB = createMockRenderable(0, 0);
+			const expected = polygon(square);
+			const tested = polygon(points);
+			// a circle of radius 10 all around the square, and across it
+			for (let x = -12; x <= 44; x += 4) {
+				for (let y = -12; y <= 44; y += 4) {
+					const circle = new Ellipse(x, y, 20, 20);
+					const answers = [expected, tested].map((shape) => {
+						const response = new ResponseObject();
+						const hit = testPolygonEllipse(objA, shape, objB, circle, response);
+						expect(testPolygonEllipse(objA, shape, objB, circle)).toBe(hit);
+						return hit
+							? [x, y, response.overlap, response.aInB, response.bInA]
+							: [x, y, false];
+					});
+					expect(answers[1]).toEqual(answers[0]);
+				}
+			}
+		});
+	});
+
 	describe("testEllipsePolygon", () => {
 		let response;
 

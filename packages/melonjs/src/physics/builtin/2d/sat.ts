@@ -416,6 +416,17 @@ export function testEllipseEllipse(
 }
 
 /**
+ * Whether an edge of a polygon has no length: its two points are the same.
+ * @ignore
+ * @internal
+ * @param edge - the edge
+ * @returns true if it goes nowhere
+ */
+function isEmptyEdge(edge: Vector2d): boolean {
+	return edge.x === 0 && edge.y === 0;
+}
+
+/**
  * Check if a polygon and an ellipse collide.
  * @ignore
  * @internal
@@ -467,8 +478,20 @@ export function testPolygonEllipse(
 
 	// For each edge in the polygon:
 	for (let i = 0; i < len; i++) {
-		const next = i === len - 1 ? 0 : i + 1;
-		const prev = i === 0 ? len - 1 : i - 1;
+		// two points at the same place, as when the last one closes the
+		// polygon on the first, have no edge between them: it has no side for
+		// the circle to be on, and is not the neighbor of the ones around it
+		if (isEmptyEdge(edges[i])) {
+			continue;
+		}
+		let next = i === len - 1 ? 0 : i + 1;
+		while (isEmptyEdge(edges[next])) {
+			next = next === len - 1 ? 0 : next + 1;
+		}
+		let prev = i === 0 ? len - 1 : i - 1;
+		while (isEmptyEdge(edges[prev])) {
+			prev = prev === 0 ? len - 1 : prev - 1;
+		}
 		let overlap = 0;
 		// the direction of this edge's overlap, when it has one (the circle
 		// may be in the wrong Vornoi region)
