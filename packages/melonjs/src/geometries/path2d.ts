@@ -103,8 +103,8 @@ class Path2D {
 	 * Supported commands:
 	 * - **M** x y — move to (starts a new sub-path)
 	 * - **L** x y — line to
-	 * - **H** dx — horizontal line (relative offset from current x)
-	 * - **V** dy — vertical line (relative offset from current y)
+	 * - **H** x — horizontal line to that x
+	 * - **V** y — vertical line to that y
 	 * - **Q** cx cy x y — quadratic Bézier curve
 	 * - **C** cx1 cy1 cx2 cy2 x y — cubic Bézier curve
 	 * - **A** rx ry xRot largeArc sweep x y — elliptical arc

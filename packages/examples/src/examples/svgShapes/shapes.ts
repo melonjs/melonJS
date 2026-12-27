@@ -331,4 +331,38 @@ export const SHAPES: Shape[] = [
 		stroke: "#BF360C",
 		fill: "#FF8A65",
 	},
+	// Stairs: from here on, straight lines given by one coordinate (H and V)
+	{
+		path: "M 10 90 V 70 H 30 V 50 H 50 V 30 H 70 V 10 H 90 V 90 Z",
+		middle: [50, 50],
+		stroke: "#8D6E63",
+		fill: "#BCAAA4",
+	},
+	// Castle: battlements, and an arched door
+	{
+		path: "M 10 10 H 26 V 24 H 42 V 10 H 58 V 24 H 74 V 10 H 90 V 90 H 62 V 62 A 12 12 0 0 0 38 62 V 90 H 10 Z",
+		middle: [50, 50],
+		stroke: "#546E7A",
+		fill: "#90A4AE",
+	},
+	// Floppy disk: two square holes, which go round the other way
+	{
+		path: "M 10 10 H 76 L 90 24 V 90 H 10 Z M 28 18 V 40 H 66 V 18 Z M 26 54 V 82 H 74 V 54 Z",
+		middle: [50, 50],
+		stroke: "#1565C0",
+		fill: "#64B5F6",
+	},
+	// Labyrinth: an outline only
+	{
+		path: "M 10 90 V 10 H 90 V 90 H 26 V 26 H 74 V 74 H 42 V 42 H 58 V 58",
+		middle: [50, 50],
+		stroke: "#26A69A",
+	},
+	// Rounded square: sides in H and V, corners in arcs
+	{
+		path: "M 28 10 H 72 A 18 18 0 0 1 90 28 V 72 A 18 18 0 0 1 72 90 H 28 A 18 18 0 0 1 10 72 V 28 A 18 18 0 0 1 28 10 Z",
+		middle: [50, 50],
+		stroke: "#AD1457",
+		fill: "#F06292",
+	},
 ];
