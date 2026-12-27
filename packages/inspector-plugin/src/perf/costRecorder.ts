@@ -72,28 +72,24 @@ export class CostRecorder {
 	/** stop recording, and give every renderable its own methods back */
 	stop(): void {
 		this.recording = false;
-		for (const [target, saved] of this.saved) {
-			for (const key of KEYS) {
-				const wrapped = saved[key];
-				if (wrapped !== undefined) {
-					this.restore(target, key, wrapped);
-				}
-			}
+		for (const target of this.saved.keys()) {
+			this.release(target);
 		}
-		this.saved.clear();
 		this.reset();
 	}
 
 	/**
-	 * Take in what was added to the tree since: called now and then while
-	 * recording, since a game keeps making things.
+	 * Take in what was added to the tree since, and let go of what left it:
+	 * called now and then while recording, since a game keeps making things.
 	 * @param root - the container that is recorded
 	 */
 	include(root: Container): void {
 		if (!this.recording) {
 			return;
 		}
+		const present = new Set<Renderable>();
 		const visit = (target: Renderable): void => {
+			present.add(target);
 			if (!this.saved.has(target)) {
 				this.listen(target);
 			}
@@ -104,6 +100,11 @@ export class CostRecorder {
 			}
 		};
 		visit(root);
+		for (const target of this.saved.keys()) {
+			if (!present.has(target)) {
+				this.release(target);
+			}
+		}
 	}
 
 	/** a frame went by: what the figures are divided by */
@@ -121,8 +122,12 @@ export class CostRecorder {
 		if (!this.recording || this.frames === 0) {
 			return [];
 		}
-		// how many of each there are now, whether or not they were called
+		// how many of each there are now, whether or not they were called: none
+		// of a class that was, and is all gone
 		const counts = new Map<string, number>();
+		for (const name of this.totals.keys()) {
+			counts.set(name, 0);
+		}
 		for (const target of this.saved.keys()) {
 			const name = className(target);
 			counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -161,6 +166,18 @@ export class CostRecorder {
 				// time counts as its container's
 			}
 		}
+	}
+
+	// give a renderable its own methods back, and forget it
+	private release(target: Renderable): void {
+		const saved = this.saved.get(target);
+		for (const key of KEYS) {
+			const wrapped = saved?.[key];
+			if (wrapped !== undefined) {
+				this.restore(target, key, wrapped);
+			}
+		}
+		this.saved.delete(target);
 	}
 
 	// Put a timer round a method of one renderable: on the renderable itself,
