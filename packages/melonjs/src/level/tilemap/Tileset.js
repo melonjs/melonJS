@@ -537,7 +537,8 @@ export default class Tileset {
 
 	/**
 	 * the image an image collection draws for a tile: the one of its current
-	 * frame, when the tile is animated
+	 * frame, when the tile is animated, or its own when that frame's tile was
+	 * taken out of the collection
 	 * @param {number} gid - global tile ID
 	 * @returns {HTMLImageElement|HTMLCanvasElement|undefined} the image, or undefined
 	 * @ignore
@@ -545,7 +546,10 @@ export default class Tileset {
 	 */
 	_getViewImage(gid) {
 		// a frame's id is a string when the map is a TMX file
-		return this.getTileImage(+this.getViewTileId(gid) + this.firstgid);
+		return (
+			this.getTileImage(+this.getViewTileId(gid) + this.firstgid) ??
+			this.getTileImage(gid)
+		);
 	}
 
 	/**

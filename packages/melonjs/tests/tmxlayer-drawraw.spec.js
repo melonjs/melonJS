@@ -397,6 +397,13 @@ describe("Tile rendering raw path (drawTileRaw)", () => {
 			expect(drawnAfter(tileset, 100).image).toBe(images.torch0);
 		});
 
+		it("shows its own image for a frame taken out of the collection", () => {
+			const { tileset } = makeTorchLayer();
+			tileset.imageCollection.delete(6);
+			expect(drawnAfter(tileset, 100).image).toBe(images.torch0);
+			expect(drawnAfter(tileset, 100).image).toBe(images.torch2);
+		});
+
 		it("draws the whole image of a frame, at the size of the tile", () => {
 			const { tileset } = makeTorchLayer();
 			const first = drawnAfter(tileset, 0);
