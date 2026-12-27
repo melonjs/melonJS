@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.3] - _unreleased_
+
+### Fixed
+- Buttons: a `label` is drawn once, and again only when it changes. It was redrawn and uploaded to the GPU on every frame
+
 ## [1.2.2] - _2026-11-14_
 
 ### Fixed

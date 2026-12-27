@@ -835,8 +835,13 @@ export class VirtualButton {
 				});
 			}
 			renderer.setGlobalAlpha(Math.min(1, alpha * 2));
-			this.text.pos.set(x, y);
+			if (this.text.pos.x !== x || this.text.pos.y !== y) {
+				this.text.pos.set(x, y);
+			}
 			this.text.draw(renderer);
+			// a container clears this after drawing a child, and this label is in
+			// none: left set, it is drawn and uploaded again on every frame
+			this.text.isDirty = false;
 		}
 	}
 

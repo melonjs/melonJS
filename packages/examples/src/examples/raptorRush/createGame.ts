@@ -10,6 +10,7 @@ import {
 	Application,
 	audio,
 	Camera3d,
+	device,
 	loader,
 	plugin,
 	state,
@@ -28,7 +29,10 @@ export const createGame = async () => {
 			scale: "auto",
 			// this is what makes it a 3D game
 			cameraClass: Camera3d,
-			antiAlias: true,
+			// smooth edges cost a lot in Safari, and a phone that gets hot slows down
+			antiAlias: !device.isMobile,
+			// the textures stay smooth either way
+			textureFilter: "linear",
 		});
 		await app.init();
 		if (!app.renderer.supportsDepthBuffer) {
