@@ -407,6 +407,7 @@ export default class UIBaseElement extends Container {
 				// a tap on a touch screen comes with no hover before it, so
 				// `enter` never set the drag up
 				this.listenForDrag();
+				this._heldPointer = event.pointerId;
 				this.grabOffset!.set(event.gameX, event.gameY);
 				this.grabOffset!.sub(this.pos);
 			} else if (!this.keepsDrag) {
@@ -709,6 +710,9 @@ export default class UIBaseElement extends Container {
 	/** whether the drag listener is on */
 	private _dragListening = false;
 
+	/** the pointer a drag follows: the last one to press the element */
+	private _heldPointer: number | undefined;
+
 	/**
 	 * Follow the pointer for a drag: once, however it is reached.
 	 * @ignore
@@ -809,7 +813,7 @@ export default class UIBaseElement extends Container {
 	 */
 	pointerMove(event: Pointer): void {
 		// not gated on `hover`: a drag by touch never had one
-		if (!this.released) {
+		if (!this.released && event.pointerId === this._heldPointer) {
 			// follow the pointer
 			// the global move carries screen coordinates; a press on an
 			// element in the world was measured in world ones

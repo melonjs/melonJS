@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.25.1] (melonJS 2) - _unreleased_
+
+### Fixed
+- Input: a `Draggable`, or a UI element with `isDraggable`, follows the finger that grabbed it. It followed every finger on the screen, so a thumb on a joystick, or a second object dragged at the same time, pulled it away (thanks @seifeddineamireche)
+
 ## [20.25.0] (melonJS 2) - _2026-12-27_
 
 **Highlights:** a `Trail` can wear a picture: a sword slash, a rope or a chain that bends along its path, on WebGPU, WebGL and Canvas. And with the Spine plugin 4.2, Spine characters stand in a 3D scene: they turn to face the camera as a `Sprite3d` billboard does, hide behind what is in front of them, and cast a shadow on the ground.
