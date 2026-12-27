@@ -4,6 +4,7 @@
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
+import { InspectorPlugin } from "@melonjs/inspector-plugin";
 import { SpinePlugin } from "@melonjs/spine-plugin";
 import {
 	Application,
@@ -47,11 +48,8 @@ export const createGame = async () => {
 	bindControls();
 	audio.init("mp3");
 
-	// while developing, press I to inspect the scene
-	if (import.meta.env.DEV) {
-		const { InspectorPlugin } = await import("@melonjs/inspector-plugin");
-		plugin.register(InspectorPlugin, "inspector");
-	}
+	// press I to look inside the running game
+	plugin.register(InspectorPlugin, "inspector");
 
 	await loader.preload(raptorRushAssets());
 
