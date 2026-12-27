@@ -395,8 +395,9 @@ The sprite `particle.png` is that of the `platformer3d` example.
 The raptor, the alien and the coin are **Esoteric Software**'s Spine example
 projects: see the `spine` example above for their licenses.
 
-The display face `kenvector_future.woff2` is by **Kenney**
-(<https://kenney.nl>), released under **CC0 1.0**.
+The bitmap fonts in `font/` were made from the display face
+`kenvector_future.woff2` by **Kenney** (<https://kenney.nl>), released under
+**CC0 1.0**.
 
 ### `ldtkLoader` example
 

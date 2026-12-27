@@ -4,7 +4,7 @@
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
-import { FONT } from "./constants";
+import { FONTS } from "./constants";
 
 const BASE = `${import.meta.env.BASE_URL}assets/`;
 
@@ -22,6 +22,15 @@ const picture = (folder: string) => {
 			src: `${BASE}raptorRush/${folder}/${name}.webp`,
 		};
 	};
+};
+
+/** a bitmap font: where each letter is, and the picture they are in */
+const font = (name: string) => {
+	const src = `${BASE}raptorRush/font/${name}`;
+	return [
+		{ name, type: "binary", src: `${src}.fnt` },
+		{ name, type: "image", src: `${src}.webp` },
+	];
 };
 
 const spine = (name: string) => {
@@ -66,11 +75,7 @@ export const raptorRushAssets = () => {
 			type: "image",
 			src: `${BASE}platformer3d/particle.png`,
 		},
-		{
-			name: FONT,
-			type: "fontface",
-			src: `${BASE}ui/font/kenvector_future.woff2`,
-		},
+		...Object.values(FONTS).flatMap(font),
 		{
 			name: "jungle-confusion",
 			type: "audio",

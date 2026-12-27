@@ -3,8 +3,8 @@
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
-import { type Application, device, Text, Tween } from "melonjs";
-import { FONT, INK } from "../constants";
+import { type Application, BitmapText, device, Tween } from "melonjs";
+import { FONTS } from "../constants";
 
 /** in front of the scene: with a `Camera3d`, the smaller depth is closer */
 const HUD_DEPTH = 1;
@@ -16,36 +16,27 @@ const WHITE = "#ffffff";
 const YELLOW = "#ffd23e";
 const JUMP = device.touch ? "tap" : "press space";
 
-class Label extends Text {
-	private shown = "";
-
+/** Text from a picture of its letters: cheap to change, as a score does. */
+class Label extends BitmapText {
+	/** @param size - a ratio of the size the letters have in the picture */
 	constructor(
 		x: number,
 		y: number,
-		size: number,
-		align: "left" | "center" | "right",
+		font: string,
+		textAlign: "left" | "center" | "right",
 		fillStyle = WHITE,
+		size = 1,
 	) {
 		super(x, y, {
-			font: FONT,
+			font,
 			size,
 			fillStyle,
-			strokeStyle: INK,
-			lineWidth: Math.max(4, size / 8),
-			textAlign: align,
+			textAlign,
 			textBaseline: "middle",
 			text: "",
 		});
 		// pinned to the screen
 		this.floating = true;
-	}
-
-	/** Change the text. `setText` draws it again each time, so only if new. */
-	show(text: string) {
-		if (text !== this.shown) {
-			this.shown = text;
-			this.setText(text);
-		}
 	}
 }
 
@@ -61,12 +52,14 @@ export class Hud {
 
 	constructor(app: Application) {
 		const { width, height } = app.viewport;
-		this.score = new Label(width - 30, TOP, 40, "right");
-		this.best = new Label(width - 30, 82, 20, "right");
-		this.coins = new Label(30, TOP, 32, "left", YELLOW);
-		this.banner = new Label(width / 2, height * 0.24, 96, "center", YELLOW);
-		this.hint = new Label(width / 2, height * 0.38, 26, "center");
-		this.credits = new Label(width / 2, height - 26, 13, "center");
+		const middle = width / 2;
+		const { title, body, small } = FONTS;
+		this.score = new Label(width - 30, TOP, body, "right");
+		this.best = new Label(width - 30, 82, small, "right");
+		this.coins = new Label(30, TOP, body, "left", YELLOW, 0.8);
+		this.banner = new Label(middle, height * 0.24, title, "center");
+		this.hint = new Label(middle, height * 0.38, body, "center", WHITE, 0.65);
+		this.credits = new Label(middle, height - 26, small, "center", WHITE, 0.65);
 		this.hop = new Tween(this.coins.pos);
 		for (const label of [
 			this.score,
@@ -81,8 +74,8 @@ export class Hud {
 	}
 
 	showScore(score: number, coins: number) {
-		this.score.show(`${score}`.padStart(5, "0"));
-		this.coins.show(`${coins} ${coins === 1 ? "coin" : "coins"}`);
+		this.score.setText(`${score}`.padStart(5, "0"));
+		this.coins.setText(`${coins} ${coins === 1 ? "coin" : "coins"}`);
 	}
 
 	/** The coin that was just taken lands in the count. */
@@ -99,12 +92,12 @@ export class Hud {
 	}
 
 	showBest(best: number) {
-		this.best.show(best > 0 ? `best ${best}` : "");
+		this.best.setText(best > 0 ? `best ${best}` : "");
 	}
 
 	showTitle() {
 		this.write("Raptor Rush", `${JUMP} to run, hold to jump higher`);
-		this.credits.show(
+		this.credits.setText(
 			"made with melonJS · Spine characters by Esoteric Software · music by madmakingmistery",
 		);
 	}
@@ -119,7 +112,7 @@ export class Hud {
 	/** Out of the way: the run is on. */
 	clear() {
 		this.write("", "");
-		this.credits.show("");
+		this.credits.setText("");
 	}
 
 	/** A word that goes away by itself. */
@@ -135,7 +128,7 @@ export class Hud {
 		// a word that was going away must not take this one with it
 		this.fading?.stop();
 		this.banner.setOpacity(1);
-		this.banner.show(banner);
-		this.hint.show(hint);
+		this.banner.setText(banner);
+		this.hint.setText(hint);
 	}
 }
