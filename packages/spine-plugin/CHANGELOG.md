@@ -3,10 +3,17 @@
 ## 4.2.0 - _unreleased_
 
 ### Added
-- `billboard`, a setting and a property of a Spine object: under a `Camera3d`, on WebGL and WebGPU, the skeleton turns around its position to face the camera, so one that orbits no longer sees it edge-on. `true` or `"cylindrical"` keeps it upright, for a character in a 2.5D scene, and `"spherical"` faces the camera on all axes, for one that pitches too; `false`, the default, leaves it flat in its XY plane
+- `billboard`, a setting and a property of a Spine object: under a `Camera3d`, on WebGL and WebGPU, the skeleton turns around its position to face the camera, so one that orbits no longer sees it edge-on. `true` or `"cylindrical"` keeps it upright, for a character in a 2.5D scene, and `"spherical"` faces the camera on all axes, for one that pitches too; `false`, the default, leaves it flat in its XY plane (thanks @fcfim)
+- WebGL, WebGPU: under a `Camera3d`, a Spine object takes its place in the 3D scene: hidden by the meshes in front of it, sorted with the other see-through objects, and in the fog. One that is `floating` or has a `mask` is drawn as in 2D
+- WebGL, WebGPU: under a `Camera3d`, a Spine object casts a soft shadow on the ground, as a `Mesh` does, with the same settings: `castGroundShadow`, which follows the application's unless set, `shadowGroundY`, `shadowOpacity` and `shadowScale`
+
+### Changed
+- melonJS 20.25.0 or later is required
 
 ### Fixed
-- WebGL, WebGPU: a Spine object is drawn under a `Camera3d`, at its `depth`. Its vertices were sent with no depth, which left them all on the camera's own plane, and nothing was drawn
+- WebGL, WebGPU: a Spine object is drawn under a `Camera3d`, at its `depth`. Its vertices were sent with no depth, which left them all on the camera's own plane, and nothing was drawn (thanks @fcfim)
+- WebGL, WebGPU: the plugin's shaders are built as `loader.preload()` loads the first Spine asset, not as the game makes its first Spine object
+- WebGL: making a Spine object no longer compiles a shader each time. The one of `debugRendering` was, used or not
 - WebGL: under a `Camera3d`, the outlines of `debugRendering` are drawn at the object's `depth`, with the skeleton
 - WebGL: a Spine object and what the engine draws around it keep their own textures. After a mesh or a sprite drawn from its mipmaps, a skeleton came out black, and an object drawn after a skeleton, or on screen while an atlas was loaded, could take the skeleton's image
 

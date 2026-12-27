@@ -1,0 +1,56 @@
+{
+	"skeleton": {
+		"hash": "two-color",
+		"spine": "4.3.00",
+		"x": 0,
+		"y": 0,
+		"width": 120,
+		"height": 40
+	},
+	"bones": [
+		{
+			"name": "root"
+		}
+	],
+	"slots": [
+		{
+			"name": "base",
+			"bone": "root",
+			"attachment": "base"
+		},
+		{
+			"name": "mark",
+			"bone": "root",
+			"dark": "800000",
+			"attachment": "mark"
+		}
+	],
+	"skins": [
+		{
+			"name": "default",
+			"attachments": {
+				"base": {
+					"base": {
+						"path": "box",
+						"x": 60,
+						"y": 20,
+						"width": 120,
+						"height": 40
+					}
+				},
+				"mark": {
+					"mark": {
+						"path": "box",
+						"x": 100,
+						"y": 20,
+						"width": 20,
+						"height": 20
+					}
+				}
+			}
+		}
+	],
+	"animations": {
+		"idle": {}
+	}
+}

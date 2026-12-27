@@ -3,6 +3,11 @@ import { WebGLBatcher } from "melonjs";
 import { getManagedContext } from "./glContext.js";
 
 /**
+ * additional import for TypeScript
+ * @import { WebGLRenderer } from "melonjs";
+ */
+
+/**
  * Spine blend mode enum to melonJS blend mode string mapping
  */
 const SPINE_BLEND_MODES = ["normal", "additive", "multiply", "screen"];

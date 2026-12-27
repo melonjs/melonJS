@@ -1,5 +1,6 @@
 import { SkeletonRendererCore } from "@esotericsoftware/spine-core";
-import { TextureAtlas, WebGPUBatcher } from "melonjs";
+import { WebGPUBatcher } from "melonjs";
+import { pageTexture } from "./pageTexture.js";
 
 /**
  * Spine blend mode enum to melonJS blend mode string mapping
@@ -132,11 +133,6 @@ export default class WebGPUSpineBatcher extends WebGPUBatcher {
 		// vertices, clipping, per-slot colors, command batching)
 		this.skeletonRendererCore ??= new SkeletonRendererCore();
 
-		// spine page texture → engine texture-store wrapper. Persistent
-		// across device re-inits: the engine's texture cache keys units on
-		// wrapper identity, so a fresh map per init would leak stale units.
-		this.pageWrappers ??= new Map();
-
 		// CPU index staging (uint32 — the backend's index convention)
 		this.indexData = new Uint32Array(MAX_VERTICES * 3);
 		this.indexCount = 0;
@@ -148,50 +144,6 @@ export default class WebGPUSpineBatcher extends WebGPUBatcher {
 	}
 
 	/**
-	 * Resolve a spine page texture to the engine texture-store material
-	 * bind group, creating the stable atlas-shaped wrapper on first use.
-	 * @param {object} texture - a spine `Texture` (image-backed)
-	 * @param {boolean} premultipliedAlpha - the atlas page's pma flag
-	 * @returns {GPUBindGroup} the material bind group
-	 * @ignore
-	 */
-	materialFor(texture, premultipliedAlpha) {
-		let wrapper = this.pageWrappers.get(texture);
-		if (typeof wrapper === "undefined") {
-			// a real single-frame TextureAtlas over the page image — the
-			// same wrap the engine's own createPattern uses, so the texture
-			// cache and store treat it like any engine texture
-			const image = texture.getImage();
-			wrapper = new TextureAtlas(
-				{
-					meta: {
-						app: "melonJS",
-						size: { w: image.width, h: image.height },
-						repeat: "no-repeat",
-						image: "default",
-					},
-					frames: [
-						{
-							filename: "default",
-							frame: { x: 0, y: 0, w: image.width, h: image.height },
-						},
-					],
-				},
-				image,
-			);
-			// Every page is premultiplied on the GPU, as the Spine WebGL
-			// runtime has them: the store multiplies the colors of a page
-			// by its alpha as it uploads it, unless told not to, and a page
-			// the atlas declares premultiplied already is. Multiplied a
-			// second time, whatever is translucent came out darker: glass,
-			// clouds, soft edges.
-			wrapper.premultipliedAlpha = !premultipliedAlpha;
-			this.pageWrappers.set(texture, wrapper);
-		}
-		return this.renderer.textureStore.getBinding(wrapper);
-	}
-
-	/**
 	 * Render a skeleton: run the neutral geometry pass and record its
 	 * command list — one indexed draw per texture/blend-compatible batch.
 	 * @param {object} skeleton - the spine Skeleton (posed for this frame)
@@ -200,7 +152,7 @@ export default class WebGPUSpineBatcher extends WebGPUBatcher {
 	drawSkeleton(skeleton, premultipliedAlpha) {
 		const renderer = this.renderer;
 		for (
-			// colors premultiplied, as the pages are (see materialFor)
+			// colors premultiplied, as the pages are (see pageTexture)
 			let command = this.skeletonRendererCore.render(skeleton, true);
 			command;
 			command = command.next
@@ -225,7 +177,9 @@ export default class WebGPUSpineBatcher extends WebGPUBatcher {
 			renderer.setBlendMode(SPINE_BLEND_MODES[command.blendMode], true);
 
 			// a material change (or overflow) draws what is queued first
-			const material = this.materialFor(command.texture, premultipliedAlpha);
+			const material = renderer.textureStore.getBinding(
+				pageTexture(command.texture, premultipliedAlpha),
+			);
 			if (material !== this.currentMaterial) {
 				this.flush();
 				this.currentMaterial = material;

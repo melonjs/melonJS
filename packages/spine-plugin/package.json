@@ -1,6 +1,6 @@
 {
 	"name": "@melonjs/spine-plugin",
-	"version": "4.1.2",
+	"version": "4.2.0",
 	"description": "melonJS Spine plugin",
 	"homepage": "https://www.npmjs.com/package/@melonjs/spine-plugin",
 	"type": "module",
@@ -44,7 +44,7 @@
 		"CHANGELOG.md"
 	],
 	"peerDependencies": {
-		"melonjs": ">=20.0.0"
+		"melonjs": ">=20.25.0"
 	},
 	"dependencies": {
 		"@esotericsoftware/spine-canvas": "^4.3.17",

@@ -1,6 +1,8 @@
 import * as spineCanvas from "@esotericsoftware/spine-canvas";
 import * as spineWebGL from "@esotericsoftware/spine-webgl";
 import { loader, utils } from "melonjs";
+import { getSpineBatcher } from "./batcher.js";
+import { loadDarkTint } from "./darkTint.js";
 import { createPageTexture, getManagedContext } from "./glContext.js";
 
 /**
@@ -61,6 +63,10 @@ export default class AssetManager {
 
 		// register the spine custom parser with the melonJS loader
 		loader.setParser("spine", (data, onload, onerror) => {
+			// the shaders are built while the assets load, and not in the game
+			getSpineBatcher(renderer);
+			loadDarkTint(renderer);
+
 			// the Spine asset manager reports a failure as (path, message),
 			// and the loader keeps what it is given first: the reason
 			const failed =

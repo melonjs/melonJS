@@ -7,12 +7,12 @@ import {
 } from "@esotericsoftware/spine-core";
 import * as spineWebGL from "@esotericsoftware/spine-webgl";
 import { Camera3d, Matrix3d, plugin, Renderable, Vector3d } from "melonjs";
+import { getSpineBatcher } from "./batcher.js";
 import { drawDebug } from "./debug.js";
 import { drawOutsideTheEngine, getManagedContext } from "./glContext.js";
 import SkeletonRenderer from "./SkeletonRenderer.js";
+import SpineMeshes from "./SpineMeshes.js";
 import { SpinePlugin } from "./SpinePlugin.js";
-import WebGLSpineBatcher from "./WebGLSpineBatcher.js";
-import WebGPUSpineBatcher from "./WebGPUSpineBatcher.js";
 
 /**
  * additional import for TypeScript
@@ -31,6 +31,11 @@ const billboardNormal = new Vector3d();
 const billboardTurn = new Matrix3d();
 const billboardInverse = new Matrix3d();
 const billboardTransform = new Matrix3d();
+
+// the renderer's transform before an object's own, which its ground shadow is
+// drawn with, and the one it has as it draws
+const parentTransform = new Matrix3d();
+const ownTransform = new Matrix3d();
 
 // Spine 4.3 ships an official Y-down switch — every Spine integration that
 // targets a Y-down coordinate system does this.
@@ -117,7 +122,12 @@ export default class Spine extends Renderable {
 	 * @param {string} [settings.atlasFile] - the name of the atlasFile to be used to create this spine animation
 	 * @param {string} [settings.jsonFile] - the name of the jsonFile to be used to create this spine animation
 	 * @param {number} [settings.mixTime = 0.2] - the default mix duration to use when no mix duration has been defined between two animations.
+	 * @param {number} [settings.z] - the depth of the object, when it is not given to `addChild`
 	 * @param {boolean|string} [settings.billboard=false] - billboard mode under a `Camera3d`: `false` (a flat skeleton in its XY plane), `true` / `"cylindrical"` (faces the camera and stays upright) or `"spherical"` (faces the camera on all axes). See {@link Spine#billboard}.
+	 * @param {boolean} [settings.castGroundShadow] - under a `Camera3d`, whether a soft shadow lies on the ground under the skeleton. Omit to follow the application's `castGroundShadow` setting.
+	 * @param {number} [settings.shadowGroundY] - the world Y of the floor that shadow lands on. Omit and it is at the lowest point of the skeleton. See {@link Spine#shadowGroundY}.
+	 * @param {number} [settings.shadowOpacity=0.45] - the opacity of the ground shadow
+	 * @param {number} [settings.shadowScale=1] - how large the ground shadow is
 	 * @example
 	 * import Spine, { SpinePlugin } from '@melonjs/spine-plugin';
 	 * import * as me from 'melonjs';
@@ -181,23 +191,12 @@ export default class Spine extends Renderable {
 			// the shared canvas-backed managed context, so all spine GL
 			// resources self-restore after a WebGL context loss
 			const glContext = getManagedContext(renderer.getCanvas());
-			// register the Spine batcher with the melonJS renderer (once)
-			if (!renderer.batchers.has("spine")) {
-				renderer.addBatcher(new WebGLSpineBatcher(renderer), "spine");
-			}
-			this.spineBatcher = renderer.batchers.get("spine");
+			this.spineBatcher = getSpineBatcher(renderer);
 
 			// spine skeleton renderer
 			this.skeletonRenderer = new this.runtime.SkeletonRenderer(
 				glContext,
 				true,
-			);
-
-			// the debug renderer is Spine's own, with its WebGL pipeline
-			this.shapesShader = this.runtime.Shader.newColored(glContext);
-			this.shapes = new this.runtime.ShapeRenderer(glContext);
-			this.skeletonDebugRenderer = new this.runtime.SkeletonDebugRenderer(
-				glContext,
 			);
 		} else if (this.isWebGPU) {
 			// the canvas runtime supplies the image-backed asset classes
@@ -205,10 +204,7 @@ export default class Spine extends Renderable {
 			// rendering goes through the two-color WebGPU batcher instead
 			// of a skeleton renderer
 			this.runtime = spineCanvas;
-			if (!renderer.batchers.has("spine")) {
-				renderer.addBatcher(new WebGPUSpineBatcher(renderer), "spine");
-			}
-			this.spineBatcher = renderer.batchers.get("spine");
+			this.spineBatcher = getSpineBatcher(renderer);
 		} else {
 			this.runtime = spineCanvas;
 			this.skeletonRenderer = new SkeletonRenderer(this.runtime);
@@ -238,7 +234,8 @@ export default class Spine extends Renderable {
 		 * - `true` / `"cylindrical"`: faces the camera and stays upright
 		 *   (turns around the world's up axis alone). For a character in a
 		 *   2.5D scene.
-		 * - `"spherical"`: faces the camera on all axes.
+		 * - `"spherical"`: faces the camera on all axes, as does any other
+		 *   string.
 		 *
 		 * Only under a `Camera3d`, on WebGL and WebGPU: a 2D camera has no
 		 * orientation to face, and the skeleton is drawn flat, as is one
@@ -250,13 +247,45 @@ export default class Spine extends Renderable {
 		 * or a quaternion, it leans out of that plane instead, by as much
 		 * whichever side the camera is on. A container that is itself
 		 * rotated turns it away from the camera. The bounds stay those of the
-		 * flat skeleton, a `mask` is not turned with it, and it is drawn in
-		 * the world's sort order, with no depth test against meshes, like a
-		 * `Sprite`.
+		 * flat skeleton, and a `mask` is not turned with it.
 		 * @type {boolean|string}
 		 * @default false
 		 */
 		this.billboard = settings.billboard ?? false;
+
+		/**
+		 * Cast a soft dark ellipse on the ground under the skeleton, as
+		 * `Mesh#castGroundShadow` does for a mesh. Under a `Camera3d`, on WebGL
+		 * and WebGPU. Left unset, it follows the application's
+		 * `castGroundShadow` setting.
+		 * @type {boolean|undefined}
+		 * @default undefined
+		 */
+		this.castGroundShadow = settings.castGroundShadow;
+
+		/**
+		 * The world Y of the floor the ground shadow lands on. Given, the
+		 * shadow stays on that floor, and shrinks and fades as the object
+		 * rises, such as in a jump. Left unset, it is at the lowest point of the
+		 * skeleton.
+		 * @type {number|undefined}
+		 * @default undefined
+		 */
+		this.shadowGroundY = settings.shadowGroundY;
+
+		/**
+		 * The opacity of the ground shadow right under the skeleton.
+		 * @type {number}
+		 * @default 0.45
+		 */
+		this.shadowOpacity = settings.shadowOpacity ?? 0.45;
+
+		/**
+		 * How large the ground shadow is, for one as wide as the skeleton at 1.
+		 * @type {number}
+		 * @default 1
+		 */
+		this.shadowScale = settings.shadowScale ?? 1;
 
 		if (settings.jsonFile) {
 			this.jsonFile = settings.jsonFile;
@@ -463,6 +492,23 @@ export default class Spine extends Renderable {
 	}
 
 	/**
+	 * The skeleton's box from its position, as `updateBounds` read it, before
+	 * the object's own transform.
+	 * @returns {{left: number, top: number, right: number, bottom: number}} the box
+	 * @ignore
+	 */
+	_skeletonBox() {
+		const left = this.boneOffset.x - this.skeleton.x;
+		const top = this.boneOffset.y - this.skeleton.y;
+		return {
+			left,
+			top,
+			right: left + this.boneSize.x,
+			bottom: top + this.boneSize.y,
+		};
+	}
+
+	/**
 	 * Whether any of the skeleton may be in a frustum: a sphere round its
 	 * position that reaches the farthest corner of its box, once through the
 	 * object's transform, which holds it however a billboard is turned and
@@ -479,12 +525,8 @@ export default class Spine extends Renderable {
 		if (typeof this.skeleton === "undefined") {
 			return false;
 		}
-		// the skeleton's box from its position, as `updateBounds` read it
 		const m = this.currentTransform.val;
-		const left = this.boneOffset.x - this.skeleton.x;
-		const top = this.boneOffset.y - this.skeleton.y;
-		const right = left + this.boneSize.x;
-		const bottom = top + this.boneSize.y;
+		const { left, top, right, bottom } = this._skeletonBox();
 		const at = this.getAbsolutePosition();
 		return frustum.intersectsSphere(
 			at.x,
@@ -598,6 +640,18 @@ export default class Spine extends Renderable {
 	}
 
 	/**
+	 * Prepare the renderer to draw this object.
+	 * @param {CanvasRenderer|WebGLRenderer|WebGPURenderer} renderer - A renderer instance.
+	 * @ignore
+	 */
+	preDraw(renderer) {
+		if (this.isWebGL || this.isWebGPU) {
+			parentTransform.copy(renderer.currentTransform);
+		}
+		super.preDraw(renderer);
+	}
+
+	/**
 	 * Draw this Spine object using the appropriate renderer.
 	 * On the GPU backends it uses the melonJS spine batcher for two-color
 	 * tinted rendering (`WebGLSpineBatcher` / `WebGPUSpineBatcher`);
@@ -623,6 +677,66 @@ export default class Spine extends Renderable {
 			this._faceCamera(renderer, viewport);
 		}
 
+		// In 3D it is drawn as meshes: hidden by what is in front of it, sorted
+		// with the other see-through objects, and in the fog. Not a HUD, which
+		// has no depth, nor what is masked: see-through meshes are drawn at the
+		// end, once the mask is gone.
+		if (
+			(this.isWebGL || this.isWebGPU) &&
+			viewport instanceof Camera3d &&
+			this.isFloating !== true &&
+			renderer.maskLevel === 0
+		) {
+			this._drawMeshes(renderer, viewport);
+		} else {
+			this._drawFlat(renderer);
+		}
+
+		if (this.debugOutlines) {
+			this._drawOutlines(renderer);
+		}
+	}
+
+	/**
+	 * Draw the skeleton as meshes, for a 3D camera.
+	 * @param {WebGLRenderer|WebGPURenderer} renderer - A renderer instance.
+	 * @param {Camera3d} camera - the camera drawing this object
+	 * @ignore
+	 */
+	_drawMeshes(renderer, camera) {
+		// the tint and the opacity are the renderer's, applied to the meshes;
+		// an alpha set on the skeleton itself is its own
+		const { r, g, b, a } = this.skeleton.color;
+		this.skeleton.color.set(1, 1, 1, a);
+		this.meshes ??= new SpineMeshes();
+		const box = this._skeletonBox();
+		// the shadow lies on the ground, however the skeleton is turned
+		ownTransform.copy(renderer.currentTransform);
+		renderer.currentTransform.copy(parentTransform);
+		this.meshes.drawShadow(renderer, camera, this, box);
+		renderer.currentTransform.copy(ownTransform);
+		this.meshes.draw(
+			renderer,
+			camera,
+			this.skeleton,
+			renderer.currentDepth,
+			box,
+			this.premultipliedAlpha,
+		);
+		this.skeleton.color.set(r, g, b, a);
+		if (this.debugOutlines) {
+			// see-through objects are drawn at the end: now, or they would
+			// cover the outlines
+			renderer.flushTransparent();
+		}
+	}
+
+	/**
+	 * Draw the skeleton as it lies, in the order of the scene.
+	 * @param {CanvasRenderer|WebGLRenderer|WebGPURenderer} renderer - A renderer instance.
+	 * @ignore
+	 */
+	_drawFlat(renderer) {
 		// apply melonJS tint and opacity to the Spine skeleton color. The
 		// renderer's global alpha is this object's opacity, cascaded from
 		// its ancestors by `preDraw`; every backend's skeleton renderer
@@ -662,34 +776,48 @@ export default class Spine extends Renderable {
 			this.skeletonRenderer.draw(renderer, this.skeleton);
 		}
 
-		if (this.debugOutlines) {
-			if (this.isWebGL) {
-				// Spine's debug renderer, through the current transform, as
-				// the skeleton itself is drawn, so that it follows the camera
-				// and the parents
-				drawOutsideTheEngine(renderer.gl, () => {
-					this.shapesShader.bind();
-					this.shapesShader.setUniform4x4f(
-						this.runtime.Shader.MVP_MATRIX,
-						// (its vertices have no z: at the object's depth, as
-						// the skeleton is)
-						debugMVP
-							.copy(renderer.projectionMatrix)
-							.multiply(renderer.currentTransform)
-							.translate(0, 0, renderer.currentDepth)
-							.toArray(),
-					);
-					this.shapes.begin(this.shapesShader);
-					this.skeletonDebugRenderer.draw(this.shapes, this.skeleton);
-					this.shapes.end();
-				});
-			} else {
-				// the same outlines, with the renderer's own lines
-				drawDebug(renderer, this.skeleton);
-			}
-		}
-
 		color.a = alpha;
+	}
+
+	/**
+	 * Draw the outlines of `debugRendering`.
+	 * @param {CanvasRenderer|WebGLRenderer|WebGPURenderer} renderer - A renderer instance.
+	 * @ignore
+	 */
+	_drawOutlines(renderer) {
+		if (this.isWebGL) {
+			// Spine's own debug renderer, with its WebGL pipeline: made for the
+			// first outlines, as it compiles a shader
+			if (typeof this.shapes === "undefined") {
+				const glContext = getManagedContext(renderer.getCanvas());
+				this.shapesShader = this.runtime.Shader.newColored(glContext);
+				this.shapes = new this.runtime.ShapeRenderer(glContext);
+				this.skeletonDebugRenderer = new this.runtime.SkeletonDebugRenderer(
+					glContext,
+				);
+			}
+			// through the current transform, as the skeleton itself is drawn, so
+			// that it follows the camera and the parents
+			drawOutsideTheEngine(renderer.gl, () => {
+				this.shapesShader.bind();
+				this.shapesShader.setUniform4x4f(
+					this.runtime.Shader.MVP_MATRIX,
+					// (its vertices have no z: at the object's depth, as
+					// the skeleton is)
+					debugMVP
+						.copy(renderer.projectionMatrix)
+						.multiply(renderer.currentTransform)
+						.translate(0, 0, renderer.currentDepth)
+						.toArray(),
+				);
+				this.shapes.begin(this.shapesShader);
+				this.skeletonDebugRenderer.draw(this.shapes, this.skeleton);
+				this.shapes.end();
+			});
+		} else {
+			// the same outlines, with the renderer's own lines
+			drawDebug(renderer, this.skeleton);
+		}
 	}
 
 	/**
@@ -697,10 +825,12 @@ export default class Spine extends Renderable {
 	 * Called automatically when the renderable is removed from the world.
 	 */
 	dispose() {
-		if (this.isWebGL) {
+		this.meshes?.destroy();
+		if (typeof this.shapes !== "undefined") {
 			this.shapes.dispose();
 			this.shapesShader.dispose();
 			this.skeletonDebugRenderer.dispose();
+			this.shapes = undefined;
 		}
 	}
 
