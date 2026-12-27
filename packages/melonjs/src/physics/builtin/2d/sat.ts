@@ -416,6 +416,17 @@ export function testEllipseEllipse(
 }
 
 /**
+ * Whether an edge of a polygon has no length: its two points are the same.
+ * @ignore
+ * @internal
+ * @param edge - the edge
+ * @returns true if it goes nowhere
+ */
+function isEmptyEdge(edge: Vector2d): boolean {
+	return edge.x === 0 && edge.y === 0;
+}
+
+/**
  * Check if a polygon and an ellipse collide.
  * @ignore
  * @internal
@@ -464,11 +475,26 @@ export function testPolygonEllipse(
 	const edges = polyA.edges;
 	const len = edges.length;
 	let dist;
+	// whether it has a side at all: with none, all its points are the same
+	let hasSide = false;
 
 	// For each edge in the polygon:
 	for (let i = 0; i < len; i++) {
-		const next = i === len - 1 ? 0 : i + 1;
-		const prev = i === 0 ? len - 1 : i - 1;
+		// two points at the same place, as when the last one closes the
+		// polygon on the first, have no edge between them: it has no side for
+		// the circle to be on, and is not the neighbor of the ones around it
+		if (isEmptyEdge(edges[i])) {
+			continue;
+		}
+		let next = i === len - 1 ? 0 : i + 1;
+		while (isEmptyEdge(edges[next])) {
+			next = next === len - 1 ? 0 : next + 1;
+		}
+		let prev = i === 0 ? len - 1 : i - 1;
+		while (isEmptyEdge(edges[prev])) {
+			prev = prev === 0 ? len - 1 : prev - 1;
+		}
+		hasSide = true;
 		let overlap = 0;
 		// the direction of this edge's overlap, when it has one (the circle
 		// may be in the wrong Vornoi region)
@@ -586,6 +612,21 @@ export function testPolygonEllipse(
 		) {
 			response.overlap = overlap;
 			response.overlapN.set(nx, ny);
+		}
+	}
+
+	// a shape with no side, as a line whose two ends meet, is a point: the
+	// circle is over it, or it is not
+	if (!hasSide) {
+		const px = cx - points[0].x;
+		const py = cy - points[0].y;
+		dist = Math.sqrt(px * px + py * py);
+		if (dist > radius) {
+			return false;
+		} else if (response) {
+			response.bInA = false;
+			response.overlap = radius - dist;
+			response.overlapN.set(px / (dist || 1), py / (dist || 1));
 		}
 	}
 

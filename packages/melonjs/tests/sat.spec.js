@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Ellipse, Polygon, Rect, Renderable, Vector2d } from "../src/index.js";
+import {
+	Ellipse,
+	Line,
+	Polygon,
+	Rect,
+	Renderable,
+	Vector2d,
+} from "../src/index.js";
 import {
 	testEllipseEllipse,
 	testEllipsePolygon,
@@ -419,6 +426,75 @@ describe("Physics : SAT (Separating Axis Theorem)", () => {
 				expect(result).toBe(true);
 				expect(response.overlap).toBeGreaterThan(0);
 			}
+		});
+	});
+
+	describe("a polygon given a point twice in a row", () => {
+		const square = [
+			[0, 0],
+			[32, 0],
+			[32, 32],
+			[0, 32],
+		];
+		const polygon = (points) => {
+			return new Polygon(
+				0,
+				0,
+				points.map(([x, y]) => {
+					return new Vector2d(x, y);
+				}),
+			);
+		};
+		const [a, b, c, e] = square;
+
+		it.each([
+			["closed on its first point", [a, b, c, e, a]],
+			["closed twice", [a, b, c, e, a, a]],
+			["with a corner given twice", [a, b, b, c, e]],
+		])("%s, meets a circle as the square does", (_, points) => {
+			const objA = createMockRenderable(0, 0);
+			const objB = createMockRenderable(0, 0);
+			const expected = polygon(square);
+			const tested = polygon(points);
+			// a circle of radius 10 all around the square, and across it
+			for (let x = -12; x <= 44; x += 4) {
+				for (let y = -12; y <= 44; y += 4) {
+					const circle = new Ellipse(x, y, 20, 20);
+					const answers = [expected, tested].map((shape) => {
+						const response = new ResponseObject();
+						const hit = testPolygonEllipse(objA, shape, objB, circle, response);
+						expect(testPolygonEllipse(objA, shape, objB, circle)).toBe(hit);
+						return hit
+							? [x, y, response.overlap, response.aInB, response.bInA]
+							: [x, y, false];
+					});
+					expect(answers[1]).toEqual(answers[0]);
+				}
+			}
+		});
+	});
+
+	describe("a shape whose points are all the same", () => {
+		const at = () => {
+			return [new Vector2d(4, 4), new Vector2d(4, 4)];
+		};
+		it.each([
+			["a line", new Line(0, 0, at())],
+			["a polygon", new Polygon(0, 0, [...at(), new Vector2d(4, 4)])],
+		])("%s: a circle meets it as a point", (_, shape) => {
+			const objA = createMockRenderable(0, 0);
+			const objB = createMockRenderable(0, 0);
+			// it hit a circle anywhere
+			const far = new Ellipse(500, 4, 20, 20);
+			expect(testPolygonEllipse(objA, shape, objB, far)).toBe(false);
+			const near = new Ellipse(12, 4, 20, 20);
+			const response = new ResponseObject();
+			expect(testPolygonEllipse(objA, shape, objB, near, response)).toBe(true);
+			expect(response.overlap).toBeCloseTo(2);
+			expect(response.overlapN.x).toBe(1);
+			expect(response.overlapN.y).toBe(0);
+			expect(response.aInB).toBe(true);
+			expect(response.bInA).toBe(false);
 		});
 	});
 
