@@ -50,14 +50,20 @@ export class Draggable extends Renderable {
 			emit(DRAGSTART, e, this);
 		});
 		input.registerPointerEvent("pointerup", this, (e) => {
-			emit(DRAGEND, e, this);
+			if (this._isDraggedBy(e)) {
+				emit(DRAGEND, e, this);
+			}
 		});
 		input.registerPointerEvent("pointercancel", this, (e) => {
-			emit(DRAGEND, e, this);
+			if (this._isDraggedBy(e)) {
+				emit(DRAGEND, e, this);
+			}
 		});
 
 		this.handlePointerMove = (e) => {
-			this.dragMove(e);
+			if (this._isDraggedBy(e)) {
+				this.dragMove(e);
+			}
 		};
 
 		this.handleDragStart = (e, draggable) => {
@@ -78,13 +84,25 @@ export class Draggable extends Renderable {
 	}
 
 	/**
+	 * Whether a pointer is the one dragging this object: with several fingers
+	 * on the screen, the others move and lift too.
+	 * @param e - the pointer event
+	 * @returns false for another pointer than the one that started the drag
+	 */
+	private _isDraggedBy(e: any): boolean {
+		return this.dragId === null || e.pointerId === this.dragId;
+	}
+
+	/**
 	 * Gets called when the user starts dragging the entity
 	 * @param e - the pointer event
 	 * @returns false if the object is being dragged
 	 */
 	dragStart(e: any): boolean | undefined {
-		if (!this.dragging) {
+		// a second finger on it takes the drag over, from where it touches
+		if (!this.dragging || !this._isDraggedBy(e)) {
 			this.dragging = true;
+			this.dragId = e.pointerId ?? null;
 			this.grabOffset.set(e.gameX, e.gameY);
 			this.grabOffset.sub(this.pos);
 			return false;
@@ -115,6 +133,7 @@ export class Draggable extends Renderable {
 	dragEnd(_e?: any): boolean | undefined {
 		if (this.dragging) {
 			this.dragging = false;
+			this.dragId = null;
 			return false;
 		}
 	}
