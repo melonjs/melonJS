@@ -6,7 +6,7 @@
  * button bound to a key) with no event at all. Both press the same action;
  * only the first has a default action of the browser to stop.
  */
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { boot, event, input } from "../src/index.js";
 
 const KEYS = [input.KEY.LEFT, input.KEY.RIGHT, input.KEY.X, input.KEY.Z];
@@ -186,6 +186,59 @@ describe("keyboard events", () => {
 			input.triggerKeyEvent(input.KEY.X, true);
 			expect(input.isKeyPressed("fire")).toBe(true);
 			expect(input.isKeyPressed("fire")).toBe(false);
+		});
+	});
+
+	/**
+	 * Two keys on one locked action. A press while the action is locked is
+	 * not counted, but its release was: it took the count of the key still
+	 * held, and opened the lock with it.
+	 */
+	describe("two keys bound to one locked action", () => {
+		beforeEach(() => {
+			input.bindKey(input.KEY.UP, "jump", true);
+			input.bindKey(input.KEY.SPACE, "jump", true);
+			press("keydown", input.KEY.UP);
+			expect(input.isKeyPressed("jump")).toBe(true);
+		});
+
+		afterEach(() => {
+			input.unbindKey(input.KEY.UP);
+			input.unbindKey(input.KEY.SPACE);
+		});
+
+		it("a tap on the second one leaves the action held by the first", () => {
+			press("keydown", input.KEY.SPACE);
+			press("keyup", input.KEY.SPACE);
+			expect(input.keyStatus("jump")).toBe(true);
+			// the browser repeats the key still held
+			press("keydown", input.KEY.UP);
+			expect(input.keyStatus("jump")).toBe(true);
+			press("keyup", input.KEY.UP);
+			expect(input.keyStatus("jump")).toBe(false);
+		});
+
+		it("stays locked until neither is held", () => {
+			press("keydown", input.KEY.SPACE);
+			press("keyup", input.KEY.SPACE);
+			// tapped again, with the first still down: not a new press
+			press("keydown", input.KEY.SPACE);
+			expect(input.isKeyPressed("jump")).toBe(false);
+			press("keyup", input.KEY.SPACE);
+			press("keyup", input.KEY.UP);
+			press("keydown", input.KEY.SPACE);
+			expect(input.isKeyPressed("jump")).toBe(true);
+			press("keyup", input.KEY.SPACE);
+		});
+
+		it("the second one takes over when the first is let go", () => {
+			press("keydown", input.KEY.SPACE);
+			press("keyup", input.KEY.UP);
+			// still down: the browser repeats it
+			press("keydown", input.KEY.SPACE);
+			expect(input.isKeyPressed("jump")).toBe(true);
+			press("keyup", input.KEY.SPACE);
+			expect(input.keyStatus("jump")).toBe(false);
 		});
 	});
 });

@@ -103,13 +103,20 @@ function keyUp(keyCode: number, mouseButton?: number, event?: KeyboardEvent) {
 
 	if (action) {
 		const trigger = mouseButton ?? keyCode;
-		delete _keyRefs[action][trigger];
 
-		if (_keyStatus[action] > 0) {
-			_keyStatus[action]--;
+		// a key pressed while its action was locked was not counted as holding
+		// it, so its release takes nothing from the key that does
+		if (_keyRefs[action][trigger]) {
+			delete _keyRefs[action][trigger];
+			if (_keyStatus[action] > 0) {
+				_keyStatus[action]--;
+			}
 		}
 
-		_keyLocked[action] = false;
+		// unlocked once nothing holds it
+		if (!(_keyStatus[action] > 0)) {
+			_keyLocked[action] = false;
+		}
 
 		if (_preventDefaultForKeys[keyCode]) {
 			event?.preventDefault();
