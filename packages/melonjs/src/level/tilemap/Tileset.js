@@ -536,6 +536,19 @@ export default class Tileset {
 	}
 
 	/**
+	 * the image an image collection draws for a tile: the one of its current
+	 * frame, when the tile is animated
+	 * @param {number} gid - global tile ID
+	 * @returns {HTMLImageElement|HTMLCanvasElement|undefined} the image, or undefined
+	 * @ignore
+	 * @internal
+	 */
+	_getViewImage(gid) {
+		// a frame's id is a string when the map is a TMX file
+		return this.getTileImage(+this.getViewTileId(gid) + this.firstgid);
+	}
+
+	/**
 	 * return the properties of the specified tile
 	 * @param {number} tileId - global tile ID
 	 * @returns {object|undefined} tile properties or undefined
@@ -656,12 +669,13 @@ export default class Tileset {
 		// check if the tile has an associated image
 		if (this.isCollection) {
 			// draw the tile from the image collection
+			const image = this._getViewImage(tmxTile.tileId);
 			renderer.drawImage(
-				this.imageCollection.get(tmxTile.tileId),
+				image,
 				0,
 				0,
-				tmxTile.width,
-				tmxTile.height,
+				image.width,
+				image.height,
 				dx,
 				dy,
 				dw,
@@ -782,12 +796,15 @@ export default class Tileset {
 
 		// draw the tile image
 		if (this.isCollection) {
+			// an animated tile shows the image of its current frame, at the
+			// size of the tile, as in Tiled
+			const image = this._getViewImage(gid);
 			renderer.drawImage(
-				tileImage,
+				image,
 				0,
 				0,
-				tileImage.width,
-				tileImage.height,
+				image.width,
+				image.height,
 				dx,
 				dy,
 				dw,

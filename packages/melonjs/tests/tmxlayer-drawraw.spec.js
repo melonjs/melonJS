@@ -324,6 +324,90 @@ describe("Tile rendering raw path (drawTileRaw)", () => {
 		});
 	});
 
+	describe("an animated tile of an image collection", () => {
+		// a torch of three images, the second one taller
+		const images = {};
+		beforeAll(() => {
+			for (const [name, height] of [
+				["torch0", 32],
+				["torch1", 48],
+				["torch2", 32],
+			]) {
+				const canvas = document.createElement("canvas");
+				canvas.width = 32;
+				canvas.height = height;
+				images[name] = imgList[name] = canvas;
+			}
+		});
+
+		afterAll(() => {
+			for (const name of Object.keys(images)) {
+				delete imgList[name];
+			}
+		});
+
+		/** a layer of one torch; `id` makes the ids strings, as in a TMX file */
+		const makeTorchLayer = (id = Number) => {
+			const map = buildOrthogonalMap([5], 1, 1);
+			map.tilesets = [
+				{
+					firstgid: 5,
+					name: "torches",
+					tilewidth: 32,
+					tileheight: 48,
+					tilecount: 3,
+					columns: 0,
+					tiles: [0, 1, 2].map((n) => {
+						return {
+							id: n,
+							image: `torch${n}.png`,
+							...(n === 0 && {
+								animation: [0, 1, 2].map((tileid) => {
+									return { tileid: id(tileid), duration: 100 };
+								}),
+							}),
+						};
+					}),
+				},
+			];
+			return new TileMap("torches", map).getLayers()[0];
+		};
+
+		/** what is drawn after `dt` milliseconds, by each of the two ways */
+		const drawnAfter = (tileset, dt) => {
+			// a tileset steps once per tick of the game's timer
+			tileset._lastUpdate = -1;
+			tileset.update(dt);
+			const raw = makeRecordingRenderer();
+			tileset.drawTileRaw(raw, 0, 0, 5, 0);
+			const tile = makeRecordingRenderer();
+			tileset.drawTile(tile, 0, 0, new Tile(0, 0, 5, tileset));
+			expect(tile.__calls()).toEqual(raw.__calls());
+			return raw.__calls()[0];
+		};
+
+		it.each([
+			["a JSON map", Number],
+			["a TMX map", String],
+		])("shows the image of its current frame, from %s", (_, id) => {
+			const { tileset } = makeTorchLayer(id);
+			expect(drawnAfter(tileset, 0).image).toBe(images.torch0);
+			expect(drawnAfter(tileset, 100).image).toBe(images.torch1);
+			expect(drawnAfter(tileset, 100).image).toBe(images.torch2);
+			expect(drawnAfter(tileset, 100).image).toBe(images.torch0);
+		});
+
+		it("draws the whole image of a frame, at the size of the tile", () => {
+			const { tileset } = makeTorchLayer();
+			const first = drawnAfter(tileset, 0);
+			const second = drawnAfter(tileset, 100);
+			expect([second.sw, second.sh]).toEqual([32, 48]);
+			for (const side of ["dx", "dy", "dw", "dh"]) {
+				expect(second[side]).toBe(first[side]);
+			}
+		});
+	});
+
 	describe("OrthogonalRenderer.drawTileRaw", () => {
 		it("matches drawTile for every flip combination", () => {
 			const layer = makeOrthogonalLayer([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
