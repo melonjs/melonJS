@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.25.1] (melonJS 2) - _unreleased_
+
+### Fixed
+- Input: with two keys bound to one locked action (`bindKey(KEY.UP, "jump", true)` and `bindKey(KEY.SPACE, "jump", true)`), a tap on one while the other is held no longer lets go of the action. `keyStatus()` turned false with a key still down, and the lock opened, so the next tap counted as a new press (thanks @seifeddineamireche)
+
 ## [20.25.0] (melonJS 2) - _2026-12-27_
 
 **Highlights:** a `Trail` can wear a picture: a sword slash, a rope or a chain that bends along its path, on WebGPU, WebGL and Canvas. And with the Spine plugin 4.2, Spine characters stand in a 3D scene: they turn to face the camera as a `Sprite3d` billboard does, hide behind what is in front of them, and cast a shadow on the ground.
