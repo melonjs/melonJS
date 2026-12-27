@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.1] - _unreleased_
+## [0.4.1] - _2026-12-27_
 
 ### Fixed
 - Profiler and query: while the cost by class is recorded, an object that leaves the game is let go of and no longer counted. Each one was kept in memory until the recording stopped, so a class of particles or bullets showed more and more of them
