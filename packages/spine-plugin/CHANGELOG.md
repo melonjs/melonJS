@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.2.0 - _unreleased_
+
+### Added
+- `billboard`, a setting and a property of a Spine object: under a `Camera3d`, on WebGL and WebGPU, the skeleton turns around its position to face the camera, so one that orbits no longer sees it edge-on. `true` or `"cylindrical"` keeps it upright, for a character in a 2.5D scene, and `"spherical"` faces the camera on all axes, for one that pitches too; `false`, the default, leaves it flat in its XY plane
+
+### Fixed
+- WebGL, WebGPU: a Spine object is drawn under a `Camera3d`, at its `depth`. Its vertices were sent with no depth, which left them all on the camera's own plane, and nothing was drawn
+- WebGL: under a `Camera3d`, the outlines of `debugRendering` are drawn at the object's `depth`, with the skeleton
+- WebGL: a Spine object and what the engine draws around it keep their own textures. After a mesh or a sprite drawn from its mipmaps, a skeleton came out black, and an object drawn after a skeleton, or on screen while an atlas was loaded, could take the skeleton's image
+
 ## 4.1.2 - _2026-12-26_
 
 ### Fixed

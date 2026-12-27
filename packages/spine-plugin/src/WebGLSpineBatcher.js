@@ -8,10 +8,17 @@ import { getManagedContext } from "./glContext.js";
 const SPINE_BLEND_MODES = ["normal", "additive", "multiply", "screen"];
 
 /**
- * Vertex size in floats for two-color tinting:
- * position(2) + lightColor(4) + uv(2) + darkColor(4) = 12
+ * Vertex size in floats for two-color tinting, as the Spine runtime hands
+ * them over: position(2) + lightColor(4) + uv(2) + darkColor(4) = 12
  */
-const VERTEX_SIZE = 12;
+const SPINE_VERTEX_SIZE = 12;
+
+/**
+ * Vertex size in floats as they are sent to the GPU: the same, with a
+ * position of 3. A `Camera3d` projects in depth, and a vertex left at z = 0
+ * is on the camera's own plane, where nothing is drawn.
+ */
+const VERTEX_SIZE = SPINE_VERTEX_SIZE + 1;
 
 /**
  * A custom melonJS WebGL batcher for rendering Spine skeletons with two-color tinting.
@@ -39,12 +46,13 @@ export default class WebGLSpineBatcher extends WebGLBatcher {
 		};
 		spineShader.dispose();
 
-		// Spine vertex layout: a_position(2) + a_color(4) + a_texCoords(2) + a_color2(4)
+		// Vertex layout: a_position(3) + a_color(4) + a_texCoords(2) + a_color2(4)
+		// (the shader's a_position is a vec4, so it takes a z as it is)
 		super.init(renderer, {
 			attributes: [
 				{
 					name: Shader.POSITION,
-					size: 2,
+					size: 3,
 					type: renderer.gl.FLOAT,
 					normalized: false,
 					offset: 0 * Float32Array.BYTES_PER_ELEMENT,
@@ -54,21 +62,21 @@ export default class WebGLSpineBatcher extends WebGLBatcher {
 					size: 4,
 					type: renderer.gl.FLOAT,
 					normalized: false,
-					offset: 2 * Float32Array.BYTES_PER_ELEMENT,
+					offset: 3 * Float32Array.BYTES_PER_ELEMENT,
 				},
 				{
 					name: Shader.TEXCOORDS,
 					size: 2,
 					type: renderer.gl.FLOAT,
 					normalized: false,
-					offset: 6 * Float32Array.BYTES_PER_ELEMENT,
+					offset: 7 * Float32Array.BYTES_PER_ELEMENT,
 				},
 				{
 					name: Shader.COLOR2,
 					size: 4,
 					type: renderer.gl.FLOAT,
 					normalized: false,
-					offset: 8 * Float32Array.BYTES_PER_ELEMENT,
+					offset: 9 * Float32Array.BYTES_PER_ELEMENT,
 				},
 			],
 			shader: shaderSource,
@@ -107,7 +115,7 @@ export default class WebGLSpineBatcher extends WebGLBatcher {
 	 */
 	draw(texture, vertices, indices) {
 		const vertexData = this.vertexData;
-		const vertexCount = vertices.length / VERTEX_SIZE;
+		const vertexCount = vertices.length / SPINE_VERTEX_SIZE;
 
 		// flush if texture changes or buffers would overflow
 		if (texture !== this.lastTexture) {
@@ -130,19 +138,25 @@ export default class WebGLSpineBatcher extends WebGLBatcher {
 		// apply to each vertex here, on the CPU: the shader applies the
 		// projection alone. Pushing them as they come drew a Spine object as
 		// if the camera never moved and its container sat at the origin.
-		const m = this.renderer.currentTransform;
-		const identity = m.isIdentity();
-		const a = m.val;
+		// In 3D, as the engine's own quads: a vertex starts at the object's
+		// depth, and the transform (the view of a `Camera3d`, the turn of a
+		// billboard) gives it its z. Under a 2D camera that depth is 0, so x
+		// and y come out as they always did.
+		const a = this.renderer.currentTransform.val;
+		const depth = this.renderer.currentDepth;
 		const f32 = vertexData.bufferF32;
-		for (let i = 0; i < vertices.length; i += VERTEX_SIZE) {
+		for (let i = 0; i < vertices.length; i += SPINE_VERTEX_SIZE) {
 			const offset = vertexData.vertexCount * VERTEX_SIZE;
-			vertexData.pushFloats(vertices, i, VERTEX_SIZE);
-			if (!identity) {
-				const x = vertices[i];
-				const y = vertices[i + 1];
-				f32[offset] = a[0] * x + a[4] * y + a[12];
-				f32[offset + 1] = a[1] * x + a[5] * y + a[13];
+			const x = vertices[i];
+			const y = vertices[i + 1];
+			f32[offset] = a[0] * x + a[4] * y + a[8] * depth + a[12];
+			f32[offset + 1] = a[1] * x + a[5] * y + a[9] * depth + a[13];
+			f32[offset + 2] = a[2] * x + a[6] * y + a[10] * depth + a[14];
+			// the colors and the texture coordinates, one float further on
+			for (let j = 2; j < SPINE_VERTEX_SIZE; j++) {
+				f32[offset + j + 1] = vertices[i + j];
 			}
+			vertexData.vertexCount++;
 		}
 	}
 

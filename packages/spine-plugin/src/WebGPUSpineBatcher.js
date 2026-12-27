@@ -7,12 +7,12 @@ import { TextureAtlas, WebGPUBatcher } from "melonjs";
 const SPINE_BLEND_MODES = ["normal", "additive", "multiply", "screen"];
 
 /**
- * Vertex layout: position(2 × f32) + lightColor(unorm8x4) + uv(2 × f32) +
- * darkColor(unorm8x4) = 24 bytes / 6 float slots. The packed colors ride
+ * Vertex layout: position(3 × f32) + lightColor(unorm8x4) + uv(2 × f32) +
+ * darkColor(unorm8x4) = 28 bytes / 7 float slots. The packed colors ride
  * one 32-bit slot each (the engine quad batcher's packed-tint convention),
  * unpacked by the vertex format — no per-vertex float expansion.
  */
-const VERTEX_SIZE = 6;
+const VERTEX_SIZE = 7;
 
 /**
  * Matches the WebGL SpineBatcher's staging capacity (Spine's own
@@ -53,13 +53,13 @@ struct VSOut {
 
 @vertex
 fn vertex_main(
-	@location(0) aPosition : vec2f,
+	@location(0) aPosition : vec3f,
 	@location(1) aLight : vec4f,
 	@location(2) aUV : vec2f,
 	@location(3) aDark : vec4f,
 ) -> VSOut {
 	var out : VSOut;
-	let clip = uFrame.projection * vec4f(aPosition, 0.0, 1.0);
+	let clip = uFrame.projection * vec4f(aPosition, 1.0);
 	out.position = vec4f(clip.xy, (clip.z + clip.w) * 0.5, clip.w);
 	out.vLight = vec4f(aLight.bgr, aLight.a);
 	out.vDark = vec4f(aDark.bgr, aDark.a);
@@ -109,10 +109,10 @@ export default class WebGPUSpineBatcher extends WebGPUBatcher {
 				topology: "triangle-list",
 				maxVertices: MAX_VERTICES,
 				attributes: [
-					{ name: "aPosition", format: "float32x2", offset: 0 },
-					{ name: "aLight", format: "unorm8x4", offset: 8 },
-					{ name: "aUV", format: "float32x2", offset: 12 },
-					{ name: "aDark", format: "unorm8x4", offset: 20 },
+					{ name: "aPosition", format: "float32x3", offset: 0 },
+					{ name: "aLight", format: "unorm8x4", offset: 12 },
+					{ name: "aUV", format: "float32x2", offset: 16 },
+					{ name: "aDark", format: "unorm8x4", offset: 24 },
 				],
 			},
 		);
@@ -257,14 +257,19 @@ export default class WebGPUSpineBatcher extends WebGPUBatcher {
 
 		// world vertices through the renderer's current transform, where the
 		// camera scroll and every ancestor's transform live (see the WebGL
-		// batcher): the shader applies the projection alone
+		// batcher): the shader applies the projection alone. In 3D, from the
+		// object's depth, for the view of a `Camera3d` and a billboard's turn
 		const m = this.renderer.currentTransform.val;
+		const depth = this.renderer.currentDepth;
 		const m0 = m[0];
 		const m1 = m[1];
+		const m2 = m[2];
 		const m4 = m[4];
 		const m5 = m[5];
-		const m12 = m[12];
-		const m13 = m[13];
+		const m6 = m[6];
+		const m12 = m[8] * depth + m[12];
+		const m13 = m[9] * depth + m[13];
+		const m14 = m[10] * depth + m[14];
 
 		const base = vertexData.vertexCount;
 		let offset = base * VERTEX_SIZE;
@@ -274,10 +279,11 @@ export default class WebGPUSpineBatcher extends WebGPUBatcher {
 			const y = positions[i2 + 1];
 			f32[offset] = m0 * x + m4 * y + m12;
 			f32[offset + 1] = m1 * x + m5 * y + m13;
-			u32[offset + 2] = colors[i];
-			f32[offset + 3] = uvs[i2];
-			f32[offset + 4] = uvs[i2 + 1];
-			u32[offset + 5] = darkColors[i];
+			f32[offset + 2] = m2 * x + m6 * y + m14;
+			u32[offset + 3] = colors[i];
+			f32[offset + 4] = uvs[i2];
+			f32[offset + 5] = uvs[i2 + 1];
+			u32[offset + 6] = darkColors[i];
 			offset += VERTEX_SIZE;
 		}
 		vertexData.vertexCount += command.numVertices;

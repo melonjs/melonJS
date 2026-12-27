@@ -1,4 +1,12 @@
-import { ManagedWebGLRenderingContext } from "@esotericsoftware/spine-webgl";
+import {
+	GLTexture,
+	ManagedWebGLRenderingContext,
+} from "@esotericsoftware/spine-webgl";
+
+/**
+ * additional import for TypeScript
+ * @import { WebGLRenderer } from "melonjs";
+ */
 
 const contexts = new WeakMap();
 
@@ -70,4 +78,43 @@ export function drawOutsideTheEngine(gl, draw) {
 		}
 		gl.blendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha);
 	}
+}
+
+/**
+ * Create the texture of an atlas page, which tells the engine of each texture
+ * unit it takes.
+ *
+ * Spine binds its textures itself, to draw and also to upload or to set a
+ * filter. The engine keeps a sampler object on each unit, which overrides what
+ * a texture asks for: one that reads mipmaps, left by a mesh, made a page that
+ * has none read as black. And it skips a texture it believes is on its unit
+ * already: what it drew next came out with Spine's page.
+ * @param {WebGLRenderer} renderer - the engine's renderer
+ * @param {HTMLImageElement|ImageBitmap} image - the page's image
+ * @param {boolean} [pma=false] - whether its colors are premultiplied
+ * @returns {GLTexture} the texture
+ * @ignore
+ */
+export function createPageTexture(renderer, image, pma = false) {
+	const takeUnit = (unit) => {
+		renderer.samplerCache.bind(unit, null);
+		renderer.batchers.forEach((batcher) => {
+			batcher.invalidateUnit?.(unit);
+		});
+		// the unit left active is not the one the engine made so
+		renderer._activeTextureUnit = -1;
+	};
+	const texture = new GLTexture(
+		getManagedContext(renderer.getCanvas()),
+		image,
+		pma,
+	);
+	// uploaded as it is made
+	takeUnit(0);
+	const bind = texture.bind;
+	texture.bind = function (unit = 0) {
+		bind.call(this, unit);
+		takeUnit(unit);
+	};
+	return texture;
 }
