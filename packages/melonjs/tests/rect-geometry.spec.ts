@@ -21,4 +21,13 @@ describe("Rect geometry (audit fixes)", () => {
 		expect(r.width).toBe(30);
 		expect(r.height).toBe(40);
 	});
+
+	it("union() keeps getBounds() on the merged rectangle", () => {
+		// pre-fix: the bounds were updated before the position, so they stayed
+		// at the old top left corner when the other one is further left or up
+		const r = new Rect(50, 50, 20, 20).union(new Rect(10, 20, 30, 30));
+		expect([r.left, r.top, r.right, r.bottom]).toEqual([10, 20, 70, 70]);
+		const b = r.getBounds();
+		expect([b.left, b.top, b.right, b.bottom]).toEqual([10, 20, 70, 70]);
+	});
 });
