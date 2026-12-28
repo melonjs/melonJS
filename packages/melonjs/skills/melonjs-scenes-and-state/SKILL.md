@@ -715,6 +715,7 @@ When `setStorage()` switches storage:
 | a repeating or `yoyo` tween runs a single cycle when started again (a pulse pulses once, a yoyo stays at the far end) | before 20.13 `start()` did not restore the `repeat` count the first run had used up; upgrade |
 | effect stops during a hit-stop | tween needs `updateWhenPaused = true` |
 | a tween on the pause menu stopped animating (20.21) | a tween started during the pause waits for the game, as one already running does: set `updateWhenPaused = true` |
+| `stop()` or `start()` called from a tween's `onUpdate` is ignored on its last frame: `onComplete` runs and the chained tweens start | update: before 20.26.0 that frame went on to complete the tween |
 | `state.step()` returns `false` and nothing moves | the game is not paused, the loop is stopped (a level loading) or the loading screen is up, or it was called from inside a frame |
 | a `delay` / `repeat` / `repeatDelay` function reads the wrong `this` (the stage, or `undefined`) | it is an arrow function, which keeps the `this` of the code around it: use a `function` to get the tweened object |
 | a random `repeatDelay` is the same on every cycle | it was a number worked out once (`repeatDelay: math.randomFloat(…)`); pass a function, `() => math.randomFloat(…)`, which is read before each cycle |
