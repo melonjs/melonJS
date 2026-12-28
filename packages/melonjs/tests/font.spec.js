@@ -57,7 +57,20 @@ describe("Font : Text", () => {
 
 		it("set font size to 18pt", () => {
 			font.setFont("Arial", "18pt");
-			expect(font.height).toEqual(18 * 0.75);
+			// a point is 1/72 of an inch, a pixel 1/96: 18pt is 24px
+			expect(font.height).toBeCloseTo(24);
+		});
+
+		it("a text in pt takes the room of the same one in px", () => {
+			const boxOf = (size) => {
+				const text = new Text(0, 0, { font: "Arial", size, text: "one\ntwo" });
+				const { width, height } = text.getBounds();
+				return { width, height };
+			};
+			const points = boxOf("18pt");
+			const pixels = boxOf("24px");
+			expect(points.width).toBeCloseTo(pixels.width);
+			expect(points.height).toBeCloseTo(pixels.height);
 		});
 	});
 

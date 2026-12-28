@@ -27,6 +27,7 @@
 - Tiled: a flipped or rotated tile stays in its cell when its tileset is drawn at the size of the map's grid (`tilerendersize="grid"`). It was moved by the difference between the two sizes: a 64px tile on a 32px grid landed one cell away (thanks @inevident)
 - Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled, and is drawn for as long as part of it is in view. It was turned around its center, which moved a 64x32 tile by 16 pixels each way
 - Noise: `"perlin"` and `"valueCubic"` values stay between -1 and 1, as documented. The highest went up to 1.44, so a tile or a color picked with one could be missing, and `"ridged"` noise had small bumps in its lowest spots (thanks @SwastikTripathi)
+- Text: a `size` in `pt` is measured as large as it is drawn: 18pt is 24 pixels, and was taken for 13.5. The lines of such a text overlapped, and its bounds cut it off. They are now further apart, as with the same size in `px` (thanks @seifeddineamireche)
 
 ## [20.25.0] (melonJS 2) - _2026-12-27_
 

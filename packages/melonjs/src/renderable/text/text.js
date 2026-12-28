@@ -26,7 +26,7 @@ import setContextStyle from "./textstyle.js";
  */
 
 const runits = ["ex", "em", "pt", "px"];
-const toPX = [12, 24, 0.75, 1];
+const toPX = [12, 24, 4 / 3, 1];
 
 // CSS generic font families must NOT be quoted: quoting a generic keyword turns
 // it into a (nonexistent) specific family name, so the browser silently falls
