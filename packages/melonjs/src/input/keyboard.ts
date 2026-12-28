@@ -26,8 +26,9 @@ const _keyLock: Record<string, boolean> = {};
 // actual lock status of each key
 const _keyLocked: Record<string, boolean> = {};
 
-// List of binded keys being held
-const _keyRefs: Record<string, Record<number, boolean>> = {};
+// what holds each action: a key, or the button standing in for one, and the
+// code of that key
+const _keyRefs: Record<string, Record<number, number | undefined>> = {};
 
 // whether default event should be prevented for a given keypress
 const _preventDefaultForKeys: Record<number, boolean> = {};
@@ -75,13 +76,13 @@ function keyDown(keyCode: number, mouseButton?: number, event?: KeyboardEvent) {
 	if (action) {
 		if (!_keyLocked[action]) {
 			const trigger = mouseButton ?? keyCode;
-			if (!_keyRefs[action][trigger]) {
+			if (_keyRefs[action][trigger] === undefined) {
 				// a second key of an action already held is not a new press
 				if (!(_keyStatus[action] > 0)) {
 					notePress(action, press);
 				}
 				_keyStatus[action]++;
-				_keyRefs[action][trigger] = true;
+				_keyRefs[action][trigger] = keyCode;
 			}
 		}
 		if (_preventDefaultForKeys[keyCode]) {
@@ -106,7 +107,7 @@ function keyUp(keyCode: number, mouseButton?: number, event?: KeyboardEvent) {
 
 		// a key pressed while its action was locked was not counted as holding
 		// it, so its release takes nothing from the key that does
-		if (_keyRefs[action][trigger]) {
+		if (_keyRefs[action][trigger] !== undefined) {
 			delete _keyRefs[action][trigger];
 			if (_keyStatus[action] > 0) {
 				_keyStatus[action]--;
@@ -328,6 +329,22 @@ export const bindKey = (
 	lock?: boolean,
 	preventDefault = preventDefaultAction,
 ) => {
+	const previous = _keyBindings[keyCode];
+	// a key moved to another action while held no longer holds the old one: its
+	// release goes to the new one, as does that of a button standing in for it
+	if (keyCode in _keyBindings && previous !== action) {
+		const refs = _keyRefs[previous];
+		for (const trigger in refs) {
+			if (refs[trigger] === keyCode) {
+				delete refs[trigger];
+				_keyStatus[previous]--;
+			}
+		}
+		// unlocked once nothing holds it, as its last keyup would
+		if (!(_keyStatus[previous] > 0)) {
+			_keyLocked[previous] = false;
+		}
+	}
 	_keyBindings[keyCode] = action;
 	_preventDefaultForKeys[keyCode] = preventDefault;
 

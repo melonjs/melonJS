@@ -543,6 +543,7 @@ input.triggerKeyEvent(input.KEY.LEFT, false);   // release
 | `gameX` holds screen coords where world coords were expected | read on `event.POINTERMOVE`, or on a floating region — use `gameWorldX`/`gameWorldY` |
 | drag stops when leaving the object | region events end at the region — use `event.POINTERMOVE` |
 | jump fires every frame while held | read with `isKeyPressed`: use `isKeyJustPressed` (20.23), or `bindKey`'s third argument, `lock`, before |
+| an action stays pressed after its key was moved to another action | before 20.26.0 a key rebound while it was held never let go of its old action: update, or call `unbindKey` first |
 | `isKeyJustPressed` is always false | read outside an `update()`, such as in a `KEYDOWN` listener, which already knows of the press |
 | the key that starts the game also makes the hero jump | the stage before used `KEYDOWN` and the hero reads the held key with `isKeyPressed`: read the jump with `isKeyJustPressed` |
 | the hero runs faster diagonally | two axes read on their own: use `input.getVector` |
