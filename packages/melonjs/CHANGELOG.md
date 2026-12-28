@@ -36,6 +36,7 @@
 - TextureAtlas: `getUVs(name)` no longer swaps the width and height of a frame packed turned
 - Sprite: a video that does not loop stops at its end. Without an `onended`, it started again forever (thanks @seifeddineamireche)
 - Mesh: `toCanvas()` draws the nearest faces in front, and with the mesh's `tint`
+- Mesh: a material whose name has a space, such as `newmtl Dark Wood`, keeps its color and texture (thanks @ahad-hossin)
 - Noise: `"perlin"` and `"valueCubic"` values stay between -1 and 1, as documented. They went up to 1.44 (thanks @SwastikTripathi)
 - Pools: added the missing `"sphere"`, `"box3d"` and `"capsule3d"` to `getPool()`
 - Pools: `purge()` of the deprecated `pool` no longer turns on recycling for a class registered without it
