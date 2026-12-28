@@ -16,6 +16,7 @@
 - Text: `setFont()`, `bold()` and `italic()` on a label that has its text measure it again. A larger font was cut off (thanks @Andres-devp)
 - TextureAtlas: animation frames of different heights stand on the same line at any `anchorPoint` (thanks @seifeddineamireche)
 - Tiled: a list property can hold classes and other lists in a TMX file too. They came as `undefined` (thanks @seifeddineamireche)
+- Tween: `stop()` or `start()` called from `onUpdate` on the last frame is followed. `onComplete` ran and the chained tweens started anyway (thanks @hyunseo1290j-commits)
 
 ## [20.25.1] (melonJS 2) - _2026-12-28_
 
