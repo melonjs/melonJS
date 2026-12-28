@@ -13,23 +13,22 @@ import {
 	Tween,
 	timer,
 } from "melonjs";
-import { SPRITES, TILE } from "../config";
+import { TILE } from "../config";
 import { particles } from "../effects/particles";
 import { sounds } from "../effects/sounds";
 import { gameState } from "../gameState";
+import { spriteSettings } from "../sprites";
 
-/** the frame of the sprite sheet that shows each value of LDtk's `ItemType` enum */
-const FRAMES: Record<string, number> = {
-	Gold: 6,
-	GoldNuggets: 6,
-	Gem: 7,
-	Green_gem: 7,
-	Healing_potion: 8,
-	Spell: 8,
+/** the animation, a tag of the Aseprite file, of each value of LDtk's `ItemType` enum */
+const ANIMATIONS: Record<string, string> = {
+	Gold: "coin",
+	GoldNuggets: "coin",
+	Gem: "gem",
+	Green_gem: "gem",
+	Healing_potion: "potion",
+	Spell: "potion",
 };
-const OTHER_FRAME = 9;
-/** the frames across the sprite sheet: one glint of the shine for each */
-const SHEET_FRAMES = 10;
+const OTHER_ITEM = "star";
 
 /**
  * An "Item" entity of the LDtk world. What it is comes from its fields, set
@@ -47,17 +46,15 @@ export class Item extends Sprite {
 
 	constructor(x: number, y: number, settings: LDtkObjectSettings) {
 		// standing on the bottom of the entity's box, in its middle
-		super(x + (settings.width - TILE) / 2, y + settings.height - TILE, {
-			image: SPRITES,
-			framewidth: TILE,
-			frameheight: TILE,
-			anchorPoint: { x: 0, y: 0 },
-		});
+		super(
+			x + (settings.width - TILE) / 2,
+			y + settings.height - TILE,
+			spriteSettings(),
+		);
 		this.id = settings.id;
 		this.kind = String(settings.fields.type);
 		this.count = Number(settings.fields.count ?? 1);
-		this.addAnimation("item", [FRAMES[this.kind] ?? OTHER_FRAME]);
-		this.setCurrentAnimation("item");
+		this.setCurrentAnimation(ANIMATIONS[this.kind] ?? OTHER_ITEM);
 		if (this.kind === "Green_gem") {
 			this.tint.setColor(150, 255, 150);
 		}
@@ -86,7 +83,8 @@ export class Item extends Sprite {
 		this.bob.start();
 		// (a shader effect: it does nothing on the Canvas renderer)
 		this.shine ??= new ShineEffect(this.parentApp.renderer, {
-			bands: SHEET_FRAMES,
+			// one glint for each of the frames across the image
+			bands: spriteSettings().atlas.length,
 			speed: 0.4,
 			intensity: 0.5,
 		});
