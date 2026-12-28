@@ -351,8 +351,22 @@ function _endFreeze(): void {
 }
 
 /**
- * Cancel any active freeze without auto-resuming (the caller is taking over
- * pause/resume control). Clears the timer and resolves pending waiters.
+ * End an active freeze before its time, as its timer would have: the game runs
+ * again if the freeze is what paused it. Whoever ends it pauses or stops the
+ * game next if it is to stay still, and is then the one who starts it again.
+ * @ignore
+ * @internal
+ */
+function _cutFreeze(): void {
+	if (_freezeTimer !== null) {
+		clearTimeout(_freezeTimer);
+		_endFreeze();
+	}
+}
+
+/**
+ * Drop an active freeze: `state.resume()` is ending the pause itself. Clears
+ * the timer and resolves pending waiters.
  * @ignore
  * @internal
  */
@@ -532,12 +546,13 @@ once(BOOT, () => {
 	once(VIDEO_INIT, () => {
 		state.change(state.DEFAULT, true);
 	});
-	// cancel any in-flight freeze when the window loses focus — the visual
+	// end any in-flight freeze when the window loses focus — the visual
 	// hit-stop is short enough that by the time the user comes back the
-	// "moment" is over. Application._onBlur still pauses the state via the
-	// regular pauseOnBlur path, so the game stays paused while away.
+	// "moment" is over. The pause goes with it: Application._onBlur, which
+	// listens after this, pauses a running game for the time away, and only
+	// resumes on focus what it paused itself.
 	on(BLUR, () => {
-		_cancelFreeze();
+		_cutFreeze();
 	});
 });
 
@@ -613,8 +628,9 @@ const state = {
 	stop(shouldPauseTrack: boolean = false): void {
 		// only stop when we are not loading stuff
 		if (_state !== this.LOADING && this.isRunning()) {
-			// caller is taking over — drop any in-flight freeze
-			_cancelFreeze();
+			// end any in-flight freeze, its pause included: `restart()` does
+			// not end one
+			_cutFreeze();
 			// stop the main loop
 			_stopRunLoop();
 
@@ -711,10 +727,11 @@ const state = {
 	 *   timer will *not* unpause it on expiry — the game stays paused.
 	 * - Calling `state.resume()` or `state.stop()` while a freeze is active
 	 *   cancels the timer and resolves the returned promise immediately.
-	 * - The freeze is also cancelled when the window loses focus (BLUR) since
+	 * - The freeze also ends when the window loses focus (BLUR) since
 	 *   the hit-stop's "moment" is short enough that the user has missed it
-	 *   by the time they return. The regular `pauseOnBlur` behaviour still
-	 *   keeps the game paused while away.
+	 *   by the time they return. The regular `pauseOnBlur` and
+	 *   `resumeOnFocus` behaviour then pauses the game while away and
+	 *   resumes it on return.
 	 * - Negative, `NaN`, and `Infinity` durations silently no-op.
 	 * @param duration - duration of the freeze in milliseconds
 	 * @param [music=false] - also pause the current music track during the freeze

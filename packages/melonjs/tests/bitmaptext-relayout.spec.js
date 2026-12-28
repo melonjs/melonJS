@@ -107,6 +107,18 @@ char id=66 x=0 y=0 width=4 height=4 xoffset=0 yoffset=0 xadvance=6 page=0 chnl=1
 		large.destroy();
 	});
 
+	it("resize() takes the line breaks away once word wrapping is off", () => {
+		const given = ["AB AB AB AB", "A"];
+		const label = create({ wordWrapWidth: 40, text: given });
+		expect(label._text.length).toBeGreaterThan(2);
+		label.wordWrapWidth = -1;
+		label.resize(2);
+		expect(label._text).toEqual(given);
+		// the array the game gave is its own
+		label.destroy();
+		expect(given).toEqual(["AB AB AB AB", "A"]);
+	});
+
 	it("resize() leaves a text without word wrapping on its lines", () => {
 		const label = create({ text: "AB AB\nA" });
 		label.resize(3);

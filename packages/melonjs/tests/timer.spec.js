@@ -139,6 +139,46 @@ describe("Timer", () => {
 			timer.updateTimers();
 		};
 
+		test("a paused game holds its pauseable timers, even those behind", () => {
+			const calls = { interval: 0, timeout: 0, unpaused: 0 };
+			const ids = [
+				// 16 ms frames: owed 8 calls a frame, given 1
+				timer.setInterval(() => {
+					calls.interval++;
+				}, 2),
+				timer.setInterval(
+					() => {
+						calls.unpaused++;
+					},
+					10,
+					false,
+				),
+			];
+			onTestFinished(() => {
+				state.resume();
+				for (const id of ids) {
+					timer.clearTimer(id);
+				}
+			});
+			tick(16);
+			tick(16);
+			expect(calls).toEqual({ interval: 2, timeout: 0, unpaused: 2 });
+
+			state.pause();
+			ids.push(
+				timer.setTimeout(() => {
+					calls.timeout++;
+				}, 0),
+			);
+			tick(16);
+			tick(16);
+			expect(calls).toEqual({ interval: 2, timeout: 0, unpaused: 4 });
+
+			state.resume();
+			tick(16);
+			expect(calls).toEqual({ interval: 3, timeout: 1, unpaused: 5 });
+		});
+
 		test("two one-shots due on the same tick both fire", () => {
 			const order = [];
 			const a = timer.setTimeout(() => {

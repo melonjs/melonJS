@@ -266,7 +266,14 @@ export default class Tile extends Bounds {
 		} else if (tileset.isCollection) {
 			// collection tile — create a sprite from the tile image
 			const image = tileset.getTileImage(this.tileId);
-			renderable = new Sprite(0, 0, { image, rotation: settings?.rotation });
+			// (what the other two take from the object's settings, but for its
+			// size, which is not that of a frame of this image)
+			renderable = new Sprite(0, 0, {
+				image,
+				rotation: settings?.rotation,
+				name: settings?.name,
+				tint: settings?.tint,
+			});
 			renderable.anchorPoint.set(0, 0);
 		} else {
 			// regular tile — create a sprite from the tileset atlas

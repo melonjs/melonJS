@@ -731,6 +731,29 @@ describe("Application", () => {
 			expect(state.isPaused()).toBe(false);
 		});
 
+		it("focus brings back a game that lost it during a freeze", async () => {
+			vi.useFakeTimers();
+			const { emit, BLUR, FOCUS } = await import("../src/system/event.ts");
+			const done = app.freeze(80);
+			emit(BLUR);
+			await done;
+			// paused for the time away, as without a freeze
+			expect(state.isPaused()).toBe(true);
+			await vi.advanceTimersByTimeAsync(200);
+			expect(state.isPaused()).toBe(true);
+			emit(FOCUS);
+			expect(state.isPaused()).toBe(false);
+		});
+
+		it("a game stopped during a freeze runs again once restarted", async () => {
+			const done = app.freeze(80);
+			state.stop();
+			await done;
+			state.restart();
+			expect(state.isRunning()).toBe(true);
+			expect(state.isPaused()).toBe(false);
+		});
+
 		it("focus resumes a pause it applied on blur", () => {
 			expect(state.isPaused()).toBe(false);
 			app._onBlur();

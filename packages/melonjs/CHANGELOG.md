@@ -1,6 +1,8 @@
 # Changelog
 
-## [20.25.1] (melonJS 2) - _unreleased_
+## [20.26.0] (melonJS 2) - _unreleased_
+
+## [20.25.1] (melonJS 2) - _2026-12-28_
 
 ### Performance
 - Smoother action: with objects created and removed all the time, such as bullets, a frame takes about **8%** less time on average, and the slowest ones about **70%** less (40 new bullets a frame: 4.5 to 4.2 ms, slowest 16 to 5 ms)
@@ -14,24 +16,32 @@
 ### Fixed
 - Loader: the loading bar also follows the shaders being compiled, yours included. It was full, and looked stuck, until they were ready
 - Loader: the layers of an `.aseprite` file are drawn as in Aseprite, with their opacity, blend modes, groups, cel order (z-index) and the palette of each frame. A shadow at 50% was drawn opaque, and reference layers were drawn too (thanks @Miaoutch)
-- BitmapText: `set()` moves the bounds with the alignment, and `resize()` wraps the text again. A label could disappear near the edge of the screen, or grow past its `wordWrapWidth` (thanks @Andres-devp)
+- Loader: an OBJ model whose faces count back from the last vertex (`f -3 -2 -1`) is drawn. Nothing of it was (thanks @seifeddineamireche)
 - Text: the lines of a text sized in `pt` no longer overlap, and those in `em` or `ex` are no longer too far apart: the size is measured as it is drawn (18pt is 24 pixels, 1.5em is 15) (thanks @seifeddineamireche)
 - Path2D: `H` and `V` in `parseSVGPath()` go to the coordinate given, as in SVG, not that far from the pen. A path written around the old reading needs changing: `M 10 20 H 40` where it had `H 30` (thanks @seifeddineamireche)
 - Path2D: `parseSVGPath()` reads paths in the short form editors export, with one command for several points (`L 10 0 10 10`) and arc flags with no space after them. Only the first point was drawn (thanks @seifeddineamireche)
+- Timer: a pauseable interval shorter than a frame no longer goes on firing while the game is paused (thanks @seifeddineamireche)
 - Input: a tap on one key of a locked action no longer releases it while another key holds it (thanks @seifeddineamireche)
 - Input: `unbindKey()` keeps the lock of an action another key is still bound to. That key repeated on every frame while held (thanks @seifeddineamireche)
 - Input: a `Draggable`, or a UI element with `isDraggable`, only follows the finger that grabbed it (thanks @seifeddineamireche)
+- State: a game that loses the focus, or is stopped, during a `state.freeze()` no longer stays paused for good (thanks @seifeddineamireche)
 - Physics: a shape shared by several bodies, through one `bodyDef` for instance, keeps its settings when one of them is destroyed
 - Physics: a circle no longer hits the empty space beside a polygon that has the same point twice in a row, nor a `Line` with no length away from it (thanks @seifeddineamireche)
+- Camera: `smoothFollow = false` stays set. A window resize, `setBounds()`, `setDeadzone()` and `follow()` turned the damping back on (thanks @seifeddineamireche)
 - Ellipse: one with no size, such as a 0 x 0 object in Tiled, collides as a point. It went through rectangles and polygons, and could hit an ellipse it did not touch (thanks @seifeddineamireche)
 - RoundRect: `scale()` also scales its `width`, `height` and `radius`. It was drawn at its old size (thanks @seifeddineamireche)
+- Sprite, GLTFModel: an animation started from `onComplete` or `onended` plays. It stayed on its last frame, or ended at once (thanks @seifeddineamireche)
+- Sprite: a video that does not loop stops at its end. Without an `onended`, it started again forever (thanks @seifeddineamireche)
 - Tiled: a flipped or rotated tile stays in its cell with `tilerendersize="grid"` (thanks @inevident)
 - Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled
 - Tiled: an animated tile of an image collection plays its animation in a tile layer (thanks @seifeddineamireche)
+- Tiled: `getChildByName()` finds text objects and tiles of an image collection, and these tiles take the tint of their layer (thanks @seifeddineamireche)
 - Tiled: an animation with only frames of 0 ms no longer freezes the game. It stops on a frame of 0 ms, as in Tiled (thanks @seifeddineamireche)
+- UISlider: a decimal `step` reaches the end of the range. From 0 to 0.3 by 0.1, it stopped at 0.2 (thanks @seifeddineamireche)
 - TextureAtlas: a frame is drawn from the right place when the image has another size than its file gives, such as a half-size export
 - TextureAtlas: `getUVs(name)` no longer swaps the width and height of a frame packed turned
 - Mesh: `toCanvas()` draws the nearest faces in front, and with the mesh's `tint`
+- Mesh: a material whose name has a space, such as `newmtl Dark Wood`, keeps its color and texture (thanks @ahad-hossin)
 - Noise: `"perlin"` and `"valueCubic"` values stay between -1 and 1, as documented. They went up to 1.44 (thanks @SwastikTripathi)
 - Pools: added the missing `"sphere"`, `"box3d"` and `"capsule3d"` to `getPool()`
 - Pools: `purge()` of the deprecated `pool` no longer turns on recycling for a class registered without it

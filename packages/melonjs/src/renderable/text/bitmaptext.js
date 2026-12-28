@@ -254,8 +254,11 @@ export default class BitmapText extends Renderable {
 	_layout() {
 		// from the lines as they were given: those wrapped at another scale
 		// would keep its line breaks
-		if (this._text.length > 0 && this.wordWrapWidth > 0) {
-			this._text = this.metrics.wordWrap(this._lines, this.wordWrapWidth);
+		if (this._text.length > 0) {
+			this._text =
+				this.wordWrapWidth > 0
+					? this.metrics.wordWrap(this._lines, this.wordWrapWidth)
+					: this._lines;
 		}
 
 		// measure text dimensions (cached for updateBounds)

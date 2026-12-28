@@ -379,6 +379,40 @@ describe("Camera2d", () => {
 		});
 	});
 
+	describe("smoothFollow", () => {
+		it("stays as the game set it, whatever moves the camera at once", () => {
+			const { camera } = setup();
+			const target = new Vector2d(900, 900);
+			for (const smooth of [false, true]) {
+				camera.reset(0, 0);
+				camera.smoothFollow = smooth;
+				camera.setBounds(0, 0, 4000, 4000);
+				expect(camera.smoothFollow, "setBounds").toEqual(smooth);
+				camera.setDeadzone(100, 100);
+				expect(camera.smoothFollow, "setDeadzone").toEqual(smooth);
+				camera.follow(target, camera.AXIS.BOTH, 0.1);
+				expect(camera.smoothFollow, "follow").toEqual(smooth);
+				camera.resize(smooth ? 640 : 800, 480);
+				expect(camera.smoothFollow, "resize").toEqual(smooth);
+			}
+		});
+
+		it("off, the camera is on its target at once after a resize too", () => {
+			setup();
+			const cam = new Camera2d(0, 0, 100, 100);
+			const target = new Vector2d(500, 500);
+			cam.follow(target, cam.AXIS.BOTH, 0.1);
+			cam.smoothFollow = false;
+			cam.resize(200, 200);
+			cam.setBounds(0, 0, 4000, 4000);
+			target.set(3000, 3000);
+			cam.update(16);
+			const { x, y } = cam.pos;
+			cam.update(16);
+			expect([cam.pos.x, cam.pos.y]).toEqual([x, y]);
+		});
+	});
+
 	describe("move() / moveTo()", () => {
 		it("move() should offset the camera position", () => {
 			const { camera } = setup();
