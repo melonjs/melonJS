@@ -27,6 +27,7 @@
 - Tiled: a flipped or rotated tile stays in its cell with `tilerendersize="grid"` (thanks @inevident)
 - Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled
 - Tiled: an animated tile of an image collection plays its animation in a tile layer (thanks @seifeddineamireche)
+- Tiled: `getChildByName()` finds text objects and those using a tile of an image collection, and the latter take the tint of their layer (thanks @seifeddineamireche)
 - Tiled: an animation with only frames of 0 ms no longer freezes the game. It stops on a frame of 0 ms, as in Tiled (thanks @seifeddineamireche)
 - TextureAtlas: a frame is drawn from the right place when the image has another size than its file gives, such as a half-size export
 - TextureAtlas: `getUVs(name)` no longer swaps the width and height of a frame packed turned

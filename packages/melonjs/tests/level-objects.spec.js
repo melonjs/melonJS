@@ -8,9 +8,12 @@ import {
 	loader,
 	Renderable,
 	registerObjectClass,
+	Sprite,
+	Text,
 	TileMap,
 	video,
 } from "../src/index.js";
+import { imgList } from "../src/loader/cache.js";
 
 /**
  * The objects a level places, as a game deals with them whatever the editor:
@@ -136,6 +139,55 @@ describe("the objects of a Tiled level", () => {
 
 	afterAll(() => {
 		app?.destroy();
+	});
+
+	it("finds a text and a tile of an image collection by their name in Tiled", () => {
+		const image = document.createElement("canvas");
+		image.width = image.height = 16;
+		imgList["level-objects-door"] = image;
+		const data = {
+			...mapJSON([
+				objectLayer(
+					"named",
+					[
+						object(1, "door", "", 0, { gid: 1 }),
+						object(2, "score", "", 32, { text: { text: "0" } }),
+					],
+					{ tintcolor: "#ff0000" },
+				),
+			]),
+			tilesets: [
+				{
+					firstgid: 1,
+					name: "doors",
+					tilewidth: 16,
+					tileheight: 16,
+					tilecount: 1,
+					columns: 0,
+					margin: 0,
+					spacing: 0,
+					tiles: [
+						{
+							id: 0,
+							image: "level-objects-door.png",
+							imagewidth: 16,
+							imageheight: 16,
+						},
+					],
+				},
+			],
+		};
+		const objects = new Container(0, 0, 160, 64);
+		for (const object of new TileMap("named", data).getObjects(true)) {
+			objects.addChild(object);
+		}
+		const [door] = objects.getChildByName("door");
+		expect(door).toBeInstanceOf(Sprite);
+		expect([door.tint.r, door.tint.g, door.tint.b]).toEqual([255, 0, 0]);
+		const [score] = objects.getChildByName("score");
+		expect(score).toBeInstanceOf(Text);
+		objects.destroy();
+		delete imgList["level-objects-door"];
 	});
 
 	beforeEach(() => {
