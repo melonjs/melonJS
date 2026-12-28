@@ -512,6 +512,264 @@ describe("Tile rendering raw path (drawTileRaw)", () => {
 		}
 	});
 
+	// where Tiled's own renderer (`tmxrasterizer`) draws them
+	describe("a tile that is not square, turned a quarter", () => {
+		const RED = [255, 0, 0, 255];
+		const GREEN = [0, 255, 0, 255];
+		const BLUE = [0, 0, 255, 255];
+		const YELLOW = [255, 255, 0, 255];
+		const NOTHING = [0, 0, 0, 0];
+		const names = new Set();
+		const renderers = [];
+
+		afterAll(() => {
+			for (const renderer of renderers) {
+				renderer.destroy();
+			}
+			for (const name of names) {
+				delete imgList[name];
+			}
+		});
+
+		/** a layer of 5x5 cells, with one tile (a color in each quarter) in the third cell of a row */
+		const makeLayer = (
+			gid,
+			[width, height],
+			settings,
+			cell = [32, 32],
+			row = 2,
+		) => {
+			const { collection = false, orientation, ...tileset } = settings;
+			const name = `turned${width}x${height}`;
+			names.add(name);
+			paintGradientCanvas(name, width, height, [
+				"#ff0000",
+				"#00ff00",
+				"#0000ff",
+				"#ffff00",
+			]);
+			const image = `${name}.png`;
+			const data = new Array(25).fill(0);
+			data[row * 5 + 2] = gid >>> 0;
+			const map = buildOrthogonalMap(data, 5, 5);
+			map.tilewidth = cell[0];
+			map.tileheight = cell[1];
+			map.orientation = orientation ?? "orthogonal";
+			map.tilesets = [
+				{
+					firstgid: 1,
+					name,
+					tilewidth: width,
+					tileheight: height,
+					tilecount: 1,
+					...(collection
+						? { columns: 0, tiles: [{ id: 0, image }] }
+						: { columns: 1, image }),
+					...tileset,
+				},
+			];
+			return new TileMap(name, map).getLayers()[0];
+		};
+
+		const makeRenderer = () => {
+			const renderer = new CanvasRenderer({
+				width: 320,
+				height: 320,
+				transparent: true,
+				antiAlias: false,
+			});
+			renderers.push(renderer);
+			return renderer;
+		};
+		const view = (x, y, width, height) => {
+			return {
+				pos: { x, y },
+				width,
+				height,
+				right: x + width,
+				bottom: y + height,
+			};
+		};
+
+		/** the box the drawn pixels fill, as [left, top, right, bottom] */
+		const extent = (renderer) => {
+			const { data, width, height } = renderer
+				.getContext()
+				.getImageData(0, 0, 320, 320);
+			const box = [Infinity, Infinity, -Infinity, -Infinity];
+			for (let y = 0; y < height; y++) {
+				for (let x = 0; x < width; x++) {
+					if (data[(y * width + x) * 4 + 3] !== 0) {
+						box[0] = Math.min(box[0], x);
+						box[1] = Math.min(box[1], y);
+						box[2] = Math.max(box[2], x + 1);
+						box[3] = Math.max(box[3], y + 1);
+					}
+				}
+			}
+			return box;
+		};
+		const at = (renderer, x, y) => {
+			return [...renderer.getContext().getImageData(x, y, 1, 1).data];
+		};
+
+		const grid = { tilerendersize: "grid" };
+		const fit = { ...grid, fillmode: "preserve-aspect-fit" };
+		// [what, tile, tileset, cell, where Tiled draws it]
+		const cases = [
+			["wide", [64, 32], {}, [32, 32], [64, 32, 96, 96]],
+			["tall", [32, 64], {}, [32, 32], [64, 64, 128, 96]],
+			[
+				"of an image collection",
+				[64, 32],
+				{ collection: true },
+				[32, 32],
+				[64, 32, 96, 96],
+			],
+			["filling a wide cell", [64, 64], grid, [48, 32], [96, 48, 128, 96]],
+			["fitted in a wide cell", [64, 32], fit, [48, 32], [100, 48, 124, 96]],
+			["fitted in a square cell", [64, 32], fit, [32, 32], [72, 64, 88, 96]],
+		];
+
+		describe.each(cases)("%s", (_, size, settings, cell, box) => {
+			// the colors of its corners: top left, top right, bottom left,
+			// bottom right
+			it.each([
+				["alone", 0, [RED, BLUE, GREEN, YELLOW]],
+				["and across", TMX_FLIP_H, [BLUE, RED, YELLOW, GREEN]],
+				["and down", TMX_FLIP_V, [GREEN, YELLOW, RED, BLUE]],
+				["and both", TMX_FLIP_H | TMX_FLIP_V, [YELLOW, GREEN, BLUE, RED]],
+			])(
+				"stands on the bottom left of its cell: flipped along its diagonal %s",
+				(_flip, flip, colors) => {
+					const layer = makeLayer(1 | TMX_FLIP_AD | flip, size, settings, cell);
+					const orientation = layer.getRenderer();
+					const [left, top, right, bottom] = box;
+
+					const whole = makeRenderer();
+					orientation.drawTileLayer(whole, layer, view(0, 0, 320, 320));
+					const alone = makeRenderer();
+					orientation.drawTile(alone, 2, 2, layer.cellAt(2, 2, false));
+
+					for (const renderer of [whole, alone]) {
+						expect(extent(renderer)).toEqual(box);
+						expect([
+							at(renderer, left + 2, top + 2),
+							at(renderer, right - 3, top + 2),
+							at(renderer, left + 2, bottom - 3),
+							at(renderer, right - 3, bottom - 3),
+						]).toEqual(colors);
+					}
+				},
+			);
+		});
+
+		it.each([
+			["when the map has it", false],
+			["when it is set later", true],
+		])("is drawn while its cell is still below the view, %s", (_, later) => {
+			const layer = makeLayer(
+				later ? 0 : 1 | TMX_FLIP_AD,
+				[128, 32],
+				{},
+				[32, 32],
+				4,
+			);
+			if (later) {
+				layer.setCell(2, 4, 1, FLIP_AD_BIT);
+			}
+			// the tile goes from 32 to 160 down, and its cell from 128
+			const renderer = makeRenderer();
+			layer.getRenderer().drawTileLayer(renderer, layer, view(0, 32, 160, 1));
+			expect(extent(renderer)).toEqual([64, 32, 96, 160]);
+		});
+
+		it("counts in how far the layer reaches past its cells", () => {
+			const wide = [64, 32];
+			const reach = (gid, settings = {}, size = wide, cell = [32, 32]) => {
+				return makeLayer(gid, size, settings, cell)._reach;
+			};
+			// 64 wide in a cell of 32: to the right as it is, up once turned
+			expect(reach(1)).toEqual({ left: 0, top: 0, right: 32, bottom: 0 });
+			expect(reach(1 | TMX_FLIP_AD)).toEqual({
+				left: 0,
+				top: 32,
+				right: 32,
+				bottom: 0,
+			});
+			// scaled to a cell of 48x32, it stands 48 tall once turned
+			expect(reach(1 | TMX_FLIP_AD, grid, [16, 16], [48, 32]).top).toBe(16);
+			expect(reach(1, grid, [16, 16], [48, 32]).top).toBe(0);
+			// a square tile takes the same place either way
+			expect(reach(1 | TMX_FLIP_AD, {}, [32, 32]).top).toBe(0);
+		});
+
+		it("leaves a tile rotated on a hexagonal map about its center", () => {
+			const layer = makeLayer(1 | TMX_FLIP_AD, [64, 32], {
+				orientation: "hexagonal",
+			});
+			const orientation = layer.getRenderer();
+			const whole = makeRenderer();
+			orientation.drawTileLayer(whole, layer, view(0, 0, 320, 320));
+			const alone = makeRenderer();
+			orientation.drawTile(alone, 2, 2, layer.cellAt(2, 2, false));
+			expect(extent(alone)).toEqual(extent(whole));
+			const [left, top, right, bottom] = extent(whole);
+			const flat = makeRenderer();
+			const upright = makeLayer(1, [64, 32], { orientation: "hexagonal" });
+			orientation.drawTile(flat, 2, 2, upright.cellAt(2, 2, false));
+			const box = extent(flat);
+			expect(Math.abs(left + right - box[0] - box[2])).toBeLessThanOrEqual(2);
+			expect(Math.abs(top + bottom - box[1] - box[3])).toBeLessThanOrEqual(2);
+		});
+
+		it("can be set with an id no tileset has", () => {
+			const layer = makeLayer(0, [64, 32], {
+				tilewidth: 32,
+				tileheight: 16,
+				tilecount: 4,
+				columns: 2,
+			});
+			expect(() => {
+				layer.setCell(1, 1, 99, FLIP_AD_BIT);
+			}).not.toThrow();
+		});
+
+		it("is baked whole in a pre-rendered layer", () => {
+			// in the first row, so that it passes the top of the layer
+			const layer = makeLayer(0, [64, 32], {});
+			layer.setCell(1, 0, 1, FLIP_AD_BIT);
+			layer._bakePreRender();
+			const baked = layer.canvasRenderer;
+			const x = 32 - layer._preRenderX;
+			const y = -32 - layer._preRenderY;
+			expect(at(baked, x + 2, y + 2)).toEqual(RED);
+			expect(at(baked, x + 29, y + 61)).toEqual(YELLOW);
+			expect(at(baked, x + 40, y + 40)).toEqual(NOTHING);
+		});
+
+		it("stands on the bottom left of its cell on an isometric map", () => {
+			const layer = makeLayer(
+				1 | TMX_FLIP_AD,
+				[64, 32],
+				{ orientation: "isometric" },
+				[64, 32],
+			);
+			const flat = makeLayer(
+				1,
+				[64, 32],
+				{ orientation: "isometric" },
+				[64, 32],
+			);
+			const turned = makeRenderer();
+			layer.getRenderer().drawTileLayer(turned, layer, view(0, 0, 320, 320));
+			const upright = makeRenderer();
+			flat.getRenderer().drawTileLayer(upright, flat, view(0, 0, 320, 320));
+			const [left, , , bottom] = extent(upright);
+			expect(extent(turned)).toEqual([left, bottom - 64, left + 32, bottom]);
+		});
+	});
+
 	describe("OrthogonalRenderer.drawTileRaw", () => {
 		it("matches drawTile for every flip combination", () => {
 			const layer = makeOrthogonalLayer([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
