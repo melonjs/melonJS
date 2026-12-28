@@ -7,6 +7,7 @@
 - Audio: a `rate` option on `audio.play()` sets the speed and pitch of that one sound ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
 
 ### Fixed
+- Tween: `stop()` called from `onUpdate` on the last frame stops it. `onComplete` still ran and the chained tweens started (thanks @hyunseo1290j-commits)
 - BitmapText: `resize()` wraps the text again, and `set()` moves the bounds with the alignment (thanks @Andres-devp)
 - Camera: zoomed out past its bounds, a camera keeps the level in the middle of the view. It jumped from one corner to the other (thanks @seifeddineamireche)
 - ParticleEmitter: particles that start at a scale of 0 grow to their end scale. They were never seen (thanks @Andres-devp)

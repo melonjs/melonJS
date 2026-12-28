@@ -718,6 +718,7 @@ export default class Tween {
 		// the original Tween implementation expects a timestamp, not a delta:
 		// the tween's own clock, moved on by the frame's length
 		this._tweenTimeTracker += dt;
+		const wasRunning = this._isRunning;
 		const time = this._tweenTimeTracker;
 
 		if (this._startTime === null || time < this._startTime) {
@@ -776,6 +777,11 @@ export default class Tween {
 
 		if (this._onUpdateCallback !== null) {
 			this._onUpdateCallback.call(this._object, value);
+		}
+
+		// stopped from one of its callbacks: it neither completes nor repeats
+		if (wasRunning && !this._isRunning) {
+			return false;
 		}
 
 		if (elapsed === 1) {
