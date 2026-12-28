@@ -443,7 +443,11 @@ const flicker = 1 + 0.2 * noise.getNoise1d(seconds + offset);
 
 `getNoise1d` returns `[-1, 1]` (with fractal octaves most values fall within
 about ±0.6), `frequency` is in changes per unit of the input, and the same seed
-gives the same field every run. A sum of sines repeats where people notice it,
+gives the same field every run. Both ends of the range can come up, so to pick
+from a list keep the index below its length:
+`list[Math.min(list.length - 1, Math.floor(((n + 1) / 2) * list.length))]`.
+Before 20.25.1 the `"perlin"` and `"valueCubic"` types also went past the range,
+up to 1.44. A sum of sines repeats where people notice it,
 and `Math.random()` every frame jitters instead of drifting.
 
 ## `Color#toArray()` is the colour itself

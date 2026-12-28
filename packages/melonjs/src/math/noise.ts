@@ -103,13 +103,17 @@ const cubic = (a: number, b: number, c: number, d: number, t: number) => {
  * (heightmaps, terrain, spawn jitter, flow fields), or feed to a
  * {@link NoiseTexture2d} to bake it into a drawable texture.
  *
- * Each sample returns a value in the `[-1, 1]` range. The field is fully
+ * Each sample returns a value in the `[-1, 1]` range, both ends included: to
+ * pick from a list with one, keep the index below its length. The field is fully
  * deterministic for a given `seed`, so the same parameters always reproduce the
  * same field.
  * @category Math
  * @example
  * const noise = new me.Noise({ type: "simplex", seed: 1337, frequency: 0.02, octaves: 4 });
  * const h = noise.getNoise2d(x, y); // -1 .. 1
+ * // pick a tile with it: a value of exactly 1 is the last one too
+ * const i = Math.floor(((h + 1) / 2) * tiles.length);
+ * const tile = tiles[Math.min(i, tiles.length - 1)];
  */
 export class Noise {
 	type: NoiseType;

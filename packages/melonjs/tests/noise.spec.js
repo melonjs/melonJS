@@ -124,6 +124,29 @@ describe("Noise", () => {
 		}
 	});
 
+	it("a peak is the lowest point of ridged and ping-pong noise", () => {
+		// past 1 it folded back up. A gain of 0 leaves the first octave alone
+		for (const type of ["perlin", "valueCubic"]) {
+			const settings = { type, seed: 3, frequency: 0.05 };
+			const single = new Noise(settings);
+			const folded = ["ridged", "pingPong"].map((fractalType) => {
+				return new Noise({ ...settings, fractalType, octaves: 2, gain: 0 });
+			});
+			let peaks = 0;
+			for (let i = 0; i < 20000; i++) {
+				const x = (i * 7.31) % 1000;
+				const y = (i * 3.17) % 1000;
+				if (Math.abs(single.getNoise2d(x, y)) >= 1) {
+					peaks++;
+					for (const noise of folded) {
+						expect(noise.getNoise2d(x, y), noise.fractalType).toBeCloseTo(-1);
+					}
+				}
+			}
+			expect(peaks, type).toBeGreaterThan(0);
+		}
+	});
+
 	it("`scale` is an alias for 1 / frequency", () => {
 		const byScale = new Noise({ seed: 8, scale: 50 });
 		const byFreq = new Noise({ seed: 8, frequency: 1 / 50 });
