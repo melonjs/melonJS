@@ -612,6 +612,30 @@ describe("TMXTileset", () => {
 			});
 		});
 
+		it("a tile object stops on a frame of 0 ms, as the tile does in a layer", () => {
+			const ts = new TMXTileset({
+				...data,
+				tiles: [
+					{
+						id: 0,
+						animation: [
+							{ tileid: 0, duration: 100 },
+							{ tileid: 1, duration: 0 },
+							{ tileid: 2, duration: 100 },
+						],
+					},
+				],
+			});
+			const sprite = new Tile(0, 0, 30, ts).getRenderable();
+			sprite.update(50);
+			expect(sprite.getCurrentAnimationFrame()).toEqual(0);
+			for (const dt of [100, 100, 500]) {
+				sprite.update(dt);
+				expect(sprite.getCurrentAnimationFrame()).toEqual(1);
+			}
+			sprite.destroy();
+		});
+
 		it("should handle old JSON format (object-keyed tiles without id)", () => {
 			const ts = new TMXTileset({
 				firstgid: 1,

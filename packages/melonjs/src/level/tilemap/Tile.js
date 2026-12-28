@@ -254,7 +254,8 @@ export default class Tile extends Bounds {
 				// this order, and a spritesheet atlas refuses string names
 				frames.push({
 					name: frames.length,
-					delay: frame.duration,
+					// one of 0 ms is where it stops, as in a layer
+					delay: frame.duration > 0 ? frame.duration : Infinity,
 				});
 			}
 			renderable = tileset

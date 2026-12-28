@@ -20,6 +20,7 @@
 - Physics: a circle no longer hits the empty space beside a corner of a polygon whose last point is its first one again, or that has the same point twice in a row. That collision threw a solid ball out of the game. And a shape with no length, such as a `Line` whose two ends meet, no longer hits a circle away from it (thanks @seifeddineamireche)
 - Pools: `pool.purge()`, of the deprecated `pool`, leaves a class registered without recycling as it is. Its objects were recycled from then on
 - Tiled: an animated tile of an image collection plays its animation in a tile layer, as it already did as a tile object. It stood still on its own image (thanks @seifeddineamireche)
+- Tiled: a map with an animated tile whose frames all last 0 ms, which Tiled accepts, no longer freezes the game. The animation stops on a frame of 0 ms, in a tile layer and as a tile object, as it does in Tiled (thanks @seifeddineamireche)
 - Input: a `Draggable`, or a UI element with `isDraggable`, follows the finger that grabbed it. It followed every finger on the screen, so a thumb on a joystick, or a second object dragged at the same time, pulled it away (thanks @seifeddineamireche)
 - TextureAtlas: a frame is found in an atlas image that has another size than its file gives, such as a half-size export: by `Sprite3d` and `Trail`, by a `Sprite` whose frame is packed turned, and on Canvas by every `Sprite`. They drew another part of the image
 - TextureAtlas: `getUVs(name)` gives the place in the image of a frame packed turned. Its width and height were swapped
@@ -27,7 +28,6 @@
 - Tiled: a flipped or rotated tile stays in its cell when its tileset is drawn at the size of the map's grid (`tilerendersize="grid"`). It was moved by the difference between the two sizes: a 64px tile on a 32px grid landed one cell away (thanks @inevident)
 - Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled, and is drawn for as long as part of it is in view. It was turned around its center, which moved a 64x32 tile by 16 pixels each way
 - Noise: `"perlin"` and `"valueCubic"` values stay between -1 and 1, as documented. The highest went up to 1.44, so a tile or a color picked with one could be missing, and `"ridged"` noise had small bumps in its lowest spots (thanks @SwastikTripathi)
-- Tiled: a map with an animated tile whose frames all last 0 ms, which Tiled accepts, no longer freezes the game. The animation stops on a frame of 0 ms, as it does in Tiled (thanks @seifeddineamireche)
 
 ## [20.25.0] (melonJS 2) - _2026-12-27_
 
