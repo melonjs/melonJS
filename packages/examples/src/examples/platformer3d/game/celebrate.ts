@@ -27,7 +27,6 @@ export const celebrate = (hero: Hero, puffs: Puffs, camera: Camera3d) => {
 	for (const [dx, dy] of SPARKLES) {
 		puffs.sparkle(at.set(hero.pos.x + dx, hero.pos.y + dy, hero.depth));
 	}
-	audio.play("coin", false, null, 0.7);
-	audio.rate("coin", 1.5);
+	audio.play("coin", { volume: 0.7, rate: 1.5 });
 	camera.shake(4, 220);
 };
