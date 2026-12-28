@@ -337,6 +337,15 @@ export default class Text extends Renderable {
 		 */
 		this._text = [];
 
+		/**
+		 * the lines `setText` was given, before any word wrapping: what a new
+		 * font is laid out from. Undefined until there is a text to lay out.
+		 * @type {string[]|undefined}
+		 * @ignore
+		 * @internal
+		 */
+		this._lines = undefined;
+
 		// initialize the object based on the given settings
 		this.onResetEvent(x, y, settings);
 	}
@@ -484,6 +493,10 @@ export default class Text extends Renderable {
 			this.floating = false;
 		}
 
+		// a recycled label still holds the previous one's text: the font is set
+		// without laying that out, `setText` below does it once for the new one
+		this._lines = undefined;
+
 		// font name and type
 		this.setFont(settings.font, settings.size);
 
@@ -535,6 +548,7 @@ export default class Text extends Renderable {
 			!this.font.startsWith("italic bold ")
 		) {
 			this.font = "bold " + this.font;
+			this._layout();
 			this.isDirty = true;
 		}
 		return this;
@@ -550,13 +564,15 @@ export default class Text extends Renderable {
 			!this.font.startsWith("bold italic ")
 		) {
 			this.font = "italic " + this.font;
+			this._layout();
 			this.isDirty = true;
 		}
 		return this;
 	}
 
 	/**
-	 * set the font family and size
+	 * set the font family and size. The text is measured, and wrapped, again in
+	 * the new font.
 	 * @param {string} font - a CSS font name
 	 * @param {number|string} [size=10] - size in px, or size + suffix (px, pt, em: 10 pixels)
 	 * @returns {Text} this object for chaining
@@ -596,6 +612,7 @@ export default class Text extends Renderable {
 		this.height = this.fontSize;
 		this.font = size + " " + font_names.join(",");
 
+		this._layout();
 		this.isDirty = true;
 
 		return this;
@@ -618,14 +635,62 @@ export default class Text extends Renderable {
 		if (!sameLines(this._text, lines)) {
 			this._text = lines;
 		}
+		this._lines = lines;
 
-		// word wrap if necessary
-		if (this._text.length > 0 && this.wordWrapWidth > 0) {
-			this._text = this.metrics.wordWrap(
-				this._text,
-				this.wordWrapWidth,
-				this.canvasTexture.context,
-			);
+		this._layout();
+
+		const renderer = this.parentApp?.renderer ?? game.renderer;
+
+		this.canvasTexture.clear();
+		this._drawFont(
+			this.canvasTexture.context,
+			this._text,
+			this.pos.x - this.metrics.x,
+			this.pos.y - this.metrics.y,
+		);
+
+		// Invalidate LAST, so the renderer re-uploads the canvas at the size
+		// and with the content it ends up with. Invalidating first told the
+		// renderer to refresh against the dimensions the canvas had BEFORE the
+		// resize above — harmless on WebGL, which re-specifies texture storage
+		// on every upload, but a WebGPU texture is immutable-sized, so the
+		// refreshed copy kept the old height and the bottom of the label was
+		// sampled from outside it. Visible as glyph tops shorn off on Safari.
+		this.canvasTexture.invalidate(renderer);
+
+		this.isDirty = true;
+
+		return this;
+	}
+
+	/**
+	 * Wrap and measure the text in the current font, and make the cache canvas
+	 * large enough for it. Painting it is left to the caller, or to the next
+	 * `draw` of a dirty label.
+	 *
+	 * Runs for a new text and for a new font alike: a font changed on its own
+	 * used to be painted into the box, and the canvas, measured for the last
+	 * one, which cut a larger or bolder text.
+	 * @ignore
+	 * @internal
+	 */
+	_layout() {
+		// no text yet: `setFont` runs before the first `setText`
+		if (typeof this._lines === "undefined") {
+			return;
+		}
+
+		// word wrap if necessary, from the lines as they were given: those
+		// wrapped for another font would keep its line breaks
+		if (this._text.length > 0) {
+			this._text =
+				this.wordWrapWidth > 0
+					? this.metrics.wordWrap(
+							this._lines,
+							this.wordWrapWidth,
+							this.canvasTexture.context,
+						)
+					: this._lines;
 		}
 
 		// calculcate the text size, and the bounds from it the same way every
@@ -669,8 +734,6 @@ export default class Text extends Renderable {
 				),
 			) * 32;
 
-		const renderer = this.parentApp?.renderer ?? game.renderer;
-
 		// resize the cache canvas if necessary
 		if (
 			this.canvasTexture.width < width ||
@@ -678,27 +741,6 @@ export default class Text extends Renderable {
 		) {
 			this.canvasTexture.resize(width, height);
 		}
-
-		this.canvasTexture.clear();
-		this._drawFont(
-			this.canvasTexture.context,
-			this._text,
-			this.pos.x - this.metrics.x,
-			this.pos.y - this.metrics.y,
-		);
-
-		// Invalidate LAST, so the renderer re-uploads the canvas at the size
-		// and with the content it ends up with. Invalidating first told the
-		// renderer to refresh against the dimensions the canvas had BEFORE the
-		// resize above — harmless on WebGL, which re-specifies texture storage
-		// on every upload, but a WebGPU texture is immutable-sized, so the
-		// refreshed copy kept the old height and the bottom of the label was
-		// sampled from outside it. Visible as glyph tops shorn off on Safari.
-		this.canvasTexture.invalidate(renderer);
-
-		this.isDirty = true;
-
-		return this;
 	}
 
 	/**
@@ -1022,6 +1064,7 @@ export default class Text extends Renderable {
 		this.fillStyle = this.strokeStyle = undefined;
 		this.metrics = undefined;
 		this._text.length = 0;
+		this._lines = undefined;
 		super.destroy();
 	}
 }
