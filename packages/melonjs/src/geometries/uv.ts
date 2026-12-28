@@ -18,18 +18,20 @@ import type { XYPoint } from "../utils/types.ts";
  * @internal
  */
 export function readUV(
-	value: number | ArrayLike<number> | XYPoint | null | undefined,
+	value: number | number[] | Float32Array | XYPoint | null | undefined,
 	out: Vector2d,
 	name: string,
 ): Vector2d {
-	let u: number | undefined;
-	let v: number | undefined;
+	let u = NaN;
+	let v = NaN;
 	if (typeof value === "number") {
 		u = v = value;
 	} else if (Array.isArray(value) || ArrayBuffer.isView(value)) {
-		[u, v] = value as unknown as number[];
-	} else {
-		({ x: u, y: v } = (value ?? {}) as Partial<XYPoint>);
+		u = value[0];
+		v = value[1];
+	} else if (value) {
+		u = value.x;
+		v = value.y;
 	}
 	// a NaN here would reach the shader and blank the whole mesh, far from
 	// the line that set it
@@ -38,7 +40,7 @@ export function readUV(
 			`Mesh: ${name} takes a number, [u, v] or a Vector2d of finite numbers`,
 		);
 	}
-	return out.set(u as number, v as number);
+	return out.set(u, v);
 }
 
 /**
@@ -98,11 +100,11 @@ export function isTurned(frame: { angle?: number }): boolean {
  * @internal
  */
 export function writeQuadUVs(
-	uvs: ArrayLike<number>,
+	uvs: number[] | Float32Array,
 	turned: boolean,
 	out: Float32Array,
 ): Float32Array {
-	const [left, top, right, bottom] = uvs as unknown as number[];
+	const [left, top, right, bottom] = uvs;
 	if (turned) {
 		// packed 90° clockwise: the quad's left edge is the frame's top one
 		out.set([left, top, left, bottom, right, bottom, right, top]);
