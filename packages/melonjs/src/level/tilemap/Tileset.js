@@ -589,7 +589,9 @@ export default class Tileset {
 			for (const anim of this.animations.values()) {
 				anim.dt += dt;
 				let duration = anim.cur.duration;
-				while (anim.dt >= duration) {
+				// an animation stops on a frame of 0 ms, as in Tiled: with
+				// none longer than that, the loop would never end
+				while (duration > 0 && anim.dt >= duration) {
 					anim.dt -= duration;
 					anim.idx = (anim.idx + 1) % anim.frames.length;
 					anim.cur = anim.frames[anim.idx];
