@@ -373,10 +373,14 @@ export function unbindKey(keyCode: number) {
 	// clear the event status
 	const keybinding = _keyBindings[keyCode];
 	_keyStatus[keybinding] = 0;
-	_keyLock[keybinding] = false;
+	_keyLocked[keybinding] = false;
 	_keyRefs[keybinding] = {};
 	forgetPress(keybinding);
 	// remove the key binding
 	delete _keyBindings[keyCode];
 	delete _preventDefaultForKeys[keyCode];
+	// the lock is the action's: it stays for the other keys bound to it
+	if (!Object.values(_keyBindings).includes(keybinding)) {
+		_keyLock[keybinding] = false;
+	}
 }
