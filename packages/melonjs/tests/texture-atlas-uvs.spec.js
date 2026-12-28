@@ -23,7 +23,7 @@ const sheet = () => {
 };
 
 describe("TextureAtlas UV lookup without coordinate regions", () => {
-	it("keeps packed UVs axis-aligned for rotated and trimmed frames", () => {
+	it("gives a frame packed turned the UVs of the place it takes in the image", () => {
 		const atlas = new TextureAtlas(
 			{
 				meta: {
@@ -48,14 +48,14 @@ describe("TextureAtlas UV lookup without coordinate regions", () => {
 		const region = atlas.getRegion("packed");
 		expect(region.angle).not.toBe(0);
 		expect(region.trimmed).toBe(true);
-		expect(Array.from(atlas.getUVs(8, 8, 16, 8))).toEqual([
-			0.125, 0.125, 0.375, 0.25,
+		// 16x8 upright, it takes 8x16 in the image, which is what a Sprite
+		// draws it from
+		expect(Array.from(atlas.getUVs("packed"))).toEqual([
+			0.125, 0.125, 0.25, 0.375,
 		]);
-		expect(atlas.getUVs(8, 8, 16, 8)).toBe(region.uvs);
-		// a Sprite draws a rotated frame with its width and height swapped:
-		// not a frame rectangle, so computed from the image size, as before
+		expect(atlas.getUVs(8, 8, 8, 16)).toBe(region.uvs);
 		expect(Array.from(atlas._quadUVs(atlas.getTexture(), 8, 8, 8, 16))).toEqual(
-			[0.125, 0.125, 0.25, 0.375],
+			Array.from(region.uvs),
 		);
 	});
 
@@ -141,12 +141,14 @@ describe("TextureAtlas UV lookup without coordinate regions", () => {
 		);
 		for (const { filename } of frames) {
 			const region = atlas.getRegion(filename);
+			// as a Sprite draws it: its sides swapped, when it is turned
+			const turned = region.angle !== 0;
 			const drawn = atlas._quadUVs(
 				atlas.getTexture(),
 				region.offset.x,
 				region.offset.y,
-				region.width,
-				region.height,
+				turned ? region.height : region.width,
+				turned ? region.width : region.height,
 			);
 			expect(Array.from(drawn)).toEqual(Array.from(region.uvs));
 		}
@@ -513,8 +515,9 @@ describe("TextureAtlas UV lookup without coordinate regions", () => {
 					return {
 						x: r.offset.x,
 						y: r.offset.y,
-						w: r.width,
-						h: r.height,
+						// a frame packed turned takes its height across
+						w: r.angle === 0 ? r.width : r.height,
+						h: r.angle === 0 ? r.height : r.width,
 						uvs: r.uvs,
 						nw: fileSize[page][0],
 						nh: fileSize[page][1],

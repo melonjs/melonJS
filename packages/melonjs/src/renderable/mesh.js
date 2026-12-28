@@ -7,11 +7,12 @@ import {
 	rayTriangles,
 	rayTrianglesHit,
 } from "../geometries/ray3d.ts";
+import { readUV } from "../geometries/uv.ts";
 import { warnOnce } from "../lang/console.ts";
 import { gltfMeshSettings } from "../level/gltf/gltf_part.js";
 import { getGLTF, getImage, getMTL, getOBJ } from "./../loader/loader.js";
 import { specularFromMetallicRoughness } from "./../loader/parsers/pbr.ts";
-import { Color } from "../math/color.ts";
+import { Color, readColor } from "../math/color.ts";
 import { invertMatrixInto } from "../math/invert4.ts";
 import { Matrix3d } from "../math/matrix3d.ts";
 import { Vector2d } from "../math/vector2d.ts";
@@ -24,6 +25,7 @@ import {
 } from "../math/vertex.ts";
 import { AABB3d } from "../physics/broadphase/aabb3d.ts";
 import { hasDOM } from "../system/dom.ts";
+import CanvasRenderer from "./../video/canvas/canvas_renderer.js";
 import { createCanvas } from "./../video/canvas_factory.js";
 import { meshHasNormalMap } from "../video/gpu/meshmaterial.js";
 import Renderer from "./../video/renderer.js";
@@ -72,30 +74,6 @@ const _footprint = new Float64Array(4);
 // the renderer's tint, kept aside while an outline draws in its own colour
 const _savedTint = new Color(255, 255, 255, 1);
 
-/**
- * A colour setting in any of the forms a {@link Light3d} takes: a
- * {@link Color} (kept as given), a CSS colour string, or `[r, g, b]` in 0..1.
- * @param {Color|string|number[]|undefined} value - the setting
- * @param {number} r - default red, 0..255
- * @param {number} g - default green, 0..255
- * @param {number} b - default blue, 0..255
- * @returns {Color} the colour
- * @ignore
- * @internal
- */
-function toColor(value, r, g, b) {
-	if (value instanceof Color) {
-		return value;
-	}
-	if (typeof value === "string") {
-		return new Color().parseCSS(value);
-	}
-	if (Array.isArray(value) || ArrayBuffer.isView(value)) {
-		return new Color(value[0] * 255, value[1] * 255, value[2] * 255, 1);
-	}
-	return new Color(r, g, b, 1);
-}
-
 // picking scratch: the model → world matrix, its inverse, and the parent →
 // world matrix recovered from what the last draw captured
 const _pickWorld = new Float64Array(16);
@@ -103,39 +81,6 @@ const _pickInverse = new Float64Array(16);
 const _parentToWorld = new Float64Array(16);
 /** scratch for one blob axis lengthened along the light */
 const _STRETCH = new Float64Array(2);
-
-/**
- * Copy a UV setting into a vector the mesh owns: one number for both axes,
- * `[u, v]`, or anything with `x` and `y` (a `Vector2d`).
- * @param {number|number[]|Vector2d} value - the setting
- * @param {Vector2d} out - the mesh's own vector
- * @param {string} name - the setting's name, for the error
- * @returns {Vector2d} `out`
- * @ignore
- * @internal
- */
-function readUV(value, out, name) {
-	let x;
-	let y;
-	if (typeof value === "number") {
-		x = value;
-		y = value;
-	} else if (Array.isArray(value) || ArrayBuffer.isView(value)) {
-		x = value[0];
-		y = value[1];
-	} else if (value !== null && typeof value === "object") {
-		x = value.x;
-		y = value.y;
-	}
-	// a NaN here would reach the shader and blank the whole mesh, far from
-	// the line that set it
-	if (!Number.isFinite(x) || !Number.isFinite(y)) {
-		throw new TypeError(
-			`Mesh: ${name} takes a number, [u, v] or a Vector2d of finite numbers`,
-		);
-	}
-	return out.set(x, y);
-}
 
 /**
  * Check a number setting of the UV API, as `readUV` checks a vector one: a
@@ -1152,7 +1097,7 @@ export default class Mesh extends Renderable {
 		 * The colour of the outline (see {@link Mesh#outlineWidth}).
 		 * @type {Color}
 		 */
-		this.outlineColor = toColor(settings.outlineColor, 0, 0, 0);
+		this.outlineColor = readColor(settings.outlineColor, "black");
 
 		/**
 		 * What {@link Mesh#outlineWidth} is measured in. `"world"` (the
@@ -1193,7 +1138,7 @@ export default class Mesh extends Renderable {
 		 * The colour of the rim light (see {@link Mesh#rimLight}).
 		 * @type {Color}
 		 */
-		this.rimColor = toColor(settings.rimColor, 255, 255, 255);
+		this.rimColor = readColor(settings.rimColor, "white");
 
 		// The UV transform, read by the GPU backends at every draw: see the
 		// `uvScale` accessor for the whole of it. The vectors belong to the
@@ -4511,10 +4456,10 @@ export default class Mesh extends Renderable {
 		const w = this.width;
 		const h = this.height;
 
-		// project vertices into local space (no pos offset, no Z)
-		this._projectVertices(0, 0, false);
+		// project vertices into local space (no pos offset), with the depth
+		// that tells which triangles are in front
+		this._projectVertices(0, 0, 1000);
 
-		// render to offscreen canvas using affine texture mapping
 		// a <canvas> where there is a page, as before (it also takes a
 		// 0-sized mesh); the factory's OffscreenCanvas where there is none
 		const canvas = hasDOM()
@@ -4523,98 +4468,19 @@ export default class Mesh extends Renderable {
 					height: h,
 				})
 			: createCanvas(w, h);
-		const ctx = canvas.getContext("2d");
 
-		const image = this.texture.getTexture();
-		const imgW = image.width;
-		const imgH = image.height;
-		const uvs = this.uvs;
-		const indices = this.indices;
-		const vertices = this.vertices;
-		const cullBack = this.cullBackFaces === true;
-
-		// build visible triangles sorted back-to-front
-		const tris = [];
-		for (let j = 0; j < indices.length; j += 3) {
-			const i0 = indices[j];
-			const i1 = indices[j + 1];
-			const i2 = indices[j + 2];
-			const x0 = vertices[i0 * 3];
-			const y0 = vertices[i0 * 3 + 1];
-			const x1 = vertices[i1 * 3];
-			const y1 = vertices[i1 * 3 + 1];
-			const x2 = vertices[i2 * 3];
-			const y2 = vertices[i2 * 3 + 1];
-
-			if (cullBack) {
-				const cross = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
-				if (cross > 0) {
-					continue;
-				}
-			}
-
-			tris.push(i0, i1, i2);
-		}
-
-		// draw each triangle
-		for (let t = 0; t < tris.length; t += 3) {
-			const i0 = tris[t];
-			const i1 = tris[t + 1];
-			const i2 = tris[t + 2];
-			const x0 = vertices[i0 * 3];
-			const y0 = vertices[i0 * 3 + 1];
-			const x1 = vertices[i1 * 3];
-			const y1 = vertices[i1 * 3 + 1];
-			const x2 = vertices[i2 * 3];
-			const y2 = vertices[i2 * 3 + 1];
-
-			const u0 = uvs[i0 * 2] * imgW;
-			const v0 = uvs[i0 * 2 + 1] * imgH;
-			const u1 = uvs[i1 * 2] * imgW;
-			const v1 = uvs[i1 * 2 + 1] * imgH;
-			const u2 = uvs[i2 * 2] * imgW;
-			const v2 = uvs[i2 * 2 + 1] * imgH;
-
-			const du1 = u1 - u0;
-			const dv1 = v1 - v0;
-			const du2 = u2 - u0;
-			const dv2 = v2 - v0;
-			const rawDet = du1 * dv2 - du2 * dv1;
-
-			ctx.save();
-			ctx.beginPath();
-			ctx.moveTo(x0, y0);
-			ctx.lineTo(x1, y1);
-			ctx.lineTo(x2, y2);
-
-			if (rawDet === 0) {
-				// degenerate UV — fill with sampled solid color
-				ctx.closePath();
-				const tmpCanvas = createCanvas(1, 1);
-				const tmpCtx = tmpCanvas.getContext("2d");
-				const sx = Math.min(Math.max(Math.round(u0), 0), imgW - 1);
-				const sy = Math.min(Math.max(Math.round(v0), 0), imgH - 1);
-				tmpCtx.drawImage(image, sx, sy, 1, 1, 0, 0, 1, 1);
-				const pixel = tmpCtx.getImageData(0, 0, 1, 1).data;
-				ctx.fillStyle = `rgb(${pixel[0]},${pixel[1]},${pixel[2]})`;
-				ctx.fill();
-			} else {
-				const dx1 = x1 - x0;
-				const dy1 = y1 - y0;
-				const dx2 = x2 - x0;
-				const dy2 = y2 - y0;
-				const det = 1 / rawDet;
-				const a = (dv2 * dx1 - dv1 * dx2) * det;
-				const b = (dv2 * dy1 - dv1 * dy2) * det;
-				const c = (du1 * dx2 - du2 * dx1) * det;
-				const d = (du1 * dy2 - du2 * dy1) * det;
-
-				ctx.clip();
-				ctx.transform(a, b, c, d, x0 - a * u0 - c * v0, y0 - b * u0 - d * v0);
-				ctx.drawImage(image, 0, 0);
-			}
-			ctx.restore();
-		}
+		// drawn as the Canvas renderer draws any mesh: far triangles first,
+		// tinted, and with no seam between them
+		const renderer = new CanvasRenderer({
+			canvas,
+			width: w,
+			height: h,
+			transparent: true,
+			antiAlias: true,
+		});
+		renderer.setTint(this.tint);
+		renderer.drawMesh(this);
+		renderer.destroy();
 
 		return canvas;
 	}

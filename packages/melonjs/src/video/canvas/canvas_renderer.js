@@ -765,6 +765,19 @@ export default class CanvasRenderer extends Renderer {
 			sy = 0;
 		}
 
+		// only an atlas can say its image has another size than it should
+		if (this.cache.has(image)) {
+			const uvs = this.cache.get(image)._resizedFrame(image, sx, sy, sw, sh);
+			if (uvs !== null) {
+				const width = image.width;
+				const height = image.height;
+				sx = uvs[0] * width;
+				sy = uvs[1] * height;
+				sw = uvs[2] * width - sx;
+				sh = uvs[3] * height - sy;
+			}
+		}
+
 		// apply a tint if required
 		let source = image;
 		const tint = this.currentTint.toArray();

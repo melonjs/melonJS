@@ -922,6 +922,26 @@ export class Color {
 	}
 }
 
+/**
+ * Read a color setting, in any of the forms one takes.
+ * @param value - a {@link Color}, kept as it is given so that changing it
+ * changes the setting, a CSS color, or `[r, g, b]` from 0 to 1, as glTF has it
+ * @param fallback - the CSS color to use for anything else
+ * @returns the given Color, or a new one
+ * @ignore
+ * @internal
+ */
+export function readColor(value: unknown, fallback: string): Color {
+	if (value instanceof Color) {
+		return value;
+	}
+	if (Array.isArray(value) || ArrayBuffer.isView(value)) {
+		const [r, g, b] = value as number[];
+		return new Color(r * 255, g * 255, b * 255);
+	}
+	return new Color(typeof value === "string" ? value : fallback);
+}
+
 export const colorPool = createPool<
 	Color,
 	[

@@ -2,6 +2,8 @@
 // does: this module is inside the cycle that `class NineSliceSprite extends
 // Sprite` has to load through, and the cache module keeps a single runtime
 // import where the loader pulls in every parser
+
+import { frameToUVs, isTurned } from "../../geometries/uv.ts";
 import { getImage } from "./../../loader/cache.js";
 import { Vector2d } from "../../math/vector2d.ts";
 import NineSliceSprite from "./../../renderable/nineslicesprite.js";
@@ -610,6 +612,26 @@ export class TextureAtlas extends Texture2d {
 	}
 
 	/**
+	 * Where a frame of the active page is in its image, for a renderer that
+	 * draws from pixels: not where its atlas file says, when the image was
+	 * exported or loaded at another size than the file gives.
+	 * @param {HTMLImageElement|HTMLCanvasElement|HTMLVideoElement|ImageBitmap|OffscreenCanvas} source - the active page's image, as drawn
+	 * @param {number} sx - source x coordinate
+	 * @param {number} sy - source y coordinate
+	 * @param {number} sw - source width
+	 * @param {number} sh - source height
+	 * @returns {Float32Array|null} the frame's UVs, or `null` when the
+	 * rectangle is right as it is: every page whose image has the size its
+	 * file gives, and what is not a frame
+	 * @ignore
+	 * @internal
+	 */
+	_resizedFrame(source, sx, sy, sw, sh) {
+		const uvs = this._quadUVs(source, sx, sy, sw, sh);
+		return uvs === this._uvScratch ? null : uvs;
+	}
+
+	/**
 	 * The out-of-line half of {@link TextureAtlas#_quadUVs}: read the size
 	 * of the image drawn from, and decide whether the active page computes
 	 * every UV from it.
@@ -665,22 +687,20 @@ export class TextureAtlas extends Texture2d {
 	 * add uvs mapping for the given region
 	 * @param {object} atlas - the atlas dictionnary where the region is define
 	 * @param {object} name - region (or frame) name
-	 * @param {number} w - the width of the region
-	 * @param {number} h - the height of the region
-	 * @returns {Float32Array} the created region UVs
+	 * @param {number} w - the width of the image, as the atlas gives it
+	 * @param {number} h - the height of the image, as the atlas gives it
+	 * @returns {Float32Array} the created region UVs, `[left, top, right, bottom]`
 	 */
 	addUVs(atlas, name, w, h) {
-		// Source coordinates
-		const s = atlas[name].offset;
-		const sw = atlas[name].width;
-		const sh = atlas[name].height;
+		const region = atlas[name];
+		const s = region.offset;
+		// the size it is drawn from: its sides swapped, when it is packed
+		// turned on its side
+		const turned = isTurned(region);
+		const sw = turned ? region.height : region.width;
+		const sh = turned ? region.width : region.height;
 
-		atlas[name].uvs = new Float32Array([
-			s.x / w, // u0 (left)
-			s.y / h, // v0 (top)
-			(s.x + sw) / w, // u1 (right)
-			(s.y + sh) / h, // v1 (bottom)
-		]);
+		region.uvs = frameToUVs(region, w, h);
 		// Indexed by source rectangle beside the page, not in it: animation
 		// code walks the page dictionary, and a second key per frame would
 		// show up there. Also note the size these UVs were normalized by:
@@ -703,7 +723,7 @@ export class TextureAtlas extends Texture2d {
 			corner = [];
 			column.set(s.y, corner);
 		}
-		const entry = { width: sw, height: sh, uvs: atlas[name].uvs };
+		const entry = { width: sw, height: sh, uvs: region.uvs };
 		const i = corner.findIndex((f) => {
 			return f.width === sw && f.height === sh;
 		});
@@ -715,7 +735,7 @@ export class TextureAtlas extends Texture2d {
 		// a new frame can change whether its page computes every UV
 		this._sizeChanged();
 
-		return atlas[name].uvs;
+		return region.uvs;
 	}
 
 	/**
