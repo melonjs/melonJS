@@ -22,6 +22,7 @@
 - Input: a tap on one key of a locked action no longer releases it while another key holds it (thanks @seifeddineamireche)
 - Input: `unbindKey()` keeps the lock of an action another key is still bound to. That key repeated on every frame while held (thanks @seifeddineamireche)
 - Input: a `Draggable`, or a UI element with `isDraggable`, only follows the finger that grabbed it (thanks @seifeddineamireche)
+- State: `state.pause()` called during a `state.freeze()` is kept. The game ran again when the freeze ended, behind its pause menu for instance (thanks @seifeddineamireche)
 - State: a game that loses the focus, or is stopped, during a `state.freeze()` no longer stays paused for good (thanks @seifeddineamireche)
 - Physics: a shape shared by several bodies, through one `bodyDef` for instance, keeps its settings when one of them is destroyed
 - Physics: a circle no longer hits the empty space beside a polygon that has the same point twice in a row, nor a `Line` with no length away from it (thanks @seifeddineamireche)
