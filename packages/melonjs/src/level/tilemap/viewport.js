@@ -57,6 +57,14 @@ export function bindViewportToLevel(container, levelBounds) {
 			Math.max(levelBounds.width, width),
 			Math.max(levelBounds.height, height),
 		);
+		// a zoomed camera cancels the move of the world below, not one of a
+		// container inside it
+		if (container === container.getRootAncestor()) {
+			app.viewport._setBoundsPadding(
+				Math.max(0, width - levelBounds.width),
+				Math.max(0, height - levelBounds.height),
+			);
+		}
 		// center the map if smaller than the current viewport
 		const newX = Math.max(0, ~~((width - levelBounds.width) / 2));
 		const newY = Math.max(0, ~~((height - levelBounds.height) / 2));

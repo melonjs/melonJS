@@ -224,6 +224,11 @@ A zoomed camera follows, keeps to its bounds and centres on `focusOn` in world
 units, and `localToWorld` / `worldToLocal` count the zoom. A zoom of 0 or less
 is taken as 1.
 
+Zoomed out until it sees more than its bounds, a camera keeps them in the middle
+of its view (20.26 and later), like `level.load` does with a level smaller than
+the view. It takes its place when it follows a target or is moved: after setting
+`zoom` on a camera that follows nothing, call `moveTo()` or `focusOn()`.
+
 `roll` turns the view about its middle, so a followed target stays where it
 is. What floats (the HUD) and the camera's effects stay upright. A turned view
 sees past the camera's box, in its corners: a camera held by `setBounds` shows
@@ -654,6 +659,7 @@ const data = await rt.toImageData(0, 0, w, h);
 | a game seen from above looks flat | `viewport.pitch = 0.5` leans the view back, and an `extrusion` on its sprites gives them a height and a shadow (20.24): see `melonjs-sprites-and-animation` |
 | the background shows in the top corners under `pitch` or `followRotation` | the view sees past the map there: more ground round it |
 | a 2D camera tilts the other way since 20.24 | a positive `roll` now turns the camera clockwise, as on a `Camera3d`: change its sign |
+| zoomed out, the level jumps from one corner of the view to the other, or a small level leaves the middle (before 20.26.0) | the camera saw more than its bounds and had no place to stay | update; on a camera that follows nothing, call `moveTo()` after changing `zoom` |
 | a `rotate()` or `scale()` on the camera is lost | `roll` owns the camera's `currentTransform` and rebuilds it; use `roll` and `zoom` |
 | an SVG path from an editor comes out scrambled | `parseSVGPath` reads absolute commands only; before 20.25.1 it also read `H` / `V` as offsets from the pen |
 | an SVG path with its numbers run together (`10-5`, `20.5.5`) loses points | before 20.20 `parseSVGPath` split numbers on spaces and commas only; upgrade |

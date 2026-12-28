@@ -116,6 +116,17 @@ export default class Camera2d extends Renderable {
 	bounds: Bounds;
 
 	/**
+	 * see `_setBoundsPadding`
+	 * @ignore
+	 */
+	_paddingX = 0;
+	/**
+	 * see `_setBoundsPadding`
+	 * @ignore
+	 */
+	_paddingY = 0;
+
+	/**
 	 * enable or disable damping
 	 * @default true
 	 */
@@ -540,6 +551,64 @@ export default class Camera2d extends Renderable {
 	}
 
 	/**
+	 * Tell the camera how much of its bounds is not level: those of a level
+	 * smaller than the view are as large as the view, and the world is moved to
+	 * put the level in the middle. A zoomed camera draws without that move, so
+	 * it keeps to the edges of the level itself.
+	 * @param x - what the bounds have past the right edge of the level
+	 * @param y - what they have past its bottom edge
+	 * @ignore
+	 * @internal
+	 */
+	_setBoundsPadding(x: number, y: number): void {
+		this._paddingX = x;
+		this._paddingY = y;
+		this.moveTo(this.pos.x, this.pos.y);
+	}
+
+	/**
+	 * The right edge the view keeps to.
+	 * @ignore
+	 * @internal
+	 */
+	_rightEdge(): number {
+		return this.bounds.right - (this.isDefault ? 0 : this._paddingX);
+	}
+
+	/**
+	 * The bottom edge the view keeps to.
+	 * @ignore
+	 * @internal
+	 */
+	_bottomEdge(): number {
+		return this.bounds.bottom - (this.isDefault ? 0 : this._paddingY);
+	}
+
+	/**
+	 * The place closest to `x` that keeps the view inside the bounds. One that
+	 * sees more than the bounds, zoomed out, has them in the middle of its
+	 * view, as a level smaller than the view is shown.
+	 * @ignore
+	 * @internal
+	 */
+	_keepX(x: number): number {
+		const { left } = this.bounds;
+		const farthest = this._rightEdge() - this.width / this.zoom;
+		return farthest < left ? (left + farthest) / 2 : clamp(x, left, farthest);
+	}
+
+	/**
+	 * As `_keepX`, down.
+	 * @ignore
+	 * @internal
+	 */
+	_keepY(y: number): number {
+		const { top } = this.bounds;
+		const farthest = this._bottomEdge() - this.height / this.zoom;
+		return farthest < top ? (top + farthest) / 2 : clamp(y, top, farthest);
+	}
+
+	/**
 	 * @ignore
 	 * @internal
 	 */
@@ -549,28 +618,16 @@ export default class Camera2d extends Renderable {
 		const zoom = this.zoom;
 		if (this._turnsWith() !== null) {
 			// turning about what it follows, which stays in the middle
-			return clamp(
-				target.x - this.width / zoom / 2,
-				this.bounds.left,
-				this.bounds.right - this.width / zoom,
-			);
+			return this._keepX(target.x - this.width / zoom / 2);
 		}
-		let targetX = this.pos.x;
-		if ((target.x - this.pos.x) * zoom > this.deadzone.right) {
-			// clamp against the bounds' right EDGE — `bounds.width` is
-			// `right - left`, so using it as a max only worked for a
-			// zero-origin world and cut `left` px off the far side
-			targetX = Math.min(
-				target.x - this.deadzone.right / zoom,
-				this.bounds.right - this.width / zoom,
-			);
-		} else if ((target.x - this.pos.x) * zoom < this.deadzone.pos.x) {
-			targetX = Math.max(
-				target.x - this.deadzone.pos.x / zoom,
-				this.bounds.left,
-			);
+		let targetX = this._keepX(this.pos.x);
+		const seenAt = (target.x - targetX) * zoom;
+		if (seenAt > this.deadzone.right) {
+			targetX = target.x - this.deadzone.right / zoom;
+		} else if (seenAt < this.deadzone.pos.x) {
+			targetX = target.x - this.deadzone.pos.x / zoom;
 		}
-		return targetX;
+		return this._keepX(targetX);
 	}
 
 	/**
@@ -581,25 +638,16 @@ export default class Camera2d extends Renderable {
 		// in world units, as `_followH`
 		const zoom = this.zoom;
 		if (this._turnsWith() !== null) {
-			return clamp(
-				target.y - this.height / zoom / 2,
-				this.bounds.top,
-				this.bounds.bottom - this.height / zoom,
-			);
+			return this._keepY(target.y - this.height / zoom / 2);
 		}
-		let targetY = this.pos.y;
-		if ((target.y - this.pos.y) * zoom > this.deadzone.bottom) {
-			targetY = Math.min(
-				target.y - this.deadzone.bottom / zoom,
-				this.bounds.bottom - this.height / zoom,
-			);
-		} else if ((target.y - this.pos.y) * zoom < this.deadzone.pos.y) {
-			targetY = Math.max(
-				target.y - this.deadzone.pos.y / zoom,
-				this.bounds.top,
-			);
+		let targetY = this._keepY(this.pos.y);
+		const seenAt = (target.y - targetY) * zoom;
+		if (seenAt > this.deadzone.bottom) {
+			targetY = target.y - this.deadzone.bottom / zoom;
+		} else if (seenAt < this.deadzone.pos.y) {
+			targetY = target.y - this.deadzone.pos.y / zoom;
 		}
-		return targetY;
+		return this._keepY(targetY);
 	}
 
 	// -- public function ---
@@ -1073,6 +1121,8 @@ export default class Camera2d extends Renderable {
 	/**
 	 * set the camera boundaries (set to the world limit by default).
 	 * the camera is bound to the given coordinates and cannot move/be scrolled outside of it.
+	 * A camera that sees more than its bounds, zoomed out, keeps them in the
+	 * middle of its view.
 	 * @param x - world left limit
 	 * @param y - world top limit
 	 * @param w - world width limit
@@ -1081,6 +1131,8 @@ export default class Camera2d extends Renderable {
 	setBounds(x: number, y: number, w: number, h: number): void {
 		const smoothFollow = this.smoothFollow;
 		this.smoothFollow = false;
+		this._paddingX = 0;
+		this._paddingY = 0;
 		this.bounds.setMinMax(x, y, w + x, h + y);
 		this.moveTo(this.pos.x, this.pos.y);
 		this.update();
@@ -1165,16 +1217,8 @@ export default class Camera2d extends Renderable {
 		// clamp against the bounds' far edges — `bounds.width/height` are
 		// extents (`right - left`), correct as a max only for a zero origin.
 		// A zoomed camera sees `width / zoom` of the world
-		this.pos.x = clamp(
-			x,
-			this.bounds.left,
-			this.bounds.right - this.width / this.zoom,
-		);
-		this.pos.y = clamp(
-			y,
-			this.bounds.top,
-			this.bounds.bottom - this.height / this.zoom,
-		);
+		this.pos.x = this._keepX(x);
+		this.pos.y = this._keepY(y);
 
 		//publish the VIEWPORT_ONCHANGE event if necessary
 		if (_x !== this.pos.x || _y !== this.pos.y) {
@@ -1266,6 +1310,14 @@ export default class Camera2d extends Renderable {
 			}
 
 			if (!this.pos.equals(targetV)) {
+				// back inside the bounds at once, as when it zooms out next to an
+				// edge: damped, the view would show what is past them on the way
+				if (this.pos.x !== targetV.x) {
+					this.pos.x = this._keepX(this.pos.x);
+				}
+				if (this.pos.y !== targetV.y) {
+					this.pos.y = this._keepY(this.pos.y);
+				}
 				// update the camera position
 				if (this.smoothFollow && this.damping < 1.0) {
 					// account for floating precision and check if we are close "enough"
