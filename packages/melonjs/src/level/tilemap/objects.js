@@ -1,6 +1,6 @@
 import { polygonPool } from "../../geometries/polygon.ts";
 import { vector2dPool } from "../../math/vector2d.ts";
-import { setPoolRegisterCallback } from "../../system/legacy_pool.js";
+import { setPoolRegisterCallback } from "../../system/legacy_pool.ts";
 import { createShapeObject } from "./factories/shape.js";
 import { createTextObject } from "./factories/text.js";
 import { createTileObject } from "./factories/tile.js";
