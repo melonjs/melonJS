@@ -108,6 +108,31 @@ for (const backend of [video.CANVAS, video.WEBGL]) {
 			).toEqual([8, 13, 19]);
 		});
 
+		it("ends a kerned line at its measured width, scaled and right aligned", () => {
+			const text = makeText({ text: "AB", size: 2, textAlign: "right" });
+			const width = text.measureText().width;
+			const draw = vi.spyOn(renderer, "drawImage");
+			text.draw(renderer);
+			const [a, b] = draw.mock.calls.map((call) => {
+				return call[5];
+			});
+			expect(a).toBe(8 - width);
+			// an advance of 6 and a kerning of -1, at twice the size
+			expect(b - a).toBe(10);
+		});
+
+		it("moves the second glyph of a kerned pair with a glyph effect too", () => {
+			const seen = [];
+			const text = makeText({
+				text: "ABC",
+				glyphEffect: (out, ctx) => {
+					seen.push(ctx.x);
+				},
+			});
+			text.draw(renderer);
+			expect([seen[1] - seen[0], seen[2] - seen[1]]).toEqual([5, 6]);
+		});
+
 		it("keeps the ordinary path and layout identical with an identity effect", () => {
 			const text = makeText({
 				text: "AB C\nABC",
