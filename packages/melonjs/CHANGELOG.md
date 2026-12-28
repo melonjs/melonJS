@@ -20,6 +20,7 @@
 - Input: a tap on one key of a locked action no longer releases it while another key holds it (thanks @seifeddineamireche)
 - Input: `unbindKey()` keeps the lock of an action another key is still bound to. That key repeated on every frame while held (thanks @seifeddineamireche)
 - Input: a `Draggable`, or a UI element with `isDraggable`, only follows the finger that grabbed it (thanks @seifeddineamireche)
+- Camera: `smoothFollow = false` stays set. A window resize, `setBounds()`, as a level calls, `setDeadzone()` and `follow()` turned the damping back on (thanks @seifeddineamireche)
 - Physics: a shape shared by several bodies, through one `bodyDef` for instance, keeps its settings when one of them is destroyed
 - Physics: a circle no longer hits the empty space beside a polygon that has the same point twice in a row, nor a `Line` with no length away from it (thanks @seifeddineamireche)
 - Ellipse: one with no size, such as a 0 x 0 object in Tiled, collides as a point. It went through rectangles and polygons, and could hit an ellipse it did not touch (thanks @seifeddineamireche)
