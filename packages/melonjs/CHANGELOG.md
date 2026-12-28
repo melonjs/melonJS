@@ -3,12 +3,13 @@
 ## [20.25.1] (melonJS 2) - _unreleased_
 
 ### Performance
-- Tiled: about **55%** less time to load a level with many objects (1,500 objects and 10,000 tiles: 25.6 to 11.3 ms)
-- Drawing: outlines take up to **50%** less time (1,000 a frame: `strokeRect()` 1.9 to 1.0 ms, `strokeEllipse()` 6.8 to 3.6 ms, `strokeRoundRect()` 6.6 to 3.7 ms), and filled paths about **30%** less (300 a frame: 6.6 to 4.5 ms)
-- Sprite: about **50%** less time to create sprites and add them to the world (10,000 sprites: 78 to 38 ms)
-- Tween: about **40%** less time per frame when tweens are started all the time (200 new ones a frame: 0.93 to 0.58 ms)
-- Pools: every pool, the engine's own (`getPool()`) and yours (`createPool()`), takes about **90%** less time to lend an object again, and about **85%** less to make a new one
-- Geometry: `clone()` takes the copy from the pool of its class for every shape that has one, as `Polygon`, `Ellipse` and `Sphere` did. Given back with `getPool(name).release()`, a clone of a `Rect`, a `RoundRect` or a `Box3d` takes over **95%** less time
+- Smoother action: in a game that creates and removes objects all the time, such as bullets, a frame takes about **8%** less time on average and the slowest ones about **70%** less, so fewer visible hitches (40 new bullets a frame: 4.5 to 4.2 ms on average, 16 to 5 ms for the slowest)
+- Level loading: about **55%** less time for a Tiled level with many objects (1,500 objects and 10,000 tiles: 25.6 to 11.3 ms)
+- Shapes: outlines and SVG paths take up to **50%** less time to draw, dashed outlines about **40%** less and filled paths about **30%** less (average frame: 1,000 `strokeRect()` 1.9 to 1.0 ms, 1,000 `strokeEllipse()` 6.8 to 3.6 ms, 100 SVG paths 12.0 to 6.2 ms, 300 filled paths 6.6 to 4.5 ms)
+- Sprites: about **50%** less time to create and add them, for a big wave or a new scene (10,000 sprites: 78 to 38 ms)
+- Tweens: when many are started all the time, a frame takes about **40%** less time on average and the slowest ones about **80%** less (200 new ones a frame: 0.93 to 0.58 ms on average, 6.7 to 1.3 ms for the slowest)
+- Tile picking: finding the tile under the pointer, or under any point, takes about **40%** less time on hexagonal and isometric maps (2,000 lookups on a hexagonal one: 2.1 to 1.3 ms)
+- Pools: for your own code, `getPool()` and `createPool()` take about **90%** less time to lend an object again, and about **85%** less to make a new one. `clone()` now uses the pool for every shape that has one: given back with `getPool(name).release()`, a clone of a `Rect`, a `RoundRect` or a `Box3d` takes over **95%** less time
 
 ### Fixed
 - Physics: a shape that several bodies share, through one `bodyDef` for instance, keeps its settings when one of them is destroyed. The others lost its `isTrigger`, collision type and mask, and a `clone()` of a `Polygon`, an `Ellipse` or a `Sphere` could be handed out again while still in use
