@@ -7,6 +7,73 @@ import { endpointToCenterParameterization } from "./toarccanvas.ts";
 /** one number in SVG path data: a sign, digits with at most one point, an exponent */
 const SVG_NUMBER = /[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;
 
+/** one flag of an arc: a single digit, which the next number may touch */
+const SVG_FLAG = /[01]/g;
+
+/** how many numbers each command takes: given more, it is repeated */
+const SVG_COMMAND_LENGTH: Record<string, number> = {
+	A: 7,
+	C: 6,
+	H: 1,
+	L: 2,
+	M: 2,
+	Q: 4,
+	V: 1,
+};
+
+/**
+ * Read the numbers that follow a path command. They may come with no
+ * separator: path data drops it wherever a sign or a second decimal point
+ * already ends a number, as in "10-5" (10, -5) or "20.5.5" (20.5, 0.5), and
+ * after the two flags of an arc, as in "01100" (0, 1, 100).
+ * @param command - the command, in uppercase
+ * @param data - what is written after it
+ * @returns the numbers
+ */
+function readNumbers(command: string, data: string): number[] {
+	if (command !== "A") {
+		return (data.match(SVG_NUMBER) ?? []).map(Number);
+	}
+	const numbers: number[] = [];
+	let from = 0;
+	for (;;) {
+		const place = numbers.length % SVG_COMMAND_LENGTH.A;
+		const pattern = place === 3 || place === 4 ? SVG_FLAG : SVG_NUMBER;
+		pattern.lastIndex = from;
+		const found = pattern.exec(data);
+		if (found === null) {
+			return numbers;
+		}
+		numbers.push(Number(found[0]));
+		from = pattern.lastIndex;
+	}
+}
+
+/**
+ * Read SVG path data into its commands, each with the numbers it takes. A
+ * command written once for several sets of numbers, as in "L 10 0 10 10", is
+ * given once per set; after the first set of an `M`, the others are lines.
+ * @param svgPath - an SVG path data string
+ * @returns the commands, in uppercase, in the order they are drawn
+ */
+function readCommands(svgPath: string) {
+	const commands: { command: string; coordinates: number[] }[] = [];
+	for (const written of svgPath.match(/([a-df-z])[^a-df-z]*/gi) ?? []) {
+		const command = written[0].toUpperCase();
+		const numbers = readNumbers(command, written.slice(1));
+		// a command it does not know (or a Z) is given as it is written
+		const length = SVG_COMMAND_LENGTH[command] ?? Infinity;
+		commands.push({ command, coordinates: numbers.slice(0, length) });
+		for (let i = length; i + length <= numbers.length; i += length) {
+			commands.push({
+				command: command === "M" ? "L" : command,
+				coordinates: numbers.slice(i, i + length),
+			});
+		}
+	}
+	return commands;
+}
+
 /**
  * A 2D path builder used by both the WebGL and Canvas renderers to build and
  * interpolate paths from SVG command strings or direct method calls. Its method
@@ -132,27 +199,12 @@ class Path2D {
 	 * Only uppercase (absolute) commands are supported.
 	 */
 	parseSVGPath(svgPath: string) {
-		// Split path into commands and coordinates
-		const pathCommands = svgPath.match(/([a-df-z])[^a-df-z]*/gi);
 		const startPoint = this.startPoint;
 
 		this.beginPath();
 
-		if (pathCommands === null) {
-			return;
-		}
-
 		// Process each command and corresponding coordinates
-		for (let i = 0; i < pathCommands.length; i++) {
-			const pathCommand = pathCommands[i];
-			const command = pathCommand[0].toUpperCase();
-			// each number, separated or not: path data drops the separator
-			// wherever a sign or a second decimal point already ends a number,
-			// as in "10-5" (10, -5) or "20.5.5" (20.5, 0.5)
-			const coordinates = (pathCommand.slice(1).match(SVG_NUMBER) ?? []).map(
-				Number,
-			);
-
+		for (const { command, coordinates } of readCommands(svgPath)) {
 			switch (command) {
 				case "A":
 					{
