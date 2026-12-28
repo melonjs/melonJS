@@ -25,6 +25,7 @@
 - Text: `setFont()`, `bold()` and `italic()` on a label that has its text measure it again. A larger font was cut off (thanks @Andres-devp)
 - TextureAtlas: animation frames of different heights stand on the same line at any `anchorPoint` (thanks @seifeddineamireche)
 - Tiled: a list property can hold classes and other lists in a TMX file too. They came as `undefined` (thanks @seifeddineamireche)
+- Trail, Trail3d: one whose target is removed from the game fades, as with `target = null`, and `autoDestroyOnComplete` then removes it. It faded faster than its `lifetime` and stayed in the world for good (thanks @Andres-devp)
 - Tween: `stop()` or `start()` called from `onUpdate` on the last frame is followed. `onComplete` ran and the chained tweens started anyway (thanks @hyunseo1290j-commits)
 - WebGL: `highPrecisionShader: false` also applies to instanced meshes, meshes in the fog and shader effects on a mesh. It only lowers their colors: the positions of a plain mesh were rounded too, and could wobble on a phone
 - WebGL: a custom shader can give a uniform its own precision, as in `uniform highp float uTime`. Setting it threw an error

@@ -332,7 +332,8 @@ closer together than `minDistance` (default 4 px) are dropped.
 **A trail with gaps, such as tyre marks, is one `Trail` per mark**: start a new
 one each time the tyres let go, and stop feeding it when they hold again.
 `autoDestroyOnComplete: true` (20.24, `Trail3d` too) removes it once its last
-point has faded; a trail that follows a `target` stays until that is `null`:
+point has faded; a trail that follows a `target` stays until that is `null`, or
+removed from the game (20.26):
 
 ```js
 const mark = new Trail({
@@ -471,6 +472,7 @@ answer when you want discrete puffs rather than a continuous ribbon.
 | particles with `minStartScale: 0, maxStartScale: 0` are never seen, whatever their end scale | before 20.26.0 a scale of 0 never grew: update, or start at a small one such as `0.05` |
 | the cloud follows a moving emitter | default `referenceSpace: "local"` — use `"world"` for trails |
 | particles do not travel far enough | settings tuned pre-20.2, when drawn travel was doubled |
+| a trail stays in the world after its `target` was removed, even with `autoDestroyOnComplete` | melonJS older than 20.26 kept following it: update, or set `trail.target = null` when the target goes |
 | one-shot emitters, or trails fed by hand, accumulate | missing `autoDestroyOnComplete: true` |
 | a streaming emitter with `autoDestroyOnComplete` never goes away | the stream runs on the default `duration` of `Infinity`: give it a `duration`, or call `stopStream()` |
 | every particle of an emitter is the same colour all its life | `tint` is one value for the emitter: use `tintOverLife` for a colour that changes as it ages |

@@ -87,7 +87,7 @@ export default class Trail extends Renderable {
 	 * @param {string} [options.textureMode="stretch"] - how the texture is laid along the ribbon: `"stretch"`, `"tile"` or `"fit"`. See {@link Trail#textureMode}
 	 * @param {number} [options.opacity=1.0] - trail opacity (0.0–1.0)
 	 * @param {string} [options.blendMode="normal"] - blend mode
-	 * @param {boolean} [options.autoDestroyOnComplete=false] - remove the trail from its container, which destroys it, once its last point has faded: for one fed with {@link Trail#addPoint}, a slash or a tyre mark. One that follows a target stays until `target` is `null`
+	 * @param {boolean} [options.autoDestroyOnComplete=false] - remove the trail from its container, which destroys it, once its last point has faded: for one fed with {@link Trail#addPoint}, a slash or a tyre mark. One that follows a target stays until `target` is `null` or destroyed
 	 */
 	constructor(options = {}) {
 		super(0, 0, 1, 1);
@@ -314,6 +314,12 @@ export default class Trail extends Renderable {
 	 * @internal
 	 */
 	update(dt) {
+		// a target removed from the game is destroyed and has no place any
+		// more: what is laid fades, as when `target` is set to `null`
+		if (this.target instanceof Renderable && this.target.pos === undefined) {
+			this.target = null;
+		}
+
 		if (this.target) {
 			const pos = this.target.pos ?? this.target;
 			this.addPoint(pos.x, pos.y);

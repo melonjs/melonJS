@@ -3,6 +3,7 @@ import {
 	Application,
 	boot,
 	Color,
+	Renderable,
 	Trail,
 	Trail3d,
 	video,
@@ -297,6 +298,30 @@ describe.each([
 		trail.target = null;
 		trail.addPoint(20, 5);
 		trail.update(500);
+		await nextFrame();
+		expect(app.world.hasChild(trail)).toBe(false);
+	});
+
+	it("lets go of a target removed from the game, and fades", async () => {
+		const target = app.world.addChild(new Renderable(5, 5, 10, 10));
+		const trail = add({
+			autoDestroyOnComplete: true,
+			target,
+			lifetime: 100000,
+		});
+		trail.update(1);
+		target.pos.x = 50;
+		trail.update(1);
+		app.world.removeChildNow(target);
+		trail.update(1);
+		// no point is laid where there is no target
+		expect(
+			trail._points.map((p) => {
+				return p.x;
+			}),
+		).toEqual([5, 50]);
+		expect(trail.target).toBeNull();
+		trail.update(100000);
 		await nextFrame();
 		expect(app.world.hasChild(trail)).toBe(false);
 	});
