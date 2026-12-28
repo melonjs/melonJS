@@ -486,12 +486,8 @@ export default class BitmapText extends Renderable {
 		return this.tint;
 	}
 	set fillStyle(value) {
-		if (value instanceof Color) {
-			this.tint.copy(value);
-		} else {
-			// string (#RGB, #ARGB, #RRGGBB, #AARRGGBB)
-			this.tint.parseCSS(value);
-		}
+		// a Color, or a string (#RGB, #ARGB, #RRGGBB, #AARRGGBB)
+		this.tint = value;
 	}
 
 	/**
