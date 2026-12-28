@@ -1464,6 +1464,7 @@ has. Before 20.24.0 it sent the panel to the back in a 3D scene.
 | `UI skin: no region named "…" in the atlas` thrown where a widget is made | every region a `skin` names is looked up when the widget is built | fix the name, or re-export the atlas with that image |
 | memory grows on Safari for as long as a score or a timer counts | it is a `Text` in a web font, and Safari can keep a copy of the font file at each change | draw that number with a `BitmapText`, or in a system font |
 | a typewriter reveal on a centred `Text` slides sideways as it types | a `Text` aligns only the part shown so far | left-align it, or reveal a `BitmapText`, which keeps each glyph in its final place |
+| a `BitmapText` font with kerning pairs is spaced unevenly ("A VATAR") (before 20.26.0) | the kerning of a pair moved the letter after it | update |
 | a `glyphEffect` decay or intro plays the first time and never again | `ctx.time` runs while any effect is set and never resets, so a later effect starts late | note `ctx.time` on the effect's first call and measure from that |
 
 ## Related skills
