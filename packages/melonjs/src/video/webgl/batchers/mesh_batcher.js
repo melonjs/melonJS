@@ -50,6 +50,10 @@ import meshShadowInstancedVertex from "./../shaders/mesh-shadow-instanced.vert";
 import { injectDefines } from "../utils/string.js";
 import { MaterialBatcher, textureLevels } from "./material_batcher.js";
 
+/**
+ * @import {default as WarmProgress} from "../../gpu/warm_progress.ts";
+ */
+
 // the instanced shadow's four uniforms, and a row of its values for each:
 // copied in per draw (`setUniform` keeps its own copy) rather than viewed
 const SHADOW_UNIFORMS = [
@@ -1405,61 +1409,52 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * Yields between programs. Linking is synchronous in WebGL and a dozen
 	 * links in one task is a dropped frame — which on a loading screen is a
 	 * stuttering progress bar, trading one visible hitch for another.
+	 * @param {object[]} [effects] - hosted ShaderEffects to warm the spliced
+	 * mesh variants for, normally every preloaded `{type: "shader"}` asset
+	 * @param {WarmProgress} [progress] - told as each variant is linked
 	 * @returns {Promise<void>} settles once every variant is linked
 	 * @ignore
 	 * @internal
 	 */
-	/**
-	 * @param {object[]} [effects] - hosted ShaderEffects to warm the spliced
-	 * mesh variants for, normally every preloaded `{type: "shader"}` asset
-	 */
-	async prewarm(effects = []) {
-		const yieldToFrame = prewarmYield;
-		const alive = () => {
-			return this._prewarmAlive();
-		};
+	prewarm(effects = [], progress) {
 		const sources = this._shaderSources();
 		const instanced = this._instancedShaderSources();
+		const steps = [];
 		for (const fogDefine of ["", "#define FOG\n"]) {
 			// the unfogged plain mesh program is `defaultShader`, built in the
 			// constructor — only its fogged twin is missing
 			if (fogDefine !== "") {
-				this.shaderVariant("mesh|fog", sources, fogDefine, fogDefine);
-				await yieldToFrame();
-				if (!alive()) {
-					return;
-				}
+				steps.push(() => {
+					this.shaderVariant("mesh|fog", sources, fogDefine, fogDefine);
+				});
 			}
 			for (const hasColor of [false, true]) {
 				for (const hasData of [false, true]) {
 					const key =
 						(hasColor ? 1 : 0) | (hasData ? 2 : 0) | (fogDefine !== "" ? 4 : 0);
-					this.shaderVariant(
-						`instanced|${key}`,
-						instanced,
-						(hasColor ? "#define INSTANCE_COLORS\n" : "") +
-							(hasData ? "#define INSTANCE_DATA\n" : "") +
-							fogDefine,
-						(hasData ? "#define INSTANCE_DATA\n" : "") + fogDefine,
-					);
-					await yieldToFrame();
-					if (!alive()) {
-						return;
-					}
+					steps.push(() => {
+						this.shaderVariant(
+							`instanced|${key}`,
+							instanced,
+							(hasColor ? "#define INSTANCE_COLORS\n" : "") +
+								(hasData ? "#define INSTANCE_DATA\n" : "") +
+								fogDefine,
+							(hasData ? "#define INSTANCE_DATA\n" : "") + fogDefine,
+						);
+					});
 				}
 			}
-			this.shaderVariant(
-				fogDefine === "" ? "shadow" : "shadow|fog",
-				{ vertex: meshShadowInstancedVertex, fragment: meshFragment },
-				fogDefine,
-				fogDefine,
-			);
-			await yieldToFrame();
-			if (!alive()) {
-				return;
-			}
+			steps.push(() => {
+				this.shaderVariant(
+					fogDefine === "" ? "shadow" : "shadow|fog",
+					{ vertex: meshShadowInstancedVertex, fragment: meshFragment },
+					fogDefine,
+					fogDefine,
+				);
+			});
 		}
-		await this.prewarmEffects(effects);
+		steps.push(...this._effectSteps(effects));
+		return this._runSteps(steps, progress);
 	}
 
 	/**
@@ -1478,22 +1473,58 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * the effects grow with every preload.
 	 * @param {object[]} [effects] - hosted ShaderEffects, normally the
 	 * preloaded `{type: "shader"}` assets
+	 * @param {WarmProgress} [progress] - told as each variant is linked
 	 * @returns {Promise<void>} settles once every variant is linked
 	 * @ignore
 	 * @internal
 	 */
-	async prewarmEffects(effects = []) {
-		for (const fogDefine of ["", "#define FOG\n"]) {
-			for (const effect of effects) {
-				if (effect?._meshBody === undefined) {
-					continue;
-				}
-				this._effectShader(effect, fogDefine);
+	prewarmEffects(effects = [], progress) {
+		return this._runSteps(this._effectSteps(effects), progress);
+	}
+
+	/**
+	 * One step for each mesh variant of the effects.
+	 * @param {object[]} effects - hosted ShaderEffects
+	 * @returns {Function[]} the steps
+	 * @ignore
+	 * @internal
+	 */
+	_effectSteps(effects) {
+		const hosted = effects.filter((effect) => {
+			return effect?._meshBody !== undefined;
+		});
+		return ["", "#define FOG\n"].flatMap((fogDefine) => {
+			return hosted.map((effect) => {
+				return () => {
+					this._effectShader(effect, fogDefine);
+				};
+			});
+		});
+	}
+
+	/**
+	 * Link one variant after the other, letting a frame through in between.
+	 * @param {Function[]} steps - what links each variant
+	 * @param {WarmProgress} [progress] - told of all the steps now, then as
+	 * each is done
+	 * @returns {Promise<void>} settles once they are done, or the context gone
+	 * @ignore
+	 * @internal
+	 */
+	async _runSteps(steps, progress) {
+		const advance = progress?.add(steps.length);
+		try {
+			for (const [i, step] of steps.entries()) {
+				step();
+				advance?.((i + 1) / steps.length);
 				await prewarmYield();
 				if (!this._prewarmAlive()) {
 					return;
 				}
 			}
+		} finally {
+			// given up on or not, there is nothing more to wait for
+			advance?.(1);
 		}
 	}
 

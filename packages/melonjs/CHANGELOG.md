@@ -12,6 +12,7 @@
 - Pools: for your own code, `getPool()` and `createPool()` take about **90%** less time to lend an object again, and about **85%** less to make a new one. `clone()` now uses the pool for every shape that has one: given back with `getPool(name).release()`, a clone of a `Rect`, a `RoundRect` or a `Box3d` takes over **95%** less time
 
 ### Fixed
+- Loader: the loading bar also follows the shaders being compiled, one step for each. It only counted the files, so on a first visit it was full, and looked stuck, for almost two seconds with WebGL. `LOADER_PROGRESS` now reaches 1 when everything is ready, just before `LOADER_COMPLETE`, so a loading screen of your own gets this too
 - Physics: a shape that several bodies share, through one `bodyDef` for instance, keeps its settings when one of them is destroyed. The others lost its `isTrigger`, collision type and mask, and a `clone()` of a `Polygon`, an `Ellipse` or a `Sphere` could be handed out again while still in use
 - Geometry: added the missing pools of the 3D shapes to `getPool()`: `"sphere"`, `"box3d"` and `"capsule3d"`
 - Path2D: `H` and `V` in `parseSVGPath()` draw to the coordinate they are given, as in SVG and in a browser's `Path2D`, not that far from the pen: `M 10 10 H 100 V 100 H 10 Z` is a square. A path written around the old reading needs the coordinate itself: `M 10 20 H 40` where it had `H 30` (thanks @seifeddineamireche)

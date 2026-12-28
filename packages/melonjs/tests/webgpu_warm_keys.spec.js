@@ -12,6 +12,7 @@ import { shaderList } from "../src/loader/cache.js";
 import state from "../src/state/state.ts";
 import ToneMappingEffect from "../src/video/effects/tonemap.ts";
 import { instanceRecordLayout } from "../src/video/gpu/instancerecord.ts";
+import WarmProgress from "../src/video/gpu/warm_progress.ts";
 import WebGPUMeshBatcher from "../src/video/webgpu/batchers/mesh_batcher.js";
 import WebGPUQuadBatcher from "../src/video/webgpu/batchers/quad_batcher.js";
 import WebGPUPipelineCache from "../src/video/webgpu/pipeline/cache.js";
@@ -117,6 +118,7 @@ function makeRenderer(options = {}) {
 		supportsRetainedMesh: true,
 		supportsInstancing: true,
 		settings: { prewarm: true },
+		_warmProgress: new WarmProgress(),
 		_fog3d: null,
 		tileLayerRenderers: new Map(),
 		batchers: new Map([
@@ -1004,6 +1006,21 @@ describe("warm-up keys match the draw path (WebGPU)", () => {
 			const warmed = await prewarm();
 			expect(warmed).toBeGreaterThan(0);
 			expect(await prewarm()).toBe(warmed);
+		});
+
+		it("counts each pipeline as it compiles, and none on a later preload", async () => {
+			const shares = [];
+			const stop = renderer._warmProgress.watch((share) => {
+				shares.push(share);
+			});
+			const warmed = await prewarm();
+			// all of them asked for, then one step for each
+			expect(shares[0]).toBe(0);
+			expect(shares.at(-1)).toBe(1);
+			expect(new Set(shares).size).toBe(warmed + 1);
+			await prewarm();
+			stop();
+			expect(shares).toHaveLength(warmed + 1);
 		});
 	});
 

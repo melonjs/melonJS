@@ -9,6 +9,7 @@ import { isAdvancedBlendMode } from "./blendmodes.js";
 import { createCanvas } from "./canvas_factory.js";
 import { LOCAL_MODE } from "./effects/local_space.js";
 import ToneMappingEffect, { CURVES } from "./effects/tonemap.ts";
+import WarmProgress from "./gpu/warm_progress.ts";
 import { Gradient } from "./gradient.js";
 import RenderState from "./renderstate.js";
 import CanvasRenderTarget from "./rendertarget/canvasrendertarget.js";
@@ -89,6 +90,14 @@ export default class Renderer {
 		 * @type {object}
 		 */
 		this.settings = options;
+
+		/**
+		 * how far {@link Renderer#prewarm} is, for the loader to report
+		 * @type {WarmProgress}
+		 * @ignore
+		 * @internal
+		 */
+		this._warmProgress = new WarmProgress();
 
 		/**
 		 * the requested video size ratio

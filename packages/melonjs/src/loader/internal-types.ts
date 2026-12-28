@@ -10,7 +10,8 @@ import type { Asset } from "./loader.js";
 
 /**
  * The progress `loader.preload` reports through `LOADER_PROGRESS`: the
- * assets asked for and how many of them have loaded.
+ * assets asked for and how many of them have loaded, and how far the shaders
+ * compiled with them are.
  *
  * One tally for every preload in flight, so that a second preload started
  * before the first has settled joins it and the one progress bar keeps
@@ -27,6 +28,16 @@ export interface PreloadTally {
 	loaded: number;
 	/** assets that loaded or failed */
 	settled: number;
+	/** the last asset that loaded, which every step of the progress names */
+	last?: Asset;
+	/** preloads that have not finished compiling their shaders */
+	warming: number;
+	/** whether there are shaders to compile, so a part of the way is theirs */
+	compiles: boolean;
+	/** how far the shaders are, from 0 to 1 */
+	shaders: number;
+	/** the progress last reported */
+	reported: number;
 }
 
 /**
