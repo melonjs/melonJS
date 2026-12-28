@@ -97,8 +97,7 @@ export class PlayStage extends Stage {
 				app.viewport.shake(7, 800);
 				app.viewport.fadeOut("rgba(255, 214, 150, 0.4)", 700);
 				audio.play(SFX.gate, false, null, 0.9);
-				const creak = audio.play(SFX.gateCreak, false, null, 0.8);
-				audio.rate(SFX.gateCreak, 0.6, creak);
+				audio.play(SFX.gateCreak, { volume: 0.8, rate: 0.6 });
 			},
 			opened: () => {
 				// a door is no longer a wall: find the ways through again
