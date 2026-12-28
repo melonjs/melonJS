@@ -1,4 +1,5 @@
 import { state as engine } from "melonjs";
+import packageJson from "../../../package.json" with { type: "json" };
 import { pauseGame } from "../../util/gamePause.ts";
 import type { Cell } from "../../util/store.ts";
 import type { InspectorCommands } from "../commands.ts";
@@ -66,7 +67,13 @@ export function Toolbar(props: {
 		<div className="mji-toolbar">
 			<span className="mji-title">
 				<LogoMark />
-				<b>melonJS</b> Inspector
+				<span>
+					<b>melonJS</b> Inspector
+					<span className="mji-version mji-wide-only">
+						{" "}
+						{packageJson.version}
+					</span>
+				</span>
 			</span>
 			<Button
 				className="mji-wide-only"
