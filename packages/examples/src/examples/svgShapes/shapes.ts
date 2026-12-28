@@ -365,4 +365,67 @@ export const SHAPES: Shape[] = [
 		stroke: "#AD1457",
 		fill: "#F06292",
 	},
+	// Star: from here on, paths written as editors and minifiers do, with one
+	// command for several points. After the first point of an M come lines
+	{
+		path: "M 50 2 61 38 98 38 68 60 79 96 50 74 21 96 32 60 2 38 39 38 Z",
+		middle: [50, 50],
+		stroke: "#F57F17",
+		fill: "#FFEE58",
+	},
+	// Fir tree
+	{
+		path: "M50 2 78 36 64 36 88 68 58 68 58 98 42 98 42 68 12 68 36 36 22 36Z",
+		middle: [50, 50],
+		stroke: "#1B5E20",
+		fill: "#66BB6A",
+	},
+	// Fish: five curves in one C
+	{
+		path: "M2 50C20 15 55 15 72 45 78 40 88 28 98 26 92 42 92 58 98 74 88 72 78 60 72 55 55 85 20 85 2 50Z",
+		middle: [50, 50],
+		stroke: "#0277BD",
+		fill: "#4FC3F7",
+	},
+	// Pinwheel: eight curves in one Q
+	{
+		path: "M50 50Q20 45 5 5 45 20 50 50 55 20 95 5 80 45 50 50 80 55 95 95 55 80 50 50 45 80 5 95 20 55 50 50Z",
+		middle: [50, 50],
+		stroke: "#AD1457",
+		fill: "#F06292",
+	},
+	// Flower: six arcs in one A, with no space after their two flags (0 or 1)
+	{
+		path: "M50 20A17 17 0 1176 35 17 17 0 1176 65 17 17 0 1150 80 17 17 0 1124 65 17 17 0 1124 35 17 17 0 1150 20Z",
+		middle: [50, 50],
+		stroke: "#6A1B9A",
+		fill: "#CE93D8",
+	},
+	// Rain cloud: three arcs of different sizes
+	{
+		path: "M20 75A18 18 0 0122 39 26 26 0 0170 32 22 22 0 0180 75Z",
+		middle: [52, 47],
+		stroke: "#455A64",
+		fill: "#90A4AE",
+	},
+	// Map pin: its hole goes round the other way
+	{
+		path: "M50 98C50 98 84 62 84 36A34 34 0 1016 36C16 62 50 98 50 98ZM50 50A14 14 0 1150 22 14 14 0 1150 50Z",
+		middle: [50, 50],
+		stroke: "#B71C1C",
+		fill: "#EF5350",
+	},
+	// Arrow: numbers told apart by their sign or their decimal point alone
+	{
+		path: "M-48-15 0-15 0-40 48 .5.5 40.5 0 15-48 15Z",
+		middle: [0, 0],
+		stroke: "#00695C",
+		fill: "#4DB6AC",
+	},
+	// Heartbeat: an outline only
+	{
+		path: "M2 55 28 55 36 40 46 90 56 10 66 55 98 55",
+		middle: [50, 50],
+		stroke: "#66BB6A",
+	},
 ];
