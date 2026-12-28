@@ -527,6 +527,33 @@ describe("particle elevation", () => {
 			}
 		});
 
+		it("covers the sphere, and a cone, evenly", () => {
+			// share of the particles within 30 degrees of the axis (Z)
+			const share = (maxSpread) => {
+				const e = burst({
+					totalParticles: 5000,
+					elevation: Math.PI / 2,
+					minSpread: 0,
+					maxSpread,
+				});
+				const zs = e.getChildren().map((p) => {
+					return p.velZ / 10;
+				});
+				expect(Math.min(...zs)).toBeGreaterThan(Math.cos(maxSpread) - 1e-6);
+				return (
+					zs.filter((z) => {
+						return z > Math.cos(Math.PI / 6);
+					}).length / 5000
+				);
+			};
+			// one cap: (1 - cos(30 degrees)) / 2 = 6.7% of the sphere
+			expect(share(Math.PI)).toBeGreaterThan(0.045);
+			expect(share(Math.PI)).toBeLessThan(0.095);
+			// and 26.8% of a cone of 60 degrees
+			expect(share(Math.PI / 3)).toBeGreaterThan(0.21);
+			expect(share(Math.PI / 3)).toBeLessThan(0.32);
+		});
+
 		it("ignores angleVariation and elevationVariation entirely", () => {
 			// The axis is the one direction the whole burst is measured
 			// against, so neither variation may move it: `minSpread` and

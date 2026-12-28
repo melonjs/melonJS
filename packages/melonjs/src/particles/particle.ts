@@ -44,6 +44,21 @@ function areaToElevation(area: number) {
 	return halfTurns * Math.PI + Math.asin(area - 2 * halfTurns);
 }
 
+/**
+ * A random elevation between two others: even over the area of the sphere, not
+ * over the angle, which would bunch the particles toward the poles.
+ * @ignore
+ * @internal
+ */
+function randomElevation(from: number, to: number) {
+	const random = Math.random();
+	if (from === to) {
+		return from;
+	}
+	const low = elevationToArea(from);
+	return areaToElevation(low + random * (elevationToArea(to) - low));
+}
+
 /** an image a particle can draw */
 type ParticleImage = Exclude<
 	NonNullable<ParticleEmitterSettings["image"]>,
@@ -391,7 +406,14 @@ export default class Particle extends Renderable {
 			const vy = az * ux - ax * uz;
 			const vz = ax * uy - ay * ux;
 
-			const theta = randomFloat(emitter.settings.minSpread, maxSpread);
+			// counted from the axis, where an elevation counts from the plane
+			// across it
+			const theta =
+				randomElevation(
+					emitter.settings.minSpread - Math.PI / 2,
+					maxSpread - Math.PI / 2,
+				) +
+				Math.PI / 2;
 			const phi = Math.random() * Math.PI * 2;
 			const ct = Math.cos(theta);
 			const st = Math.sin(theta);
@@ -409,15 +431,10 @@ export default class Particle extends Renderable {
 			this.moves3d = true;
 		} else {
 			const elevationVariation = emitter.settings.elevationVariation;
-			const random = Math.random();
-			let elevation = emitter.settings.elevation;
-			if (elevationVariation !== 0) {
-				// even over the area of the sphere, not over the angle, which
-				// would bunch the particles toward the poles
-				const low = elevationToArea(elevation - elevationVariation);
-				const high = elevationToArea(elevation + elevationVariation);
-				elevation = areaToElevation(low + random * (high - low));
-			}
+			const elevation = randomElevation(
+				emitter.settings.elevation - elevationVariation,
+				emitter.settings.elevation + elevationVariation,
+			);
 			if (elevation === 0) {
 				this.vel.set(speed * Math.cos(angle), -speed * Math.sin(angle));
 				this.velZ = 0;
