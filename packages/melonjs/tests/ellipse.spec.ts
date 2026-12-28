@@ -417,6 +417,24 @@ describe("Shape : Ellipse", () => {
 		});
 	});
 
+	describe("with no size", () => {
+		it.each([
+			["made that way", new Ellipse(10, 20, 0, 0)],
+			["scaled to 0", new Ellipse(10, 20, 40, 30).scale(0)],
+		])("%s, is a point with finite bounds", (_, ellipse) => {
+			expect([ellipse.radiusV.x, ellipse.radiusV.y]).toEqual([0, 0]);
+			const { left, top, right, bottom } = ellipse.getBounds();
+			expect([left, top, right, bottom]).toEqual([10, 20, 10, 20]);
+			expect(ellipse.contains(10, 300)).toEqual(false);
+		});
+
+		it("takes a size again", () => {
+			const ellipse = new Ellipse(10, 20, 0, 0).setShape(10, 20, 40, 30);
+			expect([ellipse.radiusV.x, ellipse.radiusV.y]).toEqual([20, 15]);
+			expect(ellipse.getBounds().width).toEqual(40);
+		});
+	});
+
 	describe("contains edge cases", () => {
 		it("full 360° rotation returns to original behavior", () => {
 			const ellipse = new Ellipse(0, 0, 200, 100);

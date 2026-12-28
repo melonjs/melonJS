@@ -141,7 +141,12 @@ export class Ellipse {
 
 		this.pos.set(x, y);
 		this.radius = radius;
-		this.ratio.set(hW / radius, hH / radius);
+		// one with no size, as a 0 x 0 ellipse object in Tiled, is a circle of
+		// radius 0
+		this.ratio.set(
+			radius === 0 ? 1 : hW / radius,
+			radius === 0 ? 1 : hH / radius,
+		);
 		this.radiusV.set(radius, radius).scaleV(this.ratio);
 		this.radiusSq.set(
 			this.radiusV.x * this.radiusV.x,
