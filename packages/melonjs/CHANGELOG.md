@@ -24,6 +24,7 @@
 - Physics: a circle no longer hits the empty space beside a polygon that has the same point twice in a row, nor a `Line` with no length away from it (thanks @seifeddineamireche)
 - Ellipse: one with no size, such as a 0 x 0 object in Tiled, collides as a point. It went through rectangles and polygons, and could hit an ellipse it did not touch (thanks @seifeddineamireche)
 - RoundRect: `scale()` also scales its `width`, `height` and `radius`. It was drawn at its old size (thanks @seifeddineamireche)
+- Sprite, GLTFModel: an animation started from the `onComplete` of a `loop: false` one plays. It jumped to its last frame and stayed there, and one started from `onended` could end at once (thanks @seifeddineamireche)
 - Tiled: a flipped or rotated tile stays in its cell with `tilerendersize="grid"` (thanks @inevident)
 - Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled
 - Tiled: an animated tile of an image collection plays its animation in a tile layer (thanks @seifeddineamireche)
