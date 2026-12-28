@@ -20,6 +20,7 @@
 - Path2D: `parseSVGPath()` reads paths in the short form editors export, with one command for several points (`L 10 0 10 10`) and arc flags with no space after them. Only the first point was drawn (thanks @seifeddineamireche)
 - Timer: a pauseable interval shorter than a frame no longer goes on firing while the game is paused (thanks @seifeddineamireche)
 - Input: a tap on one key of a locked action no longer releases it while another key holds it (thanks @seifeddineamireche)
+- BitmapText: a new `fillStyle` shows at once in a scene where nothing else moves (thanks @seifeddineamireche)
 - Input: `unbindKey()` keeps the lock of an action another key is still bound to. That key repeated on every frame while held (thanks @seifeddineamireche)
 - Input: a `Draggable`, or a UI element with `isDraggable`, only follows the finger that grabbed it (thanks @seifeddineamireche)
 - State: a game that loses the focus, or is stopped, during a `state.freeze()` no longer stays paused for good (thanks @seifeddineamireche)
