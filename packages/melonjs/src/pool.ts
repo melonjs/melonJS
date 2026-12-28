@@ -1,9 +1,12 @@
+import { box3dPool } from "./geometries/box3d";
+import { capsule3dPool } from "./geometries/capsule3d";
 import { ellipsePool } from "./geometries/ellipse";
 import { linePool } from "./geometries/line";
 import { pointPool } from "./geometries/point";
 import { polygonPool } from "./geometries/polygon";
 import { rectPool } from "./geometries/rectangle";
 import { roundedRectanglePool } from "./geometries/roundrect";
+import { spherePool } from "./geometries/sphere";
 import { colorPool } from "./math/color";
 import { matrix2dPool } from "./math/matrix2d";
 import { matrix3dPool } from "./math/matrix3d";
@@ -34,6 +37,9 @@ registerPool("line", linePool);
 registerPool("rectangle", rectPool);
 registerPool("roundedRectangle", roundedRectanglePool);
 registerPool("ellipse", ellipsePool);
+registerPool("sphere", spherePool);
+registerPool("box3d", box3dPool);
+registerPool("capsule3d", capsule3dPool);
 registerPool("tween", tweenPool);
 registerPool("bitmapTextData", bitmapTextDataPool);
 // Note: particlePool registers itself in particles/particle.ts to avoid circular dependencies
@@ -53,6 +59,9 @@ interface PoolMap {
 	rectangle: typeof rectPool;
 	roundedRectangle: typeof roundedRectanglePool;
 	ellipse: typeof ellipsePool;
+	sphere: typeof spherePool;
+	box3d: typeof box3dPool;
+	capsule3d: typeof capsule3dPool;
 	tween: typeof tweenPool;
 	text: typeof textPool;
 	colorLayer: typeof colorLayerPool;
@@ -62,6 +71,22 @@ interface PoolMap {
 
 type PoolKey = keyof PoolMap;
 
+/**
+ * One of the pools the engine itself uses: objects to borrow with `get()`,
+ * which takes the arguments of their constructor, and to give back with
+ * `release()`. A shape's `clone()` comes from the pool of its class.
+ * @param key - the pool's name: `"vector2d"`, `"vector3d"`, `"matrix2d"`,
+ * `"matrix3d"`, `"color"`, `"point"`, `"line"`, `"rectangle"`,
+ * `"roundedRectangle"`, `"polygon"`, `"ellipse"`, `"sphere"`, `"box3d"`,
+ * `"capsule3d"`, `"bounds"`, `"tween"`, `"text"`, `"bitmapTextData"`,
+ * `"colorLayer"` or `"particle"`
+ * @returns the pool
+ * @category Application
+ * @example
+ * const box = getPool("box3d").get(0, 0, 0, 2, 2, 2);
+ * // ... and once done with it
+ * getPool("box3d").release(box);
+ */
 export const getPool = <K extends PoolKey>(key: K): PoolMap[K] => {
 	return getRegisteredPools()[key] as PoolMap[K];
 };

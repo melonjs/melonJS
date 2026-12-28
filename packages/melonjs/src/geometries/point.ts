@@ -57,11 +57,13 @@ export class Point {
 	}
 
 	/**
-	 * clone this Point
+	 * clone this Point. The copy comes from
+	 * `getPool("point")`: `release()` it there once done with it, and a later
+	 * clone uses it again
 	 * @returns new Point
 	 */
 	clone() {
-		return new Point(this.x, this.y);
+		return pointPool.get(this.x, this.y);
 	}
 }
 

@@ -563,7 +563,9 @@ export class Polygon {
 	}
 
 	/**
-	 * clone this Polygon
+	 * clone this Polygon. The copy comes from
+	 * `getPool("polygon")`: `release()` it there once done with it, and a later
+	 * clone uses it again
 	 * @returns new Polygon
 	 */
 	clone() {

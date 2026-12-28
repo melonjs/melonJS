@@ -2,6 +2,7 @@ import { clamp } from "../math/math.ts";
 import { Vector3d } from "../math/vector3d.ts";
 import { Bounds } from "../physics/bounds.ts";
 import { AABB3d } from "../physics/broadphase/aabb3d.ts";
+import { createPool } from "../system/pool.ts";
 import { Box3d } from "./box3d.ts";
 
 /**
@@ -206,11 +207,13 @@ export class Capsule3d {
 	}
 
 	/**
-	 * clone this capsule
+	 * clone this capsule. The copy comes from
+	 * `getPool("capsule3d")`: `release()` it there once done with it, and a later
+	 * clone uses it again
 	 * @returns a new Capsule3d
 	 */
 	clone(): Capsule3d {
-		return new Capsule3d(
+		return capsule3dPool.get(
 			this.pos.x,
 			this.pos.y,
 			this.pos.z,
@@ -219,3 +222,17 @@ export class Capsule3d {
 		);
 	}
 }
+
+export const capsule3dPool = createPool<
+	Capsule3d,
+	[x?: number, y?: number, z?: number, radius?: number, height?: number]
+>((x, y, z, radius, height) => {
+	const instance = new Capsule3d(x, y, z, radius, height);
+
+	return {
+		instance,
+		reset(x = 0, y = 0, z = 0, radius = 0, height = 0) {
+			instance.setShape(x, y, z, radius, height);
+		},
+	};
+});

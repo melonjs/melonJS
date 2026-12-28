@@ -407,11 +407,13 @@ export class RoundRect extends Polygon {
 	}
 
 	/**
-	 * clone this RoundRect
+	 * clone this RoundRect. The copy comes from
+	 * `getPool("roundedRectangle")`: `release()` it there once done with it, and a later
+	 * clone uses it again
 	 * @returns new RoundRect
 	 */
 	override clone() {
-		return new RoundRect(
+		return roundedRectanglePool.get(
 			this.pos.x,
 			this.pos.y,
 			this._width,

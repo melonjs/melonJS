@@ -1,19 +1,18 @@
-import { Box3d, box3dPool } from "../../geometries/box3d.ts";
+import { Box3d } from "../../geometries/box3d.ts";
 import { Capsule3d } from "../../geometries/capsule3d.ts";
 import { ConvexHull3d } from "../../geometries/convexhull3d.ts";
 import { convexPieces } from "../../geometries/convexpieces.ts";
-import { Ellipse, ellipsePool } from "../../geometries/ellipse.ts";
-import { Line, linePool } from "../../geometries/line.ts";
-import { Point, pointPool } from "../../geometries/point.ts";
+import { Ellipse } from "../../geometries/ellipse.ts";
+import { Point } from "../../geometries/point.ts";
 import { Polygon, polygonPool } from "../../geometries/polygon.ts";
 import { Rect } from "../../geometries/rectangle.ts";
-import { RoundRect, roundedRectanglePool } from "../../geometries/roundrect.ts";
-import { Sphere, spherePool } from "../../geometries/sphere.ts";
+import { Sphere } from "../../geometries/sphere.ts";
 import { TriangleMesh3d } from "../../geometries/trianglemesh3d.ts";
 import { warning, warnOnce } from "../../lang/console.ts";
 import { clamp } from "../../math/math.ts";
 import { Vector2d, vector2dPool } from "../../math/vector2d.ts";
 import { vector3dPool } from "../../math/vector3d.ts";
+import { releaseToOwningPool } from "../../system/pool.ts";
 import timer from "../../system/timer.ts";
 import { remove } from "../../utils/array.ts";
 import { Bounds, boundsPool } from "../bounds.ts";
@@ -42,6 +41,8 @@ const BLOCKED_DOWN = 8;
  * @import Renderable from "../../renderable/renderable.js";
  * @import Sprite from "../../renderable/sprite.js";
  * @import NineSliceSprite from "../../renderable/nineslicesprite.js";
+ * @import { Line } from "../../geometries/line.ts";
+ * @import { RoundRect } from "../../geometries/roundrect.ts";
  * @import {Matrix3d} from "../../math/matrix3d.ts";
  * @import {Vector2d} from "../../math/vector2d.ts";
  * @import {Vector3d} from "../../math/vector3d.ts";
@@ -54,6 +55,36 @@ const BLOCKED_DOWN = 8;
  * would be reachable only after 2^53 shapes.
  */
 let shapeContactIdCounter = 0;
+
+/**
+ * How many bodies have each shape: one shape can be given to several, through
+ * a `bodyDef` they share for instance, and only the last to let go of it may
+ * give it back to its pool.
+ */
+const holders = new WeakMap();
+
+/**
+ * Count one more body that has this shape.
+ * @param {object} shape - the shape
+ * @returns {object} the shape
+ * @ignore
+ */
+function hold(shape) {
+	holders.set(shape, (holders.get(shape) ?? 0) + 1);
+	return shape;
+}
+
+/**
+ * Count one body less that has this shape.
+ * @param {object} shape - the shape
+ * @returns {boolean} true if no body has it any more
+ * @ignore
+ */
+function letGo(shape) {
+	const left = (holders.get(shape) ?? 1) - 1;
+	holders.set(shape, left);
+	return left <= 0;
+}
 
 /**
  * a Generic Physic Body Object with some physic properties and behavior functionality, to add as a member of a Renderable.
@@ -917,6 +948,16 @@ export default class Body {
 	}
 
 	/**
+	 * Add a shape to the list, as it is.
+	 * @param {object} shape - the shape
+	 * @ignore
+	 * @internal
+	 */
+	_holdShape(shape) {
+		this.shapes.push(hold(shape));
+	}
+
+	/**
 	 * add a collision shape to this body <br>
 	 * (note: me.Rect objects will be converted to me.Polygon before being added)
 	 *
@@ -984,7 +1025,7 @@ export default class Body {
 		if (shape instanceof Rect) {
 			const poly = shape.toPolygon();
 			stored = poly;
-			this.shapes.push(poly);
+			this._holdShape(poly);
 			// update the body bounds with the shape's own bounds, which already
 			// include its position. Translating the body bounds by the shape
 			// position instead would also move every shape added before it.
@@ -1002,12 +1043,12 @@ export default class Body {
 				new Vector2d(0, shape.height),
 			]);
 			stored = poly;
-			this.shapes.push(poly);
+			this._holdShape(poly);
 			this.bounds.addBounds(poly.getBounds());
 		} else if (shape instanceof Ellipse) {
 			if (!this.shapes.includes(shape)) {
 				// see removeShape
-				this.shapes.push(shape);
+				this._holdShape(shape);
 			}
 			// update the body bounds (they already sit around the center),
 			// refreshing the shape's own first in case its `pos` was edited
@@ -1027,7 +1068,7 @@ export default class Body {
 					return this.shapes.length;
 				}
 				// see removeShape
-				this.shapes.push(shape);
+				this._holdShape(shape);
 			}
 			// update the body bounds, refreshing the shape's own first in case
 			// its `pos` or `points` were edited directly
@@ -1035,13 +1076,13 @@ export default class Body {
 		} else if (shape instanceof Point) {
 			if (!this.shapes.includes(shape)) {
 				// see removeShape
-				this.shapes.push(shape);
+				this._holdShape(shape);
 			}
 			this.bounds.addPoint(shape);
 		} else if (shape instanceof Sphere) {
 			if (!this.shapes.includes(shape)) {
 				// see removeShape
-				this.shapes.push(shape);
+				this._holdShape(shape);
 			}
 			// Only the XY footprint goes into `this.bounds`, as for a Box3d:
 			// that bounds is 2D and feeds the broadphase pre-gate, the debug
@@ -1058,7 +1099,7 @@ export default class Body {
 		} else if (shape instanceof Capsule3d) {
 			if (!this.shapes.includes(shape)) {
 				// see removeShape
-				this.shapes.push(shape);
+				this._holdShape(shape);
 			}
 			// its XY outline only, as for a Sphere above: a circle of its
 			// radius swept over the height of its straight part
@@ -1067,7 +1108,7 @@ export default class Body {
 		} else if (shape instanceof TriangleMesh3d) {
 			if (!this.shapes.includes(shape)) {
 				// see removeShape
-				this.shapes.push(shape);
+				this._holdShape(shape);
 			}
 			// Kept as itself: a sphere and a capsule are resolved against
 			// its triangles (see `3d/resolve.ts`), and anything else against
@@ -1085,13 +1126,13 @@ export default class Body {
 			);
 			const box = shape.toBox3d();
 			stored = box;
-			this.shapes.push(box);
+			this._holdShape(box);
 			this.bounds.addBounds(box.getBounds());
 			this.hasDepth = true;
 		} else if (shape instanceof Box3d) {
 			if (!this.shapes.includes(shape)) {
 				// see removeShape
-				this.shapes.push(shape);
+				this._holdShape(shape);
 			}
 			// Only the XY footprint goes into `this.bounds`. That bounds is a
 			// 2D `Bounds` and feeds the broadphase pre-gate, debug draw and
@@ -1168,7 +1209,10 @@ export default class Body {
 			polygon.setShape(0, 0, vertices);
 		} else {
 			// this will replace any other non polygon shape type if defined
-			this.shapes[index] = polygonPool.get(0, 0, vertices);
+			if (polygon !== undefined) {
+				letGo(polygon);
+			}
+			this.shapes[index] = hold(polygonPool.get(0, 0, vertices));
 			// `fromJSON` / `addVertices` reach `this.shapes` through here rather
 			// than `addShape`, so the pooled instance needs the same
 			// normalization or it keeps its previous owner's settings (#1590)
@@ -1330,7 +1374,10 @@ export default class Body {
 		// depth extent it no longer has.
 		this.hasDepth = false;
 		// remove the shape from shape list
-		remove(this.shapes, shape);
+		if (this.shapes.includes(shape)) {
+			remove(this.shapes, shape);
+			letGo(shape);
+		}
 		// add everything left back
 		for (let s = 0; s < this.shapes.length; s++) {
 			this.addShape(this.shapes[s]);
@@ -1938,6 +1985,10 @@ export default class Body {
 			vector2dPool.release(this.maxVel);
 		}
 		this.shapes.forEach((shape) => {
+			// another body has it too: it is still in use, settings included
+			if (!letGo(shape)) {
+				return;
+			}
 			// Scrub the per-shape collision settings before the instance goes
 			// back to a pool (#1590). The pools' reset restores only geometry,
 			// so a recycled shape would otherwise arrive at its next owner
@@ -1952,39 +2003,9 @@ export default class Body {
 			// cleared too, so the next owner gets a fresh contact identity rather
 			// than inheriting one that a live contact may still be keyed on (#1596)
 			shape._contactId = undefined;
-			if (shape instanceof Point) {
-				pointPool.release(shape);
-			} else if (shape instanceof Line) {
-				linePool.release(shape);
-			} else if (shape instanceof RoundRect) {
-				// BEFORE the Polygon branch, like Line above: `RoundRect`
-				// extends `Polygon` too, and `addShape` stores it as-is rather
-				// than converting it the way it converts a `Rect`. Caught by
-				// the Polygon branch it went back to `polygonPool`, so the next
-				// `polygonPool.get()` handed out a RoundRect wearing a
-				// Polygon's name, carrying its radius and its overrides.
-				roundedRectanglePool.release(shape);
-			} else if (shape instanceof Polygon) {
-				polygonPool.release(shape);
-			} else if (shape instanceof Ellipse) {
-				ellipsePool.release(shape);
-			} else if (shape instanceof Sphere) {
-				spherePool.release(shape);
-			} else if (shape instanceof Box3d) {
-				box3dPool.release(shape);
-			}
-			// No fallback branch, deliberately. `addShape` can only ever store
-			// a Polygon (Line, RoundRect and user subclasses included), an
-			// Ellipse, a Point, a Box3d, a Sphere, a Capsule3d or a TriangleMesh3d
-			// (the last two have no pool to go back to): a Rect and a Bounds are
-			// converted on the way in, and anything else is refused there
-			// rather than stored. Every one of those is caught above, so an
-			// `else` here would be unreachable. It used to hand the shape to the legacy
-			// `pool.push`, which THROWS for any class never `pool.register`ed,
-			// and since `boundsPool.release` has already run by this point the
-			// throw aborted `destroy` partway and left the body holding a
-			// recycled Bounds that died somewhere unrelated. The Ellipse and
-			// Box3d branches above were each added to dodge exactly that.
+			// to the pool that made it, whichever that is; a shape no pool made
+			// is left to the garbage collector
+			releaseToOwningPool(shape);
 		});
 
 		// set to undefined

@@ -2,7 +2,13 @@
 
 ## [20.25.1] (melonJS 2) - _unreleased_
 
+### Performance
+- Pools: every pool, the engine's own (`getPool()`, vectors, matrices, shapes, tweens, particles) and yours (`createPool()`), lends an object again about 10 times faster, and makes a new one about 7 times faster
+- Geometry: `clone()` takes the copy from the pool of its class for every shape that has one, as `Polygon`, `Ellipse` and `Sphere` did. Given back with `getPool(name).release()`, a clone of a `Rect`, a `RoundRect` or a `Box3d` is 28 to 45 times faster than before
+
 ### Fixed
+- Physics: a shape that several bodies share, through one `bodyDef` for instance, keeps its settings when one of them is destroyed. The others lost its `isTrigger`, collision type and mask, and a `clone()` of a `Polygon`, an `Ellipse` or a `Sphere` could be handed out again while still in use
+- Geometry: added the missing pools of the 3D shapes to `getPool()`: `"sphere"`, `"box3d"` and `"capsule3d"`
 - Path2D: `H` and `V` in `parseSVGPath()` draw to the coordinate they are given, as in SVG and in a browser's `Path2D`, not that far from the pen: `M 10 10 H 100 V 100 H 10 Z` is a square. A path written around the old reading needs the coordinate itself: `M 10 20 H 40` where it had `H 30` (thanks @seifeddineamireche)
 - Input: with two keys bound to one locked action (`bindKey(KEY.UP, "jump", true)` and `bindKey(KEY.SPACE, "jump", true)`), a tap on one while the other is held no longer lets go of the action. `keyStatus()` turned false with a key still down, and the lock opened, so the next tap counted as a new press (thanks @seifeddineamireche)
 - Physics: a circle no longer hits the empty space beside a corner of a polygon whose last point is its first one again, or that has the same point twice in a row. That collision threw a solid ball out of the game. And a shape with no length, such as a `Line` whose two ends meet, no longer hits a circle away from it (thanks @seifeddineamireche)

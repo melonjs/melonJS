@@ -296,11 +296,13 @@ export class Box3d {
 	}
 
 	/**
-	 * clone this box
+	 * clone this box. The copy comes from
+	 * `getPool("box3d")`: `release()` it there once done with it, and a later
+	 * clone uses it again
 	 * @returns a new Box3d
 	 */
 	clone(): Box3d {
-		return new Box3d(
+		return box3dPool.get(
 			this.pos.x,
 			this.pos.y,
 			this.pos.z,
