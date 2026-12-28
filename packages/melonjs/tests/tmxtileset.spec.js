@@ -581,6 +581,61 @@ describe("TMXTileset", () => {
 			expect(changed).toEqual(false);
 		});
 
+		describe("frames of 0 ms, which Tiled lets a frame have", () => {
+			const animated = (...durations) => {
+				return new TMXTileset({
+					...data,
+					tiles: [
+						{
+							id: 0,
+							animation: durations.map((duration, tileid) => {
+								return { tileid, duration };
+							}),
+						},
+					],
+				});
+			};
+
+			it("update() ends when no frame is longer", () => {
+				const ts = animated(0, 0);
+				expect(ts.update(16)).toEqual(false);
+				expect(ts.getViewTileId(30)).toEqual(0);
+			});
+
+			it("the animation stops on one, as in Tiled", () => {
+				const ts = animated(100, 0, 100);
+				expect(ts.update(150)).toEqual(true);
+				expect(ts.getViewTileId(30)).toEqual(1);
+				ts._lastUpdate = -1;
+				expect(ts.update(500)).toEqual(false);
+				expect(ts.getViewTileId(30)).toEqual(1);
+			});
+		});
+
+		it("a tile object stops on a frame of 0 ms, as the tile does in a layer", () => {
+			const ts = new TMXTileset({
+				...data,
+				tiles: [
+					{
+						id: 0,
+						animation: [
+							{ tileid: 0, duration: 100 },
+							{ tileid: 1, duration: 0 },
+							{ tileid: 2, duration: 100 },
+						],
+					},
+				],
+			});
+			const sprite = new Tile(0, 0, 30, ts).getRenderable();
+			sprite.update(50);
+			expect(sprite.getCurrentAnimationFrame()).toEqual(0);
+			for (const dt of [100, 100, 500]) {
+				sprite.update(dt);
+				expect(sprite.getCurrentAnimationFrame()).toEqual(1);
+			}
+			sprite.destroy();
+		});
+
 		it("should handle old JSON format (object-keyed tiles without id)", () => {
 			const ts = new TMXTileset({
 				firstgid: 1,
