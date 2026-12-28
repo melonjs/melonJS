@@ -157,6 +157,41 @@ describe("particle elevation", () => {
 			expect(Math.min(...zs)).toBeLessThan(-1);
 			expect(Math.max(...zs)).toBeGreaterThan(1);
 		});
+
+		/** share of the particles launched within 30 degrees of the Z axis */
+		const shareNearPoles = (elevation, elevationVariation) => {
+			const e = burst({
+				totalParticles: 5000,
+				angleVariation: Math.PI,
+				elevation,
+				elevationVariation,
+			});
+			const near = e.getChildren().filter((p) => {
+				return Math.abs(p.velZ) > 10 * Math.cos(Math.PI / 6);
+			});
+			// no particle leaves the range: its lowest sine, at speed 10
+			const lowest = Math.sin(elevation - elevationVariation);
+			for (const p of e.getChildren()) {
+				expect(p.velZ).toBeGreaterThan(10 * lowest - 1e-6);
+			}
+			return near.length / 5000;
+		};
+
+		// the margins below are 8 standard deviations or more
+
+		it("a spherical burst covers the sphere evenly", () => {
+			// the two caps are 1 - cos(30 degrees) = 13.4% of the sphere
+			const share = shareNearPoles(0, Math.PI / 2);
+			expect(share).toBeGreaterThan(0.09);
+			expect(share).toBeLessThan(0.18);
+		});
+
+		it("a burst around a pole covers its cap evenly", () => {
+			// (1 - cos(30 degrees)) / (1 - cos(60 degrees)) = 26.8% of the cap
+			const share = shareNearPoles(Math.PI / 2, Math.PI / 3);
+			expect(share).toBeGreaterThan(0.21);
+			expect(share).toBeLessThan(0.32);
+		});
 	});
 
 	describe("a spawn area with depth", () => {

@@ -9,6 +9,7 @@
 ### Fixed
 - BitmapText: `resize()` wraps the text again, and `set()` moves the bounds with the alignment (thanks @Andres-devp)
 - Camera: zoomed out past its bounds, a camera keeps the level in the middle of the view. It jumped from one corner to the other (thanks @seifeddineamireche)
+- ParticleEmitter: a spherical burst covers the sphere evenly. `elevationVariation` was drawn evenly in angle, so the particles bunched toward the poles
 - ParticleEmitter: particles that start at a scale of 0 grow to their end scale. They were never seen (thanks @Andres-devp)
 - State: `state.pause()` called during a `state.freeze()` is kept. The game ran again when the freeze ended (thanks @seifeddineamireche)
 - Text: `setFont()`, `bold()` and `italic()` on a label that has its text measure it again. A larger font was cut off (thanks @Andres-devp)

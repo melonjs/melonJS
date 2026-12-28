@@ -23,6 +23,27 @@ import type { ParticleEmitterSettings } from "./settings.ts";
  */
 const _spawn = new Vector2d();
 
+/**
+ * The area of the unit sphere below an elevation, mapped so that the poles are
+ * at -1 and 1. It keeps growing for an elevation past a pole.
+ * @ignore
+ * @internal
+ */
+function elevationToArea(elevation: number) {
+	const halfTurns = Math.round(elevation / Math.PI);
+	return 2 * halfTurns + Math.sin(elevation - halfTurns * Math.PI);
+}
+
+/**
+ * The inverse of {@link elevationToArea}.
+ * @ignore
+ * @internal
+ */
+function areaToElevation(area: number) {
+	const halfTurns = Math.round(area / 2);
+	return halfTurns * Math.PI + Math.asin(area - 2 * halfTurns);
+}
+
 /** an image a particle can draw */
 type ParticleImage = Exclude<
 	NonNullable<ParticleEmitterSettings["image"]>,
@@ -388,9 +409,15 @@ export default class Particle extends Renderable {
 			this.moves3d = true;
 		} else {
 			const elevationVariation = emitter.settings.elevationVariation;
-			const elevation =
-				emitter.settings.elevation +
-				(Math.random() * 2 - 1) * elevationVariation;
+			const random = Math.random();
+			let elevation = emitter.settings.elevation;
+			if (elevationVariation !== 0) {
+				// even over the area of the sphere, not over the angle, which
+				// would bunch the particles toward the poles
+				const low = elevationToArea(elevation - elevationVariation);
+				const high = elevationToArea(elevation + elevationVariation);
+				elevation = areaToElevation(low + random * (high - low));
+			}
 			if (elevation === 0) {
 				this.vel.set(speed * Math.cos(angle), -speed * Math.sin(angle));
 				this.velZ = 0;
@@ -398,8 +425,8 @@ export default class Particle extends Renderable {
 			} else {
 				// speed is the length of the whole 3D vector, so the in-plane
 				// part is foreshortened by the elevation exactly as a sphere
-				// requires: without the cosine an "all directions" burst would
-				// bunch toward the poles instead of covering the sphere evenly
+				// requires: without the cosine the particles near the poles
+				// would be faster than the others
 				const flat = speed * Math.cos(elevation);
 				this.vel.set(flat * Math.cos(angle), -flat * Math.sin(angle));
 				this.velZ = speed * Math.sin(elevation);

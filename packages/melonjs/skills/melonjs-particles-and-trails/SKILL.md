@@ -203,8 +203,8 @@ world.addChild(emitter, z);     // the depth slice the burst belongs to
 emitter.burstParticles();
 ```
 
-`speed` is the length of the whole 3D vector, so an "all directions" burst
-covers the sphere evenly instead of bunching toward the poles.
+`speed` is the length of the whole 3D vector, and an "all directions" burst
+covers the sphere evenly (before 20.26 it bunched toward the poles).
 
 Both default to `0`, and that is a gate rather than the 3D path with zeros in
 it: an emitter that asks for no elevation runs the same two trig calls it
