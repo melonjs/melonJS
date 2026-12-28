@@ -540,6 +540,32 @@ export default class Camera2d extends Renderable {
 	}
 
 	/**
+	 * The farthest right the camera goes: where its view ends with the bounds.
+	 * One that sees more than the bounds hold, zoomed out, has no such place
+	 * right of their left edge, and stays there.
+	 * @ignore
+	 * @internal
+	 */
+	_farthestX(): number {
+		return Math.max(
+			this.bounds.left,
+			this.bounds.right - this.width / this.zoom,
+		);
+	}
+
+	/**
+	 * The farthest down the camera goes, as `_farthestX`.
+	 * @ignore
+	 * @internal
+	 */
+	_farthestY(): number {
+		return Math.max(
+			this.bounds.top,
+			this.bounds.bottom - this.height / this.zoom,
+		);
+	}
+
+	/**
 	 * @ignore
 	 * @internal
 	 */
@@ -552,7 +578,7 @@ export default class Camera2d extends Renderable {
 			return clamp(
 				target.x - this.width / zoom / 2,
 				this.bounds.left,
-				this.bounds.right - this.width / zoom,
+				this._farthestX(),
 			);
 		}
 		let targetX = this.pos.x;
@@ -562,7 +588,7 @@ export default class Camera2d extends Renderable {
 			// zero-origin world and cut `left` px off the far side
 			targetX = Math.min(
 				target.x - this.deadzone.right / zoom,
-				this.bounds.right - this.width / zoom,
+				this._farthestX(),
 			);
 		} else if ((target.x - this.pos.x) * zoom < this.deadzone.pos.x) {
 			targetX = Math.max(
@@ -584,14 +610,14 @@ export default class Camera2d extends Renderable {
 			return clamp(
 				target.y - this.height / zoom / 2,
 				this.bounds.top,
-				this.bounds.bottom - this.height / zoom,
+				this._farthestY(),
 			);
 		}
 		let targetY = this.pos.y;
 		if ((target.y - this.pos.y) * zoom > this.deadzone.bottom) {
 			targetY = Math.min(
 				target.y - this.deadzone.bottom / zoom,
-				this.bounds.bottom - this.height / zoom,
+				this._farthestY(),
 			);
 		} else if ((target.y - this.pos.y) * zoom < this.deadzone.pos.y) {
 			targetY = Math.max(
@@ -1165,16 +1191,8 @@ export default class Camera2d extends Renderable {
 		// clamp against the bounds' far edges — `bounds.width/height` are
 		// extents (`right - left`), correct as a max only for a zero origin.
 		// A zoomed camera sees `width / zoom` of the world
-		this.pos.x = clamp(
-			x,
-			this.bounds.left,
-			this.bounds.right - this.width / this.zoom,
-		);
-		this.pos.y = clamp(
-			y,
-			this.bounds.top,
-			this.bounds.bottom - this.height / this.zoom,
-		);
+		this.pos.x = clamp(x, this.bounds.left, this._farthestX());
+		this.pos.y = clamp(y, this.bounds.top, this._farthestY());
 
 		//publish the VIEWPORT_ONCHANGE event if necessary
 		if (_x !== this.pos.x || _y !== this.pos.y) {

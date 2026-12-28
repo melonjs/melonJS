@@ -991,6 +991,35 @@ describe("Camera2d", () => {
 			expect(cam.worldView.bottom).toBeCloseTo(1000, 5);
 		});
 
+		it("stays on the top left of bounds smaller than its view", () => {
+			// sees 200 x 200 of the world, over bounds of 150 x 150
+			const cam = zoomed(0.5);
+			cam.setBounds(10, 20, 150, 150);
+			const corner = [10, 20];
+			expect([cam.pos.x, cam.pos.y]).toEqual(corner);
+			for (const at of [-500, 0, 60, 500]) {
+				cam.moveTo(at, at);
+				expect([cam.pos.x, cam.pos.y], `moveTo ${at}`).toEqual(corner);
+			}
+			const target = new Vector2d(0, 0);
+			for (const follow of [false, true]) {
+				if (follow) {
+					cam.follow(target, cam.AXIS.BOTH);
+				}
+				// across the level and back
+				for (const at of [10, 80, 160, 80, 10]) {
+					target.set(at, at);
+					cam.updateTarget();
+					expect([cam.pos.x, cam.pos.y], `target at ${at}`).toEqual(corner);
+				}
+			}
+			// only the side that is too small is held
+			cam.unfollow();
+			cam.setBounds(0, 0, 1000, 150);
+			cam.moveTo(5000, 5000);
+			expect([cam.pos.x, cam.pos.y]).toEqual([800, 0]);
+		});
+
 		it("centres on a renderable with focusOn when zoomed", () => {
 			for (const zoom of [0.5, 2]) {
 				const cam = zoomed(zoom);
