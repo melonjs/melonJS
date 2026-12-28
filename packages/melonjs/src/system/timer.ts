@@ -510,9 +510,12 @@ class Timer {
 			if (!this.timers.includes(timer)) {
 				continue;
 			}
-			if (!(timer.pauseable && state.isPaused())) {
-				timer.elapsed += this.delta;
+			// it waits, whatever it is owed: an interval shorter than a frame
+			// fires once a frame, and would go on with the ones it is behind by
+			if (timer.pauseable && state.isPaused()) {
+				continue;
 			}
+			timer.elapsed += this.delta;
 			if (timer.elapsed >= timer.delay) {
 				timer.fn(...timer.args);
 
