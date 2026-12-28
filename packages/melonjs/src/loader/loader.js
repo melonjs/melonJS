@@ -419,10 +419,18 @@ const SHADER_SHARE = 0.3;
 
 /**
  * how much of that part the shaders compiled while the files are on their way
- * can fill: the ones the files bring are yet to come
+ * can fill, at most: the ones the files bring are yet to come (see
+ * `ENGINE_SHADERS`)
  * @ignore
  */
 const EARLY_SHARE = 0.8;
+
+/**
+ * the engine's own shaders, in custom shaders: about how many of these make
+ * as much work, on WebGL and on WebGPU
+ * @ignore
+ */
+const ENGINE_SHADERS = 5;
 
 /**
  * whether nothing of a tally is left to load or to compile
@@ -1632,11 +1640,13 @@ export function preload(assets, onloadcb, switchToLoadState = true) {
 	}
 	const counts = tally;
 	const warms = warmsShaders();
-	if (warms) {
-		// the shaders this preload brings are only known once they are in
-		counts.compiles ||= entries.some(({ asset }) => {
-			return asset.type === "shader" && shaderList[asset.name] === undefined;
-		});
+	// the shaders this preload brings: what there is to compile for them is
+	// only known once they are in
+	const custom = entries.filter(({ asset }) => {
+		return asset.type === "shader" && shaderList[asset.name] === undefined;
+	}).length;
+	if (warms && custom > 0) {
+		counts.compiles = true;
 	}
 
 	// this call, with its own callback: kept per call rather than in module
@@ -1737,10 +1747,14 @@ export function preload(assets, onloadcb, switchToLoadState = true) {
 	// the files are on their way, a task later so the loading screen comes up
 	// first. The call below then waits for what is left of them, and adds the
 	// shaders this preload brought.
+	const early = Math.min(
+		EARLY_SHARE,
+		ENGINE_SHADERS / (ENGINE_SHADERS + custom),
+	);
 	setTimeout(() => {
 		if (call.pending > 0) {
 			void runShaderPrewarm((share) => {
-				onShadersCompiled(counts, share * EARLY_SHARE);
+				onShadersCompiled(counts, share * early);
 			});
 		}
 	}, 0);

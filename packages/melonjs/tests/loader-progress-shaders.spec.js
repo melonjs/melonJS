@@ -255,6 +255,40 @@ describe("loader.preload progress, with shaders to compile", () => {
 		delete shaderList.glow;
 	});
 
+	it("leaves most of the shaders' part to the custom shaders, when there are many", async () => {
+		loader.setParser("shader", (asset, onload, onerror) => {
+			pending.set(asset.name, { onload, onerror });
+			return 1;
+		});
+		const names = ["fx1", "fx2", "fx3", "fx4", "fx5"];
+		const renderer = start([4, 10]);
+		const preload = loader.preload(
+			[
+				deferred("a"),
+				...names.map((name) => {
+					return deferred(name, "shader");
+				}),
+			],
+			undefined,
+			false,
+		);
+		await flush();
+		await finish("a");
+		expect(last()[0]).toBeCloseTo(0.7 / 6, 4);
+		// the engine's own shaders, about as much work as five custom ones
+		await renderer.runs[0].compile(4);
+		expect(last()[0]).toBeCloseTo(0.7 / 6 + 0.15, 4);
+		for (const name of names) {
+			await finish(name);
+		}
+		expect(last()[0]).toBeCloseTo(0.85, 4);
+		await renderer.runs[1].compile(5);
+		expect(last()[0]).toBeCloseTo(0.925, 4);
+		await renderer.runs[1].compile(5);
+		await preload;
+		expect(values().at(-1)).toBe(1);
+	});
+
 	it("a preload started while the shaders compile joins the bar", async () => {
 		const renderer = start([0, 2, 0, 2]);
 		const first = loader.preload([deferred("a")], undefined, false);
