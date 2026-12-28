@@ -292,6 +292,20 @@ export class RoundRect extends Polygon {
 	}
 
 	/**
+	 * scale this rounded rectangle, its corners with it
+	 * @param x - scale factor of the width
+	 * @param [y=x] - scale factor of the height. The corners stay round: when it
+	 * is not the same as `x`, their radius follows the smaller of the two
+	 * @returns this rounded rectangle
+	 */
+	override scale(x: number, y = x) {
+		const radius = this._radius * Math.min(Math.abs(x), Math.abs(y));
+		this.setSize(this._width * x, this._height * y);
+		this.radius = radius;
+		return this;
+	}
+
+	/**
 	 * copy the position, size and radius of the given rounded rectangle into this one
 	 * @param rrect - source rounded rectangle
 	 * @returns this rounded rectangle

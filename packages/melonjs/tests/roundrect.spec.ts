@@ -402,6 +402,61 @@ describe("Shape : RoundRect", () => {
 		});
 	});
 
+	describe("scale", () => {
+		it("scales the size, the corners and the bounds", () => {
+			const rrect = new RoundRect(10, 20, 100, 50, 10);
+			expect(rrect.scale(2)).toBe(rrect);
+			expect(rrect.width).toEqual(200);
+			expect(rrect.height).toEqual(100);
+			expect(rrect.radius).toEqual(20);
+			expect(rrect.right).toEqual(210);
+			expect(rrect.bottom).toEqual(120);
+			const bounds = rrect.getBounds();
+			expect(bounds.width).toBeCloseTo(200);
+			expect(bounds.height).toBeCloseTo(100);
+			// it is the shape one made at that size has
+			const made = new RoundRect(10, 20, 200, 100, 20);
+			expect(rrect.equals(made)).toEqual(true);
+			rrect.points.forEach((point, i) => {
+				expect(point.x).toBeCloseTo(made.points[i].x);
+				expect(point.y).toBeCloseTo(made.points[i].y);
+			});
+		});
+
+		it("contains() and clone() follow it", () => {
+			const rrect = new RoundRect(0, 0, 100, 50, 10).scale(2);
+			expect(rrect.contains(150, 50)).toEqual(true);
+			expect(rrect.contains(1, 1)).toEqual(false);
+			expect(rrect.clone().width).toEqual(200);
+			rrect.scale(0.5);
+			expect(rrect.contains(150, 50)).toEqual(false);
+			expect(rrect.width).toEqual(100);
+			expect(rrect.radius).toEqual(10);
+		});
+
+		it("keeps the size it was scaled to when another property is set", () => {
+			const rrect = new RoundRect(0, 0, 100, 50, 10).scale(2);
+			rrect.radius = 5;
+			expect(rrect.getBounds().width).toBeCloseTo(200);
+			expect(rrect.getBounds().height).toBeCloseTo(100);
+		});
+
+		it("keeps round corners when stretched one way", () => {
+			const rrect = new RoundRect(0, 0, 100, 50, 10).scale(3, 1);
+			expect(rrect.width).toEqual(300);
+			expect(rrect.height).toEqual(50);
+			expect(rrect.radius).toEqual(10);
+		});
+
+		it("scaleV() does the same with a vector", () => {
+			const rrect = new RoundRect(0, 0, 100, 50, 10);
+			rrect.scaleV(new Vector2d(2, 4));
+			expect(rrect.width).toEqual(200);
+			expect(rrect.height).toEqual(200);
+			expect(rrect.radius).toEqual(20);
+		});
+	});
+
 	describe("vertex reuse optimization", () => {
 		it("should reuse vertex objects when radius stays > 0 and size changes", () => {
 			const rr = new RoundRect(0, 0, 100, 100, 20);
