@@ -990,6 +990,27 @@ describe("loader", () => {
 		});
 	});
 
+	describe("a url that ends with a query string", () => {
+		it("loads a map and an SVG image", async () => {
+			await loader.load({
+				name: "query-map",
+				type: "tmx",
+				src: "/data/misc/plain.json?v=1.4.0",
+			});
+			expect(loader.getTMX("query-map")).toEqual(expect.any(Object));
+			expect(loader.unload({ name: "query-map", type: "tmx" })).toBe(true);
+
+			// an SVG goes through an <img>: decoded as a bitmap it fails to load
+			await loader.load({
+				name: "query-svg",
+				type: "image",
+				src: "/data/img/square.svg?v=2",
+			});
+			expect(loader.getImage("query-svg")).toBeInstanceOf(HTMLImageElement);
+			expect(loader.unload({ name: "query-svg", type: "image" })).toBe(true);
+		});
+	});
+
 	describe("promise form (await)", () => {
 		it("preload() resolves as a Promise, and the callback still fires too", async () => {
 			let cbFired = false;

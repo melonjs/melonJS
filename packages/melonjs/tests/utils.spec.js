@@ -137,6 +137,41 @@ describe("utils", () => {
 		it("file extension", () => {
 			expect(utils.file.getExtension(filename)).toEqual("baz");
 		});
+
+		it("file extension of a url with a query string", () => {
+			expect(utils.file.getExtension("map/level.tmj?v=2")).toEqual("tmj");
+			expect(utils.file.getExtension("intro.mp4?v=1.4.0")).toEqual("mp4");
+			expect(utils.file.getExtension(`${filename}?token=a.b/c`)).toEqual("baz");
+			expect(utils.file.getExtension("get.php?file=level.tmj")).toEqual("tmj");
+		});
+
+		it("file extension of a url with a fragment", () => {
+			expect(utils.file.getExtension("intro.mp4#t=10,20.5")).toEqual("mp4");
+			expect(utils.file.getExtension("map/level.tmj?v=2#top")).toEqual("tmj");
+		});
+
+		it("file extension without a query string, as before", () => {
+			expect(utils.file.getExtension("model.3ds")).toEqual("3ds");
+			expect(utils.file.getExtension("../a.b/IMAGE.PNG")).toEqual("PNG");
+			expect(utils.file.getExtension("noextension")).toEqual("noextension");
+			expect(utils.file.getExtension("")).toEqual("");
+		});
+
+		it("file basename of a url with a query string or a fragment", () => {
+			expect(utils.file.getBasename("map/level.tmj?v=2")).toEqual("level");
+			expect(utils.file.getBasename("intro.mp4?v=1.4.0")).toEqual("intro");
+			expect(utils.file.getBasename("intro.mp4#t=10,20.5")).toEqual("intro");
+			expect(utils.file.getBasename(`${filename}?token=a.b/c`)).toEqual(
+				"foo.bar-test.bar",
+			);
+		});
+
+		it("file basename of a name that is not a url, as before", () => {
+			expect(utils.file.getBasename("what?")).toEqual("what?");
+			expect(utils.file.getBasename("tile#2")).toEqual("tile#2");
+			expect(utils.file.getBasename("hero~2")).toEqual("hero~2");
+			expect(utils.file.getBasename("rock.3ds")).toEqual("rock");
+		});
 	});
 
 	describe("String", () => {
