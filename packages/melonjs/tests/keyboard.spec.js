@@ -30,6 +30,29 @@ describe("Keyboard Input", () => {
 			expect(input.getBindingKey(input.KEY.LEFT)).toBeUndefined();
 		});
 
+		it("unbinding one key of a locked action keeps the lock of the other", () => {
+			input.bindKey(input.KEY.UP, "jump", true);
+			input.bindKey(input.KEY.SPACE, "jump", true);
+			input.unbindKey(input.KEY.SPACE);
+			input.triggerKeyEvent(input.KEY.UP, true);
+			expect(input.isKeyPressed("jump")).toEqual(true);
+			// it repeated on every frame
+			expect(input.isKeyPressed("jump")).toEqual(false);
+			input.triggerKeyEvent(input.KEY.UP, false);
+		});
+
+		it("unbinding a key held on a locked action does not swallow the next press", () => {
+			input.bindKey(input.KEY.UP, "jump", true);
+			input.bindKey(input.KEY.SPACE, "jump", true);
+			input.triggerKeyEvent(input.KEY.SPACE, true);
+			expect(input.isKeyPressed("jump")).toEqual(true);
+			// unbound while down and read, as an options screen does
+			input.unbindKey(input.KEY.SPACE);
+			input.triggerKeyEvent(input.KEY.UP, true);
+			expect(input.isKeyPressed("jump")).toEqual(true);
+			input.triggerKeyEvent(input.KEY.UP, false);
+		});
+
 		it("should allow rebinding a key to a different action", () => {
 			input.bindKey(input.KEY.SPACE, "jump");
 			expect(input.getBindingKey(input.KEY.SPACE)).toEqual("jump");
