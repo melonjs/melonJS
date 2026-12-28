@@ -173,7 +173,7 @@ async function parseAsepriteFile(buffer) {
 	const width = r.u16();
 	const height = r.u16();
 	const depth = r.u16();
-	r.u32(); // flags
+	const hasLayerOpacity = (r.u32() & 1) !== 0; // header flags
 	r.u16(); // deprecated speed
 	r.u32();
 	r.u32();
@@ -236,7 +236,7 @@ async function parseAsepriteFile(buffer) {
 					r.u16(); // default width (unused)
 					r.u16(); // default height (unused)
 					r.u16(); // blend mode (TODO: honor non-normal modes)
-					r.u8(); // opacity
+					const opacity = r.u8();
 					r.skip(3);
 					const name = r.str();
 					const selfVisible = (flags & LAYER_FLAG_VISIBLE) !== 0;
@@ -247,7 +247,12 @@ async function parseAsepriteFile(buffer) {
 					// truncate the stack past this level so a future sibling at the
 					// same level doesn't inherit a stale deeper-nested visibility
 					ancestorVisible.length = childLevel + 1;
-					layers.push({ flags, name, visible });
+					layers.push({
+						flags,
+						name,
+						visible,
+						opacity: hasLayerOpacity ? opacity : 255,
+					});
 					break;
 				}
 				case CHUNK_CEL: {
@@ -465,11 +470,12 @@ function composite(parsed) {
 							height: source.h,
 						});
 			tmp.getContext("2d").putImageData(img, 0, 0);
-			if (cel.opacity !== 255) {
-				ctx.globalAlpha = cel.opacity / 255;
+			const alpha = (cel.opacity * (layer?.opacity ?? 255)) / (255 * 255);
+			if (alpha !== 1) {
+				ctx.globalAlpha = alpha;
 			}
 			ctx.drawImage(tmp, fx + cel.x, cel.y);
-			if (cel.opacity !== 255) {
+			if (alpha !== 1) {
 				ctx.globalAlpha = 1;
 			}
 		}

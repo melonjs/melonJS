@@ -83,7 +83,7 @@ export function writeHeader(w, { frames, width, height, depth = 32 }) {
 }
 
 // write a layer chunk (visible) — produces a 6-byte chunk header + body
-export function writeLayerChunk(w, name) {
+export function writeLayerChunk(w, name, opacity = 255) {
 	const sizeOffset = w.length;
 	w.u32(0); // chunk size — patched
 	w.u16(0x2004); // chunk type: layer
@@ -93,7 +93,7 @@ export function writeLayerChunk(w, name) {
 	w.u16(0); // default width
 	w.u16(0); // default height
 	w.u16(0); // blend mode (normal)
-	w.u8(255); // opacity
+	w.u8(opacity);
 	w.zeros(3);
 	w.str(name);
 	const end = w.length;
@@ -196,8 +196,8 @@ export async function writeFrame(w, { duration }, bodyFn) {
 
 	let chunkCount = 0;
 	await bodyFn({
-		layer: (name) => {
-			writeLayerChunk(w, name);
+		layer: (name, opacity) => {
+			writeLayerChunk(w, name, opacity);
 			chunkCount++;
 		},
 		rawCel: (opts) => {
