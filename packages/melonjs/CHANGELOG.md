@@ -22,6 +22,7 @@
 - Input: a `Draggable`, or a UI element with `isDraggable`, only follows the finger that grabbed it (thanks @seifeddineamireche)
 - Physics: a shape shared by several bodies, through one `bodyDef` for instance, keeps its settings when one of them is destroyed
 - Physics: a circle no longer hits the empty space beside a polygon that has the same point twice in a row, nor a `Line` with no length away from it (thanks @seifeddineamireche)
+- Camera: `smoothFollow = false` stays set. A window resize, `setBounds()`, `setDeadzone()` and `follow()` turned the damping back on (thanks @seifeddineamireche)
 - Ellipse: one with no size, such as a 0 x 0 object in Tiled, collides as a point. It went through rectangles and polygons, and could hit an ellipse it did not touch (thanks @seifeddineamireche)
 - RoundRect: `scale()` also scales its `width`, `height` and `radius`. It was drawn at its old size (thanks @seifeddineamireche)
 - Tiled: a flipped or rotated tile stays in its cell with `tilerendersize="grid"` (thanks @inevident)

@@ -1015,12 +1015,13 @@ export default class Camera2d extends Renderable {
 		);
 		this.deadzone.resize(width, height);
 
+		const smoothFollow = this.smoothFollow;
 		this.smoothFollow = false;
 
 		// force a camera update
 		this.updateTarget();
 
-		this.smoothFollow = true;
+		this.smoothFollow = smoothFollow;
 	}
 
 	/**
@@ -1045,13 +1046,14 @@ export default class Camera2d extends Renderable {
 		super.resize(w, h);
 
 		// disable damping while resizing
+		const smoothFollow = this.smoothFollow;
 		this.smoothFollow = false;
 
 		// reset everything
 		this.setBounds(0, 0, w, h);
 		this.setDeadzone(w / 6, h / 6);
 		this.update();
-		this.smoothFollow = true;
+		this.smoothFollow = smoothFollow;
 
 		// update the projection matrix
 		this._updateProjectionMatrix();
@@ -1077,11 +1079,12 @@ export default class Camera2d extends Renderable {
 	 * @param h - world height limit
 	 */
 	setBounds(x: number, y: number, w: number, h: number): void {
+		const smoothFollow = this.smoothFollow;
 		this.smoothFollow = false;
 		this.bounds.setMinMax(x, y, w + x, h + y);
 		this.moveTo(this.pos.x, this.pos.y);
 		this.update();
-		this.smoothFollow = true;
+		this.smoothFollow = smoothFollow;
 	}
 
 	/**
@@ -1112,6 +1115,7 @@ export default class Camera2d extends Renderable {
 		// if axis is null, camera is moved on target center
 		this.follow_axis = typeof axis === "undefined" ? this.AXIS.BOTH : axis;
 
+		const smoothFollow = this.smoothFollow;
 		this.smoothFollow = false;
 
 		if (typeof damping !== "number") {
@@ -1123,7 +1127,7 @@ export default class Camera2d extends Renderable {
 		// force a camera update
 		this.updateTarget();
 
-		this.smoothFollow = true;
+		this.smoothFollow = smoothFollow;
 	}
 
 	/**
