@@ -219,6 +219,13 @@ export default class Tween {
 	 * @internal
 	 */
 	_startedInStep: number;
+	/**
+	 * counts the times the tween was started or stopped, for `update()` to see
+	 * that one of its callbacks did
+	 * @ignore
+	 * @internal
+	 */
+	_runCount = 0;
 
 	/**
 	 * whether the tween should persist across state changes (not auto-stopped on game reset)
@@ -395,6 +402,7 @@ export default class Tween {
 	 * @internal
 	 */
 	_unsubscribe() {
+		this._runCount++;
 		if (this._isRunning) {
 			this._isRunning = false;
 			this._isPaused = false;
@@ -718,7 +726,7 @@ export default class Tween {
 		// the original Tween implementation expects a timestamp, not a delta:
 		// the tween's own clock, moved on by the frame's length
 		this._tweenTimeTracker += dt;
-		const wasRunning = this._isRunning;
+		const run = this._runCount;
 		const time = this._tweenTimeTracker;
 
 		if (this._startTime === null || time < this._startTime) {
@@ -731,6 +739,11 @@ export default class Tween {
 			}
 
 			this._onStartCallbackFired = true;
+
+			// stopped before it moved anything
+			if (this._runCount !== run && !this._isRunning) {
+				return false;
+			}
 		}
 
 		let elapsed =
@@ -779,9 +792,10 @@ export default class Tween {
 			this._onUpdateCallback.call(this._object, value);
 		}
 
-		// stopped from one of its callbacks: it neither completes nor repeats
-		if (wasRunning && !this._isRunning) {
-			return false;
+		// stopped or started again from its callback: this run neither completes
+		// nor repeats
+		if (this._runCount !== run) {
+			return this._isRunning;
 		}
 
 		if (elapsed === 1) {
