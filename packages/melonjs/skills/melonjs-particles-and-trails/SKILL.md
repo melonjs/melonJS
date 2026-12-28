@@ -203,8 +203,8 @@ world.addChild(emitter, z);     // the depth slice the burst belongs to
 emitter.burstParticles();
 ```
 
-`speed` is the length of the whole 3D vector, so an "all directions" burst
-covers the sphere evenly instead of bunching toward the poles.
+`speed` is the length of the whole 3D vector, and an "all directions" burst
+covers the sphere evenly (before 20.26.0 it bunched toward the poles).
 
 Both default to `0`, and that is a gate rather than the 3D path with zeros in
 it: an emitter that asks for no elevation runs the same two trig calls it
@@ -229,7 +229,8 @@ pair of variations gets there.
 
 Set `maxSpread` and `angle`/`elevation` become an AXIS instead. Each particle
 leaves at a polar angle between `minSpread` and `maxSpread` off that axis,
-around a uniformly random azimuth:
+around a uniformly random azimuth, spread evenly over the shape (before 20.26.0
+they bunched around the axis):
 
 | `minSpread` … `maxSpread` | shape |
 |---|---|

@@ -187,7 +187,7 @@ export interface ParticleEmitterSettings {
 	 * Variation in the launch elevation, in radians.
 	 *
 	 * `Math.PI / 2` with an `elevation` of `0` spreads particles over the
-	 * whole sphere; a small value gives a cone around the azimuth.
+	 * whole sphere, evenly; a small value gives a cone around the azimuth.
 	 * @default 0
 	 */
 	elevationVariation: number;
@@ -214,6 +214,8 @@ export interface ParticleEmitterSettings {
 	 * - `0` to `0.5` is a tight cone along the axis
 	 * - either value at `Math.PI / 2` is a flat disc perpendicular to it
 	 * - `0` to `Math.PI` is the whole sphere
+	 *
+	 * The particles are spread evenly over that shape.
 	 * @default 0
 	 */
 	minSpread: number;
