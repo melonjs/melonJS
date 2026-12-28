@@ -97,7 +97,13 @@ describe("loader.preload progress", () => {
 		await expect(
 			loader.preload([img("pp1"), img("pp-bad", badURI)], undefined, false),
 		).rejects.toThrow(/Failed loading resource/);
-		await flush();
+		// the two images are decoded side by side: the good one may come in
+		// after the preload has failed
+		await expect
+			.poll(() => {
+				return progress.length;
+			})
+			.toBe(1);
 		// the failed preload stops short of full, as it should
 		expect(progress).toEqual([0.5]);
 
