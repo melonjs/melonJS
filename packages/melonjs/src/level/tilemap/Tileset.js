@@ -7,7 +7,7 @@ import { createCanvas } from "../../video/canvas_factory.js";
 import { TextureAtlas } from "../../video/texture/atlas.js";
 import { buildFlipTransform } from "./Tile.js";
 
-// shared scratch matrix for flip-transform construction in drawTileRaw — avoids
+// shared scratch matrix for flip-transform construction when drawing — avoids
 // per-call allocation in the hot path. Single-threaded JS means it's safe to
 // share across all tilesets without contention.
 const SCRATCH_MATRIX = new Matrix2d();
@@ -663,9 +663,10 @@ export default class Tileset {
 		// check if any transformation is required
 		if (tmxTile.flipped) {
 			renderer.save();
-			// apply the tile current transform
 			renderer.translate(dx, dy);
-			renderer.transform(tmxTile.currentTransform);
+			// flipped around the center of the size it is drawn at
+			tmxTile.setTileTransform(SCRATCH_MATRIX.identity(), dw, dh);
+			renderer.transform(SCRATCH_MATRIX);
 			// reset both values as managed through transform()
 			dx = dy = 0;
 		}
@@ -725,11 +726,10 @@ export default class Tileset {
 	 */
 	drawTileRaw(renderer, dx, dy, gid, flipMask, hexagonal = false) {
 		let dw, dh;
-		let tileImage;
 
 		if (this.isCollection) {
 			// collection tiles can have varying sizes; compute scale per-tile
-			tileImage = this.imageCollection.get(gid);
+			const tileImage = this.imageCollection.get(gid);
 			const tileWidth = tileImage.width;
 			const tileHeight = tileImage.height;
 
@@ -784,16 +784,10 @@ export default class Tileset {
 			renderer.save();
 			renderer.translate(dx, dy);
 			// rebuild the flip transform into the shared scratch matrix
-			// (size driven by the tileset's tile dims for spritesheets, the
-			// tile image's dims for collections)
+			// (around the center of the size the tile is drawn at, which is
+			// not its own when it is scaled to the grid)
 			renderer.transform(
-				buildFlipTransform(
-					SCRATCH_MATRIX,
-					flipMask,
-					this.isCollection ? tileImage.width : this.tilewidth,
-					this.isCollection ? tileImage.height : this.tileheight,
-					hexagonal,
-				),
+				buildFlipTransform(SCRATCH_MATRIX, flipMask, dw, dh, hexagonal),
 			);
 			dx = dy = 0;
 		}

@@ -8,6 +8,7 @@ import {
 import Tile, { buildFlipTransform } from "../src/level/tilemap/Tile.js";
 import { imgList } from "../src/loader/cache.js";
 import { Matrix2d } from "../src/math/matrix2d.ts";
+import CanvasRenderer from "../src/video/canvas/canvas_renderer.js";
 
 // flip-mask bit layout (mirrors TMXLayer / TMXTile)
 const FLIP_H_BIT = 1 << 0;
@@ -413,6 +414,102 @@ describe("Tile rendering raw path (drawTileRaw)", () => {
 				expect(second[side]).toBe(first[side]);
 			}
 		});
+	});
+
+	describe("a flipped tile scaled to the map's grid", () => {
+		const renderers = [];
+
+		afterAll(() => {
+			for (const renderer of renderers) {
+				renderer.destroy();
+			}
+			for (const size of [16, 32, 64]) {
+				delete imgList[`quarters${size}`];
+			}
+		});
+
+		/**
+		 * a layer of 3x3 cells of 32px, with one tile of `size` pixels, a
+		 * color in each quarter, in the middle one
+		 */
+		const makeLayer = (gid, size, settings, collection = false) => {
+			const name = `quarters${size}`;
+			paintGradientCanvas(name, size, size, [
+				"#ff0000",
+				"#00ff00",
+				"#0000ff",
+				"#ffff00",
+			]);
+			const image = `${name}.png`;
+			const map = buildOrthogonalMap([0, 0, 0, 0, gid, 0, 0, 0, 0], 3, 3);
+			map.tilesets = [
+				{
+					firstgid: 1,
+					name,
+					tilewidth: size,
+					tileheight: size,
+					tilecount: 1,
+					...(collection
+						? { columns: 0, tiles: [{ id: 0, image }] }
+						: { columns: 1, image }),
+					...settings,
+				},
+			];
+			return new TileMap(name, map).getLayers()[0];
+		};
+
+		/** the pixels of the layer, drawn whole or by its one tile */
+		const pixels = (layer, draw) => {
+			const renderer = new CanvasRenderer({
+				width: 96,
+				height: 96,
+				transparent: true,
+				antiAlias: false,
+			});
+			renderers.push(renderer);
+			draw(layer.getRenderer(), renderer);
+			return renderer.getContext().getImageData(0, 0, 96, 96).data;
+		};
+		const asLayer = (layer) => {
+			return pixels(layer, (orientation, renderer) => {
+				orientation.drawTileLayer(renderer, layer, {
+					pos: { x: 0, y: 0 },
+					width: 96,
+					height: 96,
+					right: 96,
+					bottom: 96,
+				});
+			});
+		};
+		const asTile = (layer) => {
+			return pixels(layer, (orientation, renderer) => {
+				orientation.drawTile(renderer, 1, 1, layer.cellAt(1, 1, false));
+			});
+		};
+
+		const flips = [
+			["across", TMX_FLIP_H],
+			["down", TMX_FLIP_V],
+			["both ways", TMX_FLIP_H | TMX_FLIP_V],
+			["along its diagonal", TMX_FLIP_AD],
+			["to a quarter turn", TMX_FLIP_H | TMX_FLIP_AD],
+		];
+		const grid = { tilerendersize: "grid" };
+		const tilesets = [
+			["a larger tile", 64, grid],
+			["a smaller tile", 16, grid],
+			["a tile of an image collection", 64, grid, true],
+		];
+
+		for (const [tileset, ...args] of tilesets) {
+			it.each(flips)(`stays in its cell: ${tileset}, flipped %s`, (_, flip) => {
+				const gid = (1 | flip) >>> 0;
+				// the same picture, on a tile that already has the cell's size
+				const expected = asLayer(makeLayer(gid, 32));
+				expect(asLayer(makeLayer(gid, ...args))).toEqual(expected);
+				expect(asTile(makeLayer(gid, ...args))).toEqual(expected);
+			});
+		}
 	});
 
 	describe("OrthogonalRenderer.drawTileRaw", () => {
