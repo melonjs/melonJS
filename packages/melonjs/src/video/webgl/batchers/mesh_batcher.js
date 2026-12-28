@@ -1473,13 +1473,15 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * the effects grow with every preload.
 	 * @param {object[]} [effects] - hosted ShaderEffects, normally the
 	 * preloaded `{type: "shader"}` assets
-	 * @param {WarmProgress} [progress] - told as each variant is linked
+	 * @param {WarmProgress} [progress] - told of them now, then as each
+	 * variant is linked
+	 * @param {Promise<void>} [after] - the warm-up to wait for before starting
 	 * @returns {Promise<void>} settles once every variant is linked
 	 * @ignore
 	 * @internal
 	 */
-	prewarmEffects(effects = [], progress) {
-		return this._runSteps(this._effectSteps(effects), progress);
+	prewarmEffects(effects = [], progress, after) {
+		return this._runSteps(this._effectSteps(effects), progress, after);
 	}
 
 	/**
@@ -1507,13 +1509,20 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * @param {Function[]} steps - what links each variant
 	 * @param {WarmProgress} [progress] - told of all the steps now, then as
 	 * each is done
+	 * @param {Promise<void>} [after] - what to wait for before the first one
 	 * @returns {Promise<void>} settles once they are done, or the context gone
 	 * @ignore
 	 * @internal
 	 */
-	async _runSteps(steps, progress) {
+	async _runSteps(steps, progress, after) {
 		const advance = progress?.add(steps.length);
 		try {
+			if (after !== undefined) {
+				await after;
+				if (!this._prewarmAlive()) {
+					return;
+				}
+			}
 			for (const [i, step] of steps.entries()) {
 				step();
 				advance?.((i + 1) / steps.length);

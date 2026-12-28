@@ -581,8 +581,10 @@ completes the preload that asset failed in, with that preload's callback, once
 all of its assets are in.
 
 **Progress covers the files and the shaders (since 20.25.1).** The files are
-the first 70% and the shaders `prewarm` compiles the other 30%, one step for
-each; both move while files download. With nothing to compile (Canvas,
+the first 70% and the shaders `prewarm` compiles the other 30%, step by step;
+both move while files download. Your own shaders are part of it when they are
+`"shader"` assets; one made in code with `new ShaderEffect()` is not, and
+compiles wherever that line runs. With nothing to compile (Canvas,
 `prewarm: false`, a later preload with no new shader) the files are all of it.
 So a bar bound to the event needs nothing more, and `1` means ready:
 `LOADER_COMPLETE` comes right after. Wait for that event, or for the promise,

@@ -190,6 +190,13 @@ const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|basic render/i;
 const FIRST_DRAWS_SHARE = 22;
 
 /**
+ * the same for the first draws of one preloaded effect, next to the 4
+ * programs the mesh batchers link for it
+ * @ignore
+ */
+const EFFECT_DRAWS_SHARE = 4;
+
+/**
  * a WebGL renderer object
  * @category Rendering
  */
@@ -1026,9 +1033,14 @@ export default class WebGLRenderer extends Renderer {
 		}
 		const batchers = [...this.batchers.values()];
 		const progress = this._warmProgress;
+		// a complete program has no draws of its own here
+		const drawnEffects = effects.filter((effect) => {
+			return effect._shader !== undefined;
+		});
+		const effectDraws = drawnEffects.length * EFFECT_DRAWS_SHARE;
 		if (this._prewarmed === undefined) {
 			// how many draws there are is only known once all is linked
-			const drawn = progress.add(FIRST_DRAWS_SHARE);
+			const drawn = progress.add(FIRST_DRAWS_SHARE + effectDraws);
 			this._prewarmed = Promise.all(
 				batchers.map((batcher) => {
 					return batcher.prewarm(effects, progress);
@@ -1047,17 +1059,23 @@ export default class WebGLRenderer extends Renderer {
 				});
 		} else if (effects.length > 0) {
 			// chained, so a warm-up never runs while the previous one is
-			// still yielding between links
-			this._prewarmed = this._prewarmed.then(() => {
-				return Promise.all(
-					batchers.map((batcher) => {
-						return batcher.prewarmEffects?.(effects, progress);
-					}),
-				).then(() => {
+			// still yielding between links. Counted now all the same: heard of
+			// only as it starts, it would come after the loading bar had taken
+			// the end of the previous one for the end of everything
+			const previous = this._prewarmed;
+			const drawn = progress.add(effectDraws);
+			this._prewarmed = Promise.all(
+				batchers.map((batcher) => {
+					return batcher.prewarmEffects?.(effects, progress, previous);
+				}),
+			)
+				.then(() => {
 					this.setBatcher("quad");
-					return this._drawFirst(effects);
+					return this._drawFirst(effects, drawn);
+				})
+				.finally(() => {
+					drawn(1);
 				});
-			});
 		}
 		return this._prewarmed;
 	}
