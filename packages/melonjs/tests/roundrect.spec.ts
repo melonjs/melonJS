@@ -402,6 +402,135 @@ describe("Shape : RoundRect", () => {
 		});
 	});
 
+	describe("scale", () => {
+		it("scales the size, the corners and the bounds", () => {
+			const rrect = new RoundRect(10, 20, 100, 50, 10);
+			expect(rrect.scale(2)).toBe(rrect);
+			expect(rrect.width).toEqual(200);
+			expect(rrect.height).toEqual(100);
+			expect(rrect.radius).toEqual(20);
+			expect(rrect.right).toEqual(210);
+			expect(rrect.bottom).toEqual(120);
+			const bounds = rrect.getBounds();
+			expect(bounds.width).toBeCloseTo(200);
+			expect(bounds.height).toBeCloseTo(100);
+			// it is the shape one made at that size has
+			const made = new RoundRect(10, 20, 200, 100, 20);
+			expect(rrect.equals(made)).toEqual(true);
+			rrect.points.forEach((point, i) => {
+				expect(point.x).toBeCloseTo(made.points[i].x);
+				expect(point.y).toBeCloseTo(made.points[i].y);
+			});
+		});
+
+		it("contains() and clone() follow it", () => {
+			const rrect = new RoundRect(0, 0, 100, 50, 10).scale(2);
+			expect(rrect.contains(150, 50)).toEqual(true);
+			expect(rrect.contains(1, 1)).toEqual(false);
+			expect(rrect.clone().width).toEqual(200);
+			rrect.scale(0.5);
+			expect(rrect.contains(150, 50)).toEqual(false);
+			expect(rrect.width).toEqual(100);
+			expect(rrect.radius).toEqual(10);
+		});
+
+		it("keeps the size it was scaled to when another property is set", () => {
+			const rrect = new RoundRect(0, 0, 100, 50, 10).scale(2);
+			rrect.radius = 5;
+			expect(rrect.getBounds().width).toBeCloseTo(200);
+			expect(rrect.getBounds().height).toBeCloseTo(100);
+		});
+
+		it("keeps round corners when stretched one way", () => {
+			const rrect = new RoundRect(0, 0, 100, 50, 10).scale(3, 1);
+			expect(rrect.width).toEqual(300);
+			expect(rrect.height).toEqual(50);
+			expect(rrect.radius).toEqual(10);
+		});
+
+		// what a box is, whatever its shape went through before
+		const outlineOf = (rrect: RoundRect) => {
+			return rrect.points.map(({ x, y }) => {
+				return [x, y];
+			});
+		};
+		const scaled = (points: number[][], x: number, y = x) => {
+			return points.map(([px, py]) => {
+				return [px * x, py * y];
+			});
+		};
+		const expectOutline = (rrect: RoundRect, expected: number[][]) => {
+			expect(rrect.points.length).toEqual(expected.length);
+			outlineOf(rrect).forEach(([x, y], i) => {
+				expect(x).toBeCloseTo(expected[i][0], 3);
+				expect(y).toBeCloseTo(expected[i][1], 3);
+			});
+		};
+
+		it("keeps a rotation", () => {
+			const rrect = new RoundRect(0, 0, 100, 50, 10).rotate(Math.PI / 3);
+			const before = outlineOf(rrect);
+			rrect.scale(2);
+			expectOutline(rrect, scaled(before, 2));
+			expect([rrect.width, rrect.height, rrect.radius]).toEqual([200, 100, 20]);
+			rrect.scale(3, 1);
+			expectOutline(rrect, scaled(before, 6, 2));
+		});
+
+		it.each([
+			["a capsule", 100, 50],
+			["a round one", 50, 50],
+		])("keeps the projection of toIso(): %s", (_, width, height) => {
+			const rrect = new RoundRect(0, 0, width, height, 25);
+			const flat = outlineOf(rrect);
+			rrect.toIso();
+			expectOutline(
+				rrect,
+				flat.map(([x, y]) => {
+					return [x - y, (x + y) / 2];
+				}),
+			);
+			rrect.to2d();
+			expectOutline(rrect, flat);
+			expect([rrect.width, rrect.height]).toEqual([width, height]);
+		});
+
+		it.each([
+			["one way", -1, 1],
+			["both ways", -1, -1],
+			["and stretched", -2, 1],
+		])("mirrors its outline %s, with a size that stays positive", (_, x, y) => {
+			const rrect = new RoundRect(0, 0, 100, 50, 10).scale(x, y);
+			const made = new RoundRect(0, 0, 100 * Math.abs(x), 50, 10);
+			expectOutline(rrect, scaled(outlineOf(made), Math.sign(x), Math.sign(y)));
+			expect(rrect.width).toEqual(made.width);
+			expect(rrect.height).toEqual(50);
+			expect(rrect.radius).toEqual(10);
+			// and back: a stretch undone leaves smaller corners
+			rrect.scale(1 / x, 1 / y);
+			expectOutline(
+				rrect,
+				outlineOf(new RoundRect(0, 0, 100, 50, rrect.radius)),
+			);
+			expect([rrect.width, rrect.height]).toEqual([100, 50]);
+		});
+
+		it("is a point once scaled to 0", () => {
+			const rrect = new RoundRect(10, 20, 100, 50, 10).scale(0);
+			expect([rrect.width, rrect.height, rrect.radius]).toEqual([0, 0, 0]);
+			const { left, top, right, bottom } = rrect.getBounds();
+			expect([left, top, right, bottom]).toEqual([10, 20, 10, 20]);
+		});
+
+		it("scaleV() does the same with a vector", () => {
+			const rrect = new RoundRect(0, 0, 100, 50, 10);
+			rrect.scaleV(new Vector2d(2, 4));
+			expect(rrect.width).toEqual(200);
+			expect(rrect.height).toEqual(200);
+			expect(rrect.radius).toEqual(20);
+		});
+	});
+
 	describe("vertex reuse optimization", () => {
 		it("should reuse vertex objects when radius stays > 0 and size changes", () => {
 			const rr = new RoundRect(0, 0, 100, 100, 20);

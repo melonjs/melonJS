@@ -292,6 +292,63 @@ export class RoundRect extends Polygon {
 	}
 
 	/**
+	 * Whether the outline still is the box its size describes, mirrored or not:
+	 * `rotate()`, `toIso()` and a skew turn the points and leave the size as it
+	 * was. Two of the points tell, as no other turn leaves both in place.
+	 * @ignore
+	 * @internal
+	 */
+	_isUpright() {
+		const w = this._width;
+		const h = this._height;
+		const r = this._radius;
+		// where the top side ends, and where the right one does
+		const top = this.points[r > 0 ? 0 : 1];
+		const right = this.points[r > 0 ? CORNER_SEGMENTS + 1 : 2];
+		const margin = 1e-6 * Math.max(w, h);
+		return (
+			Math.abs(Math.abs(top.x) - (w - r)) <= margin &&
+			Math.abs(top.y) <= margin &&
+			Math.abs(Math.abs(right.x) - w) <= margin &&
+			Math.abs(Math.abs(right.y) - (h - r)) <= margin
+		);
+	}
+
+	/**
+	 * scale this rounded rectangle, its corners with it. A negative factor
+	 * mirrors it, and its size stays positive.
+	 * @param x - scale factor of the width
+	 * @param [y=x] - scale factor of the height. The corners stay round: when it
+	 * is not the same as `x`, their radius follows the smaller of the two. Once
+	 * rotated, only the outline is stretched: its `width` and `height` are those
+	 * from before the rotation, and follow when both factors are the same
+	 * @returns this rounded rectangle
+	 */
+	override scale(x: number, y = x) {
+		const scaleX = Math.abs(x);
+		const scaleY = Math.abs(y);
+		const upright = this._isUpright();
+		super.scale(x, y);
+		if (upright || scaleX === scaleY) {
+			this._width *= scaleX;
+			this._height *= scaleY;
+			this._radius *= Math.min(scaleX, scaleY);
+		}
+		if (upright && scaleX !== scaleY) {
+			// stretched one way, the corners are not round anymore: make them
+			// again, on the side the outline is on
+			const { min, max } = this.getBounds();
+			const mirroredX = min.x + max.x < 2 * this.pos.x;
+			const mirroredY = min.y + max.y < 2 * this.pos.y;
+			this._updateVertices();
+			if (mirroredX || mirroredY) {
+				super.scale(mirroredX ? -1 : 1, mirroredY ? -1 : 1);
+			}
+		}
+		return this;
+	}
+
+	/**
 	 * copy the position, size and radius of the given rounded rectangle into this one
 	 * @param rrect - source rounded rectangle
 	 * @returns this rounded rectangle
