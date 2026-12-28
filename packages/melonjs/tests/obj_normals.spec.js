@@ -54,6 +54,39 @@ describe("OBJ vertex normals", () => {
 		expect(Array.from(data.normals.slice(0, 3))).toEqual([0, 1, 0]);
 	});
 
+	it("reads indices counted back from the last element so far", () => {
+		const second = [
+			"v 0 0 5",
+			"v 1 0 5",
+			"v 0 1 5",
+			"vt 0 0",
+			"vt 0.5 0",
+			"vt 0 0.5",
+			"vn 0 0 1",
+		];
+		const first = parse([...QUAD, "vn 0 1 0", "f 1/1/1 2/2/1 3/3/1"]);
+		const absolute = parse([
+			...QUAD,
+			"vn 0 1 0",
+			"f 1/1/1 2/2/1 3/3/1",
+			...second,
+			"f 5/5/2 6/6/2 7/7/2",
+		]);
+		const relative = parse([
+			...QUAD,
+			"vn 0 1 0",
+			// the first three of four, and what came after is not counted
+			"f -4/-4/-1 -3/-3/-1 -2/-2/-1",
+			...second,
+			"f -3/-3/-1 -2/-2/-1 -1/-1/-1",
+		]);
+		expect(relative).toEqual(absolute);
+		expect(relative.vertexCount).toBe(first.vertexCount * 2);
+		// without texture coordinates or normals too
+		const bare = ["v 0 0 0", "v 1 0 0", "v 0 1 0"];
+		expect(parse([...bare, "f -3 -2 -1"])).toEqual(parse([...bare, "f 1 2 3"]));
+	});
+
 	it("splits a vertex shared between DIFFERENT normals (a hard edge)", () => {
 		// the same position+uv referenced with two normals must become two
 		// vertices, or the hard edge smooths itself away

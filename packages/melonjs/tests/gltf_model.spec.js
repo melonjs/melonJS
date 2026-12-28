@@ -692,5 +692,38 @@ describe("GLTFModel ground shadows (#1515)", () => {
 			}
 			expect(switched).toBe(1);
 		});
+
+		it("a clip selected from onended or a loop: false onComplete plays", () => {
+			for (const from of ["onended", "onComplete"]) {
+				const { model } = hosted();
+				let spun = 0;
+				const spin = () => {
+					model.onended = undefined;
+					model.setCurrentAnimation("spin", {
+						loop: false,
+						onComplete: () => {
+							spun++;
+						},
+					});
+				};
+				if (from === "onended") {
+					model.onended = spin;
+				}
+				model.setCurrentAnimation("move", {
+					loop: false,
+					onComplete: from === "onComplete" ? spin : undefined,
+				});
+				const { length } = model.current;
+				model.update(length * 1000);
+				expect(model.isCurrentAnimation("spin"), from).toBe(true);
+				// from its start, not over yet
+				expect(model.current.time, from).toBe(0);
+				expect(spun, from).toBe(0);
+				model.update(model.current.length * 500);
+				expect(model.current.time, from).toBeCloseTo(model.current.length / 2);
+				model.update(model.current.length * 600);
+				expect(spun, from).toBe(1);
+			}
+		});
 	});
 });

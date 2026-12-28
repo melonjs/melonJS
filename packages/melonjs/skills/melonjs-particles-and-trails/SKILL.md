@@ -467,7 +467,7 @@ answer when you want discrete puffs rather than a continuous ribbon.
 | assigning `maxPoints` throws | `Trail3d` sizes its geometry once; pass `length` to the constructor |
 | `Trail3d: \`length\` must be a finite number` | a computed `length` came out `NaN`; it is refused rather than silently rendering nothing |
 | emitter added but nothing appears | `streamParticles()` / `burstParticles()` never called |
-| particles with `minStartScale: 0, maxStartScale: 0` are never seen, whatever their end scale | before 20.25.1 a scale of 0 never grew: update, or start at a small one such as `0.05` |
+| particles with `minStartScale: 0, maxStartScale: 0` are never seen, whatever their end scale | before 20.26.0 a scale of 0 never grew: update, or start at a small one such as `0.05` |
 | the cloud follows a moving emitter | default `referenceSpace: "local"` — use `"world"` for trails |
 | particles do not travel far enough | settings tuned pre-20.2, when drawn travel was doubled |
 | one-shot emitters, or trails fed by hand, accumulate | missing `autoDestroyOnComplete: true` |

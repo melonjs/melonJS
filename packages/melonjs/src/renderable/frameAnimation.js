@@ -129,6 +129,14 @@ export default class FrameAnimation {
 		 * @internal
 		 */
 		this._stepSingleFrame = false;
+
+		/**
+		 * how many times an animation was selected, which tells `update()`
+		 * whether a callback it called replaced the one that was playing
+		 * @ignore
+		 * @internal
+		 */
+		this._selections = 0;
 	}
 
 	/**
@@ -278,6 +286,7 @@ export default class FrameAnimation {
 			// `_animDone` escape, a finished animation could never be
 			// replayed (`_animDone` stayed set and new options were dropped)
 			if (!this.isCurrentAnimation(name) || this._animDone) {
+				this._selections++;
 				this.current.name = name;
 				this.current.length = this.anim[this.current.name].length;
 				const opts = parseAnimationOptions(resetAnim);
@@ -313,16 +322,12 @@ export default class FrameAnimation {
 					// play once: fire onComplete, hold the last frame, and stop
 					// advancing (without touching `animationpause`)
 					this.resetAnim = () => {
+						// set before `onComplete`, so that an animation it
+						// selects plays, this one again included
+						this._animDone = true;
 						if (typeof onComplete === "function") {
 							onComplete();
-							// see the chain wrapper above. Writing `_animDone`
-							// on a destroyed engine is harmless, but bailing
-							// here keeps the two wrappers reading the same way
-							if (!this._isCurrentAnimationLive()) {
-								return false;
-							}
 						}
-						this._animDone = true;
 						return false;
 					};
 				} else if (typeof onComplete === "function") {
@@ -514,7 +519,7 @@ export default class FrameAnimation {
 				changed = true;
 				this.dt -= duration;
 				// what was playing, to tell whether a callback below replaced it
-				const playing = this.current.name;
+				const playing = this._selections;
 				const onFrame = this.onFrame;
 
 				// a one-frame animation stays on its frame: each elapsed delay
@@ -532,7 +537,12 @@ export default class FrameAnimation {
 							break;
 						}
 					}
-					if (typeof this.resetAnim === "function") {
+					// an animation `onended` selected has only just started: the
+					// end reached here is not its own
+					if (
+						typeof this.resetAnim === "function" &&
+						this._selections === playing
+					) {
 						// Otherwise is must be callable
 						const keepPlaying = this.resetAnim();
 						// resolved BEFORE acting on the result: this is the
@@ -542,7 +552,8 @@ export default class FrameAnimation {
 						if (!this._isCurrentAnimationLive()) {
 							break;
 						}
-						if (keepPlaying === false) {
+						// (nor is there a last frame to hold for one it selected)
+						if (keepPlaying === false && this._selections === playing) {
 							// Reset to last frame (already there for a one-frame one)
 							if (this.current.idx !== this.current.length - 1) {
 								this.setAnimationFrame(this.current.length - 1);
@@ -556,11 +567,7 @@ export default class FrameAnimation {
 				}
 				// the frame playback reached, unless a callback above switched to
 				// another animation, which reported its own first frame
-				if (
-					typeof onFrame === "function" &&
-					this.current.name === playing &&
-					this.onFrame === onFrame
-				) {
+				if (typeof onFrame === "function" && this._selections === playing) {
 					onFrame(this.current.idx);
 					if (!this._isCurrentAnimationLive()) {
 						break;

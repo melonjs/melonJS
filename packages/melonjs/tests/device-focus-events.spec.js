@@ -235,6 +235,24 @@ describe("a host driving the focus, as YouTube Playables does", () => {
 		expect(audio.muted()).toBe(true);
 	});
 
+	it("a freeze that BLUR cuts short leaves no pause behind in a game that plays on", async () => {
+		app.pauseOnBlur = false;
+		const freeze = state.freeze(80);
+		expect(state.isPaused()).toBe(true);
+		event.emit(event.BLUR);
+		await freeze;
+		expect(state.isPaused()).toBe(false);
+
+		// the pause the game had before the freeze is not the freeze's to end
+		state.pause();
+		const other = state.freeze(80);
+		event.emit(event.BLUR);
+		await other;
+		expect(state.isPaused()).toBe(true);
+		state.resume();
+		event.emit(event.FOCUS);
+	});
+
 	it("with pauseOnBlur instead, the host's BLUR pauses and its FOCUS resumes", () => {
 		device.setFocusEvents(false);
 		event.emit(event.BLUR);
