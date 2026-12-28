@@ -23,6 +23,8 @@
 - TextureAtlas: a frame is found in an atlas image that has another size than its file gives, such as a half-size export: by `Sprite3d` and `Trail`, by a `Sprite` whose frame is packed turned, and on Canvas by every `Sprite`. They drew another part of the image
 - TextureAtlas: `getUVs(name)` gives the place in the image of a frame packed turned. Its width and height were swapped
 - Mesh: `toCanvas()` draws the mesh as the screen does, the nearest faces in front and with its `tint`. It drew the faces in the order they are listed, and without the tint
+- Tiled: a flipped or rotated tile stays in its cell when its tileset is drawn at the size of the map's grid (`tilerendersize="grid"`). It was moved by the difference between the two sizes: a 64px tile on a 32px grid landed one cell away (thanks @inevident)
+- Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled, and is drawn for as long as part of it is in view. It was turned around its center, which moved a 64x32 tile by 16 pixels each way
 
 ## [20.25.0] (melonJS 2) - _2026-12-27_
 

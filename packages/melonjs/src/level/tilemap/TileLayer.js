@@ -489,6 +489,7 @@ export default class TileLayer extends Renderable {
 		if (this._hasRotatedTile()) {
 			this._reachRotated();
 		}
+		this._reachQuarterTurns();
 
 		// the layer's place and size in the world: the area its tiles are
 		// drawn in, which `contains` (and so `getTile`) checks. On a
@@ -581,6 +582,79 @@ export default class TileLayer extends Renderable {
 		this._reach.right += x;
 		this._reach.top += y;
 		this._reach.bottom += y;
+	}
+
+	/**
+	 * Count the tiles the layer holds that are turned a quarter in how far
+	 * its tiles reach (see {@link TileLayer#_reachQuarterTurned}). Only looks
+	 * at the tiles when some take a place that is not square.
+	 * @ignore
+	 * @internal
+	 */
+	_reachQuarterTurns() {
+		if (
+			this.orientation === "hexagonal" ||
+			this.tilesets.tilesets.every((tileset) => {
+				const { width, height } = this._drawnSize(tileset);
+				return width === height;
+			})
+		) {
+			return;
+		}
+		const data = this.layerData;
+		for (let i = 0; i < data.length; i += 2) {
+			if (data[i] !== 0 && (data[i + 1] & FLIP_AD_BIT) !== 0) {
+				this._reachQuarterTurned(this.tilesets.findTileset(data[i]));
+			}
+		}
+	}
+
+	/**
+	 * Count a tile turned a quarter (flipped along its diagonal) in how far
+	 * the layer's tiles reach: it stands on the bottom left of its cell as
+	 * any other, with its width and height swapped, so a wide one is as tall
+	 * as it was wide.
+	 * @param {Tileset} [tileset] - the tile's tileset, if it has one
+	 * @ignore
+	 * @internal
+	 */
+	_reachQuarterTurned(tileset) {
+		if (tileset === undefined) {
+			return;
+		}
+		const { width, height } = this._drawnSize(tileset);
+		const size = this.maxTileSize;
+		if (height <= size.width && width <= size.height) {
+			return;
+		}
+		const grid = this.getRenderer();
+		const cellWidth = grid?.tilewidth ?? this.tilewidth;
+		const cellHeight = grid?.tileheight ?? this.tileheight;
+		const overX = Math.max(size.width - cellWidth, 0);
+		const overY = Math.max(size.height - cellHeight, 0);
+		size.width = Math.max(size.width, height);
+		size.height = Math.max(size.height, width);
+		const right = Math.max(size.width - cellWidth, 0) - overX;
+		const top = Math.max(size.height - cellHeight, 0) - overY;
+		this._reach.right += right;
+		this._reach.top += top;
+		if (this.orientation === "oblique") {
+			this._reach.left += right;
+			this._reach.bottom += top;
+		}
+	}
+
+	/**
+	 * the size the tiles of a tileset are drawn at, at most
+	 * @param {Tileset} tileset - the tileset
+	 * @returns {{width: number, height: number}}
+	 * @ignore
+	 * @internal
+	 */
+	_drawnSize(tileset) {
+		return tileset.tilerendersize === "grid"
+			? { width: tileset.mapTilewidth, height: tileset.mapTileheight }
+			: { width: tileset.tilewidth, height: tileset.tileheight };
 	}
 
 	/**
@@ -1437,6 +1511,9 @@ export default class TileLayer extends Renderable {
 		this.isDirty = true;
 		if (hexagonal && gid !== 0 && (flipMask & ROTATED) !== 0) {
 			this._reachRotated();
+		}
+		if (!hexagonal && gid !== 0 && (flipMask & FLIP_AD_BIT) !== 0) {
+			this._reachQuarterTurned(this.tilesets.findTileset(gid));
 		}
 		this._preRenderCell(x, y);
 		// whichever way the layer is drawn now: it may be asked for the

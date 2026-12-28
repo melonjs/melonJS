@@ -5,9 +5,10 @@ import { Vector2d } from "../../math/vector2d.ts";
 import timer from "../../system/timer.ts";
 import { createCanvas } from "../../video/canvas_factory.js";
 import { TextureAtlas } from "../../video/texture/atlas.js";
+import { FLIP_AD_BIT } from "./constants.js";
 import { buildFlipTransform } from "./Tile.js";
 
-// shared scratch matrix for flip-transform construction in drawTileRaw — avoids
+// shared scratch matrix for flip-transform construction when drawing — avoids
 // per-call allocation in the hot path. Single-threaded JS means it's safe to
 // share across all tilesets without contention.
 const SCRATCH_MATRIX = new Matrix2d();
@@ -602,6 +603,25 @@ export default class Tileset {
 	}
 
 	/**
+	 * How far, across and down alike, a tile flipped along its diagonal (one
+	 * turned a quarter, in Tiled) moves from its center to stand on the bottom
+	 * left of its cell, as Tiled draws it: its width and height trade places.
+	 * 0 for a square one.
+	 * @param {number} width - the width the tile is drawn at
+	 * @param {number} height - the height the tile is drawn at
+	 * @returns {number} the distance, in pixels
+	 * @ignore
+	 * @internal
+	 */
+	_quarterTurnShift(width, height) {
+		// a tile scaled to the grid takes the whole cell, even where
+		// "preserve-aspect-fit" leaves some of it empty
+		return this.tilerendersize === "grid"
+			? (this.mapTileheight - this.mapTilewidth) / 2
+			: (height - width) / 2;
+	}
+
+	/**
 	 * draw a tile at the specified position
 	 * @param {Renderer} renderer - a renderer instance
 	 * @param {number} dx - destination x position
@@ -662,10 +682,16 @@ export default class Tileset {
 
 		// check if any transformation is required
 		if (tmxTile.flipped) {
+			if (tmxTile.flippedAD && !tmxTile.hexagonal) {
+				const shift = this._quarterTurnShift(dw, dh);
+				dx += shift;
+				dy += shift;
+			}
 			renderer.save();
-			// apply the tile current transform
 			renderer.translate(dx, dy);
-			renderer.transform(tmxTile.currentTransform);
+			// flipped around the center of the size it is drawn at
+			tmxTile.setTileTransform(SCRATCH_MATRIX.identity(), dw, dh);
+			renderer.transform(SCRATCH_MATRIX);
 			// reset both values as managed through transform()
 			dx = dy = 0;
 		}
@@ -725,11 +751,10 @@ export default class Tileset {
 	 */
 	drawTileRaw(renderer, dx, dy, gid, flipMask, hexagonal = false) {
 		let dw, dh;
-		let tileImage;
 
 		if (this.isCollection) {
 			// collection tiles can have varying sizes; compute scale per-tile
-			tileImage = this.imageCollection.get(gid);
+			const tileImage = this.imageCollection.get(gid);
 			const tileWidth = tileImage.width;
 			const tileHeight = tileImage.height;
 
@@ -781,19 +806,18 @@ export default class Tileset {
 
 		// check if any transformation is required
 		if (flipMask !== 0) {
+			if (!hexagonal && (flipMask & FLIP_AD_BIT) !== 0) {
+				const shift = this._quarterTurnShift(dw, dh);
+				dx += shift;
+				dy += shift;
+			}
 			renderer.save();
 			renderer.translate(dx, dy);
 			// rebuild the flip transform into the shared scratch matrix
-			// (size driven by the tileset's tile dims for spritesheets, the
-			// tile image's dims for collections)
+			// (around the center of the size the tile is drawn at, which is
+			// not its own when it is scaled to the grid)
 			renderer.transform(
-				buildFlipTransform(
-					SCRATCH_MATRIX,
-					flipMask,
-					this.isCollection ? tileImage.width : this.tilewidth,
-					this.isCollection ? tileImage.height : this.tileheight,
-					hexagonal,
-				),
+				buildFlipTransform(SCRATCH_MATRIX, flipMask, dw, dh, hexagonal),
 			);
 			dx = dy = 0;
 		}

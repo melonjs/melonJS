@@ -219,16 +219,18 @@ export default class Tile extends Bounds {
 	/**
 	 * set the transformation matrix for this tile
 	 * @param {Matrix2d} transform - the transformation matrix to apply
+	 * @param {number} [width] - the width the tile is drawn at, its own by default
+	 * @param {number} [height] - the height the tile is drawn at, its own by default
 	 * @ignore
 	 * @internal
 	 */
-	setTileTransform(transform) {
+	setTileTransform(transform, width = this.width, height = this.height) {
 		const mask =
 			(this.flippedX ? FLIP_H_BIT : 0) |
 			(this.flippedY ? FLIP_V_BIT : 0) |
 			(this.flippedAD ? FLIP_AD_BIT : 0) |
 			(this.rotatedHexagonal120 ? ROTATE_120_BIT : 0);
-		applyFlip(transform, mask, this.width, this.height, this.hexagonal);
+		applyFlip(transform, mask, width, height, this.hexagonal);
 	}
 
 	/**
