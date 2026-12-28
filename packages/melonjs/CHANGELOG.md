@@ -31,6 +31,7 @@
 - Tiled: an animated tile of an image collection plays its animation in a tile layer (thanks @seifeddineamireche)
 - Tiled: `getChildByName()` finds text objects and tiles of an image collection, and these tiles take the tint of their layer (thanks @seifeddineamireche)
 - Tiled: an animation with only frames of 0 ms no longer freezes the game. It stops on a frame of 0 ms, as in Tiled (thanks @seifeddineamireche)
+- UISlider: a decimal `step` reaches the end of the range. From 0 to 0.3 by 0.1, it stopped at 0.2 (thanks @seifeddineamireche)
 - TextureAtlas: a frame is drawn from the right place when the image has another size than its file gives, such as a half-size export
 - TextureAtlas: `getUVs(name)` no longer swaps the width and height of a frame packed turned
 - Sprite: a video that does not loop stops at its end. Without an `onended`, it started again forever (thanks @seifeddineamireche)
