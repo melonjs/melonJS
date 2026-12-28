@@ -3,8 +3,12 @@
 ## [20.25.1] (melonJS 2) - _unreleased_
 
 ### Performance
-- Pools: every pool, the engine's own (`getPool()`, vectors, matrices, shapes, tweens, particles) and yours (`createPool()`), lends an object again about 10 times faster, and makes a new one about 7 times faster. In a game: a Tiled level with 1,500 objects loads in less than half the time, and filled paths take a third less
-- Geometry: `clone()` takes the copy from the pool of its class for every shape that has one, as `Polygon`, `Ellipse` and `Sphere` did. Given back with `getPool(name).release()`, a clone of a `Rect`, a `RoundRect` or a `Box3d` is 28 to 45 times faster than before
+- Tiled: about **55%** less time to load a level with many objects (1,500 objects and 10,000 tiles: 25.6 to 11.3 ms)
+- Drawing: outlines take up to **50%** less time (1,000 a frame: `strokeRect()` 1.9 to 1.0 ms, `strokeEllipse()` 6.8 to 3.6 ms, `strokeRoundRect()` 6.6 to 3.7 ms), and filled paths about **30%** less (300 a frame: 6.6 to 4.5 ms)
+- Sprite: about **50%** less time to create sprites and add them to the world (10,000 sprites: 78 to 38 ms)
+- Tween: about **40%** less time per frame when tweens are started all the time (200 new ones a frame: 0.93 to 0.58 ms)
+- Pools: every pool, the engine's own (`getPool()`) and yours (`createPool()`), takes about **90%** less time to lend an object again, and about **85%** less to make a new one
+- Geometry: `clone()` takes the copy from the pool of its class for every shape that has one, as `Polygon`, `Ellipse` and `Sphere` did. Given back with `getPool(name).release()`, a clone of a `Rect`, a `RoundRect` or a `Box3d` takes over **95%** less time
 
 ### Fixed
 - Physics: a shape that several bodies share, through one `bodyDef` for instance, keeps its settings when one of them is destroyed. The others lost its `isTrigger`, collision type and mask, and a `clone()` of a `Polygon`, an `Ellipse` or a `Sphere` could be handed out again while still in use
