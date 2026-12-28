@@ -27,6 +27,7 @@
 - Camera: `smoothFollow = false` stays set. A window resize, `setBounds()`, `setDeadzone()` and `follow()` turned the damping back on (thanks @seifeddineamireche)
 - Ellipse: one with no size, such as a 0 x 0 object in Tiled, collides as a point. It went through rectangles and polygons, and could hit an ellipse it did not touch (thanks @seifeddineamireche)
 - RoundRect: `scale()` also scales its `width`, `height` and `radius`. It was drawn at its old size (thanks @seifeddineamireche)
+- Sprite, GLTFModel: an animation started from `onComplete` or `onended` plays. It stayed on its last frame, or ended at once (thanks @seifeddineamireche)
 - Tiled: a flipped or rotated tile stays in its cell with `tilerendersize="grid"` (thanks @inevident)
 - Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled
 - Tiled: an animated tile of an image collection plays its animation in a tile layer (thanks @seifeddineamireche)

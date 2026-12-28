@@ -96,6 +96,10 @@ With both `next` and `onComplete`, the callback runs first and the chained
 animation starts with none of its own, so a one-off action (a pickup, an
 attack) needs no manual switch back to idle.
 
+The callback may also select the animation itself, for a choice made when this one
+ends: `onComplete: () => hero.setCurrentAnimation(hurt ? "limp" : "idle")`. The
+same goes for `onended`. Before 20.25.1 an animation selected that way did not play.
+
 `sprite.onended = fn` is the one callback that is not tied to an animation: it
 is called at every cycle end, whichever animation is playing, and when a video
 sprite reaches the end of its video. `Sprite3d` and `GLTFModel` have the same
