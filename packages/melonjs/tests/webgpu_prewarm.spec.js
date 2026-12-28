@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 // barrel in before the class
 import "../src/index.js";
 import { shaderList } from "../src/loader/cache.js";
+import WarmProgress from "../src/video/gpu/warm_progress.ts";
 import WebGPURenderer from "../src/video/webgpu/webgpu_renderer.js";
 
 /**
@@ -62,6 +63,7 @@ describe("WebGPURenderer.prewarm()", () => {
 				},
 			},
 			prewarm: WebGPURenderer.prototype.prewarm,
+			_warmProgress: new WarmProgress(),
 			// what it asks for is pinned by `webgpu_warm_keys.spec.js`
 			_warmBuiltIns: () => {},
 			_collectWarms: (warm) => {

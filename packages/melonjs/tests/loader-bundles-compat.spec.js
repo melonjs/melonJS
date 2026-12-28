@@ -91,7 +91,9 @@ describe("loader backward compatibility", () => {
 
 	beforeAll(async () => {
 		await boot();
-		await getWebGLRenderer(64, 64);
+		const renderer = await getWebGLRenderer(64, 64);
+		// its shaders built already: these are about the assets' own steps
+		await renderer?.prewarm();
 		audio.init("mp3,ogg");
 		loader.setParser("compat-flaky", (asset, onload, onerror) => {
 			setTimeout(() => {

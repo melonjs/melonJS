@@ -116,11 +116,14 @@ export default class FirstDraws {
 	/**
 	 * Make the queued draws, the most likely first.
 	 * @param {number} [budget] - how long to go on for, in milliseconds
+	 * @param {function(number): void} [onStep] - called with the share of the
+	 * run that is behind, 0 to 1: of the draws, or of the time if that goes
+	 * faster, as what is left when it is over is dropped
 	 * @returns {Promise<void>} settles once the driver is done with them
 	 */
-	run(budget = RUN_BUDGET) {
+	run(budget = RUN_BUDGET, onStep) {
 		if (this.running === undefined && this.queue.length > 0) {
-			this.running = this._run(budget).finally(() => {
+			this.running = this._run(budget, onStep).finally(() => {
 				this.running = undefined;
 			});
 		}
@@ -136,8 +139,9 @@ export default class FirstDraws {
 	}
 
 	/** @ignore */
-	async _run(budget) {
+	async _run(budget, onStep) {
 		const start = globalThis.performance.now();
+		const total = this.queue.length;
 		let count = 1;
 		// the likely ones first (a stable sort keeps the rest in order)
 		this.queue.sort((a, b) => {
@@ -153,7 +157,14 @@ export default class FirstDraws {
 			}
 			const drawn = globalThis.performance.now();
 			await this._settled();
-			count = globalThis.performance.now() - drawn < QUICK ? count * 2 : 1;
+			const now = globalThis.performance.now();
+			count = now - drawn < QUICK ? count * 2 : 1;
+			onStep?.(
+				Math.min(
+					Math.max(1 - this.queue.length / total, (now - start) / budget),
+					1,
+				),
+			);
 		}
 		this.queue.length = 0;
 	}

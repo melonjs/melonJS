@@ -183,6 +183,13 @@ const STAGE_DRAW_BUDGET = 1000;
 const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|basic render/i;
 
 /**
+ * what the first draws count for in the progress of a warm-up, in programs
+ * linked: about what they take, next to the 22 of the mesh batchers
+ * @ignore
+ */
+const FIRST_DRAWS_SHARE = 22;
+
+/**
  * a WebGL renderer object
  * @category Rendering
  */
@@ -1018,26 +1025,33 @@ export default class WebGLRenderer extends Renderer {
 			this._prewarmedEffects.add(effect);
 		}
 		const batchers = [...this.batchers.values()];
+		const progress = this._warmProgress;
 		if (this._prewarmed === undefined) {
+			// how many draws there are is only known once all is linked
+			const drawn = progress.add(FIRST_DRAWS_SHARE);
 			this._prewarmed = Promise.all(
 				batchers.map((batcher) => {
-					return batcher.prewarm(effects);
+					return batcher.prewarm(effects, progress);
 				}),
-			).then(async () => {
-				await this._prewarmTileLayers();
-				// the batchers each leave their own program bound; put the
-				// renderer back on the one it started the frame with, or the
-				// next draw inherits whichever batcher finished last
-				this.setBatcher("quad");
-				await this._drawFirst(effects);
-			});
+			)
+				.then(async () => {
+					await this._prewarmTileLayers();
+					// the batchers each leave their own program bound; put the
+					// renderer back on the one it started the frame with, or the
+					// next draw inherits whichever batcher finished last
+					this.setBatcher("quad");
+					await this._drawFirst(effects, drawn);
+				})
+				.finally(() => {
+					drawn(1);
+				});
 		} else if (effects.length > 0) {
 			// chained, so a warm-up never runs while the previous one is
 			// still yielding between links
 			this._prewarmed = this._prewarmed.then(() => {
 				return Promise.all(
 					batchers.map((batcher) => {
-						return batcher.prewarmEffects?.(effects);
+						return batcher.prewarmEffects?.(effects, progress);
 					}),
 				).then(() => {
 					this.setBatcher("quad");
@@ -1053,11 +1067,13 @@ export default class WebGLRenderer extends Renderer {
 	 * a shader on its first draw, whatever was compiled before (see
 	 * `FirstDraws`).
 	 * @param {object[]} effects - the preloaded effects to draw with as well
+	 * @param {function(number): void} [onStep] - called with the share of the
+	 * draws that is done
 	 * @returns {Promise<void>} settles once the driver is done
 	 * @ignore
 	 * @internal
 	 */
-	_drawFirst(effects) {
+	_drawFirst(effects, onStep) {
 		// lost, or destroyed, while the shaders were linked
 		if (this.gl?.isContextLost?.() !== false) {
 			return Promise.resolve();
@@ -1079,7 +1095,7 @@ export default class WebGLRenderer extends Renderer {
 		for (const effect of effects) {
 			this._queueEffectDraw(effect);
 		}
-		return draws.run();
+		return draws.run(undefined, onStep);
 	}
 
 	/**

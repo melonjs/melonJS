@@ -65,9 +65,10 @@
  * {@link setParser} teaches the loader an asset type of its own.
  *
  * **Events.** `preload` and `load(id)` report through the event bus:
- * {@link event.LOADER_PROGRESS} (the share of the call's assets loaded, 0 to
- * 1, and the asset), {@link event.LOADER_ERROR} (an asset that failed, which
- * {@link reload} retries) and {@link event.LOADER_COMPLETE}.
+ * {@link event.LOADER_PROGRESS} (how far the call is, 0 to 1, shaders
+ * included, and the last asset loaded), {@link event.LOADER_ERROR} (an asset
+ * that failed, which {@link reload} retries) and
+ * {@link event.LOADER_COMPLETE}.
  * @module
  * @example
  * import { loader } from "melonjs";
@@ -152,6 +153,7 @@ import {
 	hasAsset,
 	imgList,
 	MAP_TYPES,
+	shaderList,
 } from "./cache.js";
 import { preloadAseprite } from "./parsers/aseprite.js";
 import {
@@ -407,6 +409,31 @@ let parserInitialized = false;
  * @internal
  */
 let tally = null;
+
+/**
+ * the part of a preload's progress that is its shaders, when there are some
+ * to compile: the rest is its files
+ * @ignore
+ */
+const SHADER_SHARE = 0.3;
+
+/**
+ * how much of that part the shaders compiled while the files are on their way
+ * can fill: the ones the files bring are yet to come
+ * @ignore
+ */
+const EARLY_SHARE = 0.8;
+
+/**
+ * whether nothing of a tally is left to load or to compile
+ * @param {PreloadTally} counts - the tally
+ * @returns {boolean}
+ * @ignore
+ * @internal
+ */
+function isTallyDone(counts) {
+	return counts.settled === counts.total && counts.warming === 0;
+}
 
 /**
  * Assets that failed to load, keyed by their `src`, each with the preload call
@@ -993,9 +1020,9 @@ on(GAME_INIT, (app) => {
  *
  * Deliberately here rather than in `Application.init()`: init runs before
  * anything is on screen, so warming there would just lengthen a blank page.
- * By this point the loading screen is up, its progress bar has been at 100%
- * for a frame, and `LOADER_COMPLETE` has not fired — so nothing has moved on
- * yet and the time is genuinely free.
+ * By this point the loading screen is up and `LOADER_COMPLETE` has not fired,
+ * so nothing has moved on yet, and the progress bar follows the shaders as it
+ * did the files (see `reportProgress`).
  *
  * Every shader declared as an asset is already compiled and in `shaderList`
  * by now, which is what lets a level's own effects be warmed by declaring
@@ -1004,24 +1031,45 @@ on(GAME_INIT, (app) => {
  * It runs once more as a preload starts: the engine's own shaders need no
  * asset, so they are built while the files download, and what is waited for
  * here is only what is left. Both backends join the work already under way.
+ * @param {function(number): void} onStep - called with the share of the
+ * shaders that are ready, 0 to 1, if there are any to compile
  * @returns {Promise<void>} settles when warm, or immediately when disabled
  * @ignore
  * @internal
  */
-function runShaderPrewarm() {
+function runShaderPrewarm(onStep) {
 	if (_app === undefined || _app.settings?.prewarm !== true) {
 		return Promise.resolve();
 	}
+	const stop = _app.renderer?._warmProgress?.watch(onStep);
 	// never let a warm-up failure fail the preload — the frame it would have
 	// saved is not worth a game that cannot start. `try` as well as `catch`:
 	// `Promise.resolve()` only wraps a value, so a custom renderer whose
 	// `prewarm` throws SYNCHRONOUSLY would escape before there is a promise to
 	// reject, and take the preload down with it
 	try {
-		return Promise.resolve(_app.renderer?.prewarm?.()).catch(() => {});
+		return Promise.resolve(_app.renderer?.prewarm?.())
+			.catch(() => {})
+			.then(() => {
+				stop?.();
+			});
 	} catch {
+		stop?.();
 		return Promise.resolve();
 	}
+}
+
+/**
+ * Whether a preload started now compiles shaders before it completes: not on
+ * Canvas, which has none, nor with the `prewarm` setting off.
+ * @returns {boolean}
+ * @ignore
+ * @internal
+ */
+function warmsShaders() {
+	return (
+		_app?.settings?.prewarm === true && _app.renderer?.shaderLanguage != null
+	);
 }
 
 /**
@@ -1054,7 +1102,63 @@ function completeLoading(onloadcb) {
 function onResourceLoaded(res, counts) {
 	delete failureLoadedAssets[res.src];
 	counts.loaded++;
-	emit(LOADER_PROGRESS, counts.loaded / counts.total, res);
+	counts.last = res;
+	reportProgress(counts);
+}
+
+/**
+ * Report how far a tally is: the files, and the shaders where there are some
+ * to compile. 1 is for when both are done, just before the preload completes:
+ * a bar that is full has nothing left to wait for.
+ * @param {PreloadTally} counts - the tally
+ * @param {boolean} [step=true] - false for a shader's step, which is only
+ * worth reporting when it moves the progress
+ * @ignore
+ * @internal
+ */
+function reportProgress(counts, step = true) {
+	// no file is in yet: there is no asset to give with the progress
+	if (counts.last === undefined) {
+		return;
+	}
+	const files = counts.loaded / counts.total;
+	const ready = files === 1 && counts.warming === 0;
+	let progress = files;
+	if (counts.compiles && !ready) {
+		progress = files * (1 - SHADER_SHARE) + counts.shaders * SHADER_SHARE;
+		// the shaders are first heard of once some files are in, and another
+		// preload can join with files of its own: hold rather than step back
+		progress = Math.max(progress, counts.reported);
+	}
+	if (
+		(progress === 1 && !ready) ||
+		(!step && !ready && progress === counts.reported)
+	) {
+		return;
+	}
+	counts.reported = progress;
+	emit(LOADER_PROGRESS, progress, counts.last);
+}
+
+/**
+ * Count how far the shaders are towards a tally.
+ * @param {PreloadTally} counts - the tally
+ * @param {number} share - the share of them that are ready, 0 to 1
+ * @ignore
+ * @internal
+ */
+function onShadersCompiled(counts, share) {
+	counts.compiles = true;
+	counts.shaders = Math.max(counts.shaders, share);
+	try {
+		reportProgress(counts, false);
+	} catch (err) {
+		// a listener's own error, as it would be raised by any other event:
+		// here it would stop the renderer in the middle of its shaders
+		queueMicrotask(() => {
+			throw err;
+		});
+	}
 }
 
 /**
@@ -1428,8 +1532,11 @@ function declareBundleRecord(record) {
  * only its own callback: a preload given none calls nothing on completion,
  * whatever an earlier preload was given.
  *
- * Progress is reported through {@link event.LOADER_PROGRESS} as the share of
- * this call's assets loaded so far, reaching 1 with the last of them. A
+ * Progress is reported through {@link event.LOADER_PROGRESS}, from 0 to 1.
+ * The assets loaded so far are 70% of the way and the shaders compiled so far
+ * the rest; with no shader left to compile (on Canvas, with `prewarm` off, or
+ * once an earlier preload has compiled them), the assets are all of it. It
+ * reaches 1 when both are done, just before this preload completes. A
  * preload started while another is still loading joins it, and the progress
  * then covers the assets of both; once they have all settled, the next
  * preload counts from zero again.
@@ -1512,10 +1619,25 @@ export function preload(assets, onloadcb, switchToLoadState = true) {
 	const { entries, ids } = expandPreloadList(assets);
 
 	// join the preloads still in flight, or start counting afresh
-	if (tally === null || tally.settled === tally.total) {
-		tally = { total: 0, loaded: 0, settled: 0 };
+	if (tally === null || isTallyDone(tally)) {
+		tally = {
+			total: 0,
+			loaded: 0,
+			settled: 0,
+			warming: 0,
+			compiles: false,
+			shaders: 0,
+			reported: 0,
+		};
 	}
 	const counts = tally;
+	const warms = warmsShaders();
+	if (warms) {
+		// the shaders this preload brings are only known once they are in
+		counts.compiles ||= entries.some(({ asset }) => {
+			return asset.type === "shader" && shaderList[asset.name] === undefined;
+		});
+	}
 
 	// this call, with its own callback: kept per call rather than in module
 	// state, so neither a later preload nor a `reload()` of one of its assets
@@ -1527,11 +1649,19 @@ export function preload(assets, onloadcb, switchToLoadState = true) {
 		failed: new Set(),
 	};
 
+	const closeTally = () => {
+		if (tally === counts && isTallyDone(counts)) {
+			tally = null;
+		}
+	};
 	const settle = () => {
 		counts.settled++;
 		call.pending--;
-		if (tally === counts && counts.settled === counts.total) {
-			tally = null;
+		closeTally();
+	};
+	const warmed = () => {
+		if (warms) {
+			counts.warming--;
 		}
 	};
 
@@ -1573,6 +1703,12 @@ export function preload(assets, onloadcb, switchToLoadState = true) {
 			});
 	});
 
+	// only now, as for the assets: a synchronous throw above leaves nothing
+	// that never finishes
+	if (warms) {
+		counts.warming++;
+	}
+
 	// the bundles of this call are loading until all of its assets settle;
 	// marked only now, so a synchronous throw above leaves them as they were
 	const loadingBundles = ids.map((id) => {
@@ -1603,18 +1739,34 @@ export function preload(assets, onloadcb, switchToLoadState = true) {
 	// shaders this preload brought.
 	setTimeout(() => {
 		if (call.pending > 0) {
-			void runShaderPrewarm();
+			void runShaderPrewarm((share) => {
+				onShadersCompiled(counts, share * EARLY_SHARE);
+			});
 		}
 	}, 0);
 
 	// Resolve once every asset has loaded; call the completion callback on
 	// success (back-compat). Returned so callers can `await loader.preload(...)`
 	// instead of (or as well as) passing a callback.
-	return Promise.all(promises)
-		.then(runShaderPrewarm)
-		.then(() => {
+	return Promise.all(promises).then(
+		async () => {
+			const before = counts.shaders;
+			await runShaderPrewarm((share) => {
+				onShadersCompiled(counts, before + (1 - before) * share);
+			});
+			warmed();
+			if (warms && counts.loaded === counts.total && counts.warming === 0) {
+				onShadersCompiled(counts, 1);
+			}
+			closeTally();
 			completeLoading(call.onload);
-		});
+		},
+		(err) => {
+			warmed();
+			closeTally();
+			throw err;
+		},
+	);
 }
 
 /**
@@ -1747,8 +1899,8 @@ export function reload(src) {
  * Every asset of the bundle that is not already in memory is loaded, then the
  * shaders are warmed, as {@link loader.preload} does: `LOADER_PROGRESS`
  * reports this call's assets (each asset is one step, and one already in
- * memory counts as a step done at once), then `onload` is called,
- * `LOADER_COMPLETE` is emitted and the promise resolves. Unlike `preload` it
+ * memory counts as a step done at once) and the shaders, then `onload` is
+ * called, `LOADER_COMPLETE` is emitted and the promise resolves. Unlike `preload` it
  * does NOT switch to the loading screen; to show it for a level, use
  * `loader.preload([id])`.
  *

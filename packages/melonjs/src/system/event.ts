@@ -171,6 +171,9 @@ export const LOADER_COMPLETE = "me.loader.onload";
 /**
  * Event for displaying a load progress indicator <br>
  * Data passed : {number} [0 .. 1], {Resource} resource object<br>
+ * The progress covers the files and the shaders compiled with them: 1 is
+ * sent once both are done, just before {@link LOADER_COMPLETE}. The resource
+ * is the last one that loaded, for a shader's step as well.
  * @see event.on
  */
 export const LOADER_PROGRESS = "me.loader.onProgress";

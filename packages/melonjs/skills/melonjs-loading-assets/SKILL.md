@@ -580,8 +580,17 @@ straight back to the first screen. `loader.reload(src)` after a failure
 completes the preload that asset failed in, with that preload's callback, once
 all of its assets are in.
 
+**Progress covers the files and the shaders (since 20.25.1).** The files are
+the first 70% and the shaders `prewarm` compiles the other 30%, one step for
+each; both move while files download. With nothing to compile (Canvas,
+`prewarm: false`, a later preload with no new shader) the files are all of it.
+So a bar bound to the event needs nothing more, and `1` means ready:
+`LOADER_COMPLETE` comes right after. Wait for that event, or for the promise,
+rather than counting assets yourself; the event's second value is the last
+asset loaded, and comes again with each shader step.
+
 **Progress is per preload:** `LOADER_PROGRESS` goes from that call's first
-asset to `1` with its last, every time. A preload started while another is
+asset to `1` as it completes, every time. A preload started while another is
 still loading joins it, and the value covers both until everything in flight
 has settled; the next preload starts from zero again. A failed asset keeps
 its preload short of `1`, and only that preload.
@@ -736,6 +745,7 @@ throws, the same trap as the removed `loader.onload` / `onProgress`.
 | `TypeError` assigning `loader.onProgress` / `onload` | removed in 20.3; they were never writable — use the `LOADER_*` events |
 | the game stays on the loading screen, its world emptied, after a preload whose callback calls `state.change(state.PLAY, true)` (before 20.21) | the assets were loaded already, so the preload completed before its own switch to the loading screen, which then came after PLAY; update, the last change asked for wins. On an older engine, pass `false` as the third argument of a preload of assets already loaded |
 | `await loader.preload(level)` sends the game back to its title screen, or runs the boot setup twice (before 20.13) | a preload with no callback re-ran the previous preload's callback; update, each preload now calls only its own |
+| the loading bar is full but the game takes another second or more to start, mostly on a first visit (before 20.25.1) | the bar only counted the files, and the shaders were still compiling; update, it follows both |
 | the loading bar starts part-full on a second preload, or never reaches the end after one asset failed (before 20.13) | the progress counters ran for the whole session; update, progress is per preload |
 | `loader.reload(src)` of a custom asset type throws `unload : unknown or invalid resource type` (before 20.13) | update: a type registered with `setParser` can now be retried |
 | `load : unknown or invalid resource type` | a custom type in the manifest before its `loader.setParser` call |

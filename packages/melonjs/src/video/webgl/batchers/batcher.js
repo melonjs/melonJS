@@ -13,6 +13,7 @@ import { formatFromGL, glTypeForFormat } from "../utils/vertexformat.js";
  * @import {Matrix3d} from "../../../math/matrix3d.ts";
  * @import {VertexFormat} from "../../gpu/vertexformat.ts";
  * @import {Topology} from "../../gpu/topology.ts";
+ * @import {default as WarmProgress} from "../../gpu/warm_progress.ts";
  */
 
 /**
@@ -812,11 +813,13 @@ export class WebGLBatcher extends Batcher {
 	 *
 	 * A batcher whose only program is the one built in its constructor has
 	 * nothing to do here — which is every batcher but the mesh one.
+	 * @param {object[]} [_effects] - the preloaded effects to warm as well
+	 * @param {WarmProgress} [_progress] - told as each variant is linked
 	 * @returns {Promise<void>} settles once this batcher is warm
 	 * @ignore
 	 * @internal
 	 */
-	prewarm() {
+	prewarm(_effects, _progress) {
 		return Promise.resolve();
 	}
 

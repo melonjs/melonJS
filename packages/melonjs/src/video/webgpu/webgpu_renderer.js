@@ -2425,28 +2425,24 @@ export default class WebGPURenderer extends Renderer {
 			// format a frame draws into. Awaited, unlike the warm-ups made while
 			// a game runs: the loader waits on this promise, so the compile
 			// finishes behind the loading screen instead of after it
-			const warms = [];
-			if (this._canWarm()) {
-				for (const [format, sampleCount] of this._sceneTargets()) {
-					warms.push(
-						this.pipelineCache.warm(
-							"clear",
-							"triangle-list",
-							"none",
-							true,
-							"none",
-							undefined,
-							format,
-							sampleCount,
-						),
-					);
-				}
-				warms.push(
-					...this._collectWarms(() => {
+			const warms = this._canWarm()
+				? this._collectWarms(() => {
+						for (const [format, sampleCount] of this._sceneTargets()) {
+							void this.pipelineCache.warm(
+								"clear",
+								"triangle-list",
+								"none",
+								true,
+								"none",
+								undefined,
+								format,
+								sampleCount,
+							);
+						}
 						this._warmBuiltIns();
-					}),
-				);
-			}
+					})
+				: [];
+			this._warmProgress.follow(warms);
 			// a warm-up never rejects: a failed compile settles empty
 			return Promise.all(warms).then(() => {});
 		});
