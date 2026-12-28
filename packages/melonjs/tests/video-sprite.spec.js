@@ -258,15 +258,18 @@ describe("Video Sprite (rVFC frame sync)", () => {
 
 		it("a video that does not loop is left paused there, one that loops is not", () => {
 			for (const loop of [false, true]) {
-				const { el } = makeVideoStub();
-				el.loop = loop;
-				const sprite = makeVideoSprite(el);
-				sprite.onended = () => {};
-				// as while it plays
-				sprite.animationpause = false;
-				el.dispatchEvent(new Event("ended"));
-				expect(sprite.animationpause).toBe(!loop);
-				sprite.destroy();
+				// with or without a callback for it
+				for (const onended of [() => {}, undefined]) {
+					const { el } = makeVideoStub();
+					el.loop = loop;
+					const sprite = makeVideoSprite(el);
+					sprite.onended = onended;
+					// as while it plays
+					sprite.animationpause = false;
+					el.dispatchEvent(new Event("ended"));
+					expect(sprite.animationpause).toBe(!loop);
+					sprite.destroy();
+				}
 			}
 		});
 
