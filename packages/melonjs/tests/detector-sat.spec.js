@@ -84,6 +84,27 @@ describe("Collision detection (built-in)", () => {
 			expect(result).toEqual(true);
 		});
 
+		it("an Ellipse with no size only meets what covers its place", () => {
+			const makeBody = (x, shape) => {
+				const renderable = new Renderable(x, 100, 32, 32);
+				renderable.anchorPoint.set(0, 0);
+				world.addChild(renderable);
+				return new Body(renderable, shape);
+			};
+			const point = makeBody(100, new Ellipse(16, 16, 0, 0));
+			for (const shape of [
+				new Ellipse(16, 16, 32, 32),
+				new Rect(0, 0, 32, 32),
+			]) {
+				const here = makeBody(100, shape);
+				const elsewhere = makeBody(600, shape.clone());
+				expect(world.detector.collides(point, here)).toEqual(true);
+				expect(world.detector.collides(here, point)).toEqual(true);
+				expect(world.detector.collides(point, elsewhere)).toEqual(false);
+				expect(world.detector.collides(elsewhere, point)).toEqual(false);
+			}
+		});
+
 		it("should detect collision between Polygon and Ellipse bodies", () => {
 			const r1 = new Renderable(0, 0, 32, 32);
 			r1.anchorPoint.set(0, 0);
