@@ -18,6 +18,7 @@
 - Path2D: `H` and `V` in `parseSVGPath()` draw to the coordinate they are given, as in SVG and in a browser's `Path2D`, not that far from the pen: `M 10 10 H 100 V 100 H 10 Z` is a square. A path written around the old reading needs the coordinate itself: `M 10 20 H 40` where it had `H 30` (thanks @seifeddineamireche)
 - Input: with two keys bound to one locked action (`bindKey(KEY.UP, "jump", true)` and `bindKey(KEY.SPACE, "jump", true)`), a tap on one while the other is held no longer lets go of the action. `keyStatus()` turned false with a key still down, and the lock opened, so the next tap counted as a new press (thanks @seifeddineamireche)
 - Physics: a circle no longer hits the empty space beside a corner of a polygon whose last point is its first one again, or that has the same point twice in a row. That collision threw a solid ball out of the game. And a shape with no length, such as a `Line` whose two ends meet, no longer hits a circle away from it (thanks @seifeddineamireche)
+- Ellipse: one with no size, such as a 0 x 0 ellipse object in Tiled, is a point with finite bounds. Its radii and bounds were `NaN`: its body went through every rectangle and polygon, and could hit an ellipse it did not touch (thanks @seifeddineamireche)
 - Pools: `pool.purge()`, of the deprecated `pool`, leaves a class registered without recycling as it is. Its objects were recycled from then on
 - Tiled: an animated tile of an image collection plays its animation in a tile layer, as it already did as a tile object. It stood still on its own image (thanks @seifeddineamireche)
 - Input: a `Draggable`, or a UI element with `isDraggable`, follows the finger that grabbed it. It followed every finger on the screen, so a thumb on a joystick, or a second object dragged at the same time, pulled it away (thanks @seifeddineamireche)
@@ -27,7 +28,6 @@
 - Tiled: a flipped or rotated tile stays in its cell when its tileset is drawn at the size of the map's grid (`tilerendersize="grid"`). It was moved by the difference between the two sizes: a 64px tile on a 32px grid landed one cell away (thanks @inevident)
 - Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled, and is drawn for as long as part of it is in view. It was turned around its center, which moved a 64x32 tile by 16 pixels each way
 - Noise: `"perlin"` and `"valueCubic"` values stay between -1 and 1, as documented. The highest went up to 1.44, so a tile or a color picked with one could be missing, and `"ridged"` noise had small bumps in its lowest spots (thanks @SwastikTripathi)
-- Ellipse: one with no size, such as a 0 x 0 ellipse object in Tiled, is a point with finite bounds. Its radii and bounds were `NaN`, and its body collided with every other one, wherever it was (thanks @seifeddineamireche)
 
 ## [20.25.0] (melonJS 2) - _2026-12-27_
 
