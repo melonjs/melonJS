@@ -17,11 +17,12 @@ import {
 	Tween,
 	Vector2d,
 } from "melonjs";
-import { SPRITES, TILE } from "../config";
+import { TILE } from "../config";
 import { type Controls, readControls } from "../controls";
 import { particles } from "../effects/particles";
 import { sounds } from "../effects/sounds";
 import { gameState } from "../gameState";
+import { spriteSettings } from "../sprites";
 import { groundAt, trackRoom } from "../world/rooms";
 import { Item } from "./item";
 import { Ladder } from "./ladder";
@@ -111,17 +112,11 @@ export class Player extends Sprite {
 
 	constructor(x: number, y: number, settings: LDtkObjectSettings) {
 		// standing on the bottom of the entity's box, in its middle
-		super(x + (settings.width - TILE) / 2, y + settings.height - TILE, {
-			image: SPRITES,
-			framewidth: TILE,
-			frameheight: TILE,
-			anchorPoint: { x: 0, y: 0 },
-		});
-		this.addAnimation("idle", [0]);
-		this.addAnimation("walk", [1, 0, 2, 0], 110);
-		this.addAnimation("jump", [3]);
-		this.addAnimation("climb", [4, 5], 160);
-		this.addAnimation("hang", [4]);
+		super(
+			x + (settings.width - TILE) / 2,
+			y + settings.height - TILE,
+			spriteSettings(),
+		);
 		this.setCurrentAnimation("idle");
 
 		this.bodyDef = {
