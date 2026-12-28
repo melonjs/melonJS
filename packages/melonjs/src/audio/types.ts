@@ -326,6 +326,11 @@ export interface PlayOptions {
 	 */
 	volume?: number | undefined;
 	/**
+	 * This sound's own playback rate, `0.5..4.0`, where `1.0` is normal speed.
+	 * It changes speed and pitch together. Defaults to the clip's own rate.
+	 */
+	rate?: number | undefined;
+	/**
 	 * Place this sound at a renderable and keep it there, re-reading its world
 	 * position every frame. Tracking stops when the renderable is destroyed,
 	 * or when it leaves the world back to the pool that built it (see

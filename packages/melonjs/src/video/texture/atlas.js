@@ -852,9 +852,16 @@ export class TextureAtlas extends Texture2d {
 
 			const frameH = region.sourceSize ? region.sourceSize.h : region.height;
 			if (frameH < height) {
-				// bottom-align by offsetting the y draw position
+				// bottom-align by offsetting the y draw position, as art trimmed
+				// off a frame of the full height: the sprite keeps that height,
+				// which its anchor point is a part of
 				regionCopy.trim = Object.assign({}, region.trim || { x: 0, y: 0 });
 				regionCopy.trim.y += height - frameH;
+				regionCopy.trimmed = true;
+				regionCopy.sourceSize = {
+					w: region.sourceSize ? region.sourceSize.w : region.width,
+					h: height,
+				};
 			}
 
 			tpAtlas.push(regionCopy);

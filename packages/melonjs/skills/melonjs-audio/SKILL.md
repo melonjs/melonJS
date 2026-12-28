@@ -61,6 +61,19 @@ audio.playTrack("theme");               // background music
 audio.stopTrack();
 ```
 
+For a sound that plays often and has several takes, use `playRandom`: it never
+plays the same take twice in a row, and the others are equally likely.
+
+```js
+const STEPS = ["step0", "step1", "step2", "step3"];   // keep the array
+
+audio.playRandom(STEPS, { volume: 0.3 });             // same options as play()
+```
+
+The last take is remembered for the array itself, so a list written in the call
+(`playRandom(["a", "b"])`) can repeat. Give two characters that share the same
+clips a copy each.
+
 Use **`playTrack`** for music, not `play`. `playTrack(name, volume?)` (or
 `playTrack(name, { volume, sprite })`, to loop one region of the clip) always
 loops, and it records the name as the current track — which is what
@@ -139,7 +152,7 @@ The optional third element marks a region as looping: it loops unless `play()` i
 told `loop: false` (before 20.11 it only looped when `loop: true` was passed as
 well). `play()`'s second argument
 takes either the original `loop` boolean or a `PlayOptions` object
-(`sprite`, `loop`, `onend`, `volume`, plus the spatial `follow`, `at` and
+(`sprite`, `loop`, `onend`, `volume`, `rate`, plus the spatial `follow`, `at` and
 `stopWithTarget`) — both forms work. Object fields win over the positional
 `onend` / `volume` arguments when both are supplied.
 
@@ -574,6 +587,7 @@ either way — blank screen, empty console.
 | `audio clip X does not exist` | the clip was never preloaded, or the name is mis-cased — every per-clip call throws this |
 | "Method not implemented" from `position()`, `panner()`, `tone()`, `noise()` or an effect, on nx.js | nx.js's Web Audio lacks the node it needs (panner, oscillator, filter, convolver...): use `stereo()` and recorded sounds there |
 | looping sounds (an engine, rain) play on while the game is paused | `state.pause()` leaves sounds alone, and `state.pause(true)` pauses the music only: `audio.pauseAll()` / `audio.resumeAll()` (20.24) |
+| `playRandom` plays the same take twice in a row | the list is written in the call, so it is a new array each time: keep it in a constant |
 | nothing plays until the user clicks | browser autoplay policy — expected, design around it |
 | streamed music started before the first click stays silent after it (before 20.21) | the refused start was dropped instead of waiting for the click: update |
 | a streamed clip paused or stopped right after `play()` plays on anyway (before 20.21) | the call was queued behind the pending start and never run: update |

@@ -111,6 +111,15 @@ export default class BitmapText extends Renderable {
 		this._text = [];
 
 		/**
+		 * the lines `setText` was given, before any word wrapping: what a new
+		 * scale is wrapped from
+		 * @type {string[]}
+		 * @ignore
+		 * @internal
+		 */
+		this._lines = [];
+
+		/**
 		 * scaled font size
 		 * @private
 		 */
@@ -203,6 +212,9 @@ export default class BitmapText extends Renderable {
 		// updated scaled Size
 		if (scale) {
 			this.resize(scale);
+		} else {
+			// the box is placed by the alignment: `resize` does it too
+			this.updateBounds();
 		}
 		this.isDirty = true;
 
@@ -226,16 +238,32 @@ export default class BitmapText extends Renderable {
 			this._text = lines;
 			this.isDirty = true;
 		}
+		this._lines = lines;
 
-		if (this._text.length > 0 && this.wordWrapWidth > 0) {
-			this._text = this.metrics.wordWrap(this._text, this.wordWrapWidth);
+		this._layout();
+
+		return this;
+	}
+
+	/**
+	 * Wrap and measure the text at the current scale, for a new text and for a
+	 * new scale alike.
+	 * @ignore
+	 * @internal
+	 */
+	_layout() {
+		// from the lines as they were given: those wrapped at another scale
+		// would keep its line breaks
+		if (this._text.length > 0) {
+			this._text =
+				this.wordWrapWidth > 0
+					? this.metrics.wordWrap(this._lines, this.wordWrapWidth)
+					: this._lines;
 		}
 
 		// measure text dimensions (cached for updateBounds)
 		this.metrics.measureText(this._text);
 		this.updateBounds();
-
-		return this;
 	}
 
 	/**
@@ -458,16 +486,13 @@ export default class BitmapText extends Renderable {
 		return this.tint;
 	}
 	set fillStyle(value) {
-		if (value instanceof Color) {
-			this.tint.copy(value);
-		} else {
-			// string (#RGB, #ARGB, #RRGGBB, #AARRGGBB)
-			this.tint.parseCSS(value);
-		}
+		// a Color, or a string (#RGB, #ARGB, #RRGGBB, #AARRGGBB)
+		this.tint = value;
 	}
 
 	/**
-	 * change the font display size
+	 * change the font display size. A text with a `wordWrapWidth`, which is in
+	 * pixels, is wrapped again at the new size.
 	 * @param {number} scale - a ratio against the font's authored size, NOT a
 	 * pixel size: `1` is the page image at its native scale, `2` is double
 	 * @returns {this} this object for chaining
@@ -480,9 +505,7 @@ export default class BitmapText extends Renderable {
 	resize(scale) {
 		this.fontScale.set(scale, scale);
 
-		// remeasure with new scale (cached for updateBounds)
-		this.metrics.measureText(this._text);
-		this.updateBounds();
+		this._layout();
 
 		this.isDirty = true;
 
@@ -693,6 +716,7 @@ export default class BitmapText extends Renderable {
 		bitmapTextDataPool.release(this.fontData);
 		this.fontData = undefined;
 		this._text.length = 0;
+		this._lines.length = 0;
 		this.metrics = undefined;
 		super.destroy();
 	}
