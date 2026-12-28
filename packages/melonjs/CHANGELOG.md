@@ -2,6 +2,9 @@
 
 ## [20.26.0] (melonJS 2) - _unreleased_
 
+### Fixed
+- Loader: a map, video, SVG or compressed texture whose url ends with a query string, such as `level.tmj?v=2`, loads. The query was read as part of the file extension (thanks @Miaoutch)
+
 ## [20.25.1] (melonJS 2) - _2026-12-28_
 
 ### Performance

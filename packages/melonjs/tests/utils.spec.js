@@ -137,6 +137,13 @@ describe("utils", () => {
 		it("file extension", () => {
 			expect(utils.file.getExtension(filename)).toEqual("baz");
 		});
+
+		it("file extension of a url with a query string", () => {
+			expect(utils.file.getExtension("map/level.tmj?v=2")).toEqual("tmj");
+			expect(utils.file.getExtension("intro.mp4?v=1.4.0")).toEqual("mp4");
+			expect(utils.file.getExtension(`${filename}?token=a.b/c`)).toEqual("baz");
+			expect(utils.file.getExtension("get.php?file=level.tmj")).toEqual("tmj");
+		});
 	});
 
 	describe("String", () => {
