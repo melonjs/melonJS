@@ -1,4 +1,5 @@
 import Camera3d from "../camera/camera3d.ts";
+import { frameToUVs, isTurned, writeQuadUVs } from "../geometries/uv.ts";
 import { getImage } from "../loader/loader.js";
 import { Matrix3d } from "../math/matrix3d.ts";
 import { Vector3d } from "../math/vector3d.ts";
@@ -918,53 +919,15 @@ export default class Sprite3d extends Mesh {
 		this._geometryVersion++;
 		// remember the region so a later flipX/flipY can re-map immediately
 		this._region = region;
-		// the texture backing this frame (full sheet for a spritesheet, the atlas
-		// page for a packed atlas)
+		// the frame's own UVs, which hold when its image was exported or loaded
+		// at another size than its atlas gives; worked out from the image for a
+		// region that was not made by an atlas
 		const image = this.source.getTexture(region);
-		const iw = image.width;
-		const ih = image.height;
-
-		// `region.width`/`height` are the art's UNROTATED dimensions; a
-		// packer-rotated region occupies a height×width box in the atlas.
-		const rotated = region.angle !== 0;
-		const aw = region.width;
-		const ah = region.height;
-		const atlasW = rotated ? ah : aw;
-		const atlasH = rotated ? aw : ah;
-
-		// ── UVs: the atlas AABB, corners permuted 90° when the region is rotated
-		const ox = region.offset.x;
-		const oy = region.offset.y;
-		const uL = ox / iw;
-		const uR = (ox + atlasW) / iw;
-		// texture-space top is the smaller pixel y; the baked UVs put v=0 at the
-		// top corners (local +y) so the frame lands upright under Y-down.
-		const vT = oy / ih;
-		const vB = (oy + atlasH) / ih;
-		const uv = this.uvs;
-		// corners: 0=(left,bottom) 1=(right,bottom) 2=(right,top) 3=(left,top)
-		if (rotated) {
-			// TexturePacker stores rotated art 90° clockwise, so undo it by
-			// rotating the corner→UV assignment: the quad's left edge samples the
-			// atlas top row, its top edge samples the atlas right column.
-			uv[0] = uL;
-			uv[1] = vT; // BL → atlas top-left
-			uv[2] = uL;
-			uv[3] = vB; // BR → atlas bottom-left
-			uv[4] = uR;
-			uv[5] = vB; // TR → atlas bottom-right
-			uv[6] = uR;
-			uv[7] = vT; // TL → atlas top-right
-		} else {
-			uv[0] = uL;
-			uv[1] = vB;
-			uv[2] = uR;
-			uv[3] = vB;
-			uv[4] = uR;
-			uv[5] = vT;
-			uv[6] = uL;
-			uv[7] = vT;
-		}
+		writeQuadUVs(
+			region.uvs ?? frameToUVs(region, image.width, image.height),
+			isTurned(region),
+			this.uvs,
+		);
 
 		// ── geometry: place the (possibly trimmed) art rect inside the logical
 		// frame. Logical size is the untrimmed sourceSize; the art occupies a
@@ -972,8 +935,8 @@ export default class Sprite3d extends Mesh {
 		// logical frame captured from the first applied frame, so trimmed frames
 		// keep their position/size relative to the full sprite footprint.
 		const trimmed = region.trimmed === true && region.sourceSize != null;
-		const logicalW = trimmed ? region.sourceSize.w : aw;
-		const logicalH = trimmed ? region.sourceSize.h : ah;
+		const logicalW = trimmed ? region.sourceSize.w : region.width;
+		const logicalH = trimmed ? region.sourceSize.h : region.height;
 		const tx = region.trim ? region.trim.x : 0;
 		const ty = region.trim ? region.trim.y : 0;
 		if (this._refLw === 0) {
@@ -985,9 +948,9 @@ export default class Sprite3d extends Mesh {
 		const sy = (2 * this._halfH) / this._refLh;
 		// art rect in centered local space (texture top = +y, render Y-down)
 		let xl = (tx - logicalW / 2) * sx;
-		let xr = (tx + aw - logicalW / 2) * sx;
+		let xr = (tx + region.width - logicalW / 2) * sx;
 		let yt = (logicalH / 2 - ty) * sy;
-		let yb = (logicalH / 2 - (ty + ah)) * sy;
+		let yb = (logicalH / 2 - (ty + region.height)) * sy;
 		// mirror the local quad around its origin for flips — uniform across the
 		// billboard + fixed paths and independent of atlas rotation/trim (each
 		// corner's UV is unchanged, so the texture mirrors)

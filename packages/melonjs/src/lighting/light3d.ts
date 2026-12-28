@@ -1,4 +1,4 @@
-import { Color } from "../math/color.ts";
+import { Color, readColor } from "../math/color.ts";
 import { Vector3d } from "../math/vector3d.ts";
 import Renderable from "../renderable/renderable.js";
 import state from "../state/state.ts";
@@ -184,21 +184,7 @@ export class Light3d extends Renderable {
 			readVector(this.position, options.position);
 		}
 
-		if (options.color instanceof Color) {
-			this.color = options.color;
-		} else if (Array.isArray(options.color)) {
-			// glTF convention: [r, g, b] in 0..1
-			this.color = new Color(
-				options.color[0] * 255,
-				options.color[1] * 255,
-				options.color[2] * 255,
-				1,
-			);
-		} else if (typeof options.color === "string") {
-			this.color = new Color().parseCSS(options.color);
-		} else {
-			this.color = new Color(255, 255, 255, 1);
-		}
+		this.color = readColor(options.color, "white");
 
 		this.intensity = options.intensity ?? 1;
 		this.range = options.range ?? 1000;

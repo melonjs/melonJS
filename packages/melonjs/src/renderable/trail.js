@@ -1,3 +1,4 @@
+import { frameToUVs } from "../geometries/uv.ts";
 import { getImage } from "../loader/cache.js";
 import { Color, colorPool } from "../math/color.ts";
 import { clamp, lerp, lerpArray } from "../math/math.ts";
@@ -18,6 +19,8 @@ import Renderable from "./renderable.js";
 const TINT_STEPS = 16;
 
 const WHITE = new Color(255, 255, 255);
+// the UVs of a texture drawn as a whole: [left, top, right, bottom]
+const WHOLE_IMAGE = [0, 0, 1, 1];
 
 /**
  * A Trail renderable that draws a fading, tapering ribbon behind a moving object.
@@ -140,7 +143,13 @@ export default class Trail extends Renderable {
 		 * @ignore
 		 * @internal
 		 */
-		this._frame = { x: 0, y: 0, width: 0, height: 0 };
+		this._frame = { width: 0, height: 0 };
+		/**
+		 * the same part, as UVs: `[left, top, right, bottom]`
+		 * @ignore
+		 * @internal
+		 */
+		this._frameUVs = WHOLE_IMAGE;
 		/**
 		 * the mesh a textured ribbon is drawn from (see `_reserve`), and how
 		 * many pairs of vertices it holds
@@ -291,10 +300,12 @@ export default class Trail extends Renderable {
 		}
 
 		this._image = image;
-		this._frame.x = frame?.offset.x ?? 0;
-		this._frame.y = frame?.offset.y ?? 0;
 		this._frame.width = frame?.width ?? image.width;
 		this._frame.height = frame?.height ?? image.height;
+		this._frameUVs =
+			frame === undefined
+				? WHOLE_IMAGE
+				: (frame.uvs ?? frameToUVs(frame, image.width, image.height));
 		return this;
 	}
 
@@ -478,6 +489,8 @@ export default class Trail extends Renderable {
 		const points = this._points;
 		const last = points.length - 1;
 		const frame = this._frame;
+		const image = this._image;
+		const [left, top, right, bottom] = this._frameUVs;
 
 		const total = points[last].dist - points[0].dist;
 		if (!(total > 0)) {
@@ -505,11 +518,17 @@ export default class Trail extends Renderable {
 		// not show its next region, and half a pixel, by which the Canvas
 		// renderer draws a triangle larger to close the seams.
 		const insetU = Math.min(
-			Math.max(0.5 / frame.width, steps > 0 ? scale * 0.5 : 0),
+			Math.max(
+				0.5 / (image.width * (right - left)),
+				steps > 0 ? scale * 0.5 : 0,
+			),
 			0.25,
 		);
 		const insetV = Math.min(
-			Math.max(0.5 / frame.height, steps > 0 ? 0.5 / this.width : 0),
+			Math.max(
+				0.5 / (image.height * (bottom - top)),
+				steps > 0 ? 0.5 / this.width : 0,
+			),
 			0.25,
 		);
 
@@ -545,7 +564,7 @@ export default class Trail extends Renderable {
 		for (let j = 2; j < this._pairs * 6; j += 3) {
 			mesh.vertices[j] = depth;
 		}
-		mesh.texture = renderer.cache.get(this._image);
+		mesh.texture = renderer.cache.get(image);
 		mesh.vertexCount = this._pairs * 2;
 		// two triangles for every two pairs
 		const indexCount = this._pairs * 3;
@@ -573,7 +592,7 @@ export default class Trail extends Renderable {
 		const points = this._points;
 		const p0 = points[i];
 		const p1 = points[i + 1];
-		const frame = this._frame;
+		const area = this._frameUVs;
 		const color = this._segmentColor;
 		const mesh = this._reserve(this._pairs + 1);
 
@@ -593,14 +612,11 @@ export default class Trail extends Renderable {
 		vertices[v * 3 + 3] = x + nx;
 		vertices[v * 3 + 4] = y + ny;
 
-		const s =
-			(frame.x + clamp(u, insetU, 1 - insetU) * frame.width) /
-			this._image.width;
+		const s = lerp(area[0], area[2], clamp(u, insetU, 1 - insetU));
 		uvs[v * 2] = s;
-		uvs[v * 2 + 1] = (frame.y + insetV * frame.height) / this._image.height;
+		uvs[v * 2 + 1] = lerp(area[1], area[3], insetV);
 		uvs[v * 2 + 2] = s;
-		uvs[v * 2 + 3] =
-			(frame.y + (1 - insetV) * frame.height) / this._image.height;
+		uvs[v * 2 + 3] = lerp(area[1], area[3], 1 - insetV);
 
 		// alpha by position and age, as without a texture
 		this._gradient.getColorAt(t, color);

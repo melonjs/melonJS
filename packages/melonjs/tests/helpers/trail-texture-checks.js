@@ -44,15 +44,20 @@ const makeImage = () => {
 	return canvas;
 };
 
-// two pages, as a multipack atlas has: the region is on the second one
-const makeAtlas = (rotated = false) => {
+// two pages, as a multipack atlas has: the region is on the second one. Their
+// images are `scale` times the size the atlas gives, as one exported for
+// another screen density is
+const makeAtlas = (rotated = false, scale = 1) => {
 	const page = (image, frames) => {
 		const canvas = document.createElement("canvas");
-		canvas.width = AT_X + TEX_W;
-		canvas.height = AT_Y + TEX_H;
+		const w = AT_X + TEX_W;
+		const h = AT_Y + TEX_H;
+		canvas.width = w * scale;
+		canvas.height = h * scale;
 		const ctx = canvas.getContext("2d");
+		ctx.scale(scale, scale);
 		ctx.fillStyle = "#ff00ff";
-		ctx.fillRect(0, 0, canvas.width, canvas.height);
+		ctx.fillRect(0, 0, w, h);
 		return {
 			canvas,
 			ctx,
@@ -61,7 +66,7 @@ const makeAtlas = (rotated = false) => {
 				meta: {
 					app: "texturepacker",
 					image,
-					size: { w: canvas.width, h: canvas.height },
+					size: { w, h },
 					scale: "1",
 				},
 			},
@@ -118,12 +123,7 @@ export function trailTextureChecks(backend, type) {
 			const image = makeImage();
 			const fromImage = new Trail({ texture: image });
 			expect(fromImage._image).toBe(image);
-			expect(fromImage._frame).toEqual({
-				x: 0,
-				y: 0,
-				width: TEX_W,
-				height: TEX_H,
-			});
+			expect(fromImage._frame).toMatchObject({ width: TEX_W, height: TEX_H });
 
 			imgList["trail-texture"] = image;
 			const fromKey = new Trail({ texture: "trail-texture" });
@@ -136,12 +136,7 @@ export function trailTextureChecks(backend, type) {
 				atlas.getTexture(atlas.getRegion("ribbon")),
 			);
 			expect(fromAtlas._image).not.toBe(atlas.getTexture());
-			expect(fromAtlas._frame).toEqual({
-				x: AT_X,
-				y: AT_Y,
-				width: TEX_W,
-				height: TEX_H,
-			});
+			expect(fromAtlas._frame).toMatchObject({ width: TEX_W, height: TEX_H });
 
 			// a texture that has no regions takes none
 			const noise = new NoiseTexture2d({ width: 8, height: 8 });
@@ -452,6 +447,30 @@ export function trailTextureChecks(backend, type) {
 				expect(u).toBeLessThan(AT_X + TEX_W);
 				expect(top).toBeGreaterThan(AT_Y);
 				expect(bottom).toBeLessThan(AT_Y + TEX_H);
+			}
+		});
+
+		it("draws the same region from an image of another size than its atlas gives", async (ctx) => {
+			ctx.skip(app === null, "no such renderer here");
+			for (const scale of [0.5, 2]) {
+				const trail = ribbon({
+					texture: makeAtlas(false, scale),
+					region: "ribbon",
+				});
+				const at = await frame();
+				close(at(90, 55), [255, 0, 0]);
+				close(at(90, 65), [0, 255, 0]);
+				close(at(40, 60), [0, 0, 255]);
+				// no magenta at its edges, from the page around the region
+				for (const [x, y] of [
+					[60, 51],
+					[60, 68],
+					[22, 60],
+				]) {
+					const [red, , blue] = at(x, y);
+					expect(Math.min(red, blue), `at ${x}, ${y}`).toBeLessThan(40);
+				}
+				app.world.removeChildNow(trail);
 			}
 		});
 

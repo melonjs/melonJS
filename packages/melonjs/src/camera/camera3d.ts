@@ -5,7 +5,7 @@ import {
 	Ray3d,
 } from "../geometries/ray3d.ts";
 import { warnOnce } from "../lang/console.ts";
-import { Color } from "../math/color.ts";
+import { Color, readColor } from "../math/color.ts";
 import { clamp, damp, EPSILON } from "../math/math.ts";
 import { Matrix3d } from "../math/matrix3d.ts";
 import type { ObservableVector3d } from "../math/observableVector3d.ts";
@@ -1025,19 +1025,10 @@ export default class Camera3d extends Camera2d {
 		this._fogHeightFalloff = options.heightFalloff ?? 0;
 		// A `Color` is referenced so mutating it animates the fog; anything
 		// else is parsed once into a colour this camera owns.
-		if (options.color === undefined || options.color instanceof Color) {
-			this._fogOwnColor = null;
-		} else if (Array.isArray(options.color)) {
-			// glTF convention: [r, g, b] in 0..1
-			this._fogOwnColor = new Color(
-				options.color[0] * 255,
-				options.color[1] * 255,
-				options.color[2] * 255,
-				1,
-			);
-		} else {
-			this._fogOwnColor = new Color().parseCSS(options.color);
-		}
+		this._fogOwnColor =
+			options.color === undefined || options.color instanceof Color
+				? null
+				: readColor(options.color, "black");
 		return this;
 	}
 

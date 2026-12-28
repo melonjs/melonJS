@@ -8,6 +8,9 @@
 - Physics: a circle no longer hits the empty space beside a corner of a polygon whose last point is its first one again, or that has the same point twice in a row. That collision threw a solid ball out of the game. And a shape with no length, such as a `Line` whose two ends meet, no longer hits a circle away from it (thanks @seifeddineamireche)
 - Tiled: an animated tile of an image collection plays its animation in a tile layer, as it already did as a tile object. It stood still on its own image (thanks @seifeddineamireche)
 - Input: a `Draggable`, or a UI element with `isDraggable`, follows the finger that grabbed it. It followed every finger on the screen, so a thumb on a joystick, or a second object dragged at the same time, pulled it away (thanks @seifeddineamireche)
+- TextureAtlas: a frame is found in an atlas image that has another size than its file gives, such as a half-size export: by `Sprite3d` and `Trail`, by a `Sprite` whose frame is packed turned, and on Canvas by every `Sprite`. They drew another part of the image
+- TextureAtlas: `getUVs(name)` gives the place in the image of a frame packed turned. Its width and height were swapped
+- Mesh: `toCanvas()` draws the mesh as the screen does, the nearest faces in front and with its `tint`. It drew the faces in the order they are listed, and without the tint
 
 ## [20.25.0] (melonJS 2) - _2026-12-27_
 
