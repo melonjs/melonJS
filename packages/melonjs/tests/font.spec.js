@@ -47,17 +47,42 @@ describe("Font : Text", () => {
 
 		it("set font size to 2ex", () => {
 			font.setFont("Arial", "2ex");
-			expect(font.height).toEqual(2 * 12);
+			// about: browsers do not agree on it, 4.5 to 5.2
+			expect(font.height).toEqual(2 * 5);
 		});
 
 		it("set font size to 1.5em", () => {
 			font.setFont("Arial", "1.5em");
-			expect(font.height).toEqual(1.5 * 24);
+			expect(font.height).toEqual(1.5 * 10);
 		});
+
+		it.each(["12px", "18pt", "1.5em"])(
+			"a text in %s is measured as large as the browser draws it",
+			(size) => {
+				const text = new Text(0, 0, { font: "Arial", size, text: "one" });
+				const context = text.canvasTexture.context;
+				context.font = `${size} Arial`;
+				expect(text.fontSize).toBeCloseTo(parseFloat(context.font), 2);
+				text.destroy();
+			},
+		);
 
 		it("set font size to 18pt", () => {
 			font.setFont("Arial", "18pt");
-			expect(font.height).toEqual(18 * 0.75);
+			// a point is 1/72 of an inch, a pixel 1/96: 18pt is 24px
+			expect(font.height).toBeCloseTo(24);
+		});
+
+		it("a text in pt takes the room of the same one in px", () => {
+			const boxOf = (size) => {
+				const text = new Text(0, 0, { font: "Arial", size, text: "one\ntwo" });
+				const { width, height } = text.getBounds();
+				return { width, height };
+			};
+			const points = boxOf("18pt");
+			const pixels = boxOf("24px");
+			expect(points.width).toBeCloseTo(pixels.width);
+			expect(points.height).toBeCloseTo(pixels.height);
 		});
 	});
 
