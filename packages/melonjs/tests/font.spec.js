@@ -47,13 +47,25 @@ describe("Font : Text", () => {
 
 		it("set font size to 2ex", () => {
 			font.setFont("Arial", "2ex");
-			expect(font.height).toEqual(2 * 12);
+			// about: browsers do not agree on it, 4.5 to 5.2
+			expect(font.height).toEqual(2 * 5);
 		});
 
 		it("set font size to 1.5em", () => {
 			font.setFont("Arial", "1.5em");
-			expect(font.height).toEqual(1.5 * 24);
+			expect(font.height).toEqual(1.5 * 10);
 		});
+
+		it.each(["12px", "18pt", "1.5em"])(
+			"a text in %s is measured as large as the browser draws it",
+			(size) => {
+				const text = new Text(0, 0, { font: "Arial", size, text: "one" });
+				const context = text.canvasTexture.context;
+				context.font = `${size} Arial`;
+				expect(text.fontSize).toBeCloseTo(parseFloat(context.font), 2);
+				text.destroy();
+			},
+		);
 
 		it("set font size to 18pt", () => {
 			font.setFont("Arial", "18pt");

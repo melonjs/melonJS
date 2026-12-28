@@ -26,7 +26,9 @@ import setContextStyle from "./textstyle.js";
  */
 
 const runits = ["ex", "em", "pt", "px"];
-const toPX = [12, 24, 4 / 3, 1];
+// what the canvas a text is drawn on makes of them: being in no page, an "em"
+// is its default size of 10px, and an "ex" about half of it
+const toPX = [5, 10, 4 / 3, 1];
 
 // CSS generic font families must NOT be quoted: quoting a generic keyword turns
 // it into a (nonexistent) specific family name, so the browser silently falls
@@ -70,7 +72,7 @@ export default class Text extends Renderable {
 	 * @param {number} y - position of the text object
 	 * @param {object} settings - the text configuration
 	 * @param {string} settings.font - a CSS font family: a specific name (`"Arial"`), a generic keyword (`"sans-serif"`, `"monospace"`, …), or a web font loaded via the `fontface` loader (referenced by its family name)
-	 * @param {number|string} settings.size - the font size: a number in pixels, or a CSS size string with a unit (`"24px"` / `"1.5em"` / `"18pt"`)
+	 * @param {number|string} settings.size - the font size: a number in pixels, or a CSS size string with a unit (`"24px"` / `"18pt"` / `"1.5em"`, an `em` being 10 pixels)
 	 * @param {Color|Gradient|string} [settings.fillStyle="#000000"] - a CSS color value used to fill the glyphs, or a {@link Gradient} to ramp them
 	 * @param {boolean} [settings.gradientPerLine=true] - restart a gradient fill on every line; `false` spans one ramp across the whole block, as a plain canvas does
 	 * @param {Color|string} [settings.strokeStyle="#000000"] - a CSS color value used for the glyph outline (drawn when `lineWidth` > 0)
@@ -556,7 +558,7 @@ export default class Text extends Renderable {
 	/**
 	 * set the font family and size
 	 * @param {string} font - a CSS font name
-	 * @param {number|string} [size=10] - size in px, or size + suffix (px, em, pt)
+	 * @param {number|string} [size=10] - size in px, or size + suffix (px, pt, em: 10 pixels)
 	 * @returns {Text} this object for chaining
 	 * @example
 	 * font.setFont("Arial", 20);
