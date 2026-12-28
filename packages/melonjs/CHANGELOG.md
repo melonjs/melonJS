@@ -13,7 +13,7 @@
 
 ### Fixed
 - Loader: the loading bar also follows the shaders being compiled, yours included. It was full, and looked stuck, until they were ready
-- Loader: the opacity of a layer in an `.aseprite` file is applied. A shadow or a glow set to 50% was drawn opaque (thanks @Miaoutch)
+- Loader: the layers of an `.aseprite` file are drawn as in Aseprite, with their opacity, blend modes, groups, cel order (z-index) and the palette of each frame. A shadow at 50% was drawn opaque, and reference layers were drawn too (thanks @Miaoutch)
 - Text: the lines of a text sized in `pt` no longer overlap, and those in `em` or `ex` are no longer too far apart: the size is measured as it is drawn (18pt is 24 pixels, 1.5em is 15) (thanks @seifeddineamireche)
 - Path2D: `H` and `V` in `parseSVGPath()` go to the coordinate given, as in SVG, not that far from the pen. A path written around the old reading needs changing: `M 10 20 H 40` where it had `H 30` (thanks @seifeddineamireche)
 - Path2D: `parseSVGPath()` reads paths in the short form editors export, with one command for several points (`L 10 0 10 10`) and arc flags with no space after them. Only the first point was drawn (thanks @seifeddineamireche)
@@ -26,9 +26,9 @@
 - RoundRect: `scale()` also scales its `width`, `height` and `radius`. It was drawn at its old size (thanks @seifeddineamireche)
 - Tiled: a flipped or rotated tile stays in its cell with `tilerendersize="grid"` (thanks @inevident)
 - Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled
-- UISlider: a decimal `step` reaches the end of every range. With 0.1, a slider from 0 to 0.3, 0.6 or 0.7 stopped one step short (thanks @seifeddineamireche)
 - Tiled: an animated tile of an image collection plays its animation in a tile layer (thanks @seifeddineamireche)
 - Tiled: an animation with only frames of 0 ms no longer freezes the game. It stops on a frame of 0 ms, as in Tiled (thanks @seifeddineamireche)
+- UISlider: a decimal `step` reaches the end of the range. From 0 to 0.3 by 0.1, it stopped at 0.2 (thanks @seifeddineamireche)
 - TextureAtlas: a frame is drawn from the right place when the image has another size than its file gives, such as a half-size export
 - TextureAtlas: `getUVs(name)` no longer swaps the width and height of a frame packed turned
 - Mesh: `toCanvas()` draws the nearest faces in front, and with the mesh's `tint`

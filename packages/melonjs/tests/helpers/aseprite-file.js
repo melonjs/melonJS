@@ -86,16 +86,21 @@ export function writeHeader(
 }
 
 // write a layer chunk (visible) — produces a 6-byte chunk header + body
-export function writeLayerChunk(w, name, opacity = 255) {
+export function writeLayerChunk(
+	w,
+	name,
+	opacity = 255,
+	{ flags = 1, type = 0, level = 0, blendMode = 0 } = {},
+) {
 	const sizeOffset = w.length;
 	w.u32(0); // chunk size — patched
 	w.u16(0x2004); // chunk type: layer
-	w.u16(1); // flags: visible
-	w.u16(0); // type: normal
-	w.u16(0); // child level
+	w.u16(flags); // 1: visible
+	w.u16(type); // 0: normal, 1: group
+	w.u16(level); // child level
 	w.u16(0); // default width
 	w.u16(0); // default height
-	w.u16(0); // blend mode (normal)
+	w.u16(blendMode); // 0: normal
 	w.u8(opacity);
 	w.zeros(3);
 	w.str(name);
@@ -108,7 +113,7 @@ export function writeLayerChunk(w, name, opacity = 255) {
 // bytes (2 per pixel for grayscale, 1 per pixel for indexed).
 export function writeRawCelChunk(
 	w,
-	{ layer, x, y, width, height, opacity = 255, rgbaPixels },
+	{ layer, x, y, width, height, opacity = 255, zIndex = 0, rgbaPixels },
 ) {
 	const sizeOffset = w.length;
 	w.u32(0); // chunk size — patched
@@ -118,7 +123,8 @@ export function writeRawCelChunk(
 	w.i16(y);
 	w.u8(opacity);
 	w.u16(0); // cel type 0 = raw image
-	w.zeros(7);
+	w.i16(zIndex);
+	w.zeros(5);
 	w.u16(width);
 	w.u16(height);
 	w.bytes(rgbaPixels);
@@ -127,16 +133,20 @@ export function writeRawCelChunk(
 }
 
 // write a linked cel referring to a previous frame's same-layer cel
-export function writeLinkedCelChunk(w, { layer, x, y, linkFrame }) {
+export function writeLinkedCelChunk(
+	w,
+	{ layer, x, y, opacity = 255, zIndex = 0, linkFrame },
+) {
 	const sizeOffset = w.length;
 	w.u32(0);
 	w.u16(0x2005);
 	w.u16(layer);
 	w.i16(x);
 	w.i16(y);
-	w.u8(255);
+	w.u8(opacity);
 	w.u16(1); // cel type 1 = linked
-	w.zeros(7);
+	w.i16(zIndex);
+	w.zeros(5);
 	w.u16(linkFrame);
 	const end = w.length;
 	patchU32WriterPart(w, sizeOffset, end - sizeOffset);
@@ -162,6 +172,36 @@ export async function writeCompressedCelChunk(
 	w.bytes(compressed);
 	const end = w.length;
 	patchU32WriterPart(w, sizeOffset, end - sizeOffset);
+}
+
+// write a palette chunk changing the colors from `first` on
+export function writePaletteChunk(w, first, colors) {
+	const sizeOffset = w.length;
+	w.u32(0);
+	w.u16(0x2019); // chunk type: palette
+	w.u32(first + colors.length);
+	w.u32(first);
+	w.u32(first + colors.length - 1);
+	w.zeros(8);
+	for (const color of colors) {
+		w.u16(0); // no name
+		w.bytes(new Uint8Array(color));
+	}
+	patchU32WriterPart(w, sizeOffset, w.length - sizeOffset);
+}
+
+// write an old palette chunk (opaque colors) changing the ones from `first` on
+export function writeOldPaletteChunk(w, first, colors) {
+	const sizeOffset = w.length;
+	w.u32(0);
+	w.u16(0x0004); // chunk type: old palette
+	w.u16(1); // 1 packet
+	w.u8(first); // entries to skip
+	w.u8(colors.length);
+	for (const color of colors) {
+		w.bytes(new Uint8Array(color.slice(0, 3)));
+	}
+	patchU32WriterPart(w, sizeOffset, w.length - sizeOffset);
 }
 
 // write a tags chunk
@@ -199,8 +239,12 @@ export async function writeFrame(w, { duration }, bodyFn) {
 
 	let chunkCount = 0;
 	await bodyFn({
-		layer: (name, opacity) => {
-			writeLayerChunk(w, name, opacity);
+		layer: (name, opacity, settings) => {
+			writeLayerChunk(w, name, opacity, settings);
+			chunkCount++;
+		},
+		palette: (first, colors) => {
+			writePaletteChunk(w, first, colors);
 			chunkCount++;
 		},
 		rawCel: (opts) => {
@@ -213,6 +257,10 @@ export async function writeFrame(w, { duration }, bodyFn) {
 		},
 		compressedCel: async (opts) => {
 			await writeCompressedCelChunk(w, opts);
+			chunkCount++;
+		},
+		oldPalette: (first, colors) => {
+			writeOldPaletteChunk(w, first, colors);
 			chunkCount++;
 		},
 		tags: (tags) => {
