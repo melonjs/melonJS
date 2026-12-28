@@ -97,6 +97,49 @@ describe("Path2D", () => {
 			]);
 		});
 
+		describe("a command written once for several sets of coordinates", () => {
+			const pointsOf = (svgPath) => {
+				path.parseSVGPath(svgPath);
+				return path.points.map(({ x, y }) => {
+					return [x, y];
+				});
+			};
+
+			it.each([
+				["L", "M 0 0 L 10 0 10 10 0 10 Z", "M 0 0 L 10 0 L 10 10 L 0 10 Z"],
+				["M, then lines", "M 0 0 10 0 10 10 Z", "M 0 0 L 10 0 L 10 10 Z"],
+				[
+					"Q",
+					"M 0 0 Q 20 0 20 20 20 40 0 40",
+					"M 0 0 Q 20 0 20 20 Q 20 40 0 40",
+				],
+				[
+					"C",
+					"M 0 0 C 10 0 20 10 20 20 20 30 10 40 0 40",
+					"M 0 0 C 10 0 20 10 20 20 C 20 30 10 40 0 40",
+				],
+				[
+					"A",
+					"M 0 50 A 25 25 0 0 1 50 50 25 25 0 0 0 100 50",
+					"M 0 50 A 25 25 0 0 1 50 50 A 25 25 0 0 0 100 50",
+				],
+				[
+					"A, with nothing after its flags",
+					"M0 50A25 25 0 0150 50 25 25 0 00100 50",
+					"M 0 50 A 25 25 0 0 1 50 50 A 25 25 0 0 0 100 50",
+				],
+			])("repeats %s", (_, short, long) => {
+				const expected = pointsOf(long);
+				expect(pointsOf(short)).toEqual(expected);
+			});
+
+			it("leaves out a last set that is not complete", () => {
+				expect(pointsOf("M 0 0 L 10 0 10 10 5")).toEqual(
+					pointsOf("M 0 0 L 10 0 L 10 10"),
+				);
+			});
+		});
+
 		it("should parse Z command and close the path", () => {
 			path.parseSVGPath("M 0 0 L 100 0 L 100 100 Z");
 			const last = path.points[path.points.length - 1];

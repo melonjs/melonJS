@@ -27,6 +27,7 @@
 - Tiled: a flipped or rotated tile stays in its cell when its tileset is drawn at the size of the map's grid (`tilerendersize="grid"`). It was moved by the difference between the two sizes: a 64px tile on a 32px grid landed one cell away (thanks @inevident)
 - Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled, and is drawn for as long as part of it is in view. It was turned around its center, which moved a 64x32 tile by 16 pixels each way
 - Noise: `"perlin"` and `"valueCubic"` values stay between -1 and 1, as documented. The highest went up to 1.44, so a tile or a color picked with one could be missing, and `"ridged"` noise had small bumps in its lowest spots (thanks @SwastikTripathi)
+- Path2D: `parseSVGPath()` draws every point of a command written once for several, as most editors and minifiers write them: `L 10 0 10 10 0 10` kept its first point only, and `M 0 0 10 0 10 10 Z` drew nothing. The flags of an arc may touch the next number (`A 25 25 0 0150 50`), where the arc ended at a wrong point (thanks @seifeddineamireche)
 
 ## [20.25.0] (melonJS 2) - _2026-12-27_
 
