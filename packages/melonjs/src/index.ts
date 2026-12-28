@@ -74,7 +74,7 @@ import Stage from "./state/stage.ts";
 import state from "./state/state.ts";
 import { boot } from "./system/bootstrap.ts";
 import { DOMContentLoaded } from "./system/dom.ts";
-import pool from "./system/legacy_pool.js";
+import pool from "./system/legacy_pool.ts";
 import save from "./system/save.ts";
 import timer from "./system/timer.ts";
 import Tween from "./tweens/tween.ts";
