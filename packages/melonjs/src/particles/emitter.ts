@@ -685,19 +685,22 @@ export default class ParticleEmitter extends Container {
 	}
 
 	/**
-	 * returns a random point on the x axis within the bounds of this emitter
-	 * @returns a random x position within the emitter bounds
+	 * returns a random point on the x axis within the spawn area, in the
+	 * emitter's own coordinates: its rotation and scale are applied after, so
+	 * the area is its `width`, not that of its bounds, which has them already
+	 * @returns a random x position, from 0 to the width of the area
 	 */
 	getRandomPointX(): number {
-		return randomFloat(0, this.getBounds().width);
+		return randomFloat(0, this.width);
 	}
 
 	/**
-	 * returns a random point on the y axis within the bounds this emitter
-	 * @returns a random y position within the emitter bounds
+	 * returns a random point on the y axis within the spawn area, in the
+	 * emitter's own coordinates (see {@link ParticleEmitter#getRandomPointX})
+	 * @returns a random y position, from 0 to the height of the area
 	 */
 	getRandomPointY(): number {
-		return randomFloat(0, this.getBounds().height);
+		return randomFloat(0, this.height);
 	}
 
 	/**
