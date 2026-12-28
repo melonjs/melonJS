@@ -2,6 +2,9 @@
 
 ## [20.26.0] (melonJS 2) - _unreleased_
 
+### Fixed
+- BitmapText: a kerning pair of the font moves its second glyph, as in BMFont. It moved the glyph after it, and nothing at the end of a line (thanks @Miaoutch)
+
 ## [20.25.1] (melonJS 2) - _2026-12-28_
 
 ### Performance

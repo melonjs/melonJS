@@ -96,6 +96,18 @@ for (const backend of [video.CANVAS, video.WEBGL]) {
 				.concat(out[3]);
 		};
 
+		it("moves the second glyph of a kerned pair, not the one after it", () => {
+			// the font kerns "A" followed by "B" by -1; each glyph advances by 6
+			const text = makeText({ text: "ABC" });
+			const draw = vi.spyOn(renderer, "drawImage");
+			text.draw(renderer);
+			expect(
+				draw.mock.calls.map((call) => {
+					return call[5];
+				}),
+			).toEqual([8, 13, 19]);
+		});
+
 		it("keeps the ordinary path and layout identical with an identity effect", () => {
 			const text = makeText({
 				text: "AB C\nABC",
