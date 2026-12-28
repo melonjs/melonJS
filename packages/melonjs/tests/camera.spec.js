@@ -991,33 +991,49 @@ describe("Camera2d", () => {
 			expect(cam.worldView.bottom).toBeCloseTo(1000, 5);
 		});
 
-		it("stays on the top left of bounds smaller than its view", () => {
+		it("keeps bounds smaller than its view in the middle", () => {
 			// sees 200 x 200 of the world, over bounds of 150 x 150
 			const cam = zoomed(0.5);
 			cam.setBounds(10, 20, 150, 150);
-			const corner = [10, 20];
-			expect([cam.pos.x, cam.pos.y]).toEqual(corner);
+			const middle = [-15, -5];
+			expect([cam.pos.x, cam.pos.y]).toEqual(middle);
 			for (const at of [-500, 0, 60, 500]) {
 				cam.moveTo(at, at);
-				expect([cam.pos.x, cam.pos.y], `moveTo ${at}`).toEqual(corner);
+				expect([cam.pos.x, cam.pos.y], `moveTo ${at}`).toEqual(middle);
 			}
 			const target = new Vector2d(0, 0);
-			for (const follow of [false, true]) {
-				if (follow) {
-					cam.follow(target, cam.AXIS.BOTH);
-				}
-				// across the level and back
-				for (const at of [10, 80, 160, 80, 10]) {
-					target.set(at, at);
-					cam.updateTarget();
-					expect([cam.pos.x, cam.pos.y], `target at ${at}`).toEqual(corner);
-				}
+			cam.follow(target, cam.AXIS.BOTH, 0.1);
+			// across the level and back
+			for (const at of [10, 80, 160, 80, 10]) {
+				target.set(at, at);
+				cam.updateTarget();
+				expect([cam.pos.x, cam.pos.y], `target at ${at}`).toEqual(middle);
 			}
 			// only the side that is too small is held
 			cam.unfollow();
 			cam.setBounds(0, 0, 1000, 150);
 			cam.moveTo(5000, 5000);
-			expect([cam.pos.x, cam.pos.y]).toEqual([800, 0]);
+			expect([cam.pos.x, cam.pos.y]).toEqual([800, -25]);
+		});
+
+		it("reaches the middle without a jump while it zooms out", () => {
+			const cam = zoomed(1);
+			cam.setBounds(0, 0, 150, 150);
+			const target = new Vector2d(140, 140);
+			cam.follow(target, cam.AXIS.BOTH, 0.1);
+			const middleOnScreen = () => {
+				return (75 - cam.pos.x) * cam.zoom;
+			};
+			let last = middleOnScreen();
+			for (let zoom = 1; zoom > 0.4; zoom -= 0.01) {
+				cam.zoom = zoom;
+				cam.updateTarget();
+				expect(Math.abs(middleOnScreen() - last), `zoom ${zoom}`).toBeLessThan(
+					3,
+				);
+				last = middleOnScreen();
+			}
+			expect(last).toBeCloseTo(50, 5);
 		});
 
 		it("centres on a renderable with focusOn when zoomed", () => {
