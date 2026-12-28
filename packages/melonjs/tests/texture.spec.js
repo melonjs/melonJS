@@ -812,6 +812,34 @@ describe("Texture", () => {
 			}
 		});
 
+		it("stands frames of different heights on the same line, at any anchor", () => {
+			for (const anchorPoint of [
+				{ x: 0.5, y: 1 },
+				{ x: 0.5, y: 0.5 },
+				{ x: 0, y: 0 },
+			]) {
+				const sprite = new Sprite(100, 100, {
+					...atlas.getAnimationSettings(["walk0001.png", "idle0001.png"]),
+					anchorPoint,
+				});
+				sprite.addAnimation("both", ["walk0001.png", "idle0001.png"]);
+				sprite.setCurrentAnimation("both");
+				const feet = [];
+				for (const frame of [0, 1]) {
+					sprite.setAnimationFrame(frame);
+					const { trim, height } = sprite.current;
+					// where the bottom of the art is drawn
+					feet.push(
+						sprite.pos.y -
+							sprite.height * sprite.anchorPoint.y +
+							(trim?.y ?? 0) +
+							height,
+					);
+				}
+				expect(feet[0], `anchor ${anchorPoint.y}`).toBeCloseTo(feet[1], 5);
+			}
+		});
+
 		it("should not add trim when all frames have the same height", () => {
 			const settings = atlas.getAnimationSettings([
 				"walk0001.png",
