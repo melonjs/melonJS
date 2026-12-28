@@ -71,6 +71,11 @@ const lerp = (a: number, b: number, t: number) => {
 	return a + (b - a) * t;
 };
 
+// clamp a single-octave sample to [-1, 1]
+const clampUnit = (n: number) => {
+	return n < -1 ? -1 : n > 1 ? 1 : n;
+};
+
 // triangle wave in [0,1] — folds the input back and forth (ping-pong fractal)
 const pingPong = (t: number) => {
 	const m = t - Math.floor(t * 0.5) * 2;
@@ -292,11 +297,13 @@ export class Noise {
 		if (this.type === "value") {
 			return this._value2d(x, y);
 		}
+		// Catmull-Rom overshoots the lattice values and the Perlin `* 1.4`
+		// scale overshoots its peaks, so clamp both to the documented [-1, 1]
 		if (this.type === "valueCubic") {
-			return this._valueCubic2d(x, y);
+			return clampUnit(this._valueCubic2d(x, y));
 		}
 		if (this.type === "perlin") {
-			return this._perlin2d(x, y);
+			return clampUnit(this._perlin2d(x, y));
 		}
 		if (this.type === "cellular") {
 			return this._cellular2d(x, y);
@@ -313,11 +320,12 @@ export class Noise {
 		if (this.type === "value") {
 			return this._value3d(x, y, z);
 		}
+		// see _single2d
 		if (this.type === "valueCubic") {
-			return this._valueCubic3d(x, y, z);
+			return clampUnit(this._valueCubic3d(x, y, z));
 		}
 		if (this.type === "perlin") {
-			return this._perlin3d(x, y, z);
+			return clampUnit(this._perlin3d(x, y, z));
 		}
 		if (this.type === "cellular") {
 			return this._cellular3d(x, y, z);

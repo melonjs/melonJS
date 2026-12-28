@@ -96,6 +96,34 @@ describe("Noise", () => {
 		}
 	});
 
+	it("perlin and valueCubic samples stay in [-1, 1]", () => {
+		// the Perlin `* 1.4` scale and the Catmull-Rom overshoot both went past
+		// 1 (up to about 1.39 and 1.29); in ridged mode `1 - |n|` then turned
+		// negative and those peaks folded back up into false ridges
+		for (const type of ["perlin", "valueCubic"]) {
+			for (const fractalType of ["none", "fbm", "ridged"]) {
+				const n = new Noise({
+					type,
+					fractalType,
+					octaves: fractalType === "none" ? 1 : 3,
+					seed: 3,
+					frequency: 0.05,
+				});
+				let max2 = 0;
+				let max3 = 0;
+				for (let i = 0; i < 20000; i++) {
+					const x = (i * 7.31) % 1000;
+					const y = (i * 3.17) % 1000;
+					const z = (i * 5.13) % 1000;
+					max2 = Math.max(max2, Math.abs(n.getNoise2d(x, y)));
+					max3 = Math.max(max3, Math.abs(n.getNoise3d(x, y, z)));
+				}
+				expect(max2, `${type} ${fractalType} 2D`).toBeLessThanOrEqual(1);
+				expect(max3, `${type} ${fractalType} 3D`).toBeLessThanOrEqual(1);
+			}
+		}
+	});
+
 	it("`scale` is an alias for 1 / frequency", () => {
 		const byScale = new Noise({ seed: 8, scale: 50 });
 		const byFreq = new Noise({ seed: 8, frequency: 1 / 50 });
