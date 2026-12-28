@@ -3,7 +3,7 @@
 ## [20.25.1] (melonJS 2) - _unreleased_
 
 ### Performance
-- Pools: every pool, the engine's own (`getPool()`, vectors, matrices, shapes, tweens, particles) and yours (`createPool()`), lends an object again about 10 times faster, and makes a new one about 7 times faster
+- Pools: every pool, the engine's own (`getPool()`, vectors, matrices, shapes, tweens, particles) and yours (`createPool()`), lends an object again about 10 times faster, and makes a new one about 7 times faster. In a game: a Tiled level with 1,500 objects loads in less than half the time, and filled paths take a third less
 - Geometry: `clone()` takes the copy from the pool of its class for every shape that has one, as `Polygon`, `Ellipse` and `Sphere` did. Given back with `getPool(name).release()`, a clone of a `Rect`, a `RoundRect` or a `Box3d` is 28 to 45 times faster than before
 
 ### Fixed
