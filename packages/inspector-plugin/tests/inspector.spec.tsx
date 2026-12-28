@@ -28,6 +28,7 @@ import {
 	vi,
 } from "vitest";
 import { page } from "vitest/browser";
+import packageJson from "../package.json" with { type: "json" };
 import type { ScreenRect } from "../src/geometry/screenBounds.ts";
 import { InspectorPlugin, pickAll } from "../src/index.ts";
 import { ProfilerData } from "../src/perf/profilerData.ts";
@@ -1080,6 +1081,18 @@ describe.each([
 			expect(inspector.selection.target).toBe(front);
 			expect(dock("inspector")?.hidden).toBe(false);
 			expect(dock("scene")?.hidden).toBe(true);
+		});
+
+		it("shows its version next to its name when there is room", async () => {
+			inspector.open();
+			const version = document.querySelector<HTMLElement>(".mji-version");
+			expect(version?.getBoundingClientRect().width).toBe(0);
+			await page.viewport(1280, 800);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			expect(version?.getBoundingClientRect().width).toBeGreaterThan(0);
+			expect(
+				document.querySelector(".mji-toolbar .mji-title")?.textContent,
+			).toBe(`melonJS Inspector ${packageJson.version}`);
 		});
 
 		it("keeps the top bar to the play control, the pointer's owner and the way out", () => {

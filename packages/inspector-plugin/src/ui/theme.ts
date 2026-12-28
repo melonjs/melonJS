@@ -66,6 +66,7 @@ const CSS = `
 .mji-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; margin-right: 8px; white-space: nowrap; }
 .mji-logo { flex: none; width: 16px; height: 16px; }
 .mji-title b { color: var(--mji-brand); font-weight: 600; }
+.mji-version { color: var(--mji-dim); font-weight: 400; }
 .mji-spacer { flex: 1; }
 
 .mji-button {

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.0] - _unreleased_
+
+### Added
+- Toolbar: the version of the inspector is shown next to its name
+
 ## [0.4.1] - _2026-12-27_
 
 ### Fixed
