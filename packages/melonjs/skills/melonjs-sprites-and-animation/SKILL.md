@@ -96,6 +96,10 @@ With both `next` and `onComplete`, the callback runs first and the chained
 animation starts with none of its own, so a one-off action (a pickup, an
 attack) needs no manual switch back to idle.
 
+The callback may also select the animation itself, for a choice made when this one
+ends: `onComplete: () => hero.setCurrentAnimation(hurt ? "limp" : "idle")`. The
+same goes for `onended`. Before 20.25.1 an animation selected that way did not play.
+
 `sprite.onended = fn` is the one callback that is not tied to an animation: it
 is called at every cycle end, whichever animation is playing, and when a video
 sprite reaches the end of its video. `Sprite3d` and `GLTFModel` have the same
@@ -140,7 +144,7 @@ many it kept.
 | Aseprite **JSON export** | same as TexturePacker — the format is detected from `meta.app` |
 | another tool writing either layout (spritesheet.dev, your own exporter) | same call. Since 20.18 an unknown `meta.app` is recognised from the file's structure: `meta.frameTags` reads as Aseprite, frames with a `frame` rectangle as TexturePacker. Before, it threw `Unknown texture atlas format` |
 | an XML description, `<TextureAtlas>` with a `<SubTexture>` per frame, as Kenney's packs have beside each sheet (20.24) | asset type `"xml"`, then `new TextureAtlas(loader.getXML(name), loader.getImage(name))`. The regions keep the names of the file, its `.png` included: `"car_red_1.png"` |
-| Aseprite **`.aseprite` / `.ase` binary** | loader type `"aseprite"`, which stores the composited image *and* a JSON sidecar under the one asset name. Hidden layers are left out, and the opacity of a layer and of a cel is applied; the opacity of a group and blend modes other than Normal are not: flatten those in Aseprite |
+| Aseprite **`.aseprite` / `.ase` binary** | loader type `"aseprite"`, which stores the composited image *and* a JSON sidecar under the one asset name. The layers are drawn together as in Aseprite: opacity, blend modes, groups, the z-index of a cel. Hidden and reference layers are left out. A file with a tilemap layer fails to load: convert it to a normal layer in Aseprite |
 | ShoeBox | JSON export using the melonJS exporter settings file; same call as TexturePacker |
 | fixed-cell spritesheet | `new TextureAtlas({ framewidth, frameheight, anchorPoint }, loader.getImage(name))` |
 | multi-page | pass an array of atlas JSON objects as the first argument |
