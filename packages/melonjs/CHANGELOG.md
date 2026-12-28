@@ -3,37 +3,37 @@
 ## [20.25.1] (melonJS 2) - _unreleased_
 
 ### Performance
-- Smoother action: in a game that creates and removes objects all the time, such as bullets, a frame takes about **8%** less time on average and the slowest ones about **70%** less, so fewer visible hitches (40 new bullets a frame: 4.5 to 4.2 ms on average, 16 to 5 ms for the slowest)
+- Smoother action: with objects created and removed all the time, such as bullets, a frame takes about **8%** less time on average, and the slowest ones about **70%** less (40 new bullets a frame: 4.5 to 4.2 ms, slowest 16 to 5 ms)
 - Level loading: about **55%** less time for a Tiled level with many objects (1,500 objects and 10,000 tiles: 25.6 to 11.3 ms)
-- Shapes: outlines and SVG paths take up to **50%** less time to draw, dashed outlines about **40%** less and filled paths about **30%** less (average frame: 1,000 `strokeRect()` 1.9 to 1.0 ms, 1,000 `strokeEllipse()` 6.8 to 3.6 ms, 100 SVG paths 12.0 to 6.2 ms, 300 filled paths 6.6 to 4.5 ms)
-- Sprites: about **50%** less time to create and add them, for a big wave or a new scene (10,000 sprites: 78 to 38 ms)
-- Tweens: when many are started all the time, a frame takes about **40%** less time on average and the slowest ones about **80%** less (200 new ones a frame: 0.93 to 0.58 ms on average, 6.7 to 1.3 ms for the slowest)
-- Tile picking: finding the tile under the pointer, or under any point, takes about **40%** less time on hexagonal and isometric maps (2,000 lookups on a hexagonal one: 2.1 to 1.3 ms)
-- Pools: for your own code, `getPool()` and `createPool()` take about **90%** less time to lend an object again, and about **85%** less to make a new one. `clone()` now uses the pool for every shape that has one: given back with `getPool(name).release()`, a clone of a `Rect`, a `RoundRect` or a `Box3d` takes over **95%** less time
+- Shapes: up to **50%** less time to draw outlines and SVG paths, about **40%** less for dashed outlines and **30%** less for filled paths (1,000 `strokeRect()`: 1.9 to 1.0 ms)
+- Sprites: about **50%** less time to create and add them (10,000 sprites: 78 to 38 ms)
+- Tweens: when many are started all the time, a frame takes about **40%** less time on average, and the slowest ones about **80%** less (200 new ones a frame: 0.93 to 0.58 ms, slowest 6.7 to 1.3 ms)
+- Tile picking: about **40%** less time to find the tile under the pointer on hexagonal and isometric maps
+- Pools: `getPool()` and `createPool()` take about **90%** less time to lend an object again. `clone()` uses the pool for every shape that has one: give the copy back with `getPool(name).release()`
 
 ### Fixed
-- Loader: the loading bar also follows the shaders being compiled, the engine's and the ones you preload, step by step. It only counted the files, so on a first visit it was full, and looked stuck, for almost two seconds with WebGL. `LOADER_PROGRESS` now reaches 1 when everything is ready, just before `LOADER_COMPLETE`, so a loading screen of your own gets this too
-- Physics: a shape that several bodies share, through one `bodyDef` for instance, keeps its settings when one of them is destroyed. The others lost its `isTrigger`, collision type and mask, and a `clone()` of a `Polygon`, an `Ellipse` or a `Sphere` could be handed out again while still in use
-- Geometry: added the missing pools of the 3D shapes to `getPool()`: `"sphere"`, `"box3d"` and `"capsule3d"`
-- RoundRect: `scale()` and `scaleV()` scale its `width`, `height` and `radius`. Only its points were, so `contains()`, `right`, `clone()` and what draws it kept the old size, and setting any of the three put the points back (thanks @seifeddineamireche)
-- Path2D: `H` and `V` in `parseSVGPath()` draw to the coordinate they are given, as in SVG and in a browser's `Path2D`, not that far from the pen: `M 10 10 H 100 V 100 H 10 Z` is a square. A path written around the old reading needs the coordinate itself: `M 10 20 H 40` where it had `H 30` (thanks @seifeddineamireche)
-- Path2D: `parseSVGPath()` draws every point of a command written once for several, as most editors and minifiers write them: `L 10 0 10 10 0 10` kept its first point only, and `M 0 0 10 0 10 10 Z` drew nothing. The flags of an arc may touch the next number (`A 25 25 0 0150 50`), where the arc ended at a wrong point (thanks @seifeddineamireche)
-- Input: with two keys bound to one locked action (`bindKey(KEY.UP, "jump", true)` and `bindKey(KEY.SPACE, "jump", true)`), a tap on one while the other is held no longer lets go of the action. `keyStatus()` turned false with a key still down, and the lock opened, so the next tap counted as a new press (thanks @seifeddineamireche)
-- Input: `unbindKey()` leaves the lock of an action another key is still bound to. With two keys on `"jump"`, unbinding one made the other repeat on every frame while held, and unbinding it while it was down swallowed the next press of the other (thanks @seifeddineamireche)
-- Physics: a circle no longer hits the empty space beside a corner of a polygon whose last point is its first one again, or that has the same point twice in a row. That collision threw a solid ball out of the game. And a shape with no length, such as a `Line` whose two ends meet, no longer hits a circle away from it (thanks @seifeddineamireche)
-- Ellipse: one with no size, such as a 0 x 0 ellipse object in Tiled, is a point with finite bounds. Its radii and bounds were `NaN`: its body went through every rectangle and polygon, and could hit an ellipse it did not touch (thanks @seifeddineamireche)
-- Pools: `pool.purge()`, of the deprecated `pool`, leaves a class registered without recycling as it is. Its objects were recycled from then on
-- Tiled: an animated tile of an image collection plays its animation in a tile layer, as it already did as a tile object. It stood still on its own image (thanks @seifeddineamireche)
-- Tiled: a map with an animated tile whose frames all last 0 ms, which Tiled accepts, no longer freezes the game. The animation stops on a frame of 0 ms, in a tile layer and as a tile object, as it does in Tiled (thanks @seifeddineamireche)
-- Input: a `Draggable`, or a UI element with `isDraggable`, follows the finger that grabbed it. It followed every finger on the screen, so a thumb on a joystick, or a second object dragged at the same time, pulled it away (thanks @seifeddineamireche)
-- TextureAtlas: a frame is found in an atlas image that has another size than its file gives, such as a half-size export: by `Sprite3d` and `Trail`, by a `Sprite` whose frame is packed turned, and on Canvas by every `Sprite`. They drew another part of the image
-- TextureAtlas: `getUVs(name)` gives the place in the image of a frame packed turned. Its width and height were swapped
-- Mesh: `toCanvas()` draws the mesh as the screen does, the nearest faces in front and with its `tint`. It drew the faces in the order they are listed, and without the tint
-- Text: a `size` in `pt`, `em` or `ex` is measured as large as it is drawn. The lines of a text in `pt` overlapped and its bounds cut it off (18pt is 24 pixels, and was taken for 13.5), and the lines of one in `em` or `ex` were too far apart (1.5em is 15 pixels, and was taken for 36) (thanks @seifeddineamireche)
-- Tiled: a flipped or rotated tile stays in its cell when its tileset is drawn at the size of the map's grid (`tilerendersize="grid"`). It was moved by the difference between the two sizes: a 64px tile on a 32px grid landed one cell away (thanks @inevident)
-- Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled, and is drawn for as long as part of it is in view. It was turned around its center, which moved a 64x32 tile by 16 pixels each way
-- Noise: `"perlin"` and `"valueCubic"` values stay between -1 and 1, as documented. The highest went up to 1.44, so a tile or a color picked with one could be missing, and `"ridged"` noise had small bumps in its lowest spots (thanks @SwastikTripathi)
-- Loader: the opacity of a layer in an `.aseprite` file is applied. Only the opacity of the cel was, so a layer set to 50% was drawn opaque (thanks @Miaoutch)
+- Loader: the loading bar also follows the shaders being compiled, yours included. It was full, and looked stuck, until they were ready
+- Loader: the opacity of a layer in an `.aseprite` file is applied. A shadow or a glow set to 50% was drawn opaque (thanks @Miaoutch)
+- Text: the lines of a text sized in `pt` no longer overlap, and those in `em` or `ex` are no longer too far apart: the size is measured as it is drawn (18pt is 24 pixels, 1.5em is 15) (thanks @seifeddineamireche)
+- Path2D: `H` and `V` in `parseSVGPath()` go to the coordinate given, as in SVG, not that far from the pen. A path written around the old reading needs changing: `M 10 20 H 40` where it had `H 30` (thanks @seifeddineamireche)
+- Path2D: `parseSVGPath()` reads paths in the short form editors export, with one command for several points (`L 10 0 10 10`) and arc flags with no space after them. Only the first point was drawn (thanks @seifeddineamireche)
+- Input: a tap on one key of a locked action no longer releases it while another key holds it (thanks @seifeddineamireche)
+- Input: `unbindKey()` keeps the lock of an action another key is still bound to. That key repeated on every frame while held (thanks @seifeddineamireche)
+- Input: a `Draggable`, or a UI element with `isDraggable`, only follows the finger that grabbed it (thanks @seifeddineamireche)
+- Physics: a shape shared by several bodies, through one `bodyDef` for instance, keeps its settings when one of them is destroyed
+- Physics: a circle no longer hits the empty space beside a polygon that has the same point twice in a row, nor a `Line` with no length away from it (thanks @seifeddineamireche)
+- Ellipse: one with no size, such as a 0 x 0 object in Tiled, collides as a point. It went through rectangles and polygons, and could hit an ellipse it did not touch (thanks @seifeddineamireche)
+- RoundRect: `scale()` also scales its `width`, `height` and `radius`. It was drawn at its old size (thanks @seifeddineamireche)
+- Tiled: a flipped or rotated tile stays in its cell with `tilerendersize="grid"` (thanks @inevident)
+- Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled
+- Tiled: an animated tile of an image collection plays its animation in a tile layer (thanks @seifeddineamireche)
+- Tiled: an animation with only frames of 0 ms no longer freezes the game. It stops on a frame of 0 ms, as in Tiled (thanks @seifeddineamireche)
+- TextureAtlas: a frame is drawn from the right place when the image has another size than its file gives, such as a half-size export
+- TextureAtlas: `getUVs(name)` no longer swaps the width and height of a frame packed turned
+- Mesh: `toCanvas()` draws the nearest faces in front, and with the mesh's `tint`
+- Noise: `"perlin"` and `"valueCubic"` values stay between -1 and 1, as documented. They went up to 1.44 (thanks @SwastikTripathi)
+- Pools: added the missing `"sphere"`, `"box3d"` and `"capsule3d"` to `getPool()`
+- Pools: `purge()` of the deprecated `pool` no longer turns on recycling for a class registered without it
 
 ## [20.25.0] (melonJS 2) - _2026-12-27_
 
