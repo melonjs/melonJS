@@ -160,13 +160,15 @@ export function parseMTL(text, basePath) {
 		}
 
 		switch (keyword) {
-			case "newmtl":
+			case "newmtl": {
 				if (!parts[1]) {
 					console.warn("MTL: newmtl missing material name, skipping");
 					break;
 				}
+				// a name may contain spaces, and `usemtl` in the OBJ keeps them
+				const name = parts.slice(1).join(" ");
 				current = {
-					name: parts[1],
+					name,
 					Kd: [1, 1, 1],
 					Ke: [0, 0, 0],
 					// no specular by default: an MTL that declares none must
@@ -205,8 +207,9 @@ export function parseMTL(text, basePath) {
 					map_d: null,
 					map_bump: null,
 				};
-				materials[parts[1]] = current;
+				materials[name] = current;
 				break;
+			}
 
 			case "Kd":
 				if (current) {
