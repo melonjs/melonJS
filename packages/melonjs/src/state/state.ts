@@ -668,6 +668,15 @@ const state = {
 
 			// publish the pause event
 			emit(STATE_PAUSE);
+		} else if (_freezeStartedPause) {
+			// only a freeze holds the game: from here on this pause does, and
+			// the end of the freeze leaves it, with the music as asked here
+			_freezeStartedPause = false;
+			if (music && !_freezeMusic) {
+				pauseTrack();
+			} else if (!music && _freezeMusic) {
+				resumeTrack();
+			}
 		}
 	},
 
@@ -724,7 +733,8 @@ const state = {
 	 *   freeze is *extended* to whichever end-time is later (calls do not
 	 *   stack). The `music` flag from the initial call is preserved.
 	 * - If the game was already paused when `freeze()` was called, the freeze
-	 *   timer will *not* unpause it on expiry — the game stays paused.
+	 *   timer will *not* unpause it on expiry — the game stays paused. The
+	 *   same goes for a game paused with `state.pause()` during the freeze.
 	 * - Calling `state.resume()` or `state.stop()` while a freeze is active
 	 *   cancels the timer and resolves the returned promise immediately.
 	 * - The freeze also ends when the window loses focus (BLUR) since
