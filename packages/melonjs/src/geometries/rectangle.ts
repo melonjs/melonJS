@@ -165,11 +165,13 @@ export class Rect extends Polygon {
 	}
 
 	/**
-	 * clone this rectangle
+	 * clone this rectangle. The copy comes from
+	 * `getPool("rectangle")`: `release()` it there once done with it, and a later
+	 * clone uses it again
 	 * @returns new rectangle
 	 */
 	override clone() {
-		return new Rect(this.left, this.top, this.width, this.height);
+		return rectPool.get(this.left, this.top, this.width, this.height);
 	}
 
 	/**

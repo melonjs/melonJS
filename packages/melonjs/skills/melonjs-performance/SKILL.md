@@ -97,6 +97,21 @@ const ready = Array.from({ length: 5 }, () => aliens.get());
 ready.forEach((alien) => aliens.release(alien));
 ```
 
+Shapes, vectors, matrices and colors have a pool already: `getPool("rectangle")`,
+`"roundedRectangle"`, `"polygon"`, `"line"`, `"ellipse"`, `"point"`, `"sphere"`,
+`"box3d"`, `"capsule3d"`, `"vector2d"` and so on. `clone()` takes the copy from
+there, so give it back when done with it, which is what makes the next one
+cheap. A shape given to a body goes back by itself when the last body that has it
+is destroyed:
+
+```js
+import { getPool } from "melonjs";
+
+const area = zone.clone();                 // from getPool("rectangle")
+// ...
+getPool("rectangle").release(area);        // and never touch `area` again
+```
+
 Give what comes and goes a `Container` of its own (`course`, `bullets`): its
 children are then exactly what is in play, so clearing it, or looking for what
 fell behind, is a loop over `getChildren()` (a copy of it, when removing).

@@ -425,7 +425,9 @@ export class Ellipse {
 	}
 
 	/**
-	 * clone this Ellipse
+	 * clone this Ellipse. The copy comes from
+	 * `getPool("ellipse")`: `release()` it there once done with it, and a later
+	 * clone uses it again
 	 * @returns new Ellipse
 	 */
 	clone() {

@@ -199,8 +199,9 @@ export class Sphere {
 	/**
 	 * Deep copy of this sphere. The clone shares NOTHING with the
 	 * original — independent `pos` Vector3d, independent AABB cache.
-	 * Pulls from {@link spherePool} so back-to-back clones are
-	 * allocation-free.
+	 * It comes from `getPool("sphere")`: `release()` it there once done with
+	 * it, and a later clone uses it again.
+	 * @returns a new Sphere
 	 */
 	clone() {
 		return spherePool.get(this.pos.x, this.pos.y, this.pos.z, this.radius);

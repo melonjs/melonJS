@@ -92,11 +92,13 @@ export class Line extends Polygon {
 	}
 
 	/**
-	 * clone this line segment
+	 * clone this line segment. The copy comes from
+	 * `getPool("line")`: `release()` it there once done with it, and a later
+	 * clone uses it again
 	 * @returns new Line
 	 */
 	override clone() {
-		return new Line(
+		return linePool.get(
 			this.pos.x,
 			this.pos.y,
 			this.points.map((point) => point.clone()) as LineVertices,

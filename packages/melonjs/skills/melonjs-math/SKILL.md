@@ -44,16 +44,17 @@ does not. The names are the only clue; nothing in the call site shows it.
 
 `clone()` is `vector3dPool.get(...)`. A pool is fast when instances come back:
 `get()` takes a free one and resets it. Nothing comes back on its own, so a
-clone that is simply dropped makes `get()` miss, construct, and write two
-registry entries.
+clone that is simply dropped makes `get()` miss, construct, and mark the new
+object as the pool's.
 
 Measured, 3M operations:
 
 | | |
 |---|---|
-| `out.copy(a).cross(b)` | 39ms |
-| `new Vector3d(ax, ay, az).cross(b)` | 37ms |
-| `a.clone().cross(b)` | **2919ms** |
+| `out.copy(a).cross(b)` | 18ms |
+| `new Vector3d(ax, ay, az).cross(b)` | 18ms |
+| `a.clone()`, `cross(b)`, then `release()` | 187ms |
+| `a.clone().cross(b)`, dropped | **379ms** |
 
 So:
 
