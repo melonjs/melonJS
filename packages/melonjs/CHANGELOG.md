@@ -1,6 +1,8 @@
 # Changelog
 
-## [20.25.1] (melonJS 2) - _unreleased_
+## [20.26.0] (melonJS 2) - _unreleased_
+
+## [20.25.1] (melonJS 2) - _2026-12-28_
 
 ### Performance
 - Smoother action: with objects created and removed all the time, such as bullets, a frame takes about **8%** less time on average, and the slowest ones about **70%** less (40 new bullets a frame: 4.5 to 4.2 ms, slowest 16 to 5 ms)
@@ -18,7 +20,6 @@
 - Text: the lines of a text sized in `pt` no longer overlap, and those in `em` or `ex` are no longer too far apart: the size is measured as it is drawn (18pt is 24 pixels, 1.5em is 15) (thanks @seifeddineamireche)
 - Path2D: `H` and `V` in `parseSVGPath()` go to the coordinate given, as in SVG, not that far from the pen. A path written around the old reading needs changing: `M 10 20 H 40` where it had `H 30` (thanks @seifeddineamireche)
 - Path2D: `parseSVGPath()` reads paths in the short form editors export, with one command for several points (`L 10 0 10 10`) and arc flags with no space after them. Only the first point was drawn (thanks @seifeddineamireche)
-- Tiled: a list property can hold classes and other lists in a TMX file too. Their items came as `undefined` (thanks @seifeddineamireche)
 - Timer: a pauseable interval shorter than a frame no longer goes on firing while the game is paused (thanks @seifeddineamireche)
 - Input: a tap on one key of a locked action no longer releases it while another key holds it (thanks @seifeddineamireche)
 - Input: `unbindKey()` keeps the lock of an action another key is still bound to. That key repeated on every frame while held (thanks @seifeddineamireche)
@@ -30,6 +31,7 @@
 - Ellipse: one with no size, such as a 0 x 0 object in Tiled, collides as a point. It went through rectangles and polygons, and could hit an ellipse it did not touch (thanks @seifeddineamireche)
 - RoundRect: `scale()` also scales its `width`, `height` and `radius`. It was drawn at its old size (thanks @seifeddineamireche)
 - Sprite, GLTFModel: an animation started from `onComplete` or `onended` plays. It stayed on its last frame, or ended at once (thanks @seifeddineamireche)
+- Sprite: a video that does not loop stops at its end. Without an `onended`, it started again forever (thanks @seifeddineamireche)
 - Tiled: a flipped or rotated tile stays in its cell with `tilerendersize="grid"` (thanks @inevident)
 - Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled
 - Tiled: an animated tile of an image collection plays its animation in a tile layer (thanks @seifeddineamireche)
@@ -38,7 +40,6 @@
 - UISlider: a decimal `step` reaches the end of the range. From 0 to 0.3 by 0.1, it stopped at 0.2 (thanks @seifeddineamireche)
 - TextureAtlas: a frame is drawn from the right place when the image has another size than its file gives, such as a half-size export
 - TextureAtlas: `getUVs(name)` no longer swaps the width and height of a frame packed turned
-- Sprite: a video that does not loop stops at its end. Without an `onended`, it started again forever (thanks @seifeddineamireche)
 - Mesh: `toCanvas()` draws the nearest faces in front, and with the mesh's `tint`
 - Mesh: a material whose name has a space, such as `newmtl Dark Wood`, keeps its color and texture (thanks @ahad-hossin)
 - Noise: `"perlin"` and `"valueCubic"` values stay between -1 and 1, as documented. They went up to 1.44 (thanks @SwastikTripathi)
