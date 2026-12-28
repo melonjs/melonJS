@@ -324,18 +324,6 @@ export function playOn(name: string, target: Renderable): void {
 // ── At the craft, where the listener already is ──────────────────────────
 
 /**
- * A random take other than `last`, the others all equally likely. Stepping
- * to the next take on a repeat made that one twice as likely as the rest.
- */
-function pickOther(last: number, count: number): number {
-	if (last < 0 || count < 2) {
-		return Math.floor(Math.random() * count);
-	}
-	const pick = Math.floor(Math.random() * (count - 1));
-	return pick >= last ? pick + 1 : pick;
-}
-
-/**
  * The gun.
  *
  * A clip, not `audio.tone`: the synthesised one read as a toy, because a
@@ -343,14 +331,12 @@ function pickOther(last: number, count: number): number {
  * have no delay line to make one with. Five takes, and never the same one
  * twice in a row — an immediate repeat is the thing the ear catches.
  */
-let _lastLaser = -1;
-/** and the hunter's own, so the two guns do not pull from one another */
-let _lastHunterLaser = -1;
 export function playFire(): void {
-	const pick = pickOther(_lastLaser, LASER_SOUNDS.length);
-	_lastLaser = pick;
-	audio.play(LASER_SOUNDS[pick], false, null, LASER_VOLUME);
+	audio.playRandom(LASER_SOUNDS, { volume: LASER_VOLUME });
 }
+
+/** the hunter's own copy, so the two guns do not pull from one another */
+const HUNTER_LASER_SOUNDS = [...LASER_SOUNDS];
 
 /**
  * When the effect now playing ends, and how big it was.
@@ -459,17 +445,14 @@ export function playShieldHit(): void {
  * than the player and its shots arrive from off screen: see
  * {@link HUNTER_LASER_RATE}.
  *
- * The rate is set on the returned voice rather than on the sound, which would
- * pitch the player's own gun down with it.
+ * The rate is given to this one voice rather than set on the sound, which
+ * would pitch the player's own gun down with it.
  */
 export function playHunterFire(): void {
-	const pick = pickOther(_lastHunterLaser, LASER_SOUNDS.length);
-	_lastHunterLaser = pick;
-	const name = LASER_SOUNDS[pick];
-	const id = audio.play(name, false, null, LASER_VOLUME * HUNTER_LASER_VOLUME);
-	if (typeof id === "number") {
-		audio.rate(name, HUNTER_LASER_RATE, id);
-	}
+	audio.playRandom(HUNTER_LASER_SOUNDS, {
+		volume: LASER_VOLUME * HUNTER_LASER_VOLUME,
+		rate: HUNTER_LASER_RATE,
+	});
 }
 
 /**

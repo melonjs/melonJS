@@ -496,6 +496,10 @@ export default class Particle extends Renderable {
 		if (this.startScale > this.endScale) {
 			scale *= ageRatio;
 			scale = scale < this.endScale ? this.endScale : scale;
+		} else if (this.startScale === 0) {
+			// nothing to divide: 0 stays 0 at any age, and the particle was
+			// never seen. It grows evenly instead, as one that shrinks to 0 does
+			scale = this.endScale * (1 - ageRatio);
 		} else if (this.startScale < this.endScale) {
 			scale /= ageRatio;
 			scale = scale > this.endScale ? this.endScale : scale;

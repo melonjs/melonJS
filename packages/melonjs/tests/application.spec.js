@@ -731,6 +731,24 @@ describe("Application", () => {
 			expect(state.isPaused()).toBe(false);
 		});
 
+		it("a pause asked for during a freeze outlasts it", async () => {
+			vi.useFakeTimers();
+			const done = app.freeze(80);
+			app.pause();
+			await vi.advanceTimersByTimeAsync(80);
+			await done;
+			expect(state.isPaused()).toBe(true);
+
+			// a further freeze is not the owner of that pause either
+			const other = app.freeze(80);
+			await vi.advanceTimersByTimeAsync(80);
+			await other;
+			expect(state.isPaused()).toBe(true);
+
+			app.resume();
+			expect(state.isPaused()).toBe(false);
+		});
+
 		it("focus brings back a game that lost it during a freeze", async () => {
 			vi.useFakeTimers();
 			const { emit, BLUR, FOCUS } = await import("../src/system/event.ts");

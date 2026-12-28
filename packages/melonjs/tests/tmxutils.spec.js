@@ -1334,6 +1334,38 @@ describe("TMXUtils", () => {
 				expect(result.properties.scores).toEqual([100, 200, 300]);
 			});
 
+			it("should parse a list of classes, and of lists", () => {
+				const xml = makeXml(`
+					<map>
+						<properties>
+							<property name="loot" type="list">
+								<item type="class" propertytype="Item">
+									<properties>
+										<property name="name" value="sword"/>
+										<property name="damage" type="int" value="10"/>
+									</properties>
+								</item>
+								<item type="class" propertytype="Item"/>
+								<item type="list">
+									<item type="int" value="1"/>
+									<item type="int" value="2"/>
+								</item>
+								<item type="list"/>
+								<item value="gold"/>
+							</property>
+						</properties>
+					</map>
+				`);
+				const result = parse(xml);
+				expect(result.properties.loot).toEqual([
+					{ name: "sword", damage: 10 },
+					{},
+					[1, 2],
+					[],
+					"gold",
+				]);
+			});
+
 			it("should parse a list of floats", () => {
 				const xml = makeXml(`
 					<map>

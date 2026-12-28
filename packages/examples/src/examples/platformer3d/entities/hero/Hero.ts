@@ -135,8 +135,7 @@ export class Hero extends GLTFModel {
 		velocity.y = -BOUNCE_SPEED;
 		adapter.setVelocity(this, velocity);
 		this.jumping.bounced();
-		audio.play("jump", false, null, 0.7);
-		audio.rate("jump", 0.75);
+		audio.play("jump", { volume: 0.7, rate: 0.75 });
 		return true;
 	}
 
@@ -203,8 +202,7 @@ export class Hero extends GLTFModel {
 	 */
 	private leaveGround(pitch: number) {
 		this.grounded = false;
-		audio.play("jump", false, null, 0.7);
-		audio.rate("jump", pitch);
+		audio.play("jump", { volume: 0.7, rate: pitch });
 		this.host.dust(this.feet(), 5);
 		if (this.isCurrentAnimation("jump")) {
 			this.setAnimationTime(0);

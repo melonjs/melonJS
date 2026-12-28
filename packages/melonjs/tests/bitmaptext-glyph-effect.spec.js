@@ -11,6 +11,7 @@ import {
 	Application,
 	BitmapText,
 	boot,
+	Color,
 	video,
 	WebGLRenderer,
 } from "../src/index.js";
@@ -263,6 +264,16 @@ for (const backend of [video.CANVAS, video.WEBGL]) {
 			text.visibleCharacters = 0;
 			text.draw(renderer);
 			expect(seen).toEqual([]);
+		});
+
+		it("a new fillStyle asks for a redraw, as a new tint does", () => {
+			const text = makeText();
+			for (const value of ["#ff4040", new Color(255, 255, 255)]) {
+				text.isDirty = false;
+				text.fillStyle = value;
+				expect(text.isDirty).toBe(true);
+			}
+			expect(text.tint.toHex()).toBe("#FFFFFF");
 		});
 
 		it("advances time on updates, dirties the scene without changing layout, and redraws after removal", () => {

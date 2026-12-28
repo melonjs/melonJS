@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { getSoundOrThrow } from "../src/audio/state.ts";
 import { audio } from "../src/index.js";
 
@@ -792,6 +792,106 @@ describe("audio", () => {
 				expect(voice._volume).toBeCloseTo(0, 1);
 				audio.unload("fade-real");
 			});
+		});
+	});
+
+	describe("playRandom", () => {
+		const TAKES = ["take0", "take1", "take2", "take3"];
+		let played;
+
+		beforeAll(async () => {
+			for (const name of TAKES) {
+				await loadClip(name);
+			}
+		});
+
+		const record = () => {
+			played = [];
+			for (const name of TAKES) {
+				const sound = getSoundOrThrow(name);
+				const original = sound.play.bind(sound);
+				vi.spyOn(sound, "play").mockImplementation((...args) => {
+					played.push(name);
+					return original(...args);
+				});
+			}
+		};
+
+		afterEach(() => {
+			vi.restoreAllMocks();
+			for (const name of TAKES) {
+				audio.stop(name);
+			}
+		});
+
+		it("never plays the same take twice in a row", () => {
+			record();
+			const list = [...TAKES];
+			for (let i = 0; i < 100; i++) {
+				audio.playRandom(list);
+			}
+			expect(played).toHaveLength(100);
+			for (let i = 1; i < played.length; i++) {
+				expect(played[i]).not.toBe(played[i - 1]);
+			}
+		});
+
+		it("gives every other take the same share", () => {
+			record();
+			const random = vi.spyOn(Math, "random");
+			for (let last = 0; last < TAKES.length; last++) {
+				const next = [0.1, 0.5, 0.9].map((value) => {
+					const list = [...TAKES];
+					random.mockReturnValueOnce((last + 0.5) / TAKES.length);
+					audio.playRandom(list);
+					expect(played.at(-1)).toBe(TAKES[last]);
+					random.mockReturnValueOnce(value);
+					audio.playRandom(list);
+					return played.at(-1);
+				});
+				expect(next).toEqual(
+					TAKES.filter((name) => {
+						return name !== TAKES[last];
+					}),
+				);
+			}
+		});
+
+		it("plays a list of one each time", () => {
+			record();
+			const list = [TAKES[0]];
+			audio.playRandom(list);
+			audio.playRandom(list);
+			expect(played).toEqual([TAKES[0], TAKES[0]]);
+		});
+
+		it("throws on an empty list", () => {
+			expect(() => {
+				return audio.playRandom([]);
+			}).toThrow("at least one clip name");
+		});
+
+		it("remembers the last take of each list apart", () => {
+			record();
+			vi.spyOn(Math, "random").mockReturnValue(0);
+			audio.playRandom([...TAKES]);
+			audio.playRandom([...TAKES]);
+			expect(played).toEqual([TAKES[0], TAKES[0]]);
+		});
+
+		it("applies the options to the one sound it starts", () => {
+			// both are queued while the context is locked, so the calls are
+			// what a headless run can check
+			const sound = getSoundOrThrow(TAKES[0]);
+			const volume = vi.spyOn(sound, "volume");
+			const rate = vi.spyOn(sound, "rate");
+			const id = audio.playRandom([TAKES[0]], { volume: 0.25, rate: 0.5 });
+			expect(volume).toHaveBeenCalledWith(0.25, id);
+			expect(rate).toHaveBeenCalledWith(0.5, id);
+			// left out, the clip keeps its own rate
+			rate.mockClear();
+			audio.play(TAKES[0]);
+			expect(rate).not.toHaveBeenCalled();
 		});
 	});
 });
