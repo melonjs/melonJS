@@ -15,6 +15,7 @@
 - Loader: the loading bar also follows the shaders being compiled, the engine's and the ones you preload, step by step. It only counted the files, so on a first visit it was full, and looked stuck, for almost two seconds with WebGL. `LOADER_PROGRESS` now reaches 1 when everything is ready, just before `LOADER_COMPLETE`, so a loading screen of your own gets this too
 - Physics: a shape that several bodies share, through one `bodyDef` for instance, keeps its settings when one of them is destroyed. The others lost its `isTrigger`, collision type and mask, and a `clone()` of a `Polygon`, an `Ellipse` or a `Sphere` could be handed out again while still in use
 - Geometry: added the missing pools of the 3D shapes to `getPool()`: `"sphere"`, `"box3d"` and `"capsule3d"`
+- RoundRect: `scale()` and `scaleV()` scale its `width`, `height` and `radius`. Only its points were, so `contains()`, `right`, `clone()` and what draws it kept the old size, and setting any of the three put the points back (thanks @seifeddineamireche)
 - Path2D: `H` and `V` in `parseSVGPath()` draw to the coordinate they are given, as in SVG and in a browser's `Path2D`, not that far from the pen: `M 10 10 H 100 V 100 H 10 Z` is a square. A path written around the old reading needs the coordinate itself: `M 10 20 H 40` where it had `H 30` (thanks @seifeddineamireche)
 - Input: with two keys bound to one locked action (`bindKey(KEY.UP, "jump", true)` and `bindKey(KEY.SPACE, "jump", true)`), a tap on one while the other is held no longer lets go of the action. `keyStatus()` turned false with a key still down, and the lock opened, so the next tap counted as a new press (thanks @seifeddineamireche)
 - Physics: a circle no longer hits the empty space beside a corner of a polygon whose last point is its first one again, or that has the same point twice in a row. That collision threw a solid ball out of the game. And a shape with no length, such as a `Line` whose two ends meet, no longer hits a circle away from it (thanks @seifeddineamireche)
@@ -27,7 +28,6 @@
 - Tiled: a flipped or rotated tile stays in its cell when its tileset is drawn at the size of the map's grid (`tilerendersize="grid"`). It was moved by the difference between the two sizes: a 64px tile on a 32px grid landed one cell away (thanks @inevident)
 - Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled, and is drawn for as long as part of it is in view. It was turned around its center, which moved a 64x32 tile by 16 pixels each way
 - Noise: `"perlin"` and `"valueCubic"` values stay between -1 and 1, as documented. The highest went up to 1.44, so a tile or a color picked with one could be missing, and `"ridged"` noise had small bumps in its lowest spots (thanks @SwastikTripathi)
-- RoundRect: `scale()` and `scaleV()` scale its `width`, `height` and `radius`. Only its points were, so `contains()`, `right`, `clone()` and what draws it kept the old size, and setting any of the three put the points back (thanks @seifeddineamireche)
 
 ## [20.25.0] (melonJS 2) - _2026-12-27_
 
