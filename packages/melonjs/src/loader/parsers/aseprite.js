@@ -1,4 +1,5 @@
 import { fetchData } from "../../utils/fetchdata.ts";
+import { createCanvas } from "../../video/canvas_factory.js";
 import { imgList, jsonList } from "../cache.js";
 
 // Aseprite file format spec: https://github.com/aseprite/aseprite/blob/main/docs/ase-file-specs.md
@@ -34,8 +35,52 @@ const DEPTH_RGBA = 32;
 const DEPTH_GRAYSCALE = 16;
 const DEPTH_INDEXED = 8;
 
+// header flags
+const HEADER_LAYER_OPACITY = 1; // the opacity of the layers is valid
+const HEADER_GROUP_BLENDING = 2; // so are the opacity and blend mode of the groups
+
 // layer flags
 const LAYER_FLAG_VISIBLE = 1;
+const LAYER_FLAG_BACKGROUND = 8;
+const LAYER_FLAG_REFERENCE = 64;
+
+const LAYER_TYPE_GROUP = 1;
+
+// Blend modes, by their number in the file: the ones a canvas has, then the
+// ones it does not, as what each does to a channel (0-255) of the backdrop
+// `b` and of the layer `s`.
+const CANVAS_BLEND_MODES = [
+	"source-over",
+	"multiply",
+	"screen",
+	"overlay",
+	"darken",
+	"lighten",
+	"color-dodge",
+	"color-burn",
+	"hard-light",
+	"soft-light",
+	"difference",
+	"exclusion",
+	"hue",
+	"saturation",
+	"color",
+	"luminosity",
+];
+const PIXEL_BLEND_MODES = {
+	// addition
+	16: (b, s) => {
+		return Math.min(b + s, 255);
+	},
+	// subtract
+	17: (b, s) => {
+		return Math.max(b - s, 0);
+	},
+	// divide
+	18: (b, s) => {
+		return b === 0 ? 0 : b >= s ? 255 : (b * 255) / s;
+	},
+};
 
 const TAG_DIRECTIONS = ["forward", "reverse", "pingpong", "pingpong_reverse"];
 
@@ -150,7 +195,8 @@ function decodeCelPixels(raw, w, h, depth, palette, transparentIndex) {
 
 /**
  * Parse an Aseprite binary file into an intermediate structure:
- * { width, height, depth, frames: [{ duration, cels: [...] }], layers, tags, palette }.
+ * { width, height, depth, transparentIndex, blendGroups, layers, tags,
+ *   frames: [{ duration, palette, cels }] }.
  * Cel image data is already decompressed at this stage but still per-cel —
  * compositing happens in a second pass so linked cels can resolve.
  * @ignore
@@ -173,7 +219,7 @@ async function parseAsepriteFile(buffer) {
 	const width = r.u16();
 	const height = r.u16();
 	const depth = r.u16();
-	const hasLayerOpacity = (r.u32() & 1) !== 0; // header flags
+	const headerFlags = r.u32();
 	r.u16(); // deprecated speed
 	r.u32();
 	r.u32();
@@ -186,14 +232,15 @@ async function parseAsepriteFile(buffer) {
 	r.offset = 128;
 
 	const palette = []; // index → [r,g,b,a]
-	const layers = []; // [{ flags, name, visible, ... }]
+	// the old palette chunks are ignored in a file that has new ones
+	let hasNewPalette = false;
+	const layers = []; // [{ flags, name, parent, group, visible, opacity, blendMode }]
 	const tags = []; // [{ name, from, to, direction }]
-	const frames = []; // [{ duration, cels: [{ layer, x, y, opacity, w, h, pixels|linkFrame }] }]
-	// stack of effective (ancestor-chain) visibility keyed by Aseprite's
-	// "child level" field. Layer chunks arrive in tree order — children
-	// follow their group — so we can resolve "am I inside a hidden group?"
-	// by reading the most-recent stack slot at the level above.
-	const ancestorVisible = [];
+	const frames = []; // [{ duration, palette, cels: Map(layer index → { x, y, opacity, zIndex, w, h, raw|linkFrame }) }]
+	// the last layer seen at each "child level". Layer chunks arrive in tree
+	// order, children after their group: the parent of a layer is the last one
+	// seen at the level above.
+	const lastAtLevel = [];
 
 	for (let f = 0; f < frameCount; f++) {
 		const frameStart = r.offset;
@@ -220,7 +267,7 @@ async function parseAsepriteFile(buffer) {
 			chunkCount = newChunks;
 		}
 
-		const cels = [];
+		const cels = new Map();
 
 		for (let c = 0; c < chunkCount; c++) {
 			const chunkStart = r.offset;
@@ -231,28 +278,31 @@ async function parseAsepriteFile(buffer) {
 			switch (chunkType) {
 				case CHUNK_LAYER: {
 					const flags = r.u16();
-					r.u16(); // layer type (0=normal, 1=group, 2=tilemap)
+					const group = r.u16() === LAYER_TYPE_GROUP;
 					const childLevel = r.u16();
 					r.u16(); // default width (unused)
 					r.u16(); // default height (unused)
-					r.u16(); // blend mode (TODO: honor non-normal modes)
+					const blendMode = r.u16();
 					const opacity = r.u8();
 					r.skip(3);
 					const name = r.str();
-					const selfVisible = (flags & LAYER_FLAG_VISIBLE) !== 0;
-					const parentVisible =
-						childLevel === 0 ? true : ancestorVisible[childLevel - 1] !== false;
-					const visible = selfVisible && parentVisible;
-					ancestorVisible[childLevel] = visible;
-					// truncate the stack past this level so a future sibling at the
-					// same level doesn't inherit a stale deeper-nested visibility
-					ancestorVisible.length = childLevel + 1;
-					layers.push({
+					const parent = lastAtLevel[childLevel - 1];
+					const layer = {
+						index: layers.length,
 						flags,
 						name,
-						visible,
-						opacity: hasLayerOpacity ? opacity : 255,
-					});
+						parent,
+						group,
+						// hidden along with any group it is in
+						visible:
+							(flags & LAYER_FLAG_VISIBLE) !== 0 && parent?.visible !== false,
+						// (that of a group is only used in a file that blends its groups)
+						opacity:
+							group || headerFlags & HEADER_LAYER_OPACITY ? opacity : 255,
+						blendMode,
+					};
+					lastAtLevel[childLevel] = layer;
+					layers.push(layer);
 					break;
 				}
 				case CHUNK_CEL: {
@@ -261,16 +311,17 @@ async function parseAsepriteFile(buffer) {
 					const y = r.i16();
 					const opacity = r.u8();
 					const celType = r.u16();
-					r.skip(7);
+					const zIndex = r.i16();
+					r.skip(5);
 					if (celType === CEL_RAW_IMAGE) {
 						const cw = r.u16();
 						const ch = r.u16();
 						const pixelBytes = cw * ch * (depth / 8);
 						const raw = r.slice(pixelBytes);
-						cels.push({ layer, x, y, opacity, w: cw, h: ch, raw });
+						cels.set(layer, { x, y, opacity, zIndex, w: cw, h: ch, raw });
 					} else if (celType === CEL_LINKED) {
 						const linkFrame = r.u16();
-						cels.push({ layer, x, y, opacity, linkFrame });
+						cels.set(layer, { x, y, opacity, zIndex, linkFrame });
 					} else if (celType === CEL_COMPRESSED_IMAGE) {
 						const cw = r.u16();
 						const ch = r.u16();
@@ -278,11 +329,11 @@ async function parseAsepriteFile(buffer) {
 						// decompress; pixel decode happens after we know depth+palette
 						// for the final composite pass
 						const inflated = await inflate(compressed);
-						cels.push({
-							layer,
+						cels.set(layer, {
 							x,
 							y,
 							opacity,
+							zIndex,
 							w: cw,
 							h: ch,
 							raw: inflated,
@@ -294,6 +345,7 @@ async function parseAsepriteFile(buffer) {
 					break;
 				}
 				case CHUNK_PALETTE: {
+					hasNewPalette = true;
 					const size = r.u32();
 					const first = r.u32();
 					const last = r.u32();
@@ -319,7 +371,7 @@ async function parseAsepriteFile(buffer) {
 					// 0x0004 stores RGB as full bytes (0-255); 0x0011 uses 6-bit values
 					// (0-63) — scale them up so both decode to the same color space.
 					const isLegacy6Bit = chunkType === CHUNK_OLD_PALETTE_11;
-					if (palette.length === 0) {
+					if (!hasNewPalette) {
 						const packets = r.u16();
 						let idx = 0;
 						for (let p = 0; p < packets; p++) {
@@ -380,7 +432,8 @@ async function parseAsepriteFile(buffer) {
 			r.offset = chunkEnd;
 		}
 
-		frames.push({ duration, cels });
+		// a frame keeps the colors of the ones before it until it changes them
+		frames.push({ duration, cels, palette: palette.slice() });
 		// jump to end of frame to handle trailing data / padding
 		r.offset = frameStart + frameSize;
 	}
@@ -390,7 +443,7 @@ async function parseAsepriteFile(buffer) {
 		height,
 		depth,
 		transparentIndex,
-		palette,
+		blendGroups: (headerFlags & HEADER_GROUP_BLENDING) !== 0,
 		layers,
 		tags,
 		frames,
@@ -398,90 +451,155 @@ async function parseAsepriteFile(buffer) {
 }
 
 /**
- * Composite all frames into a single horizontal sprite-strip canvas, drawing
- * each visible cel onto its frame at (cel.x, cel.y). Returns the composited
- * canvas (HTMLCanvasElement or OffscreenCanvas).
+ * a 2D context to draw in, on a canvas of its own. Some blend modes read the
+ * pixels back.
+ * @ignore
+ * @internal
+ */
+function createContext(width, height) {
+	return createCanvas(width, height, true).getContext("2d", {
+		willReadFrequently: true,
+	});
+}
+
+/**
+ * Draw an image over what a context holds, with an opacity (0-1) and one of
+ * the blend modes of Aseprite. Both are given as the 2D context of a canvas.
+ * @ignore
+ * @internal
+ */
+function blend(ctx, image, x, y, opacity, blendMode) {
+	const mix = PIXEL_BLEND_MODES[blendMode];
+	if (mix === undefined) {
+		ctx.globalAlpha = opacity;
+		// (a mode this does not know is drawn as a normal one)
+		ctx.globalCompositeOperation =
+			CANVAS_BLEND_MODES[blendMode] ?? "source-over";
+		ctx.drawImage(image.canvas, x, y);
+		return;
+	}
+	// not a mode of the canvas: what a canvas does with the others, by hand,
+	// where the two overlap
+	const left = Math.max(x, 0);
+	const top = Math.max(y, 0);
+	const width = Math.min(x + image.canvas.width, ctx.canvas.width) - left;
+	const height = Math.min(y + image.canvas.height, ctx.canvas.height) - top;
+	if (width <= 0 || height <= 0) {
+		return;
+	}
+	const src = image.getImageData(left - x, top - y, width, height).data;
+	const result = ctx.getImageData(left, top, width, height);
+	const dst = result.data;
+	for (let i = 0; i < dst.length; i += 4) {
+		const srcAlpha = (src[i + 3] / 255) * opacity;
+		if (srcAlpha === 0) {
+			continue;
+		}
+		const dstAlpha = dst[i + 3] / 255;
+		const alpha = srcAlpha + dstAlpha * (1 - srcAlpha);
+		for (let c = i; c < i + 3; c++) {
+			// only as much of the blend as there is a backdrop to blend with
+			const color = src[c] + (mix(dst[c], src[c]) - src[c]) * dstAlpha;
+			dst[c] = (color * srcAlpha + dst[c] * dstAlpha * (1 - srcAlpha)) / alpha;
+		}
+		dst[i + 3] = alpha * 255;
+	}
+	ctx.putImageData(result, left, top);
+}
+
+/**
+ * Draw the pixels of a cel, from the frame it is linked to if it is.
+ * @ignore
+ * @internal
+ */
+function drawCel(ctx, parsed, frame, cel, layer) {
+	let source = cel;
+	if (cel.linkFrame !== undefined) {
+		source = parsed.frames[cel.linkFrame]?.cels.get(layer.index);
+		if (!source?.raw) {
+			return;
+		}
+	}
+	const { raw, w, h } = source;
+	const rgba = decodeCelPixels(
+		raw,
+		w,
+		h,
+		parsed.depth,
+		frame.palette,
+		// a background layer has no transparent color
+		layer.flags & LAYER_FLAG_BACKGROUND ? -1 : parsed.transparentIndex,
+	);
+	// putImageData replaces the pixels, transparent ones included: on a
+	// canvas of its own first, to be drawn over the layers below
+	const pixels = createContext(w, h);
+	pixels.putImageData(new ImageData(rgba, w, h), 0, 0);
+	blend(
+		ctx,
+		pixels,
+		cel.x,
+		cel.y,
+		(cel.opacity * layer.opacity) / (255 * 255),
+		layer.blendMode,
+	);
+}
+
+/**
+ * Draw the layers of a group, or of the sprite without one, from back to front.
+ * @ignore
+ * @internal
+ */
+function drawLayers(ctx, parsed, frame, group) {
+	const { layers, blendGroups } = parsed;
+	// A group is one image, drawn apart then blended as a layer is. In a file
+	// that does not blend its groups they only sort the layers: all are drawn
+	// as one list.
+	const members = blendGroups
+		? layers.filter((layer) => {
+				return layer.parent === group;
+			})
+		: layers;
+	const ordered = members
+		.map((layer, index) => {
+			const cel = frame.cels.get(layer.index);
+			const zIndex = cel?.zIndex ?? 0;
+			return { layer, cel, zIndex, order: index + zIndex };
+		})
+		.sort((a, b) => {
+			return a.order - b.order || a.zIndex - b.zIndex;
+		});
+	for (const { layer, cel } of ordered) {
+		if (!layer.visible || layer.flags & LAYER_FLAG_REFERENCE) {
+			continue;
+		}
+		if (cel !== undefined) {
+			drawCel(ctx, parsed, frame, cel, layer);
+		} else if (layer.group && blendGroups) {
+			const image = createContext(parsed.width, parsed.height);
+			drawLayers(image, parsed, frame, layer);
+			blend(ctx, image, 0, 0, layer.opacity / 255, layer.blendMode);
+		}
+	}
+}
+
+/**
+ * Composite all frames into a single horizontal sprite-strip canvas.
+ * Returns the composited canvas (HTMLCanvasElement or OffscreenCanvas).
  * @ignore
  * @internal
  */
 function composite(parsed) {
-	const { width, height, depth, frames, layers, palette, transparentIndex } =
-		parsed;
-	const stripWidth = width * frames.length;
-	const stripHeight = height;
-
-	const canvas =
-		typeof OffscreenCanvas !== "undefined"
-			? new OffscreenCanvas(stripWidth, stripHeight)
-			: Object.assign(document.createElement("canvas"), {
-					width: stripWidth,
-					height: stripHeight,
-				});
-	const ctx = canvas.getContext("2d");
-	ctx.imageSmoothingEnabled = false;
-
-	for (let f = 0; f < frames.length; f++) {
-		const frame = frames[f];
-		const fx = f * width;
-
-		// sort cels by layer index to draw bottom-up
-		const ordered = frame.cels.slice().sort((a, b) => {
-			return a.layer - b.layer;
-		});
-		for (const cel of ordered) {
-			const layer = layers[cel.layer];
-			// `visible` is the effective visibility (own flag AND every ancestor
-			// group's flag); a child layer inside a hidden group still has its
-			// own VISIBLE bit set but its `visible` resolves to false
-			if (layer && layer.visible === false) {
-				continue;
-			}
-
-			// resolve linked cels by copying the source frame's cel for this layer
-			let source = cel;
-			if (cel.linkFrame !== undefined) {
-				source = frames[cel.linkFrame]?.cels.find((c) => {
-					return c.layer === cel.layer;
-				});
-				if (!source || !source.raw) {
-					continue;
-				}
-			}
-
-			const rgba = decodeCelPixels(
-				source.raw,
-				source.w,
-				source.h,
-				depth,
-				palette,
-				transparentIndex,
-			);
-			const img = new ImageData(rgba, source.w, source.h);
-
-			// Always go through an intermediate canvas + drawImage. putImageData
-			// replaces destination pixels wholesale (including any transparent
-			// holes in the source), which would erase lower layers wherever an
-			// upper layer is transparent — we need source-over compositing.
-			const tmp =
-				typeof OffscreenCanvas !== "undefined"
-					? new OffscreenCanvas(source.w, source.h)
-					: Object.assign(document.createElement("canvas"), {
-							width: source.w,
-							height: source.h,
-						});
-			tmp.getContext("2d").putImageData(img, 0, 0);
-			const alpha = (cel.opacity * (layer?.opacity ?? 255)) / (255 * 255);
-			if (alpha !== 1) {
-				ctx.globalAlpha = alpha;
-			}
-			ctx.drawImage(tmp, fx + cel.x, cel.y);
-			if (alpha !== 1) {
-				ctx.globalAlpha = 1;
-			}
-		}
-	}
-
-	return canvas;
+	const { width, height, frames } = parsed;
+	const strip = createContext(width * frames.length, height);
+	// one frame at a time: a cel can be larger than the sprite, and what is
+	// out of it is not to be drawn on the frames beside
+	const image = createContext(width, height);
+	frames.forEach((frame, f) => {
+		image.clearRect(0, 0, width, height);
+		drawLayers(image, parsed, frame);
+		strip.drawImage(image.canvas, f * width, 0);
+	});
+	return strip.canvas;
 }
 
 /**
