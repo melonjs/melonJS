@@ -73,6 +73,36 @@ describe("Keyboard Input", () => {
 			expect(input.keyStatus("jump")).toEqual(false);
 		});
 
+		it("releases the action of a rebound key that a mouse or gamepad button holds", () => {
+			// the button's own code: 1 for a mouse button, 256 and up for a gamepad
+			for (const source of [1, 256]) {
+				input.bindKey(input.KEY.SPACE, "jump");
+				input.bindKey(input.KEY.UP, "jump");
+				input.triggerKeyEvent(input.KEY.SPACE, true, source);
+				input.triggerKeyEvent(input.KEY.UP, true);
+				input.bindKey(input.KEY.SPACE, "shoot");
+				// still held by the other key
+				expect(input.keyStatus("jump")).toEqual(true);
+				input.triggerKeyEvent(input.KEY.UP, false);
+				input.triggerKeyEvent(input.KEY.SPACE, false, source);
+				expect(input.keyStatus("jump")).toEqual(false);
+				expect(input.keyStatus("shoot")).toEqual(false);
+			}
+		});
+
+		it("unlocks a locked action when its held key is rebound", () => {
+			input.bindKey(input.KEY.UP, "jump", true);
+			input.bindKey(input.KEY.SPACE, "jump", true);
+			input.triggerKeyEvent(input.KEY.SPACE, true);
+			expect(input.isKeyPressed("jump")).toEqual(true);
+			input.bindKey(input.KEY.SPACE, "shoot");
+			input.triggerKeyEvent(input.KEY.SPACE, false);
+			// a new press of the other key is seen
+			input.triggerKeyEvent(input.KEY.UP, true);
+			expect(input.isKeyPressed("jump")).toEqual(true);
+			input.triggerKeyEvent(input.KEY.UP, false);
+		});
+
 		it("should allow rebinding a key to a different action", () => {
 			input.bindKey(input.KEY.SPACE, "jump");
 			expect(input.getBindingKey(input.KEY.SPACE)).toEqual("jump");
