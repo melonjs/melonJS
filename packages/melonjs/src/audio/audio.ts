@@ -6,7 +6,7 @@
  *   escape hatches (`getAudioContext`, `getMasterGain`) + the
  *   `stopOnAudioError` flag.
  * - {@link ./playback.ts} — file-based playback (`load`, `play`,
- *   `pause`, `resume`, `stop`, `fade`, `seek`, `rate`, `stereo`,
+ *   `playRandom`, `pause`, `resume`, `stop`, `fade`, `seek`, `rate`, `stereo`,
  *   `position`, `orientation`, `panner`).
  * - {@link ./procedural.ts} — procedural primitives (`tone`, `noise`).
  * - {@link ./spatial.ts} — the world-space layer: a movable listener,
@@ -42,6 +42,7 @@ export {
 	pauseAll,
 	play,
 	playing,
+	playRandom,
 	position,
 	rate,
 	resume,

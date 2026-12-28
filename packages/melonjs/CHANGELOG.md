@@ -2,6 +2,10 @@
 
 ## [20.25.1] (melonJS 2) - _unreleased_
 
+### Added
+- Audio: `audio.playRandom()` plays one of several takes of a sound, such as a footstep or a gun, and never the same one twice in a row ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
+- Audio: a `rate` option on `audio.play()` sets the speed and pitch of that one sound ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
+
 ### Performance
 - Smoother action: with objects created and removed all the time, such as bullets, a frame takes about **8%** less time on average, and the slowest ones about **70%** less (40 new bullets a frame: 4.5 to 4.2 ms, slowest 16 to 5 ms)
 - Level loading: about **55%** less time for a Tiled level with many objects (1,500 objects and 10,000 tiles: 25.6 to 11.3 ms)

@@ -3,7 +3,7 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { audio, math } from "melonjs";
+import { audio } from "melonjs";
 
 export const SFX = {
 	steps: [
@@ -52,15 +52,7 @@ export function playAt(name: string, x: number, y: number, volume = 1) {
 	return audio.play(name, { at: { x, y }, volume });
 }
 
-let lastStep = -1;
 // random footstep, never the same one twice in a row
 export function footstep() {
-	// pick among the other steps: bumping a repeat to the next one made that
-	// step twice as likely, so the walk drifted 0, 1, 2, 3...
-	let next = math.random(0, SFX.steps.length - (lastStep < 0 ? 0 : 1));
-	if (lastStep >= 0 && next >= lastStep) {
-		next++;
-	}
-	lastStep = next;
-	audio.play(SFX.steps[next], false, null, 0.28);
+	audio.playRandom(SFX.steps, { volume: 0.28 });
 }

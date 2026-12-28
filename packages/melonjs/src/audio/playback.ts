@@ -176,6 +176,8 @@ export function load(
  * me.audio.play("gameover_sfx", false, null, 0.5);
  * // play a named region of a sprite sheet, at half volume
  * me.audio.play("sfx", { sprite: "jump", volume: 0.5 });
+ * // play the "laser" audio clip slower, and pitched down
+ * me.audio.play("laser", { rate: 0.7 });
  * @category Audio
  */
 export function play(
@@ -223,6 +225,9 @@ export function play(
 	// to be the default here as well, which played a new sound at the square
 	// of the slider and left one started at volume 0 silent for good.
 	sound.volume(typeof level === "number" ? clamp(level, 0.0, 1.0) : 1, id);
+	if (options.rate !== undefined) {
+		sound.rate(options.rate, id);
+	}
 	if (typeof endCallback === "function") {
 		if (loop) {
 			sound.on("end", endCallback, id);
@@ -246,6 +251,54 @@ export function play(
 			);
 		}
 	}
+	return id;
+}
+
+// the index last played from each list given to `playRandom`
+const lastTakes = new WeakMap<readonly string[], number>();
+
+/**
+ * Play one of several takes of a sound, picked at random and never the same
+ * one twice in a row. For a sound that plays often, such as a footstep or a
+ * gun, where hearing the same take again is what stands out.
+ *
+ * Every take but the last one played is equally likely. The last one is
+ * remembered for the array itself, so keep the array rather than writing it in
+ * the call, and give two characters that share the same clips a copy each.
+ * @param sound_names - Audio clip names (case-sensitive). A list of one plays
+ *   that clip each time.
+ * @param options - The same options as {@link play}.
+ * @returns The sound instance ID.
+ * @throws {Error} when the list is empty.
+ * @example
+ * const STEPS = ["step0", "step1", "step2", "step3"];
+ * me.audio.playRandom(STEPS);
+ * // quieter, and pitched down
+ * me.audio.playRandom(STEPS, { volume: 0.3, rate: 0.7 });
+ * @category Audio
+ */
+export function playRandom(
+	sound_names: readonly string[],
+	options: PlayOptions = {},
+): number {
+	const count = sound_names.length;
+	if (count === 0) {
+		throw new Error("melonJS: audio.playRandom() needs at least one clip name");
+	}
+	const last = lastTakes.get(sound_names);
+	let pick: number;
+	// the list may have been shortened since
+	if (last === undefined || last >= count || count === 1) {
+		pick = Math.floor(Math.random() * count);
+	} else {
+		// pick among the others, then step over the last one
+		pick = Math.floor(Math.random() * (count - 1));
+		if (pick >= last) {
+			pick++;
+		}
+	}
+	const id = play(sound_names[pick], options);
+	lastTakes.set(sound_names, pick);
 	return id;
 }
 
