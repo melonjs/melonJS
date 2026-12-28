@@ -6,6 +6,9 @@
 - Audio: `audio.playRandom()` plays one of several takes of a sound, such as a footstep, never the same one twice in a row ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
 - Audio: a `rate` option on `audio.play()` sets the speed and pitch of that one sound ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
 
+### Performance
+- WebGL: on a first visit, the shaders warmed behind the loading screen are handed to the browser all at once where it can compile several at a time (`KHR_parallel_shader_compile`: Safari, and Chrome and Edge on a desktop), and the page no longer waits for each one in turn. Nothing changes in the other browsers ([#1990](https://github.com/melonjs/melonJS/issues/1990)) (thanks @fcfim)
+
 ### Fixed
 - BitmapText: `resize()` wraps the text again, and `set()` moves the bounds with the alignment (thanks @Andres-devp)
 - Camera: zoomed out past its bounds, a camera keeps the level in the middle of the view. It jumped from one corner to the other (thanks @seifeddineamireche)

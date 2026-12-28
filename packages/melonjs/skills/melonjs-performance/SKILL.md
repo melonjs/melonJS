@@ -307,6 +307,10 @@ Since 20.6 the engine's own programs are built during `preload()` instead —
 application's `prewarm` setting is on, which is the default. So on a current
 version this is one cause you can rule out before looking further, **unless the
 game does not use the preloader at all**, which is the one way to miss it — see `melonjs-loading-assets`.
+On WebGL, from 20.26, a browser with `KHR_parallel_shader_compile` (Safari, and
+Chrome and Edge on a desktop) is given every link of that warm-up at once and
+asked which are done, so it can compile several at a time and the page does not
+wait for each in turn; a draw that needs one of them sooner waits for it, as before.
 On WebGPU this holds from 20.24.1: before, the engine's pipelines were left to
 the scene, which froze for 0.2 to 0.3s on a first visit when fog was turned on
 after the level was loaded, or when meshes were drawn as a group. On WebGL each

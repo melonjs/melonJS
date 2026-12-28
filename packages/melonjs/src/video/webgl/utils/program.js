@@ -2,12 +2,13 @@
  * @ignore
  * @internal
  */
-function compileShader(gl, type, source) {
+function compileShader(gl, type, source, deferred) {
 	const shader = gl.createShader(type);
 	gl.shaderSource(shader, source);
 	gl.compileShader(shader);
 
-	if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+	// asking waits for the compiler; a failed compile also fails the link
+	if (!deferred && !gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
 		throw new Error(gl.getShaderInfoLog(shader));
 	}
 
@@ -16,12 +17,14 @@ function compileShader(gl, type, source) {
 
 /**
  * Compile GLSL into a shader object
+ * @param {boolean} [deferred=false] - leave the check and the binding of
+ * the program to the caller
  * @ignore
  * @internal
  */
-export function compileProgram(gl, vertex, fragment, attributes) {
-	const vertShader = compileShader(gl, gl.VERTEX_SHADER, vertex);
-	const fragShader = compileShader(gl, gl.FRAGMENT_SHADER, fragment);
+export function compileProgram(gl, vertex, fragment, attributes, deferred) {
+	const vertShader = compileShader(gl, gl.VERTEX_SHADER, vertex, deferred);
+	const fragShader = compileShader(gl, gl.FRAGMENT_SHADER, fragment, deferred);
 
 	const program = gl.createProgram();
 
@@ -35,6 +38,13 @@ export function compileProgram(gl, vertex, fragment, attributes) {
 	}
 
 	gl.linkProgram(program);
+
+	if (deferred) {
+		// flagged for deletion, and deleted with the program
+		gl.deleteShader(vertShader);
+		gl.deleteShader(fragShader);
+		return program;
+	}
 
 	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
 		const error_msg =
