@@ -72,7 +72,8 @@ function addWeighted(target, at, nx, ny, nz, weight) {
 /**
  * Parse a Wavefront OBJ file into geometry data.
  * Supports: `v` (vertex positions), `vt` (texture coordinates),
- * `f` (faces in `v`, `v/vt`, `v/vt/vn`, or `v//vn` format),
+ * `f` (faces in `v`, `v/vt`, `v/vt/vn`, or `v//vn` format, with indices from
+ * the first element, 1, or back from the last one so far, -1),
  * `mtllib` (material library reference),
  * `usemtl` (material group boundaries — emitted as `groups[]`).
  *
@@ -185,6 +186,20 @@ export function parseOBJ(text) {
 	}
 
 	/**
+	 * the place in its list a face index stands for: the first element is 1,
+	 * and a negative one counts back from the last element read so far, -1
+	 * @param {string} text - the index, and what follows it
+	 * @param {number} count - how many elements were read so far
+	 * @returns {number} the index, 0-based
+	 * @ignore
+	 * @internal
+	 */
+	function readIndex(text, count) {
+		const index = parseInt(text, 10);
+		return index < 0 ? count + index : index - OBJ_INDEX_OFFSET;
+	}
+
+	/**
 	 * parse a face vertex component (e.g. "1/2/3" or "1//3" or "1")
 	 * and return the UV index, or NO_UV if not present
 	 * @param {string} part - face vertex string
@@ -200,7 +215,10 @@ export function parseOBJ(text) {
 		if (second === -1) {
 			return NO_UV;
 		}
-		return parseInt(part.substring(second + 1), 10) - OBJ_INDEX_OFFSET;
+		return readIndex(
+			part.substring(second + 1),
+			sourceNormals.length / POS_STRIDE,
+		);
 	}
 
 	/**
@@ -213,7 +231,10 @@ export function parseOBJ(text) {
 	 */
 	function parseUVIndex(part, slashIdx) {
 		if (slashIdx !== -1 && part[slashIdx + 1] !== SLASH_CHAR) {
-			return parseInt(part.substring(slashIdx + 1), 10) - OBJ_INDEX_OFFSET;
+			return readIndex(
+				part.substring(slashIdx + 1),
+				texcoords.length / UV_STRIDE,
+			);
 		}
 		return NO_UV;
 	}
@@ -307,7 +328,7 @@ export function parseOBJ(text) {
 
 			// first vertex of the fan
 			let slashIdx = parts[1].indexOf(SLASH_CHAR);
-			const v0 = parseInt(parts[1], 10) - OBJ_INDEX_OFFSET;
+			const v0 = readIndex(parts[1], positions.length / POS_STRIDE);
 			const vt0 = parseUVIndex(parts[1], slashIdx);
 			const vn0 = parseNormalIndex(parts[1], slashIdx);
 			const idx0 = addVertex(v0, vt0, vn0);
@@ -315,7 +336,7 @@ export function parseOBJ(text) {
 			let prevIdx = -1;
 			for (let j = 2; j < parts.length; j++) {
 				slashIdx = parts[j].indexOf(SLASH_CHAR);
-				const v = parseInt(parts[j], 10) - OBJ_INDEX_OFFSET;
+				const v = readIndex(parts[j], positions.length / POS_STRIDE);
 				const vt = parseUVIndex(parts[j], slashIdx);
 				const vn = parseNormalIndex(parts[j], slashIdx);
 				const idx = addVertex(v, vt, vn);

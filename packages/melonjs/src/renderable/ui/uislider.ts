@@ -837,14 +837,18 @@ export default class UISlider extends UIBaseElement {
 		}
 		let out = v;
 		if (this._step > 0) {
-			out = this._min + Math.round((out - this._min) / this._step) * this._step;
+			const decimals = valueDecimals(this._step, this._min);
+			const steps = Math.round((out - this._min) / this._step);
+			// 0.1 + 0.2: keep the digits the values have, and no stray ones
+			const at = (n: number) => {
+				return Number((this._min + n * this._step).toFixed(decimals));
+			};
+			out = at(steps);
 			// a range that is not a whole number of steps: past the end,
 			// take the last step inside rather than clamping off the grid
 			if (out > this._max) {
-				out -= this._step;
+				out = at(steps - 1);
 			}
-			// 0.1 + 0.2: keep the digits the values have, and no stray ones
-			out = Number(out.toFixed(valueDecimals(this._step, this._min)));
 		}
 		return clamp(out, this._min, this._max);
 	}

@@ -782,14 +782,11 @@ export default class GLTFModel extends Container {
 		} else if (opts.loop === false) {
 			// play once: fire onComplete, hold the final pose
 			this.resetAnim = () => {
+				// set before `onComplete`, so that a clip it selects plays
+				this._animDone = true;
 				if (typeof onComplete === "function") {
 					onComplete();
-					// see the chain wrapper above
-					if (!this._isLive()) {
-						return false;
-					}
 				}
-				this._animDone = true;
 				return false;
 			};
 		} else if (typeof onComplete === "function") {
@@ -1369,12 +1366,17 @@ export default class GLTFModel extends Container {
 						return super.update(dt);
 					}
 				}
-				if (typeof this.resetAnim === "function") {
-					if (this.resetAnim() === false) {
+				// a clip `onended` selected has only just started: the end
+				// reached here is not its own
+				if (
+					typeof this.resetAnim === "function" &&
+					this.current.name === name
+				) {
+					if (this.resetAnim() !== false) {
+						wrap();
+					} else if (this.current.name === name) {
 						// hold the final pose: the last frame it reached
 						this.current.time = backwards ? 0 : duration;
-					} else {
-						wrap();
 					}
 				} else {
 					wrap();

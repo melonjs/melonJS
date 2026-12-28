@@ -33,5 +33,6 @@ export function createTextObject(settings) {
 			? new BitmapText(x, y, settings.text)
 			: new Text(x, y, settings.text);
 	obj.pos.z = settings.z;
+	obj.name = settings.name;
 	return obj;
 }

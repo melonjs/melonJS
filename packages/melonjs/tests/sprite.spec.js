@@ -939,6 +939,91 @@ describe("Sprite", () => {
 			expect(s.isCurrentAnimation("idle")).toBe(true);
 		});
 
+		it("an animation selected from a loop: false onComplete plays", () => {
+			const { s } = scene();
+			s.addAnimation("attack", [0, 1], 50);
+			s.addAnimation("idle", [0, 1, 0], 50);
+			s.setCurrentAnimation("attack", {
+				loop: false,
+				onComplete: () => {
+					s.setCurrentAnimation("idle");
+				},
+			});
+			s.update(50);
+			s.update(50);
+			expect(s.isCurrentAnimation("idle")).toBe(true);
+			const frames = [s.getCurrentAnimationFrame()];
+			for (let i = 0; i < 4; i++) {
+				s.update(50);
+				frames.push(s.getCurrentAnimationFrame());
+			}
+			expect(frames).toEqual([0, 1, 2, 0, 1]);
+		});
+
+		it("a loop: false animation can start itself again from its onComplete", () => {
+			const { s } = scene();
+			s.addAnimation("attack", [0, 1], 50);
+			let played = 0;
+			const attack = () => {
+				s.setCurrentAnimation("attack", {
+					loop: false,
+					onComplete: () => {
+						played++;
+						if (played < 3) {
+							attack();
+						}
+					},
+				});
+			};
+			attack();
+			for (let i = 0; i < 20; i++) {
+				s.update(50);
+			}
+			expect(played).toBe(3);
+			// held on its last frame, once it was not started again
+			expect(s.getCurrentAnimationFrame()).toBe(1);
+		});
+
+		it("an animation selected from a callback that returns false plays", () => {
+			const { s } = scene();
+			s.addAnimation("attack", [0, 1], 50);
+			s.addAnimation("idle", [0, 1, 0], 50);
+			s.setCurrentAnimation("attack", () => {
+				s.setCurrentAnimation("idle");
+				return false;
+			});
+			s.update(50);
+			s.update(50);
+			expect(s.isCurrentAnimation("idle")).toBe(true);
+			expect(s.getCurrentAnimationFrame()).toBe(0);
+		});
+
+		it("an animation selected from onended is played before it completes", () => {
+			const { s } = scene();
+			s.addAnimation("die", [0, 1, 0], 50);
+			let died = 0;
+			s.onended = () => {
+				s.onended = undefined;
+				s.setCurrentAnimation("die", {
+					loop: false,
+					onComplete: () => {
+						died++;
+					},
+				});
+			};
+			while (!s.isCurrentAnimation("die")) {
+				s.update(50);
+			}
+			expect(died).toBe(0);
+			expect(s.getCurrentAnimationFrame()).toBe(0);
+			s.update(50);
+			s.update(50);
+			expect(died).toBe(0);
+			s.update(50);
+			expect(died).toBe(1);
+			expect(s.getCurrentAnimationFrame()).toBe(2);
+		});
+
 		it("a non-destructive onended still fires on every loop", () => {
 			const { s } = scene();
 			let calls = 0;

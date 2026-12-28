@@ -359,6 +359,32 @@ describe("UI widgets", () => {
 			expect(fine.value).toBe(0.3);
 		});
 
+		it("reaches the end of a range counted in decimal steps", () => {
+			// [min, max, step]: 3 * 0.1 is 0.30000000000000004, past 0.3
+			for (const [min, max, step] of [
+				[0, 0.3, 0.1],
+				[0, 0.6, 0.1],
+				[0, 0.7, 0.1],
+				[0.5, 1.2, 0.1],
+				[0, 0.3, 0.05],
+				[-0.3, 0.3, 0.1],
+			]) {
+				const s = make({ min, max, step, value: min });
+				s.value = max;
+				expect(s.value, `${min} to ${max} by ${step}`).toBe(max);
+			}
+			// one that is not a whole number of steps still ends on the grid
+			for (const [max, step, last] of [
+				[1, 0.3, 0.9],
+				[0.35, 0.1, 0.3],
+				[10, 3, 9],
+			]) {
+				const s = make({ min: 0, max, step, value: 0 });
+				s.value = max;
+				expect(s.value, `0 to ${max} by ${step}`).toBe(last);
+			}
+		});
+
 		it("setting value from code does not call onChange", () => {
 			const onChange = vi.fn();
 			const onChangeEnd = vi.fn();
