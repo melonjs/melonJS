@@ -13,7 +13,7 @@
 
 ### Fixed
 - Loader: the loading bar also follows the shaders being compiled, yours included. It was full, and looked stuck, until they were ready
-- Loader: the opacity of a layer in an `.aseprite` file is applied. A shadow or a glow set to 50% was drawn opaque (thanks @Miaoutch)
+- Loader: the layers of an `.aseprite` file are drawn as in Aseprite, with their opacity, blend modes, groups, cel order (z-index) and the palette of each frame. A shadow at 50% was drawn opaque, and reference layers were drawn too (thanks @Miaoutch)
 - Text: the lines of a text sized in `pt` no longer overlap, and those in `em` or `ex` are no longer too far apart: the size is measured as it is drawn (18pt is 24 pixels, 1.5em is 15) (thanks @seifeddineamireche)
 - Path2D: `H` and `V` in `parseSVGPath()` go to the coordinate given, as in SVG, not that far from the pen. A path written around the old reading needs changing: `M 10 20 H 40` where it had `H 30` (thanks @seifeddineamireche)
 - Path2D: `parseSVGPath()` reads paths in the short form editors export, with one command for several points (`L 10 0 10 10`) and arc flags with no space after them. Only the first point was drawn (thanks @seifeddineamireche)
@@ -31,7 +31,7 @@
 - TextureAtlas: a frame is drawn from the right place when the image has another size than its file gives, such as a half-size export
 - TextureAtlas: `getUVs(name)` no longer swaps the width and height of a frame packed turned
 - Mesh: `toCanvas()` draws the nearest faces in front, and with the mesh's `tint`
-- Mesh: a material whose name has a space, such as `newmtl Dark Wood`, keeps its color and texture. Its name was cut at the first word (thanks @ahad-hossin)
+- Mesh: a material whose name has a space, such as `newmtl Dark Wood`, keeps its color and texture (thanks @ahad-hossin)
 - Noise: `"perlin"` and `"valueCubic"` values stay between -1 and 1, as documented. They went up to 1.44 (thanks @SwastikTripathi)
 - Pools: added the missing `"sphere"`, `"box3d"` and `"capsule3d"` to `getPool()`
 - Pools: `purge()` of the deprecated `pool` no longer turns on recycling for a class registered without it
