@@ -12,6 +12,7 @@
 - Camera: zoomed out past its bounds, a camera keeps the level in the middle of the view. It jumped from one corner to the other (thanks @seifeddineamireche)
 - Input: a key that `bindKey()` moves to another action while it is held no longer leaves the old action pressed (thanks @hyunseo1290j-commits)
 - Loader: a map, video, SVG or compressed texture loads from a url with a query string or a fragment, such as `level.tmj?v=2` (thanks @Miaoutch)
+- UISlider: a value past `max`, or left above a lowered `max`, goes to the last step. It took `max` itself, off the step (thanks @hyunseo1290j-commits)
 - ParticleEmitter: particles that start at a scale of 0 grow to their end scale. They were never seen (thanks @Andres-devp)
 - ParticleEmitter: a burst over a sphere or a cone is even. The particles bunched around its axis (thanks @AymericFerreira)
 - State: `state.pause()` called during a `state.freeze()` is kept. The game ran again when the freeze ended (thanks @seifeddineamireche)
