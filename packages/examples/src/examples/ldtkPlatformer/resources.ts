@@ -17,9 +17,11 @@ export const resources = [
 	},
 	// the player and the items: LDtk shows this world's entities with its
 	// own built-in icons, which are not in the project's files and are not
-	// to be redistributed, so the game brings its own. An Aseprite file is
-	// loaded as the editor saves it, its frames side by side in one image and
-	// its layers drawn together: the glow of the items is one at 50% opacity
+	// to be redistributed, so the game brings its own: an Aseprite file, loaded
+	// as the editor saves it. Its layers are drawn together: the glow of the
+	// items is a group at 50% opacity, the shading a layer in Multiply, the
+	// highlights one in Addition, and the spark around an item goes behind it
+	// with the z-index of its cels. Its tags are the animations.
 	{
 		name: SPRITES,
 		type: "aseprite",
