@@ -1,5 +1,7 @@
 # Changelog
 
+## [20.26.0] (melonJS 2) - _unreleased_
+
 ## [20.25.1] (melonJS 2) - _2026-12-28_
 
 ### Performance
