@@ -26,6 +26,7 @@
 - RoundRect: `scale()` also scales its `width`, `height` and `radius`. It was drawn at its old size (thanks @seifeddineamireche)
 - Tiled: a flipped or rotated tile stays in its cell with `tilerendersize="grid"` (thanks @inevident)
 - Tiled: a tile that is not square and is turned a quarter stands on the bottom left of its cell, as in Tiled
+- UISlider: a decimal `step` reaches the end of every range. With 0.1, a slider from 0 to 0.3, 0.6 or 0.7 stopped one step short (thanks @seifeddineamireche)
 - Tiled: an animated tile of an image collection plays its animation in a tile layer (thanks @seifeddineamireche)
 - Tiled: an animation with only frames of 0 ms no longer freezes the game. It stops on a frame of 0 ms, as in Tiled (thanks @seifeddineamireche)
 - TextureAtlas: a frame is drawn from the right place when the image has another size than its file gives, such as a half-size export
