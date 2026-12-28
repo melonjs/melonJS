@@ -476,13 +476,19 @@ function normalizeTMX(obj, item, parse) {
 			// list item: coerce and append to the parent's items array
 			const itemData = parse(item);
 			const items = obj.items || (obj.items = []);
-			items.push(
-				coerceTMXValue(
-					"",
-					itemData.type || "string",
-					itemData.value !== undefined ? itemData.value : itemData.text,
-				),
-			);
+			if (itemData.type === "class") {
+				items.push(itemData.properties || {});
+			} else if (itemData.type === "list") {
+				items.push(itemData.items || []);
+			} else {
+				items.push(
+					coerceTMXValue(
+						"",
+						itemData.type || "string",
+						itemData.value !== undefined ? itemData.value : itemData.text,
+					),
+				);
+			}
 			break;
 		}
 
