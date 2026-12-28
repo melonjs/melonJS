@@ -8,6 +8,7 @@
 
 ### Fixed
 - BitmapText: `resize()` wraps the text again, and `set()` moves the bounds with the alignment (thanks @Andres-devp)
+- BitmapText: a kerning pair of the font moves its second letter. It moved the one after it (thanks @Miaoutch)
 - Camera: zoomed out past its bounds, a camera keeps the level in the middle of the view. It jumped from one corner to the other (thanks @seifeddineamireche)
 - Loader: a map, video, SVG or compressed texture loads from a url with a query string or a fragment, such as `level.tmj?v=2` (thanks @Miaoutch)
 - ParticleEmitter: particles that start at a scale of 0 grow to their end scale. They were never seen (thanks @Andres-devp)

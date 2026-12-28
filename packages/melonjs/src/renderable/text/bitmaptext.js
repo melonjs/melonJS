@@ -606,6 +606,8 @@ export default class BitmapText extends Renderable {
 					const scaleX = this.fontScale.x;
 					const scaleY = this.fontScale.y;
 
+					x += kerning * scaleX;
+
 					// draw it
 					if (this._glyphEffect !== null) {
 						this._drawGlyphEffect(
@@ -633,7 +635,7 @@ export default class BitmapText extends Renderable {
 					}
 
 					// increment position
-					x += (glyph.xadvance + kerning) * scaleX;
+					x += glyph.xadvance * scaleX;
 					lastGlyph = glyph;
 				} else {
 					console.warn(
