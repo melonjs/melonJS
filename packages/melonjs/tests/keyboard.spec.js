@@ -53,6 +53,26 @@ describe("Keyboard Input", () => {
 			input.triggerKeyEvent(input.KEY.UP, false);
 		});
 
+		it("releases the action of a key that is rebound while held", () => {
+			input.bindKey(input.KEY.SPACE, "jump");
+			input.triggerKeyEvent(input.KEY.SPACE, true);
+			// as a new screen does, without unbinding first
+			input.bindKey(input.KEY.SPACE, "shoot");
+			input.triggerKeyEvent(input.KEY.SPACE, false);
+			expect(input.keyStatus("jump")).toEqual(false);
+		});
+
+		it("keeps an action held by another key when one is rebound", () => {
+			input.bindKey(input.KEY.UP, "jump");
+			input.bindKey(input.KEY.SPACE, "jump");
+			input.triggerKeyEvent(input.KEY.UP, true);
+			input.triggerKeyEvent(input.KEY.SPACE, true);
+			input.bindKey(input.KEY.SPACE, "shoot");
+			expect(input.keyStatus("jump")).toEqual(true);
+			input.triggerKeyEvent(input.KEY.UP, false);
+			expect(input.keyStatus("jump")).toEqual(false);
+		});
+
 		it("should allow rebinding a key to a different action", () => {
 			input.bindKey(input.KEY.SPACE, "jump");
 			expect(input.getBindingKey(input.KEY.SPACE)).toEqual("jump");

@@ -328,6 +328,15 @@ export const bindKey = (
 	lock?: boolean,
 	preventDefault = preventDefaultAction,
 ) => {
+	const previous = _keyBindings[keyCode];
+	// a key moved to another action while held no longer holds the old one:
+	// its release goes to the new one
+	if (previous !== action && _keyRefs[previous]?.[keyCode]) {
+		delete _keyRefs[previous][keyCode];
+		if (--_keyStatus[previous] <= 0) {
+			_keyLocked[previous] = false;
+		}
+	}
 	_keyBindings[keyCode] = action;
 	_preventDefaultForKeys[keyCode] = preventDefault;
 
