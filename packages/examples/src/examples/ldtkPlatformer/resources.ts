@@ -17,11 +17,13 @@ export const resources = [
 	},
 	// the player and the items: LDtk shows this world's entities with its
 	// own built-in icons, which are not in the project's files and are not
-	// to be redistributed, so the game brings its own
+	// to be redistributed, so the game brings its own. An Aseprite file is
+	// loaded as the editor saves it, its frames side by side in one image and
+	// its layers drawn together: the glow of the items is one at 50% opacity
 	{
 		name: SPRITES,
-		type: "image",
-		src: `${base}ldtkPlatformer/sprites.png`,
+		type: "aseprite",
+		src: `${base}ldtkPlatformer/sprites.aseprite`,
 	},
 	// the HUD's bitmap font
 	{

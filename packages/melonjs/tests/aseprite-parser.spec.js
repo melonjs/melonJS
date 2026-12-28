@@ -295,6 +295,67 @@ describe("aseprite binary parser", () => {
 		);
 	});
 
+	it("applies the layer opacity when compositing", async () => {
+		const w = new Writer();
+		writeHeader(w, { frames: 1, width: 2, height: 2 });
+		await writeFrame(w, { duration: 100 }, ({ layer, rawCel }) => {
+			layer("shadow", 128);
+			rawCel({
+				layer: 0,
+				x: 0,
+				y: 0,
+				width: 2,
+				height: 2,
+				rgbaPixels: PATTERN_2X2,
+			});
+		});
+		const buffer = w.toBuffer();
+		patchU32(buffer, 0, buffer.byteLength);
+
+		const { bitmap } = await parseAseprite(buffer, "shadow");
+
+		expect(readPixel(bitmap, 0, 0)[3]).toBe(128);
+	});
+
+	// one layer over another one, both filled
+	const twoLayers = async (header, layerOpacity, celOpacity = 255) => {
+		const w = new Writer();
+		writeHeader(w, { frames: 1, width: 1, height: 1, ...header });
+		await writeFrame(w, { duration: 100 }, ({ layer, rawCel }) => {
+			const cel = { x: 0, y: 0, width: 1, height: 1 };
+			layer("below");
+			layer("above", layerOpacity);
+			rawCel({ ...cel, layer: 0, rgbaPixels: [255, 0, 0, 255] });
+			rawCel({
+				...cel,
+				layer: 1,
+				opacity: celOpacity,
+				rgbaPixels: [0, 0, 255, 255],
+			});
+		});
+		const buffer = w.toBuffer();
+		patchU32(buffer, 0, buffer.byteLength);
+		const { bitmap } = await parseAseprite(buffer, "layers");
+		return [...readPixel(bitmap, 0, 0)];
+	};
+
+	it("multiplies the opacity of the layer with the one of the cel", async () => {
+		// half of a half: a quarter of the layer above
+		const [r, g, b, a] = await twoLayers({}, 128, 128);
+		expect(Math.abs(r - 191)).toBeLessThanOrEqual(2);
+		expect(g).toBe(0);
+		expect(Math.abs(b - 64)).toBeLessThanOrEqual(2);
+		expect(a).toBe(255);
+	});
+
+	it("does not draw a layer with an opacity of 0", async () => {
+		expect(await twoLayers({}, 0)).toEqual([255, 0, 0, 255]);
+	});
+
+	it("ignores the opacity of the layers when the header says it is not valid", async () => {
+		expect(await twoLayers({ flags: 0 }, 0)).toEqual([0, 0, 255, 255]);
+	});
+
 	it("skips invisible layers when compositing", async () => {
 		const w = new Writer();
 		writeHeader(w, { frames: 1, width: 2, height: 2 });

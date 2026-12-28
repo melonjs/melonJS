@@ -13,6 +13,7 @@
 
 ### Fixed
 - Loader: the loading bar also follows the shaders being compiled, yours included. It was full, and looked stuck, until they were ready
+- Loader: the opacity of a layer in an `.aseprite` file is applied. A shadow or a glow set to 50% was drawn opaque (thanks @Miaoutch)
 - Text: the lines of a text sized in `pt` no longer overlap, and those in `em` or `ex` are no longer too far apart: the size is measured as it is drawn (18pt is 24 pixels, 1.5em is 15) (thanks @seifeddineamireche)
 - Path2D: `H` and `V` in `parseSVGPath()` go to the coordinate given, as in SVG, not that far from the pen. A path written around the old reading needs changing: `M 10 20 H 40` where it had `H 30` (thanks @seifeddineamireche)
 - Path2D: `parseSVGPath()` reads paths in the short form editors export, with one command for several points (`L 10 0 10 10`) and arc flags with no space after them. Only the first point was drawn (thanks @seifeddineamireche)

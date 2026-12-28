@@ -3,7 +3,7 @@ import type { ExampleMeta } from "../../catalog/types";
 export default {
 	title: "LDtk Platformer",
 	description:
-		"A platformer on LDtk's GridVania sample world: rooms loaded and freed around the player, walls and water from an IntGrid layer, ladders, items and teleports between two depths, with squash and stretch, particles and procedural sound.",
+		"A platformer on LDtk's GridVania sample world: rooms loaded and freed around the player, walls and water from an IntGrid layer, ladders, items and teleports between two depths, sprites from a layered Aseprite file, with squash and stretch, particles and procedural sound.",
 	slug: "ldtk-platformer",
 	module: "ExampleLDtkPlatformer.tsx",
 	component: "ExampleLDtkPlatformer",
@@ -13,6 +13,7 @@ export default {
 		"Platformer",
 		"Tile maps",
 		"LDtk",
+		"Aseprite",
 		"Physics",
 		"Built-in",
 		"Particles",

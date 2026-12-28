@@ -64,7 +64,10 @@ export function patchU32(buffer, offset, value) {
 
 // build a minimal valid aseprite file header (128 bytes total)
 // named fields occupy the first 34 bytes; pad the rest to 128
-export function writeHeader(w, { frames, width, height, depth = 32 }) {
+export function writeHeader(
+	w,
+	{ frames, width, height, depth = 32, flags = 1 },
+) {
 	const start = w.length;
 	w.u32(0); // file size — patched later
 	w.u16(0xa5e0); // magic
@@ -72,7 +75,7 @@ export function writeHeader(w, { frames, width, height, depth = 32 }) {
 	w.u16(width);
 	w.u16(height);
 	w.u16(depth);
-	w.u32(1); // flags
+	w.u32(flags); // bit 1: the opacity of the layers is valid
 	w.u16(100); // speed (deprecated)
 	w.u32(0);
 	w.u32(0);
@@ -83,7 +86,7 @@ export function writeHeader(w, { frames, width, height, depth = 32 }) {
 }
 
 // write a layer chunk (visible) — produces a 6-byte chunk header + body
-export function writeLayerChunk(w, name) {
+export function writeLayerChunk(w, name, opacity = 255) {
 	const sizeOffset = w.length;
 	w.u32(0); // chunk size — patched
 	w.u16(0x2004); // chunk type: layer
@@ -93,7 +96,7 @@ export function writeLayerChunk(w, name) {
 	w.u16(0); // default width
 	w.u16(0); // default height
 	w.u16(0); // blend mode (normal)
-	w.u8(255); // opacity
+	w.u8(opacity);
 	w.zeros(3);
 	w.str(name);
 	const end = w.length;
@@ -105,7 +108,7 @@ export function writeLayerChunk(w, name) {
 // bytes (2 per pixel for grayscale, 1 per pixel for indexed).
 export function writeRawCelChunk(
 	w,
-	{ layer, x, y, width, height, rgbaPixels },
+	{ layer, x, y, width, height, opacity = 255, rgbaPixels },
 ) {
 	const sizeOffset = w.length;
 	w.u32(0); // chunk size — patched
@@ -113,7 +116,7 @@ export function writeRawCelChunk(
 	w.u16(layer);
 	w.i16(x);
 	w.i16(y);
-	w.u8(255); // opacity
+	w.u8(opacity);
 	w.u16(0); // cel type 0 = raw image
 	w.zeros(7);
 	w.u16(width);
@@ -196,8 +199,8 @@ export async function writeFrame(w, { duration }, bodyFn) {
 
 	let chunkCount = 0;
 	await bodyFn({
-		layer: (name) => {
-			writeLayerChunk(w, name);
+		layer: (name, opacity) => {
+			writeLayerChunk(w, name, opacity);
 			chunkCount++;
 		},
 		rawCel: (opts) => {
