@@ -442,6 +442,11 @@ The price is jagged edges, and a frame stretched to the screen with hard edges:
 see "A 3D setup" in `melonjs-display-and-scaling`. `textureFilter: "linear"`
 keeps the textures of the models smooth, mipmaps included.
 
+Lowering the shaders' precision (`highPrecisionShader: false`, WebGL only) is
+rarely worth it: an iPhone draws a heavy 3D scene no faster with it. Measure on
+the phone you do it for before keeping it, and see "Precision" in
+`melonjs-effects-and-shaders` for what it rounds.
+
 Then cut the triangles: a small plant repeated fifty times rarely needs more
 than a few hundred.
 

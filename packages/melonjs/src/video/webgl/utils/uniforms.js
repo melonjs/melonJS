@@ -110,7 +110,8 @@ export function captureValue(prev, val) {
  */
 export function extractUniforms(gl, shader) {
 	const uniforms = {};
-	const uniRx = /uniform\s+(\w+)\s+(\w+)/g;
+	// the precision is optional, and says nothing the setter needs
+	const uniRx = /uniform\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+(\w+)/g;
 	const uniformsData = {};
 	const descriptor = {};
 	const locations = {};

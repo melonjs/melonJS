@@ -38,7 +38,7 @@ import {
  * on the renderable they draw (see local_space.js).
  */
 const SCREEN_TEXTURE_ANNOTATION =
-	/\buniform\s+sampler2D\s+([A-Za-z_]\w*)\s*:\s*screen_texture(?:\((repeat|repeat-x|repeat-y|no-repeat)\))?\s*;/g;
+	/\buniform\s+(?:(?:lowp|mediump|highp)\s+)?sampler2D\s+([A-Za-z_]\w*)\s*:\s*screen_texture(?:\((repeat|repeat-x|repeat-y|no-repeat)\))?\s*;/g;
 const SCREEN_UV_IDENTIFIER = /\bscreen_uv\b/;
 const NOISE_UV_IDENTIFIER = /\bnoise_uv\b/;
 // a body built with frame.js's FRAME_GLSL, whose frame a sprite's vertex
@@ -53,7 +53,7 @@ const SPRITE_FRAME_SWITCH = /#ifdef\s+ME_SPRITE_FRAME\b/;
  */
 function hasOwnDeclaration(source, name) {
 	return new RegExp(
-		`\\b(?:varying|uniform|attribute)\\s+\\w+\\s+${name}\\s*;`,
+		`\\b(?:varying|uniform|attribute)\\s+(?:(?:lowp|mediump|highp)\\s+)?\\w+\\s+${name}\\s*;`,
 	).test(source);
 }
 

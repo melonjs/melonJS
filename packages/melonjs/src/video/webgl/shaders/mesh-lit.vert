@@ -1,4 +1,7 @@
 #version 300 es
+// Vertices are always placed at full precision, whatever the application asked
+// for: at medium precision a phone rounds positions, and a model wobbles.
+precision highp float;
 // Lit mesh vertex shader (Camera3d + Light3d) — retained-mode.
 //
 // GLSL ES 3.00 because the fragment stage reads light data from a uniform

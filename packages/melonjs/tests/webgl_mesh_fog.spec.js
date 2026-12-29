@@ -877,7 +877,9 @@ describe("mesh distance fog (#1622)", () => {
 
 		it("declares the view-space height signature where the fog is mixed", () => {
 			for (const [name, src] of FRAGMENT) {
-				expect(src, name).toContain("float fogHeightFactor(vec3 viewPos)");
+				expect(src, name).toContain(
+					"highp float fogHeightFactor(highp vec3 viewPos)",
+				);
 				expect(src, name).toContain("dot(uFogHeight.xyz, viewPos)");
 				expect(src, name).toContain("return uFogHeight.w * t;");
 			}

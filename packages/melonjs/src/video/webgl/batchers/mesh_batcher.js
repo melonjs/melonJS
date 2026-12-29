@@ -1271,6 +1271,7 @@ export default class MeshBatcher extends MaterialBatcher {
 				fog,
 				fog + compat,
 				parallel,
+				effect._precision || this.renderer.shaderPrecision,
 			);
 		} catch (error) {
 			// Compiling a user body must not take the frame down with it. The
@@ -1375,16 +1376,26 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * always the same set, since some flags never reach the fragment stage
 	 * @param {object} [parallel] - the `KHR_parallel_shader_compile`
 	 * extension, to only start the link: the next call without it finishes it
+	 * @param {string} [precision] - what the application asked for, unless the
+	 * hosted effect asked for its own
 	 * @returns {GLShader} the program for that combination
 	 * @ignore
 	 * @internal
 	 */
-	shaderVariant(key, sources, vertexDefines, fragmentDefines, parallel) {
+	shaderVariant(
+		key,
+		sources,
+		vertexDefines,
+		fragmentDefines,
+		parallel,
+		precision = this.renderer.shaderPrecision,
+	) {
 		let shader = this.shaderVariants.get(key);
 		if (shader === undefined) {
 			shader = new GLShader(this.gl, {
 				vertex: injectDefines(sources.vertex, vertexDefines),
 				fragment: injectDefines(sources.fragment, fragmentDefines),
+				precision,
 				label: `melonJS mesh ${key}`,
 				_parallel: parallel,
 			});

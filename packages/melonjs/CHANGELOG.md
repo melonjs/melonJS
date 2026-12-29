@@ -25,6 +25,8 @@
 - TextureAtlas: animation frames of different heights stand on the same line at any `anchorPoint` (thanks @seifeddineamireche)
 - Tiled: a list property can hold classes and other lists in a TMX file too. They came as `undefined` (thanks @seifeddineamireche)
 - Tween: `stop()` or `start()` called from `onUpdate` on the last frame is followed. `onComplete` ran and the chained tweens started anyway (thanks @hyunseo1290j-commits)
+- WebGL: `highPrecisionShader: false` also applies to instanced meshes, meshes in the fog and shader effects on a mesh. It only lowers their colors: the positions of a plain mesh were rounded too, and could wobble on a phone
+- WebGL: a custom shader can give a uniform its own precision, as in `uniform highp float uTime`. Setting it threw an error
 - WebGL: with several games on a page, one that loses its context no longer takes the shaders of the others with it, nor makes them throw once it is closed
 
 ## [20.25.1] (melonJS 2) - _2026-12-28_

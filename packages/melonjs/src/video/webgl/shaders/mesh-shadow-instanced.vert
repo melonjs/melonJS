@@ -29,6 +29,9 @@
 // the ground height, so whatever Y this stage produces is discarded and every
 // blob is projected onto the floor. The tilt in `uShadowWarp` turns a blob
 // into the plane first, and a vector in the plane projects onto itself.
+// Vertices are always placed at full precision, whatever the application asked
+// for: at medium precision a phone rounds positions, and a model wobbles.
+precision highp float;
 attribute vec3 aVertex;
 attribute vec2 aRegion;
 attribute vec4 aColor;

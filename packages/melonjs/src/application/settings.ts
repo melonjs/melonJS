@@ -558,10 +558,19 @@ export type ApplicationSettings = {
 
 	/**
 	 * enable high precision shaders (WebGL only).
-	 * When false, shaders prefer "mediump" precision for better performance on
-	 * some mobile GPUs, falling back to "lowp" if "mediump" is not supported.
-	 * When true (default), the highest precision supported by the device is used.
-	 * This setting is ignored by the Canvas renderer.
+	 * When true (default, on phones and computers alike), the highest precision
+	 * supported by the device is used.
+	 * When false, shaders prefer "mediump" precision, which can be faster on
+	 * some mobile GPUs, falling back to "lowp" if "mediump" is not supported:
+	 * - sprites, text, shapes and shader effects are drawn with it;
+	 * - of a mesh, only the colors and light are: its positions, normals and
+	 *   texture coordinates stay at high precision, and so do tile layers;
+	 * - a {@link ShaderEffect} or {@link GLShader} given its own `precision`
+	 *   keeps it, and a {@link GLShader} given none stays at the highest.
+	 *
+	 * It is a request: many devices, iPhones and most computers among them,
+	 * stay at high precision anyway. The Canvas and WebGPU renderers ignore it,
+	 * the latter always at full precision.
 	 * @default true
 	 * @example
 	 * import { Application, device } from "melonjs";

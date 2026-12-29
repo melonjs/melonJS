@@ -62,6 +62,27 @@ describe("uniform caching", () => {
 		expect(countCalls(gl, "uniform1i")).toBe(1);
 	});
 
+	it.each(["lowp", "mediump", "highp"])(
+		"reads a uniform declared %s",
+		(precision) => {
+			const gl = makeStubGL();
+			const uniforms = extractUniforms(
+				gl,
+				makeShader(
+					`uniform ${precision} float uTime;\nuniform ${precision} vec4 uRect;`,
+				),
+			);
+
+			expect(Object.getOwnPropertyNames(uniforms)).toEqual(["uTime", "uRect"]);
+			uniforms.uTime = 2;
+			uniforms.uRect = [1, 2, 3, 4];
+			expect(gl.calls).toEqual([
+				{ name: "uniform1f", args: [{ name: "uTime" }, 2] },
+				{ name: "uniform4fv", args: [{ name: "uRect" }, [1, 2, 3, 4]] },
+			]);
+		},
+	);
+
 	it("emits a fresh GL call when the scalar changes", () => {
 		const gl = makeStubGL();
 		const uniforms = extractUniforms(gl, makeShader("uniform float uOpacity;"));

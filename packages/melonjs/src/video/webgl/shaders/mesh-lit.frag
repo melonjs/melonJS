@@ -17,9 +17,12 @@
 // src/video/webgl/lighting/std140.ts. The two must agree byte for byte — a
 // mismatch does not fail to link, it silently shifts every light.
 //
-// No `precision` line here on purpose: `setPrecision` injects float and int
-// precision after `#version`, using whatever the device reports and the
-// application asked for, so shader files don't hardcode it.
+// No `precision` line here on purpose. Colours are at the precision the
+// application asked for (`highPrecisionShader`), injected by `setPrecision`.
+// What places them is `highp` whatever it asked: positions, directions,
+// texture coordinates and the fog's distance, which a phone's medium
+// precision rounds visibly, and the guards against a division by zero, which
+// it rounds to zero.
 
 uniform sampler2D uSampler;
 uniform float uAlphaCutoff;               // alpha cutout threshold (0 = disabled)
@@ -28,7 +31,7 @@ uniform vec3 uSpecular;                   // specular color (0 = purely diffuse)
 uniform float uShininess;                 // specular exponent (0 = no highlight)
 uniform float uToonBands;                 // cel-shading bands (< 2 = smooth)
 uniform vec3 uRim;                        // rim light, colour x strength (0 = none)
-uniform vec3 uEyePosition;                // camera position, world space
+uniform highp vec3 uEyePosition;          // camera position, world space
 uniform sampler2D uAlphaMap;              // per-texel opacity (MTL map_d)
 uniform float uHasAlphaMap;               // 0 = uAlphaMap is filler, ignore it
 uniform sampler2D uNormalMap;             // tangent-space normals (MTL map_bump)
@@ -37,7 +40,7 @@ uniform float uNormalMapY;                // its green's sign: -1 OpenGL-style, 
 // The camera's sky (Camera3d#setSky), an equirectangular panorama: x = its
 // intensity (0 = no sky), y = its turn about the vertical (radians), z = its
 // last mip level, w = 1 while drawing the sky itself rather than a surface
-uniform vec4 uSky;
+uniform highp vec4 uSky;
 uniform sampler2D uSkyMap;
 uniform vec2 uMetalRough;                 // Mesh#metallic (x) and #roughness (y)
 uniform sampler2D uMetalRoughMap;         // metallic (b) and roughness (g) per texel
@@ -47,10 +50,10 @@ uniform float uHasMetalRoughMap;          // 0 = uMetalRoughMap is filler, ignor
 // unlit mesh drawn here only for the projection, w = the sign the axis bridge
 // gives z. Under a projection, uUVTransform carries (scale x, scale y, cos,
 // sin) and uUVOffset the offset applied after turning. Shared with the
-// vertex stage, at the same (default) precision.
-uniform vec4 uUVMapping;
-uniform vec4 uUVTransform;
-uniform vec2 uUVOffset;
+// vertex stage, which has to declare it at the same precision.
+uniform highp vec4 uUVMapping;
+uniform highp vec4 uUVTransform;
+uniform highp vec2 uUVOffset;
 
 // One light, type inferred from sentinels (see std140.ts):
 // posRange.w < 0 -> directional (dirCone.xyz = surface->light, normalized);
@@ -59,8 +62,8 @@ uniform vec2 uUVOffset;
 // axis / travel direction, w = cos(outer), colorInner.w = cos(inner)).
 // colorInner.rgb is premultiplied by intensity.
 struct Light3dData {
-    vec4 posRange;
-    vec4 dirCone;
+    highp vec4 posRange;
+    highp vec4 dirCone;
     vec4 colorInner;
 };
 
@@ -75,11 +78,11 @@ layout(std140) uniform Light3dBlock {
 };
 
 in vec4 vColor;
-in vec2 vRegion;
-in vec3 vNormal;
-in vec3 vWorldPos;
-in vec3 vMapPos;     // the position a projection reads (unread in mode 0)
-in vec3 vMapNormal;  // and the normal it blends by
+in highp vec2 vRegion;
+in highp vec3 vNormal;
+in highp vec3 vWorldPos;
+in highp vec3 vMapPos;     // the position a projection reads (unread in mode 0)
+in highp vec3 vMapNormal;  // and the normal it blends by
 #ifdef INSTANCE_DATA
 // per-instance custom slot — read as emissive by this built-in shading
 in vec4 vInstanceData;
@@ -92,10 +95,10 @@ out vec4 fragColor;
 // column straight ahead (+z), and it runs to the right toward +x. The level
 // is given rather than derived, so the seam where the longitude wraps (where
 // the coordinate jumps from 1 to 0) does not drop to the smallest mip.
-vec3 skyAt(vec3 dir, float lod) {
-    vec3 d = normalize(dir);
-    float u = fract(atan(d.x, d.z) * 0.15915494 + 0.5 - uSky.y * 0.15915494);
-    float v = acos(clamp(-d.y, -1.0, 1.0)) * 0.31830989;
+vec3 skyAt(highp vec3 dir, float lod) {
+    highp vec3 d = normalize(dir);
+    highp float u = fract(atan(d.x, d.z) * 0.15915494 + 0.5 - uSky.y * 0.15915494);
+    highp float v = acos(clamp(-d.y, -1.0, 1.0)) * 0.31830989;
     return textureLod(uSkyMap, vec2(u, v), lod).rgb * uSky.x;
 }
 
@@ -106,9 +109,9 @@ vec3 skyAt(vec3 dir, float lod) {
 // that never asked for fog.
 #ifdef FOG
 uniform vec3 uFogColor;   // straight (unpremultiplied) fog colour
-uniform vec4 uFogParams;  // x = mode (0 off / 1 linear / 2 exp2),
+uniform highp vec4 uFogParams;  // x = mode (0 off / 1 linear / 2 exp2),
                           // y = near, z = 1/(far - near), w = density
-uniform vec4 uFogHeight;  // xyz = falloff x world-up axis, in VIEW space;
+uniform highp vec4 uFogHeight;  // xyz = falloff x world-up axis, in VIEW space;
                           // w = exp(k * (cameraY - fogHeight)), pre-baked
 // The view-space position, interpolated. The fog distance is measured from
 // it here, per fragment, rather than at the vertices: a distance does not
@@ -116,7 +119,7 @@ uniform vec4 uFogHeight;  // xyz = falloff x world-up axis, in VIEW space;
 // vertices, a floor of two triangles reaching past the fog had all four
 // corners fogged, and every pixel between them with them, the ones at the
 // camera's feet included.
-in vec3 vFogPos;
+in highp vec3 vFogPos;
 
 // How much the height falloff scales the fog along this view ray.
 //
@@ -143,12 +146,12 @@ in vec3 vFogPos;
 // A falloff of 0 gives exactly 1: the axis is all zero, so `kdy` is 0, the
 // series limit is taken, and the pre-baked term is exp(0) — uniform fog is
 // not a special case, it is this with the dial at zero.
-float fogHeightFactor(vec3 viewPos) {
-    float kdy = dot(uFogHeight.xyz, viewPos);
+highp float fogHeightFactor(highp vec3 viewPos) {
+    highp float kdy = dot(uFogHeight.xyz, viewPos);
     // (exp(x) - 1) / x is 0/0 at x = 0, and a horizontal view ray — looking
     // straight across a valley — is exactly that case. Take the limit rather
     // than guarding, or the fog steps as the ray approaches horizontal.
-    float t = abs(kdy) < 1e-4 ? 1.0 : (exp(kdy) - 1.0) / kdy;
+    highp float t = abs(kdy) < 1e-4 ? 1.0 : (exp(kdy) - 1.0) / kdy;
     return uFogHeight.w * t;
 }
 
@@ -157,7 +160,7 @@ float fogHeightFactor(vec3 viewPos) {
 // by the height falloff. Measured on a scaled-down copy of the position:
 // at medium precision the squares inside `length` overflow past a distance
 // of 256.
-float fogDistance() {
+highp float fogDistance() {
     return length(vFogPos * (1.0 / 1024.0)) * 1024.0 * fogHeightFactor(vFogPos);
 }
 
@@ -179,11 +182,11 @@ vec3 applyFog(vec3 rgb, float a) {
         return rgb;
     }
     float f; // fraction of the scene colour that survives
-    float fogDepth = fogDistance();
+    highp float fogDepth = fogDistance();
     if (mode < 1.5) {
         f = 1.0 - clamp((fogDepth - uFogParams.y) * uFogParams.z, 0.0, 1.0);
     } else {
-        float dd = fogDepth * uFogParams.w;
+        highp float dd = fogDepth * uFogParams.w;
         f = exp(-dd * dd);
     }
     return mix(uFogColor * a, rgb, f);
@@ -208,46 +211,46 @@ vec3 applyFog(vec3 rgb, float a) {
 // in which u and v grow along the surface. Less exact than authored tangents
 // where UVs are severely stretched or mirrored; indistinguishable on the
 // low-poly props this format ships with.
-vec3 perturbNormal(vec3 rawN, vec3 worldPos, vec2 uv) {
+highp vec3 perturbNormal(highp vec3 rawN, highp vec3 worldPos, highp vec2 uv) {
     // Derivatives and the fetch run unconditionally, with the degenerate
     // cases resolved by mix() rather than an early return — the shape WGSL
     // requires, kept here so the two backends read the same.
-    vec3 dp1 = dFdx(worldPos);
-    vec3 dp2 = dFdy(worldPos);
-    vec2 duv1 = dFdx(uv);
-    vec2 duv2 = dFdy(uv);
-    vec3 mapped = texture(uNormalMap, uv).xyz * 2.0 - 1.0;
+    highp vec3 dp1 = dFdx(worldPos);
+    highp vec3 dp2 = dFdy(worldPos);
+    highp vec2 duv1 = dFdx(uv);
+    highp vec2 duv2 = dFdy(uv);
+    highp vec3 mapped = texture(uNormalMap, uv).xyz * 2.0 - 1.0;
     // the frame below sends +Y toward increasing v, the bottom of the image:
     // an OpenGL-style map (green toward the top) is read with -1
     mapped.y *= uNormalMapY;
 
-    float nl = length(rawN);
-    vec3 N = rawN / max(nl, 1e-6);
+    highp float nl = length(rawN);
+    highp vec3 N = rawN / max(nl, 1e-6);
 
-    vec3 dp2perp = cross(dp2, N);
-    vec3 dp1perp = cross(N, dp1);
-    vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
-    vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+    highp vec3 dp2perp = cross(dp2, N);
+    highp vec3 dp1perp = cross(N, dp1);
+    highp vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+    highp vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
 
-    float det = max(dot(T, T), dot(B, B));
-    float invmax = inversesqrt(max(det, 1e-12));
-    vec3 perturbed = mat3(T * invmax, B * invmax, N) * mapped;
+    highp float det = max(dot(T, T), dot(B, B));
+    highp float invmax = inversesqrt(max(det, 1e-12));
+    highp vec3 perturbed = mat3(T * invmax, B * invmax, N) * mapped;
     // Normalized through a guarded length rather than normalize(): a face with
     // no UV variation collapses the frame to mat3(0, 0, N), and a texel whose
     // blue channel is exactly 128 makes `mapped.z` zero — together they give
     // the zero vector, and normalize(0) is NaN. `mix` below evaluates BOTH of
     // its operands, unlike the WGSL twin's `select`, so a NaN here would
     // survive the blend as NaN * 0.0 and poison the whole lighting sum.
-    vec3 frame = perturbed / max(length(perturbed), 1e-12);
+    highp vec3 frame = perturbed / max(length(perturbed), 1e-12);
 
     // no UV variation, or no usable normal: keep the input, at its own length
-    float ok = (det >= 1e-12 && nl > 1e-6) ? 1.0 : 0.0;
+    highp float ok = (det >= 1e-12 && nl > 1e-6) ? 1.0 : 0.0;
     return mix(rawN, frame * nl, ok);
 }
 
 // One projected coordinate: turned by uvRotation about uvPivot and moved by
 // uvOffset, both folded on the CPU into the cos / sin and the offset.
-vec2 projectUV(vec2 c) {
+highp vec2 projectUV(highp vec2 c) {
     return vec2(
         uUVTransform.z * c.x + uUVTransform.w * c.y,
         -uUVTransform.w * c.x + uUVTransform.z * c.y
@@ -264,14 +267,14 @@ vec2 projectUV(vec2 c) {
 // "object" reads the model's own axes, which are Y-up like every source
 // model: the bridge the model matrix applies (y negated, and z under
 // `rightHanded`) is applied here, so both modes project in the same axes.
-void triplanar(out vec2 uvX, out vec2 uvY, out vec2 uvZ, out vec3 weights) {
-    vec3 axes = uUVMapping.x < 1.5 ? vec3(1.0, -1.0, uUVMapping.w) : vec3(1.0);
-    vec3 p = vMapPos * axes;
-    vec3 n = vMapNormal * axes;
-    vec3 a = pow(max(abs(n), vec3(1e-5)), vec3(uUVMapping.y));
+void triplanar(out highp vec2 uvX, out highp vec2 uvY, out highp vec2 uvZ, out highp vec3 weights) {
+    highp vec3 axes = uUVMapping.x < 1.5 ? vec3(1.0, -1.0, uUVMapping.w) : vec3(1.0);
+    highp vec3 p = vMapPos * axes;
+    highp vec3 n = vMapNormal * axes;
+    highp vec3 a = pow(max(abs(n), vec3(1e-5)), vec3(uUVMapping.y));
     weights = a / (a.x + a.y + a.z);
     // uvScale.x along both horizontal axes, uvScale.y along the vertical
-    vec3 s = p * vec3(uUVTransform.x, uUVTransform.y, uUVTransform.x);
+    highp vec3 s = p * vec3(uUVTransform.x, uUVTransform.y, uUVTransform.x);
     uvX = projectUV(vec2(n.x < 0.0 ? -s.z : s.z, s.y));
     uvY = projectUV(vec2(n.y < 0.0 ? s.x : -s.x, -s.z));
     uvZ = projectUV(vec2(n.z < 0.0 ? s.x : -s.x, s.y));
@@ -292,10 +295,10 @@ void main(void) {
     // projection pays one comparison
     bool projected = uUVMapping.x > 0.5;
     if (projected) {
-        vec2 uvX;
-        vec2 uvY;
-        vec2 uvZ;
-        vec3 w;
+        highp vec2 uvX;
+        highp vec2 uvY;
+        highp vec2 uvZ;
+        highp vec3 w;
         triplanar(uvX, uvY, uvZ, w);
         base = texture(uSampler, uvX) * w.x
             + texture(uSampler, uvY) * w.y
@@ -325,7 +328,7 @@ void main(void) {
     // backends take the same shape rather than one relying on leniency.
     // A normal map is not applied under a projection: its detail follows the
     // mesh's own coordinates, which the projection does not.
-    vec3 shadingNormal = vNormal;
+    highp vec3 shadingNormal = vNormal;
     if (uHasNormalMap > 0.5 && !projected) {
         shadingNormal = perturbNormal(vNormal, vWorldPos, vRegion);
     }
@@ -359,7 +362,7 @@ void main(void) {
     // unlit instead: wrong, but recognisably the model rather than a hole.
     // An unlit mesh drawn here only for its texture projection takes the same
     // way out, so it is shaded exactly as the unlit pipeline would.
-    float nLength = length(vNormal);
+    highp float nLength = length(vNormal);
     if (nLength < 1e-6 || uUVMapping.z > 0.5) {
         // the emissive term is built exactly as the lit path below builds
         // it, per-instance slot included — degrading to unlit must not also
@@ -377,7 +380,7 @@ void main(void) {
     }
     // `shadingNormal` carries the perturbation resolved above the cutout and
     // keeps `vNormal`'s length, so this divide normalizes both cases alike
-    vec3 N = shadingNormal / nLength;
+    highp vec3 N = shadingNormal / nLength;
     vec3 lit = uAmbient;
     // Blinn-Phong specular, accumulated alongside the diffuse term. Gated on
     // the exponent rather than the colour: `Ns` of 0 is the format's "no
@@ -386,7 +389,7 @@ void main(void) {
     // and is what the fixed-function pipeline this format predates used.
     vec3 specular = vec3(0.0);
     bool hasSpecular = uShininess > 0.0;
-    vec3 V = hasSpecular ? normalize(uEyePosition - vWorldPos) : vec3(0.0);
+    highp vec3 V = hasSpecular ? normalize(uEyePosition - vWorldPos) : vec3(0.0);
     // ES 3.00 allows a non-constant loop bound, so this runs exactly as many
     // iterations as there are live lights — unused capacity costs nothing,
     // which is what makes a larger cap safe.
@@ -395,9 +398,9 @@ void main(void) {
     // trip count would also index `uLights` out of range
     int count = min(int(uLightCount), __MAX_LIGHTS__);
     for (int i = 0; i < count; i++) {
-        vec4 pr = uLights[i].posRange;
-        vec4 dc = uLights[i].dirCone;
-        vec3 L;
+        highp vec4 pr = uLights[i].posRange;
+        highp vec4 dc = uLights[i].dirCone;
+        highp vec3 L;
         float atten = 1.0;
         if (pr.w < 0.0) {
             // directional: dirCone.xyz is already the surface->light vector
@@ -406,15 +409,15 @@ void main(void) {
             // positional: quadratic falloff over range (the Light2d model —
             // stylized, not physical inverse-square, which is unusable in
             // pixel-unit worlds with unit intensities)
-            vec3 toLight = pr.xyz - vWorldPos;
-            float dist = max(length(toLight), 1e-4);
+            highp vec3 toLight = pr.xyz - vWorldPos;
+            highp float dist = max(length(toLight), 1e-4);
             L = toLight / dist;
-            float linearAtt = max(0.0, 1.0 - dist / pr.w);
+            highp float linearAtt = max(0.0, 1.0 - dist / pr.w);
             atten = linearAtt * linearAtt;
             if (dc.w > -1.0) {
                 // spot cone: -L is the light->surface direction; fade from
                 // the inner cone cosine to the outer
-                float cd = dot(-L, dc.xyz);
+                highp float cd = dot(-L, dc.xyz);
                 atten *= smoothstep(dc.w, uLights[i].colorInner.w, cd);
             }
         }
@@ -437,8 +440,8 @@ void main(void) {
             // shadowed side, and a highlight on a surface facing away from
             // the light reads as a rendering error
             float facing = max(dot(N, L), 0.0);
-            vec3 H = normalize(L + V);
-            float spec = pow(max(dot(N, H), 0.0), uShininess);
+            highp vec3 H = normalize(L + V);
+            highp float spec = pow(max(dot(N, H), 0.0), uShininess);
             if (uToonBands >= 2.0) {
                 // a toon highlight is a hard-edged spot, not a falloff
                 spec = step(0.5, spec);
@@ -467,7 +470,7 @@ void main(void) {
     // keeps none of its diffuse. Roughness blurs it (a smaller mip) and holds
     // back the grazing boost. A uniform branch: no sky, no cost.
     if (uSky.x > 0.0) {
-        vec3 toEye = normalize(uEyePosition - vWorldPos);
+        highp vec3 toEye = normalize(uEyePosition - vWorldPos);
         float metallic = uMetalRough.x * metalRough.x;
         float roughness = uMetalRough.y * metalRough.y;
         float facing = clamp(dot(N, toEye), 0.0, 1.0);
