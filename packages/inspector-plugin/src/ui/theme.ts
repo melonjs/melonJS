@@ -103,6 +103,7 @@ const CSS = `
 	z-index: 20;
 	width: min(440px, calc(100vw - 32px));
 	max-height: calc(100vh - ${String(TOOLBAR_HEIGHT + 24)}px);
+	pointer-events: auto;
 	overflow: auto;
 	padding: 10px 12px 12px;
 	background: var(--mji-dark);
@@ -623,7 +624,22 @@ button.mji-menu-item:disabled:not([aria-checked="true"]) .mji-menu-label { opaci
 	/* clipped across, not upward, where its renderer menu opens */
 	overflow-x: clip;
 	overflow-y: visible;
+	container-type: inline-size;
 }
+/* Between two docks there may be no room for all of it: what is read
+   elsewhere too gives way, so that the buttons at its end stay whole. */
+.mji-status > * { flex: none; }
+.mji-status > .mji-spacer { flex: 1 1 0; }
+.mji-status > .mji-status-watch, .mji-status > .mji-status-notice { flex: 0 1 auto; min-width: 0; }
+@container (max-width: 860px) { .mji-status > .mji-status-audio { display: none; } }
+@container (max-width: 780px) { .mji-status > .mji-status-drawn { display: none; } }
+@container (max-width: 660px) { .mji-status > .mji-wide-only:not(.mji-menu-anchor) { display: none; } }
+@container (max-width: 480px) {
+	.mji-status > .mji-wide-only { display: none; }
+	.mji-status > .mji-status-item { margin-right: -4px; }
+}
+@container (max-width: 385px) { .mji-status > .mji-status-update { display: none; } }
+@container (max-width: 310px) { .mji-status > .mji-status-item { display: none; } }
 .mji-status-button { height: 20px; font-size: 11px; }
 .mji-status-held { color: #e0b050; }
 .mji-status-watch { overflow: hidden; text-overflow: ellipsis; }
@@ -816,6 +832,7 @@ button.mji-menu-item:disabled:not([aria-checked="true"]) .mji-menu-label { opaci
 .mji-graph {
 	flex: 1;
 	min-width: 0;
+	min-height: 0;
 	display: flex;
 	flex-direction: column;
 	background: var(--mji-dark);
@@ -842,8 +859,10 @@ button.mji-menu-item:disabled:not([aria-checked="true"]) .mji-menu-label { opaci
 /* a figure that changes in place: the words after it stay still */
 .mji-figure { display: inline-block; text-align: right; font-variant-numeric: tabular-nums; }
 .mji-costs { flex: 0 1 30%; min-width: 230px; }
-.mji-record { height: 18px; font-size: 11px; padding: 0 6px; }
+.mji-record, .mji-cost-button { flex: none; height: 18px; font-size: 11px; padding: 0 6px; }
 .mji-record[aria-pressed="true"] { color: var(--mji-error); }
+.mji-cost-length { height: 17px; }
+.mji-costs .mji-graph-legend { flex-wrap: nowrap; gap: 4px; }
 .mji-cost-rows { flex: 1; min-height: 0; overflow: auto; font-size: 11px; }
 .mji-cost-hint { padding: 8px 2px; white-space: normal; }
 .mji-cost-row {
@@ -997,9 +1016,12 @@ button.mji-menu-item:disabled:not([aria-checked="true"]) .mji-menu-label { opaci
 .mji-compact .mji-status-watch { display: none; }
 .mji-compact .mji-profiler { flex-direction: column; height: ${String(PROFILER_HEIGHT * 2 - 40)}px; }
 .mji-compact .mji-events { flex-direction: column; }
+.mji-compact .mji-profiler { gap: 6px; }
+.mji-compact .mji-graph:first-child { flex: 1.3; }
 .mji-compact .mji-events-filter { width: 110px; }
 .mji-compact .mji-event-name { min-width: 0; }
 .mji-compact .mji-anim-chip { height: 28px; }
+.mji-compact .mji-record, .mji-compact .mji-cost-button { height: 26px; min-width: 32px; }
 .mji-compact .mji-costs { flex: 1; min-width: 0; }
 .mji-compact .mji-gizmo { transform: scale(0.82); transform-origin: top right; }
 

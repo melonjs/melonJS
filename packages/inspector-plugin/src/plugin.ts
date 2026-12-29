@@ -23,6 +23,7 @@ import { PointerController } from "./input/pointerController.ts";
 import type { PickContext } from "./levels/tileLayers.ts";
 import { addressFor, type RendererName } from "./perf/backends.ts";
 import { CostRecorder, type CostRow } from "./perf/costRecorder.ts";
+import { CostRecording } from "./perf/costRecording.ts";
 import { FrameMeter, heapBytes } from "./perf/frameMeter.ts";
 import { ProfilerData } from "./perf/profilerData.ts";
 import { defaultGroups } from "./properties/sections.ts";
@@ -72,6 +73,7 @@ import { OverlayPainter } from "./ui/viewport/overlayPainter.ts";
 import { SelectionOverlay } from "./ui/viewport/selectionOverlay.ts";
 import { Workspace } from "./ui/workspace.ts";
 import { registerClassNames } from "./util/classNames.ts";
+import { className } from "./util/format.ts";
 import { holdSounds, pauseGame } from "./util/gamePause.ts";
 import { batch, Cell, Signal } from "./util/store.ts";
 import { CameraHold } from "./view/cameraHold.ts";
@@ -235,6 +237,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	/** what each frame takes, and what each class costs */
 	private readonly meter: FrameMeter;
 	private readonly costs = new CostRecorder();
+	/** what was measured since Record was pressed */
+	private recording: CostRecording | null = null;
 	/** reloads the page when one of its files changes */
 	private readonly reload: ReloadWatch;
 	/** what the inspector looks like, kept for the next load of the page */
@@ -299,7 +303,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				velocity: options.overlays?.velocity ?? false,
 				lights: options.overlays?.lights ?? true,
 			},
-			picking: saved?.pick ?? options.pick ?? true,
+			picking: {
+				paused: saved?.pick ?? options.pick ?? true,
+				running: saved?.pickRunning ?? options.pick ?? false,
+			},
 			outline: saved?.outline ?? options.outline ?? true,
 		});
 		this.bookmarks = new Bookmarks({
@@ -546,9 +553,17 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			}),
 			// another panel under the viewport, or none: the game has another room
 			this.panels.subscribe(() => {
+				this.makeRoomForPanel();
 				this.persist();
 				if (this.opened) {
 					this.workspace.show();
+				}
+			}),
+			// and the sheet of a narrow screen, raised, takes a panel's place
+			this.workspace.layout.subscribe(() => {
+				const { isCompact, isSheetUp } = this.workspace.layout;
+				if (isCompact && isSheetUp && this.panels.current !== null) {
+					this.panels.show(null);
 				}
 			}),
 			// the game was fitted between the docks again: what is over it moved
@@ -571,6 +586,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				this.updateBars();
 			}),
 		);
+
+		// a panel that was asked for from the start
+		this.makeRoomForPanel();
 
 		this.reload = new ReloadWatch(options.watch, () => {
 			this.persist();
@@ -965,7 +983,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * Measure what each class of renderable costs a frame, or stop: the
 	 * profiler's Record button. While it records, the `update` and the
 	 * `draw` of every renderable are timed, which slows the game a little;
-	 * the profiler's table lists the classes, the dearest first.
+	 * the profiler's table lists the classes, the dearest first. Stopped,
+	 * the average over the recording stays there, to be downloaded as a file
+	 * or discarded.
 	 * @param record - true to start, false to stop
 	 */
 	recordCosts(record: boolean): void {
@@ -974,10 +994,22 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		}
 		if (record) {
 			this.costs.start(this.app.world);
-		} else {
-			this.costs.stop();
+			this.recording = new CostRecording({
+				engine: version,
+				inspector: packageJson.version,
+				renderer: className(this.app.renderer),
+			});
+			this.profiler.setCosts([]);
+			return;
 		}
-		this.profiler.setCosts(record, []);
+		// what went by since the last reading is part of it
+		this.readCosts(true);
+		this.costs.stop();
+		if (this.recording !== null) {
+			this.recording.stop();
+			this.profiler.keepRecording(this.recording);
+			this.recording = null;
+		}
 	}
 
 	/**
@@ -994,9 +1026,13 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		this.settings.setOverlay(name, show);
 	}
 
-	/** whether a click on the game selects, rather than going to the game */
+	/**
+	 * whether a click on the game selects, rather than going to the game: as
+	 * the game is now, paused or running
+	 */
 	get isPicking(): boolean {
-		return this.settings.picking;
+		const { paused, running } = this.settings.picking;
+		return state.isPaused() ? paused : running;
 	}
 
 	/**
@@ -1006,11 +1042,20 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	 * to the game, as with the inspector closed: a game played with the
 	 * mouse, or with on-screen touch controls, is played with the docks
 	 * showing its values. The Scene dock still selects.
-	 * @param [pick] - true for the inspector, false for the game; the other
-	 * way round when left out
+	 *
+	 * To begin with it is on while the game is paused, and off while it runs.
+	 * @param [pick] - true for the inspector, false for the game, paused or
+	 * running; left out, the other way round for as the game is now, and the
+	 * other of the two stays as it was
 	 */
-	togglePick(pick = !this.settings.picking): void {
-		this.settings.setPicking(pick);
+	togglePick(pick?: boolean): void {
+		if (pick !== undefined) {
+			this.settings.setPicking({ paused: pick, running: pick });
+		} else if (state.isPaused()) {
+			this.settings.setPicking({ paused: !this.isPicking });
+		} else {
+			this.settings.setPicking({ running: !this.isPicking });
+		}
 	}
 
 	/**
@@ -1205,10 +1250,18 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		return target;
 	}
 
+	// A narrow screen has room under the game for a panel or for the sheet of
+	// docks, not for both: the one that is asked for takes the other's place.
+	private makeRoomForPanel(): void {
+		if (this.panels.current !== null) {
+			this.workspace.layout.lowerSheet();
+		}
+	}
+
 	// The pointer on the game is the inspector's while it is open and picks;
 	// otherwise the game's own.
 	private givePointer(): void {
-		if (this.opened && this.settings.picking) {
+		if (this.opened && this.isPicking) {
 			this.pointer.enable();
 		} else {
 			this.pointer.disable();
@@ -1260,7 +1313,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			this.profiler.setAssetBytes(this.assets.memory().total);
 			this.profiler.addMemory(heapBytes(), pool.getInstanceCount());
 			if (this.costs.isRecording) {
-				this.profiler.setCosts(true, this.readCosts(true));
+				this.profiler.setCosts(this.readCosts(true));
 			}
 			this.sceneDock.refresh();
 			this.assetsDock.refresh();
@@ -1280,9 +1333,11 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		} else if (fresh || this.lastCosts.length === 0) {
 			// what was made since is measured too
 			this.costs.include(this.app.world);
+			const frames = this.costs.frameCount;
 			const rows = this.costs.take();
 			if (rows.length > 0) {
 				this.lastCosts = rows;
+				this.recording?.add(rows, frames);
 			}
 		}
 		return this.lastCosts;
@@ -1301,7 +1356,8 @@ export class InspectorPlugin extends plugin.BasePlugin {
 				profiler: this.panels.isShowing("profiler"),
 				events: this.panels.isShowing("events"),
 				overlays: this.settings.overlays,
-				pick: this.settings.picking,
+				pick: this.settings.picking.paused,
+				pickRunning: this.settings.picking.running,
 				outline: this.settings.outline,
 				popouts: [...this.popouts.wanted],
 			},
@@ -1360,6 +1416,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		} else {
 			this.camera.release();
 		}
+		this.givePointer();
 		this.app.repaint();
 		this.refresh();
 		this.persist();

@@ -42,6 +42,31 @@ const BLOCKED = [
 	"wheel",
 ] as const;
 
+const PRESSES = new Set(["pointerdown", "mousedown", "touchstart"]);
+const RELEASES = new Set([
+	"pointerup",
+	"pointercancel",
+	"mouseup",
+	"touchend",
+	"touchcancel",
+]);
+
+// What a press or a release is about: a pointer, a finger, or the mouse. The
+// browser tells of the same one through several events, each on its own.
+function pressKeys(event: Event): string[] {
+	if (event instanceof PointerEvent) {
+		return [`pointer ${String(event.pointerId)}`];
+	}
+	// no TouchEvent in a browser without a touch screen
+	if (typeof TouchEvent !== "undefined" && event instanceof TouchEvent) {
+		return Array.from(
+			event.changedTouches,
+			(touch) => `touch ${String(touch.identifier)}`,
+		);
+	}
+	return ["mouse"];
+}
+
 /**
  * Reads the pointer on the game's canvas while the inspector is open, and
  * keeps it from the game: a click selects instead of firing, a drag moves
@@ -68,6 +93,12 @@ export class PointerController {
 	private secondary = false;
 	/** the fingers on the canvas, for a pinch: where each was last */
 	private readonly touches = new Map<number, { x: number; y: number }>();
+	/**
+	 * What was pressed on the canvas since the pointer was taken. A press from
+	 * before (a stick held while the game is paused) is the game's to its end:
+	 * it is told of the release, or it would think it held for ever.
+	 */
+	private readonly pressed = new Set<string>();
 	/** how far apart two fingers were, and the middle between them */
 	private pinch: { distance: number; x: number; y: number } | null = null;
 
@@ -102,6 +133,7 @@ export class PointerController {
 		this.enabled = false;
 		this.pointerId = null;
 		this.touches.clear();
+		this.pressed.clear();
 		this.pinch = null;
 		for (const type of BLOCKED) {
 			globalThis.removeEventListener(type, this.onEvent, { capture: true });
@@ -117,6 +149,9 @@ export class PointerController {
 		if (!onCanvas && !following) {
 			return;
 		}
+		if (this.endsEarlierPress(event)) {
+			return;
+		}
 		event.stopPropagation();
 		if (event instanceof WheelEvent) {
 			event.preventDefault();
@@ -127,6 +162,24 @@ export class PointerController {
 			event.preventDefault();
 		}
 	};
+
+	// Whether an event is the release of what was pressed before the pointer
+	// was taken. Notes the presses made since, too.
+	private endsEarlierPress(event: Event): boolean {
+		const keys = pressKeys(event);
+		if (PRESSES.has(event.type)) {
+			for (const key of keys) {
+				this.pressed.add(key);
+			}
+			return false;
+		}
+		if (!RELEASES.has(event.type)) {
+			return false;
+		}
+		// each one is deleted, whatever the ones before it were
+		const ours = keys.filter((key) => this.pressed.delete(key));
+		return ours.length < keys.length;
+	}
 
 	private onPointer(event: PointerEvent): void {
 		if (event.pointerType === "touch" && this.onTouch(event)) {

@@ -59,6 +59,11 @@ export class CostRecorder {
 		return this.recording;
 	}
 
+	/** how many frames went by since the figures were last taken */
+	get frameCount(): number {
+		return this.frames;
+	}
+
 	/**
 	 * Start recording everything under a container.
 	 * @param root - the container, usually `app.world`

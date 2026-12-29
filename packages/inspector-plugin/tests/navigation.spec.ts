@@ -331,6 +331,81 @@ describe("getting around a scene", () => {
 			expect(seen).toEqual(["pointerdown", "pointerup"]);
 		});
 
+		it("leaves the pointer to the game while it plays, and takes it on a pause", () => {
+			inspector.open();
+			const pick = buttonNamed(".mji-toolbar", "Pick");
+			state.resume();
+			expect(inspector.isPicking).toBe(false);
+			expect(pick.getAttribute("aria-pressed")).toBe("false");
+			clickAt(app, 60, 60);
+			expect(seen).toEqual(["pointerdown", "pointerup"]);
+			expect(inspector.selection.target).toBeNull();
+			seen = [];
+			state.pause();
+			expect(inspector.isPicking).toBe(true);
+			expect(pick.getAttribute("aria-pressed")).toBe("true");
+			clickAt(app, 60, 60);
+			expect(seen).toEqual([]);
+			expect(inspector.selection.target).toBe(hero);
+		});
+
+		it("selects while the game plays once pressed, until pressed again", () => {
+			inspector.open();
+			const pick = buttonNamed(".mji-toolbar", "Pick");
+			state.resume();
+			pick.click();
+			expect(inspector.isPicking).toBe(true);
+			clickAt(app, 60, 60);
+			expect(inspector.selection.target).toBe(hero);
+			expect(seen).toEqual([]);
+			// remembered from one pause to the next, and across a reload
+			state.pause();
+			state.resume();
+			expect(inspector.isPicking).toBe(true);
+			reload();
+			state.resume();
+			expect(inspector.isPicking).toBe(true);
+			// off again for the running game: a paused one still selects
+			buttonNamed(".mji-toolbar", "Pick").click();
+			expect(inspector.isPicking).toBe(false);
+			state.pause();
+			expect(inspector.isPicking).toBe(true);
+		});
+
+		it("is the one or the other throughout when code or its option says so", () => {
+			inspector.open();
+			inspector.togglePick(true);
+			state.resume();
+			expect(inspector.isPicking).toBe(true);
+			inspector.togglePick(false);
+			state.pause();
+			expect(inspector.isPicking).toBe(false);
+			for (const picks of [true, false]) {
+				inspector.destroy();
+				sessionStorage.clear();
+				inspector = new InspectorPlugin({ pick: picks, open: true }, app);
+				expect(inspector.isPicking).toBe(picks);
+				state.resume();
+				expect(inspector.isPicking).toBe(picks);
+			}
+		});
+
+		it("lets the game see the release of what was held when it was paused", () => {
+			inspector.open();
+			state.resume();
+			const finger = { pointerType: "touch", pointerId: 7 };
+			pointerAt(app, "pointerdown", 30, 170, finger);
+			state.pause();
+			pointerAt(app, "pointermove", 40, 160, finger);
+			pointerAt(app, "pointerup", 40, 160, finger);
+			expect(seen).toEqual(["pointerdown", "pointerup"]);
+			// the next press is the inspector's, from its start to its end
+			seen = [];
+			clickAt(app, 60, 60);
+			expect(inspector.selection.target).toBe(hero);
+			expect(seen).toEqual([]);
+		});
+
 		it("starts off when asked to, and is kept across a reload", () => {
 			inspector.destroy();
 			inspector = new InspectorPlugin({ pick: false, open: true }, app);

@@ -125,6 +125,14 @@ export class DockLayout extends Store {
 		this.settled();
 	}
 
+	/** lower the sheet of a narrow screen: a panel takes its room */
+	lowerSheet(): void {
+		if (this.sheetUp) {
+			this.sheetUp = false;
+			this.changed();
+		}
+	}
+
 	/**
 	 * On a narrow screen, whether a dock is the one in front of a sheet
 	 * that is up.

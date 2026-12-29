@@ -2,6 +2,10 @@ import { Container, Renderable } from "melonjs";
 import { describe, expect, it } from "vitest";
 import { addressFor, addressRenderer } from "../../src/perf/backends.ts";
 import { CostRecorder } from "../../src/perf/costRecorder.ts";
+import {
+	CostRecording,
+	RECORDING_SAMPLES,
+} from "../../src/perf/costRecording.ts";
 import { DrawCounter } from "../../src/perf/drawCounter.ts";
 import { heapBytes } from "../../src/perf/frameMeter.ts";
 
@@ -198,6 +202,71 @@ describe("CostRecorder", () => {
 		expect(Object.hasOwn(slow, "update")).toBe(true);
 		costs.stop();
 		expect(Object.hasOwn(slow, "update")).toBe(false);
+	});
+});
+
+describe("CostRecording", () => {
+	const source = { engine: "1.2.3", inspector: "4.5.6", renderer: "Test" };
+	const row = (name: string, count: number, update: number, draw: number) => ({
+		name,
+		count,
+		update,
+		draw,
+	});
+
+	it("averages over the frames, not over the readings", () => {
+		const recording = new CostRecording(source);
+		recording.add([row("Hero", 1, 1, 1), row("Bolt", 5, 0, 0.5)], 30);
+		// a slower stretch, of fewer frames, with no bolt left
+		recording.add([row("Hero", 1, 5, 9)], 10);
+		expect(recording.frames).toBe(40);
+		expect(recording.average()).toEqual([
+			row("Hero", 1, 2, 3),
+			row("Bolt", 5, 0, 0.375),
+		]);
+	});
+
+	it("is empty until a frame goes by", () => {
+		const recording = new CostRecording(source);
+		recording.add([], 0);
+		expect(recording.frames).toBe(0);
+		expect(recording.average()).toEqual([]);
+		expect(recording.report().samples).toEqual([]);
+	});
+
+	it("is told as plain data, with what it was recorded on", () => {
+		const recording = new CostRecording(source);
+		recording.add([row("Hero", 1, 1.23456, 0)], 15);
+		const report = recording.report();
+		expect(JSON.parse(JSON.stringify(report))).toEqual(report);
+		expect(report).toMatchObject({
+			...source,
+			frames: 15,
+			costs: [row("Hero", 1, 1.235, 0)],
+			samples: [{ frames: 15, costs: [row("Hero", 1, 1.235, 0)] }],
+		});
+		expect(Number.isNaN(Date.parse(report.recorded))).toBe(false);
+		expect(recording.fileName).toMatch(/^melonjs-costs-[\d-]+\.json$/);
+	});
+
+	it("takes no more room the longer it is, and loses no frame", () => {
+		const recording = new CostRecording(source);
+		const readings = RECORDING_SAMPLES * 5 + 3;
+		for (let i = 0; i < readings; i++) {
+			recording.add([row("Hero", 1, i % 2, 1)], 15);
+			expect(recording.report().samples.length).toBeLessThanOrEqual(
+				RECORDING_SAMPLES * 2,
+			);
+		}
+		const { samples, frames, costs } = recording.report();
+		expect(frames).toBe(readings * 15);
+		expect(samples.reduce((sum, one) => sum + one.frames, 0)).toBe(frames);
+		expect(samples.length).toBeLessThanOrEqual(RECORDING_SAMPLES);
+		expect(costs[0].update).toBeCloseTo(0.5, 2);
+		// still in order
+		for (let i = 1; i < samples.length; i++) {
+			expect(samples[i].at).toBeGreaterThanOrEqual(samples[i - 1].at);
+		}
 	});
 });
 

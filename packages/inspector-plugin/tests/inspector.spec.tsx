@@ -31,6 +31,7 @@ import { page } from "vitest/browser";
 import packageJson from "../package.json" with { type: "json" };
 import type { ScreenRect } from "../src/geometry/screenBounds.ts";
 import { InspectorPlugin, pickAll } from "../src/index.ts";
+import type { CostReport } from "../src/perf/costRecording.ts";
 import { ProfilerData } from "../src/perf/profilerData.ts";
 import { ProfilerPanel } from "../src/ui/panels/profilerPanel.tsx";
 import { Signal } from "../src/util/store.ts";
@@ -493,6 +494,10 @@ describe.each([
 			);
 		const recordButton = (): HTMLElement | null =>
 			document.querySelector<HTMLElement>(".mji-record");
+		const costButton = (label: string): HTMLElement | undefined =>
+			document.querySelector<HTMLElement>(
+				`.mji-costs [aria-label="${label}"]`,
+			) ?? undefined;
 
 		it("names the renderer and what the sounds play through, and offers the other renderers", async () => {
 			const label = renderer === video.WEBGL ? "WebGL 2" : "Canvas";
@@ -689,7 +694,72 @@ describe.each([
 			expect(Object.hasOwn(slow, "update")).toBe(false);
 			expect(Object.hasOwn(app.world, "draw")).toBe(false);
 			expect(slow.update).toBe(Slow.prototype.update);
+
+			// what was recorded stays, averaged over all of it
+			expect(costRows()[0]).toBe("Slow");
+			expect(document.querySelector(".mji-cost-length")?.textContent).toMatch(
+				/^average of \d+ frames, \d+\.\d s$/,
+			);
+			expect(inspector.query.performance().costs).toEqual([]);
+			// also once the inspector was closed and opened again
+			inspector.close();
+			inspector.open();
+			expect(costRows()[0]).toBe("Slow");
+
+			// downloaded: a file with all of it
+			const files: { name: string; blob: Blob }[] = [];
+			const make = vi
+				.spyOn(URL, "createObjectURL")
+				.mockImplementation((blob) => {
+					files.push({ name: "", blob: blob as Blob });
+					return "blob:recording";
+				});
+			const click = vi
+				.spyOn(HTMLAnchorElement.prototype, "click")
+				.mockImplementation(function (this: HTMLAnchorElement) {
+					files[0].name = this.download;
+				});
+			costButton("Download the recording")?.click();
+			make.mockRestore();
+			click.mockRestore();
+			expect(files).toHaveLength(1);
+			expect(files[0].name).toMatch(/^melonjs-costs-[\d-]+\.json$/);
+			const report = JSON.parse(await files[0].blob.text()) as CostReport;
+			expect(report.inspector).toBe(packageJson.version);
+			expect(report.renderer).toContain("Renderer");
+			expect(report.frames).toBeGreaterThanOrEqual(6);
+			expect(report.duration).toBeGreaterThan(300);
+			expect(report.costs[0].name).toBe("Slow");
+			expect(report.costs.find((row) => row.name === "Quick")?.count).toBe(2);
+			expect(report.samples.length).toBeGreaterThan(0);
+
+			// discarded: as before the first recording
+			costButton("Discard the recording")?.click();
 			expect(costRows()).toEqual([]);
+			expect(costButton("Discard the recording")).toBeUndefined();
+			expect(document.querySelector(".mji-cost-hint")).not.toBeNull();
+		});
+
+		it("records again in place of the last recording", async () => {
+			inspector.destroy();
+			inspector = new InspectorPlugin({ pause: false }, app);
+			inspector.open();
+			inspector.toggleProfiler(true);
+			recordButton()?.click();
+			// nothing ran: there is nothing to keep
+			recordButton()?.click();
+			expect(costButton("Discard the recording")).toBeUndefined();
+			recordButton()?.click();
+			for (let i = 0; i < 3; i++) {
+				app.world.update(16);
+				frame();
+			}
+			recordButton()?.click();
+			expect(costRows().length).toBeGreaterThan(0);
+			recordButton()?.click();
+			expect(costRows()).toEqual([]);
+			expect(costButton("Download the recording")).toBeUndefined();
+			inspector.recordCosts(false);
 		});
 
 		it("stops recording when it is destroyed, also when it was closed", () => {
@@ -1009,6 +1079,88 @@ describe.each([
 		});
 	});
 
+	describe("what is under the pointer", () => {
+		// a click from a script reaches a button the pointer does not
+		const reached = (node: Element): boolean => {
+			const rect = node.getBoundingClientRect();
+			const top = document.elementFromPoint(
+				rect.x + rect.width / 2,
+				rect.y + rect.height / 2,
+			);
+			return top !== null && node.contains(top);
+		};
+		const buttonsOf = (place: string): HTMLButtonElement[] =>
+			Array.from(
+				document.querySelectorAll<HTMLButtonElement>(`${place} button`),
+			).filter((node) => node.getBoundingClientRect().width > 0);
+
+		it("is the list of the keys, whose button puts it away", () => {
+			inspector.open();
+			document
+				.querySelector<HTMLElement>(
+					'.mji-toolbar [aria-label="Keyboard shortcuts"]',
+				)
+				?.click();
+			const sheet = document.querySelector(".mji-shortcuts") as HTMLElement;
+			expect(reached(sheet)).toBe(true);
+			const [close] = buttonsOf(".mji-shortcuts");
+			expect(reached(close)).toBe(true);
+			close.click();
+			expect(document.querySelector(".mji-shortcuts")).toBeNull();
+		});
+
+		it("is the end of the status bar, however wide the docks are", async () => {
+			inspector.open();
+			for (const width of [1600, 1280, 1100, 1000, 800, 390, 360, 320]) {
+				await page.viewport(width, 800);
+				await new Promise((resolve) => setTimeout(resolve, 60));
+				for (const name of ["Events", "Profiler"]) {
+					const button = buttonsOf(".mji-status").find((node) =>
+						node.textContent.startsWith(name),
+					);
+					const rect = button?.getBoundingClientRect();
+					const bar = document
+						.querySelector(".mji-status")
+						?.getBoundingClientRect();
+					expect(
+						rect?.right,
+						`${name} at ${String(width)}`,
+					).toBeLessThanOrEqual(bar?.right ?? 0);
+				}
+			}
+			await page.viewport(1280, 800);
+		});
+
+		it("is each button of the bars, the docks and the panels", () => {
+			inspector.open();
+			inspector.select(front);
+			for (const show of [
+				() => {
+					inspector.toggleProfiler(true);
+				},
+				() => {
+					inspector.toggleEvents(true);
+				},
+			]) {
+				show();
+				for (const place of [
+					".mji-toolbar",
+					".mji-viewbar",
+					".mji-status",
+					".mji-dock-head",
+					".mji-tabs",
+					".mji-profiler:not([hidden])",
+				]) {
+					const buttons = buttonsOf(place);
+					expect(buttons.length, place).toBeGreaterThan(0);
+					for (const button of buttons) {
+						expect(reached(button), `${place} ${button.title}`).toBe(true);
+					}
+				}
+			}
+		});
+	});
+
 	describe("on a narrow screen", () => {
 		beforeEach(async () => {
 			await page.viewport(390, 800);
@@ -1081,6 +1233,69 @@ describe.each([
 			expect(inspector.selection.target).toBe(front);
 			expect(dock("inspector")?.hidden).toBe(false);
 			expect(dock("scene")?.hidden).toBe(true);
+		});
+
+		describe("with a panel under the game", () => {
+			const panel = (): HTMLElement | null =>
+				document.querySelector<HTMLElement>(".mji-profiler:not(.mji-events)");
+			const gameHeight = (): number =>
+				app.renderer.getCanvas().getBoundingClientRect().height;
+
+			it("lowers the sheet for it, and the game keeps its size", () => {
+				inspector.open();
+				const before = gameHeight();
+				inspector.toggleProfiler(true);
+				expect(dock("scene")?.hidden).toBe(true);
+				expect(gameHeight()).toBeGreaterThanOrEqual(before);
+				const tabs = document
+					.querySelector(".mji-sheet-tabs")
+					?.getBoundingClientRect();
+				expect(tabs?.bottom).toBeCloseTo(800, 0);
+				// what is in the panel stays in it
+				const bottom = panel()?.getBoundingClientRect().bottom ?? 0;
+				const parts = Array.from(
+					panel()?.querySelectorAll(".mji-graph, .mji-graph-canvas") ?? [],
+				);
+				expect(parts).toHaveLength(5);
+				for (const part of parts) {
+					const rect = part.getBoundingClientRect();
+					expect(rect.bottom).toBeLessThanOrEqual(bottom);
+					expect(rect.height).toBeGreaterThan(20);
+				}
+			});
+
+			it("puts it away when the sheet is raised", () => {
+				inspector.open();
+				inspector.toggleProfiler(true);
+				tab("Inspector")?.click();
+				expect(dock("inspector")?.hidden).toBe(false);
+				expect(panel()?.hidden).toBe(true);
+				// and a tap on the paused game raises it too
+				inspector.toggleEvents(true);
+				expect(dock("inspector")?.hidden).toBe(true);
+				click(130, 120);
+				expect(inspector.selection.target).not.toBeNull();
+				expect(dock("inspector")?.hidden).toBe(false);
+				expect(document.querySelector<HTMLElement>(".mji-events")?.hidden).toBe(
+					true,
+				);
+			});
+
+			it("keeps the panel when the window becomes narrow, or opens so", async () => {
+				inspector.toggleProfiler(true);
+				inspector.open();
+				expect(panel()?.hidden).toBe(false);
+				expect(dock("scene")?.hidden).toBe(true);
+				await page.viewport(1280, 800);
+				await new Promise((resolve) => setTimeout(resolve, 100));
+				// room for all of it
+				expect(panel()?.hidden).toBe(false);
+				expect(dock("scene")?.hidden).toBe(false);
+				await page.viewport(390, 800);
+				await new Promise((resolve) => setTimeout(resolve, 100));
+				expect(panel()?.hidden).toBe(false);
+				expect(dock("scene")?.hidden).toBe(true);
+			});
 		});
 
 		it("shows its version next to its name when there is room", async () => {
@@ -1551,7 +1766,11 @@ describe.each([
 			pointer("pointerup", 260, 150);
 			expect(app.viewport.zoom).toBe(1);
 			expect(app.viewport.pos.x).toBe(12);
-			// a click still selects: world (130, 120), as the camera stands
+			// so is a click, at world (130, 120) as the camera stands, until
+			// Pick is turned on for the running game
+			click(118, 86);
+			expect(inspector.selection.target).toBeNull();
+			inspector.togglePick();
 			click(118, 86);
 			expect(inspector.selection.target).toBe(front);
 			// paused again: the free view is back
@@ -1710,7 +1929,12 @@ describe.each([
 					data={data}
 					showing={true}
 					resized={new Signal()}
-					actions={{ onRecord: () => {}, onClass: () => {} }}
+					actions={{
+						onRecord: () => {},
+						onDownload: () => {},
+						onDiscard: () => {},
+						onClass: () => {},
+					}}
 				/>,
 			);
 			data.setAssetBytes(2 * 1048576);

@@ -1,5 +1,6 @@
 import { Signal, Store } from "../util/store.ts";
 import type { CostRow } from "./costRecorder.ts";
+import type { CostRecording } from "./costRecording.ts";
 import type { DrawStats } from "./drawCounter.ts";
 
 /** how many frames the frame-time graph keeps */
@@ -88,6 +89,7 @@ export class ProfilerData extends Store {
 	private lastDrawn: DrawStats | null = null;
 	private recordingCosts = false;
 	private costRows: CostRow[] = [];
+	private lastRecording: CostRecording | null = null;
 	private tellsHeap = false;
 
 	/** how many objects wait in the engine's pools */
@@ -110,7 +112,15 @@ export class ProfilerData extends Store {
 		return this.recordingCosts;
 	}
 
-	/** what each class costs a frame, the dearest first */
+	/** the recording that was stopped, until it is discarded or another starts */
+	get recorded(): CostRecording | null {
+		return this.lastRecording;
+	}
+
+	/**
+	 * what each class costs a frame, the dearest first: as last read while
+	 * recording, on average over the recording once stopped
+	 */
 	get costs(): readonly CostRow[] {
 		return this.costRows;
 	}
@@ -166,18 +176,41 @@ export class ProfilerData extends Store {
 	}
 
 	/**
-	 * What each class costs a frame, and whether that is being measured.
-	 * @param recording - whether recording is on
+	 * What each class costs a frame, while that is being measured.
 	 * @param rows - the classes, the dearest first; none keeps the last
 	 * reading in view until there is another
 	 */
-	setCosts(recording: boolean, rows: CostRow[]): void {
-		this.recordingCosts = recording;
-		if (!recording) {
+	setCosts(rows: CostRow[]): void {
+		if (!this.recordingCosts) {
+			// another recording: the one before it goes
+			this.recordingCosts = true;
+			this.lastRecording = null;
 			this.costRows = [];
-		} else if (rows.length > 0) {
+		}
+		if (rows.length > 0) {
 			this.costRows = rows;
 		}
 		this.changed();
+	}
+
+	/**
+	 * The recording was stopped: it stays in view until it is discarded.
+	 * @param recording - what was recorded
+	 */
+	keepRecording(recording: CostRecording): void {
+		this.recordingCosts = false;
+		// nothing to keep when no frame went by, as in a paused game
+		this.lastRecording = recording.frames > 0 ? recording : null;
+		this.costRows = this.lastRecording?.average() ?? [];
+		this.changed();
+	}
+
+	/** let go of the recording that was stopped */
+	discardRecording(): void {
+		if (!this.recordingCosts) {
+			this.lastRecording = null;
+			this.costRows = [];
+			this.changed();
+		}
 	}
 }

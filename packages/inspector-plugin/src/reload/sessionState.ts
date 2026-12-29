@@ -32,8 +32,12 @@ export interface SessionState {
 	profiler: boolean;
 	events: boolean;
 	overlays: Record<OverlayName, boolean>;
-	/** whether a click on the game selects, rather than going to the game */
+	/**
+	 * whether a click on the game selects, rather than going to the game,
+	 * while it is paused, and while it runs
+	 */
 	pick: boolean;
+	pickRunning: boolean;
 	/** whether the selection is outlined over the game */
 	outline: boolean;
 	/** the panes that were in a window of their own */
@@ -178,6 +182,7 @@ export function loadSession(): SessionState | null {
 			},
 			// on unless turned off: what a session of before them had
 			pick: state.pick !== false,
+			pickRunning: state.pickRunning === true,
 			outline: state.outline !== false,
 			popouts: Array.isArray(state.popouts)
 				? PANES.filter((pane) => (state.popouts as unknown[]).includes(pane))

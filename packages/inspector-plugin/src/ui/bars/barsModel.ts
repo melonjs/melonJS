@@ -120,7 +120,8 @@ export class BarsModel {
 	}
 
 	private toolbarState(): ToolbarState {
-		const { selection, history, isAlive, camera, layout } = this.sources;
+		const { selection, history, isAlive, camera, layout, settings } =
+			this.sources;
 		const selected = selection.target;
 		return {
 			paused: state.isPaused(),
@@ -131,7 +132,9 @@ export class BarsModel {
 			toggleKey: this.sources.toggleKey,
 			canGoBack: history.canGoBack(isAlive, selected),
 			canGoForward: history.canGoForward(isAlive),
-			picking: this.sources.settings.picking,
+			picking: state.isPaused()
+				? settings.picking.paused
+				: settings.picking.running,
 		};
 	}
 
