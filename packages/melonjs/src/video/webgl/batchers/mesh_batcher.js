@@ -47,6 +47,7 @@ import meshFragment from "./../shaders/mesh.frag";
 import meshVertex from "./../shaders/mesh.vert";
 import meshInstancedVertex from "./../shaders/mesh-instanced.vert";
 import meshShadowInstancedVertex from "./../shaders/mesh-shadow-instanced.vert";
+import { linkAhead } from "../utils/prewarm.js";
 import { injectDefines } from "../utils/string.js";
 import { MaterialBatcher, textureLevels } from "./material_batcher.js";
 
@@ -125,59 +126,6 @@ const _EYE_POSITION = new Float32Array(3);
 const _FOG_COLOR = new Float32Array(3);
 const _FOG_PARAMS = new Float32Array(4);
 const _FOG_HEIGHT = new Float32Array(4);
-
-/**
- * Give the page a frame between two shader links during a warm-up.
- *
- * Linking is synchronous in WebGL and a dozen links in one task is a dropped
- * frame. `setTimeout` is throttled to a tick a second in a background tab,
- * though, and twenty-two of them would push `LOADER_COMPLETE` tens of seconds
- * out for anyone who opened the game and switched away. Nothing is being
- * drawn in a hidden tab, so there is no frame to be kind to: link straight
- * through and only yield when the page is actually visible.
- * @returns {Promise<void>} settles on the next task, or now when hidden
- * @ignore
- * @internal
- */
-export function prewarmYield() {
-	if (globalThis.document?.hidden === true) {
-		return Promise.resolve();
-	}
-	return new Promise((resolve) => {
-		setTimeout(resolve, 0);
-	});
-}
-
-// what is not linked after this many milliseconds is finished on the spot
-const LINK_TIMEOUT = 2000;
-
-/**
- * @returns {number} when a warm-up starting its links now stops waiting
- * @ignore
- * @internal
- */
-export function prewarmDeadline() {
-	return globalThis.performance.now() + LINK_TIMEOUT;
-}
-
-/**
- * Wait for a link started ahead (see `GLShader#_finish`). Not on a hidden
- * page, where {@link prewarmYield} does not yield.
- * @param {GLShader|null|undefined} shader - the shader, if a step made one
- * @param {number} deadline - when to stop waiting, from {@link prewarmDeadline}
- * @returns {Promise<void>} settles once it is linked, or the wait given up
- * @ignore
- * @internal
- */
-export async function prewarmLinked(shader, deadline) {
-	while (
-		shader?._isLinking() === true &&
-		globalThis.document?.hidden !== true &&
-		globalThis.performance.now() < deadline
-	) {
-		await prewarmYield();
-	}
-}
 
 // Automatic instancing (#1890): the transform a run is drawn back under
 const _SAVED_TRANSFORM = new Matrix3d();
@@ -1290,11 +1238,13 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * happens to be using.
 	 * @param {object} effect - the hosted ShaderEffect
 	 * @param {string} fog - the fog define, or ""
+	 * @param {object} [parallel] - the `KHR_parallel_shader_compile`
+	 * extension, to only start its link
 	 * @returns {GLShader|null} the spliced program, or null if it will not build
 	 * @ignore
 	 * @internal
 	 */
-	_effectShader(effect, fog) {
+	_effectShader(effect, fog, parallel) {
 		const sources = this._shaderSources();
 		const fragment = spliceEffect(sources.fragment, effect._meshBody);
 		if (fragment === null) {
@@ -1320,6 +1270,7 @@ export default class MeshBatcher extends MaterialBatcher {
 				{ vertex: sources.vertex, fragment },
 				fog,
 				fog + compat,
+				parallel,
 			);
 		} catch (error) {
 			// Compiling a user body must not take the frame down with it. The
@@ -1422,21 +1373,23 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * @param {string} vertexDefines - injected into the vertex stage
 	 * @param {string} fragmentDefines - injected into the fragment stage; not
 	 * always the same set, since some flags never reach the fragment stage
+	 * @param {object} [parallel] - the `KHR_parallel_shader_compile`
+	 * extension, to only start the link: the next call without it finishes it
 	 * @returns {GLShader} the program for that combination
 	 * @ignore
 	 * @internal
 	 */
-	shaderVariant(key, sources, vertexDefines, fragmentDefines) {
+	shaderVariant(key, sources, vertexDefines, fragmentDefines, parallel) {
 		let shader = this.shaderVariants.get(key);
 		if (shader === undefined) {
 			shader = new GLShader(this.gl, {
 				vertex: injectDefines(sources.vertex, vertexDefines),
 				fragment: injectDefines(sources.fragment, fragmentDefines),
 				label: `melonJS mesh ${key}`,
-				parallel: this._parallel,
+				_parallel: parallel,
 			});
 			this.shaderVariants.set(key, shader);
-		} else if (shader._linking !== undefined) {
+		} else if (parallel === undefined) {
 			try {
 				shader._finish();
 			} catch (error) {
@@ -1475,37 +1428,45 @@ export default class MeshBatcher extends MaterialBatcher {
 			// the unfogged plain mesh program is `defaultShader`, built in the
 			// constructor — only its fogged twin is missing
 			if (fogDefine !== "") {
-				steps.push(() => {
-					return this.shaderVariant("mesh|fog", sources, fogDefine, fogDefine);
+				steps.push((parallel) => {
+					this.shaderVariant(
+						"mesh|fog",
+						sources,
+						fogDefine,
+						fogDefine,
+						parallel,
+					);
 				});
 			}
 			for (const hasColor of [false, true]) {
 				for (const hasData of [false, true]) {
 					const key =
 						(hasColor ? 1 : 0) | (hasData ? 2 : 0) | (fogDefine !== "" ? 4 : 0);
-					steps.push(() => {
-						return this.shaderVariant(
+					steps.push((parallel) => {
+						this.shaderVariant(
 							`instanced|${key}`,
 							instanced,
 							(hasColor ? "#define INSTANCE_COLORS\n" : "") +
 								(hasData ? "#define INSTANCE_DATA\n" : "") +
 								fogDefine,
 							(hasData ? "#define INSTANCE_DATA\n" : "") + fogDefine,
+							parallel,
 						);
 					});
 				}
 			}
-			steps.push(() => {
-				return this.shaderVariant(
+			steps.push((parallel) => {
+				this.shaderVariant(
 					fogDefine === "" ? "shadow" : "shadow|fog",
 					{ vertex: meshShadowInstancedVertex, fragment: meshFragment },
 					fogDefine,
 					fogDefine,
+					parallel,
 				);
 			});
 		}
 		steps.push(...this._effectSteps(effects));
-		return this._runSteps(steps, progress);
+		return this._link(steps, progress);
 	}
 
 	/**
@@ -1532,7 +1493,29 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * @internal
 	 */
 	prewarmEffects(effects = [], progress, after) {
-		return this._runSteps(this._effectSteps(effects), progress, after);
+		return this._link(this._effectSteps(effects), progress, after);
+	}
+
+	/**
+	 * Go through the steps of a warm-up (see `linkAhead`).
+	 * @param {Array<function(object=): void>} steps - what builds each variant
+	 * @param {WarmProgress} [progress] - told as each variant is linked
+	 * @param {Promise<void>} [after] - what to wait for before the first one
+	 * @returns {Promise<void>} settles once they are done, or the context gone
+	 * @ignore
+	 * @internal
+	 */
+	_link(steps, progress, after) {
+		return linkAhead(this.renderer, steps, {
+			shaders: () => {
+				return [...this.shaderVariants.values()];
+			},
+			alive: () => {
+				return this._prewarmAlive();
+			},
+			progress,
+			after,
+		});
 	}
 
 	/**
@@ -1548,83 +1531,11 @@ export default class MeshBatcher extends MaterialBatcher {
 		});
 		return ["", "#define FOG\n"].flatMap((fogDefine) => {
 			return hosted.map((effect) => {
-				return () => {
-					return this._effectShader(effect, fogDefine);
+				return (parallel) => {
+					this._effectShader(effect, fogDefine, parallel);
 				};
 			});
 		});
-	}
-
-	/**
-	 * Start the link of every variant before any is waited for, with
-	 * `KHR_parallel_shader_compile`.
-	 * @param {Function[]} steps - what links each variant, and returns it
-	 * @returns {Array<GLShader|null>} the shader of each step, or none without
-	 * the extension
-	 * @ignore
-	 * @internal
-	 */
-	_startLinks(steps) {
-		const parallel = this.renderer.extension("KHR_parallel_shader_compile");
-		if (parallel === null) {
-			return [];
-		}
-		this._parallel = parallel;
-		try {
-			return steps.map((step) => {
-				return step();
-			});
-		} finally {
-			this._parallel = undefined;
-		}
-	}
-
-	/**
-	 * Link one variant after the other, letting a frame through in between.
-	 * @param {Function[]} steps - what links each variant
-	 * @param {WarmProgress} [progress] - told of all the steps now, then as
-	 * each is done
-	 * @param {Promise<void>} [after] - what to wait for before the first one
-	 * @returns {Promise<void>} settles once they are done, or the context gone
-	 * @ignore
-	 * @internal
-	 */
-	async _runSteps(steps, progress, after) {
-		const advance = progress?.add(steps.length);
-		try {
-			if (after !== undefined) {
-				await after;
-				if (!this._prewarmAlive()) {
-					return;
-				}
-			}
-			const started = this._startLinks(steps);
-			const deadline = prewarmDeadline();
-			if (started.length > 0) {
-				// the other batchers start theirs before any is read
-				await prewarmYield();
-				if (!this._prewarmAlive()) {
-					return;
-				}
-			}
-			for (const [i, step] of steps.entries()) {
-				if (started[i]?._isLinking() === true) {
-					await prewarmLinked(started[i], deadline);
-					if (!this._prewarmAlive()) {
-						return;
-					}
-				}
-				step();
-				advance?.((i + 1) / steps.length);
-				await prewarmYield();
-				if (!this._prewarmAlive()) {
-					return;
-				}
-			}
-		} finally {
-			// given up on or not, there is nothing more to wait for
-			advance?.(1);
-		}
 	}
 
 	/**

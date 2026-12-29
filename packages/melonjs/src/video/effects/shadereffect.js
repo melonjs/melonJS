@@ -441,11 +441,16 @@ export default class ShaderEffect {
 	}
 
 	/**
+	 * @param {Renderer} [renderer] - the one whose context it is: another
+	 * application's leaves this effect alone
 	 * @private
 	 * @ignore
 	 * @internal
 	 */
-	_onContextLost() {
+	_onContextLost(renderer) {
+		if (renderer !== undefined && renderer !== this._renderer) {
+			return;
+		}
 		if (this.destroyed) {
 			return;
 		}
@@ -470,11 +475,15 @@ export default class ShaderEffect {
 	}
 
 	/**
+	 * @param {Renderer} [renderer] - the one whose context it is
 	 * @private
 	 * @ignore
 	 * @internal
 	 */
-	_onContextRestored() {
+	_onContextRestored(renderer) {
+		if (renderer !== undefined && renderer !== this._renderer) {
+			return;
+		}
 		if (this.destroyed) {
 			return;
 		}

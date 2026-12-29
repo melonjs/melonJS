@@ -290,6 +290,86 @@ describe("first-use costs a preload should have paid", () => {
 			mesh.destroy();
 		});
 
+		describe("the queue", () => {
+			// each takes longer to link than a task is given
+			const slow = (batcher) => {
+				return vi.spyOn(batcher, "_effectShader").mockImplementation(() => {
+					const start = performance.now();
+					while (performance.now() - start < 6) {
+						/* busy */
+					}
+					return null;
+				});
+			};
+			const queue = (count) => {
+				return Array.from({ length: count }, () => {
+					const mesh = quadMesh();
+					mesh.postEffects.push(
+						new ShaderEffect(
+							renderer,
+							"vec4 apply(vec4 color, vec2 uv) { return color * 0.6; }",
+						),
+					);
+					renderer._warmPostEffects(mesh);
+					return mesh;
+				});
+			};
+			const clean = (meshes, link) => {
+				link.mockRestore();
+				for (const mesh of meshes) {
+					mesh.destroy();
+				}
+			};
+
+			it("lets a frame through between two that take long", async (ctx) => {
+				requireWebGL(ctx, renderer);
+				const link = slow(renderer.batchers.get("mesh"));
+				const meshes = queue(3);
+				const emptied = renderer._meshEffectWarmDone;
+				const seen = [];
+				const timer = setInterval(() => {
+					seen.push(link.mock.calls.length);
+				}, 0);
+				await emptied;
+				clearInterval(timer);
+				const total = link.mock.calls.length;
+				expect(total).toBeGreaterThanOrEqual(3);
+				// a timer ran with some of them done and others to come
+				expect(
+					seen.some((count) => {
+						return count > 0 && count < total;
+					}),
+				).toBe(true);
+				clean(meshes, link);
+			});
+
+			it("is dropped when the context is lost in between", async (ctx) => {
+				requireWebGL(ctx, renderer);
+				const { gl } = renderer;
+				const link = slow(renderer.batchers.get("mesh"));
+				link.mockImplementationOnce(() => {
+					gl.isContextLost = () => {
+						return true;
+					};
+					const start = performance.now();
+					while (performance.now() - start < 6) {
+						/* busy */
+					}
+					return null;
+				});
+				const meshes = queue(3);
+				try {
+					// settled all the same: a state change can be waiting for it
+					await renderer._meshEffectWarmDone;
+				} finally {
+					delete gl.isContextLost;
+				}
+				expect(link).toHaveBeenCalledTimes(1);
+				expect(renderer._meshEffectWarmQueue.length).toBe(0);
+				clean(meshes, link);
+			});
+		});
+
 		it("makes a chain's render targets ahead of its first pass", async (ctx) => {
 			requireWebGL(ctx, renderer);
 			renderer._renderTargetPool.destroy();

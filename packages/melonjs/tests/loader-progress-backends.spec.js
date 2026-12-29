@@ -118,8 +118,8 @@ describe("loader.preload progress, on each backend", () => {
 		const renderer = await start(ctx, video.WEBGL, "WebGL");
 		const units = vi.spyOn(renderer._warmProgress, "add");
 		expectSteps(await record(list), 15);
-		// the two mesh batchers, and the first draws
-		expect(units).toHaveBeenCalledTimes(3);
+		// the two mesh batchers, the tile layers, and the first draws
+		expect(units).toHaveBeenCalledTimes(4);
 		// all linked already: the files alone, as with nothing to compile
 		for (const asset of list) {
 			loader.unload(asset);

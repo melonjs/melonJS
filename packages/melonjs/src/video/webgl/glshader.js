@@ -15,6 +15,10 @@ import {
 } from "./utils/uniforms.js";
 
 /**
+ * @import {default as Renderer} from "../renderer.js";
+ */
+
+/**
  * a complete custom shader program. Historically a WebGL-only GLSL
  * program (the class keeps its name for compatibility), since 20.0 it can
  * carry one realization per GPU backend — a `{vertex, fragment}` GLSL
@@ -107,7 +111,8 @@ export default class GLShader {
 			precision = sources.precision ?? precision;
 			wgsl = sources.wgsl;
 			label = sources.label;
-			parallel = sources.parallel;
+			// the engine's own: see `_finish`
+			parallel = sources._parallel;
 		}
 
 		/**
@@ -385,9 +390,6 @@ export default class GLShader {
 			this._compile();
 			return;
 		}
-		// bound, as `compileProgram` leaves it
-		gl.useProgram(this.program);
-		gl.__meCurrentProgram = this.program;
 		this._readUniforms();
 	}
 
@@ -395,11 +397,16 @@ export default class GLShader {
 	 * Handler for {@link ONCONTEXT_LOST}. Tears down the GL program
 	 * but preserves the shader source + cached uniform values so the
 	 * shader can be transparently rebuilt on context restore.
+	 * @param {Renderer} [renderer] - the one whose context it is: another
+	 * application's leaves this shader alone
 	 * @private
 	 * @ignore
 	 * @internal
 	 */
-	_onContextLost() {
+	_onContextLost(renderer) {
+		if (renderer !== undefined && renderer.gl !== this.gl) {
+			return;
+		}
 		if (this.destroyed || this.suspended) {
 			return;
 		}
@@ -421,13 +428,18 @@ export default class GLShader {
 	 * Handler for {@link ONCONTEXT_RESTORED}. Re-compiles and
 	 * re-links the shader against the new GL context, then replays
 	 * any cached uniform values via {@link _compile}.
+	 * @param {Renderer} [renderer] - the one whose context it is
 	 * @private
 	 * @ignore
 	 * @internal
 	 */
-	_onContextRestored() {
-		if (this.destroyed) {
-			// destroyed shaders are not resurrected
+	_onContextRestored(renderer) {
+		if (renderer !== undefined && renderer.gl !== this.gl) {
+			return;
+		}
+		// destroyed shaders are not resurrected, and one made since the
+		// restore has its program already
+		if (this.destroyed || !this.suspended) {
 			return;
 		}
 		// one never checked stays pending: it must not throw from here

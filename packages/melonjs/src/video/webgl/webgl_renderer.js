@@ -43,11 +43,7 @@ import {
 import { WebGLBatcher } from "./batchers/batcher.js";
 import LitMeshBatcher from "./batchers/lit_mesh_batcher";
 import LitQuadBatcher from "./batchers/lit_quad_batcher";
-import MeshBatcher, {
-	prewarmDeadline,
-	prewarmLinked,
-	prewarmYield,
-} from "./batchers/mesh_batcher";
+import MeshBatcher from "./batchers/mesh_batcher";
 import PrimitiveBatcher from "./batchers/primitive_batcher";
 import QuadBatcher from "./batchers/quad_batcher";
 import { markContextLost } from "./buffer/deletable.js";
@@ -57,6 +53,7 @@ import { WebGLTextureStore } from "./texture/store.js";
 import FirstDraws from "./utils/firstdraws.js";
 import { resolveMaxTextures } from "./utils/maxtextures.js";
 import { getMaxShaderPrecision } from "./utils/precision.js";
+import { linkAhead, nextTask } from "./utils/prewarm.js";
 import { GLSamplerCache } from "./utils/samplercache.js";
 
 /**
@@ -75,6 +72,7 @@ import { GLSamplerCache } from "./utils/samplercache.js";
  * @import ShaderEffect from "../effects/shadereffect.js";
  * @import {Box3d} from "../../geometries/box3d.ts";
  * @import {Sphere} from "../../geometries/sphere.ts";
+ * @import {default as WarmProgress} from "../gpu/warm_progress.ts";
  */
 
 // the one pixel `endFrame` reads off the canvas
@@ -1045,15 +1043,13 @@ export default class WebGLRenderer extends Renderer {
 		if (this._prewarmed === undefined) {
 			// how many draws there are is only known once all is linked
 			const drawn = progress.add(FIRST_DRAWS_SHARE + effectDraws);
-			this._startTileLayerLinks();
-			const deadline = prewarmDeadline();
-			this._prewarmed = Promise.all(
-				batchers.map((batcher) => {
+			this._prewarmed = Promise.all([
+				...batchers.map((batcher) => {
 					return batcher.prewarm(effects, progress);
 				}),
-			)
+				this._prewarmTileLayers(progress),
+			])
 				.then(async () => {
-					await this._prewarmTileLayers(deadline);
 					// the batchers each leave their own program bound; put the
 					// renderer back on the one it started the frame with, or the
 					// next draw inherits whichever batcher finished last
@@ -1326,45 +1322,40 @@ export default class WebGLRenderer extends Renderer {
 	 * milliseconds' worth per task, so a pool's worth spreads over the next
 	 * frames instead of landing in one. A draw that comes first simply links
 	 * its own program, as it would have without the warm-up.
+	 * @returns {Promise<void>} settles once the queue is empty
 	 * @ignore
 	 * @internal
 	 */
-	_linkQueuedMeshEffects() {
+	async _linkQueuedMeshEffects() {
 		const queue = this._meshEffectWarmQueue;
-		const gl = this.gl;
-		if (gl === null || gl.isContextLost?.() === true) {
-			queue.length = 0;
-			this._settleMeshEffectWarm();
-			return;
-		}
-		const start = globalThis.performance.now();
-		const previous = this.currentProgram;
-		try {
-			while (
-				queue.length > 0 &&
-				globalThis.performance.now() - start < MESH_EFFECT_LINK_BUDGET
-			) {
-				const batcher = queue.shift();
-				const fx = queue.shift();
-				const fogDefine = queue.shift();
-				if (fx.destroyed !== true && batcher.canHostEffect?.(fx) === true) {
-					batcher._effectShader(fx, fogDefine);
-				}
+		while (queue.length > 0) {
+			// a frame is a window in which the context can be lost
+			if (this.gl === null || this.gl.isContextLost?.() === true) {
+				queue.length = 0;
+				break;
 			}
-		} finally {
-			this._restoreProgram(previous);
+			const start = globalThis.performance.now();
+			const previous = this.currentProgram;
+			try {
+				while (
+					queue.length > 0 &&
+					globalThis.performance.now() - start < MESH_EFFECT_LINK_BUDGET
+				) {
+					const batcher = queue.shift();
+					const fx = queue.shift();
+					const fogDefine = queue.shift();
+					if (fx.destroyed !== true && batcher.canHostEffect?.(fx) === true) {
+						batcher._effectShader(fx, fogDefine);
+					}
+				}
+			} finally {
+				this._restoreProgram(previous);
+			}
+			if (queue.length > 0) {
+				await nextTask();
+			}
 		}
-		if (queue.length === 0) {
-			this._settleMeshEffectWarm();
-		} else if (globalThis.document?.hidden === true) {
-			// a hidden tab throttles timers to one a second and draws nothing,
-			// so there is no frame to protect: finish now
-			this._linkQueuedMeshEffects();
-		} else {
-			setTimeout(() => {
-				this._linkQueuedMeshEffects();
-			}, 0);
-		}
+		this._settleMeshEffectWarm();
 	}
 
 	/**
@@ -1659,14 +1650,14 @@ export default class WebGLRenderer extends Renderer {
 		// program survives across level transitions instead of leaking a
 		// `WebGLProgram` per reset and re-paying the compile cost.
 		if (this.isContextValid === false) {
-			/**
-			 * @ignore
-			 * @internal
-			 */
 			// a shader left subscribed is built again at the restore
 			this._tileLayerRenderers?.forEach((gpu) => {
 				gpu?.shader.destroy();
 			});
+			/**
+			 * @ignore
+			 * @internal
+			 */
 			this._tileLayerRenderers = undefined;
 		}
 	}
@@ -1731,42 +1722,31 @@ export default class WebGLRenderer extends Renderer {
 	/**
 	 * Link the shaders that draw a Tiled map's layers, one per orientation,
 	 * otherwise linked in the frame that first draws a map of it.
-	 * @param {number} [deadline] - when to stop waiting for links started ahead
+	 * @param {WarmProgress} [progress] - told as each is linked
 	 * @returns {Promise<void>} settles once they are linked
 	 * @ignore
 	 * @internal
 	 */
-	async _prewarmTileLayers(deadline = prewarmDeadline()) {
-		for (const orientation of Object.keys(TILELAYER_ORIENTATIONS)) {
-			// a yield is a window in which the context can be lost
-			if (this.gl?.isContextLost?.() !== false) {
-				return;
-			}
-			const shader = this._tileLayerRenderers?.get(orientation)?.shader;
-			if (shader?._isLinking() === true) {
-				await prewarmLinked(shader, deadline);
-				if (this.gl?.isContextLost?.() !== false) {
-					return;
-				}
-			}
-			this._getTileLayerRendererFor(orientation);
-			await prewarmYield();
-		}
-	}
-
-	/**
-	 * Start the link of the tile layer shaders with those of the batchers
-	 * (see `MeshBatcher#_startLinks`). `_prewarmTileLayers` finishes them.
-	 * @ignore
-	 * @internal
-	 */
-	_startTileLayerLinks() {
-		const parallel = this.extension("KHR_parallel_shader_compile");
-		if (parallel !== null) {
-			for (const orientation of Object.keys(TILELAYER_ORIENTATIONS)) {
+	_prewarmTileLayers(progress) {
+		const steps = Object.keys(TILELAYER_ORIENTATIONS).map((orientation) => {
+			return (parallel) => {
 				this._getTileLayerRendererFor(orientation, parallel);
-			}
-		}
+			};
+		});
+		return linkAhead(this, steps, {
+			shaders: () => {
+				return [...(this._tileLayerRenderers?.values() ?? [])].flatMap(
+					// `null` for one that did not compile
+					(layers) => {
+						return layers === null ? [] : [layers.shader];
+					},
+				);
+			},
+			alive: () => {
+				return this.gl?.isContextLost?.() === false;
+			},
+			progress,
+		});
 	}
 
 	/**

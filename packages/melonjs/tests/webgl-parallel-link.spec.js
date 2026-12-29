@@ -1,5 +1,13 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { Application, GLShader, video } from "../src/index.js";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { Application, GLShader, ShaderEffect, video } from "../src/index.js";
 import { TILELAYER_ORIENTATIONS } from "../src/video/gpu/tilelayer_orientation.js";
 import FirstDraws from "../src/video/webgl/utils/firstdraws.js";
 import {
@@ -76,7 +84,7 @@ describe("linking in parallel during a warm-up", () => {
 		const shader = new GLShader(gl, {
 			vertex,
 			fragment: fragmentSource,
-			parallel,
+			_parallel: parallel,
 		});
 		made.push(shader);
 		return shader;
@@ -100,6 +108,23 @@ describe("linking in parallel during a warm-up", () => {
 			shader.destroy();
 		}
 	});
+
+	const tasks = (ms = 30) => {
+		return new Promise((resolve) => {
+			setTimeout(resolve, ms);
+		});
+	};
+
+	const another = async () => {
+		const app = new Application(48, 48, {
+			parent: "screen",
+			renderer: video.WEBGL,
+			failIfMajorPerformanceCaveat: false,
+			consoleHeader: false,
+		});
+		await app.init();
+		return app;
+	};
 
 	const setup = (ctx, supported = true) => {
 		requireWebGL(ctx, renderer);
@@ -305,12 +330,210 @@ describe("linking in parallel during a warm-up", () => {
 			expect(shares).toEqual([]);
 			done = true;
 			await warm;
-			expect(shares.slice(0, keys.length)).toEqual(
-				keys.map((_, i) => {
-					return (i + 1) / keys.length;
-				}),
-			);
+			// one for each link waited for, then one for each finished
+			const count = 2 * keys.length;
+			expect(shares.length).toBeGreaterThanOrEqual(count);
+			for (let i = 0; i < count; i++) {
+				expect(shares[i]).toBeCloseTo((i + 1) / count);
+			}
 			expect(shares.at(-1)).toBe(1);
+		});
+
+		it("moves the progress with each link that is done", async (ctx) => {
+			setup(ctx);
+			const batcher = renderer.batchers.get("mesh");
+			empty(batcher);
+			const linked = new Set();
+			const standing = gl.getProgramParameter;
+			gl.getProgramParameter = (program, name) => {
+				return name === COMPLETION_STATUS_KHR
+					? linked.has(program)
+					: standing(program, name);
+			};
+			let reached = 0;
+			const warm = batcher.prewarm([], {
+				add: () => {
+					return (share) => {
+						reached = share;
+					};
+				},
+			});
+			let previous = 0;
+			for (const shader of [...batcher.shaderVariants.values()].slice(0, 3)) {
+				linked.add(shader.program);
+				await vi.waitUntil(() => {
+					return reached > previous;
+				});
+				previous = reached;
+			}
+			// told of the links alone: none is finished yet
+			expect(linking(batcher).length).toBe(keys.length);
+			for (const shader of batcher.shaderVariants.values()) {
+				linked.add(shader.program);
+			}
+			await warm;
+			expect(reached).toBe(1);
+		});
+
+		it("links the shader effects of a mesh ahead as well", async (ctx) => {
+			setup(ctx);
+			const batcher = renderer.batchers.get("mesh");
+			empty(batcher);
+			const effect = new ShaderEffect(
+				renderer,
+				"vec4 apply(vec4 color, vec2 uv) { return color.bgra; }",
+			);
+			const refused = new ShaderEffect(
+				renderer,
+				"uniform vec3 uTint; vec4 apply(vec4 color, vec2 uv) { return vec4(uTint, color.a); }",
+			);
+			made.push(effect, refused);
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+			const own = [effect, refused].flatMap(({ _effectId }) => {
+				return [`effect|${_effectId}|0`, `effect|${_effectId}|1`];
+			});
+			const after = Promise.withResolvers();
+			const warm = batcher.prewarmEffects(
+				[effect, refused],
+				undefined,
+				after.promise,
+			);
+			await tasks();
+			expect(batcher.shaderVariants.size).toBe(0);
+			after.resolve();
+			await tasks();
+			// started, and waited for
+			expect([...batcher.shaderVariants.keys()]).toEqual(
+				expect.arrayContaining(own),
+			);
+			expect(linking(batcher).length).toBe(4);
+			done = true;
+			await warm;
+			warn.mockRestore();
+			expect(linking(batcher)).toEqual([]);
+			// the one that does not compile in a mesh is dropped as it is finished
+			expect([...batcher.shaderVariants.keys()].sort()).toEqual(
+				own.slice(0, 2).sort(),
+			);
+		});
+
+		describe("stops as soon as there is no more use for it", () => {
+			const stop = (batcher) => {
+				vi.spyOn(batcher, "_prewarmAlive").mockReturnValue(false);
+			};
+			const cold = () => {
+				const batcher = renderer.batchers.get("mesh");
+				empty(batcher);
+				return batcher;
+			};
+			/** it gave up at once, with `left` variants not finished */
+			const expectStopped = async (batcher, warm, left) => {
+				const start = performance.now();
+				await warm;
+				expect(performance.now() - start).toBeLessThan(1000);
+				expect(linking(batcher).length).toBe(left);
+			};
+
+			afterEach(() => {
+				vi.restoreAllMocks();
+				if (renderer !== undefined) {
+					empty(renderer.batchers.get("mesh"));
+				}
+			});
+
+			it("once the links are started", async (ctx) => {
+				setup(ctx);
+				const batcher = cold();
+				const asked = vi.spyOn(GLShader.prototype, "_isLinking");
+				const warm = batcher.prewarm();
+				stop(batcher);
+				await expectStopped(batcher, warm, keys.length);
+				expect(asked).not.toHaveBeenCalled();
+			});
+
+			it("while it waits for one", async (ctx) => {
+				setup(ctx);
+				const batcher = cold();
+				const shares = [];
+				const warm = batcher.prewarm([], {
+					add: () => {
+						return (share) => {
+							shares.push(share);
+						};
+					},
+				});
+				await tasks();
+				stop(batcher);
+				await expectStopped(batcher, warm, keys.length);
+				// not one was done: straight to the end
+				expect(shares).toEqual([1]);
+			});
+
+			it("after finishing one", async (ctx) => {
+				setup(ctx);
+				const batcher = cold();
+				done = true;
+				const finish = GLShader.prototype._finish;
+				const own = new Set();
+				vi.spyOn(GLShader.prototype, "_finish").mockImplementation(function () {
+					if (own.has(this)) {
+						stop(batcher);
+					}
+					finish.call(this);
+				});
+				const warm = batcher.prewarm();
+				for (const shader of batcher.shaderVariants.values()) {
+					own.add(shader);
+				}
+				await expectStopped(batcher, warm, keys.length - 1);
+			});
+
+			it("before the first, while it waits its turn", async (ctx) => {
+				setup(ctx);
+				const batcher = cold();
+				const effect = new ShaderEffect(
+					renderer,
+					"vec4 apply(vec4 color, vec2 uv) { return color.gbra; }",
+				);
+				made.push(effect);
+				const warm = batcher.prewarmEffects(
+					[effect],
+					undefined,
+					Promise.resolve(),
+				);
+				stop(batcher);
+				await expectStopped(batcher, warm, 0);
+				expect(batcher.shaderVariants.size).toBe(0);
+			});
+
+			it.for([
+				["as the links are started", 0],
+				["while they are waited for", 30],
+			])("when the application is destroyed %s", async ([, wait], ctx) => {
+				setup(ctx);
+				const app = await another();
+				await app.renderer._prewarmed;
+				const batcher = app.renderer.batchers.get("mesh");
+				empty(batcher);
+				app.renderer.extension = () => {
+					return parallel;
+				};
+				const own = app.renderer.gl;
+				const standing = own.getProgramParameter;
+				own.getProgramParameter = (program, name) => {
+					return name === COMPLETION_STATUS_KHR
+						? false
+						: standing.call(own, program, name);
+				};
+				const warm = batcher.prewarm();
+				if (wait > 0) {
+					await tasks(wait);
+				}
+				expect(linking(batcher).length).toBe(keys.length);
+				app.destroy();
+				await expectStopped(batcher, warm, 0);
+				expect(batcher.shaderVariants.size).toBe(0);
+			});
 		});
 
 		it("finishes on the spot a variant a draw needs first", async (ctx) => {
@@ -341,13 +564,13 @@ describe("linking in parallel during a warm-up", () => {
 			setup(ctx);
 			const batcher = renderer.batchers.get("mesh");
 			const sources = { vertex, fragment: broken };
-			batcher._parallel = parallel;
-			let started;
-			try {
-				started = batcher.shaderVariant("test|broken", sources, "", "");
-			} finally {
-				batcher._parallel = undefined;
-			}
+			const started = batcher.shaderVariant(
+				"test|broken",
+				sources,
+				"",
+				"",
+				parallel,
+			);
 			expect(started._linking).toBe(parallel);
 			done = true;
 			expect(() => {
@@ -485,8 +708,7 @@ describe("linking in parallel during a warm-up", () => {
 			await renderer.prewarm();
 			cold();
 			const [orientation] = orientations;
-			renderer._startTileLayerLinks();
-			const layers = renderer._tileLayerRenderers.get(orientation);
+			const layers = renderer._getTileLayerRendererFor(orientation, parallel);
 			const getProgramParameter = gl.getProgramParameter;
 			gl.getProgramParameter = (program, name) => {
 				return program === layers.shader.program && name === gl.LINK_STATUS
@@ -518,17 +740,73 @@ describe("linking in parallel during a warm-up", () => {
 
 		it("destroys the tile layer shaders with the renderer", async (ctx) => {
 			setup(ctx);
-			const app = new Application(48, 48, {
-				parent: "screen",
-				renderer: video.WEBGL,
-				failIfMajorPerformanceCaveat: false,
-				consoleHeader: false,
-			});
-			await app.init();
+			const app = await another();
 			const [orientation] = orientations;
 			const layers = app.renderer._getTileLayerRendererFor(orientation);
 			app.destroy();
 			expect(layers.shader.destroyed).toBe(true);
+		});
+
+		it("waits for the tile layer shaders", async (ctx) => {
+			setup(ctx);
+			await renderer.prewarm();
+			cold();
+			const progress = [];
+			const warm = renderer._prewarmTileLayers({
+				add: (units) => {
+					expect(units).toBe(orientations.length);
+					return (share) => {
+						progress.push(share);
+					};
+				},
+			});
+			await tasks(50);
+			expect(tilesLinking().length).toBe(orientations.length);
+			expect(progress).toEqual([]);
+			done = true;
+			await warm;
+			expect(tilesLinking()).toEqual([]);
+			expect(progress.at(-1)).toBe(1);
+		});
+
+		it("stops waiting for them when the context is lost", async (ctx) => {
+			setup(ctx);
+			await renderer.prewarm();
+			cold();
+			const warm = renderer._prewarmTileLayers();
+			await tasks();
+			gl.isContextLost = () => {
+				return true;
+			};
+			const start = performance.now();
+			try {
+				await warm;
+			} finally {
+				delete gl.isContextLost;
+			}
+			expect(performance.now() - start).toBeLessThan(1000);
+			expect(tilesLinking().length).toBe(orientations.length);
+			done = true;
+			cold();
+			await renderer.prewarm();
+		});
+
+		it("destroys the tile layer shaders of a context that was lost", async (ctx) => {
+			setup(ctx);
+			await renderer.prewarm();
+			const [orientation] = orientations;
+			const layers = renderer._getTileLayerRendererFor(orientation);
+			renderer.reset();
+			// a game reset keeps them
+			expect(layers.shader.destroyed).toBe(false);
+			renderer.isContextValid = false;
+			try {
+				renderer.reset();
+			} finally {
+				renderer.isContextValid = true;
+			}
+			expect(layers.shader.destroyed).toBe(true);
+			expect(renderer._tileLayerRenderers).toBeUndefined();
 		});
 
 		it("starts nothing ahead without the extension", async (ctx) => {
@@ -536,7 +814,7 @@ describe("linking in parallel during a warm-up", () => {
 			await renderer.prewarm();
 			cold();
 			const warm = renderer.prewarm();
-			expect(renderer._tileLayerRenderers).toBeUndefined();
+			expect(renderer._tileLayerRenderers.size).toBe(1);
 			expect(renderer.batchers.get("mesh").shaderVariants.size).toBe(1);
 			expect(linking(renderer.batchers.get("mesh"))).toEqual([]);
 			await warm;
