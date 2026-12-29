@@ -560,7 +560,8 @@ on the GPU until `rt.destroy(renderer)` frees it: a stage change does not, and
 `destroy()` without the renderer frees the canvas but not that copy. A target
 made for every level, every restart or every spawned object and never
 destroyed leaks one texture each time, so make it once (at module level, say)
-and clear it for reuse. If you paint into it again after it has
+and clear it for reuse: `rt.clear()` leaves it transparent, `rt.clear("#202020")`
+fills it with a color (20.26). If you paint into it again after it has
 been drawn, call `rt.invalidate(renderer)` before the next draw so the GPU copy
 is refreshed, whatever draws it: an image, a mesh's texture, a normal map, a
 sky, an effect's texture. Before its first draw there is nothing to refresh, so

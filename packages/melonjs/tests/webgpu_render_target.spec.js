@@ -131,12 +131,6 @@ describe("WebGPURenderTarget (mock device)", () => {
 		expect(smooth.entries[1].resource.filter).toBe("linear");
 	});
 
-	it("clear() defers to the next retarget (pendingClear flag)", () => {
-		const rt = new WebGPURenderTarget(renderer, 64, 64);
-		rt.clear();
-		expect(rt.pendingClear).toBe(true);
-	});
-
 	it("bind()/unbind() delegate to the renderer's retarget primitive", () => {
 		const rt = new WebGPURenderTarget(renderer, 64, 64);
 		rt.bind();

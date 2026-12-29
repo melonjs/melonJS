@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 // relies on, without which the deep import hits a cycle
 import "../src/index.js";
 import WebGPURenderer from "../src/video/webgpu/webgpu_renderer.js";
+import { withScreen } from "./helpers/webgpu-screen.js";
 
 /**
  * The advanced-blend BRACKET on WebGPU, exercised through the REAL prototype
@@ -33,7 +34,10 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 			name,
 			width: 320,
 			height: 200,
-			pendingClear: false,
+			pendingClear: null,
+			clear() {
+				log.push(`clear:${name}`);
+			},
 			resize(w, h) {
 				this.width = w;
 				this.height = h;
@@ -63,7 +67,6 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 				["mesh", fakeBatcher("mesh")],
 			]),
 			currentBatcher: null,
-			currentRenderTarget: null,
 			// `currentBlendMode` is a getter/setter on the base Renderer that
 			// proxies the render-state stack, so the stub needs the backing
 			// object rather than a plain field
@@ -115,11 +118,9 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 				log.push(`capture:${this.currentRenderTarget?.name ?? "canvas"}`);
 				return { name: "capture" };
 			},
-			setRenderTarget(target, options = {}) {
-				this.currentRenderTarget = target ?? null;
-				log.push(
-					`target:${target?.name ?? "canvas"}${options.clear === true ? ":clear" : ""}`,
-				);
+			setRenderTarget(target) {
+				this.currentRenderTarget = target ?? this.screenTarget;
+				log.push(`target:${target?.name ?? "canvas"}`);
 			},
 			blitEffect(source, x, y, w, h, effect, keepBlend) {
 				log.push(`blit:${source.name}:keep=${keepBlend === true}`);
@@ -127,6 +128,7 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 			flushGroundShadows() {},
 			destroyRetiredTextures() {},
 		});
+		withScreen(renderer);
 	});
 
 	it("captures the destination BEFORE redirecting to the offscreen", () => {
@@ -140,11 +142,12 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 			return l.startsWith("capture:");
 		});
 		const redirect = log.findIndex((l) => {
-			return l === "target:blendRT:clear";
+			return l === "target:blendRT";
 		});
 		expect(capture, "no capture recorded").toBeGreaterThan(-1);
 		expect(redirect, "no redirect recorded").toBeGreaterThan(-1);
 		expect(capture).toBeLessThan(redirect);
+		expect(log[redirect - 1]).toBe("clear:blendRT");
 		expect(log[capture]).toBe("capture:canvas");
 		expect(renderer._advancedBlendOpen).toBe(true);
 	});
@@ -219,7 +222,7 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 		renderer.setBatcher("primitive");
 
 		const opens = log.filter((l) => {
-			return l === "target:blendRT:clear";
+			return l === "target:blendRT";
 		}).length;
 		const blits = log.filter((l) => {
 			return l.startsWith("blit:");
@@ -244,7 +247,7 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 		).toHaveLength(0);
 		expect(
 			log.filter((l) => {
-				return l === "target:blendRT:clear";
+				return l === "target:blendRT";
 			}),
 		).toHaveLength(0);
 	});

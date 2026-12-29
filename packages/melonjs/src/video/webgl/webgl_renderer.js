@@ -1,7 +1,6 @@
 import { warnOnce } from "../../lang/console.ts";
 import Light2d from "../../lighting/light2d.ts";
 import { shaderList } from "../../loader/cache.js";
-import { Color, colorPool } from "./../../math/color.ts";
 import { Matrix3d } from "../../math/matrix3d.ts";
 import { Bounds } from "../../physics/bounds.ts";
 import { releaseShadowQuads } from "../../renderable/groundshadow.js";
@@ -28,6 +27,7 @@ import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
 import { Gradient } from "../gradient.js";
 import Renderer from "./../renderer.js";
+import { clearValueOf } from "../rendertarget/clearvalue.ts";
 import RenderTargetPool from "../rendertarget/render_target_pool.js";
 import WebGLRenderTarget from "../rendertarget/webglrendertarget.js";
 import { createAtlas, TextureAtlas } from "./../texture/atlas.js";
@@ -58,6 +58,7 @@ import { GLSamplerCache } from "./utils/samplercache.js";
 
 /**
  * additional import for TypeScript
+ * @import {Color} from "../../math/color.ts";
  * @import {Rect} from "./../../geometries/rectangle.ts";
  * @import {RoundRect} from "./../../geometries/roundrect.ts";
  * @import {Polygon} from "../../geometries/polygon.ts";
@@ -3063,7 +3064,7 @@ export default class WebGLRenderer extends Renderer {
 		// clear instead of under it
 		this._drainAdvancedBlend();
 		const gl = this.gl;
-		const [r, g, b, a] = this._clearValueOf(this.backgroundColor);
+		const [r, g, b, a] = clearValueOf(this.backgroundColor);
 		gl.clearColor(r, g, b, a);
 		this.lineWidth = 1;
 		// Color + stencil are cleared here. Depth (if any batcher cares
@@ -3081,20 +3082,9 @@ export default class WebGLRenderer extends Renderer {
 	clearColor(color = "#000000", opaque = false) {
 		// see clear() — also covers clearRect, which routes through here
 		this._drainAdvancedBlend();
-		let rgba;
 		const gl = this.gl;
-
-		if (color instanceof Color) {
-			rgba = this._clearValueOf(color, opaque);
-		} else {
-			const _color = colorPool.get();
-			// reuse temporary the renderer default color object
-			rgba = this._clearValueOf(_color.parseCSS(color), opaque);
-			colorPool.release(_color);
-		}
-
-		// clear gl context with the specified color
-		gl.clearColor(rgba[0], rgba[1], rgba[2], rgba[3]);
+		const [r, g, b, a] = clearValueOf(color, opaque);
+		gl.clearColor(r, g, b, a);
 		gl.clear(gl.COLOR_BUFFER_BIT);
 	}
 

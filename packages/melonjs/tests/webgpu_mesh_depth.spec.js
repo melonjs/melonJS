@@ -2,6 +2,7 @@ import "./helpers/webgpu-globals.js";
 import { describe, expect, it } from "vitest";
 import { WebGPURenderer } from "../src/index.js";
 import { resolveDepthOps } from "../src/video/webgpu/webgpu_renderer.js";
+import { withScreen } from "./helpers/webgpu-screen.js";
 
 /**
  * The depth half of the shared depth-stencil attachment — the WebGPU
@@ -46,16 +47,13 @@ describe("WebGPU mesh depth policy", () => {
 
 	describe("arming sites (real prototypes over stubs)", () => {
 		it("setRenderTarget arms the depth clear in both directions", () => {
-			const stub = {
+			const stub = withScreen({
 				currentBatcher: { flush() {} },
 				renderPass: null,
-				currentRenderTarget: null,
-				pendingColorClear: false,
-				pendingClearValue: null,
 				pendingStencilClear: false,
 				pendingDepthClear: false,
-			};
-			const target = { colorView: {}, pendingClear: false };
+			});
+			const target = { colorView: {}, pendingClear: null };
 
 			WebGPURenderer.prototype.setRenderTarget.call(stub, target);
 			expect(stub.pendingDepthClear).toBe(true);
@@ -105,21 +103,18 @@ describe("WebGPU mesh depth policy", () => {
 		});
 
 		it("abandonFrame resets the armed clear with the rest of the pending state", () => {
-			const stub = {
+			const stub = withScreen({
 				renderPass: null,
 				commandEncoder: null,
-				frameTextureView: null,
-				frameTexture: null,
-				currentRenderTarget: null,
-				pendingColorClear: true,
 				pendingDepthClear: true,
 				currentPipeline: null,
 				batchers: new Map(),
 				destroyRetiredTextures() {},
-			};
+			});
+			stub.screenTarget.clear("#fff");
 			WebGPURenderer.prototype.abandonFrame.call(stub);
 			expect(stub.pendingDepthClear).toBe(false);
-			expect(stub.pendingColorClear).toBe(false);
+			expect(stub.screenTarget.pendingClear).toBe(null);
 		});
 
 		it("abandonFrame drops batcher state BEFORE retired textures die", () => {
@@ -133,20 +128,16 @@ describe("WebGPU mesh depth policy", () => {
 					order.push("reset");
 				},
 			};
-			const stub = {
+			const stub = withScreen({
 				renderPass: null,
 				commandEncoder: null,
-				frameTextureView: null,
-				frameTexture: null,
-				currentRenderTarget: null,
-				pendingColorClear: false,
 				pendingDepthClear: false,
 				currentPipeline: null,
 				batchers: new Map([["quad", batcher]]),
 				destroyRetiredTextures() {
 					order.push("destroy");
 				},
-			};
+			});
 
 			WebGPURenderer.prototype.abandonFrame.call(stub);
 
@@ -170,18 +161,14 @@ describe("WebGPU mesh depth policy", () => {
 					},
 				];
 			};
-			const stub = {
+			const stub = withScreen({
 				renderPass: null,
 				commandEncoder: null,
-				frameTextureView: null,
-				frameTexture: null,
-				currentRenderTarget: null,
-				pendingColorClear: false,
 				pendingDepthClear: false,
 				currentPipeline: null,
 				batchers: new Map([make("quad"), make("primitive"), make("mesh")]),
 				destroyRetiredTextures() {},
-			};
+			});
 
 			WebGPURenderer.prototype.abandonFrame.call(stub);
 
@@ -190,14 +177,9 @@ describe("WebGPU mesh depth policy", () => {
 
 		it("beginPass realizes the policy table end to end (real prototype)", () => {
 			const passes = [];
-			const stub = {
+			const stub = withScreen({
 				commandEncoder: null,
 				renderPass: null,
-				currentRenderTarget: null,
-				frameTextureView: null,
-				frameTexture: null,
-				pendingColorClear: false,
-				pendingClearValue: null,
 				pendingStencilClear: false,
 				pendingDepthClear: false,
 				meshDepthActive: false,
@@ -251,7 +233,7 @@ describe("WebGPU mesh depth policy", () => {
 						};
 					},
 				},
-			};
+			});
 			const depthOf = (i) => {
 				return [
 					passes[i].depthStencilAttachment.depthLoadOp,
@@ -318,14 +300,13 @@ describe("WebGPU mesh depth policy", () => {
 	describe("split-screen viewport (real prototypes over stubs)", () => {
 		function makeViewportStub() {
 			const applied = [];
-			return {
+			return withScreen({
 				applied,
 				flushed: 0,
 				currentBatcher: {
 					flush() {},
 				},
 				viewportRect: null,
-				currentRenderTarget: null,
 				renderPass: {
 					setViewport(...args) {
 						applied.push(args);
@@ -339,7 +320,7 @@ describe("WebGPU mesh depth policy", () => {
 				},
 				setViewport: WebGPURenderer.prototype.setViewport,
 				applyViewport: WebGPURenderer.prototype.applyViewport,
-			};
+			});
 		}
 
 		it("un-flips the GL bottom-left rect the cameras bake in", () => {
@@ -365,7 +346,7 @@ describe("WebGPU mesh depth policy", () => {
 			stub.applyViewport();
 			expect(stub.applied).toEqual([[0, 0, 640, 480, 0, 1]]);
 
-			stub.currentRenderTarget = null;
+			stub.currentRenderTarget = stub.screenTarget;
 			stub.applyViewport();
 			expect(stub.applied).toEqual([
 				[0, 0, 640, 480, 0, 1],

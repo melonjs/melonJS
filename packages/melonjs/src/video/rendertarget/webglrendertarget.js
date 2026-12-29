@@ -1,4 +1,10 @@
+import { clearValueOf } from "./clearvalue.ts";
 import RenderTarget from "./rendertarget.ts";
+
+/**
+ * additional import for TypeScript
+ * @import {Color} from "../../math/color.ts";
+ */
 
 /**
  * Try to attach a depth+stencil (preferred) or depth-only renderbuffer to
@@ -351,12 +357,14 @@ export default class WebGLRenderTarget extends RenderTarget {
 	}
 
 	/**
-	 * Clear the FBO contents to transparent black.
+	 * Clear the FBO contents, its depth and stencil included.
+	 * @param {Color|string} [color] - the color to clear to, transparent when left out
 	 */
-	clear() {
+	clear(color) {
 		const gl = this.gl;
+		const [r, g, b, a] = clearValueOf(color);
 		this.bind();
-		gl.clearColor(0, 0, 0, 0);
+		gl.clearColor(r, g, b, a);
 		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
 		this.unbind();
 	}

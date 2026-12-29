@@ -23,6 +23,7 @@ function createStub({ maskLevel = 0, maskVisibleRef = 0 } = {}) {
 				log.push("flush");
 			},
 		},
+		endPass: WebGPURenderer.prototype.endPass,
 		beginPass(options) {
 			log.push(`beginPass:${options?.stencilLoadOp ?? "load"}`);
 			this.renderPass = this.passObject;

@@ -5,6 +5,7 @@
 ### Added
 - Audio: `audio.playRandom()` plays one of several takes of a sound, such as a footstep, never the same one twice in a row ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
 - Audio: a `rate` option on `audio.play()` sets the speed and pitch of that one sound ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
+- CanvasRenderTarget: `clear()` takes a color to clear to, such as `target.clear("#202020")`
 
 ### Performance
 - WebGL: on a first visit, the shaders take about **35%** less time to compile behind the loading screen, and no longer hold up the page (2.8 to 1.8 s), in Safari and in Chrome and Edge on a computer ([#1990](https://github.com/melonjs/melonJS/issues/1990)) (thanks @fcfim)
@@ -28,6 +29,8 @@
 - WebGL: `highPrecisionShader: false` also applies to instanced meshes, meshes in the fog and shader effects on a mesh. It only lowers their colors: the positions of a plain mesh were rounded too, and could wobble on a phone
 - WebGL: a custom shader can give a uniform its own precision, as in `uniform highp float uTime`. Setting it threw an error
 - WebGL: with several games on a page, one that loses its context no longer takes the shaders of the others with it, nor makes them throw once it is closed
+- WebGPU: a camera with an effect always starts a frame from the background color. When the first object it drew had several effects, or a blend mode such as `"difference"`, the background was black and the last frames stayed on screen
+- WebGPU: after an error in the middle of a frame, what was being drawn with a blend mode such as `"difference"` no longer shows up in the next one
 
 ## [20.25.1] (melonJS 2) - _2026-12-28_
 

@@ -1,4 +1,10 @@
+import { clearValueOf } from "./clearvalue.ts";
 import RenderTarget from "./rendertarget.ts";
+
+/**
+ * additional import for TypeScript
+ * @import {Color} from "../../math/color.ts";
+ */
 
 /**
  * Decode one IEEE half (the `rgba16float` channel type) to a JS number.
@@ -102,8 +108,9 @@ export default class WebGPURenderTarget extends RenderTarget {
 		this.materialBindGroupGeneration = -1;
 		// the texture filter that bind group samples at
 		this.materialBindGroupFilter = null;
-		// consumed by the renderer as a colorLoadOp "clear" on next retarget
-		this.pendingClear = false;
+		// the color the next pass on this target starts from, null to keep
+		// what is there
+		this.pendingClear = null;
 
 		this.resize(width, height);
 	}
@@ -157,12 +164,15 @@ export default class WebGPURenderTarget extends RenderTarget {
 	}
 
 	/**
-	 * Request a clear on next use: consumed as the pass's `colorLoadOp:
-	 * "clear"` when the renderer next targets this — cheaper than a clearing
-	 * draw, and the WebGPU analogue of `clearRenderTarget`.
+	 * Clear this target: done by the next pass that opens on it, as its
+	 * `colorLoadOp: "clear"`, cheaper than a clearing draw. The clear stays
+	 * with the target until then, whatever is drawn elsewhere first.
+	 * @param {Color|string} [color] - the color to clear to, transparent when left out
+	 * @override
 	 */
-	clear() {
-		this.pendingClear = true;
+	clear(color) {
+		this.renderer.endPassOn(this);
+		this.pendingClear = clearValueOf(color);
 	}
 
 	/**
@@ -246,6 +256,14 @@ export default class WebGPURenderTarget extends RenderTarget {
 	async toImageData(x = 0, y = 0, width = this.width, height = this.height) {
 		const renderer = this.renderer;
 		const device = renderer.device;
+		// a clear nothing was drawn after is still waiting: done now, or the
+		// read finds what was there before it
+		if (this.pendingClear !== null) {
+			const current = renderer.currentRenderTarget;
+			renderer.setRenderTarget(this);
+			renderer.flush();
+			renderer.setRenderTarget(current);
+		}
 		// clamp the read window to the target (an out-of-bounds copy is a
 		// validation error, where a caller passing only x/y expects a crop)
 		x = Math.max(0, x | 0);

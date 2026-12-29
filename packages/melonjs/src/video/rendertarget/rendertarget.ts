@@ -1,3 +1,5 @@
+import type { Color } from "../../math/color.ts";
+
 /**
  * The base class of an offscreen render target: a surface the engine can
  * draw into, clear, resize and read back, whatever the renderer.
@@ -45,10 +47,13 @@ export default abstract class RenderTarget {
 	}
 
 	/**
-	 * Clear the render target contents.
+	 * Clear the whole render target: what it holds is replaced by the color.
+	 * @param [color] - the color to clear to, transparent when left out
 	 */
-	clear(): void {
-		throw new Error(`${this.constructor.name} does not implement clear()`);
+	clear(color?: Color | string): void {
+		throw new Error(
+			`${this.constructor.name} does not implement clear(${typeof color === "string" ? color : (color?.toHex() ?? "")})`,
+		);
 	}
 
 	/**

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { WebGPURenderer } from "../src/index.js";
 import WebGPURenderTarget from "../src/video/rendertarget/webgpurendertarget.js";
 import WebGPUPipelineCache from "../src/video/webgpu/pipeline/cache.js";
+import { withScreen } from "./helpers/webgpu-screen.js";
 
 /**
  * MSAA on the WebGPU backend (`antiAlias: true` → 4× passes):
@@ -40,16 +41,12 @@ function createMockDevice() {
 function makePassStub({ canvasSampleCount = 4, target = null } = {}) {
 	const passes = [];
 	const created = [];
-	return {
+	return withScreen({
 		passes,
 		created,
 		commandEncoder: null,
 		renderPass: null,
 		currentRenderTarget: target,
-		frameTextureView: null,
-		frameTexture: null,
-		pendingColorClear: false,
-		pendingClearValue: null,
 		pendingStencilClear: false,
 		pendingDepthClear: false,
 		meshDepthActive: false,
@@ -112,7 +109,7 @@ function makePassStub({ canvasSampleCount = 4, target = null } = {}) {
 				return texture;
 			},
 		},
-	};
+	});
 }
 
 describe("WebGPU MSAA (antiAlias)", () => {
@@ -226,6 +223,10 @@ describe("WebGPU MSAA (antiAlias)", () => {
 		expect(stub.msaaDepthTexture).toBe(firstDepth);
 
 		// canvas grew: both recreate, old pair retires, depth clear armed
+		const grown = { width: 128, height: 48 };
+		stub.getCanvas = () => {
+			return grown;
+		};
 		stub.getTargetSize = () => {
 			return [128, 48];
 		};
