@@ -1489,6 +1489,8 @@ export default class GLTFModel extends Container {
 	 */
 	intersectRay(ray, out, options) {
 		const includeUnpickable = options?.includeUnpickable === true;
+		// placed where the model stands, as for drawing it
+		this._repose();
 		let best = null;
 		for (const child of this.getChildren()) {
 			if (
@@ -1522,6 +1524,9 @@ export default class GLTFModel extends Container {
 	 * @param {Camera2d} [viewport] - the camera rendering this frame
 	 */
 	draw(renderer, viewport) {
+		// a model that was out of view is not updated, and none is while the
+		// game is paused: one that comes into view then is placed here
+		this._repose();
 		renderer.translate(-this.pos.x, -this.pos.y);
 		super.draw(renderer, viewport);
 	}

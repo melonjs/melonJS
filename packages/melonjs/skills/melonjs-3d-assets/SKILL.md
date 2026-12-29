@@ -927,6 +927,7 @@ need a prefix.
 | `setCurrentAnimation(name, { speed })` changes nothing | that clip is already playing, so the call returns at once; set `animationspeed` |
 | `model.scale(2)` throws "not a function" on a `GLTFModel` (before 20.14) | the `scale` option hid the method: update |
 | a `GLTFModel` ignores `pos` / `rotate` once its clip is paused or finished (before 20.14) | it was only re-posed while a clip played: update |
+| parts of a `GLTFModel` are drawn at the origin, or where they were last seen, when the camera is turned in a paused game (before 20.26) | it was only placed by its update, which is skipped out of view and while paused: update |
 | a hundred copies tank the frame rate | exported without `EXT_mesh_gpu_instancing` |
 | a whole scatter looks like one object repeated | every instance shares the group transform — vary yaw/scale per instance, rotating *after* the translate |
 | three clips where you authored one | one action per object; use a single action with a slot each |

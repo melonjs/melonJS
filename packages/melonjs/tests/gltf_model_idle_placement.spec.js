@@ -1,9 +1,20 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import {
 	Application,
 	boot,
+	Camera3d,
 	Container,
 	GLTFModel,
+	Ray3d,
 	Vector3d,
 	video,
 } from "../src/index.js";
@@ -345,6 +356,63 @@ describe("GLTFModel placement without a playing clip", () => {
 			expect(() => {
 				model.update(16);
 			}).not.toThrow();
+		});
+	});
+
+	// The world skips the update of what is out of view, and a paused game
+	// updates nothing: a camera turned towards a model then (the inspector's,
+	// a photo mode's) draws one whose parts were never placed.
+	describe("drawn before an update", () => {
+		const PIXELS = 64;
+		let app3d;
+		let model;
+
+		beforeAll(async () => {
+			app3d = new Application(PIXELS, PIXELS, {
+				parent: "screen",
+				scale: 1,
+				renderer: video.WEBGL,
+				cameraClass: Camera3d,
+				consoleHeader: false,
+			});
+			await app3d.init();
+		});
+		afterAll(() => {
+			app3d?.destroy();
+		});
+		beforeEach(() => {
+			model = makeModel();
+			// built where it is made, placed after: behind the camera
+			model.pos.set(300, 0);
+			app3d.world.addChild(model, -500);
+		});
+		afterEach(() => {
+			app3d.world.removeChildNow(model);
+		});
+
+		it("its parts are where it stands", () => {
+			model.draw(app3d.renderer, app3d.viewport);
+			expect(childOf(model).pos.x).toBeCloseTo(301, 4);
+			expect(childOf(model).depth).toBeCloseTo(-500, 4);
+			// and follow it when it is moved again, still with no update
+			model.pos.x = 700;
+			model.draw(app3d.renderer, app3d.viewport);
+			expect(childOf(model).pos.x).toBeCloseTo(701, 4);
+		});
+
+		it("a ray meets it there, not where it was made", () => {
+			const ray = new Ray3d(301.2, -0.2, 100, 0, 0, -1);
+			expect(model.intersectRay(ray)?.point.z).toBeCloseTo(-500, 3);
+			const origin = new Ray3d(1.2, -0.2, 100, 0, 0, -1);
+			expect(model.intersectRay(origin)).toBeNull();
+		});
+
+		it("drawing it again does not pose it again", () => {
+			model.draw(app3d.renderer, app3d.viewport);
+			const pose = vi.spyOn(model, "_pose");
+			model.draw(app3d.renderer, app3d.viewport);
+			model.update(16);
+			expect(pose).not.toHaveBeenCalled();
 		});
 	});
 });

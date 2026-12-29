@@ -10,6 +10,7 @@
 - BitmapText: `resize()` wraps the text again, and `set()` moves the bounds with the alignment (thanks @Andres-devp)
 - BitmapText: a kerning pair of the font moves its second letter. It moved the one after it (thanks @Miaoutch)
 - Camera: zoomed out past its bounds, a camera keeps the level in the middle of the view. It jumped from one corner to the other (thanks @seifeddineamireche)
+- GLTFModel: a model that comes into view while the game is paused is drawn in its place. Its parts were drawn at the origin, or where they were last seen
 - Input: a key that `bindKey()` moves to another action while it is held no longer leaves the old action pressed (thanks @hyunseo1290j-commits)
 - Loader: a map, video, SVG or compressed texture loads from a url with a query string or a fragment, such as `level.tmj?v=2` (thanks @Miaoutch)
 - UISlider: a value past `max`, or left above a lowered `max`, goes to the last step. It took `max` itself, off the step (thanks @hyunseo1290j-commits)
