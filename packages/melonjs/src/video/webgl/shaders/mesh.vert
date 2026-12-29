@@ -13,6 +13,9 @@
 // identity explicitly. Note GLSL uniforms default to ZERO, not identity, so a
 // path that reached this shader without setting them would collapse every
 // vertex onto the origin rather than drawing untransformed.
+// Vertices are always placed at full precision, whatever the application asked
+// for: at medium precision a phone rounds positions, and a model wobbles.
+precision highp float;
 attribute vec3 aVertex;
 attribute vec2 aRegion;
 attribute vec4 aColor;

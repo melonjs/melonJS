@@ -1,10 +1,14 @@
+// Colours are at the precision the application asked for (`highPrecisionShader`),
+// injected by `setPrecision`. What places them is `highp` whatever it asked:
+// positions, directions, texture coordinates and the fog's distance, which a
+// phone's medium precision rounds visibly.
 uniform sampler2D uSampler;
 uniform float uAlphaCutoff;   // alpha cutout threshold (0 = disabled)
 uniform vec3 uEmissive;       // self-illumination color added on top (0 = none)
 uniform sampler2D uAlphaMap;  // per-texel opacity (MTL map_d)
 uniform float uHasAlphaMap;   // 0 = uAlphaMap is filler, ignore it
 varying vec4 vColor;
-varying vec2 vRegion;
+varying highp vec2 vRegion;
 // Distance fog is a COMPILED VARIANT, not a runtime branch: the batcher
 // injects `#define FOG` only while a camera has fog enabled. A software
 // rasterizer predicates both sides of a branch, so an `exp()` guarded at
@@ -12,9 +16,9 @@ varying vec2 vRegion;
 // that never asked for fog.
 #ifdef FOG
 uniform vec3 uFogColor;   // straight (unpremultiplied) fog colour
-uniform vec4 uFogParams;  // x = mode (0 off / 1 linear / 2 exp2),
+uniform highp vec4 uFogParams;  // x = mode (0 off / 1 linear / 2 exp2),
                           // y = near, z = 1/(far - near), w = density
-uniform vec4 uFogHeight;  // xyz = falloff x world-up axis, in VIEW space;
+uniform highp vec4 uFogHeight;  // xyz = falloff x world-up axis, in VIEW space;
                           // w = exp(k * (cameraY - fogHeight)), pre-baked
 // The view-space position, interpolated. The fog distance is measured from
 // it here, per fragment, rather than at the vertices: a distance does not
@@ -22,7 +26,7 @@ uniform vec4 uFogHeight;  // xyz = falloff x world-up axis, in VIEW space;
 // vertices, a floor of two triangles reaching past the fog had all four
 // corners fogged, and every pixel between them with them, the ones at the
 // camera's feet included.
-varying vec3 vFogPos;
+varying highp vec3 vFogPos;
 
 // How much the height falloff scales the fog along this view ray.
 //
@@ -49,12 +53,12 @@ varying vec3 vFogPos;
 // A falloff of 0 gives exactly 1: the axis is all zero, so `kdy` is 0, the
 // series limit is taken, and the pre-baked term is exp(0) — uniform fog is
 // not a special case, it is this with the dial at zero.
-float fogHeightFactor(vec3 viewPos) {
-    float kdy = dot(uFogHeight.xyz, viewPos);
+highp float fogHeightFactor(highp vec3 viewPos) {
+    highp float kdy = dot(uFogHeight.xyz, viewPos);
     // (exp(x) - 1) / x is 0/0 at x = 0, and a horizontal view ray — looking
     // straight across a valley — is exactly that case. Take the limit rather
     // than guarding, or the fog steps as the ray approaches horizontal.
-    float t = abs(kdy) < 1e-4 ? 1.0 : (exp(kdy) - 1.0) / kdy;
+    highp float t = abs(kdy) < 1e-4 ? 1.0 : (exp(kdy) - 1.0) / kdy;
     return uFogHeight.w * t;
 }
 
@@ -63,7 +67,7 @@ float fogHeightFactor(vec3 viewPos) {
 // by the height falloff. Measured on a scaled-down copy of the position:
 // at medium precision the squares inside `length` overflow past a distance
 // of 256.
-float fogDistance() {
+highp float fogDistance() {
     return length(vFogPos * (1.0 / 1024.0)) * 1024.0 * fogHeightFactor(vFogPos);
 }
 
@@ -83,13 +87,13 @@ vec3 applyFog(vec3 rgb, float a) {
         return rgb;
     }
     float f; // fraction of the scene colour that survives
-    float fogDepth = fogDistance();
+    highp float fogDepth = fogDistance();
     if (mode < 1.5) {
         // linear: 1 at `near`, reaching 0 at `far`
         f = 1.0 - clamp((fogDepth - uFogParams.y) * uFogParams.z, 0.0, 1.0);
     } else {
         // exponential squared: survival = exp(-(density * d)^2)
-        float dd = fogDepth * uFogParams.w;
+        highp float dd = fogDepth * uFogParams.w;
         f = exp(-dd * dd);
     }
     return mix(uFogColor * a, rgb, f);

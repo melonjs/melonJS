@@ -597,6 +597,36 @@ the one place it breaks the file. Write `pow(x, 2.0)` bare. A body loaded from
 a `.glsl` / `.wgsl` file has no such problem, which is one more reason to move
 a shader out once it stops being a sketch.
 
+### Precision: `highPrecisionShader`
+
+On WebGL, a float in a shader is `highp` (32 bits) or `mediump`, which many
+Android phones round to 16. The application setting picks which one:
+`highPrecisionShader: true`, the default on phones and computers alike, or
+`false` for `mediump`. WebGPU ignores it and is always at full precision, and a
+chip is free to stay at 32 bits when asked for less: most computers and iPhones
+do, so a problem with `false` may only show on another phone.
+
+| drawn by | with `false` |
+|---|---|
+| sprites, text, shapes | `mediump` |
+| a `ShaderEffect` on a sprite, a camera or a mesh | `mediump`, unless given its own `precision` |
+| a mesh | colors and light `mediump`; positions, normals, texture coordinates and fog distance stay `highp` |
+| a tile layer | stays `highp`, except where the layer is placed |
+| a `GLShader` of your own | stays `highp`, unless given its own `precision` |
+
+An effect that needs `highp` whatever the application asks, such as a noise or
+anything fed a time that keeps growing, says so itself, for the whole body or
+for one value:
+
+```js
+// the third argument is the precision, GLSL only
+const mist = new ShaderEffect(app.renderer, { glsl, wgsl }, "highp");
+```
+
+```glsl
+uniform highp float uTime; // one value; setUniform("uTime", …) as usual
+```
+
 ### One effect is one program — prefer preloading, and share
 
 A `ShaderEffect` compiles and links in its **constructor**, and the link is
@@ -892,6 +922,7 @@ same question after construction.
 | a `GradientMapEffect` gives two different colors the same one | it maps brightness only: colors as bright as each other cannot come out different. Separate them by brightness in the art |
 | a `DitherEffect` speckles a flat sky, floor or background all over | that color lies between two levels, so it is mixed from the two: give the area a color made of levels (fifths of 255 at 6 levels), unlit if it is a mesh, or add its color to the `palette` |
 | a `DitherEffect` on a sprite looks like noise, or shows no pattern | its `size` is in texels of the sprite's texture, and the sprite is drawn smaller than its art: raise `size` until a drawn pixel covers two screen pixels or more |
+| an effect is blocky, banded or frozen on some Android phones and fine on a computer | `highPrecisionShader: false` rounds its floats to 16 bits there: give the effect `"highp"` as its third argument, and wrap the time it is fed |
 
 ## Related skills
 - `melonjs-scenes-and-state` — `Tween` and the easing families, for animating any of this

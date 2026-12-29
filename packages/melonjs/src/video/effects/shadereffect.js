@@ -225,7 +225,9 @@ export default class ShaderEffect {
 	 *   fails further down the file with an error that names no shader.
 	 *   Quoting an identifier in a comment is the usual way in. A body kept
 	 *   in a `.glsl` / `.wgsl` file and preloaded has no such restriction.
-	 * @param {string} [precision=auto detected] - float precision ('lowp', 'mediump' or 'highp'), GLSL only
+	 * @param {string} [precision] - float precision ('lowp', 'mediump' or
+	 * 'highp') of the values that declare none, GLSL only. Default: the one the
+	 * application asked for, with `highPrecisionShader`
 	 */
 	constructor(renderer, body, precision) {
 		/**

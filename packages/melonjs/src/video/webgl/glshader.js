@@ -68,7 +68,9 @@ export default class GLShader {
 	 * source, OR a sources object `{vertex, fragment, wgsl, precision,
 	 * label}` carrying one realization per backend (any omittable)
 	 * @param {string} [fragment] - a string containing the GLSL fragment source
-	 * @param {string} [precision=auto detected] - float precision ('lowp', 'mediump' or 'highp').
+	 * @param {string} [precision] - float precision ('lowp', 'mediump' or
+	 * 'highp') of the values that declare none. Default: the highest the device
+	 * supports, whatever `highPrecisionShader` says
 	 * @see https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_on_the_web/GLSL_Shaders
 	 * @example
 	 * // create a basic shader

@@ -16,6 +16,9 @@
 // full mat4: the bottom row of an affine matrix is always (0,0,0,1), so
 // storing it would waste 16 bytes and a fourth attribute slot per instance.
 // GLSL's mat4 constructor takes COLUMNS, hence the transpose below.
+// Vertices are always placed at full precision, whatever the application asked
+// for: at medium precision a phone rounds positions, and a model wobbles.
+precision highp float;
 attribute vec3 aVertex;
 attribute vec2 aRegion;
 attribute vec4 aColor;

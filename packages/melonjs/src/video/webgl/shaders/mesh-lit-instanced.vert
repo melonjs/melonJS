@@ -1,4 +1,7 @@
 #version 300 es
+// Vertices are always placed at full precision, whatever the application asked
+// for: at medium precision a phone rounds positions, and a model wobbles.
+precision highp float;
 // Instanced lit mesh vertex shader (#1508).
 //
 // The lit mesh vertex stage drawn many times from one copy of the geometry:
