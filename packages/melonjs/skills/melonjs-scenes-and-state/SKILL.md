@@ -349,8 +349,8 @@ There is no loop you own. Logic goes in `update(dt)` overrides, or a
 event.on(event.GAME_UPDATE, () => { /* per frame */ });
 ```
 
-`update(dt)` must **return `true`** when the object changed and needs redrawing.
-Returning nothing is falsy and the object can appear frozen while its state moves.
+`update(dt)` returns `true` when the object changed, or `super.update(dt)`. The
+world is drawn again after every update either way.
 
 `dt` is milliseconds since the last frame and is the right basis for motion —
 the engine already paces it. Do not reach for `performance.now()`.

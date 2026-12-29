@@ -55,7 +55,7 @@ game events in a `.ts` project.
 | event | when |
 |---|---|
 | `GAME_BEFORE_UPDATE` / `GAME_UPDATE` / `GAME_AFTER_UPDATE` | around the world update — `GAME_UPDATE` is **not** emitted while paused |
-| `GAME_BEFORE_DRAW` / `GAME_AFTER_DRAW` | around the draw pass, on frames that redraw: one where no update reported a change is not drawn |
+| `GAME_BEFORE_DRAW` / `GAME_AFTER_DRAW` | around the draw pass, which follows every update, paused or not, whether or not something changed |
 | `WORLD_STEP` | after the physics step |
 | `TICK` | the raw engine tick |
 

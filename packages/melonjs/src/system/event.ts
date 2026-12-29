@@ -134,14 +134,14 @@ export const GAME_AFTER_UPDATE = "me.game.afterUpdate";
 export const GAME_UPDATE = "me.game.onUpdate";
 
 /**
- * Event for the end of the draw loop
+ * Event for the start of the draw loop, which follows every update
  * Data passed : {number} time the current time stamp
  * @see event.on
  */
 export const GAME_BEFORE_DRAW = "me.game.beforeDraw";
 
 /**
- * Event for the start of the draw loop
+ * Event for the end of the draw loop
  * Data passed : {number} time the current time stamp
  * @see event.on
  */

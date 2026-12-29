@@ -283,18 +283,20 @@ could not be destroyed or removed without keepalive at all.
 class Enemy extends Renderable {
     update(dt) {
         this.pos.x += this.speed * (dt / 1000);
-        return true;                       // ← true means "redraw me"
+        return true;                       // ← true means "I changed"
     }
     draw(renderer) { /* … */ }
 }
 ```
 
-`update()` returns a boolean meaning *"this object changed and needs
-redrawing"*. The parent accumulates it into the container's `isDirty`, and the
-application skips the whole draw pass while nothing is dirty — so returning
-nothing (falsy) can leave the scene frozen even though state is updating. The
-base implementation returns `this.isDirty`, so `return super.update(dt)` is the
-other correct ending.
+`update()` returns a boolean meaning *"this object changed"*, which the parent
+accumulates into the container's `isDirty`. The base implementation returns
+`this.isDirty`, so `return super.update(dt)` is the other correct ending.
+
+It does not decide what is drawn: with a camera on it, the world is drawn again
+after every update, changed or not, paused or not. So an animated shader needs
+nothing reported, a still screen costs as much to draw as a moving one, and an
+object that looks frozen is not being updated (see below), whatever it returns.
 
 `update()` is only called when `obj.inViewport === true` or
 `obj.alwaysUpdate === true`. An off-screen object with the default
