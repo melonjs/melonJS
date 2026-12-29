@@ -835,7 +835,9 @@ export default class UISlider extends UIBaseElement {
 		if (!Number.isFinite(v)) {
 			return this._value ?? this._min;
 		}
-		let out = v;
+		// into the range first, so the steps are counted up to `max`: from past it,
+		// a `max` that is not on a step was given as the value
+		let out = clamp(v, this._min, this._max);
 		if (this._step > 0) {
 			const decimals = valueDecimals(this._step, this._min);
 			const steps = Math.round((out - this._min) / this._step);
