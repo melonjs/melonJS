@@ -78,6 +78,10 @@ export class WebGLBatcher extends Batcher {
 		// Global transformation matrix
 		this.viewMatrix = renderer.currentTransform;
 
+		// a restore runs init() on the existing instance: left subscribed, the
+		// shader it replaces is built again at each restore, on any context
+		this.defaultShader?.destroy();
+
 		/**
 		 * the default shader created by this batcher
 		 * @type {GLShader}

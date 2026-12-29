@@ -25,6 +25,7 @@
 - TextureAtlas: animation frames of different heights stand on the same line at any `anchorPoint` (thanks @seifeddineamireche)
 - Tiled: a list property can hold classes and other lists in a TMX file too. They came as `undefined` (thanks @seifeddineamireche)
 - Tween: `stop()` or `start()` called from `onUpdate` on the last frame is followed. `onComplete` ran and the chained tweens started anyway (thanks @hyunseo1290j-commits)
+- WebGL: with several games on a page, one that loses its context no longer takes the shaders of the others with it, nor makes them throw once it is closed
 
 ## [20.25.1] (melonJS 2) - _2026-12-28_
 

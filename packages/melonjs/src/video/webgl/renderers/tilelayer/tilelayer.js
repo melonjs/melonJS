@@ -98,7 +98,7 @@ export default class TileLayerGPURenderer {
 			vertex: tileLayerVertex,
 			fragment: `${tileLayerCommonFragment}\n${limits}\n${FRAGMENTS[orientation]}`,
 			precision: renderer.shaderPrecision,
-			parallel,
+			_parallel: parallel,
 		});
 		// per-layer `BufferTextureResource`. `Map` (not `WeakMap`) so we
 		// can iterate on `reset()` to walk through the global texture
