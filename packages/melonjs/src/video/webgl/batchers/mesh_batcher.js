@@ -329,6 +329,8 @@ export default class MeshBatcher extends MaterialBatcher {
 			shader.destroy();
 		});
 		this.shaderVariants = new Map();
+		// the effect variants that do not compile: tried once, not at each draw
+		this.refusedVariants = new Set();
 
 		// last `uTint` value pushed, same redundant-set guard — but the
 		// sentinel is `undefined`, NOT a number: a packed ARGB tint spans the
@@ -1308,9 +1310,13 @@ export default class MeshBatcher extends MaterialBatcher {
 		const compat = /^\s*#version\s+300\s+es/m.test(sources.fragment)
 			? "#define texture2D texture\n"
 			: "";
+		const key = `effect|${effect._effectId}|${fog !== "" ? 1 : 0}`;
+		if (this.refusedVariants.has(key)) {
+			return null;
+		}
 		try {
 			return this.shaderVariant(
-				`effect|${effect._effectId}|${fog !== "" ? 1 : 0}`,
+				key,
 				{ vertex: sources.vertex, fragment },
 				fog,
 				fog + compat,
@@ -1319,6 +1325,11 @@ export default class MeshBatcher extends MaterialBatcher {
 			// Compiling a user body must not take the frame down with it. The
 			// effect contract is warn-and-degrade, and this runs inside
 			// `drawMesh` — an exception here escapes mid-frame, every frame.
+			// One that fails with the context lost says nothing of the body.
+			if (this.gl?.isContextLost?.() === true) {
+				return null;
+			}
+			this.refusedVariants.add(key);
 			warnOnce(
 				`melonJS: this ShaderEffect failed to compile against the mesh shader — ${error instanceof Error ? error.message : String(error)}. The mesh draws with the built-in shading.`,
 			);

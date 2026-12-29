@@ -3492,6 +3492,10 @@ export default class WebGLRenderer extends Renderer {
 			}
 			this.currentBatcher.useShader(spliced);
 			this.currentBatcher.replayEffectUniforms(this.customShader, spliced);
+		} else if (typeof this.customShader?._meshBody === "string") {
+			// An effect this mesh cannot host: the batcher said why, and the
+			// mesh keeps the built-in shading. The program an effect has of its
+			// own is for a quad, and would draw the mesh out of place.
 		} else if (this.customShader != null && this.customShader.program != null) {
 			hostedShader = true;
 			this.currentBatcher.useShader(this.customShader);

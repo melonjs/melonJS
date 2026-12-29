@@ -776,6 +776,13 @@ a broken shader, a bad binding or a texture that failed to load. Check the
 console for the warning before you start eliminating alpha, bindings and
 transparency: it names which of the five it was.
 
+A body can also fail to compile there and nowhere else, since it shares the
+mesh shader with the engine's own names: on WebGL, a uniform called `uTint`,
+`uSpecular`, `uEmissive` or `uFogColor` is already taken. The console gives the
+compiler's words (`Types of uniform 'uTint' differ`): name yours otherwise.
+Before 20.26 such a mesh, or one with a body from the table, was not seen at
+all on WebGL.
+
 2D renderables never hit this. `Sprite`, `Text` and the rest go through the
 quad path, which has the full feature set, so a gradient fill for text or a
 refraction over a sprite is fine.
@@ -865,6 +872,7 @@ same question after construction.
 | on a transparent canvas, an `exclusion` sprite cuts a hole through to the page | before 20.20 its blend left alpha 0 over an opaque backdrop; upgrade |
 | on a transparent canvas, a `multiply` sprite is invisible where nothing is behind it | as intended on WebGL and WebGPU: multiply needs a backdrop. Draw a backdrop under it, or use `normal` with a darker tint there |
 | a camera's post effect hides another camera drawn before it | before 20.13 a later camera's pass replaced the whole frame; update. Since then each camera's effects apply to what it draws, over the cameras before it |
+| a mesh disappears once an effect is added to it, on WebGL (before 20.26) | the effect cannot be used on a mesh, for a builtin it needs or a uniform named as one of the engine's (`uTint`): the console says which. Since 20.26 it draws with its normal shading |
 | effect does nothing, warning in console | Canvas fallback — no programmable pipeline |
 | effect does nothing on some machines only | GLSL-only shader, `video.AUTO` chose WebGPU |
 | a white or solid box where the effect should be | carrier renderable drawn while the effect is disabled |
