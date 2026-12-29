@@ -26,10 +26,10 @@ import {
 	expect,
 	it,
 } from "vitest";
-import { page } from "vitest/browser";
 import { shapeLines } from "../src/geometry/sceneOverlays.ts";
 import { screenBoundsOf } from "../src/geometry/screenBounds.ts";
 import { InspectorPlugin } from "../src/index.ts";
+import { resizePage } from "./helpers/dom.ts";
 import { dragAt, pointerAt, wheelAt } from "./helpers/input.ts";
 import { cleanUp } from "./helpers/lifecycle.ts";
 
@@ -120,7 +120,7 @@ describe("inspector under a Camera3d", () => {
 	}
 
 	beforeAll(async () => {
-		await page.viewport(1280, 800);
+		await resizePage(1280, 800);
 		app = new Application(WIDTH, HEIGHT, {
 			parent: document.body,
 			renderer: video.WEBGL,

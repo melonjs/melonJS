@@ -72,10 +72,10 @@ const serve = (kind, pageOrigins) => {
 };
 
 export default async function setup(project) {
-	// where Vitest serves the test page; known once its browser server is up,
+	// where Vitest serves the test page; known once its server is up,
 	// which is after this setup runs but before any test makes a request
 	const pageOrigins = () => {
-		const urls = project.browser?.vite?.resolvedUrls;
+		const urls = project.vite.resolvedUrls;
 		return [...(urls?.local ?? []), ...(urls?.network ?? [])].map((url) => {
 			return new URL(url).origin;
 		});

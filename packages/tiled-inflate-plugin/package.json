@@ -51,7 +51,7 @@
 		"tsconfig": "workspace:*",
 		"tsx": "^4.23.16",
 		"typescript": "^6.0.2",
-		"vitest": "^4.1.12"
+		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "tsx scripts/build.ts && pnpm types",

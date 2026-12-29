@@ -58,7 +58,7 @@
 		"tsx": "^4.23.16",
 		"typescript": "^6.0.2",
 		"vite": "8.4.6",
-		"vitest": "^4.1.12"
+		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "pnpm clean && tsx scripts/build.ts && pnpm types",

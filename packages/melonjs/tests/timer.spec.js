@@ -37,9 +37,12 @@ describe("Timer", () => {
 
 			expect(fn).not.toHaveBeenCalled();
 
-			await vi.waitFor(() => {
-				expect(fn).toHaveBeenCalled();
-			});
+			await vi.waitFor(
+				() => {
+					expect(fn).toHaveBeenCalled();
+				},
+				{ timeout: 8000 },
+			);
 			expect(timer.timers).toHaveLength(0);
 		});
 

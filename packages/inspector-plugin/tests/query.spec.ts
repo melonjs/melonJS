@@ -26,9 +26,8 @@ import {
 	expect,
 	it,
 } from "vitest";
-import { page } from "vitest/browser";
 import { InspectorPlugin, type InspectorQuery } from "../src/index.ts";
-import { colorStrip, wait } from "./helpers/dom.ts";
+import { colorStrip, resizePage, wait } from "./helpers/dom.ts";
 import { cleanUp } from "./helpers/lifecycle.ts";
 
 /**
@@ -49,7 +48,7 @@ describe("the query API", () => {
 	let inner: Renderable;
 
 	beforeAll(async () => {
-		await page.viewport(1280, 800);
+		await resizePage(1280, 800);
 		app = new Application(320, 200, {
 			parent: document.body,
 			renderer: video.WEBGL,

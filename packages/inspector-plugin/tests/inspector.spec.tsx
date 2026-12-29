@@ -27,7 +27,6 @@ import {
 	onTestFinished,
 	vi,
 } from "vitest";
-import { page } from "vitest/browser";
 import packageJson from "../package.json" with { type: "json" };
 import type { ScreenRect } from "../src/geometry/screenBounds.ts";
 import { InspectorPlugin, pickAll } from "../src/index.ts";
@@ -36,7 +35,7 @@ import { ProfilerData } from "../src/perf/profilerData.ts";
 import { ProfilerPanel } from "../src/ui/panels/profilerPanel.tsx";
 import { Signal } from "../src/util/store.ts";
 import { PanZoomView } from "../src/view/panZoomView.ts";
-import { sceneRows as rows, shown, wait } from "./helpers/dom.ts";
+import { resizePage, sceneRows as rows, shown, wait } from "./helpers/dom.ts";
 import { clickAt, keyDown, pointerAt, wheelAt } from "./helpers/input.ts";
 import {
 	cleanUp,
@@ -86,7 +85,7 @@ describe.each([
 
 	beforeAll(async () => {
 		// a desktop's width: a dock on each side of the game
-		await page.viewport(1280, 800);
+		await resizePage(1280, 800);
 		app = new Application(320, 200, {
 			parent: document.body,
 			renderer,
@@ -1112,8 +1111,7 @@ describe.each([
 		it("is the end of the status bar, however wide the docks are", async () => {
 			inspector.open();
 			for (const width of [1600, 1280, 1100, 1000, 800, 390, 360, 320]) {
-				await page.viewport(width, 800);
-				await new Promise((resolve) => setTimeout(resolve, 60));
+				await resizePage(width, 800);
 				for (const name of ["Events", "Profiler"]) {
 					const button = buttonsOf(".mji-status").find((node) =>
 						node.textContent.startsWith(name),
@@ -1128,7 +1126,7 @@ describe.each([
 					).toBeLessThanOrEqual(bar?.right ?? 0);
 				}
 			}
-			await page.viewport(1280, 800);
+			await resizePage(1280, 800);
 		});
 
 		it("is each button of the bars, the docks and the panels", () => {
@@ -1163,12 +1161,12 @@ describe.each([
 
 	describe("on a narrow screen", () => {
 		beforeEach(async () => {
-			await page.viewport(390, 800);
+			await resizePage(390, 800);
 			inspector.destroy();
 			inspector = new InspectorPlugin({}, app);
 		});
 		afterEach(async () => {
-			await page.viewport(1280, 800);
+			await resizePage(1280, 800);
 		});
 
 		const dock = (name: string): HTMLElement | null =>
@@ -1286,13 +1284,11 @@ describe.each([
 				inspector.open();
 				expect(panel()?.hidden).toBe(false);
 				expect(dock("scene")?.hidden).toBe(true);
-				await page.viewport(1280, 800);
-				await new Promise((resolve) => setTimeout(resolve, 100));
+				await resizePage(1280, 800);
 				// room for all of it
 				expect(panel()?.hidden).toBe(false);
 				expect(dock("scene")?.hidden).toBe(false);
-				await page.viewport(390, 800);
-				await new Promise((resolve) => setTimeout(resolve, 100));
+				await resizePage(390, 800);
 				expect(panel()?.hidden).toBe(false);
 				expect(dock("scene")?.hidden).toBe(true);
 			});
@@ -1302,8 +1298,7 @@ describe.each([
 			inspector.open();
 			const version = document.querySelector<HTMLElement>(".mji-version");
 			expect(version?.getBoundingClientRect().width).toBe(0);
-			await page.viewport(1280, 800);
-			await new Promise((resolve) => setTimeout(resolve, 100));
+			await resizePage(1280, 800);
 			expect(version?.getBoundingClientRect().width).toBeGreaterThan(0);
 			expect(
 				document.querySelector(".mji-toolbar .mji-title")?.textContent,
@@ -1333,8 +1328,7 @@ describe.each([
 
 		it("goes back to a dock on each side when there is room again", async () => {
 			inspector.open();
-			await page.viewport(1280, 800);
-			await new Promise((resolve) => setTimeout(resolve, 100));
+			await resizePage(1280, 800);
 			expect(
 				document.querySelector(".mji")?.classList.contains("mji-compact"),
 			).toBe(false);

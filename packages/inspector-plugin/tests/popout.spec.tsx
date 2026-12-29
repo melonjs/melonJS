@@ -17,10 +17,9 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { page } from "vitest/browser";
 import { InspectorPlugin } from "../src/index.ts";
 import { popoutsKey } from "../src/reload/popoutStore.ts";
-import { wait } from "./helpers/dom.ts";
+import { resizePage, wait } from "./helpers/dom.ts";
 import { cleanUp, restoreSession, savedSession } from "./helpers/lifecycle.ts";
 
 /**
@@ -79,7 +78,7 @@ describe("panes in a window of their own", () => {
 	};
 
 	beforeAll(async () => {
-		await page.viewport(1280, 800);
+		await resizePage(1280, 800);
 		app = new Application(320, 200, {
 			parent: document.body,
 			renderer: video.CANVAS,
@@ -507,14 +506,13 @@ describe("panes in a window of their own", () => {
 
 	describe("on a narrow screen", () => {
 		afterEach(async () => {
-			await page.viewport(1280, 800);
+			await resizePage(1280, 800);
 		});
 
 		it("is not offered, and what was out comes back", async () => {
 			inspector.popOut("scene");
 			const view = windowOf("Scene");
-			await page.viewport(500, 800);
-			window.dispatchEvent(new Event("resize"));
+			await resizePage(500, 800);
 			expect(inspector.poppedOut).toEqual([]);
 			expect(view.closed).toBe(true);
 			expect(inspector.popOut("scene")).toBe(false);

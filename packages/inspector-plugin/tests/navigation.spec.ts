@@ -17,11 +17,16 @@ import {
 	expect,
 	it,
 } from "vitest";
-import { page } from "vitest/browser";
 import { InspectorPlugin } from "../src/index.ts";
 import { bookmarksKey } from "../src/reload/bookmarkStore.ts";
 import { userActionsKey } from "../src/reload/userActionStore.ts";
-import { buttonNamed, sections, shown, wait } from "./helpers/dom.ts";
+import {
+	buttonNamed,
+	resizePage,
+	sections,
+	shown,
+	wait,
+} from "./helpers/dom.ts";
 import {
 	clickAt,
 	dragAt,
@@ -91,7 +96,7 @@ describe("getting around a scene", () => {
 	};
 
 	beforeAll(async () => {
-		await page.viewport(1280, 800);
+		await resizePage(1280, 800);
 		app = new Application(320, 200, {
 			parent: document.body,
 			renderer: video.CANVAS,
@@ -869,13 +874,13 @@ describe("getting around a scene", () => {
 
 	describe("on a narrow screen", () => {
 		beforeEach(async () => {
-			await page.viewport(390, 800);
+			await resizePage(390, 800);
 			inspector.destroy();
 			inspector = new InspectorPlugin({}, app);
 			inspector.open();
 		});
 		afterEach(async () => {
-			await page.viewport(1280, 800);
+			await resizePage(1280, 800);
 		});
 
 		const sheetTab = (label: string): HTMLElement | undefined =>

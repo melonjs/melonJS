@@ -19,10 +19,17 @@ import {
 	describe,
 	expect,
 	it,
+	vi,
 } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import { EventLog, InspectorPlugin } from "../src/index.ts";
-import { colorStrip, sections, selectedBadges, wait } from "./helpers/dom.ts";
+import {
+	colorStrip,
+	resizePage,
+	sections,
+	selectedBadges,
+	wait,
+} from "./helpers/dom.ts";
 import { cleanUp } from "./helpers/lifecycle.ts";
 
 /**
@@ -40,7 +47,7 @@ describe("events and animations", () => {
 	let inspector: InspectorPlugin;
 
 	beforeAll(async () => {
-		await page.viewport(1280, 800);
+		await resizePage(1280, 800);
 		app = new Application(320, 200, {
 			parent: document.body,
 			renderer: video.CANVAS,
@@ -351,8 +358,12 @@ describe("events and animations", () => {
 			expect(readout()).toBe("blink · frame 1 of 2 · 40 ms · 16 × 16");
 			expect(shownColor()).toBe(COLORS[3]);
 			expect(state.isPaused()).toBe(true);
-			await wait(150);
-			expect(readout()).toBe("blink · frame 2 of 2 · 250 ms · 16 × 16");
+			await vi.waitFor(
+				() => {
+					expect(readout()).toBe("blink · frame 2 of 2 · 250 ms · 16 × 16");
+				},
+				{ timeout: 8000 },
+			);
 			expect(shownColor()).toBe(COLORS[0]);
 			expect(walker.isCurrentAnimation("walk")).toBe(true);
 			// paused, it stays on its frame
