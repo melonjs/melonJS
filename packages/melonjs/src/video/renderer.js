@@ -562,10 +562,11 @@ export default class Renderer {
 	 * On both GPU backends a resolved promise means that the engine's own
 	 * shaders and the preloaded effects are built, in the states a scene
 	 * commonly draws them in. WebGPU compiles their pipelines off the main
-	 * thread. WebGL links each program, which blocks for that long, then
-	 * draws once with it into a small target off the screen, which is what
-	 * makes a driver finish it; that part stops after 2 seconds, on a device
-	 * too slow for all of them.
+	 * thread. WebGL links its programs, several at once where the browser has
+	 * `KHR_parallel_shader_compile`, one after the other (each blocking for
+	 * that long) where it does not. It then draws once with each into a small
+	 * target off the screen, which is what makes a driver finish it; that part
+	 * stops after 2 seconds, on a device too slow for all of them.
 	 *
 	 * **You normally do not call this.** `loader.preload()` calls it for you,
 	 * once the assets are in and before `LOADER_COMPLETE` fires — so it runs

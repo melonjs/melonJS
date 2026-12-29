@@ -6,6 +6,9 @@
 - Audio: `audio.playRandom()` plays one of several takes of a sound, such as a footstep, never the same one twice in a row ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
 - Audio: a `rate` option on `audio.play()` sets the speed and pitch of that one sound ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
 
+### Performance
+- WebGL: on a first visit, the shaders take about **35%** less time to compile behind the loading screen, and no longer hold up the page (2.8 to 1.8 s), in Safari and in Chrome and Edge on a computer ([#1990](https://github.com/melonjs/melonJS/issues/1990)) (thanks @fcfim)
+
 ### Fixed
 - BitmapText: `resize()` wraps the text again, and `set()` moves the bounds with the alignment (thanks @Andres-devp)
 - BitmapText: a kerning pair of the font moves its second letter. It moved the one after it (thanks @Miaoutch)

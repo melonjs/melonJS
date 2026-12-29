@@ -148,6 +148,37 @@ export function prewarmYield() {
 	});
 }
 
+// what is not linked after this many milliseconds is finished on the spot
+const LINK_TIMEOUT = 2000;
+
+/**
+ * @returns {number} when a warm-up starting its links now stops waiting
+ * @ignore
+ * @internal
+ */
+export function prewarmDeadline() {
+	return globalThis.performance.now() + LINK_TIMEOUT;
+}
+
+/**
+ * Wait for a link started ahead (see `GLShader#_finish`). Not on a hidden
+ * page, where {@link prewarmYield} does not yield.
+ * @param {GLShader|null|undefined} shader - the shader, if a step made one
+ * @param {number} deadline - when to stop waiting, from {@link prewarmDeadline}
+ * @returns {Promise<void>} settles once it is linked, or the wait given up
+ * @ignore
+ * @internal
+ */
+export async function prewarmLinked(shader, deadline) {
+	while (
+		shader?._isLinking() === true &&
+		globalThis.document?.hidden !== true &&
+		globalThis.performance.now() < deadline
+	) {
+		await prewarmYield();
+	}
+}
+
 // Automatic instancing (#1890): the transform a run is drawn back under
 const _SAVED_TRANSFORM = new Matrix3d();
 
@@ -1391,8 +1422,17 @@ export default class MeshBatcher extends MaterialBatcher {
 				vertex: injectDefines(sources.vertex, vertexDefines),
 				fragment: injectDefines(sources.fragment, fragmentDefines),
 				label: `melonJS mesh ${key}`,
+				parallel: this._parallel,
 			});
 			this.shaderVariants.set(key, shader);
+		} else if (shader._linking !== undefined) {
+			try {
+				shader._finish();
+			} catch (error) {
+				this.shaderVariants.delete(key);
+				shader.destroy();
+				throw error;
+			}
 		}
 		return shader;
 	}
@@ -1425,7 +1465,7 @@ export default class MeshBatcher extends MaterialBatcher {
 			// constructor — only its fogged twin is missing
 			if (fogDefine !== "") {
 				steps.push(() => {
-					this.shaderVariant("mesh|fog", sources, fogDefine, fogDefine);
+					return this.shaderVariant("mesh|fog", sources, fogDefine, fogDefine);
 				});
 			}
 			for (const hasColor of [false, true]) {
@@ -1433,7 +1473,7 @@ export default class MeshBatcher extends MaterialBatcher {
 					const key =
 						(hasColor ? 1 : 0) | (hasData ? 2 : 0) | (fogDefine !== "" ? 4 : 0);
 					steps.push(() => {
-						this.shaderVariant(
+						return this.shaderVariant(
 							`instanced|${key}`,
 							instanced,
 							(hasColor ? "#define INSTANCE_COLORS\n" : "") +
@@ -1445,7 +1485,7 @@ export default class MeshBatcher extends MaterialBatcher {
 				}
 			}
 			steps.push(() => {
-				this.shaderVariant(
+				return this.shaderVariant(
 					fogDefine === "" ? "shadow" : "shadow|fog",
 					{ vertex: meshShadowInstancedVertex, fragment: meshFragment },
 					fogDefine,
@@ -1498,10 +1538,34 @@ export default class MeshBatcher extends MaterialBatcher {
 		return ["", "#define FOG\n"].flatMap((fogDefine) => {
 			return hosted.map((effect) => {
 				return () => {
-					this._effectShader(effect, fogDefine);
+					return this._effectShader(effect, fogDefine);
 				};
 			});
 		});
+	}
+
+	/**
+	 * Start the link of every variant before any is waited for, with
+	 * `KHR_parallel_shader_compile`.
+	 * @param {Function[]} steps - what links each variant, and returns it
+	 * @returns {Array<GLShader|null>} the shader of each step, or none without
+	 * the extension
+	 * @ignore
+	 * @internal
+	 */
+	_startLinks(steps) {
+		const parallel = this.renderer.extension("KHR_parallel_shader_compile");
+		if (parallel === null) {
+			return [];
+		}
+		this._parallel = parallel;
+		try {
+			return steps.map((step) => {
+				return step();
+			});
+		} finally {
+			this._parallel = undefined;
+		}
 	}
 
 	/**
@@ -1523,7 +1587,22 @@ export default class MeshBatcher extends MaterialBatcher {
 					return;
 				}
 			}
+			const started = this._startLinks(steps);
+			const deadline = prewarmDeadline();
+			if (started.length > 0) {
+				// the other batchers start theirs before any is read
+				await prewarmYield();
+				if (!this._prewarmAlive()) {
+					return;
+				}
+			}
 			for (const [i, step] of steps.entries()) {
+				if (started[i]?._isLinking() === true) {
+					await prewarmLinked(started[i], deadline);
+					if (!this._prewarmAlive()) {
+						return;
+					}
+				}
 				step();
 				advance?.((i + 1) / steps.length);
 				await prewarmYield();

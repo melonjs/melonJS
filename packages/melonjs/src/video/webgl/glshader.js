@@ -99,6 +99,7 @@ export default class GLShader {
 		// object sources form: {vertex, fragment, wgsl, precision, label}
 		let wgsl;
 		let label;
+		let parallel;
 		if (typeof vertex === "object" && vertex !== null) {
 			const sources = vertex;
 			vertex = sources.vertex;
@@ -106,6 +107,7 @@ export default class GLShader {
 			precision = sources.precision ?? precision;
 			wgsl = sources.wgsl;
 			label = sources.label;
+			parallel = sources.parallel;
 		}
 
 		/**
@@ -234,6 +236,15 @@ export default class GLShader {
 		 */
 		this._host = undefined;
 
+		/**
+		 * the `KHR_parallel_shader_compile` extension while a link is
+		 * pending (see {@link GLShader#_finish})
+		 * @type {object|undefined}
+		 * @ignore
+		 * @internal
+		 */
+		this._linking = undefined;
+
 		if (this.isWebGL) {
 			// defer compile if constructed mid-suspended-window; replay handles it
 			if (gl.isContextLost()) {
@@ -242,7 +253,7 @@ export default class GLShader {
 				this.uniforms = null;
 				this.attributes = null;
 			} else {
-				this._compile();
+				this._compile(parallel);
 			}
 
 			// context lifecycle only concerns the GL program — a WGSL-only
@@ -261,11 +272,13 @@ export default class GLShader {
 	 * preserved source. Called from the constructor and from
 	 * {@link _onContextRestored}. Replays any cached uniform values
 	 * against the freshly-extracted uniforms proxy.
+	 * @param {object} [parallel] - the `KHR_parallel_shader_compile`
+	 * extension, to leave the check and the uniforms to {@link GLShader#_finish}
 	 * @private
 	 * @ignore
 	 * @internal
 	 */
-	_compile() {
+	_compile(parallel) {
 		this.vertex = setPrecision(
 			minify(this._sourceVertex),
 			this._precision || getMaxShaderPrecision(this.gl),
@@ -290,8 +303,27 @@ export default class GLShader {
 			this.vertex,
 			this.fragment,
 			this.attributes,
+			parallel != null,
 		);
 
+		this._linking = parallel ?? undefined;
+		if (this._linking !== undefined) {
+			// asking for a uniform would wait for the link
+			this.uniforms = null;
+			return;
+		}
+
+		this._readUniforms();
+	}
+
+	/**
+	 * Read the uniforms of the linked program, and replay any cached uniform
+	 * values against them.
+	 * @private
+	 * @ignore
+	 * @internal
+	 */
+	_readUniforms() {
 		/**
 		 * the uniforms of the shader
 		 * @type {object}
@@ -307,6 +339,56 @@ export default class GLShader {
 				this.uniforms[name] = this._uniformCache[name];
 			}
 		}
+	}
+
+	/**
+	 * @returns {boolean} whether {@link GLShader#_finish} would wait for the
+	 * link
+	 * @ignore
+	 * @internal
+	 */
+	_isLinking() {
+		return (
+			this._linking !== undefined &&
+			this.program !== null &&
+			!this.gl.getProgramParameter(
+				this.program,
+				this._linking.COMPLETION_STATUS_KHR,
+			)
+		);
+	}
+
+	/**
+	 * Check a program whose link was started ahead, and read its uniforms.
+	 * Waits for a link still pending.
+	 * @throws {Error} when the shader does not compile or link
+	 * @ignore
+	 * @internal
+	 */
+	_finish() {
+		if (this._linking === undefined) {
+			return;
+		}
+		const gl = this.gl;
+		if (gl.isContextLost()) {
+			// left pending: the restore starts its link again
+			return;
+		}
+		this._linking = undefined;
+		if (
+			this.program === null ||
+			!gl.getProgramParameter(this.program, gl.LINK_STATUS)
+		) {
+			gl.deleteProgram(this.program);
+			this.program = null;
+			// built again on the spot, for the compiler's error
+			this._compile();
+			return;
+		}
+		// bound, as `compileProgram` leaves it
+		gl.useProgram(this.program);
+		gl.__meCurrentProgram = this.program;
+		this._readUniforms();
 	}
 
 	/**
@@ -348,13 +430,15 @@ export default class GLShader {
 			// destroyed shaders are not resurrected
 			return;
 		}
-		this._compile();
+		// one never checked stays pending: it must not throw from here
+		this._compile(this._linking);
 	}
 
 	/**
 	 * Installs this shader program as part of current rendering state
 	 */
 	bind() {
+		this._finish();
 		// program === null also covers shaders with no WebGL realization
 		if (this.destroyed || this.suspended || this.program === null) {
 			return;
@@ -454,6 +538,7 @@ export default class GLShader {
 		}
 		this._uniformCache[name] = cached;
 
+		this._finish();
 		if (this.suspended || this.uniforms === null) {
 			// deferred: the restore replay handles the live write. A shader
 			// with no WebGL realization only caches — its WGSL side has no
@@ -661,6 +746,7 @@ export default class GLShader {
 		off(ONCONTEXT_LOST, this._onContextLost, this);
 		off(ONCONTEXT_RESTORED, this._onContextRestored, this);
 
+		this._linking = undefined;
 		this.uniforms = null;
 		this.attributes = null;
 

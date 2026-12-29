@@ -67,8 +67,10 @@ export default class TileLayerGPURenderer {
 	 * @param {WebGLRenderer} renderer - the WebGL renderer instance
 	 * @param {string} orientation - the map orientation to draw, one of
 	 * `TILELAYER_ORIENTATIONS`
+	 * @param {object} [parallel] - the `KHR_parallel_shader_compile` extension,
+	 * to start the shader's link ahead (see `GLShader#_finish`)
 	 */
-	constructor(renderer, orientation) {
+	constructor(renderer, orientation, parallel) {
 		this.renderer = renderer;
 		/**
 		 * what differs with the map's orientation
@@ -92,12 +94,12 @@ export default class TileLayerGPURenderer {
 		// batching cache). `setBatcher("quad", this.shader)` integrates
 		// the program with the quad batcher just like a `ShaderEffect` —
 		// only the per-fragment math gets cleaner.
-		this.shader = new GLShader(
-			renderer.gl,
-			tileLayerVertex,
-			`${tileLayerCommonFragment}\n${limits}\n${FRAGMENTS[orientation]}`,
-			renderer.shaderPrecision,
-		);
+		this.shader = new GLShader(renderer.gl, {
+			vertex: tileLayerVertex,
+			fragment: `${tileLayerCommonFragment}\n${limits}\n${FRAGMENTS[orientation]}`,
+			precision: renderer.shaderPrecision,
+			parallel,
+		});
 		// per-layer `BufferTextureResource`. `Map` (not `WeakMap`) so we
 		// can iterate on `reset()` to walk through the global texture
 		// cache and free GL handles. The world's container holds the

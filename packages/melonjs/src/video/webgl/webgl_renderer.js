@@ -43,7 +43,11 @@ import {
 import { WebGLBatcher } from "./batchers/batcher.js";
 import LitMeshBatcher from "./batchers/lit_mesh_batcher";
 import LitQuadBatcher from "./batchers/lit_quad_batcher";
-import MeshBatcher, { prewarmYield } from "./batchers/mesh_batcher";
+import MeshBatcher, {
+	prewarmDeadline,
+	prewarmLinked,
+	prewarmYield,
+} from "./batchers/mesh_batcher";
 import PrimitiveBatcher from "./batchers/primitive_batcher";
 import QuadBatcher from "./batchers/quad_batcher";
 import { markContextLost } from "./buffer/deletable.js";
@@ -1041,13 +1045,15 @@ export default class WebGLRenderer extends Renderer {
 		if (this._prewarmed === undefined) {
 			// how many draws there are is only known once all is linked
 			const drawn = progress.add(FIRST_DRAWS_SHARE + effectDraws);
+			this._startTileLayerLinks();
+			const deadline = prewarmDeadline();
 			this._prewarmed = Promise.all(
 				batchers.map((batcher) => {
 					return batcher.prewarm(effects, progress);
 				}),
 			)
 				.then(async () => {
-					await this._prewarmTileLayers();
+					await this._prewarmTileLayers(deadline);
 					// the batchers each leave their own program bound; put the
 					// renderer back on the one it started the frame with, or the
 					// next draw inherits whichever batcher finished last
@@ -1467,6 +1473,11 @@ export default class WebGLRenderer extends Renderer {
 		// the shared ground-shadow quads (#1515) hold retained GPU geometry
 		// keyed off this renderer's batchers — released before those go
 		releaseShadowQuads(this);
+		// their shaders are subscribed to the context events
+		this._tileLayerRenderers?.forEach((gpu) => {
+			gpu?.shader.destroy();
+		});
+		this._tileLayerRenderers = undefined;
 		if (this.batchers) {
 			this.batchers.forEach((batcher) => {
 				batcher.destroy?.();
@@ -1652,6 +1663,10 @@ export default class WebGLRenderer extends Renderer {
 			 * @ignore
 			 * @internal
 			 */
+			// a shader left subscribed is built again at the restore
+			this._tileLayerRenderers?.forEach((gpu) => {
+				gpu?.shader.destroy();
+			});
 			this._tileLayerRenderers = undefined;
 		}
 	}
@@ -1716,15 +1731,23 @@ export default class WebGLRenderer extends Renderer {
 	/**
 	 * Link the shaders that draw a Tiled map's layers, one per orientation,
 	 * otherwise linked in the frame that first draws a map of it.
+	 * @param {number} [deadline] - when to stop waiting for links started ahead
 	 * @returns {Promise<void>} settles once they are linked
 	 * @ignore
 	 * @internal
 	 */
-	async _prewarmTileLayers() {
+	async _prewarmTileLayers(deadline = prewarmDeadline()) {
 		for (const orientation of Object.keys(TILELAYER_ORIENTATIONS)) {
 			// a yield is a window in which the context can be lost
 			if (this.gl?.isContextLost?.() !== false) {
 				return;
+			}
+			const shader = this._tileLayerRenderers?.get(orientation)?.shader;
+			if (shader?._isLinking() === true) {
+				await prewarmLinked(shader, deadline);
+				if (this.gl?.isContextLost?.() !== false) {
+					return;
+				}
 			}
 			this._getTileLayerRendererFor(orientation);
 			await prewarmYield();
@@ -1732,22 +1755,43 @@ export default class WebGLRenderer extends Renderer {
 	}
 
 	/**
+	 * Start the link of the tile layer shaders with those of the batchers
+	 * (see `MeshBatcher#_startLinks`). `_prewarmTileLayers` finishes them.
+	 * @ignore
+	 * @internal
+	 */
+	_startTileLayerLinks() {
+		const parallel = this.extension("KHR_parallel_shader_compile");
+		if (parallel !== null) {
+			for (const orientation of Object.keys(TILELAYER_ORIENTATIONS)) {
+				this._getTileLayerRendererFor(orientation, parallel);
+			}
+		}
+	}
+
+	/**
 	 * Lazy-init the orientation-specific GPU tilemap renderer.
 	 * @param {string} orientation
+	 * @param {object} [parallel] - the `KHR_parallel_shader_compile`
+	 * extension, to start the link of its shader without waiting for it
 	 * @returns {object|undefined}
 	 * @ignore
 	 * @internal
 	 */
-	_getTileLayerRendererFor(orientation) {
+	_getTileLayerRendererFor(orientation, parallel) {
 		if (TILELAYER_ORIENTATIONS[orientation] === undefined) {
 			// an oblique map: drawn by the legacy renderer
 			return undefined;
 		}
 		this._tileLayerRenderers ??= new Map();
 		let gpu = this._tileLayerRenderers.get(orientation);
-		if (gpu === undefined) {
+		if (gpu === undefined || gpu?.shader._linking !== undefined) {
 			try {
-				gpu = new TileLayerGPURenderer(this, orientation);
+				if (gpu === undefined) {
+					gpu = new TileLayerGPURenderer(this, orientation, parallel);
+				} else if (parallel === undefined) {
+					gpu.shader._finish();
+				}
 			} catch (err) {
 				// shader compile / link failure on this driver — disable
 				// the GPU path permanently for the rest of the session
@@ -1759,6 +1803,7 @@ export default class WebGLRenderer extends Renderer {
 					"melonJS: GPU tilemap shader failed to compile, falling back to legacy renderer",
 					err,
 				);
+				gpu?.shader.destroy();
 				gpu = null;
 			}
 			this._tileLayerRenderers.set(orientation, gpu);

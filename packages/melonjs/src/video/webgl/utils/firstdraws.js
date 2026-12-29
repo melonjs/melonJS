@@ -80,7 +80,8 @@ export default class FirstDraws {
 			rank = 0,
 		} = options;
 		const program = shader?.program;
-		if (program == null) {
+		// one still being linked is drawn once the warm-up that started it is done
+		if (program == null || shader._linking !== undefined) {
 			return;
 		}
 		let states = this.drawn.get(program);
