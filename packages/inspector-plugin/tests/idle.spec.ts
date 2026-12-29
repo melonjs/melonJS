@@ -17,10 +17,9 @@ import {
 	expect,
 	it,
 } from "vitest";
-import { page } from "vitest/browser";
 import { InspectorPlugin } from "../src/index.ts";
 import type { SceneModel } from "../src/ui/docks/sceneModel.ts";
-import { wait } from "./helpers/dom.ts";
+import { resizePage, wait } from "./helpers/dom.ts";
 import { cleanUp } from "./helpers/lifecycle.ts";
 
 /**
@@ -66,7 +65,7 @@ describe("what the inspector keeps, and does for nothing", () => {
 	};
 
 	beforeAll(async () => {
-		await page.viewport(1280, 800);
+		await resizePage(1280, 800);
 		app = new Application(320, 200, {
 			parent: document.body,
 			renderer: video.CANVAS,

@@ -21,9 +21,15 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import { EventLog, InspectorPlugin } from "../src/index.ts";
-import { colorStrip, sections, selectedBadges, wait } from "./helpers/dom.ts";
+import {
+	colorStrip,
+	resizePage,
+	sections,
+	selectedBadges,
+	wait,
+} from "./helpers/dom.ts";
 import { cleanUp } from "./helpers/lifecycle.ts";
 
 /**
@@ -41,7 +47,7 @@ describe("events and animations", () => {
 	let inspector: InspectorPlugin;
 
 	beforeAll(async () => {
-		await page.viewport(1280, 800);
+		await resizePage(1280, 800);
 		app = new Application(320, 200, {
 			parent: document.body,
 			renderer: video.CANVAS,

@@ -17,9 +17,8 @@ import {
 	expect,
 	it,
 } from "vitest";
-import { page } from "vitest/browser";
 import { InspectorPlugin } from "../src/index.ts";
-import { sections, selectedBadges, shown } from "./helpers/dom.ts";
+import { resizePage, sections, selectedBadges, shown } from "./helpers/dom.ts";
 import { cleanUp } from "./helpers/lifecycle.ts";
 
 /**
@@ -56,7 +55,7 @@ describe.each([
 	const gpu = name === "WebGL";
 
 	beforeAll(async () => {
-		await page.viewport(1280, 800);
+		await resizePage(1280, 800);
 		app = new Application(320, 200, {
 			parent: document.body,
 			renderer,

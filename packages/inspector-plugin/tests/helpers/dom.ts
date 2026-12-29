@@ -2,6 +2,8 @@
  * What the inspector shows, read back from the page as a person reads it.
  */
 
+import { page } from "vitest/browser";
+
 /**
  * @param label - the label of a row of the Inspector dock
  * @returns the value shown beside it, or `undefined` when there is no such row
@@ -86,4 +88,23 @@ export function colorStrip(colors: string[], size = 16): string {
 		context.fillRect(i * size, 0, size, size);
 	});
 	return canvas.toDataURL();
+}
+
+/**
+ * Resizes the test page, and waits until what listens to it was told.
+ *
+ * The page has its new size at once, its `resize` event only comes with a
+ * later frame: on a slow machine, much later.
+ * @param width - the width to give the page, in CSS pixels
+ * @param height - the height to give it
+ */
+export async function resizePage(width: number, height: number): Promise<void> {
+	if (innerWidth === width && innerHeight === height) {
+		return;
+	}
+	const told = new Promise((resolve) => {
+		addEventListener("resize", resolve, { once: true });
+	});
+	await page.viewport(width, height);
+	await told;
 }

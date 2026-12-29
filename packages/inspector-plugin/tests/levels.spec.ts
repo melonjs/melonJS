@@ -17,9 +17,14 @@ import {
 	video,
 } from "melonjs";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { page } from "vitest/browser";
 import { InspectorPlugin } from "../src/index.ts";
-import { colorStrip, sections, selectedBadges, shown } from "./helpers/dom.ts";
+import {
+	colorStrip,
+	resizePage,
+	sections,
+	selectedBadges,
+	shown,
+} from "./helpers/dom.ts";
 import { clickAt } from "./helpers/input.ts";
 import { cleanUp } from "./helpers/lifecycle.ts";
 
@@ -176,7 +181,7 @@ describe("what the inspector says of a Tiled map", () => {
 	let ground: TileLayer;
 
 	beforeAll(async () => {
-		await page.viewport(1280, 800);
+		await resizePage(1280, 800);
 		app = new Application(320, 240, {
 			parent: document.body,
 			renderer: video.CANVAS,
@@ -408,7 +413,7 @@ describe("what the inspector says of an LDtk level", () => {
 	}
 
 	beforeAll(async () => {
-		await page.viewport(1280, 800);
+		await resizePage(1280, 800);
 		app = new Application(320, 240, {
 			parent: document.body,
 			renderer: video.CANVAS,
@@ -558,7 +563,7 @@ describe("what the inspector says of a glTF model", () => {
 	let sun: Light3d;
 
 	beforeAll(async () => {
-		await page.viewport(1280, 800);
+		await resizePage(1280, 800);
 		app = new Application(320, 240, {
 			parent: document.body,
 			renderer: video.WEBGL,
