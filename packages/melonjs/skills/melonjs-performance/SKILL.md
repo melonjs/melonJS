@@ -260,8 +260,11 @@ queries one at a time, usually not. See `melonjs-3d` for the decision table.
 
 ## Update loops
 
-- `update(dt)` should **return `true` only when something changed**. Returning
-  `true` unconditionally forces redraw work every frame.
+- **A still screen is drawn as often as a moving one**: the world is drawn
+  again after every update, a paused game included, whatever `update(dt)`
+  returns. What costs less is less to draw: fewer draws, fewer effects, and
+  `state.stop()` rather than `state.pause()` when nothing on the screen has to
+  move, which stops the loop.
 - Use `dt` for motion rather than assuming a fixed step — the engine already
   paces it, and a fixed assumption breaks on high-refresh displays.
 - Move an object in **one** write: `setPosition(x, y, z)`, not `pos.x += …`,
