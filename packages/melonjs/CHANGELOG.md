@@ -16,6 +16,7 @@
 - GLTFModel: a model that comes into view while the game is paused is drawn in its place. Its parts were drawn at the origin, or where they were last seen
 - Input: a key that `bindKey()` moves to another action while it is held no longer leaves the old action pressed (thanks @hyunseo1290j-commits)
 - Loader: a map, video, SVG or compressed texture loads from a url with a query string or a fragment, such as `level.tmj?v=2` (thanks @Miaoutch)
+- Mesh: with a shader effect it cannot use, a mesh is drawn with its normal shading, as the warning says. It was not seen at all with WebGL, and the effect was compiled again at each frame
 - UISlider: a value past `max`, or left above a lowered `max`, goes to the last step. It took `max` itself, off the step (thanks @hyunseo1290j-commits)
 - ParticleEmitter: particles that start at a scale of 0 grow to their end scale. They were never seen (thanks @Andres-devp)
 - ParticleEmitter: a burst over a sphere or a cone is even. The particles bunched around its axis (thanks @AymericFerreira)
