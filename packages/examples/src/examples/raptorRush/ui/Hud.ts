@@ -18,12 +18,17 @@ const JUMP = device.touch ? "tap" : "press space";
 
 /** Text from a picture of its letters: cheap to change, as a score does. */
 class Label extends BitmapText {
-	/** @param size - a ratio of the size the letters have in the picture */
+	/**
+	 * @param name - what the inspector lists it as
+	 * @param size - a ratio of the size the letters have in the picture
+	 */
 	constructor(
+		name: string,
 		x: number,
 		y: number,
 		font: string,
 		textAlign: "left" | "center" | "right",
+		text: string,
 		fillStyle = WHITE,
 		size = 1,
 	) {
@@ -33,8 +38,9 @@ class Label extends BitmapText {
 			fillStyle,
 			textAlign,
 			textBaseline: "middle",
-			text: "",
+			text,
 		});
+		this.name = name;
 		// pinned to the screen
 		this.floating = true;
 	}
@@ -43,34 +49,22 @@ class Label extends BitmapText {
 export class Hud {
 	private readonly score: Label;
 	private readonly coins: Label;
-	private readonly best: Label;
-	private readonly banner: Label;
-	private readonly hint: Label;
-	private readonly credits: Label;
 	private readonly hop: Tween;
+	private best: Label | undefined;
+	/** what is said for a while: made when it shows, destroyed when it goes */
+	private messages: Label[] = [];
 	private fading: Tween | undefined;
 
-	constructor(app: Application) {
-		const { width, height } = app.viewport;
-		const middle = width / 2;
-		const { title, body, small } = FONTS;
-		this.score = new Label(width - 30, TOP, body, "right");
-		this.best = new Label(width - 30, 82, small, "right");
-		this.coins = new Label(30, TOP, body, "left", YELLOW, 0.8);
-		this.banner = new Label(middle, height * 0.24, title, "center");
-		this.hint = new Label(middle, height * 0.38, body, "center", WHITE, 0.65);
-		this.credits = new Label(middle, height - 26, small, "center", WHITE, 0.65);
+	constructor(private readonly app: Application) {
+		const { body } = FONTS;
+		const { width } = app.viewport;
+		this.score = this.add(
+			new Label("score", width - 30, TOP, body, "right", ""),
+		);
+		this.coins = this.add(
+			new Label("coins", 30, TOP, body, "left", "", YELLOW, 0.8),
+		);
 		this.hop = new Tween(this.coins.pos);
-		for (const label of [
-			this.score,
-			this.best,
-			this.coins,
-			this.banner,
-			this.hint,
-			this.credits,
-		]) {
-			app.world.addChild(label, HUD_DEPTH);
-		}
 	}
 
 	showScore(score: number, coins: number) {
@@ -91,14 +85,39 @@ export class Hud {
 		);
 	}
 
+	/** Nothing until there is a best score. */
 	showBest(best: number) {
-		this.best.setText(best > 0 ? `best ${best}` : "");
+		if (best > 0) {
+			this.best ??= this.add(
+				new Label(
+					"best",
+					this.app.viewport.width - 30,
+					82,
+					FONTS.small,
+					"right",
+					"",
+				),
+			);
+			this.best.setText(`best ${best}`);
+		}
 	}
 
 	showTitle() {
+		const { width, height } = this.app.viewport;
 		this.write("Raptor Rush", `${JUMP} to run, hold to jump higher`);
-		this.credits.setText(
-			"made with melonJS · Spine characters by Esoteric Software · music by madmakingmistery",
+		this.messages.push(
+			this.add(
+				new Label(
+					"credits",
+					width / 2,
+					height - 26,
+					FONTS.small,
+					"center",
+					"made with melonJS · Spine characters by Esoteric Software · music by madmakingmistery",
+					WHITE,
+					0.65,
+				),
+			),
 		);
 	}
 
@@ -111,24 +130,60 @@ export class Hud {
 
 	/** Out of the way: the run is on. */
 	clear() {
-		this.write("", "");
-		this.credits.setText("");
+		this.fading?.stop();
+		for (const message of this.messages) {
+			this.app.world.removeChildNow(message);
+		}
+		this.messages = [];
 	}
 
 	/** A word that goes away by itself. */
 	flash(text: string) {
-		this.write(text, "");
-		this.fading = new Tween(this.banner).to(
-			{ alpha: 0 },
-			{ duration: 350, delay: 900, autoStart: true },
-		);
+		const word = this.write(text);
+		this.fading = new Tween(word)
+			.to({ alpha: 0 }, { duration: 350, delay: 900 })
+			.onComplete(() => {
+				this.clear();
+			})
+			.start();
 	}
 
-	private write(banner: string, hint: string) {
-		// a word that was going away must not take this one with it
-		this.fading?.stop();
-		this.banner.setOpacity(1);
-		this.banner.setText(banner);
-		this.hint.setText(hint);
+	/** A large word, and a line under it, in place of the ones before. */
+	private write(text: string, hint?: string) {
+		this.clear();
+		const { width, height } = this.app.viewport;
+		const banner = this.add(
+			new Label(
+				"banner",
+				width / 2,
+				height * 0.24,
+				FONTS.title,
+				"center",
+				text,
+			),
+		);
+		this.messages.push(banner);
+		if (hint !== undefined) {
+			this.messages.push(
+				this.add(
+					new Label(
+						"hint",
+						width / 2,
+						height * 0.38,
+						FONTS.body,
+						"center",
+						hint,
+						WHITE,
+						0.65,
+					),
+				),
+			);
+		}
+		return banner;
+	}
+
+	private add(label: Label) {
+		this.app.world.addChild(label, HUD_DEPTH);
+		return label;
 	}
 }
