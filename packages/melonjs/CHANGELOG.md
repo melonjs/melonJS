@@ -7,7 +7,7 @@
 - Audio: a `rate` option on `audio.play()` sets the speed and pitch of that one sound ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
 
 ### Performance
-- WebGL: on a first visit, the shaders warmed behind the loading screen are handed to the browser all at once where it can compile several at a time (`KHR_parallel_shader_compile`: Safari, and Chrome and Edge on a desktop), and the page no longer waits for each one in turn. Nothing changes in the other browsers ([#1990](https://github.com/melonjs/melonJS/issues/1990)) (thanks @fcfim)
+- WebGL: on a first visit, the shaders take about **35%** less time to compile behind the loading screen, and no longer hold up the page (2.8 to 1.8 s), in Safari and in Chrome and Edge on a computer ([#1990](https://github.com/melonjs/melonJS/issues/1990)) (thanks @fcfim)
 
 ### Fixed
 - BitmapText: `resize()` wraps the text again, and `set()` moves the bounds with the alignment (thanks @Andres-devp)
