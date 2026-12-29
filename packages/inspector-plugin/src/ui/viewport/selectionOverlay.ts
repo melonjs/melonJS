@@ -41,12 +41,16 @@ interface OverlayParts {
  *
  * It draws by hand, a frame at a time, into the elements a component laid
  * out for it (see `ViewportOverlay`): until it is given them, and after
- * they are taken away, drawing does nothing.
+ * they are taken away, drawing does nothing. It is told what to draw at
+ * every frame, and writes only what is not already there: a page that is
+ * written to is laid out and painted again.
  */
 export class SelectionOverlay {
 	private readonly space: CanvasSpace;
 	/** what is drawn into, while it is on the page */
 	private parts: OverlayParts | null = null;
+	/** what each part shows, as a text */
+	private readonly drawn = new Map<string, string>();
 
 	/** @param space - the canvas the outline is drawn over */
 	constructor(space: CanvasSpace) {
@@ -59,6 +63,7 @@ export class SelectionOverlay {
 	 * it out; `null` once it is off the page
 	 */
 	attach(element: HTMLElement | null): void {
+		this.drawn.clear();
 		if (element === null) {
 			this.parts = null;
 			return;
@@ -88,6 +93,16 @@ export class SelectionOverlay {
 		};
 	}
 
+	// Whether a part is to show something else than it does. It is taken as
+	// shown from there on.
+	private changes(part: string, shown: string): boolean {
+		if (this.drawn.get(part) === shown) {
+			return false;
+		}
+		this.drawn.set(part, shown);
+		return true;
+	}
+
 	/**
 	 * Draw the bounding box of everything on screen, or none.
 	 * @param boxes - the boxes, in renderer pixels
@@ -105,8 +120,7 @@ export class SelectionOverlay {
 		for (const box of boxes) {
 			path += `M${String(box.x)} ${String(box.y)}h${String(box.width)}v${String(box.height)}h${String(-box.width)}z`;
 		}
-		parts.boundsPath.setAttribute("d", path);
-		parts.bounds.dataset.count = String(boxes.length);
+		this.write("bounds", parts.boundsPath, path, boxes.length);
 	}
 
 	/**
@@ -114,7 +128,7 @@ export class SelectionOverlay {
 	 * @param lines - the lines of its shapes, in renderer pixels
 	 */
 	showShapes(lines: ScreenLine[]): void {
-		this.draw(this.parts?.shapesPath, lines);
+		this.draw("shapes", this.parts?.shapesPath, lines);
 	}
 
 	/**
@@ -122,7 +136,7 @@ export class SelectionOverlay {
 	 * @param lines - their lines, in renderer pixels
 	 */
 	showAllShapes(lines: ScreenLine[]): void {
-		this.draw(this.parts?.allShapesPath, lines);
+		this.draw("allShapes", this.parts?.allShapesPath, lines);
 	}
 
 	/**
@@ -130,7 +144,7 @@ export class SelectionOverlay {
 	 * @param lines - the arrows, in renderer pixels
 	 */
 	showVelocities(lines: ScreenLine[]): void {
-		this.draw(this.parts?.velocityPath, lines);
+		this.draw("velocity", this.parts?.velocityPath, lines);
 	}
 
 	/**
@@ -138,7 +152,7 @@ export class SelectionOverlay {
 	 * @param lines - its sphere, cone or radius, in renderer pixels
 	 */
 	showLightReach(lines: ScreenLine[]): void {
-		this.draw(this.parts?.lightReachPath, lines);
+		this.draw("lightReach", this.parts?.lightReachPath, lines);
 	}
 
 	/**
@@ -154,14 +168,19 @@ export class SelectionOverlay {
 		if (group === undefined) {
 			return;
 		}
-		group.dataset.count = String(icons.length);
-		if (icons.length === 0) {
-			group.replaceChildren();
+		// renderer pixels per screen pixel
+		const k = icons.length > 0 ? 1 / Math.max(this.place().x, 0.01) : 1;
+		const shown = icons.map((icon) => [
+			icon.at,
+			icon.aim,
+			icon.color,
+			icon.light.name,
+			icon.light === selected,
+		]);
+		if (!this.changes("lights", JSON.stringify([k, shown]))) {
 			return;
 		}
-		const scale = this.place();
-		// renderer pixels per screen pixel
-		const k = 1 / Math.max(scale.x, 0.01);
+		group.dataset.count = String(icons.length);
 		group.replaceChildren(
 			...icons.map((icon) => this.lightIcon(icon, icon.light === selected, k)),
 		);
@@ -195,7 +214,11 @@ export class SelectionOverlay {
 	}
 
 	// One path for all the lines: a frame of a running game redraws it.
-	private draw(path: SVGPathElement | undefined, lines: ScreenLine[]): void {
+	private draw(
+		part: string,
+		path: SVGPathElement | undefined,
+		lines: ScreenLine[],
+	): void {
 		if (path === undefined) {
 			return;
 		}
@@ -211,8 +234,19 @@ export class SelectionOverlay {
 				d += "z";
 			}
 		}
-		path.setAttribute("d", d);
-		(path.parentNode as SVGGElement).dataset.count = String(lines.length);
+		this.write(part, path, d, lines.length);
+	}
+
+	private write(
+		part: string,
+		path: SVGPathElement,
+		d: string,
+		count: number,
+	): void {
+		if (this.changes(part, d)) {
+			path.setAttribute("d", d);
+			(path.parentNode as SVGGElement).dataset.count = String(count);
+		}
 	}
 
 	/**
@@ -224,11 +258,16 @@ export class SelectionOverlay {
 		if (gameCamera === undefined) {
 			return;
 		}
+		if (frustum !== null) {
+			this.place();
+		}
+		if (!this.changes("gameCamera", JSON.stringify(frustum))) {
+			return;
+		}
 		if (frustum === null) {
 			gameCamera.replaceChildren();
 			return;
 		}
-		this.place();
 		const edges = frustum.corners.map((corner) => {
 			const line = document.createElementNS(SVG, "line");
 			line.setAttribute("x1", String(frustum.apex.x));
@@ -265,17 +304,39 @@ export class SelectionOverlay {
 		if (parts === null) {
 			return;
 		}
+		this.lay("frame", parts.frame, rect, 0);
+	}
+
+	// Lay a frame over a rectangle of the game's screen, or hide it.
+	private lay(
+		part: string,
+		element: HTMLElement,
+		rect: ScreenRect | null,
+		smallest: number,
+	): void {
+		if (this.changes(`${part} hidden`, String(rect === null))) {
+			element.hidden = rect === null;
+		}
 		if (rect === null) {
-			parts.frame.hidden = true;
 			return;
 		}
 		const scale = this.place();
-		const frame = parts.frame.style;
-		frame.left = `${String(rect.x * scale.x)}px`;
-		frame.top = `${String(rect.y * scale.y)}px`;
-		frame.width = `${String(rect.width * scale.x)}px`;
-		frame.height = `${String(rect.height * scale.y)}px`;
-		parts.frame.hidden = false;
+		// It is moved by a transform, which paints nothing again: the page
+		// around it would be, at every frame of a game where the selection
+		// moves. On a whole pixel of the screen, or its lines would be blurred.
+		const ratio = globalThis.devicePixelRatio;
+		const snap = (at: number): string =>
+			`${String(Math.round(at * ratio) / ratio)}px`;
+		const at = `translate(${snap(rect.x * scale.x)}, ${snap(rect.y * scale.y)})`;
+		if (this.changes(`${part} at`, at)) {
+			element.style.transform = at;
+		}
+		const width = `${String(Math.max(rect.width * scale.x, smallest))}px`;
+		const height = `${String(Math.max(rect.height * scale.y, smallest))}px`;
+		if (this.changes(`${part} size`, `${width} ${height}`)) {
+			element.style.width = width;
+			element.style.height = height;
+		}
 	}
 
 	// lay the clipping layer over the canvas, where it is now
@@ -285,17 +346,20 @@ export class SelectionOverlay {
 		if (parts === null) {
 			return this.space.scale(canvas);
 		}
-		const viewport = parts.element.style;
-		viewport.left = `${String(canvas.left)}px`;
-		viewport.top = `${String(canvas.top)}px`;
-		viewport.width = `${String(canvas.width)}px`;
-		viewport.height = `${String(canvas.height)}px`;
+		const { left, top, width, height } = canvas;
+		if (this.changes("place", [left, top, width, height].join(" "))) {
+			const viewport = parts.element.style;
+			viewport.left = `${String(left)}px`;
+			viewport.top = `${String(top)}px`;
+			viewport.width = `${String(width)}px`;
+			viewport.height = `${String(height)}px`;
+		}
 		// the lines are drawn in the renderer's pixels, and stretched over it
-		const { width, height } = this.space.size();
-		parts.lines.setAttribute(
-			"viewBox",
-			`0 0 ${String(Math.max(width, 1))} ${String(Math.max(height, 1))}`,
-		);
+		const size = this.space.size();
+		const viewBox = `0 0 ${String(Math.max(size.width, 1))} ${String(Math.max(size.height, 1))}`;
+		if (this.changes("viewBox", viewBox)) {
+			parts.lines.setAttribute("viewBox", viewBox);
+		}
 		return this.space.scale(canvas);
 	}
 
@@ -309,17 +373,9 @@ export class SelectionOverlay {
 		if (parts === null) {
 			return;
 		}
-		if (rect === null) {
-			parts.outline.hidden = true;
-			return;
+		if (rect !== null && this.changes("label", label)) {
+			parts.label.textContent = label;
 		}
-		const scale = this.place();
-		const outline = parts.outline.style;
-		outline.left = `${String(rect.x * scale.x)}px`;
-		outline.top = `${String(rect.y * scale.y)}px`;
-		outline.width = `${String(Math.max(rect.width * scale.x, 1))}px`;
-		outline.height = `${String(Math.max(rect.height * scale.y, 1))}px`;
-		parts.label.textContent = label;
-		parts.outline.hidden = false;
+		this.lay("outline", parts.outline, rect, 1);
 	}
 }

@@ -923,6 +923,8 @@ button.mji-menu-item:disabled:not([aria-checked="true"]) .mji-menu-label { opaci
 .mji-light-ring { fill: none; stroke: #fff; stroke-width: 1.5; }
 .mji-gameframe {
 	position: absolute;
+	left: 0; top: 0;
+	will-change: transform;
 	border: 1px dashed rgba(255, 255, 255, 0.75);
 	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
 }
@@ -940,6 +942,8 @@ button.mji-menu-item:disabled:not([aria-checked="true"]) .mji-menu-label { opaci
 }
 .mji-outline {
 	position: absolute;
+	left: 0; top: 0;
+	will-change: transform;
 	border: 1.5px solid var(--mji-brand);
 	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
 	border-radius: 1px;

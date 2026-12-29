@@ -272,6 +272,10 @@ export class InspectorModel extends Store {
 			if (this.shownTarget !== null || this.signature !== "none") {
 				this.shownTarget = null;
 				this.signature = "none";
+				// nor does a widget keep the last it showed
+				for (const widget of this.widgets) {
+					widget.show(null);
+				}
 				this.shownSections = [];
 				this.rows = new Map();
 				this.showing = new Set();

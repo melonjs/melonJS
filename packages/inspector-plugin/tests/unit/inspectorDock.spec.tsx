@@ -420,4 +420,17 @@ describe("InspectorDock", () => {
 		selection.set(coin);
 		expect(preview.refreshed).toBe(refreshed);
 	});
+
+	it("tells its widgets when nothing is selected any more", () => {
+		const told: (Renderable | null)[] = [];
+		preview.show = (target) => {
+			told.push(target);
+			return target === hero;
+		};
+		selection.set(hero);
+		selection.set(null);
+		// or one would keep the last it showed, with its pictures
+		expect(told.at(0)).toBe(hero);
+		expect(told.at(-1)).toBeNull();
+	});
 });

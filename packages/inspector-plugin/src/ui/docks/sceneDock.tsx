@@ -1,5 +1,6 @@
+import type { Renderable } from "melonjs";
 import { memo, useLayoutEffect, useRef } from "react";
-import { kindOf } from "../../scene/nodeKind.ts";
+import { idOf } from "../../util/identity.ts";
 import { Button } from "../widgets/button.tsx";
 import { classes } from "../widgets/classes.ts";
 import { FilterInput } from "../widgets/filterInput.tsx";
@@ -62,8 +63,8 @@ const TreeRow = memo(
 		selected: boolean;
 	}) {
 		const { model, row } = props;
-		const target = row.target;
-		if (target === null) {
+		const { kind } = row;
+		if (kind === null) {
 			return (
 				<div className="mji-row mji-more">
 					<Guides guides={row.guides} />
@@ -76,7 +77,13 @@ const TreeRow = memo(
 				</div>
 			);
 		}
-		const kind = kindOf(target);
+		// a line does not hold its node: it is asked for when it is needed
+		const withTarget = (act: (target: Renderable) => void): void => {
+			const target = model.targetOf(row.key);
+			if (target !== undefined) {
+				act(target);
+			}
+		};
 		const end =
 			row.badges.length > 0 ||
 			row.count > 0 ||
@@ -93,10 +100,14 @@ const TreeRow = memo(
 				// a name cut short by a narrow dock is still read
 				title={row.beside === "" ? row.label : `${row.label} (${row.beside})`}
 				onClick={() => {
-					model.select(target);
+					withTarget((target) => {
+						model.select(target);
+					});
 				}}
 				onDoubleClick={() => {
-					model.activate(target);
+					withTarget((target) => {
+						model.activate(target);
+					});
 				}}
 			>
 				<Guides guides={row.guides} />
@@ -106,7 +117,9 @@ const TreeRow = memo(
 						// on a node that holds nothing, the mark is part of the row
 						if (row.expandable) {
 							event.stopPropagation();
-							model.toggleExpanded(target);
+							withTarget((target) => {
+								model.toggleExpanded(target);
+							});
 						}
 					}}
 				>
@@ -140,7 +153,9 @@ const TreeRow = memo(
 								aria-label={`Bookmark ${row.label}`}
 								onClick={(event) => {
 									event.stopPropagation();
-									model.toggleBookmark(target);
+									withTarget((target) => {
+										model.toggleBookmark(target);
+									});
 								}}
 							>
 								{row.starred ? "★" : "☆"}
@@ -152,7 +167,9 @@ const TreeRow = memo(
 								title={row.hidden ? "Show" : "Hide (H)"}
 								onClick={(event) => {
 									event.stopPropagation();
-									model.toggleHidden(target);
+									withTarget((target) => {
+										model.toggleHidden(target);
+									});
 								}}
 							>
 								<Eye closed={row.hidden} />
@@ -186,6 +203,7 @@ export const SceneDock = memo(function SceneDock(props: {
 	const model = useStore(props.model);
 	const list = useRef<HTMLDivElement>(null);
 	const selected = model.selected;
+	const selectedKey = selected === null ? null : String(idOf(selected));
 	const drawn = model.getSnapshot();
 
 	// What is selected is brought into sight once: when it becomes the
@@ -248,7 +266,7 @@ export const SceneDock = memo(function SceneDock(props: {
 						key={row.key}
 						model={model}
 						row={row}
-						selected={row.target !== null && row.target === selected}
+						selected={row.key === selectedKey}
 					/>
 				))}
 			</div>

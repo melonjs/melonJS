@@ -1,6 +1,7 @@
 import { type Application, Camera2d, type Renderable } from "melonjs";
 import {
 	allLightIcons,
+	findLights,
 	isLight,
 	lightIcon,
 	lightReach,
@@ -32,6 +33,12 @@ export interface OverlayState {
 	selected: Renderable | null;
 	/** false to leave the selection without its outline */
 	outline: boolean;
+	/**
+	 * true for a frame of the game between two readings of the scene: the
+	 * lights are those found at the last one, and only where they are is
+	 * read again
+	 */
+	betweenReadings: boolean;
 }
 
 /**
@@ -43,6 +50,8 @@ export interface OverlayState {
 export class OverlayPainter {
 	private readonly app: Application;
 	private readonly layer: SelectionOverlay;
+	/** the lights of the scene, as it was last read */
+	private lights: ReturnType<typeof findLights> = [];
 
 	/**
 	 * @param app - the application whose scene is drawn over
@@ -104,10 +113,16 @@ export class OverlayPainter {
 		const target = state.selected;
 		const light =
 			state.showing && state.outline && isLight(target) ? target : null;
+		const all = state.showing && state.overlays.lights;
+		if (!all) {
+			this.lights = [];
+		} else if (!state.betweenReadings) {
+			this.lights = findLights(world);
+		}
 		if (!state.showing) {
 			layer.showLights([], null);
-		} else if (state.overlays.lights) {
-			layer.showLights(allLightIcons(world, camera), target);
+		} else if (all) {
+			layer.showLights(allLightIcons(world, camera, this.lights), target);
 		} else {
 			const icon = light === null ? null : lightIcon(light, camera, world);
 			layer.showLights(icon === null ? [] : [icon], target);
