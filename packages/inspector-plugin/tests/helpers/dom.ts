@@ -91,20 +91,16 @@ export function colorStrip(colors: string[], size = 16): string {
 }
 
 /**
- * Resizes the test page, and waits until what listens to it was told.
+ * Resizes the test page, and tells what listens to it.
  *
- * The page has its new size at once, its `resize` event only comes with a
- * later frame: on a slow machine, much later.
+ * Vitest sizes the page first and the screen it is on after, and the
+ * inspector reads both: on a slow machine the page's own `resize` event comes
+ * in between, when the screen still has its old width. So it is sent again,
+ * once both are done.
  * @param width - the width to give the page, in CSS pixels
  * @param height - the height to give it
  */
 export async function resizePage(width: number, height: number): Promise<void> {
-	if (innerWidth === width && innerHeight === height) {
-		return;
-	}
-	const told = new Promise((resolve) => {
-		addEventListener("resize", resolve, { once: true });
-	});
 	await page.viewport(width, height);
-	await told;
+	dispatchEvent(new Event("resize"));
 }
