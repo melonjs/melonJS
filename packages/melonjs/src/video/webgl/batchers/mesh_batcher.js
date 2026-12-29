@@ -1453,8 +1453,15 @@ export default class MeshBatcher extends MaterialBatcher {
 				);
 			});
 		}
-		steps.push(...this._effectSteps(effects));
-		return this._runSteps(steps, progress);
+		// the engine's own programs are linked side by side where the browser
+		// can. An effect's body is the game's: linked at once, so that one that
+		// does not compile is caught in `_effectShader`
+		return this._runSteps(
+			steps,
+			progress,
+			undefined,
+			this._effectSteps(effects),
+		);
 	}
 
 	/**
@@ -1514,8 +1521,10 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * @ignore
 	 * @internal
 	 */
-	async _runSteps(steps, progress, after) {
-		const advance = progress?.add(steps.length);
+	async _runSteps(steps, progress, after, effectSteps = []) {
+		const all = [...steps, ...effectSteps];
+		const advance = progress?.add(all.length);
+		const linking = [];
 		try {
 			if (after !== undefined) {
 				await after;
@@ -1523,17 +1532,58 @@ export default class MeshBatcher extends MaterialBatcher {
 					return;
 				}
 			}
-			for (const [i, step] of steps.entries()) {
-				step();
-				advance?.((i + 1) / steps.length);
+			const parallel = this.gl.getExtension("KHR_parallel_shader_compile");
+			for (const [i, step] of all.entries()) {
+				if (parallel && i < steps.length) {
+					this.gl.__meLinkLater = linking;
+				}
+				try {
+					step();
+				} finally {
+					this.gl.__meLinkLater = undefined;
+				}
+				// the last step counts once every link is checked
+				advance?.(i / all.length);
 				await prewarmYield();
 				if (!this._prewarmAlive()) {
 					return;
 				}
 			}
+			await this._finishLinks(linking, parallel);
 		} finally {
 			// given up on or not, there is nothing more to wait for
 			advance?.(1);
+		}
+	}
+
+	/**
+	 * Wait for the programs linked side by side, without holding the page up,
+	 * then check each one.
+	 * @param {GLShader[]} linking - shaders with a pending link
+	 * @param {object} [parallel] - `KHR_parallel_shader_compile`
+	 * @returns {Promise<void>} settles once all are checked, or the context gone
+	 * @ignore
+	 * @internal
+	 */
+	async _finishLinks(linking, parallel) {
+		for (const shader of linking) {
+			// a hidden page's timers are slowed: there, just wait for the link
+			while (
+				shader._linking !== undefined &&
+				globalThis.document?.hidden !== true &&
+				this.gl.getProgramParameter(
+					shader._linking.program,
+					parallel.COMPLETION_STATUS_KHR,
+				) === false
+			) {
+				await new Promise((resolve) => {
+					setTimeout(resolve, 4);
+				});
+				if (!this._prewarmAlive()) {
+					return;
+				}
+			}
+			shader._finishLink();
 		}
 	}
 

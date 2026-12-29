@@ -6,6 +6,9 @@
 - Audio: `audio.playRandom()` plays one of several takes of a sound, such as a footstep, never the same one twice in a row ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
 - Audio: a `rate` option on `audio.play()` sets the speed and pitch of that one sound ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
 
+### Performance
+- WebGL: `prewarm()` links the engine's mesh shaders side by side where the browser has `KHR_parallel_shader_compile`. On a first visit, with Intel Iris Xe graphics on Windows, it took 0.9 s instead of 2.5 s ([#1990](https://github.com/melonjs/melonJS/issues/1990)) (thanks @hyunseo1290j-commits)
+
 ### Fixed
 - BitmapText: `resize()` wraps the text again, and `set()` moves the bounds with the alignment (thanks @Andres-devp)
 - BitmapText: a kerning pair of the font moves its second letter. It moved the one after it (thanks @Miaoutch)

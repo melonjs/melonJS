@@ -6,7 +6,7 @@ import {
 } from "../../system/event.ts";
 import { extractAttributes } from "./utils/attributes.js";
 import { getMaxShaderPrecision, setPrecision } from "./utils/precision.js";
-import { compileProgram } from "./utils/program.js";
+import { finishProgram, startProgram } from "./utils/program.js";
 import { minify } from "./utils/string.js";
 import {
 	captureValue,
@@ -285,12 +285,63 @@ export default class GLShader {
 		 * a reference to the shader program (once compiled)
 		 * @type {WebGLProgram}
 		 */
-		this.program = compileProgram(
+		const linking = startProgram(
 			this.gl,
 			this.vertex,
 			this.fragment,
 			this.attributes,
 		);
+
+		// a prewarm collects the programs it starts, to wait for them together
+		if (this.gl.__meLinkLater !== undefined) {
+			this.suspended = false;
+			this._linkLater(linking);
+			this.gl.__meLinkLater.push(this);
+		} else {
+			this._finishLink(linking);
+		}
+	}
+
+	/**
+	 * Leave the link to be checked by the first thing that needs the program,
+	 * or by `_finishLink`.
+	 * @param {object} linking - what `startProgram` returned
+	 * @ignore
+	 * @internal
+	 */
+	_linkLater(linking) {
+		this._linking = linking;
+		for (const name of ["program", "uniforms"]) {
+			Object.defineProperty(this, name, {
+				configurable: true,
+				enumerable: true,
+				get: () => {
+					this._finishLink();
+					return this[name];
+				},
+			});
+		}
+	}
+
+	/**
+	 * Check the link, waiting for it if need be, and read the uniforms.
+	 * @param {object} [linking] - what `startProgram` returned, by default the
+	 * one a prewarm left pending
+	 * @ignore
+	 * @internal
+	 */
+	_finishLink(linking = this._linking) {
+		if (linking === undefined) {
+			return;
+		}
+		this._dropLink();
+		// nothing to ask of a lost context: the restore compiles again
+		if (this.gl.isContextLost()) {
+			this.suspended = true;
+			this.attributes = null;
+			return;
+		}
+		this.program = finishProgram(this.gl, linking);
 
 		/**
 		 * the uniforms of the shader
@@ -310,6 +361,26 @@ export default class GLShader {
 	}
 
 	/**
+	 * Forget a pending link, leaving no program and no uniforms.
+	 * @ignore
+	 * @internal
+	 */
+	_dropLink() {
+		if (this._linking === undefined) {
+			return;
+		}
+		this._linking = undefined;
+		for (const name of ["program", "uniforms"]) {
+			Object.defineProperty(this, name, {
+				configurable: true,
+				enumerable: true,
+				writable: true,
+				value: null,
+			});
+		}
+	}
+
+	/**
 	 * Handler for {@link ONCONTEXT_LOST}. Tears down the GL program
 	 * but preserves the shader source + cached uniform values so the
 	 * shader can be transparently rebuilt on context restore.
@@ -318,6 +389,7 @@ export default class GLShader {
 	 * @internal
 	 */
 	_onContextLost() {
+		this._dropLink();
 		if (this.destroyed || this.suspended) {
 			return;
 		}
@@ -657,6 +729,10 @@ export default class GLShader {
 			return;
 		}
 		this.destroyed = true;
+		if (this._linking !== undefined) {
+			this.gl.deleteProgram(this._linking.program);
+			this._dropLink();
+		}
 
 		off(ONCONTEXT_LOST, this._onContextLost, this);
 		off(ONCONTEXT_RESTORED, this._onContextRestored, this);
