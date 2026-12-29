@@ -1,3 +1,4 @@
+import { Color } from "../../math/color.ts";
 import { clamp } from "../../math/math.ts";
 import { setPrefixed } from "../../utils/agent.ts";
 import { createCanvas } from "../canvas_factory.js";
@@ -145,11 +146,22 @@ class CanvasRenderTarget extends RenderTarget {
 	}
 
 	/**
-	 * Clears the content of the canvas texture
+	 * Clears the content of the canvas texture, and resets its transform
+	 * @param {Color|string} [color] - the color to clear to, transparent when left out
 	 */
-	clear() {
-		this.context.setTransform(1, 0, 0, 1, 0, 0);
-		this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+	clear(color) {
+		const context = this.context;
+		const { width, height } = this.canvas;
+		context.setTransform(1, 0, 0, 1, 0, 0);
+		context.clearRect(0, 0, width, height);
+		if (typeof color !== "undefined") {
+			context.save();
+			context.globalAlpha = 1;
+			context.globalCompositeOperation = "source-over";
+			context.fillStyle = color instanceof Color ? color.toRGBA() : color;
+			context.fillRect(0, 0, width, height);
+			context.restore();
+		}
 	}
 
 	/**

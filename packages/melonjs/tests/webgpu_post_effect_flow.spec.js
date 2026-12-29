@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Color, Matrix3d } from "../src/index.js";
 import RenderTargetPool from "../src/video/rendertarget/render_target_pool.js";
 import WebGPURenderer from "../src/video/webgpu/webgpu_renderer.js";
+import { withScreen } from "./helpers/webgpu-screen.js";
 
 /**
  * The pooled post-effect CONTROL FLOW, exercised through the REAL
@@ -24,13 +25,13 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 			name,
 			width: 320,
 			height: 200,
-			pendingClear: false,
+			pendingClear: null,
 			resize(w, h) {
 				this.width = w;
 				this.height = h;
 			},
 			clear() {
-				this.pendingClear = true;
+				log.push(`clear:${name}`);
 			},
 			bind() {},
 			unbind() {},
@@ -98,11 +99,9 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 			restore() {
 				log.push("restore");
 			},
-			setRenderTarget(target, options = {}) {
-				this.currentRenderTarget = target ?? null;
-				log.push(
-					`target:${target?.name ?? "canvas"}${options.clear ? ":clear" : ""}`,
-				);
+			setRenderTarget(target) {
+				this.currentRenderTarget = target ?? this.screenTarget;
+				log.push(`target:${target?.name ?? "canvas"}`);
 			},
 			captureFrame() {
 				log.push(`capture:${this.currentRenderTarget?.name ?? "canvas"}`);
@@ -135,6 +134,7 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 				log.push("pushGlobals");
 			},
 		});
+		withScreen(renderer);
 	});
 
 	it("camera chain: capture-before-retarget, viewport clip, ping-pong clears, replace blit", () => {
@@ -153,7 +153,8 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 		expect(log).toEqual([
 			"save",
 			// camera offscreen pass opens cleared
-			"target:rt0:clear",
+			"clear:rt0",
+			"target:rt0",
 			"descissor",
 			"---scene---",
 			// the camera "screen" is the still-active offscreen target
@@ -164,7 +165,8 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 			// ping-pong: intermediate blit into a CLEARED pool target,
 			// blending replaced; final blit onto the parent, still replaced
 			// for cameras (fully composited content)
-			"target:rt1:clear",
+			"clear:rt1",
+			"target:rt1",
 			"blit:rt0→fx1:keep=false",
 			"target:canvas",
 			"blit:rt1→fx2:keep=false",
@@ -193,7 +195,7 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 		const retargetIndex = log.indexOf("target:canvas");
 		expect(captureIndex).toBeGreaterThan(retargetIndex);
 		// sprite offscreen pass clears (transparent — no bg value recorded)
-		expect(log[1]).toBe("target:rt0:clear");
+		expect(log.slice(1, 3)).toEqual(["clear:rt0", "target:rt0"]);
 		// the final blit composites WITH blending (transparent texels must
 		// not overwrite the scene)
 		expect(log.at(-3)).toBe("blit:rt1→fx2:keep=true");
@@ -335,7 +337,8 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 		expect(log).toEqual([
 			"save",
 			// a sprite-style pass opens on a transparent clear, unscissored
-			"target:rt0:clear",
+			"clear:rt0",
+			"target:rt0",
 			"descissor",
 			"---content---",
 			// back to the parent, then the one effect blits straight across

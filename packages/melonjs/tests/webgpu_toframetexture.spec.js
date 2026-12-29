@@ -2,6 +2,7 @@ import "./helpers/webgpu-globals.js";
 import { describe, expect, it } from "vitest";
 import { WebGPURenderer } from "../src/index.js";
 import WebGPUFrameTexture from "../src/video/webgpu/texture/frametexture.js";
+import { withScreen } from "./helpers/webgpu-screen.js";
 
 /**
  * The WebGPU toFrameTexture contract — target resolution (shared slot /
@@ -40,8 +41,6 @@ function createStub({ width = 800, height = 600 } = {}) {
 			end() {},
 		},
 		currentBatcher: { flush() {} },
-		currentRenderTarget: null,
-		frameTexture: { label: "canvas texture" },
 		context: {
 			getCurrentTexture() {
 				return { label: "canvas texture" };
@@ -55,7 +54,7 @@ function createStub({ width = 800, height = 600 } = {}) {
 			retired.push(texture);
 		},
 	};
-	return stub;
+	return withScreen(stub);
 }
 
 const toFrameTexture = WebGPURenderer.prototype.toFrameTexture;
@@ -179,7 +178,10 @@ describe("WebGPURenderer.toFrameTexture (contract)", () => {
 
 	it("captures the active render target when one is set", () => {
 		const stub = createStub();
-		stub.currentRenderTarget = { texture: { label: "offscreen" } };
+		stub.currentRenderTarget = {
+			texture: { label: "offscreen" },
+			pendingClear: null,
+		};
 		toFrameTexture.call(stub);
 		expect(stub.copies[0].src.texture.label).toBe("offscreen");
 	});

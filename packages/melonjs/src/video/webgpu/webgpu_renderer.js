@@ -1,7 +1,6 @@
 import { warnOnce } from "../../lang/console.ts";
 import Light2d from "../../lighting/light2d.ts";
 import { shaderList } from "../../loader/cache.js";
-import { Color, colorPool } from "../../math/color.ts";
 import { Matrix3d } from "../../math/matrix3d.ts";
 import { Bounds } from "../../physics/bounds.ts";
 import { releaseShadowQuads } from "../../renderable/groundshadow.js";
@@ -30,8 +29,10 @@ import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
 import { Gradient } from "../gradient.js";
 import Renderer from "../renderer.js";
+import { clearValueOf } from "../rendertarget/clearvalue.ts";
 import RenderTargetPool from "../rendertarget/render_target_pool.js";
 import WebGPURenderTarget from "../rendertarget/webgpurendertarget.js";
+import WebGPUScreenTarget from "../rendertarget/webgpuscreentarget.js";
 import { createAtlas, TextureAtlas } from "../texture/atlas.js";
 import TextureCache from "../texture/cache.js";
 import { dashPath, dashSegments } from "../utils/dash.js";
@@ -61,6 +62,11 @@ import TileLayerGPURenderer from "./renderers/tilelayer/tilelayer.js";
 import { COMPRESSION_FEATURES } from "./texture/compressed.js";
 import { WebGPUFrameTexture } from "./texture/frametexture.js";
 import WebGPUTextureStore from "./texture/store.js";
+
+/**
+ * additional import for TypeScript
+ * @import {Color} from "../../math/color.ts";
+ */
 
 /**
  * Every shape an instance record comes in, the one a run of meshes drawn as
@@ -323,11 +329,15 @@ export default class WebGPURenderer extends Renderer {
 		/** @ignore
 		 * @internal */
 		this.renderPass = null;
-		// the active offscreen render target (null = the canvas). Retargeting
-		// is a pass break: the next pass opens on the target's color view.
+		// the canvas, as the target drawn into by default
 		/** @ignore
 		 * @internal */
-		this.currentRenderTarget = null;
+		this.screenTarget = new WebGPUScreenTarget(this);
+		// the target drawn into now. Retargeting is a pass break: the next
+		// pass opens on the target's color view.
+		/** @ignore
+		 * @internal */
+		this.currentRenderTarget = this.screenTarget;
 
 		/**
 		 * Advanced-blend state — the WebGPU twin of the WebGL bracket, and
@@ -382,13 +392,9 @@ export default class WebGPURenderer extends Renderer {
 		 */
 		this._advancedBlendParent = null;
 
-		// consumed as the next pass's colorLoadOp "clear" (fresh target)
-		/** @ignore
-		 * @internal */
-		this.pendingColorClear = false;
-		/** @ignore
-		 * @internal */
-		this.pendingClearValue = null;
+		// the mask data (stencil) and the depth live in one attachment every
+		// target shares, so their clears wait here, for the next pass opened,
+		// where a color clear waits on its own target
 		/** @ignore
 		 * @internal */
 		this.pendingStencilClear = false;
@@ -410,11 +416,6 @@ export default class WebGPURenderer extends Renderer {
 		/** @ignore
 		 * @internal */
 		this.viewportRect = null;
-		// the canvas GPUTexture handle of the current frame — kept beside its
-		// view because captureFrame copies from the TEXTURE, not the view
-		/** @ignore
-		 * @internal */
-		this.frameTexture = null;
 		// the shared frame-capture slot (screen_texture builtin), lazy
 		/** @ignore
 		 * @internal */
@@ -467,9 +468,6 @@ export default class WebGPURenderer extends Renderer {
 		/** @ignore
 		 * @internal */
 		this.currentFrameLineWidth = 1;
-		/** @ignore
-		 * @internal */
-		this.frameTextureView = null;
 		/** @ignore
 		 * @internal */
 		this.depthTexture = null;
@@ -764,9 +762,8 @@ export default class WebGPURenderer extends Renderer {
 	}
 
 	/**
-	 * Begin the frame: reset the per-frame allocators, acquire the canvas
-	 * texture, and open the frame's command encoder and render pass with a
-	 * clear load — the WebGPU realization of `gl.clearColor + gl.clear`.
+	 * Begin the frame: reset the per-frame allocators, and clear the canvas
+	 * to the background color. The first pass opened on the canvas does it.
 	 * Called by `Application.draw()` at the top of every frame.
 	 * @override
 	 */
@@ -779,9 +776,9 @@ export default class WebGPURenderer extends Renderer {
 			return;
 		}
 
-		// a pass still open here means the previous frame aborted between
+		// a frame still going here means the previous one aborted between
 		// clear() and flush() (an exception mid-draw) — drop it, un-submitted
-		if (this.renderPass !== null) {
+		if (this.renderPass !== null || this.pipelineCache.inFrame) {
 			this.abandonFrame();
 		}
 
@@ -796,8 +793,7 @@ export default class WebGPURenderer extends Renderer {
 		// a frame always begins on the canvas, outside any effect bracket
 		// (an exception that escaped between begin/endPostEffect last frame
 		// must not leave the projection stack wound up)
-		this.currentRenderTarget = null;
-		this.pendingColorClear = false;
+		this.currentRenderTarget = this.screenTarget;
 		this.effectPassDepth = 0;
 		this._renderTargetPool?.reset?.();
 		// clear() also resets the stroke line width, like the GL backend
@@ -805,14 +801,10 @@ export default class WebGPURenderer extends Renderer {
 		this.stencilMode = "none";
 		this.maskLevel = 0;
 
-		const [r, g, b, a] = this._clearValueOf(this.backgroundColor);
 		// frame start clears every attachment half, depth included
+		this.screenTarget.clear(this.backgroundColor);
+		this.pendingStencilClear = true;
 		this.pendingDepthClear = true;
-		this.beginPass({
-			colorLoadOp: "clear",
-			clearValue: { r, g, b, a },
-			stencilLoadOp: "clear",
-		});
 
 		// the frame's first frame-globals slot
 		this.pushFrameGlobals();
@@ -825,9 +817,10 @@ export default class WebGPURenderer extends Renderer {
 	}
 
 	/**
-	 * open a render pass on the current frame's encoder (creating the
-	 * encoder and acquiring the canvas texture on first use this frame)
+	 * open a render pass on the current render target (creating the frame's
+	 * encoder on first use), carrying out the clears that wait for it
 	 * @param {object} [opts] - load operations for the pass
+	 * @param {string} [opts.stencilLoadOp] - "clear" for a fresh mask
 	 * @ignore
 	 * @internal
 	 */
@@ -837,33 +830,13 @@ export default class WebGPURenderer extends Renderer {
 				label: "melonJS frame",
 			});
 		}
-		// the pass's color attachment: the active render target's view, or
-		// the canvas texture (acquired once per frame)
-		let colorView;
 		const target = this.currentRenderTarget;
-		if (target !== null) {
-			colorView = target.colorView;
-		} else {
-			if (this.frameTextureView === null) {
-				this.frameTexture = this.context.getCurrentTexture();
-				this.frameTextureView = this.frameTexture.createView();
-			}
-			colorView = this.frameTextureView;
-		}
-		// a retarget with a pending clear opens with a clearing load — the
-		// WebGPU analogue of clearRenderTarget, no clearing draw needed
-		let colorLoadOp = opts.colorLoadOp;
-		let clearValue = opts.clearValue;
-		let stencilLoadOp = opts.stencilLoadOp;
-		if (typeof colorLoadOp === "undefined" && this.pendingColorClear) {
-			colorLoadOp = "clear";
-			clearValue = this.pendingClearValue ?? { r: 0, g: 0, b: 0, a: 0 };
-			if (typeof stencilLoadOp === "undefined" && this.pendingStencilClear) {
-				stencilLoadOp = "clear";
-			}
-		}
-		this.pendingColorClear = false;
-		this.pendingClearValue = null;
+		const colorView = target.colorView;
+		const clearValue = target.pendingClear ?? undefined;
+		const loadOp = clearValue === undefined ? "load" : "clear";
+		target.pendingClear = null;
+		const stencilLoadOp =
+			opts.stencilLoadOp ?? (this.pendingStencilClear ? "clear" : "load");
 		this.pendingStencilClear = false;
 		// every attachment of a pass must have identical dimensions AND one
 		// sample count — canvas passes are multisampled when antiAlias is
@@ -872,8 +845,7 @@ export default class WebGPURenderer extends Renderer {
 		// sampleable texture) so MSAA survives the offscreen detour;
 		// ping-pong intermediates stay single-sampled
 		const [width, height] = this.getTargetSize();
-		const sampleCount =
-			target === null ? this.canvasSampleCount : (target.sampleCount ?? 1);
+		const sampleCount = target.sampleCount ?? 1;
 		this.createDepthTexture(width, height, sampleCount);
 		// every pipeline recorded into this pass must declare its count AND
 		// its colour format — the cache keys on both, so the variants
@@ -882,35 +854,25 @@ export default class WebGPURenderer extends Renderer {
 		// switches format mid-flight and a pipeline built for the wrong one
 		// fails validation on every draw.
 		this.pipelineCache.sampleCount = sampleCount;
-		this.pipelineCache.format =
-			target === null
-				? this.canvasFormat
-				: (target.format ?? this.preferredFormat);
+		this.pipelineCache.format = target.format ?? this.preferredFormat;
 		let colorAttachment;
 		if (sampleCount > 1) {
-			let msaaView;
-			if (target === null) {
-				this.createMsaaColorTexture(width, height);
-				msaaView = this.msaaColorView;
-			} else {
+			colorAttachment = {
 				// the target owns its multisampled half (a shared one would
 				// hand another target's stored samples to a load-back when
 				// nested effect brackets interleave passes)
-				msaaView = target.msaaView;
-			}
-			colorAttachment = {
-				view: msaaView,
+				view: target.msaaView,
 				// resolved into the sampleable view at every pass end;
 				// samples are stored so mid-frame restarts can load them back
 				resolveTarget: colorView,
-				loadOp: colorLoadOp ?? "load",
+				loadOp,
 				clearValue,
 				storeOp: "store",
 			};
 		} else {
 			colorAttachment = {
 				view: colorView,
-				loadOp: colorLoadOp ?? "load",
+				loadOp,
 				clearValue,
 				storeOp: "store",
 			};
@@ -932,7 +894,7 @@ export default class WebGPURenderer extends Renderer {
 				depthLoadOp,
 				depthClearValue: 1.0,
 				depthStoreOp,
-				stencilLoadOp: stencilLoadOp ?? "load",
+				stencilLoadOp,
 				stencilClearValue: 0,
 				stencilStoreOp: "store",
 			},
@@ -948,51 +910,73 @@ export default class WebGPURenderer extends Renderer {
 	}
 
 	/**
-	 * pixel dimensions of the active draw destination — the current render
-	 * target, or the canvas
+	 * pixel dimensions of the current render target
 	 * @returns {[number, number]} [width, height]
 	 * @ignore
 	 * @internal
 	 */
 	getTargetSize() {
-		const target = this.currentRenderTarget;
-		if (target !== null) {
-			return [target.width, target.height];
+		const { width, height } = this.currentRenderTarget;
+		return [width, height];
+	}
+
+	/**
+	 * End the open pass, what is queued for it drawn first. The next draw
+	 * opens another, on the target that is current by then.
+	 * @ignore
+	 * @internal
+	 */
+	endPass() {
+		this.currentBatcher?.flush();
+		if (this.renderPass !== null) {
+			this.renderPass.end();
+			this.renderPass = null;
 		}
-		const canvas = this.getCanvas();
-		return [canvas.width, canvas.height];
+	}
+
+	/**
+	 * End the open pass if it is on this target, which is about to be
+	 * cleared: a clear happens as a pass opens.
+	 * @param {RenderTarget} target - the target
+	 * @ignore
+	 * @internal
+	 */
+	endPassOn(target) {
+		if (this.currentRenderTarget === target) {
+			this.endPass();
+		}
+	}
+
+	/**
+	 * Have the current target hold what it should before it is read, or the
+	 * frame submitted: with nothing drawn since it was cleared, no pass did.
+	 * @ignore
+	 * @internal
+	 */
+	settleClear() {
+		if (this.currentRenderTarget.pendingClear !== null) {
+			this.ensurePass();
+		}
 	}
 
 	/**
 	 * Switch the active draw destination — a pass break under the recording
 	 * model: pending vertices drain, the open pass ends, and the next pass
 	 * (opened lazily by `ensurePass`) targets the given render target's
-	 * color view, or the canvas when `target` is null.
+	 * color view, or the canvas when `target` is null. It starts from what the
+	 * target holds, unless it was cleared (see `RenderTarget#clear`).
 	 * @param {import("../rendertarget/webgpurendertarget.js").default|null} target - the render target, or null for the canvas
-	 * @param {object} [options] - retarget options
-	 * @param {boolean} [options.clear=false] - open the next pass with a clearing color load
 	 * @ignore
 	 * @internal
 	 */
-	setRenderTarget(target, options = {}) {
-		this.currentBatcher?.flush();
-		if (this.renderPass !== null) {
-			this.renderPass.end();
-			this.renderPass = null;
-		}
-		this.currentRenderTarget = target ?? null;
-		this.pendingColorClear =
-			options.clear === true || (target?.pendingClear ?? false);
-		this.pendingClearValue = options.clearValue ?? null;
-		this.pendingStencilClear = options.clearStencil === true;
+	setRenderTarget(target) {
+		this.endPass();
+		this.currentRenderTarget = target ?? this.screenTarget;
 		// a target change re-arms the depth clear in BOTH directions — the
 		// GL RENDER_TARGET_CHANGED re-arm: each destination gets one depth
 		// clear per frame (the shared attachment holds the other target's
 		// depth, which is stale data from this destination's point of view)
 		this.pendingDepthClear = true;
-		if (target) {
-			target.pendingClear = false;
-		}
 	}
 
 	/**
@@ -1118,7 +1102,7 @@ export default class WebGPURenderer extends Renderer {
 		let width = targetWidth;
 		let height = targetHeight;
 		const rect = this.viewportRect;
-		if (rect != null && this.currentRenderTarget === null) {
+		if (rect != null && this.currentRenderTarget === this.screenTarget) {
 			// clamp — a viewport extending past the attachment is a WebGPU
 			// validation error, not a GL-style silent clip (stale rects
 			// survive canvas resizes)
@@ -1255,24 +1239,9 @@ export default class WebGPURenderer extends Renderer {
 
 		// drain pending geometry + end the pass: the copy is encoder-ordered,
 		// so it sees exactly the draws recorded before this point
-		this.currentBatcher?.flush();
-		if (this.renderPass !== null) {
-			this.renderPass.end();
-			this.renderPass = null;
-		}
-
-		// resolve the source texture: the active target, or the canvas
-		// (acquired now if nothing drew yet this frame)
-		let source;
-		if (this.currentRenderTarget !== null) {
-			source = this.currentRenderTarget.texture;
-		} else {
-			if (this.frameTexture === null) {
-				this.frameTexture = this.context.getCurrentTexture();
-				this.frameTextureView = this.frameTexture.createView();
-			}
-			source = this.frameTexture;
-		}
+		this.settleClear();
+		this.endPass();
+		const source = this.currentRenderTarget.texture;
 
 		// destination: the shared slot, a fresh caller-owned capture, or the
 		// given capture refreshed in place
@@ -1289,12 +1258,7 @@ export default class WebGPURenderer extends Renderer {
 		// are not interchangeable, and a capture whose format no longer
 		// matches has to be reallocated rather than refilled.
 		const captureFormat =
-			this.currentRenderTarget !== null
-				? (this.currentRenderTarget.format ?? this.preferredFormat)
-				: // `canvasFormat` is only known once `init()` has negotiated
-					// the surface; before that the preferred one is what a
-					// capture would get
-					(this.canvasFormat ?? this.preferredFormat);
+			this.currentRenderTarget.format ?? this.preferredFormat;
 
 		if (typeof frame === "undefined") {
 			frame = new WebGPUFrameTexture(this, w, h, captureFormat);
@@ -2020,21 +1984,18 @@ export default class WebGPURenderer extends Renderer {
 			canvas.width,
 			canvas.height,
 		);
-		// retarget with the appropriate clear: a camera's offscreen pass
+		// each starts from the appropriate clear: a camera's offscreen pass
 		// starts like a frame (background color + fresh stencil), a
 		// sprite's starts transparent so unpainted texels stay see-through
 		// (a camera drawn over another camera starts transparent too, so that
 		// one shows through: see `Camera2d#draw`)
 		if (isCamera && !renderable._postEffectOver) {
-			const [r, g, b, a] = this._clearValueOf(this.backgroundColor);
-			this.setRenderTarget(rt, {
-				clear: true,
-				clearValue: { r, g, b, a },
-				clearStencil: true,
-			});
+			rt.clear(this.backgroundColor);
+			this.pendingStencilClear = true;
 		} else {
-			this.setRenderTarget(rt, { clear: true });
+			rt.clear();
 		}
+		this.setRenderTarget(rt);
 		this.disableScissor();
 		this.setGlobalAlpha(1.0);
 		this.setBlendMode("normal");
@@ -2069,12 +2030,8 @@ export default class WebGPURenderer extends Renderer {
 		// moment they can be drawn where they belong.
 		this.flushTransparentPass();
 
-		// The target's clear waits for the pass its first draw opens. With
-		// nothing drawn there was none, and the effects read what the target
-		// held before: the last frame that had something in it
-		if (this.pendingColorClear) {
-			this.ensurePass();
-		}
+		// the effects are about to read the target
+		this.settleClear();
 
 		const isCamera = renderable._postEffectManaged;
 		const pool = this._renderTargetPool;
@@ -2139,7 +2096,8 @@ export default class WebGPURenderer extends Renderer {
 			let src = rt1;
 			let dst = rt2;
 			for (let i = 0; i < effects.length - 1; i++) {
-				this.setRenderTarget(dst, { clear: true });
+				dst.clear();
+				this.setRenderTarget(dst);
 				this.blitEffect(src, 0, 0, w, h, effects[i], false);
 				const tmp = src;
 				src = dst;
@@ -2301,7 +2259,8 @@ export default class WebGPURenderer extends Renderer {
 		} else {
 			this._advancedBlendTarget.resize(w, h);
 		}
-		this.setRenderTarget(this._advancedBlendTarget, { clear: true });
+		this._advancedBlendTarget.clear();
+		this.setRenderTarget(this._advancedBlendTarget);
 
 		this._advancedBlendOpen = true;
 		this._advancedBlendBusy--;
@@ -2322,7 +2281,8 @@ export default class WebGPURenderer extends Renderer {
 		this._advancedBlendBusy++;
 		this._advancedBlendOpen = false;
 
-		this.currentBatcher?.flush();
+		// the composite is about to read the target
+		this.settleClear();
 		this.setRenderTarget(this._advancedBlendParent);
 		this._advancedBlendParent = null;
 
@@ -2598,16 +2558,12 @@ export default class WebGPURenderer extends Renderer {
 		if (this._advancedBlendOpen === true && this._advancedBlendBusy === 0) {
 			this._closeAdvancedBlend();
 		}
-		this.currentBatcher?.flush();
-		if (this.renderPass !== null) {
-			this.renderPass.end();
-			this.renderPass = null;
-		}
+		this.settleClear();
+		this.endPass();
 		if (this.commandEncoder !== null) {
 			this.device.queue.submit([this.commandEncoder.finish()]);
 			this.commandEncoder = null;
-			this.frameTextureView = null;
-			this.frameTexture = null;
+			this.screenTarget.release();
 		}
 		if (this.pipelineCache != null) {
 			this.pipelineCache.inFrame = false;
@@ -2632,15 +2588,15 @@ export default class WebGPURenderer extends Renderer {
 			this.commandEncoder.finish();
 			this.commandEncoder = null;
 		}
-		this.frameTextureView = null;
-		this.frameTexture = null;
+		this.screenTarget.release();
+		this.screenTarget.pendingClear = null;
 		if (this.pipelineCache != null) {
 			this.pipelineCache.inFrame = false;
 		}
 		// an abandoned frame may have died inside a post-effect bracket —
 		// never leave an offscreen target active for the next frame
-		this.currentRenderTarget = null;
-		this.pendingColorClear = false;
+		this.currentRenderTarget = this.screenTarget;
+		this.pendingStencilClear = false;
 		this.pendingDepthClear = false;
 		this.currentPipeline = null;
 
@@ -2733,20 +2689,8 @@ export default class WebGPURenderer extends Renderer {
 		this.currentBatcher?.flush();
 		const pass = this.ensurePass();
 
-		let rgba;
-		if (color instanceof Color) {
-			rgba = this._clearValueOf(color, opaque);
-		} else {
-			const _color = colorPool.get();
-			rgba = this._clearValueOf(_color.parseCSS(color), opaque);
-			colorPool.release(_color);
-		}
-		const slot = this.uniformRing.pushClearColor(
-			rgba[0],
-			rgba[1],
-			rgba[2],
-			rgba[3],
-		);
+		const [r, g, b, a] = clearValueOf(color, opaque);
+		const slot = this.uniformRing.pushClearColor(r, g, b, a);
 		const pipeline = this.pipelineCache.get(
 			"clear",
 			"triangle-list",
@@ -4020,15 +3964,7 @@ export default class WebGPURenderer extends Renderer {
 	 * @override
 	 */
 	clearRenderTarget() {
-		// anything already recorded against the target must land first —
-		// the pass restart below is what applies the clear ordering
-		this.currentBatcher?.flush();
-		if (this.renderPass !== null) {
-			this.renderPass.end();
-			this.renderPass = null;
-		}
-		this.pendingColorClear = true;
-		this.pendingClearValue = { r: 0, g: 0, b: 0, a: 0 };
+		this.currentRenderTarget.clear();
 		emit(RENDER_TARGET_CHANGED, this);
 	}
 
@@ -4049,16 +3985,13 @@ export default class WebGPURenderer extends Renderer {
 	 * @param {boolean} [invert=false] - either the given shape should define what is visible (default) or the opposite
 	 */
 	setMask(mask, invert = false) {
-		// drain everything drawn before the mask changes
-		this.currentBatcher?.flush();
-
+		// everything drawn before the mask changes lands first
 		if (this.maskLevel === 0) {
 			// stencil clear = pass break (color survives via loadOp "load")
-			if (this.renderPass !== null) {
-				this.renderPass.end();
-				this.renderPass = null;
-			}
+			this.endPass();
 			this.beginPass({ stencilLoadOp: "clear" });
+		} else {
+			this.currentBatcher?.flush();
 		}
 
 		this.maskLevel++;
@@ -4128,21 +4061,17 @@ export default class WebGPURenderer extends Renderer {
 		}
 		this._advancedBlendBusy++;
 
-		this.currentBatcher?.flush();
-
 		const visibleRef = this.maskVisibleRef;
 		let markRef = 1;
 
 		if (hasMask) {
+			this.currentBatcher?.flush();
 			markRef = 0x80 | visibleRef;
 			this.stencilMode = "mark";
 			this.ensurePass().setStencilReference(markRef);
 		} else {
 			// stencil clear = pass break (color survives via loadOp "load")
-			if (this.renderPass !== null) {
-				this.renderPass.end();
-				this.renderPass = null;
-			}
+			this.endPass();
 			this.beginPass({ stencilLoadOp: "clear" });
 			this.stencilMode = "tag";
 			this.ensurePass().setStencilReference(markRef);
@@ -5079,7 +5008,6 @@ export default class WebGPURenderer extends Renderer {
 		this.effectUniformArena = null;
 		this.stubTexture = null;
 		this.stubTextureView = null;
-		this.currentRenderTarget = null;
 		// tile-path lookup textures died with the device; the epoch check
 		// in drawTileLayer rebuilds the renderers lazily
 		this.tileLayerRenderers.clear();
@@ -5214,7 +5142,6 @@ export default class WebGPURenderer extends Renderer {
 			this.stubTexture?.destroy();
 			this.stubTexture = null;
 			this.stubTextureView = null;
-			this.currentRenderTarget = null;
 			this.depthTexture?.destroy();
 			this.depthTexture = null;
 			this.msaaDepthTexture?.destroy();
