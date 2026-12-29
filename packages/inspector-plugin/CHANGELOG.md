@@ -9,7 +9,12 @@
 ### Changed
 - Pick: it is now on while the game is paused and off while it runs, so that a game played with the mouse or by touch can be played with the inspector open. The button, or `pick: true`, still selects in a running game
 
+### Performance
+- Open over a running game, the inspector takes about **40%** less time itself. What is drawn over the game is written only when it changes, and the scene is no longer searched for its lights at every frame
+
 ### Fixed
+- Memory: the inspector no longer keeps the objects of a level that was unloaded. The Scene dock did once closed, the Animation and Shader sections with nothing selected, the Back button until the next level, and the bookmarks and watches after `destroy()`
+- Query: costs recorded with the inspector closed also count what was made since the start
 - Narrow screen (a phone): the profiler and the Events panel no longer run over the Scene and Inspector docks, nor squeeze the game. The panel and the docks take turns under the game
 - Shortcuts: the ✕ of the list closes it. Clicks went through the list
 - Status bar: the Profiler button is no longer cut off when the docks leave little room

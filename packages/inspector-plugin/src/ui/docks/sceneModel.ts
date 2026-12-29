@@ -4,7 +4,9 @@ import type { NodeBadge } from "../../scene/nodeBadges.ts";
 import {
 	classOf,
 	detailOf,
+	kindOf,
 	labelOf,
+	type NodeKind,
 	nameOf,
 	parentOf,
 } from "../../scene/nodeKind.ts";
@@ -41,14 +43,23 @@ export interface SceneModelOptions {
 	badges?: (target: Renderable) => readonly NodeBadge[];
 	/** the bookmarked nodes, which the star on a row adds to and takes from */
 	bookmarks?: Bookmarks;
+	/**
+	 * Whether the tree is looked at; always, when left out. While it is not,
+	 * nothing is read.
+	 */
+	isShowing?: () => boolean;
 }
 
-/** one line of the tree, as it shows */
+/**
+ * One line of the tree, as it shows. It does not hold its node, which
+ * {@link SceneModel.targetOf} gives: the page keeps the lines it last drew,
+ * and would keep a whole level with them once it is unloaded.
+ */
 export interface SceneRow {
 	/** what tells it from the other lines, from one reading to the next */
 	key: string;
-	/** the renderable, or `null` for the "and n more" line */
-	target: Renderable | null;
+	/** the icon of its node, or `null` for the "and n more" line */
+	kind: NodeKind | null;
 	depth: number;
 	/**
 	 * The lines linking it to what holds it, a sign for each level of its
@@ -113,6 +124,8 @@ export class SceneModel extends Store {
 	/** the roots already seen, each opened once */
 	private readonly seenRoots = new WeakSet<Renderable>();
 	private shownRows: SceneRow[] = [];
+	/** the node of each line, by the key of the line */
+	private targets = new Map<string, Renderable>();
 	private signature = "";
 	private filterText = "";
 	private readonly stopListening: () => void;
@@ -132,6 +145,16 @@ export class SceneModel extends Store {
 	/** the lines of the tree, from the top */
 	get rows(): readonly SceneRow[] {
 		return this.shownRows;
+	}
+
+	/**
+	 * The node a line stands for.
+	 * @param key - the key of the line
+	 * @returns the node, or `undefined` for a line that has none, or once the
+	 * tree is let go of
+	 */
+	targetOf(key: string): Renderable | undefined {
+		return this.targets.get(key);
 	}
 
 	/** the renderable that is selected, or `null` */
@@ -154,6 +177,10 @@ export class SceneModel extends Store {
 	 * @param force - tell of it even if it did not
 	 */
 	refresh(force = false): void {
+		if (this.options.isShowing?.() === false) {
+			return;
+		}
+		this.targets = new Map();
 		const roots = this.options.roots();
 		const main = roots.at(0);
 		if (main !== undefined && !this.seenRoots.has(main)) {
@@ -271,10 +298,20 @@ export class SceneModel extends Store {
 		this.refresh();
 	}
 
+	/**
+	 * Let go of the nodes that were listed: the inspector closed, and the
+	 * game may unload them. What was open stays so for the next refresh.
+	 */
+	release(): void {
+		this.targets = new Map();
+		this.shownRows = [];
+		this.signature = "";
+	}
+
 	/** stop listening, and forget the tree */
 	destroy(): void {
 		this.stopListening();
-		this.shownRows = [];
+		this.release();
 		this.forgetListeners();
 	}
 
@@ -311,9 +348,11 @@ export class SceneModel extends Store {
 		const count = childrenOf(target).length;
 		const starred = bookmarks === undefined ? null : bookmarks.has(target);
 		const id = idOf(target);
+		const key = String(id);
+		this.targets.set(key, target);
 		return {
-			key: String(id),
-			target,
+			key,
+			kind: kindOf(target),
 			depth,
 			guides,
 			expandable,
@@ -357,7 +396,7 @@ export class SceneModel extends Store {
 	): SceneRow {
 		return {
 			key: `more ${of}`,
-			target: null,
+			kind: null,
 			depth,
 			guides,
 			expandable: false,

@@ -81,6 +81,8 @@ import { ViewSettings } from "./view/viewSettings.ts";
 
 /** how often the docks read the scene again, in milliseconds */
 const REFRESH_INTERVAL = 250;
+/** how often, in frames, the costs recorded while closed follow the scene */
+const COSTS_FOLLOWED = 30;
 
 /**
  * the longest a pause asked for on the loading screen waits, once it is
@@ -457,6 +459,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		// the plugin does below: the docks have the new selection when
 		// `onSelect` is called.
 		this.sceneDock = new SceneModel({
+			isShowing: () => this.opened,
 			roots: () => [this.app.world, ...stageCameras()],
 			selection: this.selection,
 			onActivate: (target) => {
@@ -598,6 +601,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			if (measured) {
 				const frame = this.meter.last;
 				this.costs.frame();
+				this.followCosts();
 				this.query.frame(frame);
 				// collected whether or not it shows: it opens on what just happened
 				this.profiler.setDrawn(frame.drawn);
@@ -605,7 +609,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			}
 			// a frame was drawn: the selection may have moved on the screen
 			if (this.opened) {
-				this.paint();
+				this.paint(true);
 			}
 		});
 
@@ -729,6 +733,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			state.resume();
 		}
 		this.app.repaint();
+		// closed, it holds nothing of a level the game may unload
+		this.sceneDock.release();
+		this.paint();
 		this.launcher?.show();
 		this.persist();
 	}
@@ -1209,6 +1216,10 @@ export class InspectorPlugin extends plugin.BasePlugin {
 		// before the list is emptied: what was written here stays stored
 		this.userActions.destroy();
 		this.actions.clear();
+		// the engine keeps the plugin: it is not to keep the game in turn
+		this.watches.clear();
+		this.bookmarks.release();
+		this.picked.pick = null;
 		this.history.clear();
 		this.selection.destroy();
 		this.workspace.destroy();
@@ -1308,6 +1319,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			// a selection that left the world is no longer one
 			this.liveSelection();
 			this.bookmarks.sync();
+			this.history.prune(this.isAlive);
 			// a window closed without a word: its pane is back in its dock
 			this.popouts.sweep();
 			this.profiler.setAssetBytes(this.assets.memory().total);
@@ -1322,6 +1334,14 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			this.updateBars();
 			this.paint();
 		});
+	}
+
+	// With the inspector closed, nothing reads the costs that a query records:
+	// what was made since is taken in here, and what is gone let go of.
+	private followCosts(): void {
+		if (!this.opened && this.costs.frameCount % COSTS_FOLLOWED === 0) {
+			this.costs.include(this.app.world);
+		}
 	}
 
 	// What each class costs, while that is recorded. Reading the recorder
@@ -1373,8 +1393,9 @@ export class InspectorPlugin extends plugin.BasePlugin {
 	}
 
 	// what is drawn over the game: the outline, the overlays, the game's view
-	private paint(): void {
+	private paint(betweenReadings = false): void {
 		this.painter.paint({
+			betweenReadings,
 			showing: this.opened,
 			overlays: this.settings.overlays,
 			view: this.camera.view,

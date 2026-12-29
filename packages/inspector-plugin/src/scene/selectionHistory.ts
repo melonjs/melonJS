@@ -82,11 +82,13 @@ export class SelectionHistory extends Store {
 	}
 
 	/**
-	 * Let go of what left the game: when a level is unloaded, so that
-	 * nothing here holds on to it.
+	 * Let go of what left the game, so that nothing here holds on to it.
 	 * @param isAlive - whether a renderable is still part of the game
 	 */
 	prune(isAlive: IsAlive): void {
+		if (this.entries.every(isAlive)) {
+			return;
+		}
 		const kept: Renderable[] = [];
 		let cursor = -1;
 		this.entries.forEach((entry, at) => {

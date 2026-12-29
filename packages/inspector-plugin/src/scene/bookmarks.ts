@@ -112,6 +112,16 @@ export class Bookmarks extends Store {
 	}
 
 	/**
+	 * Let go of the nodes, and leave what is stored as it is, for the next
+	 * load: the inspector is destroyed.
+	 * @ignore
+	 */
+	release(): void {
+		this.nodes.length = 0;
+		this.pending = [];
+	}
+
+	/**
 	 * Listen to the list changing.
 	 * @param listener - called after a bookmark is added, removed or dropped
 	 * @returns a function that stops listening

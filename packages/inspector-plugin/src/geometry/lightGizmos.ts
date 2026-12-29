@@ -6,6 +6,7 @@ import {
 	Light3d,
 	type Renderable,
 } from "melonjs";
+import { parentOf } from "../scene/nodeKind.ts";
 import {
 	leaves,
 	type Projector,
@@ -150,25 +151,46 @@ function iconOf(
 }
 
 /**
- * The icons of every light a camera shows.
+ * The lights of a scene. Finding them goes through all of it: what draws
+ * their icons at each frame keeps them from one reading to the next.
  * @param world - the root container
- * @param camera - the camera they are seen through
- * @returns the icons, in renderer pixels
+ * @returns the lights
  */
-export function allLightIcons(world: Container, camera: Camera2d): LightIcon[] {
-	const icons: LightIcon[] = [];
-	const project = projector(camera, world);
+export function findLights(world: Container): (Light2d | Light3d)[] {
+	const lights: (Light2d | Light3d)[] = [];
 	leaves(
 		world,
 		(light) => {
-			const icon = iconOf(light, camera, project);
-			if (icon !== null) {
-				icons.push(icon);
-			}
+			lights.push(light);
 		},
 		isLight,
 		MAX_LIGHTS,
 	);
+	return lights;
+}
+
+/**
+ * The icons of the lights a camera shows.
+ * @param world - the root container
+ * @param camera - the camera they are seen through
+ * @param lights - the lights: those of the scene, unless they were found
+ * before. One that left the scene since has no icon.
+ * @returns the icons, in renderer pixels
+ */
+export function allLightIcons(
+	world: Container,
+	camera: Camera2d,
+	lights = findLights(world),
+): LightIcon[] {
+	const icons: LightIcon[] = [];
+	const project = projector(camera, world);
+	for (const light of lights) {
+		const icon =
+			parentOf(light) === undefined ? null : iconOf(light, camera, project);
+		if (icon !== null) {
+			icons.push(icon);
+		}
+	}
 	return icons;
 }
 
