@@ -6,7 +6,7 @@
 	"type": "module",
 	"sideEffects": [
 		"./src/polyfill/**",
-		"./build/index.js"
+		"./build/polyfill/**"
 	],
 	"keywords": [
 		"game-engine",
