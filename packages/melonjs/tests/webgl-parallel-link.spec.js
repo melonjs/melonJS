@@ -115,6 +115,22 @@ describe("linking in parallel during a warm-up", () => {
 		});
 	};
 
+	// A warm-up that stops settles within a few turns of the page, one that does
+	// not goes on for hundreds, until the links' time limit. Counted in turns
+	// and not in milliseconds, so that a busy machine makes no difference.
+	const expectSoon = async (warm) => {
+		const turns = async () => {
+			for (let turn = 0; turn < 100; turn++) {
+				await tasks(0);
+			}
+			return false;
+		};
+		const settled = warm.then(() => {
+			return true;
+		});
+		expect(await Promise.race([settled, turns()])).toBe(true);
+	};
+
 	const another = async () => {
 		const app = new Application(48, 48, {
 			parent: "screen",
@@ -428,9 +444,7 @@ describe("linking in parallel during a warm-up", () => {
 			};
 			/** it gave up at once, with `left` variants not finished */
 			const expectStopped = async (batcher, warm, left) => {
-				const start = performance.now();
-				await warm;
-				expect(performance.now() - start).toBeLessThan(1000);
+				await expectSoon(warm);
 				expect(linking(batcher).length).toBe(left);
 			};
 
@@ -778,13 +792,11 @@ describe("linking in parallel during a warm-up", () => {
 			gl.isContextLost = () => {
 				return true;
 			};
-			const start = performance.now();
 			try {
-				await warm;
+				await expectSoon(warm);
 			} finally {
 				delete gl.isContextLost;
 			}
-			expect(performance.now() - start).toBeLessThan(1000);
 			expect(tilesLinking().length).toBe(orientations.length);
 			done = true;
 			cold();

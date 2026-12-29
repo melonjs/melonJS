@@ -90,8 +90,9 @@ jobs:
       - run: pnpm i
       # No retry here. A run used to lose its browser page now and then, with no
       # test failing, and this step ran the suite a second time when it did. The
-      # cause is known and removed: see `keepModulesForTheRun` in
-      # packages/melonjs/vitest.config.ts. A lost page is a failure to look into.
+      # causes are known and removed: see `collectGarbageInWatchMode` in
+      # packages/melonjs/vitest.config.ts, and the patch of @vitest/browser in
+      # patches/. A lost page is a failure to look into.
       - run: pnpm test
       - run: pnpm -F @melonjs/matter-adapter test
       - run: pnpm -F @melonjs/planck-adapter test
