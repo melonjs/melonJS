@@ -56,10 +56,15 @@ function Reading(props: {
 	chars: number;
 	wide?: boolean;
 	hidden?: boolean;
+	className?: string;
 }) {
 	return (
 		<span
-			className={classes("mji-status-item", props.wide && "mji-wide-only")}
+			className={classes(
+				"mji-status-item",
+				props.wide && "mji-wide-only",
+				props.className,
+			)}
 			title={props.title}
 			hidden={props.hidden}
 		>
@@ -170,7 +175,10 @@ function AudioReading(props: { audio: AudioBackend; state: string | null }) {
 			: "The game's sounds play through Web Audio";
 	}
 	return (
-		<span className="mji-status-item mji-wide-only" title={title}>
+		<span
+			className="mji-status-item mji-status-audio mji-wide-only"
+			title={title}
+		>
 			{AUDIO_LABELS[props.audio]}
 			{held && (
 				<span className="mji-status-held">{` ${String(props.state)}`}</span>
@@ -207,6 +215,7 @@ export function StatusBar(props: {
 				title="How long the last update took"
 				text={fixed(state.updateTime, 1)}
 				chars={4}
+				className="mji-status-update"
 			/>
 			<Reading
 				label="ms draw"
@@ -227,6 +236,7 @@ export function StatusBar(props: {
 				text={count(state.drawn)}
 				chars={5}
 				wide
+				className="mji-status-drawn"
 			/>
 			<Reading
 				label="draw calls"

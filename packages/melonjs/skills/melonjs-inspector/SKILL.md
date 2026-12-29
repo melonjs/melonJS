@@ -159,7 +159,7 @@ Each row names where a person looks, and what to ask for the same.
 | a shader effect does nothing | **Effects**: `off: this renderer runs no shader (Canvas)`, `off: it has no WGSL source`, or just `off`; then its uniforms | `inspect(id).effects[n].status` |
 | a sound does not play | the Assets tab, Sounds: a clip not listed never loaded, and the console says why (`failed loading <name>: <reason>`). A listed clip silent until the first click or key press is waiting for it, by the autoplay policy, and starts on it (`melonjs-audio`) | `assets()`; through the MCP server, `console_messages` for `failed loading` or `could not play` |
 | an event never fires, or fires twice | the Events panel (`E`): the engine's events in order, with their values | `events({ filter })` |
-| the game is slow | the Profiler (`P`): update against draw time. Then Record: what each class costs | `await monitor({ seconds: 5, costs: true })`: `frameMs.p95`, `slowFrames`, then `costs` |
+| the game is slow | the Profiler (`P`): update against draw time. Then Record: what each class costs. Stopped, the average stays: ⤓ downloads it as JSON, to compare before and after a change | `await monitor({ seconds: 5, costs: true })`: `frameMs.p95`, `slowFrames`, then `costs` |
 | a change made it slower, or not | the same run before and after | `monitor()` twice: compare `fps`, `frameMs.average` and `p95` |
 | memory keeps growing | the profiler's memory graph: a line that only climbs | `monitor({ seconds: 30 })`: `heap.growthPerSecond`, and `assets` at both ends |
 | too many draw calls | the status bar's draw calls, climbing with the number of sprites: they are not batching (several images, not one atlas) | `monitor({ seconds })`, its `drawCalls` and `triangles` (WebGL and WebGPU), or `performance().drawCalls` with the inspector open |
@@ -176,7 +176,7 @@ Each row names where a person looks, and what to ask for the same.
 | where a node is in the tree | **Node**, `Path`: each part selects that ancestor | `inspect(id)`: `Path`, and `parent` |
 | which nodes have a body, an effect, animations, or come from the level | the marks at the end of the rows of the Scene dock: `B`, `fx`, `A`, `L` | `inspect(id)`: the sections it has |
 | a state that takes minutes of play to reach | the **Actions** tab, once the game added a button for it | `actions()`, then `await runAction(label)` |
-| the game cannot be played with the inspector open (mouse, touch controls) | turn **Pick** off in the toolbar: the pointer is the game's | `inspector.togglePick(false)` |
+| play the game with the inspector open (mouse, touch controls) | press Play: the pointer is the game's while it runs | `state.resume()` |
 
 For frame times and memory over a longer run, `melonjs-performance`. For
 driving the page and reading its console, `melonjs-testing`.
@@ -206,10 +206,11 @@ with a filter, and the stage's cameras after it. `[` and `]` (or the
 toolbar's arrows) go back and forward through what was selected.
 
 **Playing with it open.** The toolbar's **Pick** button says who the pointer
-belongs to. On, a click selects. Off, clicks, drags and touches go to the
-game, as with the inspector closed: press Play, and a game played with the
-mouse or with on-screen touch controls is played while the docks show its
-values. The Scene dock still selects. `pick: false` starts that way.
+belongs to. It is on while the game is paused: a click selects. It is off
+while the game runs: clicks, drags and touches go to the game, so one played
+with the mouse or with on-screen touch controls is played while the docks show
+its values, and the Scene dock still selects. Press Pick in a running game to
+select what moves. `pick: true` always selects, `pick: false` never does.
 
 **A large scene.** Marks at the end of a row say what its node has: `B` a
 body, `fx` shader effects, `A` animations, `L` placed by the level. The star
@@ -272,8 +273,9 @@ many files are watched, and nothing where none are. The option is not
 `inspector.watch(node, path)`, which keeps a value in the Watch panel.
 
 On a narrow screen the docks share a sheet under the game, behind tabs, and
-a pinch zooms. The Pick button stays in the top bar: off, a phone's game is
-played with its touch controls.
+a pinch zooms. Press Play, and a phone's game is played with its touch
+controls. The profiler and the Events panel take the sheet's place, and raising
+the sheet puts them away.
 
 ## A game's own values
 
@@ -351,7 +353,8 @@ was, the game resumed unless it was already paused. What to know:
 - **Hiding a node** sets its `visibilityLayer` to 0 until it is shown again
   or the inspector closes. It is the one thing it changes in the scene.
 - **The pointer on the canvas is the inspector's** while it is open and Pick
-  is on. Pick off, it listens to nothing there.
+  is on: while the game is paused, by its own menu too, unless changed. Pick
+  off, it listens to nothing there.
 - **A step runs the game** for whole frames, and leaves it paused where
   they took it. Nothing is put back: it is the game moving on.
 - **An action runs the game's own code**, when its button is clicked or
@@ -384,8 +387,8 @@ glTF.
 | the game stopped and the toolbar shows Play, though nobody paused it | the window, or the frame the game is in, lost focus: the engine pauses on blur. Click back in the game |
 | with the inspector open, dragging and the arrow keys do not move the view | the game is running: the camera is the game's until it is paused |
 | the inspector's key does nothing | a text field has the keyboard (one of its filters, or one of the page's), or the game uses `I`: pass `toggleKey`, or call `inspector.open()` |
-| on a touch screen, or with the mouse, the game cannot be played with the inspector open | Pick is on: every click and touch on the canvas selects. Turn **Pick** off in the toolbar (or `pick: false`, `inspector.togglePick(false)`), then Play |
-| a click on the game selects nothing, and the view cannot be dragged | Pick is off: the pointer is the game's. Turn it on in the toolbar, or select from the Scene dock |
+| on a touch screen, or with the mouse, the game cannot be played with the inspector open | the game is paused (press Play), or Pick was turned on for the running game: turn it off in the toolbar. Before inspector 0.5.0, Pick stayed on while the game ran |
+| a click on the game selects nothing, and the view cannot be dragged | Pick is off, as it is while the game runs: pause it, turn Pick on in the toolbar, or select from the Scene dock |
 | `step()` returns `false`, or the Step button is greyed | the game is not paused (pause it, or `step(n, { pause: true })`), or it is loading or its loop is stopped (`state.stop()`): `melonjs-scenes-and-state` |
 | after `step_frames`, `wait` and `monitor_game` see nothing move | the step left the game paused: pass `resume: true`, or keep stepping |
 | the `⧉` button does nothing, or `popOut()` returns `false` | the browser opened no window: its pop-up blocker (allow pop-ups for the page), a sandboxed frame, a host that gives only one window (an app's web view: put a pane back first), or `popOut` called with no click behind it. The dock and the status bar say which. Also false while the inspector is closed, and on a narrow screen |

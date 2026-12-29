@@ -46,6 +46,7 @@ const LOOK = {
 	events: false,
 	overlays: { bounds: false, shapes: true, velocity: false, lights: false },
 	pick: true,
+	pickRunning: false,
 	outline: true,
 	popouts: [],
 };
@@ -153,6 +154,7 @@ describe("what is kept from one load of the page to the next", () => {
 			open: false,
 			paused: true,
 			pick: true,
+			pickRunning: false,
 			outline: true,
 			popouts: [],
 			profiler: false,

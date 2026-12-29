@@ -24,7 +24,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
 - **back and forward** through what was selected, as a browser goes through its pages: two buttons of the toolbar, or `[` and `]`
 - **what the transform does**: where a renderable ends up once its containers have moved it, its rotation (in 3D, an angle about an axis: `90° about Y`), its scale (negative for a mirror), a skew, a flip, a move held by the matrix rather than by its position, and the matrix itself when it is not the identity
 - **click to select**: what is under the pointer, then on the next click what is under that; nothing needs registering for pointer events
-- **or play the game**: turn **Pick** off in the toolbar and the pointer and touches are the game's again, so a game played with the mouse or with on-screen touch controls is played with the docks showing its values
+- **or play the game**: press Play, and the pointer and touches are the game's again, so a game played with the mouse or with on-screen touch controls is played with the docks showing its values; pause it, and a click selects
 - **actions**: a game's own debug buttons (`inspector.addAction("Give 100 coins", ...)`), in an Actions tab beside the Inspector, where one can also be written on the spot, as a few lines of JavaScript the browser keeps for the page: see [Actions](#actions)
 - **a view of your own**: in 2D, drag to slide and wheel to zoom, past the camera's bounds; in 3D, drag to orbit, right-drag (or Shift) to slide, wheel to go closer
 - **a camera bar** on the viewport: closer, further, back to the game's view; the arrow keys, `+` and `−` move the view too
@@ -47,7 +47,7 @@ Press a key and the game pauses between two docks, as in a scene editor: the tre
   - **frame times**: a graph of what each frame's update and draw took, against the 60 frames a second line, with how many frames were slow
   - **draw calls and triangles**: what each frame asks of the graphics card (WebGL and WebGPU), the number that tells whether batching is working
   - **memory**: a graph of what the page holds where the browser tells (Chromium ones), and of what the loaded assets take where it does not (Safari, Firefox), with the pooled objects
-  - **cost by class**: press Record, and the `update` and the `draw` of every object are timed and summed by class, the dearest first, each with its own time and not its children's. A click on a class lists its instances in the Scene panel
+  - **cost by class**: press Record, and the `update` and the `draw` of every object are timed and summed by class, the dearest first, each with its own time and not its children's. A click on a class lists its instances in the Scene panel. Stopped, the average over the recording stays in the table, to be downloaded (⤓) or discarded (✕)
 - **a status bar** under the viewport: frame rate, the time the last update and the last draw took, how many renderables there are and how many are drawn, the draw calls of the last frame, the renderer (WebGPU, WebGL 2 or Canvas) and what the sounds play through (Web Audio or HTML5 Audio, with "suspended" while the browser holds them back until a click). A click on the renderer lists the others, to load the page again on one of them: see [Another renderer](#another-renderer)
 - works on the WebGPU, WebGL and Canvas renderers, and draws nothing into the game's frame
 - it reads the game and leaves it as it was: the camera, the pause, the pointer and whatever was hidden are given back when it closes. The exception is an action the game itself added, which does what the game wrote it to do
@@ -99,7 +99,7 @@ export default {
 
 Laid out as scene editors are: the play control in the middle of the top bar, with the Step button and the Pick toggle beside it and the way back through the selections on the left; on the left a dock with the Scene and the Assets behind tabs, on the right a dock with the Inspector and the game's Actions behind tabs, each resizable; the game between them, with a header for the view and the Overlays menu, an orientation gizmo in its top right corner in 3D, and under it a status bar, with the profiler's panel opening above that. Any of the docks' tabs, and the panels under the game, can be moved to a window of its own: see [Panes in their own window](#panes-in-their-own-window).
 
-On a narrow screen (a phone, or a narrow frame, under 760 CSS pixels) there is no room for a dock on each side of the game: the docks share a sheet under it, one at a time behind Scene and Inspector tabs. A tap on the tab in front lowers the sheet, and a tap on the game brings the Inspector forward. Rows and buttons are larger, for a finger. The top bar keeps to the play control, the Pick toggle and the way out: turn Pick off to play a game with its touch controls. The buttons that go back and forward through the selections are left out, for want of room.
+On a narrow screen (a phone, or a narrow frame, under 760 CSS pixels) there is no room for a dock on each side of the game: the docks share a sheet under it, one at a time behind Scene and Inspector tabs. A tap on the tab in front lowers the sheet, and a tap on the paused game brings the Inspector forward. The profiler and the Events panel take the sheet's place, and raising the sheet puts them away. Rows and buttons are larger, for a finger. The top bar keeps to the play control, the Pick toggle and the way out: press Play to play a game with its touch controls. The buttons that go back and forward through the selections are left out, for want of room.
 
 ## Panes in their own window
 
@@ -141,7 +141,7 @@ With a second screen, the game can have the first to itself. Six panes move out,
 
 A 2D trail is found on its ribbon, not in the empty part of its box. In a 3D scene a click finds meshes (`Mesh`, `Sprite3d`, the parts of a `GLTFModel`), and a floor that set `pickable` to false too: that flag keeps a mesh from the game's own picking, not from the inspector.
 
-With **Pick** off in the toolbar, none of the rows about the pointer apply: clicks, drags, the wheel and touches go to the game, and a node is selected from the Scene dock. The view is moved with the keys and the camera bar.
+**Pick**, in the toolbar, is on while the game is paused and off while it runs. Pressed, it changes that for the one or the other: turn it on in a running game to select what moves. With it off, none of the rows about the pointer apply: clicks, drags, the wheel and touches go to the game, and a node is selected from the Scene dock. The view is moved with the keys and the camera bar.
 
 While the game runs, the keyboard is the game's: of all these keys, only the one that opens and closes the inspector is read.
 
@@ -162,7 +162,7 @@ plugin.register(InspectorPlugin, "inspector", {
     restore: true,                // come back as it was after a reload (default: true)
     overlays: { shapes: true },   // drawn over the scene: bounds, shapes, velocity, lights; one left out keeps its default (default: the lights only)
     outline: false,               // leave the selection without its outline (default: true)
-    pick: false,                  // leave the pointer and touches to the game (default: true)
+    pick: false,                  // always leave the pointer and touches to the game; true: never (default: only while it runs)
     onSelect: (target) => {},  // called when the selection changes
 });
 ```
@@ -192,10 +192,10 @@ inspector.watch(player, "health");   // keep a value in view: see "Watching valu
 inspector.addAction("Give 100 coins", () => { game.coins += 100; });   // see "Actions"
 inspector.userActions.entries;       // the actions written in the Actions tab: set(action), remove(label), undoRemove()
 inspector.bookmarks.add(player);     // and remove(player), has(player), entries, clear()
-inspector.togglePick(false);         // the pointer is the game's; togglePick(true) takes it back
-inspector.isPicking;
+inspector.togglePick(false);         // the pointer is the game's, paused or running; togglePick(true) takes it back
+inspector.isPicking;                 // whether a click selects now
 inspector.hide(hud);                 // and show(hud), showAll(), isHidden(hud)
-inspector.recordCosts(true);         // time every object's update and draw, by class
+inspector.recordCosts(true);         // time every object's update and draw, by class; false stops, and keeps the recording in the profiler
 inspector.toggleProfiler();          // or toggleProfiler(true) / toggleProfiler(false)
 inspector.toggleEvents();            // the Events panel, the same way
 inspector.popOut("profiler");        // a pane in its own window: true when it is; call it from a click
@@ -217,6 +217,8 @@ The profiler answers the three questions a slow game raises.
 **Is it asking too much of the graphics card?** The engine batches what it draws, so what matters is not how many things are drawn but how many times the card is asked: the draw calls. A number that climbs with the number of sprites means they are not batching, usually because they come from different images rather than one atlas. Counted on WebGL and WebGPU, by listening in on the renderer while the inspector is open and while a monitoring runs; a Canvas renderer has none.
 
 **Which objects is it?** Press Record in the profiler. Every object's `update` and `draw` are timed and summed by class, each class with its own time (what a container spends in its children is theirs). Recording slows the game a little, so it is something to turn on to look and off again, and the page's clock is coarse (a tenth of a millisecond in most browsers), so a figure is an average over many calls: good for telling what is expensive from what is not. `inspector.recordCosts(true)` does the same from code.
+
+Press Record again to stop. The table then shows the average over the whole recording, which stays until it is discarded (✕), or until another is started. ⤓ downloads it as a JSON file, to keep or to compare with one made after a change: the versions and the renderer it was made with, `duration` in milliseconds, `frames`, `costs` (for each class, the most there were at once, and its `update` and `draw` in milliseconds a frame), and `samples`, the same four times a second along the way. These are times of the page's own code: what the graphics card then takes is told by the draw calls and the triangles.
 
 Memory is the last panel: what the page holds over time (a sawtooth is the garbage collector, a line that only climbs is a leak), and what the loaded assets take, which the Assets panel breaks down kind by kind and asset by asset.
 
@@ -637,7 +639,7 @@ A development build needs none of this.
 - **The game's own camera is moved**, not replaced, and only while the game is paused: its position, angles, zoom and what it followed are put back when the game runs again or the inspector closes. Its bounds are never changed.
 - **A step runs the game**: the Step button, `N`, `inspector.step()` or a program's `query.step()` run whole frames of the paused game, which moves on as it would running. The game has its own camera for those frames, where the last one left it, and the inspector's view is put back after.
 - **While the game runs** with the inspector open (the play button, or `pause: false`), the camera is the game's and so is the keyboard: the view keys do nothing, so that a game whose arrows walk the hero is not also sliding the view. Only the key that closes the inspector is read.
-- **The pointer does not reach the game** while the inspector is open and **Pick** is on, running or not: a click selects. With Pick off (the toolbar's button, the `pick` option, `togglePick(false)`), the inspector listens to nothing on the canvas: clicks, drags, the wheel and touches are the game's, as with the inspector closed. It is remembered across a reload.
+- **The pointer does not reach the game** while the inspector is open and **Pick** is on: a click selects. It is on while the game is paused and off while it runs, unless changed (the toolbar's button, the `pick` option, `togglePick()`). With Pick off, the inspector listens to nothing on the canvas: clicks, drags, the wheel and touches are the game's, as with the inspector closed. It is remembered across a reload.
 - **An action runs the game's own code**: what a game added with `addAction`, or what was written in the Actions tab, when its button is clicked or a program calls `runAction`. What it changes is the game's business, and is not put back on closing.
 - **Hiding a node** uses the engine's own way of keeping something off a camera: it is put on no visibility layer (`visibilityLayer = 0`), which no camera draws, with everything in it. Its opacity is not touched, it is not drawn at all, and it still updates, collides and receives pointer events. Its own layers are put back when it is shown again or the inspector closes. It is the one thing the inspector changes in the scene.
 - **It listens to the engine's events** from the moment it is registered, to list them in the Events panel: a listener on each, which keeps a line of text. Those published every frame are not listened to unless asked for.

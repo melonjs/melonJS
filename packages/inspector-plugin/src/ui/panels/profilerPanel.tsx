@@ -27,6 +27,10 @@ const COST_ROWS = 12;
 export interface ProfilerActions {
 	/** start measuring what each class costs, or stop */
 	onRecord: (record: boolean) => void;
+	/** save what was recorded to a file */
+	onDownload: () => void;
+	/** let go of what was recorded */
+	onDiscard: () => void;
 	/** a class of the cost table was clicked: show its instances */
 	onClass: (name: string) => void;
 }
@@ -285,7 +289,8 @@ function MemoryLegend(props: { data: ProfilerData }) {
 	);
 }
 
-// what each class costs: measured only while asked for
+// what each class costs: measured only while asked for, and kept once
+// stopped until it is discarded
 function Costs(props: {
 	data: ProfilerData;
 	actions: ProfilerActions;
@@ -294,6 +299,7 @@ function Costs(props: {
 	const { data, actions } = props;
 	useStore(data);
 	const recording = data.isRecording;
+	const { recorded } = data;
 	const rows = data.costs.slice(0, COST_ROWS);
 	const dearest = Math.max(
 		(rows.at(0)?.update ?? 0) + (rows.at(0)?.draw ?? 0),
@@ -305,9 +311,33 @@ function Costs(props: {
 			<div className="mji-graph-legend">
 				<b>Cost by class</b>
 				<span className="mji-spacer" />
+				{recorded !== null && (
+					<>
+						<Button
+							className="mji-cost-button"
+							title="Download this recording, as a JSON file"
+							label="Download the recording"
+							onClick={actions.onDownload}
+						>
+							⤓
+						</Button>
+						<Button
+							className="mji-cost-button"
+							title="Discard this recording"
+							label="Discard the recording"
+							onClick={actions.onDiscard}
+						>
+							✕
+						</Button>
+					</>
+				)}
 				<Button
 					className="mji-record"
-					title="Measure the update and the draw of every object, by class (it slows the game a little while it does)"
+					title={
+						recorded === null
+							? "Measure the update and the draw of every object, by class (it slows the game a little while it does)"
+							: "Record again, in place of this recording"
+					}
 					pressed={recording}
 					onClick={() => {
 						actions.onRecord(!recording);
@@ -318,6 +348,11 @@ function Costs(props: {
 				{props.corner}
 			</div>
 			<div className="mji-cost-rows">
+				{recorded !== null && (
+					<div className="mji-graph-note mji-cost-length">
+						{`average of ${count(recorded.frames)} frames, ${fixed(recorded.duration / 1000, 1)} s`}
+					</div>
+				)}
 				{rows.length === 0 && (
 					<div className="mji-graph-note mji-cost-hint">
 						Record to see which classes take the time.

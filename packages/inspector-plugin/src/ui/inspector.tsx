@@ -1,6 +1,7 @@
 import type { UserActions } from "../actions/userActions.ts";
 import type { EventLog } from "../events/eventLog.ts";
 import type { ProfilerData } from "../perf/profilerData.ts";
+import { saveJson } from "../util/saveFile.ts";
 import type { Cell, Store } from "../util/store.ts";
 import type { CameraHold } from "../view/cameraHold.ts";
 import type { BarsModel } from "./bars/barsModel.ts";
@@ -99,6 +100,15 @@ function BottomStrip(props: { ui: InspectorUi }) {
 						actions={{
 							onRecord: (record) => {
 								ui.commands.recordCosts(record);
+							},
+							onDownload: () => {
+								const { recorded } = ui.profiler;
+								if (recorded !== null) {
+									saveJson(recorded.fileName, recorded.report());
+								}
+							},
+							onDiscard: () => {
+								ui.profiler.discardRecording();
 							},
 							onClass: (name) => {
 								// the instances of that class, in the Scene panel

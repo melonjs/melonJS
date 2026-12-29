@@ -4,6 +4,15 @@
 
 ### Added
 - Toolbar: the version of the inspector is shown next to its name
+- Profiler: a stopped recording of the cost by class stays, averaged over its length, until it is discarded. It can be downloaded as a JSON file
+
+### Changed
+- Pick: it is now on while the game is paused and off while it runs, so that a game played with the mouse or by touch can be played with the inspector open. The button, or `pick: true`, still selects in a running game
+
+### Fixed
+- Narrow screen (a phone): the profiler and the Events panel no longer run over the Scene and Inspector docks, nor squeeze the game. The panel and the docks take turns under the game
+- Shortcuts: the ✕ of the list closes it. Clicks went through the list
+- Status bar: the Profiler button is no longer cut off when the docks leave little room
 
 ## [0.4.1] - _2026-12-27_
 

@@ -152,9 +152,10 @@ export interface InspectorPluginOptions {
 	consoleHandle?: string | false;
 	/**
 	 * Whether a click on the game selects while the inspector is open: the
-	 * toolbar's Pick button. `false` leaves the pointer and touches to the
-	 * game, for one that is played with them; the Scene dock still selects.
-	 * @default true
+	 * toolbar's Pick button. Left out, it does while the game is paused, and
+	 * the pointer and touches are the game's while it runs. `true` selects
+	 * while it runs too, and `false` always leaves them to the game; the Scene
+	 * dock still selects.
 	 */
 	pick?: boolean;
 	/**
