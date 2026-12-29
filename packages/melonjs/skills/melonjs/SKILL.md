@@ -257,7 +257,7 @@ plugin.register(DebugPanelPlugin, "debugPanel");
 ```
 
 A tool for development only is imported behind `import.meta.env.DEV`, so it
-stays out of the production build. The inspector needs melonJS 20.21 or later;
+stays out of the production build. The inspector needs melonJS 20.25 or later;
 it lists the loaded assets whenever it is registered (`loader.getAssetList()`),
 and registered before `loader.preload` it also knows where each one came from:
 

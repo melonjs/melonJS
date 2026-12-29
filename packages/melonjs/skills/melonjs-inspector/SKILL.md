@@ -25,7 +25,7 @@ const inspector = plugin.cache.inspector;
 ```
 
 Register it **before `loader.preload`**: where each asset came from is known
-only from seeing it load. It needs melonJS 20.21 or later. Keep it out of a production build:
+only from seeing it load. It needs melonJS 20.25 or later. Keep it out of a production build:
 
 ```js
 if (import.meta.env.DEV) {

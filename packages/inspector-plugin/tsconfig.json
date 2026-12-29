@@ -11,6 +11,7 @@
 		"vitest.config.ts",
 		"scripts",
 		"visual",
-		"vitest.mcp.config.ts"
+		"vitest.mcp.config.ts",
+		"vitest.oldest.config.ts"
 	]
 }

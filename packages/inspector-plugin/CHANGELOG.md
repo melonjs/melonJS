@@ -1,12 +1,13 @@
 # Changelog
 
-## [0.5.0] - _unreleased_
+## [0.5.0] - _2026-12-29_
 
 ### Added
 - Toolbar: the version of the inspector is shown next to its name
 - Profiler: a stopped recording of the cost by class stays, averaged over its length, until it is discarded. It can be downloaded as a JSON file
 
 ### Changed
+- Requires melonJS **20.25.0 or later**, the oldest version all of it works with. It accepted 20.21, where it failed to start
 - Pick: it is now on while the game is paused and off while it runs, so that a game played with the mouse or by touch can be played with the inspector open. The button, or `pick: true`, still selects in a running game
 
 ### Performance

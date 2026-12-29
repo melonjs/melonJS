@@ -311,6 +311,9 @@ importers:
       melonjs:
         specifier: workspace:*
         version: link:../melonjs
+      melonjs-oldest:
+        specifier: npm:melonjs@20.25.0
+        version: melonjs@20.25.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -2871,6 +2874,9 @@ packages:
   media-typer@1.1.1:
     resolution: {integrity: sha512-yz3xRaG20c6/BOzvYoDaGtPmGscs7YivItZEEqe6GbwNfHuxu9YNmvnEkMzKldAGY4/80pRcQRZSEnhquk9XuQ==}
     engines: {node: '>= 0.8'}
+
+  melonjs@20.25.0:
+    resolution: {integrity: sha512-QstDNhrnnbFhn7CTAmhQPBbOMUTfVunZ6+pK49nckTgGmc3qTeIr15FFnln3+d7/m3n6/UQKxDVc4vMgUQHEIA==}
 
   meow@14.1.0:
     resolution: {integrity: sha512-EDYo6VlmtnumlcBCbh1gLJ//9jvM/ndXHfVXIFrZVr6fGcwTUyCTFNTLCKuY3ffbK8L/+3Mzqnd58RojiZqHVw==}
@@ -6009,6 +6015,8 @@ snapshots:
   mdurl@2.0.0: {}
 
   media-typer@1.1.1: {}
+
+  melonjs@20.25.0: {}
 
   meow@14.1.0: {}
 

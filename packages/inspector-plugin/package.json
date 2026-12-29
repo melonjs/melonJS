@@ -58,7 +58,7 @@
 		"playwright-core": "^1.66.1"
 	},
 	"peerDependencies": {
-		"melonjs": ">=20.21.0"
+		"melonjs": ">=20.25.0"
 	},
 	"devDependencies": {
 		"@modelcontextprotocol/sdk": "^1.32.3",
@@ -68,6 +68,7 @@
 		"concurrently": "^9.2.1",
 		"esbuild": "^0.28.2",
 		"melonjs": "workspace:*",
+		"melonjs-oldest": "npm:melonjs@20.25.0",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
 		"tsconfig": "workspace:*",
@@ -85,11 +86,12 @@
 		"clean": "tsx scripts/clean.ts",
 		"types": "tsc --project tsconfig.build.json && tsx ../../scripts/check-plugin-types.ts @modelcontextprotocol/sdk zod",
 		"tsc:watch": "tsc --project tsconfig.build.json --watch --noUnusedParameters false --noUnusedLocals false --preserveWatchOutput",
-		"test": "vitest run && vitest run --config vitest.mcp.config.ts",
+		"test": "vitest run && pnpm test:oldest && pnpm test:mcp",
 		"test:types": "tsc",
 		"lint": "eslint .",
 		"visual": "vite --config visual/vite.config.ts",
 		"sweep": "node visual/sweep.mjs",
+		"test:oldest": "vitest run --config vitest.oldest.config.ts",
 		"test:mcp": "vitest run --config vitest.mcp.config.ts"
 	}
 }
