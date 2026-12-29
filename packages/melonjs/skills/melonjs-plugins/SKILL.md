@@ -86,7 +86,7 @@ import { InspectorPlugin } from "@melonjs/inspector-plugin";
 plugin.register(InspectorPlugin, "inspector");   // before loader.preload; toggle key: I
 ```
 
-It needs melonJS 20.21 or later, and stays out of a production build, as
+It needs melonJS 20.25 or later, and stays out of a production build, as
 the debug panel does. **`melonjs-inspector` covers it**: what to look at for
 each kind of problem, the query API, its options and its symptoms.
 

@@ -60,7 +60,7 @@ It complements the [debug plugin](https://www.npmjs.com/package/@melonjs/debug-p
 npm install melonjs @melonjs/inspector-plugin
 ```
 
-It needs melonJS 20.21 or later.
+It needs melonJS 20.25 or later.
 
 ## Use
 
