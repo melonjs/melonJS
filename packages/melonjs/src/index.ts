@@ -129,6 +129,10 @@ import WebGPUQuadBatcher from "./video/webgpu/batchers/quad_batcher.js";
 import WebGPUBatcher from "./video/webgpu/batchers/webgpu_batcher.js";
 import WebGPURenderer from "./video/webgpu/webgpu_renderer.js";
 
+// the default application: the most recently *initialized* `Application`
+// registers itself here at the end of `init()`, so `game` is undefined
+// until the first `init()` resolves
+export { game } from "./application/application.ts";
 export * from "./application/scaleMethods.ts";
 export * from "./application/settings.ts";
 // export all utility function
@@ -290,6 +294,11 @@ export type {
 	InstancedMeshSettings,
 } from "./renderable/instanced_mesh.js";
 export type { MeshSettings } from "./renderable/mesh.js";
+export type {
+	GlyphEffect,
+	GlyphEffectContext,
+	GlyphEffectOutput,
+} from "./renderable/text/glypheffect.ts";
 export type { Paint } from "./renderable/ui/panelpaint.js";
 export type {
 	ProgressBarDirection,
@@ -319,6 +328,12 @@ export type {
 	UITextButtonSettings,
 	UITextButtonSkin,
 } from "./renderable/ui/uitextbutton.js";
+/**
+ * initialize the melonJS library.
+ * Creating an {@link Application} does it: call it only to use the engine
+ * without one.
+ */
+export { boot, initialized } from "./system/bootstrap.ts";
 export * as device from "./system/device.js";
 export * as event from "./system/event.ts";
 // and the two types it names, so a game can declare a field holding one
@@ -330,8 +345,18 @@ export type {
 	SaveAPI,
 	SaveStorage,
 } from "./system/save.ts";
+export type { EasingFunction } from "./tweens/easing.ts";
+export type { InterpolationFunction } from "./tweens/interpolation.ts";
+export type {
+	OnCompleteCallback,
+	OnStartCallback,
+	OnUpdateCallback,
+	TweenValueCallback,
+} from "./tweens/tween.ts";
 export * as utils from "./utils/utils.ts";
 export * from "./version.ts";
+export type { Topology } from "./video/gpu/topology.ts";
+export type { VertexFormat } from "./video/gpu/vertexformat.ts";
 export type {
 	NoiseTexture2dBakeSettings,
 	NoiseTexture2dSettings,
@@ -462,30 +487,3 @@ export {
 	WebGPURenderer,
 	World,
 };
-
-// the default application: the most recently *initialized* `Application`
-// registers itself here at the end of `init()`, so `game` is undefined
-// until the first `init()` resolves
-export { game } from "./application/application.ts";
-/**
- * initialize the melonJS library.
- * Creating an {@link Application} does it: call it only to use the engine
- * without one.
- */
-export { boot, initialized } from "./system/bootstrap.ts";
-
-export type {
-	GlyphEffect,
-	GlyphEffectContext,
-	GlyphEffectOutput,
-} from "./renderable/text/glypheffect.ts";
-export type { EasingFunction } from "./tweens/easing.ts";
-export type { InterpolationFunction } from "./tweens/interpolation.ts";
-export type {
-	OnCompleteCallback,
-	OnStartCallback,
-	OnUpdateCallback,
-	TweenValueCallback,
-} from "./tweens/tween.ts";
-export type { Topology } from "./video/gpu/topology.ts";
-export type { VertexFormat } from "./video/gpu/vertexformat.ts";
