@@ -10,6 +10,10 @@ export default defineConfig({
 	// asset paths rely on
 	trailingSlash: "always",
 	devToolbar: { enabled: false },
+	// the addresses of examples that were renamed
+	redirects: {
+		"/graphics/": `${process.env.VITE_BASE_PATH || "/"}primitives/`,
+	},
 	integrations: [
 		react({
 			// Tiled writes its tilesets as `.tsx`: XML, not React
