@@ -8,6 +8,39 @@
 const VERTICAL_TOLERANCE = 0.1;
 
 /**
+ * Whether a gradient goes (nearly) straight down, and may start again with each
+ * line: a horizontal one has nothing to say about lines, and a diagonal one was
+ * authored for the whole block.
+ * @param {Gradient} gradient - the gradient
+ * @returns {boolean} true if it does
+ * @ignore
+ * @internal
+ */
+export function isDownward(gradient) {
+	const [x0, y0, x1, y1] = gradient.coords;
+	return (
+		gradient.type === "linear" &&
+		y0 !== y1 &&
+		Math.abs(x1 - x0) <= Math.abs(y1 - y0) * VERTICAL_TOLERANCE
+	);
+}
+
+/**
+ * Whether every letter has the same colors wherever it is on its line: the
+ * gradient goes straight down, and starts again with each line.
+ * @param {Gradient} gradient - the gradient
+ * @param {number} lines - how many lines there are
+ * @param {boolean} perLine - whether a vertical gradient starts again with each line
+ * @returns {boolean} true if it does
+ * @ignore
+ * @internal
+ */
+export function isSameAlongLine(gradient, lines, perLine) {
+	const [x0, , x1] = gradient.coords;
+	return isDownward(gradient) && x0 === x1 && (perLine || lines <= 1);
+}
+
+/**
  * The fill style a bake should use: a flat colour, the gradient as authored,
  * or — for a multi-line label under `gradientPerLine` — one gradient spanning
  * the whole block with the caller's stops REPEATED once per line.
@@ -30,21 +63,15 @@ function resolveFill(context, style) {
 	}
 
 	const lines = style._text?.length ?? 1;
-	if (
-		style.gradientPerLine !== true ||
-		lines <= 1 ||
-		gradient.type !== "linear"
-	) {
+	if (style.gradientPerLine !== true || lines <= 1) {
 		return gradient.toCanvasGradient(context);
 	}
 
-	const [x0, y0, x1, y1] = gradient.coords;
-	const span = y1 - y0;
-	// only a (near) vertical ramp repeats: a horizontal one has nothing to say
-	// about lines, and a diagonal one was authored for the whole block
-	if (span === 0 || Math.abs(x1 - x0) > Math.abs(span) * VERTICAL_TOLERANCE) {
+	if (!isDownward(gradient)) {
 		return gradient.toCanvasGradient(context);
 	}
+	const [x0, y0, x1, y1] = gradient.coords;
+	const span = y1 - y0;
 
 	const lineHeight = style.metrics.lineHeight();
 	const blockHeight = lines * lineHeight;

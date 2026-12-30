@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { Matrix3d } from "../src/index.js";
 import VertexArrayBuffer from "../src/video/buffer/vertex.js";
+import { expandLinesToTriangles as expand } from "../src/video/gpu/primitives.ts";
 
 describe("VertexArrayBuffer", () => {
 	// 6-float layout: x, y, z, u/nx, v/ny, tint — matches PrimitiveBatcher's
@@ -208,31 +210,21 @@ describe("lineWidth expansion", () => {
 	// post-PR-A (19.7). Normals live at slots 3 and 4.
 	const VERTEX_SIZE = 6;
 
-	function expandLinesToTriangles(vertexData, verts, vertexCount) {
-		for (let i = 0; i < vertexCount; i += 2) {
-			const from = verts[i];
-			const to = verts[i + 1];
-
-			const dx = to.x - from.x;
-			const dy = to.y - from.y;
-			const len = Math.sqrt(dx * dx + dy * dy);
-
-			if (len === 0) {
-				continue;
-			}
-
-			const nx = -dy / len;
-			const ny = dx / len;
-
-			vertexData.push(from.x, from.y, 0, nx, ny, 0xffffffff);
-			vertexData.push(from.x, from.y, 0, -nx, -ny, 0xffffffff);
-			vertexData.push(to.x, to.y, 0, -nx, -ny, 0xffffffff);
-
-			vertexData.push(from.x, from.y, 0, nx, ny, 0xffffffff);
-			vertexData.push(to.x, to.y, 0, -nx, -ny, 0xffffffff);
-			vertexData.push(to.x, to.y, 0, nx, ny, 0xffffffff);
-		}
-	}
+	const expandLinesToTriangles = (vertexData, verts, vertexCount) => {
+		expand(
+			vertexData,
+			new Matrix3d(),
+			verts,
+			vertexCount,
+			0xffffffff,
+			0,
+			2,
+			"miter",
+			10,
+			[],
+			() => {},
+		);
+	};
 
 	it("should expand one line pair into 6 vertices (2 triangles)", () => {
 		const vertexData = new VertexArrayBuffer(VERTEX_SIZE, 256);
@@ -246,7 +238,7 @@ describe("lineWidth expansion", () => {
 		expect(vertexData.vertexCount).toBe(6);
 	});
 
-	it("should expand multiple line pairs independently", () => {
+	it("should expand each line pair, joined or not", () => {
 		const vertexData = new VertexArrayBuffer(VERTEX_SIZE, 256);
 		const verts = [
 			{ x: 0, y: 0 },

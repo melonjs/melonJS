@@ -435,7 +435,26 @@ the global alpha (times the tint) alone, and `getGlobalAlpha()` never moves with
 `setColor`. So to fade a translucent shape, lower the global alpha and keep the
 colour; folding the colour's alpha into `setGlobalAlpha` as well counts it twice.
 
-`lineWidth`, `lineJoin`, the colour and the global alpha are all part of what
+**Curves stay round at any scale** (from 20.26): circles, rounded corners and
+the curves of a path are drawn as short lines, as many as the pixels they cover
+ask for, the current transform and the camera's zoom included. A path keeps the
+lines it was built with: scale first, then build it.
+
+**Outlines follow the HTML standard for a 2D context, on every renderer:**
+
+- `lineJoin` is `"miter"` (pointed, the default), `"round"` or `"bevel"`. Before
+  20.26 WebGL and WebGPU ignored it, and only rounded the corners of rectangles
+  and polygons.
+- `miterLimit` (10 by default, 20.26 and later) is how far the tip of a miter may
+  be, in half line widths, before the corner is cut flat. Lower it when a sharp
+  corner shoots a long point; 2 keeps right angles pointed.
+- `setLineDash([10, 6])` dashes every outline, `setLineDash([])` stops it. It is
+  not only for lines: before 20.26 WebGL and WebGPU left rectangles, ellipses and
+  arcs solid.
+- A path that comes back to its start has a corner there once it is closed, with
+  `closePath()` (or `Z` in an SVG path).
+
+`lineWidth`, `lineJoin`, `miterLimit`, the colour and the global alpha are all part of what
 `save()` / `restore()` keep, and every renderable's `draw()` runs between the
 two, so set them freely there: the next renderable gets them back.
 
@@ -453,18 +472,41 @@ fill/stroke` for anything else.
 
 ### Paths and SVG strings
 
-For any other outline, build a path on the renderer's own `renderer.path2D`,
-then call `fill()` / `stroke()` with no argument:
+A shape is drawn at once, or added to a path, and the name says which:
+
+| | at once: `fill` or `stroke` in the name | added to the path: the bare name, as in the HTML standard |
+| --- | --- | --- |
+| rectangle | `fillRect`, `strokeRect` | `rect` |
+| rounded rectangle | `fillRoundRect`, `strokeRoundRect` | `roundRect` |
+| arc, circle | `fillArc`, `strokeArc` | `arc` (20.26) |
+| ellipse | `fillEllipse`, `strokeEllipse` | `ellipse` (20.26) |
+| line | `strokeLine` | `lineTo` |
+| corner, curves | | `arcTo`, `quadraticCurveTo`, `bezierCurveTo` |
+
+Use the first for a plain shape. For any other outline, build a path: start it
+with `beginPath()`, place the pen with `moveTo()`, add to it, and close it with
+`closePath()`. Nothing is drawn until `fill()` or `stroke()` is called with no
+argument. Do not call a `fill…` or `stroke…` method while building one: it may
+reset the path. Before 20.26, build a path with an arc on `renderer.path2D`.
 
 ```js
-renderer.path2D.parseSVGPath("M 50 0 L 100 100 L 0 100 Z");
+// a pie: from its center, round, and back to it
 renderer.setColor("#4CAF50");
+renderer.beginPath();
+renderer.moveTo(50, 50);
+renderer.arc(50, 50, 40, 0.5, Math.PI * 2 - 0.5);
+renderer.closePath();
 renderer.fill();
 ```
 
-`renderer.path2D` also takes the methods of the browser's `Path2D`
-(`beginPath`, `moveTo`, `lineTo`, `arc`, `arcTo`, `ellipse`, `rect`,
-`roundRect`, `quadraticCurveTo`, `bezierCurveTo`, `closePath`).
+An SVG path string goes on the renderer's own `renderer.path2D`, which has the
+same methods. Build a path with one or the other, not both: with Canvas, what is
+on `path2D` is drawn alone.
+
+```js
+renderer.path2D.parseSVGPath("M 50 0 L 100 100 L 0 100 Z");
+renderer.fill();
+```
 
 - **Every `moveTo`, every `M`, starts a sub-path, and filled, each one after
   the first is a HOLE**: a donut, the counter of an "O". Wind a hole the
@@ -479,12 +521,58 @@ renderer.fill();
   the browser's own, which `fill()` / `stroke()` refuse as invalid geometry:
   use `renderer.path2D`.
 
-`Gradient` gives linear and radial fills, built with
-`renderer.createLinearGradient(x0, y0, x1, y1)` /
-`createRadialGradient(x0, y0, r0, x1, y1, r1)` and then handed to
-`renderer.setColor(gradient)`. `NoiseTexture2d` generates cellular and simplex
-noise — including seamless tiling and `asNormalMap` — so you rarely need to ship
-noise PNGs.
+### Gradients
+
+`renderer.createLinearGradient(x0, y0, x1, y1)` and
+`renderer.createRadialGradient(x0, y0, r0, x1, y1, r1)` make a `Gradient`, which
+`setColor` takes like a color. It fills every shape and path, on every renderer,
+and follows the HTML standard for a 2D context:
+
+```js
+onActivateEvent() {
+    // once: a soft light, of a radius of 100 around the origin
+    this.glow = this.parentApp.renderer.createRadialGradient(0, 0, 0, 0, 0, 100);
+    this.glow.addColorStop(0, "rgba(255, 220, 140, 1)");
+    this.glow.addColorStop(1, "rgba(255, 220, 140, 0)");
+}
+
+draw(renderer) {
+    // moved and sized by the transform, not by its coordinates
+    renderer.translate(this.pos.x, this.pos.y);
+    renderer.scale(this.size, this.size);
+    renderer.setColor(this.glow);
+    renderer.fillRect(-100, -100, 200, 200);
+}
+```
+
+- **Its coordinates are those of the drawing, not those of the shape**: `(0, 0)`
+  is the renderer's current origin, and the current transform applies to it.
+- Before the first stop, the color is that of the first stop. After the last
+  one, it is that of the last. With no stops, or with two ends that are the
+  same, nothing shows.
+- A radial gradient paints the cone between its two circles. Past the end circle
+  it goes on in its last color: give that one no alpha for a light that ends.
+- **Make it once, not in `draw()`.** On WebGL and WebGPU a gradient is painted on
+  a small canvas, then drawn as an image. From 20.26 one that does not change,
+  over an area that does not change, is painted once; a new one, a stop added or
+  another area paints it again. To move, turn, size or fade one, use
+  `translate`, `rotate`, `scale` and `setGlobalAlpha`, as above: it is not
+  painted again. One made anew each frame still works, for the few that need it.
+- **To fade one into another**, such as the sky at dawn into the sky of the day,
+  draw both and raise the global alpha of the second, rather than changing stops.
+- **It is painted at 256 by 256 pixels at most** there, and stretched. Smooth
+  colors do not show it; two stops at the same place, for a hard edge, do.
+- Fade to the same color with no alpha (`rgba(255, 220, 140, 0)`), not to
+  `transparent`, which is black.
+- `gradient.getColorAt(position, color)` reads a color of it, for a tint or a
+  light that changes with time.
+- Letters take one too: `fillStyle` of `Text`, and of `BitmapText` from 20.26
+  (see `melonjs-ui-and-text`).
+
+### Noise
+
+`NoiseTexture2d` generates cellular and simplex noise — including seamless
+tiling and `asNormalMap` — so you rarely need to ship noise PNGs.
 
 Two things to get right when one is animated:
 
@@ -638,12 +726,15 @@ const data = await rt.toImageData(0, 0, w, h);
 | camera drag jumps around | using world (`gameWorldX`) instead of screen (`gameScreenX`) coordinates |
 | after a window resize, a camera that follows nothing jumps to the top left of the level | before 20.22 a resize reset the bounds and pulled the camera there before the level set them back: update; bounds of your own are re-applied on `VIEWPORT_ONRESIZE`, not `CANVAS_ONRESIZE`, which runs after the camera has gone back |
 | `colorMatrix` does nothing | it is a shader effect — inert on the Canvas renderer |
+| a gradient shows one flat color | its coordinates are not those of the shape: they are in the space the shape is drawn in |
+| many gradients are slow, in Safari above all | they are painted every frame: made in `draw()`, or drawn over an area that changes. Make them once and move them with the transform |
 | custom drawing appears at the origin | `draw()` not reading `this.pos` |
 | custom drawing offset by half its size | centred `anchorPoint` not zeroed |
 | `setLineWidth` is not a function | it is the `lineWidth` property |
 | after a translucent `setColor`, images, later colours and the next renderables come out faded (WebGL / WebGPU) | before 20.13 the colour's alpha leaked into the global alpha; update |
 | a translucent colour comes out fainter than asked | its alpha folded into `setGlobalAlpha` as well, so it counts twice |
 | a `lineWidth` set in one `draw()` thickens everything drawn after it (WebGL / WebGPU) | before 20.13 `restore()` did not put `lineWidth` back; update, or put it back yourself |
+| a thick path has a notch where it starts and ends | it is not closed: `closePath()` before `stroke()` |
 | `fillArc` with the end angle before the start fills the wrong part of the circle (WebGL / WebGPU) | before 20.13 the GPU renderers did not wrap the angles like Canvas; update |
 | a minimap's `worldToLocal` / `localToWorld` are off by the level's centring offset | before 20.13 they applied `world.pos`, which a non-default camera does not draw; update |
 | clipping in the wrong place inside a container | container clips in local coordinates, after its own translate |

@@ -50,8 +50,7 @@ function createMockDevice() {
  * Device-free units of the WebGPU 2D pipeline — the pure CPU pieces
  * (key normalization, staging math) that must hold on every runner,
  * with or without a GPU. The device-dependent draw paths are covered by
- * webgpu_renderer.spec.js behind the availability skip, and visually by
- * the Hello WebGPU example.
+ * webgpu_renderer.spec.js behind the availability skip.
  */
 describe("WebGPU pipeline (device-free units)", () => {
 	describe("blend-mode key normalization (GL-backend parity)", () => {

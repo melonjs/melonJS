@@ -17,7 +17,6 @@
 	"gltf": ["WebGPU", "WebGL"],
 	"gltf-character": ["WebGPU", "WebGL"],
 	"gradients": ["WebGPU", "WebGL", "Canvas"],
-	"graphics": ["WebGPU", "WebGL", "Canvas"],
 	"ground-shadows": ["WebGPU", "WebGL"],
 	"hdr": ["WebGPU", "WebGL"],
 	"heat-haze": ["WebGPU", "WebGL", "Canvas"],
@@ -48,6 +47,7 @@
 	"plinko-planck": ["WebGPU", "WebGL", "Canvas"],
 	"pocket-racers": ["WebGPU", "WebGL", "Canvas"],
 	"pool-matter": ["WebGPU", "WebGL", "Canvas"],
+	"primitives": ["WebGPU", "WebGL", "Canvas"],
 	"raptor-rush": ["WebGPU", "WebGL"],
 	"ropes-and-joints": ["WebGPU", "WebGL", "Canvas"],
 	"shader-effects": ["WebGPU", "WebGL", "Canvas"],
@@ -68,6 +68,5 @@
 	"ui": ["WebGPU", "WebGL", "Canvas"],
 	"video": ["WebGPU", "WebGL", "Canvas"],
 	"water-overworld": ["WebGPU", "WebGL", "Canvas"],
-	"webgpu": ["WebGPU", "WebGL", "Canvas"],
 	"whac-a-mole": ["WebGPU", "WebGL", "Canvas"]
 }

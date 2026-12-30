@@ -17,23 +17,15 @@ import {
 import { isAdvancedBlendMode, reportedBlendMode } from "../blendmodes.js";
 import AmbientLightEffect from "../effects/ambientlight.js";
 import RadialGradientEffect from "../effects/radialGradient.ts";
+import GPURenderer from "../gpu/gpurenderer.ts";
 import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
-import { Gradient } from "../gradient.js";
-import Renderer from "./../renderer.js";
 import { clearValueOf } from "../rendertarget/clearvalue.ts";
 import RenderTargetPool from "../rendertarget/render_target_pool.js";
 import WebGLRenderTarget from "../rendertarget/webglrendertarget.js";
 import { createAtlas, TextureAtlas } from "./../texture/atlas.js";
 import TextureCache from "./../texture/cache.js";
 import { FrameTexture } from "./../texture/frametexture.js";
-import { dashPath, dashSegments } from "../utils/dash.js";
-import { pointsBox } from "../utils/pixel_snap.js";
-import {
-	arcSweep,
-	generateJoinCircles,
-	generateTriangleFan,
-} from "../utils/tessellation.js";
 import WebGLAdvancedBlend from "./advancedblend.js";
 import { WebGLBatcher } from "./batchers/batcher.js";
 import LitMeshBatcher from "./batchers/lit_mesh_batcher";
@@ -126,7 +118,7 @@ const EFFECT_DRAWS_SHARE = 4;
  * a WebGL renderer object
  * @category Rendering
  */
-export default class WebGLRenderer extends Renderer {
+export default class WebGLRenderer extends GPURenderer {
 	/**
 	 * @param {ApplicationSettings} [options] - optional parameters for the renderer
 	 */
@@ -282,14 +274,6 @@ export default class WebGLRenderer extends Renderer {
 		this.lineWidth = 1;
 
 		/**
-		 * sets or returns the shape used to join two line segments where they meet.
-		 * Out of the three possible values for this property: "round", "bevel", and "miter", only "round" is supported for now in WebGL
-		 * @type {string}
-		 * @default "round"
-		 */
-		this.lineJoin = "round";
-
-		/**
 		 * the vertex buffer used by this WebGL Renderer
 		 * @type {WebGLBuffer}
 		 */
@@ -355,15 +339,6 @@ export default class WebGLRenderer extends Renderer {
 			this.settings.highPrecisionShader !== false,
 		);
 
-		/**
-		 * reusable scratch array for fillRect (2 triangles = 6 vertices)
-		 * @ignore
-		 * @internal
-		 */
-		this._rectTriangles = Array.from({ length: 6 }, () => {
-			return { x: 0, y: 0 };
-		});
-
 		// scratch AABB reused by `clipRect` for screen-space corner
 		// transforms, kept on the instance so the call doesn't allocate.
 		/**
@@ -372,23 +347,9 @@ export default class WebGLRenderer extends Renderer {
 		 */
 		this._clipAABB = new Bounds();
 
-		// scratch array for fillPolygon to avoid mutating polygon points
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._polyVerts = [];
-
-		// current gradient state (null when using solid color)
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._currentGradient = null;
-
 		// the stencil value of currently-VISIBLE pixels under the innermost
 		// active mask, as installed by setMask (0 for an inverted mask,
-		// maskLevel otherwise) — the single source #gradientMask gates and
+		// maskLevel otherwise) — the single source gradientMask gates and
 		// restores against
 		/**
 		 * @ignore
@@ -2706,6 +2667,7 @@ export default class WebGLRenderer extends Renderer {
 		// to be composited has to land first or it would appear ON TOP of the
 		// clear instead of under it
 		this._advancedBlend.drain();
+		this.frameId++;
 		const gl = this.gl;
 		const [r, g, b, a] = clearValueOf(this.backgroundColor);
 		gl.clearColor(r, g, b, a);
@@ -3184,151 +3146,6 @@ export default class WebGLRenderer extends Renderer {
 	}
 
 	/**
-	 * starts a new path by emptying the list of sub-paths. Call this method when you want to create a new path
-	 * @example
-	 * // First path
-	 * renderer.beginPath();
-	 * renderer.setColor("blue");
-	 * renderer.moveTo(20, 20);
-	 * renderer.lineTo(200, 20);
-	 * renderer.stroke();
-	 * // Second path
-	 * renderer.beginPath();
-	 * renderer.setColor("green");
-	 * renderer.moveTo(20, 20);
-	 * renderer.lineTo(120, 120);
-	 * renderer.stroke();
-	 */
-	beginPath() {
-		this.path2D.beginPath();
-	}
-
-	/**
-	 * begins a new sub-path at the point specified by the given (x, y) coordinates.
-	 * @param {number} x - The x axis of the point.
-	 * @param {number} y - The y axis of the point.
-	 */
-	moveTo(x, y) {
-		this.path2D.moveTo(x, y);
-	}
-
-	/**
-	 * adds a straight line to the current sub-path by connecting the sub-path's last point to the specified (x, y) coordinates.
-	 */
-	lineTo(x, y) {
-		this.path2D.lineTo(x, y);
-	}
-
-	/**
-	 * Adds a quadratic Bezier curve to the current sub-path.
-	 * The curve is tessellated into line segments for WebGL rendering.
-	 * @param {number} cpx - The x-axis coordinate of the control point.
-	 * @param {number} cpy - The y-axis coordinate of the control point.
-	 * @param {number} x - The x-axis coordinate of the end point.
-	 * @param {number} y - The y-axis coordinate of the end point.
-	 */
-	quadraticCurveTo(cpx, cpy, x, y) {
-		this.path2D.quadraticCurveTo(cpx, cpy, x, y);
-	}
-
-	/**
-	 * Adds a cubic Bezier curve to the current sub-path.
-	 * The curve is tessellated into line segments for WebGL rendering.
-	 * @param {number} cp1x - The x-axis coordinate of the first control point.
-	 * @param {number} cp1y - The y-axis coordinate of the first control point.
-	 * @param {number} cp2x - The x-axis coordinate of the second control point.
-	 * @param {number} cp2y - The y-axis coordinate of the second control point.
-	 * @param {number} x - The x-axis coordinate of the end point.
-	 * @param {number} y - The y-axis coordinate of the end point.
-	 */
-	bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y) {
-		this.path2D.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y);
-	}
-
-	/**
-	 * Adds a circular arc to the current sub-path, using the given control points and radius.
-	 * The arc is tessellated into line segments for WebGL rendering.
-	 * @param {number} x1 - The x-axis coordinate of the first control point.
-	 * @param {number} y1 - The y-axis coordinate of the first control point.
-	 * @param {number} x2 - The x-axis coordinate of the second control point.
-	 * @param {number} y2 - The y-axis coordinate of the second control point.
-	 * @param {number} radius - The arc's radius. Must be non-negative.
-	 */
-	arcTo(x1, y1, x2, y2, radius) {
-		this.path2D.arcTo(x1, y1, x2, y2, radius);
-	}
-
-	/**
-	 * creates a rectangular path whose starting point is at (x, y) and whose size is specified by width and height.
-	 * @param {number} x - The x axis of the coordinate for the rectangle starting point.
-	 * @param {number} y - The y axis of the coordinate for the rectangle starting point.
-	 * @param {number} width - The rectangle's width.
-	 * @param {number} height - The rectangle's height.
-	 */
-	rect(x, y, width, height) {
-		this.path2D.rect(x, y, width, height);
-	}
-
-	/**
-	 * adds a rounded rectangle to the current path.
-	 * @param {number} x - The x axis of the coordinate for the rectangle starting point.
-	 * @param {number} y - The y axis of the coordinate for the rectangle starting point.
-	 * @param {number} width - The rectangle's width.
-	 * @param {number} height - The rectangle's height.
-	 * @param {number} radii - The corner radius.
-	 */
-	roundRect(x, y, width, height, radii) {
-		this.path2D.roundRect(x, y, width, height, radii);
-	}
-
-	/**
-	 * stroke the given shape or the current defined path
-	 * @param {Rect|RoundRect|Polygon|Line|Ellipse|Bounds|Box3d|Sphere} [shape] - a shape object to stroke
-	 * @param {boolean} [fill=false] - fill the shape with the current color if true
-	 */
-	stroke(shape, fill) {
-		if (typeof shape === "undefined") {
-			this.setBatcher("primitive");
-			if (fill === true) {
-				// draw all triangles
-				this.currentBatcher.drawVertices(
-					this.gl.TRIANGLES,
-					this.path2D.triangulatePath(),
-				);
-			} else {
-				const dash = this.renderState.lineDash;
-				if (dash.length > 0) {
-					const pts = this.path2D.points;
-					const dashed = dashPath(pts, dash);
-					if (dashed.length > 0) {
-						this.currentBatcher.drawVertices(this.gl.LINES, dashed);
-					}
-				} else {
-					this.currentBatcher.drawVertices(this.gl.LINES, this.path2D.points);
-				}
-			}
-		} else {
-			// dispatches to strokeRect/strokePolygon/etc. which each call setBatcher
-			super.stroke(shape, fill);
-		}
-	}
-
-	/**
-	 * fill the given shape or the current defined path
-	 * @param {Rect|RoundRect|Polygon|Line|Ellipse|Bounds|Box3d|Sphere} [shape] - a shape object to fill
-	 */
-	fill(shape) {
-		this.stroke(shape, true);
-	}
-
-	/**
-	 * add a straight line from the current point to the start of the current sub-path. If the shape has already been closed or has only one point, this function does nothing
-	 */
-	closePath() {
-		this.path2D.closePath();
-	}
-
-	/**
 	 * Returns the WebGLContext instance for the renderer
 	 * return a reference to the system 2d Context
 	 * @returns {WebGLRenderingContext} the current WebGL context
@@ -3456,7 +3273,6 @@ export default class WebGLRenderer extends Renderer {
 		const result = this.renderState.restore(canvas.width, canvas.height);
 		if (result !== null) {
 			this.lineWidth = this.renderState.lineWidth;
-			this.lineJoin = this.renderState.lineJoin;
 			this.setBlendMode(result.blendMode);
 			if (scissorChanging) {
 				const gl = this.gl;
@@ -3478,8 +3294,7 @@ export default class WebGLRenderer extends Renderer {
 				}
 			}
 		}
-		// sync gradient and shader from renderState
-		this._currentGradient = this.renderState.currentGradient;
+		// sync the shader from renderState
 		this.customShader = this.renderState.currentShader;
 	}
 
@@ -3498,10 +3313,9 @@ export default class WebGLRenderer extends Renderer {
 	 */
 	save() {
 		this.renderState.currentShader = this.customShader;
-		// line width and join are plain fields here, not context state: hand
-		// them to the stack so restore() puts them back, as on Canvas
+		// the line width is a plain field here, not context state: hand it
+		// to the stack so restore() puts it back, as on Canvas
 		this.renderState.lineWidth = this.lineWidth;
-		this.renderState.lineJoin = this.lineJoin;
 		this.renderState.save(this._scissorActive === true);
 	}
 
@@ -3663,631 +3477,18 @@ export default class WebGLRenderer extends Renderer {
 	}
 
 	/**
-	 * Set the global alpha
-	 * @param {number} alpha - 0.0 to 1.0 values accepted.
-	 */
-	setGlobalAlpha(alpha) {
-		// apart from the colour's own alpha, as a 2D context keeps its
-		// globalAlpha apart from its fillStyle
-		this.renderState.globalAlpha = alpha;
-	}
-
-	/**
-	 * Return the global alpha
-	 * @returns {number} global alpha value
-	 */
-	getGlobalAlpha() {
-		return this.renderState.globalAlpha;
-	}
-
-	/**
-	 * Set the current fill & stroke style color.
-	 * By default, or upon reset, the value is set to #000000.
-	 * @param {Color|string|Gradient} color - css color string or a Gradient object.
-	 */
-	setColor(color) {
-		if (color instanceof Gradient) {
-			this.renderState.currentGradient = color;
-			this._currentGradient = color;
-		} else {
-			this.renderState.currentGradient = null;
-			this._currentGradient = null;
-			// the colour keeps its own alpha: fills and strokes are drawn at
-			// it times the global alpha (see `packedFillColor`)
-			this.currentColor.copy(color);
-		}
-	}
-
-	/**
-	 * Stroke an arc at the specified coordinates with given radius, start and end points
-	 * @param {number} x - arc center point x-axis
-	 * @param {number} y - arc center point y-axis
-	 * @param {number} radius - arc radius
-	 * @param {number} start - start angle in radians
-	 * @param {number} end - end angle in radians
-	 * @param {boolean} [antiClockwise=false] - draw arc anti-clockwise
-	 * @param {boolean} [fill=false] - also fill the shape with the current color if true
-	 */
-	strokeArc(x, y, radius, start, end, antiClockwise = false, fill = false) {
-		if (fill === true) {
-			this.fillArc(x, y, radius, start, end, antiClockwise);
-			return;
-		}
-		// on whole pixels unless `subPixel` is set (see _pixelSnapBegin)
-		const snapped = this._pixelSnapBegin(
-			x - radius,
-			y - radius,
-			radius * 2,
-			radius * 2,
-			this.lineWidth / 2,
-		);
-		this.setBatcher("primitive");
-		this.path2D.beginPath();
-		this.path2D.arc(x, y, radius, start, end, antiClockwise);
-		this.currentBatcher.drawVertices(this.gl.LINES, this.path2D.points);
-		this._pixelSnapEnd(snapped);
-	}
-
-	/**
-	 * Fill an arc at the specified coordinates with given radius, start and end points.
-	 * The angles are read like `CanvasRenderingContext2D.arc`: an end before
-	 * the start wraps round, and a span of 2π or more is the whole circle.
-	 * @param {number} x - arc center point x-axis
-	 * @param {number} y - arc center point y-axis
-	 * @param {number} radius - arc radius
-	 * @param {number} start - start angle in radians
-	 * @param {number} end - end angle in radians
-	 * @param {boolean} [antiClockwise=false] - draw arc anti-clockwise
-	 */
-	fillArc(x, y, radius, start, end, antiClockwise = false) {
-		if (this._currentGradient) {
-			this.#gradientMask(
-				() => {
-					this.fillArc(x, y, radius, start, end, antiClockwise);
-				},
-				x - radius,
-				y - radius,
-				radius * 2,
-				radius * 2,
-			);
-			return;
-		}
-		// on whole pixels unless `subPixel` is set (see _pixelSnapBegin)
-		const snapped = this._pixelSnapBegin(
-			x - radius,
-			y - radius,
-			radius * 2,
-			radius * 2,
-		);
-		this.setBatcher("primitive");
-		const diff = arcSweep(start, end, antiClockwise);
-		if (diff > 0) {
-			const segments = Math.max(
-				4,
-				Math.round((diff * radius) / this.path2D.arcResolution),
-			);
-			// the fan always runs clockwise: an anticlockwise arc from `start`
-			// covers the same angles as a clockwise one ending at `start`
-			const startAngle = antiClockwise ? start - diff : start;
-			this.currentBatcher.drawVertices(
-				this.gl.TRIANGLES,
-				generateTriangleFan(
-					x,
-					y,
-					radius,
-					radius,
-					startAngle,
-					startAngle + diff,
-					segments,
-				),
-			);
-		}
-		this._pixelSnapEnd(snapped);
-	}
-
-	/**
-	 * Stroke an ellipse at the specified coordinates with given radius
-	 * @param {number} x - ellipse center point x-axis
-	 * @param {number} y - ellipse center point y-axis
-	 * @param {number} w - horizontal radius of the ellipse
-	 * @param {number} h - vertical radius of the ellipse
-	 * @param {boolean} [fill=false] - also fill the shape with the current color if true
-	 */
-	strokeEllipse(x, y, w, h, fill = false) {
-		if (fill === true) {
-			this.fillEllipse(x, y, w, h);
-			return;
-		}
-		// on whole pixels unless `subPixel` is set (see _pixelSnapBegin)
-		const snapped = this._pixelSnapBegin(
-			x - w,
-			y - h,
-			w * 2,
-			h * 2,
-			this.lineWidth / 2,
-		);
-		this.setBatcher("primitive");
-		this.path2D.beginPath();
-		this.path2D.ellipse(x, y, w, h, 0, 0, 360);
-		this.currentBatcher.drawVertices(this.gl.LINES, this.path2D.points);
-		this._pixelSnapEnd(snapped);
-	}
-
-	/**
-	 * Fill an ellipse at the specified coordinates with given radius
-	 * @param {number} x - ellipse center point x-axis
-	 * @param {number} y - ellipse center point y-axis
-	 * @param {number} w - horizontal radius of the ellipse
-	 * @param {number} h - vertical radius of the ellipse
-	 */
-	fillEllipse(x, y, w, h) {
-		if (this._currentGradient) {
-			this.#gradientMask(
-				() => {
-					this.fillEllipse(x, y, w, h);
-				},
-				x - w,
-				y - h,
-				w * 2,
-				h * 2,
-			);
-			return;
-		}
-		// on whole pixels unless `subPixel` is set (see _pixelSnapBegin)
-		const snapped = this._pixelSnapBegin(x - w, y - h, w * 2, h * 2);
-		this.setBatcher("primitive");
-		const segments = Math.max(
-			8,
-			Math.round((Math.PI * (w + h)) / this.path2D.arcResolution),
-		);
-		this.currentBatcher.drawVertices(
-			this.gl.TRIANGLES,
-			generateTriangleFan(x, y, w, h, 0, Math.PI * 2, segments),
-		);
-		this._pixelSnapEnd(snapped);
-	}
-
-	/**
-	 * Stroke a line of the given two points
-	 * @param {number} startX - the start x coordinate
-	 * @param {number} startY - the start y coordinate
-	 * @param {number} endX - the end x coordinate
-	 * @param {number} endY - the end y coordinate
-	 */
-	strokeLine(startX, startY, endX, endY) {
-		// on whole pixels unless `subPixel` is set (see _pixelSnapBegin)
-		const snapped = this._pixelSnapBegin(
-			Math.min(startX, endX),
-			Math.min(startY, endY),
-			Math.abs(endX - startX),
-			Math.abs(endY - startY),
-			this.lineWidth / 2,
-		);
-		this.setBatcher("primitive");
-		const dash = this.renderState.lineDash;
-		if (dash.length > 0) {
-			const segments = dashSegments(startX, startY, endX, endY, dash);
-			if (segments.length > 0) {
-				this.currentBatcher.drawVertices(this.gl.LINES, segments);
-			}
-		} else {
-			this.path2D.beginPath();
-			this.path2D.moveTo(startX, startY);
-			this.path2D.lineTo(endX, endY);
-			this.currentBatcher.drawVertices(this.gl.LINES, this.path2D.points);
-		}
-		this._pixelSnapEnd(snapped);
-	}
-
-	/**
-	 * Fill a line of the given two points
-	 * @param {number} startX - the start x coordinate
-	 * @param {number} startY - the start y coordinate
-	 * @param {number} endX - the end x coordinate
-	 * @param {number} endY - the end y coordinate
-	 */
-	fillLine(startX, startY, endX, endY) {
-		this.strokeLine(startX, startY, endX, endY);
-	}
-
-	/**
-	 * Stroke a Polygon on the screen with a specified color
-	 * @param {Polygon} poly - the shape to draw
-	 * @param {boolean} [fill=false] - also fill the shape with the current color if true
-	 */
-	strokePolygon(poly, fill = false) {
-		if (fill === true) {
-			this.fillPolygon(poly);
-			return;
-		}
-		const points = poly.points;
-		const len = points.length;
-
-		this.translate(poly.pos.x, poly.pos.y);
-		// the box the points drawn cover, local to the polygon
-		const box = pointsBox(poly.points);
-		// on whole pixels unless `subPixel` is set (see _pixelSnapBegin)
-		const snapped = this._pixelSnapBegin(
-			box[0],
-			box[1],
-			box[2],
-			box[3],
-			this.lineWidth / 2,
-		);
-
-		this.setBatcher("primitive");
-		this.path2D.beginPath();
-		for (let i = 0; i < len - 1; i++) {
-			const curPoint = points[i];
-			const nextPoint = points[i + 1];
-			this.path2D.moveTo(curPoint.x, curPoint.y);
-			this.path2D.lineTo(nextPoint.x, nextPoint.y);
-		}
-		this.path2D.closePath();
-		const dash = this.renderState.lineDash;
-		if (dash.length > 0) {
-			const pts = this.path2D.points;
-			const dashed = dashPath(pts, dash);
-			if (dashed.length > 0) {
-				this.currentBatcher.drawVertices(this.gl.LINES, dashed);
-			}
-		} else {
-			this.currentBatcher.drawVertices(this.gl.LINES, this.path2D.points);
-		}
-		// add round joins at vertices for thick lines
-		if (this.lineWidth > 1) {
-			const radius = this.lineWidth / 2;
-			const joinPoints = [];
-			for (let i = 1; i < len; i++) {
-				joinPoints.push(points[i]);
-			}
-			const lastPoint = points[len - 1];
-			const firstPoint = points[0];
-			if (!lastPoint.equals(firstPoint)) {
-				joinPoints.push(firstPoint);
-			}
-			this.currentBatcher.drawVertices(
-				this.gl.TRIANGLES,
-				generateJoinCircles(joinPoints, radius),
-			);
-		}
-
-		this._pixelSnapEnd(snapped);
-		this.translate(-poly.pos.x, -poly.pos.y);
-	}
-
-	/**
-	 * Fill a me.Polygon on the screen
-	 * @param {Polygon} poly - the shape to draw
-	 */
-	fillPolygon(poly) {
-		if (this._currentGradient) {
-			const bounds = poly.getBounds();
-			// translate to polygon's local space so gradient coords match
-			this.translate(poly.pos.x, poly.pos.y);
-			// on whole pixels unless `subPixel` is set: the mask and the
-			// gradient over it alike
-			const box = pointsBox(poly.points);
-			const snapped = this._pixelSnapBegin(box[0], box[1], box[2], box[3]);
-			this.#gradientMask(
-				() => {
-					// draw polygon vertices directly (already translated)
-					this.setBatcher("primitive");
-					const indices = poly.getIndices();
-					const points = poly.points;
-					const verts = this._polyVerts;
-					const len = indices.length;
-					while (verts.length < len) {
-						verts.push({ x: 0, y: 0 });
-					}
-					for (let i = 0; i < len; i++) {
-						const src = points[indices[i]];
-						verts[i].x = src.x;
-						verts[i].y = src.y;
-					}
-					this.currentBatcher.drawVertices(this.gl.TRIANGLES, verts, len);
-				},
-				// use local bounds (subtract pos since getBounds includes it)
-				bounds.x - poly.pos.x,
-				bounds.y - poly.pos.y,
-				bounds.width,
-				bounds.height,
-			);
-			this._pixelSnapEnd(snapped);
-			this.translate(-poly.pos.x, -poly.pos.y);
-			return;
-		}
-		this.setBatcher("primitive");
-		this.translate(poly.pos.x, poly.pos.y);
-		// the box the points drawn cover, local to the polygon
-		const box = pointsBox(poly.points);
-		// on whole pixels unless `subPixel` is set (see _pixelSnapBegin)
-		const snapped = this._pixelSnapBegin(box[0], box[1], box[2], box[3]);
-		const indices = poly.getIndices();
-		const points = poly.points;
-		const verts = this._polyVerts;
-		const len = indices.length;
-
-		// grow the scratch array if needed
-		while (verts.length < len) {
-			verts.push({ x: 0, y: 0 });
-		}
-
-		// copy point coordinates so drawVertices won't mutate the polygon
-		for (let i = 0; i < len; i++) {
-			const src = points[indices[i]];
-			verts[i].x = src.x;
-			verts[i].y = src.y;
-		}
-
-		this.currentBatcher.drawVertices(this.gl.TRIANGLES, verts, len);
-		this._pixelSnapEnd(snapped);
-		this.translate(-poly.pos.x, -poly.pos.y);
-	}
-
-	/**
-	 * Draw a stroke rectangle at the specified coordinates
-	 * @param {number} x - x axis of the coordinate for the rectangle starting point.
-	 * @param {number} y - y axis of the coordinate for the rectangle starting point.
-	 * @param {number} width - The rectangle's width.
-	 * @param {number} height - The rectangle's height.
-	 * @param {boolean} [fill=false] - also fill the shape with the current color if true
-	 */
-	strokeRect(x, y, width, height, fill = false) {
-		if (fill === true) {
-			this.fillRect(x, y, width, height);
-			return;
-		}
-		// on whole pixels unless `subPixel` is set (see _pixelSnapBegin)
-		const snapped = this._pixelSnapBegin(
-			x,
-			y,
-			width,
-			height,
-			this.lineWidth / 2,
-		);
-		this.setBatcher("primitive");
-		this.path2D.beginPath();
-		this.path2D.rect(x, y, width, height);
-		this.currentBatcher.drawVertices(this.gl.LINES, this.path2D.points);
-		// add round joins at corners for thick lines
-		if (this.lineWidth > 1) {
-			const radius = this.lineWidth / 2;
-			this.currentBatcher.drawVertices(
-				this.gl.TRIANGLES,
-				generateJoinCircles(
-					[
-						{ x, y },
-						{ x: x + width, y },
-						{ x: x + width, y: y + height },
-						{ x, y: y + height },
-					],
-					radius,
-				),
-			);
-		}
-		this._pixelSnapEnd(snapped);
-	}
-
-	/**
-	 * Draw a filled rectangle at the specified coordinates
-	 * @param {number} x - x axis of the coordinate for the rectangle starting point.
-	 * @param {number} y - y axis of the coordinate for the rectangle starting point.
-	 * @param {number} width - The rectangle's width.
-	 * @param {number} height - The rectangle's height.
-	 */
-	fillRect(x, y, width, height) {
-		if (this._currentGradient) {
-			// toCanvas() calls invalidate() which flushes pending draws.
-			// The bake is fixed-resolution: the returned width/height are the
-			// SOURCE rect inside the shared canvas (scaled-down for large
-			// rects), stretched back by the destination quad.
-			const baked = this._currentGradient.toCanvas(this, x, y, width, height);
-			this.drawImage(
-				baked.canvas,
-				0,
-				0,
-				baked.width,
-				baked.height,
-				x,
-				y,
-				width,
-				height,
-			);
-			return;
-		}
-		// on whole pixels unless `subPixel` is set (see _pixelSnapBegin)
-		const snapped = this._pixelSnapBegin(x, y, width, height);
-		this.setBatcher("primitive");
-		// 2 triangles directly — avoids path2D + earcut overhead
-		const right = x + width;
-		const bottom = y + height;
-		const pts = this._rectTriangles;
-		pts[0].x = x;
-		pts[0].y = y;
-		pts[1].x = right;
-		pts[1].y = y;
-		pts[2].x = x;
-		pts[2].y = bottom;
-		pts[3].x = right;
-		pts[3].y = y;
-		pts[4].x = right;
-		pts[4].y = bottom;
-		pts[5].x = x;
-		pts[5].y = bottom;
-		this.currentBatcher.drawVertices(this.gl.TRIANGLES, pts);
-		this._pixelSnapEnd(snapped);
-	}
-
-	/**
-	 * Stroke a rounded rectangle at the specified coordinates
-	 * @param {number} x - x axis of the coordinate for the rounded rectangle starting point.
-	 * @param {number} y - y axis of the coordinate for the rounded rectangle starting point.
-	 * @param {number} width - The rounded rectangle's width.
-	 * @param {number} height - The rounded rectangle's height.
-	 * @param {number} radius - The rounded corner's radius.
-	 * @param {boolean} [fill=false] - also fill the shape with the current color if true
-	 */
-	strokeRoundRect(x, y, width, height, radius, fill = false) {
-		if (fill === true) {
-			this.fillRoundRect(x, y, width, height, radius);
-			return;
-		}
-		// on whole pixels unless `subPixel` is set (see _pixelSnapBegin)
-		const snapped = this._pixelSnapBegin(
-			x,
-			y,
-			width,
-			height,
-			this.lineWidth / 2,
-		);
-		this.setBatcher("primitive");
-		this.path2D.beginPath();
-		this.path2D.roundRect(x, y, width, height, radius);
-		this.currentBatcher.drawVertices(this.gl.LINES, this.path2D.points);
-		this._pixelSnapEnd(snapped);
-	}
-
-	/**
-	 * Draw a rounded filled rectangle at the specified coordinates
-	 * @param {number} x - x axis of the coordinate for the rounded rectangle starting point.
-	 * @param {number} y - y axis of the coordinate for the rounded rectangle starting point.
-	 * @param {number} width - The rounded rectangle's width.
-	 * @param {number} height - The rounded rectangle's height.
-	 * @param {number} radius - The rounded corner's radius.
-	 */
-	fillRoundRect(x, y, width, height, radius) {
-		if (this._currentGradient) {
-			this.#gradientMask(
-				() => {
-					this.fillRoundRect(x, y, width, height, radius);
-				},
-				x,
-				y,
-				width,
-				height,
-			);
-			return;
-		}
-		// on whole pixels unless `subPixel` is set (see _pixelSnapBegin)
-		const snapped = this._pixelSnapBegin(x, y, width, height);
-		this.setBatcher("primitive");
-		const r = Math.min(radius, width / 2, height / 2);
-		const verts = [];
-
-		// inner cross: 3 rects (6 triangles = 18 vertices)
-		// horizontal bar (full width, inner height)
-		verts.push(
-			{ x, y: y + r },
-			{ x: x + width, y: y + r },
-			{ x, y: y + height - r },
-			{ x: x + width, y: y + r },
-			{ x: x + width, y: y + height - r },
-			{ x, y: y + height - r },
-		);
-		// top bar (inner width, radius height)
-		verts.push(
-			{ x: x + r, y },
-			{ x: x + width - r, y },
-			{ x: x + r, y: y + r },
-			{ x: x + width - r, y },
-			{ x: x + width - r, y: y + r },
-			{ x: x + r, y: y + r },
-		);
-		// bottom bar (inner width, radius height)
-		verts.push(
-			{ x: x + r, y: y + height - r },
-			{ x: x + width - r, y: y + height - r },
-			{ x: x + r, y: y + height },
-			{ x: x + width - r, y: y + height - r },
-			{ x: x + width - r, y: y + height },
-			{ x: x + r, y: y + height },
-		);
-
-		// 4 corner arcs as triangle fans
-		const cornerSegments = Math.max(
-			4,
-			Math.round((Math.PI * r) / 2 / this.path2D.arcResolution),
-		);
-		const PI = Math.PI;
-		verts.push(
-			...generateTriangleFan(x + r, y + r, r, r, PI, PI * 1.5, cornerSegments),
-		); // top-left
-		verts.push(
-			...generateTriangleFan(
-				x + width - r,
-				y + r,
-				r,
-				r,
-				PI * 1.5,
-				PI * 2,
-				cornerSegments,
-			),
-		); // top-right
-		verts.push(
-			...generateTriangleFan(
-				x + width - r,
-				y + height - r,
-				r,
-				r,
-				0,
-				PI * 0.5,
-				cornerSegments,
-			),
-		); // bottom-right
-		verts.push(
-			...generateTriangleFan(
-				x + r,
-				y + height - r,
-				r,
-				r,
-				PI * 0.5,
-				PI,
-				cornerSegments,
-			),
-		); // bottom-left
-
-		this.currentBatcher.drawVertices(this.gl.TRIANGLES, verts);
-		this._pixelSnapEnd(snapped);
-	}
-
-	/**
-	 * Stroke a Point at the specified coordinates
-	 * @param {number} x - x axis of the coordinate for the point.
-	 * @param {number} y - y axis of the coordinate for the point.
-	 */
-	strokePoint(x, y) {
-		this.strokeLine(x, y, x + 1, y + 1);
-	}
-
-	/**
-	 * Draw a point at the specified coordinates
-	 * @param {number} x - x axis of the coordinate for the point.
-	 * @param {number} y - y axis of the coordinate for the point.
-	 */
-	fillPoint(x, y) {
-		this.strokePoint(x, y);
-	}
-
-	/**
-	 * Draw a gradient-filled shape by masking with the shape and filling the bounding rect.
-	 * Temporarily disables the gradient to prevent recursion in the fill methods.
+	 * Draw something where a shape is, and nowhere else, through the stencil.
 	 * @param {Function} drawShape - draws the shape into the stencil buffer
-	 * @param {number} x - bounding rect x
-	 * @param {number} y - bounding rect y
-	 * @param {number} w - bounding rect width
-	 * @param {number} h - bounding rect height
+	 * @param {Function} drawInside - draws what shows through it
 	 * @ignore
 	 * @internal
 	 */
-	#gradientMask(drawShape, x, y, w, h) {
+	gradientMask(drawShape, drawInside) {
 		const gl = this.gl;
-		const grad = this._currentGradient;
 		const hasMask = this.maskLevel > 0;
-		this._currentGradient = null;
 
 		// A gradient fill drives the stencil itself — marking, clipping, then
-		// clearing its marker — and re-enters the fill methods twice to do it.
+		// clearing its marker — and draws the shape twice to do it.
 		// Bracketing any of that for an advanced blend mode would corrupt the
 		// mask level, so the whole span is locked out of the bracket and the
 		// fill falls back to source-over. Loudly: a silent, data-dependent
@@ -4328,20 +3529,18 @@ export default class WebGLRenderer extends Renderer {
 		drawShape();
 		this.flush();
 
-		// use stencil to clip the gradient to the marked pixels
+		// use stencil to clip what is inside to the marked pixels
 		gl.colorMask(true, true, true, true);
 		gl.stencilFunc(gl.EQUAL, markRef, 0xff);
 		gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
 
-		this._currentGradient = grad;
-		this.fillRect(x, y, w, h);
+		drawInside();
 		this.flush();
 
 		if (hasMask) {
 			// clear the marker: write the visible value back on the shape's
 			// pixels (REPLACE writes the func ref — a no-op on unmarked
 			// visible pixels, and it strips the high bit from marked ones)
-			this._currentGradient = null;
 			gl.colorMask(false, false, false, false);
 			gl.stencilFunc(gl.EQUAL, visibleRef, 0x7f);
 			gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
@@ -4351,7 +3550,6 @@ export default class WebGLRenderer extends Renderer {
 			// re-install the exact render test setMask had established
 			gl.stencilFunc(gl.EQUAL, visibleRef, 0xff);
 			gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-			this._currentGradient = grad;
 		} else {
 			gl.disable(gl.STENCIL_TEST);
 		}
@@ -4552,7 +3750,7 @@ export default class WebGLRenderer extends Renderer {
 		this.maskLevel++;
 		if (this.maskLevel > 0x7f) {
 			// mask levels live in the stencil's low 7 bits — the high bit is
-			// reserved as #gradientMask's temporary marker, and an 8-bit
+			// reserved as gradientMask's temporary marker, and an 8-bit
 			// stencil couldn't represent deeper nesting anyway
 			this.maskLevel = 0x7f;
 			warnOnce("melonJS: setMask nesting deeper than 127 — mask level clamped");

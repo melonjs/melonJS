@@ -71,9 +71,8 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 			// `currentBlendMode` is a getter/setter on the base Renderer that
 			// proxies the render-state stack, so the stub needs the backing
 			// object rather than a plain field
-			renderState: { currentBlendMode: "normal" },
+			renderState: { currentBlendMode: "normal", currentGradient: null },
 			premultipliedAlpha: true,
-			currentGradient: null,
 			maskLevel: 0,
 			stencilMode: "none",
 			renderPass: {

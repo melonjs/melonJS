@@ -67,6 +67,27 @@ export class Point {
 	}
 }
 
+/**
+ * Whether two points are the same one, give or take a rounding error.
+ * @param a - a point
+ * @param a.x - its horizontal coordinate
+ * @param a.y - its vertical coordinate
+ * @param b - another one
+ * @param b.x - its horizontal coordinate
+ * @param b.y - its vertical coordinate
+ * @returns true if they are
+ * @ignore
+ * @internal
+ */
+export function isSamePoint(
+	a: { x: number; y: number },
+	b: { x: number; y: number },
+) {
+	const dx = a.x - b.x;
+	const dy = a.y - b.y;
+	return dx * dx + dy * dy <= 1e-6;
+}
+
 export const pointPool = createPool<
 	Point,
 	[x?: number | undefined, y?: number | undefined]

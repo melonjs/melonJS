@@ -23,7 +23,8 @@ export const GPU_BACKENDS = [
  * `describe`, and destroy it after them. Its frames are drawn offscreen (see
  * `drawOffscreen`), under an orthographic projection of the whole canvas:
  * the checks draw without a camera, which is what sets one in a game.
- * @param {number} renderer - `video.WEBGL` or `video.WEBGPU`
+ * @param {number} renderer - `video.WEBGL` or `video.WEBGPU`, or `video.CANVAS`
+ * for a spec that runs the same checks there too
  * @param {number} size - the canvas's width and height
  * @param {object} [settings] - more Application settings, e.g.
  * `failIfMajorPerformanceCaveat: false` to draw on a software device too
@@ -31,7 +32,12 @@ export const GPU_BACKENDS = [
  * test skipped, naming the backend, when it is not available
  */
 export function useGPUApp(renderer, size, settings = {}) {
-	const name = renderer === video.WEBGPU ? "WebGPU" : "WebGL 2";
+	const name =
+		renderer === video.WEBGPU
+			? "WebGPU"
+			: renderer === video.CANVAS
+				? "Canvas"
+				: "WebGL 2";
 	let app;
 	let available = false;
 
@@ -47,9 +53,10 @@ export function useGPUApp(renderer, size, settings = {}) {
 			await app.init();
 			// a backend that is missing falls back to the next one
 			available =
-				renderer === video.WEBGPU
+				renderer === video.CANVAS ||
+				(renderer === video.WEBGPU
 					? app.renderer.type === "WebGPU"
-					: app.renderer.type.startsWith("WebGL");
+					: app.renderer.type.startsWith("WebGL"));
 			if (available) {
 				const r = drawOffscreen(app.renderer);
 				r.projectionMatrix.ortho(0, size, size, 0, -1000, 1000);
@@ -74,7 +81,8 @@ export function useGPUApp(renderer, size, settings = {}) {
 
 /**
  * {@link useGPUApp}, for a spec that only needs the renderer
- * @param {number} renderer - `video.WEBGL` or `video.WEBGPU`
+ * @param {number} renderer - `video.WEBGL` or `video.WEBGPU`, or `video.CANVAS`
+ * for a spec that runs the same checks there too
  * @param {number} size - the canvas's width and height
  * @param {object} [settings] - more Application settings
  * @returns {(ctx: object) => object} `getRenderer(ctx)`: the renderer, or

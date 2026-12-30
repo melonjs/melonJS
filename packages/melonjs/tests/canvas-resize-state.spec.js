@@ -83,12 +83,13 @@ describe("CanvasRenderer: a resize keeps the drawing state", () => {
 		).toBe(true);
 	});
 
-	it("keeps the blend mode, color and line width, join and dash", () => {
+	it("keeps the blend mode, color and line width, join, miter limit and dash", () => {
 		const renderer = new CanvasRenderer({ width: 8, height: 8 });
 		renderer.setBlendMode("multiply");
 		renderer.setColor(new Color(255, 0, 0, 1));
 		renderer.lineWidth = 5;
 		renderer.lineJoin = "bevel";
+		renderer.miterLimit = 3;
 		renderer.setLineDash([4, 2]);
 		renderer.resize(24, 16);
 		const context = renderer.getContext();
@@ -98,6 +99,7 @@ describe("CanvasRenderer: a resize keeps the drawing state", () => {
 		expect(context.strokeStyle).toBe("#ff0000");
 		expect(renderer.lineWidth).toBe(5);
 		expect(renderer.lineJoin).toBe("bevel");
+		expect(renderer.miterLimit).toBe(3);
 		expect(context.getLineDash()).toEqual([4, 2]);
 	});
 

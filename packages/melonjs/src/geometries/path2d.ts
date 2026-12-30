@@ -1,11 +1,17 @@
 import { TAU } from "./../math/math.ts";
 import { arcSweep } from "../video/utils/tessellation.js";
 import { earcut } from "./earcut.ts";
-import { type Point, pointPool } from "./point.ts";
+import { isSamePoint, type Point, pointPool } from "./point.ts";
 import { endpointToCenterParameterization } from "./toarccanvas.ts";
 
 /** one number in SVG path data: a sign, digits with at most one point, an exponent */
 const SVG_NUMBER = /[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;
+
+/**
+ * The most lines a curve gets by being scaled up: a circle of 5,000 pixels of
+ * radius is then a tenth of a pixel away from a true one.
+ */
+const MAX_SEGMENTS = 512;
 
 /** one flag of an arc: a single digit, which the next number may touch */
 const SVG_FLAG = /[01]/g;
@@ -77,8 +83,8 @@ function readCommands(svgPath: string) {
 /**
  * A 2D path builder used by both the WebGL and Canvas renderers to build and
  * interpolate paths from SVG command strings or direct method calls. Its method
- * semantics follow the standard
- * [Path2D](https://developer.mozilla.org/en-US/docs/Web/API/Path2D) API.
+ * semantics follow the HTML standard:
+ * [Path2D](https://html.spec.whatwg.org/multipage/canvas.html#path2d-objects).
  *
  * Each renderer exposes a reusable instance as `renderer.path2D`; you can also
  * create your own with `new Path2D()`. Build a path (via {@link parseSVGPath} or
@@ -132,6 +138,15 @@ class Path2D {
 	subPaths: number[] = [];
 
 	/**
+	 * the outlines that were closed, as pairs of indices in {@link points}: of
+	 * the first point, and past the last. Only those are joined to their own
+	 * start by a stroke, as with a 2D context.
+	 * @ignore
+	 * @internal
+	 */
+	closed: number[] = [];
+
+	/**
 	 * whether the pen has been explicitly placed (via {@link moveTo}) since
 	 * the last {@link beginPath} — distinguishes "virgin path" from "pen
 	 * parked at (0, 0)" so {@link arc}/{@link ellipse}/{@link arcTo} know
@@ -143,10 +158,20 @@ class Path2D {
 	private penMoved = false;
 
 	/**
-	 * space between interpolated points for quadratic and bezier curve approx. in pixels.
+	 * space between the points of a curve, in pixels. The path of a renderer has
+	 * more of them when it is scaled up, for curves to stay round.
 	 * @default 2
 	 */
 	arcResolution = 2;
+
+	/**
+	 * how large a unit of the path is drawn, in pixels: given by its renderer
+	 * @ignore
+	 * @internal
+	 */
+	_getScale: () => number = () => {
+		return 1;
+	};
 
 	/* @ignore */
 	vertices: Point[] = [];
@@ -161,6 +186,22 @@ class Path2D {
 		if (typeof svgPath === "string") {
 			this.parseSVGPath(svgPath);
 		}
+	}
+
+	/**
+	 * How many lines a curve is drawn with, not rounded.
+	 * @param length - the length of the curve, in the units of the path
+	 * @returns one for each {@link arcResolution} pixels it covers
+	 * @ignore
+	 * @internal
+	 */
+	_countSegments(length: number) {
+		const count = length / this.arcResolution;
+		const scale = this._getScale();
+		// as many as ever at its own size, or smaller
+		return scale > 1.01
+			? Math.max(count, Math.min(count * scale, MAX_SEGMENTS))
+			: count;
 	}
 
 	/**
@@ -272,7 +313,7 @@ class Path2D {
 							}
 
 							const length = (diff * arcRx + diff * arcRy) / 2;
-							const nr = length / this.arcResolution;
+							const nr = this._countSegments(length);
 							const angleStep = (diff / nr) * direction;
 							const cosRot = Math.cos(rot);
 							const sinRot = Math.sin(rot);
@@ -354,6 +395,7 @@ class Path2D {
 		this.isDirty = true;
 		this.points.length = 0;
 		this.subPaths.length = 0;
+		this.closed.length = 0;
 		this.startPoint.set(0, 0);
 		this.penMoved = false;
 	}
@@ -379,9 +421,7 @@ class Path2D {
 		// Path2D). Detected the same way lineTo detects a new sub-path: a
 		// significant gap between the pen (startPoint) and the last drawn point.
 		const lastPoint = points[points.length - 1];
-		const dx = this.startPoint.x - lastPoint.x;
-		const dy = this.startPoint.y - lastPoint.y;
-		if (dx * dx + dy * dy > 1e-6) {
+		if (!isSamePoint(this.startPoint, lastPoint)) {
 			return;
 		}
 		// the start of the current sub-path (the last recorded boundary, or
@@ -392,7 +432,20 @@ class Path2D {
 		if (!firstPoint.equals(lastPoint)) {
 			this.lineTo(firstPoint.x, firstPoint.y);
 		}
+		this.markClosed();
 		this.isDirty = true;
+	}
+
+	/**
+	 * Note that the current sub-path, back at its start, was closed. What is
+	 * drawn after it from there is an outline of its own.
+	 */
+	private markClosed() {
+		const { closed, points, subPaths } = this;
+		const start = Math.max(subPaths.at(-1) ?? 0, closed.at(-1) ?? 0);
+		if (start < points.length) {
+			closed.push(start, points.length);
+		}
 	}
 
 	/**
@@ -499,12 +552,8 @@ class Path2D {
 			// and the Canvas replay can `moveTo` across it. Float-precision noise
 			// from arc/roundRect joins (well below this threshold) is ignored, so
 			// those stay single sub-paths.
-			if (points.length > 0) {
-				const dx = startPoint.x - lastPoint.x;
-				const dy = startPoint.y - lastPoint.y;
-				if (dx * dx + dy * dy > 1e-6) {
-					this.subPaths.push(points.length);
-				}
+			if (points.length > 0 && !isSamePoint(startPoint, lastPoint)) {
+				this.subPaths.push(points.length);
 			}
 			points.push(pointPool.get(startPoint.x, startPoint.y));
 		} else {
@@ -666,7 +715,7 @@ class Path2D {
 		}
 
 		const length = (sweep * radiusX + sweep * radiusY) / 2;
-		const nr_of_interpolation_points = length / this.arcResolution;
+		const nr_of_interpolation_points = this._countSegments(length);
 		const angleStep = (sweep / nr_of_interpolation_points) * direction;
 
 		let angle = startAngle;
@@ -712,7 +761,7 @@ class Path2D {
 		const polyLen =
 			Math.sqrt((cpX - lx) ** 2 + (cpY - ly) ** 2) +
 			Math.sqrt((x - cpX) ** 2 + (y - cpY) ** 2);
-		const resolution = Math.max(4, Math.ceil(polyLen / this.arcResolution));
+		const resolution = Math.max(4, Math.ceil(this._countSegments(polyLen)));
 
 		const t = 1 / resolution;
 		for (let i = 1; i <= resolution; i++) {
@@ -763,7 +812,7 @@ class Path2D {
 			Math.sqrt((cp1X - lx) ** 2 + (cp1Y - ly) ** 2) +
 			Math.sqrt((cp2X - cp1X) ** 2 + (cp2Y - cp1Y) ** 2) +
 			Math.sqrt((x - cp2X) ** 2 + (y - cp2Y) ** 2);
-		const resolution = Math.max(4, Math.ceil(polyLen / this.arcResolution));
+		const resolution = Math.max(4, Math.ceil(this._countSegments(polyLen)));
 
 		const t = 1 / resolution;
 		for (let i = 1; i <= resolution; i++) {
@@ -808,6 +857,7 @@ class Path2D {
 		this.lineTo(x + width, y + height);
 		this.lineTo(x, y + height);
 		this.lineTo(x, y);
+		this.markClosed();
 
 		this.isDirty = true;
 	}
@@ -847,6 +897,7 @@ class Path2D {
 
 		this.lineTo(x, y + radius);
 		this.arcTo(x, y, x + radius, y, radius);
+		this.markClosed();
 
 		// as Canvas does, leave the pen on the corner of the rectangle
 		this.moveTo(x, y);

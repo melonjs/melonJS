@@ -14,7 +14,7 @@ redraws and uploads nothing. `Text` paints the words into a canvas of its own
 and uploads that again at each change.
 
 Use `Text` for what a bitmap font cannot do: words in any language or typed by
-the player, a gradient set in code, or a quick prototype. An outline is no
+the player, or a quick prototype. An outline is no
 reason: bake it into the letters.
 
 Make a bitmap font once with any BMFont tool, near each size it is shown at: a
@@ -176,6 +176,28 @@ score.fillStyle = new Color(255, 255, 255);   // UNTINTED, not "white text"
 tint and every other colour tints away from it, so author the page in white to
 keep every colour available to you.
 
+### A gradient on a `BitmapText`
+
+From 20.26 `fillStyle` takes a `Gradient` too, as with `Text`:
+
+```js
+const title = new BitmapText(x, y, { font: "arial", text: "GAME OVER" });
+const gold = app.renderer.createLinearGradient(0, 0, 0, title.metrics.height);
+gold.addColorStop(0, "#fff6c8");
+gold.addColorStop(1, "#a34700");
+title.fillStyle = gold;             // a color again removes it
+```
+
+- Its coordinates are those of the label: `(0, 0)` is the top left of its
+  letters, in pixels as drawn (so after `size`), whatever the alignment.
+- One that goes down starts again with each line. `gradientPerLine: false`
+  spans one over all of them.
+- It multiplies the colors of the font, so it shows as it is on a white page.
+- The letters are painted once. With one that goes straight down, a score that
+  counts costs nothing more. With one that goes across, a letter that moves is
+  painted again: for a light that sweeps over a title, keep the gradient still
+  and add a `ShineEffect`.
+
 Load the descriptor as `binary` and its page as `image` under the **same name**.
 Both BMFont flavours — text (`.fnt`) and XML — are auto-detected, so an `.xml`
 descriptor loads as-is:
@@ -266,7 +288,7 @@ label from one class to the other:
 |---|---|---|
 | what `fillStyle` holds | a real `Color`, the fill | `Renderable#tint`, under another name |
 | white | white glyphs | the ABSENCE of a tint |
-| gradient | yes, via `fillGradient` | no: a tint is one colour over a page image |
+| gradient | yes, `fillStyle` takes one | yes, `fillStyle` takes one (20.26 and later) |
 | recolour it later | `label.fillStyle.parseCSS("#ff4040")` — the field is a `Color` with no setter, and ASSIGNING a string replaces it, after which the glyphs stop filling entirely and nothing is logged | `label.fillStyle = "#ff4040"` — a real setter that parses the string |
 | stroke | `strokeStyle` + `lineWidth`, behind or over the glyphs with `paintOrder`, corners with `lineJoin` / `miterLimit` | none |
 | `size` | pixels | a RATIO of the authored size |
@@ -1459,6 +1481,7 @@ has. Before 20.24.0 it sent the panel to the back in a 3D scene.
 | a skinned panel's shadow has square corners | the shadow follows `radius`, and a skin does not set it | set `radius` to the art's corner size |
 | a wrapped label lost its `\n` line breaks, or starts with a blank line (before 20.13) | word wrap joined the lines with spaces, and closed an empty line before an over-wide first word | update: each line is now wrapped on its own and an over-wide word starts the first line |
 | the second line of a multi-line `"bottom"` or `"middle"` `Text` is drawn below where you put it, or outside its bounds (before 20.13) | `Text` placed only the first line by its baseline | update: the whole block is placed by the baseline, as `BitmapText` does |
+| a gradient on a `BitmapText` shows one color only | its coordinates are those of the label, not of the screen | start it at `(0, 0)` |
 | a `BitmapText` disappears near the edge of the screen after `set("right")`, or passes its `wordWrapWidth` after `resize()` (before 20.26.0) | `set()` without a scale kept the bounds of the old alignment, and `resize()` the line breaks of the old size | update, or call `setText()` after the change |
 | `setText("1,000")` leaves a label showing `["1", "000"]` on two lines, or the other way round (before 20.13) | the change test compared `toString()`, and an array's joins with commas | update |
 | a centred or right-aligned label jumps sideways, or is clipped, after `label.measureText("…")` (before 20.13) | measuring another string overwrote the label's own metrics until its next `setText()` | update, or measure on a label that is not displayed |

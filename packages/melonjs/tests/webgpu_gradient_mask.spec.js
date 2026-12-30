@@ -4,17 +4,15 @@ import { WebGPURenderer } from "../src/index.js";
 import WebGPUAdvancedBlend from "../src/video/webgpu/advancedblend.js";
 
 /**
- * The gradientMask state machine — the GL #gradientMask parity port —
- * exercised through the real prototype over a recording stub, so the
+ * The gradientMask state machine, the same as with WebGL, exercised through the real prototype over a recording stub, so the
  * phase ordering (tag/mark → test → untag → restore), the stencil
- * references, and the gradient handoff to fillRect are pinned without
+ * references, and when each of the two is drawn are pinned without
  * a GPU device.
  */
 function createStub({ maskLevel = 0, maskVisibleRef = 0 } = {}) {
 	const log = [];
 	const stub = {
 		log,
-		currentGradient: { id: "grad" },
 		maskLevel,
 		maskVisibleRef,
 		stencilMode: maskLevel > 0 ? "test" : "none",
@@ -38,11 +36,6 @@ function createStub({ maskLevel = 0, maskVisibleRef = 0 } = {}) {
 			log.push(`mode:${this.stencilMode}`);
 			return this.passObject;
 		},
-		fillRect(x, y, w, h) {
-			log.push(
-				`fillRect:${x},${y},${w},${h}:${this.currentGradient ? "gradient" : "solid"}`,
-			);
-		},
 	};
 	// the pass "end" used when breaking for the stencil clear
 	if (stub.renderPass) {
@@ -58,48 +51,50 @@ function createStub({ maskLevel = 0, maskVisibleRef = 0 } = {}) {
 
 const gradientMask = WebGPURenderer.prototype.gradientMask;
 
+/** draws what shows through the shape */
+const inside = (stub) => {
+	return () => {
+		stub.log.push(`inside:${stub.stencilMode}`);
+	};
+};
+
 describe("WebGPURenderer.gradientMask (state machine)", () => {
 	it("outside a mask: clears the stencil, tags with ref 1, clips the gradient, restores none", () => {
 		const stub = createStub();
 		const shape = () => {
-			stub.log.push(
-				`shape:${stub.stencilMode}:${stub.currentGradient ? "gradient" : "solid"}`,
-			);
+			stub.log.push(`shape:${stub.stencilMode}`);
 		};
 
-		gradientMask.call(stub, shape, 5, 6, 70, 80);
+		gradientMask.call(stub, shape, inside(stub));
 
 		expect(stub.log).toEqual([
 			"flush",
 			// stencil clear = pass break
 			"beginPass:clear",
-			// tag phase: shape drawn solid under "tag" with ref 1
+			// tag phase: shape drawn under "tag" with ref 1
 			"mode:tag",
 			"ref:1",
-			"shape:tag:solid",
+			"shape:tag",
 			"flush",
 			// gradient rect clipped to the tagged pixels
 			"mode:test",
 			"ref:1",
-			"fillRect:5,6,70,80:gradient",
+			"inside:test",
 			"flush",
 			// restore: stencil ignored again, reference back to the mask's
 			"mode:none",
 			"ref:0",
 		]);
 		expect(stub.stencilMode).toBe("none");
-		expect(stub.currentGradient).toEqual({ id: "grad" });
 	});
 
 	it("inside a mask: marks visible pixels with the high bit, clips, strips the marker, re-installs the mask test", () => {
 		const stub = createStub({ maskLevel: 2, maskVisibleRef: 2 });
 		const shape = () => {
-			stub.log.push(
-				`shape:${stub.stencilMode}:${stub.currentGradient ? "gradient" : "solid"}`,
-			);
+			stub.log.push(`shape:${stub.stencilMode}`);
 		};
 
-		gradientMask.call(stub, shape, 0, 0, 10, 10);
+		gradientMask.call(stub, shape, inside(stub));
 
 		const markRef = 0x80 | 2;
 		expect(stub.log).toEqual([
@@ -108,17 +103,17 @@ describe("WebGPURenderer.gradientMask (state machine)", () => {
 			// clear — the mask levels must survive)
 			"mode:mark",
 			`ref:${markRef}`,
-			"shape:mark:solid",
+			"shape:mark",
 			"flush",
 			// gradient clipped to the marker
 			"mode:test",
 			`ref:${markRef}`,
-			"fillRect:0,0,10,10:gradient",
+			"inside:test",
 			"flush",
 			// strip the marker back to the visible value
 			"mode:mark",
 			"ref:2",
-			"shape:mark:solid",
+			"shape:mark",
 			"flush",
 			// the exact render test setMask had established
 			"mode:test",
@@ -126,7 +121,6 @@ describe("WebGPURenderer.gradientMask (state machine)", () => {
 		]);
 		expect(stub.stencilMode).toBe("test");
 		expect(stub.maskLevel).toBe(2);
-		expect(stub.currentGradient).toEqual({ id: "grad" });
 	});
 
 	it("inside an INVERTED mask (visible ref 0): marks with the bare high bit, untags back to 0", () => {
@@ -135,7 +129,7 @@ describe("WebGPURenderer.gradientMask (state machine)", () => {
 			stub.log.push(`shape:${stub.stencilMode}`);
 		};
 
-		gradientMask.call(stub, shape, 0, 0, 10, 10);
+		gradientMask.call(stub, shape, inside(stub));
 
 		// visible pixels of an inverted mask hold stencil 0 — the marker is
 		// the high bit alone, and stripping it must write 0 back (not the
@@ -149,7 +143,7 @@ describe("WebGPURenderer.gradientMask (state machine)", () => {
 			"flush",
 			"mode:test",
 			`ref:${markRef}`,
-			"fillRect:0,0,10,10:gradient",
+			"inside:test",
 			"flush",
 			"mode:mark",
 			"ref:0",
@@ -159,12 +153,11 @@ describe("WebGPURenderer.gradientMask (state machine)", () => {
 			"ref:0",
 		]);
 		expect(stub.stencilMode).toBe("test");
-		expect(stub.currentGradient).toEqual({ id: "grad" });
 	});
 
 	it("never breaks the pass when a mask is active (mask levels live in the stencil)", () => {
 		const stub = createStub({ maskLevel: 1, maskVisibleRef: 1 });
-		gradientMask.call(stub, () => {}, 0, 0, 1, 1);
+		gradientMask.call(stub, () => {}, inside(stub));
 		expect(stub.log).not.toContain("beginPass:clear");
 		expect(stub.log).not.toContain("endPass");
 	});

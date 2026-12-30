@@ -79,6 +79,23 @@ describe("a leaning view on Canvas", () => {
 		expect(screen.getTransform().toString()).toBe(before);
 	});
 
+	it("draws lines as they were set before it", async () => {
+		const seen = [];
+		renderer.save();
+		renderer.lineWidth = 3;
+		renderer.lineJoin = "bevel";
+		renderer.miterLimit = 4;
+		camera.pitch = 0.6;
+		await show(
+			new Drawing((r) => {
+				seen.push(r.lineWidth, r.lineJoin, r.miterLimit);
+			}),
+		);
+		renderer.restore();
+		expect(seen.slice(0, 3)).toEqual([3, "bevel", 4]);
+		expect(renderer.miterLimit).toBe(10);
+	});
+
 	it("draws no more than it has to: far out, leaning all the way", async () => {
 		let canvas = null;
 		camera.pitch = 1;

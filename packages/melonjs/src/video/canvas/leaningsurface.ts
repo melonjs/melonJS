@@ -18,6 +18,7 @@ const copyState = (from: Context, to: Context): void => {
 	to.strokeStyle = from.strokeStyle;
 	to.lineWidth = from.lineWidth;
 	to.lineJoin = from.lineJoin;
+	to.miterLimit = from.miterLimit;
 	to.lineCap = from.lineCap;
 	to.setLineDash(from.getLineDash());
 	to.imageSmoothingEnabled = from.imageSmoothingEnabled;

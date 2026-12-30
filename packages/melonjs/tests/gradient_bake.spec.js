@@ -8,10 +8,11 @@ import {
 
 /**
  * Adversarial coverage of the fixed-resolution gradient bake (#1554):
- * gradients rasterize into a FIXED 256×256 shared target regardless of
- * on-screen size and are stretched by the destination quad — so the
- * shared canvas is allocated once and never resized, every re-bake is a
- * same-size texture update, and memory is capped. The returned
+ * gradients rasterize into a FIXED 256×256 target regardless of
+ * on-screen size and are stretched by the destination quad — so a
+ * canvas is allocated once and never resized, and every re-bake is a
+ * same-size texture update. Which canvas, and how many there are, is in
+ * `gradient-bakes.spec.js`. The returned
  * `{canvas, width, height}` is the drawImage SOURCE rect contract.
  */
 describe("Gradient.toCanvas — fixed-resolution bake", () => {
@@ -48,39 +49,43 @@ describe("Gradient.toCanvas — fixed-resolution bake", () => {
 		expect(baked.height).toBeGreaterThan(0);
 	});
 
-	it("small rects bake 1:1 (exact source rect) — but the canvas never shrinks", (ctx) => {
+	it("small rects are painted a whole number of times larger, as large as they fit", (ctx) => {
 		requireWebGL(ctx, renderer);
 		const g = new Gradient("linear", [0, 0, 100, 0]);
 		g.addColorStop(0, "#ff0000");
 		g.addColorStop(1, "#0000ff");
 		const baked = g.toCanvas(renderer, 0, 0, 100, 50);
-		expect(baked.width).toBe(100);
-		expect(baked.height).toBe(50);
+		expect(baked.width).toBe(200);
+		expect(baked.height).toBe(250);
 		expect(baked.canvas.width).toBe(256);
 		expect(baked.canvas.height).toBe(256);
 	});
 
-	it("the shared canvas element identity is STABLE across differently-sized bakes", (ctx) => {
+	it("a gradient drawn at another size each frame stays on the same canvas", (ctx) => {
 		requireWebGL(ctx, renderer);
 		const g = new Gradient("linear", [0, 0, 10, 0]);
 		g.addColorStop(0, "#ffffff");
 		g.addColorStop(1, "#000000");
-		const a = g.toCanvas(renderer, 0, 0, 10, 10).canvas;
-		const b = g.toCanvas(renderer, 0, 0, 5000, 5000).canvas;
-		const c = g.toCanvas(renderer, 0, 0, 33.7, 12.2).canvas;
-		expect(b).toBe(a);
-		expect(c).toBe(a);
+		const canvases = [
+			[10, 10],
+			[5000, 5000],
+			[33.7, 12.2],
+		].map(([width, height]) => {
+			renderer.clear();
+			return g.toCanvas(renderer, 0, 0, width, height).canvas;
+		});
+		expect(new Set(canvases).size).toBe(1);
 	});
 
-	it("1:1 pixel correctness: a red→blue ramp is red at the start, blue at the end, mixed mid-way", (ctx) => {
+	it("a red→blue ramp is red at the start, blue at the end, mixed mid-way", (ctx) => {
 		requireWebGL(ctx, renderer);
 		const g = new Gradient("linear", [0, 0, 100, 0]);
 		g.addColorStop(0, "#ff0000");
 		g.addColorStop(1, "#0000ff");
 		const baked = g.toCanvas(renderer, 0, 0, 100, 20);
 		const start = px(baked.canvas, 1, 10);
-		const mid = px(baked.canvas, 50, 10);
-		const end = px(baked.canvas, 98, 10);
+		const mid = px(baked.canvas, baked.width / 2, 10);
+		const end = px(baked.canvas, baked.width - 2, 10);
 		expect(start[0]).toBeGreaterThan(230); // red dominates
 		expect(start[2]).toBeLessThan(30);
 		expect(end[2]).toBeGreaterThan(230); // blue dominates
@@ -121,7 +126,7 @@ describe("Gradient.toCanvas — fixed-resolution bake", () => {
 		g.addColorStop(1, "#000000");
 		const baked = g.toCanvas(renderer, 500, 0, 100, 10);
 		expect(px(baked.canvas, 1, 5)[1]).toBeGreaterThan(230);
-		expect(px(baked.canvas, 98, 5)[1]).toBeLessThan(30);
+		expect(px(baked.canvas, baked.width - 2, 5)[1]).toBeLessThan(30);
 	});
 
 	it("radial: the center texel carries the inner stop, even under non-uniform downscale", (ctx) => {
@@ -186,7 +191,7 @@ describe("Gradient.toCanvas — fixed-resolution bake", () => {
 		expect(probe[0]).toBeGreaterThan(80); // red still present → fresh bake
 	});
 
-	it("alternating two gradients over the shared target repaints each time", (ctx) => {
+	it("alternating two gradients gives each its own colors", (ctx) => {
 		requireWebGL(ctx, renderer);
 		const red = new Gradient("linear", [0, 0, 64, 0]);
 		red.addColorStop(0, "#ff0000");
@@ -222,27 +227,27 @@ describe("Gradient.toCanvas — fixed-resolution bake", () => {
 		}
 	});
 
-	it("fractional rects keep the exact fractional source size on the 1:1 path", (ctx) => {
+	it("fractional rects keep their exact proportions", (ctx) => {
 		requireWebGL(ctx, renderer);
 		const g = new Gradient("linear", [0, 0, 100, 0]);
 		g.addColorStop(0, "#ff0000");
 		g.addColorStop(1, "#0000ff");
 		const baked = g.toCanvas(renderer, 0, 0, 100.7, 33.3);
-		expect(baked.width).toBeCloseTo(100.7, 5);
-		expect(baked.height).toBeCloseTo(33.3, 5);
+		expect(baked.width).toBeCloseTo(100.7 * 2, 5);
+		expect(baked.height).toBeCloseTo(33.3 * 7, 5);
 	});
 
 	it("the padding beyond the source rect carries the EXTENDED gradient, not transparency (edge-filter parity)", (ctx) => {
 		requireWebGL(ctx, renderer);
-		const g = new Gradient("linear", [0, 0, 64, 0]);
+		const g = new Gradient("linear", [0, 0, 100, 0]);
 		g.addColorStop(0, "#ff0000");
 		g.addColorStop(1, "#0000ff");
-		const baked = g.toCanvas(renderer, 0, 0, 64, 64);
+		const baked = g.toCanvas(renderer, 0, 0, 100, 100);
 		// one texel past the used region on both axes must be opaque
 		// (the clamped end color), or linear filtering at the source-rect
 		// edge would bleed transparency into a stretched draw
-		expect(px(baked.canvas, 70, 10)[3]).toBe(255);
-		expect(px(baked.canvas, 10, 70)[3]).toBe(255);
-		expect(px(baked.canvas, 70, 10)[2]).toBeGreaterThan(230); // extended = end stop
+		expect(px(baked.canvas, 210, 10)[3]).toBe(255);
+		expect(px(baked.canvas, 10, 210)[3]).toBe(255);
+		expect(px(baked.canvas, 210, 10)[2]).toBeGreaterThan(230); // extended = end stop
 	});
 });

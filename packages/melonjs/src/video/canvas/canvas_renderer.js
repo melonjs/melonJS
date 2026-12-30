@@ -8,7 +8,6 @@ import {
 	on,
 } from "../../system/event.ts";
 import { createCanvas } from "./../canvas_factory.js";
-import { Gradient } from "./../gradient.js";
 import Renderer from "./../renderer.js";
 import TextureCache from "./../texture/cache.js";
 import { CanvasFrameTexture } from "./../texture/frametexture.js";
@@ -108,6 +107,8 @@ function fillTriangle(context, opaque) {
  * @import {ApplicationSettings} from "../../application/settings.ts";
  * @import {Box3d} from "../../geometries/box3d.ts";
  * @import {Sphere} from "../../geometries/sphere.ts";
+ * @import {Capsule3d} from "../../geometries/capsule3d.ts";
+ * @import {TriangleMesh3d} from "../../geometries/trianglemesh3d.ts";
  */
 
 /**
@@ -264,13 +265,14 @@ export default class CanvasRenderer extends Renderer {
 			return;
 		}
 		const lineWidth = this.lineWidth;
-		const lineJoin = this.lineJoin;
+		const { lineJoin, miterLimit } = this;
 		super.resize(width, height);
 		this.renderTarget.setAntiAlias(this.settings.antiAlias);
 		this.setBlendMode(this.currentBlendMode);
 		this.setColor(this.renderState.currentGradient ?? this.currentColor);
 		this.lineWidth = lineWidth;
 		this.lineJoin = lineJoin;
+		this.miterLimit = miterLimit;
 		this.getContext().setLineDash(this.renderState.lineDash);
 	}
 
@@ -385,6 +387,18 @@ export default class CanvasRenderer extends Renderer {
 		ctx.clearRect(0, 0, w, h);
 		ctx.drawImage(src, x, y, w, h, 0, 0, w, h);
 		return frame;
+	}
+
+	/**
+	 * How many pixels a unit is drawn with: the context has it all, the
+	 * projection included.
+	 * @returns {number} the number of pixels
+	 * @ignore
+	 * @internal
+	 */
+	_getPixelScale() {
+		const { a, b, c, d } = this._stateContext().getTransform();
+		return Math.max(Math.hypot(a, b), Math.hypot(c, d));
 	}
 
 	/**
@@ -801,9 +815,8 @@ export default class CanvasRenderer extends Renderer {
 	 * Renders the light by drawing a cached radial `Gradient` via
 	 * `Gradient.toCanvas()`. The Gradient instance is cached per-Light2d
 	 * in a `WeakMap` and rebuilt only when the light's radii / color /
-	 * intensity change. `toCanvas` itself shares a single
-	 * `CanvasRenderTarget` across all gradients in the engine, so memory
-	 * stays at O(1) regardless of how many lights are active.
+	 * intensity change. `toCanvas` paints them all on the same canvas, so
+	 * memory does not grow with the lights.
 	 *
 	 * The cached Gradient is always circular (outer radius =
 	 * `max(radiusX, radiusY)`) — `drawImage`'s non-uniform stretch
@@ -843,9 +856,8 @@ export default class CanvasRenderer extends Renderer {
 			this._lightCache.set(light, entry);
 		}
 		const r2 = entry.radius * 2;
-		// `Gradient.toCanvas` renders into the fixed-resolution shared
-		// `CanvasRenderTarget` (one per engine, reused across all
-		// gradients). `drawImage` with the returned source rect crops the
+		// painted at a fixed size, on the canvas every gradient shares:
+		// `drawImage` with the returned source rect crops the
 		// padding and stretches the circular gradient into the elliptical
 		// bounding box `(light.width × light.height)`.
 		const baked = entry.gradient.toCanvas(this, 0, 0, r2, r2);
@@ -1379,104 +1391,208 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * starts a new path by emptying the list of sub-paths. Call this method when you want to create a new path
+	 * Resets the current path. The path methods ({@link Renderer#moveTo},
+	 * {@link Renderer#lineTo}, {@link Renderer#rect}, {@link Renderer#arc}…) then
+	 * add to it, and {@link Renderer#fill} or {@link Renderer#stroke}, called
+	 * without a shape, draws it: they are those of a 2D context.
+	 *
+	 * The methods with `fill` or `stroke` in their name, such as
+	 * {@link Renderer#fillArc}, draw one shape at once instead. They may reset the
+	 * current path: do not call one while building it.
+	 * @see [beginPath in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-beginpath)
 	 * @example
-	 * // First path
+	 * // a pie: from its center, round, and back to it
 	 * renderer.beginPath();
-	 * renderer.setColor("blue");
-	 * renderer.moveTo(20, 20);
-	 * renderer.lineTo(200, 20);
-	 * renderer.stroke();
-	 * // Second path
-	 * renderer.beginPath();
-	 * renderer.setColor("green");
-	 * renderer.moveTo(20, 20);
-	 * renderer.lineTo(120, 120);
-	 * renderer.stroke();
+	 * renderer.moveTo(100, 100);
+	 * renderer.arc(100, 100, 40, 0.5, Math.PI * 2 - 0.5);
+	 * renderer.closePath();
+	 * renderer.fill();
 	 */
 	beginPath() {
 		this.getContext().beginPath();
 	}
 
 	/**
-	 * begins a new sub-path at the point specified by the given (x, y) coordinates.
-	 * @param {number} x - The x axis of the point.
-	 * @param {number} y - The y axis of the point.
+	 * Creates a new subpath with the given point.
+	 * @param {number} x - the x axis of the point
+	 * @param {number} y - the y axis of the point
+	 * @see [moveTo in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-moveto)
 	 */
 	moveTo(x, y) {
 		this.getContext().moveTo(x, y);
 	}
 
 	/**
-	 * adds a straight line to the current sub-path by connecting the sub-path's last point to the specified (x, y) coordinates.
+	 * Adds the given point to the current subpath, connected to the previous one
+	 * by a straight line.
+	 *
+	 * This draws nothing by itself: {@link Renderer#stroke}, called without a
+	 * shape, draws the whole path. To draw a line at once, without a path, use
+	 * {@link Renderer#strokeLine}.
+	 * @param {number} x - the x axis of the point
+	 * @param {number} y - the y axis of the point
+	 * @see [lineTo in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-lineto)
 	 */
 	lineTo(x, y) {
 		this.getContext().lineTo(x, y);
 	}
 
 	/**
-	 * Adds a quadratic Bezier curve to the current sub-path.
-	 * @param {number} cpx - The x-axis coordinate of the control point.
-	 * @param {number} cpy - The y-axis coordinate of the control point.
-	 * @param {number} x - The x-axis coordinate of the end point.
-	 * @param {number} y - The y-axis coordinate of the end point.
+	 * Adds the given point to the current subpath, connected to the previous one
+	 * by a quadratic Bézier curve with the given control point.
+	 *
+	 * This draws nothing by itself: {@link Renderer#fill} or
+	 * {@link Renderer#stroke}, called without a shape, draws the whole path.
+	 * @param {number} cpx - the x axis of the control point
+	 * @param {number} cpy - the y axis of the control point
+	 * @param {number} x - the x axis of the end point
+	 * @param {number} y - the y axis of the end point
+	 * @see [quadraticCurveTo in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-quadraticcurveto)
 	 */
 	quadraticCurveTo(cpx, cpy, x, y) {
 		this.getContext().quadraticCurveTo(cpx, cpy, x, y);
 	}
 
 	/**
-	 * Adds a cubic Bezier curve to the current sub-path.
-	 * @param {number} cp1x - The x-axis coordinate of the first control point.
-	 * @param {number} cp1y - The y-axis coordinate of the first control point.
-	 * @param {number} cp2x - The x-axis coordinate of the second control point.
-	 * @param {number} cp2y - The y-axis coordinate of the second control point.
-	 * @param {number} x - The x-axis coordinate of the end point.
-	 * @param {number} y - The y-axis coordinate of the end point.
+	 * Adds the given point to the current subpath, connected to the previous one
+	 * by a cubic Bézier curve with the given control points.
+	 *
+	 * This draws nothing by itself: {@link Renderer#fill} or
+	 * {@link Renderer#stroke}, called without a shape, draws the whole path.
+	 * @param {number} cp1x - the x axis of the first control point
+	 * @param {number} cp1y - the y axis of the first control point
+	 * @param {number} cp2x - the x axis of the second control point
+	 * @param {number} cp2y - the y axis of the second control point
+	 * @param {number} x - the x axis of the end point
+	 * @param {number} y - the y axis of the end point
+	 * @see [bezierCurveTo in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-beziercurveto)
 	 */
 	bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y) {
 		this.getContext().bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y);
 	}
 
 	/**
-	 * Adds a circular arc to the current sub-path, using the given control points and radius.
-	 * @param {number} x1 - The x-axis coordinate of the first control point.
-	 * @param {number} y1 - The y-axis coordinate of the first control point.
-	 * @param {number} x2 - The x-axis coordinate of the second control point.
-	 * @param {number} y2 - The y-axis coordinate of the second control point.
-	 * @param {number} radius - The arc's radius. Must be non-negative.
+	 * Adds an arc with the given control points and radius to the current subpath,
+	 * connected to the previous point by a straight line. It rounds the corner at
+	 * the first control point.
+	 *
+	 * This draws nothing by itself: {@link Renderer#fill} or
+	 * {@link Renderer#stroke}, called without a shape, draws the whole path.
+	 * @param {number} x1 - the x axis of the first control point
+	 * @param {number} y1 - the y axis of the first control point
+	 * @param {number} x2 - the x axis of the second control point
+	 * @param {number} y2 - the y axis of the second control point
+	 * @param {number} radius - the radius of the arc
+	 * @see [arcTo in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-arcto)
 	 */
 	arcTo(x1, y1, x2, y2, radius) {
 		this.getContext().arcTo(x1, y1, x2, y2, radius);
 	}
 
 	/**
-	 * creates a rectangular path whose starting point is at (x, y) and whose size is specified by width and height.
-	 * @param {number} x - The x axis of the coordinate for the rectangle starting point.
-	 * @param {number} y - The y axis of the coordinate for the rectangle starting point.
-	 * @param {number} width - The rectangle's width.
-	 * @param {number} height - The rectangle's height.
+	 * Adds points to the current subpath such that the arc described by the
+	 * circumference of the circle described by the arguments, starting at the
+	 * given start angle and ending at the given end angle, going in the given
+	 * direction (defaulting to clockwise), is added to the path, connected to the
+	 * previous point by a straight line. An end angle before the start one wraps
+	 * round, and a span of a full turn or more is the whole circle.
+	 *
+	 * This draws nothing by itself: {@link Renderer#fill} or
+	 * {@link Renderer#stroke}, called without a shape, draws the whole path. To
+	 * draw one at once, without a path, use {@link Renderer#fillArc} or
+	 * {@link Renderer#strokeArc}.
+	 * @param {number} x - the x axis of its center
+	 * @param {number} y - the y axis of its center
+	 * @param {number} radius - its radius
+	 * @param {number} start - the start angle, in radians, clockwise from the positive x axis
+	 * @param {number} end - the end angle, in radians, clockwise from the positive x axis
+	 * @param {boolean} [antiClockwise=false] - go anti-clockwise from the start angle to the end angle
+	 * @see [arc in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-arc)
+	 * @example
+	 * // half a disc, on two legs
+	 * renderer.beginPath();
+	 * renderer.moveTo(20, 80);
+	 * renderer.arc(50, 50, 30, Math.PI, 0);
+	 * renderer.lineTo(80, 80);
+	 * renderer.stroke();
+	 */
+	arc(x, y, radius, start, end, antiClockwise = false) {
+		this.getContext().arc(x, y, radius, start, end, antiClockwise);
+	}
+
+	/**
+	 * Adds points to the current subpath such that the arc described by the
+	 * circumference of the ellipse described by the arguments, starting at the
+	 * given start angle and ending at the given end angle, going in the given
+	 * direction (defaulting to clockwise), is added to the path, connected to the
+	 * previous point by a straight line.
+	 *
+	 * This draws nothing by itself: {@link Renderer#fill} or
+	 * {@link Renderer#stroke}, called without a shape, draws the whole path. To
+	 * draw one at once, without a path, use {@link Renderer#fillEllipse} or
+	 * {@link Renderer#strokeEllipse}.
+	 * @param {number} x - the x axis of its center
+	 * @param {number} y - the y axis of its center
+	 * @param {number} w - its horizontal radius
+	 * @param {number} h - its vertical radius
+	 * @param {number} rotation - how far the ellipse is turned clockwise, in radians
+	 * @param {number} start - the start angle, in radians, clockwise from its own horizontal axis
+	 * @param {number} end - the end angle, in radians, clockwise from its own horizontal axis
+	 * @param {boolean} [antiClockwise=false] - go anti-clockwise from the start angle to the end angle
+	 * @see [ellipse in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-ellipse)
+	 */
+	ellipse(x, y, w, h, rotation, start, end, antiClockwise = false) {
+		this.getContext().ellipse(x, y, w, h, rotation, start, end, antiClockwise);
+	}
+
+	/**
+	 * Adds a new closed subpath to the path, representing the given rectangle.
+	 *
+	 * This draws nothing by itself: {@link Renderer#fill} or
+	 * {@link Renderer#stroke}, called without a shape, draws the whole path. To
+	 * draw one at once, without a path, use {@link Renderer#fillRect} or
+	 * {@link Renderer#strokeRect}.
+	 * @param {number} x - the x axis of its top left corner
+	 * @param {number} y - the y axis of its top left corner
+	 * @param {number} width - its width
+	 * @param {number} height - its height
+	 * @see [rect in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-rect)
 	 */
 	rect(x, y, width, height) {
 		this.getContext().rect(x, y, width, height);
 	}
 
 	/**
-	 * adds a rounded rectangle to the current path.
-	 * @param {number} x - The x axis of the coordinate for the rectangle starting point.
-	 * @param {number} y - The y axis of the coordinate for the rectangle starting point.
-	 * @param {number} width - The rectangle's width.
-	 * @param {number} height - The rectangle's height.
-	 * @param {number} radii - The corner radius.
+	 * Adds a new closed subpath to the path, representing the given rounded
+	 * rectangle.
+	 *
+	 * This draws nothing by itself: {@link Renderer#fill} or
+	 * {@link Renderer#stroke}, called without a shape, draws the whole path. To
+	 * draw one at once, without a path, use {@link Renderer#fillRoundRect} or
+	 * {@link Renderer#strokeRoundRect}.
+	 * @param {number} x - the x axis of its top left corner
+	 * @param {number} y - the y axis of its top left corner
+	 * @param {number} width - its width
+	 * @param {number} height - its height
+	 * @param {number} radii - the radius of its corners
+	 * @see [roundRect in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-roundrect)
 	 */
 	roundRect(x, y, width, height, radii) {
 		this.getContext().roundRect(x, y, width, height, radii);
 	}
 
 	/**
-	 * stroke the given shape or the current defined path
-	 * @param {Rect|RoundRect|Polygon|Line|Ellipse|Bounds|Box3d|Sphere} [shape] - a shape object to stroke
-	 * @param {boolean} [fill=false] - fill the shape with the current color if true
+	 * Draws the outline of the current path, or of a shape, with the current
+	 * color, at the current {@link Renderer#lineWidth}.
+	 *
+	 * With no argument, it strokes the subpaths of the current path, built since
+	 * {@link Renderer#beginPath}.
+	 *
+	 * With a shape, it strokes that shape at once, as {@link Renderer#strokeRect}
+	 * does a rectangle, and the path is not drawn.
+	 * @param {Rect|RoundRect|Polygon|Line|Ellipse|Bounds|Box3d|Sphere|Capsule3d|TriangleMesh3d} [shape] - the shape to stroke, the current path if omitted
+	 * @param {boolean} [fill=false] - fill the shape instead of outlining it
+	 * @see [stroke in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-stroke)
 	 */
 	stroke(shape, fill) {
 		if (typeof shape === "undefined") {
@@ -1487,7 +1603,9 @@ export default class CanvasRenderer extends Renderer {
 				const subPaths = this.path2D.subPaths;
 				context.beginPath();
 				context.moveTo(points[0].x, points[0].y);
+				const closed = this.path2D.closed;
 				let s = 0;
+				let c = 0;
 				for (let i = 1; i < points.length; i++) {
 					// break at each sub-path boundary (moveTo) so sub-paths aren't
 					// joined; native fill() then carves holes via its winding rule
@@ -1496,6 +1614,10 @@ export default class CanvasRenderer extends Renderer {
 						s++;
 					} else {
 						context.lineTo(points[i].x, points[i].y);
+					}
+					if (i + 1 === closed[c + 1]) {
+						context.closePath();
+						c += 2;
 					}
 				}
 				if (fill === true) {
@@ -1515,29 +1637,33 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * fill the given shape or the current defined path
-	 * @param {Rect|RoundRect|Polygon|Line|Ellipse|Bounds|Box3d|Sphere} [shape] - a shape object to fill
-	 */
-	fill(shape) {
-		this.stroke(shape, true);
-	}
-
-	/**
-	 * add a straight line from the current point to the start of the current sub-path. If the shape has already been closed or has only one point, this function does nothing
+	 * Marks the current subpath as closed, and starts a new subpath with a point
+	 * the same as the start and end of the newly closed subpath. Its two ends are
+	 * then joined as its other corners are, see {@link Renderer#lineJoin}.
+	 * @see [closePath in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-closepath)
 	 */
 	closePath() {
 		this.getContext().closePath();
+		// a path built on `path2D` is the one drawn, when there is one
+		this.path2D.closePath();
 	}
 
 	/**
-	 * Stroke an arc at the specified coordinates with given radius, start and end points
-	 * @param {number} x - arc center point x-axis
-	 * @param {number} y - arc center point y-axis
-	 * @param {number} radius
-	 * @param {number} start - start angle in radians
-	 * @param {number} end - end angle in radians
-	 * @param {boolean} [antiClockwise=false] - draw arc anti-clockwise
-	 * @param {boolean} [fill=false] - also fill the shape with the current color if true
+	 * Draws the outline of an arc or, over a full turn, a circle with the current
+	 * color, at the current {@link Renderer#lineWidth}.
+	 *
+	 * It is drawn at once, without a path: to make it a part of a larger shape,
+	 * use {@link Renderer#arc}.
+	 *
+	 * An end angle before the start one wraps round, and a span of a full turn or
+	 * more is the whole circle.
+	 * @param {number} x - the x axis of its center
+	 * @param {number} y - the y axis of its center
+	 * @param {number} radius - its radius
+	 * @param {number} start - the start angle, in radians, clockwise from the positive x axis
+	 * @param {number} end - the end angle, in radians, clockwise from the positive x axis
+	 * @param {boolean} [antiClockwise=false] - go anti-clockwise from the start angle to the end angle
+	 * @param {boolean} [fill=false] - fill the shape instead of outlining it
 	 */
 	strokeArc(x, y, radius, start, end, antiClockwise, fill = false) {
 		if (this.getGlobalAlpha() < 1 / 255) {
@@ -1561,25 +1687,38 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * Fill an arc at the specified coordinates with given radius, start and end points
-	 * @param {number} x - arc center point x-axis
-	 * @param {number} y - arc center point y-axis
-	 * @param {number} radius
-	 * @param {number} start - start angle in radians
-	 * @param {number} end - end angle in radians
-	 * @param {boolean} [antiClockwise=false] - draw arc anti-clockwise
+	 * Fills an arc or, over a full turn, a circle with the current color or
+	 * gradient.
+	 *
+	 * It is drawn at once, without a path: to make it a part of a larger shape,
+	 * use {@link Renderer#arc}.
+	 *
+	 * An end angle before the start one wraps round, and a span of a full turn or
+	 * more is the whole circle. A part of a circle is closed by a straight line
+	 * between its ends with Canvas, and is a pie slice, from its center, with
+	 * WebGL and WebGPU.
+	 * @param {number} x - the x axis of its center
+	 * @param {number} y - the y axis of its center
+	 * @param {number} radius - its radius
+	 * @param {number} start - the start angle, in radians, clockwise from the positive x axis
+	 * @param {number} end - the end angle, in radians, clockwise from the positive x axis
+	 * @param {boolean} [antiClockwise=false] - go anti-clockwise from the start angle to the end angle
 	 */
 	fillArc(x, y, radius, start, end, antiClockwise) {
 		this.strokeArc(x, y, radius, start, end, antiClockwise || false, true);
 	}
 
 	/**
-	 * Stroke an ellipse at the specified coordinates with given radius
-	 * @param {number} x - ellipse center point x-axis
-	 * @param {number} y - ellipse center point y-axis
-	 * @param {number} w - horizontal radius of the ellipse
-	 * @param {number} h - vertical radius of the ellipse
-	 * @param {boolean} [fill=false] - also fill the shape with the current color if true
+	 * Draws the outline of a whole ellipse with the current color, at the current
+	 * {@link Renderer#lineWidth}.
+	 *
+	 * It is drawn at once, without a path: to make it a part of a larger shape,
+	 * use {@link Renderer#ellipse}.
+	 * @param {number} x - the x axis of its center
+	 * @param {number} y - the y axis of its center
+	 * @param {number} w - its horizontal radius
+	 * @param {number} h - its vertical radius
+	 * @param {boolean} [fill=false] - fill the shape instead of outlining it
 	 */
 	strokeEllipse(x, y, w, h, fill = false) {
 		if (this.getGlobalAlpha() < 1 / 255) {
@@ -1602,22 +1741,29 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * Fill an ellipse at the specified coordinates with given radius
-	 * @param {number} x - ellipse center point x-axis
-	 * @param {number} y - ellipse center point y-axis
-	 * @param {number} w - horizontal radius of the ellipse
-	 * @param {number} h - vertical radius of the ellipse
+	 * Fills a whole ellipse with the current color or gradient.
+	 *
+	 * It is drawn at once, without a path: to make it a part of a larger shape,
+	 * use {@link Renderer#ellipse}.
+	 * @param {number} x - the x axis of its center
+	 * @param {number} y - the y axis of its center
+	 * @param {number} w - its horizontal radius
+	 * @param {number} h - its vertical radius
 	 */
 	fillEllipse(x, y, w, h) {
 		this.strokeEllipse(x, y, w, h, true);
 	}
 
 	/**
-	 * Stroke a line of the given two points
-	 * @param {number} startX - the start x coordinate
-	 * @param {number} startY - the start y coordinate
-	 * @param {number} endX - the end x coordinate
-	 * @param {number} endY - the end y coordinate
+	 * Draws a line between two points with the current color, at the current
+	 * {@link Renderer#lineWidth}.
+	 *
+	 * It is drawn at once, without a path: to make it a part of a larger shape,
+	 * use {@link Renderer#lineTo}.
+	 * @param {number} startX - the x axis of the start point
+	 * @param {number} startY - the y axis of the start point
+	 * @param {number} endX - the x axis of the end point
+	 * @param {number} endY - the y axis of the end point
 	 */
 	strokeLine(startX, startY, endX, endY) {
 		if (this.getGlobalAlpha() < 1 / 255) {
@@ -1641,17 +1787,6 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * Fill a line of the given two points
-	 * @param {number} startX - the start x coordinate
-	 * @param {number} startY - the start y coordinate
-	 * @param {number} endX - the end x coordinate
-	 * @param {number} endY - the end y coordinate
-	 */
-	fillLine(startX, startY, endX, endY) {
-		this.strokeLine(startX, startY, endX, endY);
-	}
-
-	/**
 	 * Set the line dash pattern.
 	 * @param {number[]} segments - dash pattern
 	 */
@@ -1669,9 +1804,10 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * Stroke the given me.Polygon on the screen
-	 * @param {Polygon} poly - the shape to draw
-	 * @param {boolean} [fill=false] - also fill the shape with the current color if true
+	 * Draws the outline of a polygon with the current color, at the current
+	 * {@link Renderer#lineWidth}.
+	 * @param {Polygon} poly - the polygon
+	 * @param {boolean} [fill=false] - fill the shape instead of outlining it
 	 */
 	strokePolygon(poly, fill = false) {
 		if (this.getGlobalAlpha() < 1 / 255) {
@@ -1700,29 +1836,33 @@ export default class CanvasRenderer extends Renderer {
 			const point = points[i];
 			context.lineTo(point.x, point.y);
 		}
-		context.lineTo(firstPoint.x, firstPoint.y);
-		context[fill === true ? "fill" : "stroke"]();
+		// closed first: the outline has a corner there like at the others
 		context.closePath();
+		context[fill === true ? "fill" : "stroke"]();
 
 		this._pixelSnapEnd(snapped);
 		this.translate(-poly.pos.x, -poly.pos.y);
 	}
 
 	/**
-	 * Fill the given me.Polygon on the screen
-	 * @param {Polygon} poly - the shape to draw
+	 * Fills a polygon with the current color or gradient.
+	 * @param {Polygon} poly - the polygon
 	 */
 	fillPolygon(poly) {
 		this.strokePolygon(poly, true);
 	}
 
 	/**
-	 * Stroke a rectangle at the specified coordinates
-	 * @param {number} x
-	 * @param {number} y
-	 * @param {number} width
-	 * @param {number} height
-	 * @param {boolean} [fill=false] - also fill the shape with the current color if true
+	 * Draws the outline of a rectangle with the current color, at the current
+	 * {@link Renderer#lineWidth}.
+	 *
+	 * It is drawn at once, without a path: to make it a part of a larger shape,
+	 * use {@link Renderer#rect}.
+	 * @param {number} x - the x axis of its top left corner
+	 * @param {number} y - the y axis of its top left corner
+	 * @param {number} width - its width
+	 * @param {number} height - its height
+	 * @param {boolean} [fill=false] - fill the shape instead of outlining it
 	 */
 	strokeRect(x, y, width, height, fill = false) {
 		if (this.getGlobalAlpha() < 1 / 255) {
@@ -1747,24 +1887,31 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * Draw a filled rectangle at the specified coordinates
-	 * @param {number} x
-	 * @param {number} y
-	 * @param {number} width
-	 * @param {number} height
+	 * Fills a rectangle with the current color or gradient.
+	 *
+	 * It is drawn at once, without a path: to make it a part of a larger shape,
+	 * use {@link Renderer#rect}.
+	 * @param {number} x - the x axis of its top left corner
+	 * @param {number} y - the y axis of its top left corner
+	 * @param {number} width - its width
+	 * @param {number} height - its height
 	 */
 	fillRect(x, y, width, height) {
 		this.strokeRect(x, y, width, height, true);
 	}
 
 	/**
-	 * Stroke a rounded rectangle at the specified coordinates
-	 * @param {number} x
-	 * @param {number} y
-	 * @param {number} width
-	 * @param {number} height
-	 * @param {number} radius
-	 * @param {boolean} [fill=false] - also fill the shape with the current color if true
+	 * Draws the outline of a rounded rectangle with the current color, at the
+	 * current {@link Renderer#lineWidth}.
+	 *
+	 * It is drawn at once, without a path: to make it a part of a larger shape,
+	 * use {@link Renderer#roundRect}.
+	 * @param {number} x - the x axis of its top left corner
+	 * @param {number} y - the y axis of its top left corner
+	 * @param {number} width - its width
+	 * @param {number} height - its height
+	 * @param {number} radius - the radius of its corners
+	 * @param {boolean} [fill=false] - fill the shape instead of outlining it
 	 */
 	strokeRoundRect(x, y, width, height, radius, fill = false) {
 		if (this.getGlobalAlpha() < 1 / 255) {
@@ -1791,33 +1938,18 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * Draw a rounded filled rectangle at the specified coordinates
-	 * @param {number} x
-	 * @param {number} y
-	 * @param {number} width
-	 * @param {number} height
-	 * @param {number} radius
+	 * Fills a rounded rectangle with the current color or gradient.
+	 *
+	 * It is drawn at once, without a path: to make it a part of a larger shape,
+	 * use {@link Renderer#roundRect}.
+	 * @param {number} x - the x axis of its top left corner
+	 * @param {number} y - the y axis of its top left corner
+	 * @param {number} width - its width
+	 * @param {number} height - its height
+	 * @param {number} radius - the radius of its corners
 	 */
 	fillRoundRect(x, y, width, height, radius) {
 		this.strokeRoundRect(x, y, width, height, radius, true);
-	}
-
-	/**
-	 * Stroke a Point at the specified coordinates
-	 * @param {number} x
-	 * @param {number} y
-	 */
-	strokePoint(x, y) {
-		this.strokeLine(x, y, x + 1, y + 1);
-	}
-
-	/**
-	 * Draw a point at the specified coordinates
-	 * @param {number} x
-	 * @param {number} y
-	 */
-	fillPoint(x, y) {
-		this.strokePoint(x, y);
 	}
 
 	/**
@@ -1917,19 +2049,16 @@ export default class CanvasRenderer extends Renderer {
 	/**
 	 * Set the current fill & stroke style color.
 	 * By default, or upon reset, the value is set to #000000.
-	 * @param {Color|string|Gradient} color - css color value or a Gradient object
+	 * @param {Color|string|import("../gradient.js").Gradient} color - css color value or a Gradient object
 	 */
 	setColor(color) {
+		super.setColor(color);
 		const context = this._stateContext();
-
-		if (color instanceof Gradient) {
-			this.renderState.currentGradient = color;
-			context.strokeStyle = context.fillStyle = color.toCanvasGradient(context);
-		} else {
-			this.renderState.currentGradient = null;
-			this.currentColor.copy(color);
-			context.strokeStyle = context.fillStyle = this.currentColor.toRGBA();
-		}
+		const { currentGradient } = this.renderState;
+		context.strokeStyle = context.fillStyle =
+			currentGradient !== null
+				? currentGradient.toCanvasGradient(context)
+				: this.currentColor.toRGBA();
 	}
 
 	/**
@@ -1968,8 +2097,8 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * sets or returns the shape used to join two line segments where they meet.
-	 * There are three possible values for this property: "round", "bevel", and "miter"
+	 * The type of corners that are placed where two lines meet: `"bevel"`,
+	 * `"round"`, or `"miter"`. See {@link Renderer#lineJoin}.
 	 * @type {string}
 	 * @default "miter"
 	 */
@@ -1977,13 +2106,22 @@ export default class CanvasRenderer extends Renderer {
 		return this._stateContext().lineJoin;
 	}
 
-	/**
-	 * @ignore
-	 * @internal
-	 */
 	set lineJoin(value) {
-		const context = this._stateContext();
-		context.lineJoin = value;
+		this._stateContext().lineJoin = value;
+	}
+
+	/**
+	 * The miter limit ratio: how far a `"miter"` join may go. See
+	 * {@link Renderer#miterLimit}.
+	 * @type {number}
+	 * @default 10
+	 */
+	get miterLimit() {
+		return this._stateContext().miterLimit;
+	}
+
+	set miterLimit(value) {
+		this._stateContext().miterLimit = value;
 	}
 
 	/**
