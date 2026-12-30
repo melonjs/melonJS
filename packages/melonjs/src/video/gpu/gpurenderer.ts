@@ -5,6 +5,7 @@ import type { Polygon } from "../../geometries/polygon.ts";
 import type { Rect } from "../../geometries/rectangle.ts";
 import type { RoundRect } from "../../geometries/roundrect.ts";
 import type { Sphere } from "../../geometries/sphere.ts";
+import type { Matrix3d } from "../../math/matrix3d.ts";
 import type { Bounds } from "../../physics/bounds.ts";
 import type Renderable from "../../renderable/renderable.js";
 import type ShaderEffect from "../effects/shadereffect.js";
@@ -12,8 +13,10 @@ import GradientBakes from "../gradientbakes.ts";
 import Renderer from "../renderer.js";
 import RenderTargetPool from "../rendertarget/render_target_pool.js";
 import type RenderTarget from "../rendertarget/rendertarget.ts";
+import type GLShader from "../webgl/glshader.js";
 import type AdvancedBlend from "./advancedblend.js";
 import type { Batcher } from "./batcher.js";
+import EffectSpace from "./effectspace.ts";
 import PostEffects from "./posteffects.ts";
 import Shapes from "./shapes.ts";
 
@@ -62,6 +65,13 @@ export default abstract class GPURenderer extends Renderer {
 	_shapes: Shapes = new Shapes(this);
 
 	/**
+	 * The transform draws go through
+	 * @ignore
+	 * @internal
+	 */
+	declare currentTransform: Matrix3d;
+
+	/**
 	 * What draws now, none before the first draw
 	 * @ignore
 	 * @internal
@@ -74,6 +84,21 @@ export default abstract class GPURenderer extends Renderer {
 	 * @internal
 	 */
 	_postEffects: PostEffects = new PostEffects(this);
+
+	/**
+	 * Tells effects where what they are drawn on is
+	 * @ignore
+	 * @internal
+	 */
+	_effectSpace: EffectSpace = new EffectSpace(this);
+
+	/**
+	 * The `customShader` that shapes were last drawn under, none of which read
+	 * it (see `PostEffects#end`)
+	 * @ignore
+	 * @internal
+	 */
+	_effectMissed: ShaderEffect | GLShader | undefined = undefined;
 
 	/**
 	 * The targets post effects are drawn through, kept from one frame to the
@@ -186,6 +211,16 @@ export default abstract class GPURenderer extends Renderer {
 		if (!this._advancedBlend.drain()) {
 			this.currentBatcher?.flush();
 		}
+	}
+
+	/**
+	 * A renderable with effects is about to be drawn, its own transform applied
+	 * @param renderable - the renderable
+	 * @ignore
+	 * @internal
+	 */
+	_setEffectSpace(renderable: Renderable) {
+		this._effectSpace.place(renderable);
 	}
 
 	override beginPostEffect(renderable: Renderable): boolean {

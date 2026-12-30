@@ -60,6 +60,19 @@ const turned = (renderer) => {
 	);
 };
 
+/** what is on the screen there, its colors turned as `turned` does */
+const seen = (renderer) => {
+	return new ShaderEffect(renderer, {
+		glsl: `uniform sampler2D screenTex : screen_texture;
+			vec4 apply(vec4 color, vec2 uv) {
+				return vec4(texture2D(screenTex, screen_uv).brg, 1.0) * color.a;
+			}`,
+		wgsl: `fn apply(color : vec4f, uv : vec2f) -> vec4f {
+				return vec4f(textureSample(screen_texture, screen_sampler, screen_uv).brg, 1.0) * color.a;
+			}`,
+	});
+};
+
 /** draws what the test gives it, over the whole canvas */
 class Custom extends Renderable {
 	constructor(paint) {
@@ -451,6 +464,67 @@ for (const antiAlias of [false, true]) {
 					near(pixel(8, 8), [0, 255, 255]);
 					near(pixel(40, 8), GREEN);
 					near(pixel(48, 48), WHITE);
+				});
+			});
+
+			describe("an effect that reads the screen", () => {
+				for (const others of [0, 1, 2]) {
+					it(`sees what is behind a renderable, with ${others} other effects`, async (ctx) => {
+						const renderer = getRenderer(ctx);
+						// alone, it would be drawn with it: captured all the same
+						const lens = square("#ffffff", 16, 16, 32, [
+							seen(renderer),
+							...[same(renderer), same(renderer)].slice(0, others),
+						]);
+						// above and below the middle: not upside down
+						const back = square("#ff0000", 0, 0, 32);
+						start(renderer, "#0000ff");
+						show(renderer, back, lens);
+						const pixel = await finish(renderer);
+						near(pixel(24, 24), GREEN);
+						near(pixel(24, 40), RED);
+						near(pixel(4, 4), RED);
+						near(pixel(4, 60), BLUE);
+					});
+				}
+
+				it("inside another chain, sees what that one has drawn so far", async (ctx) => {
+					const renderer = getRenderer(ctx);
+					const box = new Container(0, 0, SIZE, SIZE);
+					box.anchorPoint.set(0, 0);
+					keep(box, [turned(renderer), same(renderer)]);
+					const lens = square("#ffffff", 16, 16, 32, [
+						seen(renderer),
+						same(renderer),
+					]);
+					start(renderer, "#0000ff");
+					box.preDraw(renderer);
+					show(renderer, square("#ff0000", 0, 0, 32), lens);
+					box.postDraw(renderer);
+					const pixel = await finish(renderer);
+					// red, turned by the lens, then by the box
+					near(pixel(24, 24), BLUE);
+					near(pixel(4, 4), GREEN);
+				});
+
+				it("sees what its camera has drawn", async (ctx) => {
+					const renderer = getRenderer(ctx);
+					for (const others of [0, 1]) {
+						const camera = cameraWith([
+							seen(renderer),
+							...[same(renderer)].slice(0, others),
+						]);
+						start(renderer, "#0000ff");
+						renderer.beginPostEffect(camera);
+						show(renderer, square("#ff0000", 0, 0, 32));
+						renderer.endPostEffect(camera);
+						const pixel = await finish(renderer);
+						near(pixel(8, 8), GREEN);
+						near(pixel(48, 48), RED);
+						for (const effect of camera.postEffects) {
+							effect.destroy();
+						}
+					}
 				});
 			});
 

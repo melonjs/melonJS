@@ -777,11 +777,11 @@ describe("effects measure in the texels of the texture they draw (WebGPU, mock r
 			},
 		};
 		// each of its pixels covers 2 of the target's across, half of one down
-		renderer._chainScale = [2, 0.5];
+		renderer._effectSpace.scale = [2, 0.5];
 		batcher.blitTexture(source, 0, 0, 300, 200, outline, false);
 		expect(sizeOf(outline)).toEqual([150, 400]);
 		// a camera's chain: the target's own
-		renderer._chainScale = null;
+		renderer._effectSpace.scale = null;
 		batcher.blitTexture(source, 0, 0, 300, 200, outline, false);
 		expect(sizeOf(outline)).toEqual([300, 200]);
 	});

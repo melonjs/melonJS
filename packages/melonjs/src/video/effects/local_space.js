@@ -38,7 +38,7 @@
  *   renderable is drawn with its one effect.
  *
  * The renderer works the values out for each renderable (see
- * `Renderer#_setEffectSpace`) and the batchers hand them over for a pass;
+ * `EffectSpace`) and the batchers hand them over for a pass;
  * `ShaderEffect#_setLocalSpace` writes them.
  * @ignore
  */

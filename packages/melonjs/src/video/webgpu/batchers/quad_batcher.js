@@ -618,11 +618,11 @@ export default class WebGPUQuadBatcher extends WebGPUBatcher {
 		effect?._clearFrameRect?.(
 			source.width ?? w,
 			source.height ?? h,
-			renderer._chainScale,
+			renderer._effectSpace.scale,
 		);
 		// a pass of a renderable's chain: where the renderable is, for the
 		// effects that place a pattern on it (local_space.js)
-		effect?._setLocalSpace?.(renderer._chainSpace);
+		effect?._setLocalSpace?.(renderer._effectSpace.space);
 		const binding = effect ? prepareEffectBinding(renderer, effect) : null;
 
 		const pass = renderer.ensurePass();

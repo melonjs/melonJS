@@ -106,11 +106,14 @@ export default class PostEffects {
 		// the same as in `begin`, and the same answer: a target opened there
 		// and not drawn here would leave the renderable out of the screen
 		const effects = renderer._effectChainFor(renderable);
-		if (
-			effects.length === 0 ||
-			renderer._endEffectSpace(renderable, effects) ||
-			this.#depth === 0
-		) {
+		if (effects.length === 0) {
+			return;
+		}
+		if (renderer._usesPostEffectFastPath(renderable, effects)) {
+			this.#endSwap(renderable, effects[0]);
+			return;
+		}
+		if (this.#depth === 0) {
 			return;
 		}
 
@@ -153,7 +156,7 @@ export default class PostEffects {
 			renderer.toFrameTexture();
 		}
 
-		renderer._beginChainSpace(renderable);
+		renderer._effectSpace.begin(renderable);
 		if (isOver) {
 			// whatever the camera's last draw left set
 			renderer.setBlendMode("normal");
@@ -185,7 +188,7 @@ export default class PostEffects {
 		if (isCameraClipped) {
 			renderer.disableScissor();
 		}
-		renderer._clearChainSpace();
+		renderer._effectSpace.end();
 
 		renderer.restore();
 		this.#depth--;
@@ -199,6 +202,22 @@ export default class PostEffects {
 	reset() {
 		this.#depth = 0;
 		this.#renderer._renderTargetPool.reset();
+	}
+
+	/**
+	 * A renderable is drawn with its one effect: that effect is put back to the
+	 * space `uv` always was, for whatever draws with it next. If shapes were
+	 * drawn, which it did not apply to, the renderable is captured from its next
+	 * draw on: not sooner, as both ends of a draw have to agree.
+	 */
+	#endSwap(renderable: Renderable, effect: ShaderEffect) {
+		const renderer = this.#renderer;
+		effect._setLocalSpace?.(null);
+		if (renderer._effectMissed === effect) {
+			renderer._effectMissed = undefined;
+			renderable.postEffectNeedsCapture = true;
+			renderer._queueWarm(renderable);
+		}
 	}
 
 	/** draw a target through an effect, over the whole of the current one */

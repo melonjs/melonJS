@@ -1,6 +1,7 @@
 import "./helpers/webgpu-globals.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Color, Matrix3d } from "../src/index.js";
+import EffectSpace from "../src/video/gpu/effectspace.ts";
 import PostEffects from "../src/video/gpu/posteffects.ts";
 import RenderTargetPool from "../src/video/rendertarget/render_target_pool.js";
 import WebGPURenderer from "../src/video/webgpu/webgpu_renderer.js";
@@ -82,12 +83,7 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 			globalAlpha() {
 				return this.alpha;
 			},
-			// where each renderable with a chain is, for its passes
-			// (Renderer#_setEffectSpace)
-			_effectSpaces: new WeakMap(),
-			_effectScales: new WeakMap(),
-			_chainSpace: null,
-			_chainScale: null,
+			_effectSpace: new EffectSpace(renderer),
 			projectionMatrix: new Matrix3d(),
 			backgroundColor: new Color(16, 32, 48),
 			currentBatcher: null,
