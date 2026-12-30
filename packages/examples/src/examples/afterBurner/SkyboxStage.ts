@@ -4,12 +4,7 @@
  * Renderables), the {@link GameController} and the lights into the world, and forwards a couple of game-state
  * signals to it.
  *
- * Previously this class inlined all of the backdrop rendering in its
- * `draw()` override — that ballooned the stage's draw cost into the
- * single-digit ms range because the sky + ground gradients were
- * re-rasterized every frame inside `renderer.createLinearGradient`.
- * The actual visual layers now live in `./backdrop/`, each as its
- * own `Renderable` with its own bake / cache strategy.
+ * What is seen of it is in `./backdrop/`, one `Renderable` for each layer.
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
