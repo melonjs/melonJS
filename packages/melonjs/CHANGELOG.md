@@ -25,10 +25,12 @@
 - GLTFModel: a model that comes into view while the game is paused is drawn in its place. Its parts were at the origin, or where they were last seen
 - Input: a key that `bindKey()` moves to another action while it is held no longer leaves the old action pressed (thanks @hyunseo1290j-commits)
 - Loader: a map, video, SVG or compressed texture loads from a url with a query string or a fragment, such as `level.tmj?v=2` (thanks @Miaoutch)
+- Loader: a `.pvr` texture in DXT5 (BC3) and a `.pkm` texture with a single channel (R11 EAC) load. They were refused (thanks @Jivhesh)
 - Mesh: with a shader effect it cannot use, a mesh is drawn with its normal shading. With WebGL it was not seen at all
 - ParticleEmitter: the spawn area of a rotated or scaled emitter turns and grows with it, once. It ignored the rotation, and counted the scale twice (thanks @Andres-devp)
 - ParticleEmitter: particles that start at a scale of 0 grow to their end scale. They were never seen (thanks @Andres-devp)
 - ParticleEmitter: a burst over a sphere or a cone is even. The particles bunched around its axis (thanks @AymericFerreira)
+- Plugin: a function patched with `plugin.patch()` can call another patched one, and can be replaced afterwards. Both threw an error (thanks @Jivhesh)
 - Renderer: with WebGL and WebGPU, thick curves and paths are smooth, with no gap in their corners, and a translucent outline is not darker there
 - Renderer: with WebGL and WebGPU, `lineJoin` works as with Canvas: `"miter"`, now the default there too, `"round"` or `"bevel"`. Set it to `"round"` for the rounded corners thick rectangles and polygons had
 - Renderer: with WebGL and WebGPU, `setLineDash()` also applies to rectangles, rounded rectangles, ellipses and arcs, and starts again with each part of a path. They were drawn with a solid line
@@ -37,6 +39,7 @@
 - Renderer: circles, rounded corners and the curves of a path stay round when scaled up, or under a camera that zooms in. They showed their corners
 - Renderer: with WebGL and WebGPU, a path is filled with a gradient. It was filled with black
 - Renderer: with Canvas, `closePath()` closes a path made on `renderer.path2D`, and a thick polygon has its first corner
+- Renderer: with Canvas, a rotated `Ellipse` used as a mask is rotated, as with WebGL and WebGPU (thanks @Jivhesh)
 - Renderer: an effect alone on a renderable of your own applies to the shapes it draws too, with nothing to set. It was ignored
 - Renderer: the blend modes that need a shader, such as `overlay` or `difference`, draw again after a lost graphics context. What used them was not seen anymore
 - Renderer: with WebGPU, those blend modes are prepared behind the loading screen, as with WebGL. Their first draw did it

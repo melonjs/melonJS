@@ -457,8 +457,7 @@ or a `Stage` is simpler and easier to test.
 | `plugin <name> already registered` | the registry is global; registered twice, often across hot reloads |
 | `Plugin version mismatch` | the plugin's `version` floor is above the running engine |
 | `Plugin should extend the BasePlugin Class !` | the class does not extend `plugin.BasePlugin` |
-| `this._patched is not a function` in a `plugin.patch` replacement | called after an `await`. Before 20.26 also after a call to another patched method of the same object; update |
-| `Cannot assign to read only property 'draw'` (or any method) once a plugin patched it | before 20.26 `plugin.patch` left an inherited method read-only; update |
+| `this._patched is not a function` in a `plugin.patch` replacement | called after an `await`: keep `this._patched` in a variable first, or call it before |
 | the panel reports another app's numbers | `app` defaulted to `game`, the last Application to finish `init()` |
 | `world.adapter.querySphere is not a function` | built-in and Rapier 3D adapters only; planck, matter and Rapier 2D are 2D-only |
 | a Tiled map opens in Tiled but not melonJS | compressed layers, tiled-inflate plugin missing |
