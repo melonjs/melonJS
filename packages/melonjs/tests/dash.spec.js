@@ -62,7 +62,7 @@ describe("dash utilities", () => {
 				{ x: 50, y: 0 },
 				{ x: 100, y: 0 },
 			];
-			const result = dashPath(pts, [30, 20]);
+			const result = dashPath(pts, [30, 20]).points;
 			// 0-30 on, 30-50 off, 50-60 still off (10 remaining), 60-90 on, 90-100 off partial
 			// = 2 visible segments * 2 points = 4 points
 			expect(result.length).toEqual(4);
@@ -77,7 +77,7 @@ describe("dash utilities", () => {
 				{ x: 50, y: 0 },
 				{ x: 100, y: 0 },
 			];
-			const multiSeg = dashPath(pts, [30, 20]);
+			const multiSeg = dashPath(pts, [30, 20]).points;
 			expect(multiSeg.length).toEqual(singleSeg.length);
 		});
 
@@ -86,12 +86,12 @@ describe("dash utilities", () => {
 				{ x: 0, y: 0 },
 				{ x: 100, y: 0 },
 			];
-			const result = dashPath(pts, [0, 0]);
+			const result = dashPath(pts, [0, 0]).points;
 			expect(result.length).toEqual(2);
 		});
 
 		it("should handle empty points array", () => {
-			const result = dashPath([], [10, 5]);
+			const result = dashPath([], [10, 5]).points;
 			expect(result.length).toEqual(0);
 		});
 
@@ -100,7 +100,7 @@ describe("dash utilities", () => {
 				{ x: 0, y: 0 },
 				{ x: 100, y: 0 },
 			];
-			const result = dashPath(pts, [0, 10, 5, 10]);
+			const result = dashPath(pts, [0, 10, 5, 10]).points;
 			// verify no zero-length segments (start === end)
 			for (let i = 0; i < result.length - 1; i += 2) {
 				const dx = result[i + 1].x - result[i].x;
@@ -115,7 +115,7 @@ describe("dash utilities", () => {
 				{ x: 100, y: 0 },
 			];
 			// negative values should not cause backward movement
-			const result = dashPath(pts, [-5, 10, 5, 10]);
+			const result = dashPath(pts, [-5, 10, 5, 10]).points;
 			for (let i = 0; i < result.length - 1; i += 2) {
 				// all x coordinates should be within [0, 100]
 				expect(result[i].x).toBeGreaterThanOrEqual(0);
@@ -134,9 +134,86 @@ describe("dash utilities", () => {
 			expect(() => {
 				dashPath(pts, [10, 0, 0, 5]);
 			}).not.toThrow();
-			const result = dashPath(pts, [10, 0, 0, 5]);
+			const result = dashPath(pts, [10, 0, 0, 5]).points;
 			// should produce segments without hanging
 			expect(result.length).toBeGreaterThan(0);
+		});
+
+		const SQUARE = [
+			[0, 0],
+			[10, 0],
+			[10, 10],
+			[0, 10],
+			[0, 0],
+		];
+		/** the pairs of points of a line through these */
+		const line = (points, dx = 0) => {
+			return points.slice(1).flatMap(([x, y], i) => {
+				return [
+					{ x: points[i][0] + dx, y: points[i][1] },
+					{ x: x + dx, y },
+				];
+			});
+		};
+		const lengthOf = (a, b) => {
+			return Math.hypot(b.x - a.x, b.y - a.y);
+		};
+
+		it("starts again with each sub-path", () => {
+			const pts = [...line(SQUARE), ...line(SQUARE, 50)];
+			// 40 around, and the pattern is 15: the second would start in a gap
+			const { points } = dashPath(pts, [9, 6], [8]);
+			const half = points.length / 2;
+			expect(Number.isInteger(half)).toBe(true);
+			for (let i = 0; i < half; i++) {
+				expect(points[half + i].x).toBeCloseTo(points[i].x + 50);
+				expect(points[half + i].y).toBeCloseTo(points[i].y);
+			}
+		});
+
+		it("starts again after an outline that was closed", () => {
+			const pts = [...line(SQUARE), { x: 0, y: 0 }, { x: -20, y: 0 }];
+			const { points } = dashPath(pts, [9, 6], [], [0, 8]);
+			expect(points.at(-4)).toEqual({ x: 0, y: 0 });
+			expect(points.at(-3).x).toBeCloseTo(-9);
+		});
+
+		it("the last dash of a closed outline goes on into the first", () => {
+			// 40 around: dashes over 0-6, 12-18, 24-30 and 36-40
+			const { points, closed } = dashPath(line(SQUARE), [6, 6], [], [0, 8]);
+			expect(closed).toEqual([]);
+			expect(points[0]).toEqual({ x: 0, y: 4 });
+			expect(points[1]).toEqual({ x: 0, y: 0 });
+			expect(points[2]).toEqual({ x: 0, y: 0 });
+			expect(points[3]).toEqual({ x: 6, y: 0 });
+			let length = 0;
+			for (let i = 0; i < points.length; i += 2) {
+				length += lengthOf(points[i], points[i + 1]);
+			}
+			expect(length).toBeCloseTo(6 + 6 + 6 + 4);
+			// one that was not closed starts with its first dash
+			expect(dashPath(line(SQUARE), [6, 6]).points[0]).toEqual({ x: 0, y: 0 });
+		});
+
+		it("an outline shorter than a dash is still closed", () => {
+			const pts = [
+				...line([
+					[0, 0],
+					[5, 0],
+				]),
+				...line(SQUARE, 20),
+			];
+			const { points, closed } = dashPath(pts, [100, 5], [2], [2, 10]);
+			expect(points).toHaveLength(10);
+			expect(closed).toEqual([2, 10]);
+		});
+
+		it("gives back what it is given with an empty pattern", () => {
+			const pts = line(SQUARE);
+			expect(dashPath(pts, [0, 0], [], [0, 8])).toEqual({
+				points: pts,
+				closed: [0, 8],
+			});
 		});
 	});
 });

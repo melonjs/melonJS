@@ -17,12 +17,30 @@ type Shape =
 /**
  * What the WebGL and WebGPU renderers have in common: they draw by handing
  * triangles and lines to batchers, where the Canvas renderer leaves the shapes
- * to the browser.
+ * to the browser. What they draw follows the HTML standard for a 2D context.
  *
- * It stays thin. It has the public methods and the state they share, and leaves
- * the work to a part of its own, such as {@link Shapes}.
+ * Not created directly: see {@link WebGLRenderer} and {@link WebGPURenderer}.
+ * @category Rendering
  */
+// It stays thin: the public methods and the state they share. The work is left to
+// a part of its own, such as Shapes.
 export default abstract class GPURenderer extends Renderer {
+	/**
+	 * the shape of the corners where two lines meet, as the HTML standard defines
+	 * it for a 2D context:
+	 * - `"miter"`: pointed, the outer edges go on until they cross. A corner so
+	 *   sharp that its tip would be more than 10 times half the line width away
+	 *   is drawn as a bevel.
+	 * - `"round"`: an arc as wide as the line
+	 * - `"bevel"`: cut flat
+	 *
+	 * An outline is joined to its own start only once it is closed, as a
+	 * rectangle and a polygon are, or by `closePath()`.
+	 * @see {@link https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-linejoin}
+	 * @default "miter"
+	 */
+	lineJoin = "miter";
+
 	/**
 	 * The gradient that fills are drawn with, `null` for a plain color
 	 * @ignore
@@ -118,6 +136,8 @@ export default abstract class GPURenderer extends Renderer {
 
 	/**
 	 * adds a straight line to the current sub-path by connecting the sub-path's last point to the specified (x, y) coordinates.
+	 * @param x - x axis of the coordinate for the end point.
+	 * @param y - y axis of the coordinate for the end point.
 	 */
 	lineTo(x: number, y: number) {
 		this.path2D.lineTo(x, y);
@@ -199,7 +219,7 @@ export default abstract class GPURenderer extends Renderer {
 	}
 
 	/**
-	 * add a straight line from the current point to the start of the current sub-path. If the shape has already been closed or has only one point, this function does nothing
+	 * add a straight line from the current point to the start of the current sub-path, and close it: the two ends are then joined, see {@link lineJoin}. If the shape has only one point, this function does nothing
 	 */
 	closePath() {
 		this.path2D.closePath();
@@ -247,7 +267,7 @@ export default abstract class GPURenderer extends Renderer {
 		height: number,
 		fill = false,
 	) {
-		if (fill === true) {
+		if (fill) {
 			this.fillRect(x, y, width, height);
 		} else {
 			this._shapes.strokeRect(x, y, width, height);
@@ -282,7 +302,7 @@ export default abstract class GPURenderer extends Renderer {
 		radius: number,
 		fill = false,
 	) {
-		if (fill === true) {
+		if (fill) {
 			this.fillRoundRect(x, y, width, height, radius);
 		} else {
 			this._shapes.strokeRoundRect(x, y, width, height, radius);
@@ -326,7 +346,7 @@ export default abstract class GPURenderer extends Renderer {
 		antiClockwise = false,
 		fill = false,
 	) {
-		if (fill === true) {
+		if (fill) {
 			this.fillArc(x, y, radius, start, end, antiClockwise);
 		} else {
 			this._shapes.strokeArc(x, y, radius, start, end, antiClockwise);
@@ -370,7 +390,7 @@ export default abstract class GPURenderer extends Renderer {
 		h: number,
 		fill = false,
 	) {
-		if (fill === true) {
+		if (fill) {
 			this.fillEllipse(x, y, w, h);
 		} else {
 			this._shapes.strokeEllipse(x, y, w, h);
@@ -394,7 +414,7 @@ export default abstract class GPURenderer extends Renderer {
 	 * @param fill - also fill the shape with the current color if true
 	 */
 	strokePolygon(poly: Polygon, fill = false) {
-		if (fill === true) {
+		if (fill) {
 			this.fillPolygon(poly);
 		} else {
 			this._shapes.strokePolygon(poly);

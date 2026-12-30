@@ -2106,8 +2106,11 @@ export default class Renderer {
 	}
 
 	/**
-	 * Set the line dash pattern for stroke operations.
+	 * Set the line dash pattern for stroke operations, as the HTML standard
+	 * defines it for a 2D context: it applies to every outline, goes on round
+	 * the corners, and starts again with each part of a path.
 	 * @param {number[]} segments - an array of numbers specifying distances to alternately draw a line and a gap. An empty array clears the dash pattern (solid lines).
+	 * @see {@link https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-setlinedash}
 	 * @example
 	 * // draw a dashed line
 	 * renderer.setLineDash([10, 5]);

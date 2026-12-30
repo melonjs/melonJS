@@ -7,6 +7,9 @@ import primitiveVertex from "./../shaders/primitive.vert";
 import { resolveTopology } from "../utils/topology.js";
 import { WebGLBatcher } from "./batcher.js";
 
+/** no closed outline */
+const NONE = [];
+
 /**
  * additional import for TypeScript
  * @import {Point} from "./../../../geometries/point.ts";
@@ -87,8 +90,9 @@ export default class PrimitiveBatcher extends WebGLBatcher {
 	 * @param {GLenum} mode - primitive type to render (gl.POINTS, gl.LINE_STRIP, gl.LINE_LOOP, gl.LINES, gl.TRIANGLE_STRIP, gl.TRIANGLE_FAN, gl.TRIANGLES)
 	 * @param {Point[]} verts - an array of vertices
 	 * @param {number} [vertexCount=verts.length] - amount of points defined in the points array
+	 * @param {number[]} [closed] - for a list of lines, the outlines to join to their own start: pairs of indices, of the first point and past the last
 	 */
-	drawVertices(mode, verts, vertexCount = verts.length) {
+	drawVertices(mode, verts, vertexCount = verts.length, closed = NONE) {
 		// Normalize before anything compares it. Every branch below tests the
 		// mode numerically (`=== gl.LINES`, `!== this.mode`, the topology
 		// switch), and a string would fail all of them while coercing to 0 —
@@ -112,7 +116,7 @@ export default class PrimitiveBatcher extends WebGLBatcher {
 
 		// expand thick lines to triangles with normals for shader-based expansion
 		if (mode === this.gl.LINES && lineWidth > 1) {
-			this.#expandLinesToTriangles(verts, vertexCount);
+			this.#expandLinesToTriangles(verts, vertexCount, closed);
 			return;
 		}
 
@@ -255,10 +259,11 @@ export default class PrimitiveBatcher extends WebGLBatcher {
 	 * producing thick lines without manual geometry expansion in the renderer.
 	 * @param {Point[]} verts - line vertices in pairs [from, to, from, to, ...]
 	 * @param {number} vertexCount - number of vertices
+	 * @param {number[]} closed - the outlines to join to their own start
 	 * @ignore
 	 * @internal
 	 */
-	#expandLinesToTriangles(verts, vertexCount) {
+	#expandLinesToTriangles(verts, vertexCount, closed) {
 		// switch to TRIANGLES mode, then delegate the expansion to the
 		// shared neutral helper — see `gpu/primitives.ts`
 		if (this.mode !== this.gl.TRIANGLES) {
@@ -274,6 +279,9 @@ export default class PrimitiveBatcher extends WebGLBatcher {
 			// z = current renderer depth (Renderable.preDraw); a no-op under
 			// ortho, consumed by perspective (Camera3d)
 			this.renderer.currentDepth,
+			this.renderer.lineWidth,
+			this.renderer.lineJoin,
+			closed,
 			() => {
 				this.flush();
 			},

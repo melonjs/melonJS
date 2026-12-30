@@ -4,6 +4,9 @@ import {
 } from "../../gpu/primitives.ts";
 import WebGPUBatcher from "./webgpu_batcher.js";
 
+/** no closed outline */
+const NONE = [];
+
 /**
  * additional import for TypeScript
  * @import {Point} from "./../../../geometries/point.ts";
@@ -65,8 +68,9 @@ export default class WebGPUPrimitiveBatcher extends WebGPUBatcher {
 	 * @param {string} topology - portable topology name ("point-list", "line-list", "line-strip", "triangle-list", "triangle-strip"; "line-loop" and "triangle-fan" are emulated)
 	 * @param {Point[]} verts - an array of vertices
 	 * @param {number} [vertexCount=verts.length] - amount of points defined in the points array
+	 * @param {number[]} [closed] - for a list of lines, the outlines to join to their own start: pairs of indices, of the first point and past the last
 	 */
-	drawVertices(topology, verts, vertexCount = verts.length) {
+	drawVertices(topology, verts, vertexCount = verts.length, closed = NONE) {
 		const renderer = this.renderer;
 		const lineWidth = renderer.lineWidth;
 
@@ -84,7 +88,7 @@ export default class WebGPUPrimitiveBatcher extends WebGPUBatcher {
 		// expand thick lines to triangles with normals for shader-based
 		// expansion
 		if (topology === "line-list" && lineWidth > 1) {
-			this.#expandLinesToTriangles(verts, vertexCount);
+			this.#expandLinesToTriangles(verts, vertexCount, closed);
 			return;
 		}
 
@@ -250,10 +254,11 @@ export default class WebGPUPrimitiveBatcher extends WebGPUBatcher {
 	 * producing thick lines without geometry expansion in the renderer.
 	 * @param {Point[]} verts - line vertices in pairs [from, to, from, to, ...]
 	 * @param {number} vertexCount - number of vertices
+	 * @param {number[]} closed - the outlines to join to their own start
 	 * @ignore
 	 * @internal
 	 */
-	#expandLinesToTriangles(verts, vertexCount) {
+	#expandLinesToTriangles(verts, vertexCount, closed) {
 		// switch to triangle-list topology, then delegate the expansion to
 		// the shared neutral helper — see `gpu/primitives.ts`
 		if (this.topology !== "triangle-list") {
@@ -268,6 +273,9 @@ export default class WebGPUPrimitiveBatcher extends WebGPUBatcher {
 			vertexCount,
 			renderer.packedFillColor(),
 			renderer.currentDepth,
+			renderer.lineWidth,
+			renderer.lineJoin,
+			closed,
 			() => {
 				this.flush();
 			},

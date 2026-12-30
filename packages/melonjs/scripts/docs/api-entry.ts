@@ -23,6 +23,9 @@
  * Not part of the published package: `files` ships `build/` only.
  */
 export * from "../../src/index.ts";
+// not exported by the engine: listed for the methods that the WebGL and WebGPU
+// renderers have from it
+export { default as GPURenderer } from "../../src/video/gpu/gpurenderer.ts";
 
 export { CapacitorPlugin } from "../../../capacitor-plugin/src/index.ts";
 export { DebugPanelPlugin } from "../../../debug-plugin/src/index.js";

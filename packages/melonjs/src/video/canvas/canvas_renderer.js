@@ -1487,7 +1487,9 @@ export default class CanvasRenderer extends Renderer {
 				const subPaths = this.path2D.subPaths;
 				context.beginPath();
 				context.moveTo(points[0].x, points[0].y);
+				const closed = this.path2D.closed;
 				let s = 0;
+				let c = 0;
 				for (let i = 1; i < points.length; i++) {
 					// break at each sub-path boundary (moveTo) so sub-paths aren't
 					// joined; native fill() then carves holes via its winding rule
@@ -1496,6 +1498,10 @@ export default class CanvasRenderer extends Renderer {
 						s++;
 					} else {
 						context.lineTo(points[i].x, points[i].y);
+					}
+					if (i + 1 === closed[c + 1]) {
+						context.closePath();
+						c += 2;
 					}
 				}
 				if (fill === true) {
@@ -1523,7 +1529,7 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * add a straight line from the current point to the start of the current sub-path. If the shape has already been closed or has only one point, this function does nothing
+	 * add a straight line from the current point to the start of the current sub-path, and close it: the two ends are then joined, see {@link lineJoin}. If the shape has only one point, this function does nothing
 	 */
 	closePath() {
 		this.getContext().closePath();
@@ -1970,8 +1976,17 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * sets or returns the shape used to join two line segments where they meet.
-	 * There are three possible values for this property: "round", "bevel", and "miter"
+	 * the shape of the corners where two lines meet, as the HTML standard defines
+	 * it for a 2D context:
+	 * - `"miter"`: pointed, the outer edges go on until they cross. A corner so
+	 *   sharp that its tip would be more than 10 times half the line width away
+	 *   is drawn as a bevel.
+	 * - `"round"`: an arc as wide as the line
+	 * - `"bevel"`: cut flat
+	 *
+	 * An outline is joined to its own start only once it is closed, as a
+	 * rectangle and a polygon are, or by `closePath()`.
+	 * @see {@link https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-linejoin}
 	 * @type {string}
 	 * @default "miter"
 	 */

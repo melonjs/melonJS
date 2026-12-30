@@ -77,8 +77,8 @@ function readCommands(svgPath: string) {
 /**
  * A 2D path builder used by both the WebGL and Canvas renderers to build and
  * interpolate paths from SVG command strings or direct method calls. Its method
- * semantics follow the standard
- * [Path2D](https://developer.mozilla.org/en-US/docs/Web/API/Path2D) API.
+ * semantics follow the HTML standard:
+ * [Path2D](https://html.spec.whatwg.org/multipage/canvas.html#path2d-objects).
  *
  * Each renderer exposes a reusable instance as `renderer.path2D`; you can also
  * create your own with `new Path2D()`. Build a path (via {@link parseSVGPath} or
@@ -130,6 +130,15 @@ class Path2D {
 	 * when the Canvas renderer replays the path.
 	 */
 	subPaths: number[] = [];
+
+	/**
+	 * the outlines that were closed, as pairs of indices in {@link points}: of
+	 * the first point, and past the last. Only those are joined to their own
+	 * start by a stroke, as with a 2D context.
+	 * @ignore
+	 * @internal
+	 */
+	closed: number[] = [];
 
 	/**
 	 * whether the pen has been explicitly placed (via {@link moveTo}) since
@@ -354,6 +363,7 @@ class Path2D {
 		this.isDirty = true;
 		this.points.length = 0;
 		this.subPaths.length = 0;
+		this.closed.length = 0;
 		this.startPoint.set(0, 0);
 		this.penMoved = false;
 	}
@@ -392,7 +402,20 @@ class Path2D {
 		if (!firstPoint.equals(lastPoint)) {
 			this.lineTo(firstPoint.x, firstPoint.y);
 		}
+		this.markClosed();
 		this.isDirty = true;
+	}
+
+	/**
+	 * Note that the current sub-path, back at its start, was closed. What is
+	 * drawn after it from there is an outline of its own.
+	 */
+	private markClosed() {
+		const { closed, points, subPaths } = this;
+		const start = Math.max(subPaths.at(-1) ?? 0, closed.at(-1) ?? 0);
+		if (start < points.length) {
+			closed.push(start, points.length);
+		}
 	}
 
 	/**
@@ -808,6 +831,7 @@ class Path2D {
 		this.lineTo(x + width, y + height);
 		this.lineTo(x, y + height);
 		this.lineTo(x, y);
+		this.markClosed();
 
 		this.isDirty = true;
 	}
@@ -847,6 +871,7 @@ class Path2D {
 
 		this.lineTo(x, y + radius);
 		this.arcTo(x, y, x + radius, y, radius);
+		this.markClosed();
 
 		// as Canvas does, leave the pen on the corner of the rectangle
 		this.moveTo(x, y);

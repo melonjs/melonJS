@@ -61,34 +61,6 @@ export function generateTriangleFan(
 }
 
 /**
- * Generate triangle vertices for round line join circles at the given centers.
- * @param {Array<{x: number, y: number}>} centers - join point positions
- * @param {number} radius - join circle radius (typically lineWidth / 2)
- * @returns {Array<{x: number, y: number}>} triangle vertices
- */
-export function generateJoinCircles(centers, radius) {
-	const segments = 8;
-	const angleStep = (Math.PI * 2) / segments;
-	const verts = [];
-
-	for (let c = 0; c < centers.length; c++) {
-		const cx = centers[c].x;
-		const cy = centers[c].y;
-		for (let i = 0; i < segments; i++) {
-			const a1 = i * angleStep;
-			const a2 = a1 + angleStep;
-			verts.push(
-				{ x: cx, y: cy },
-				{ x: cx + Math.cos(a1) * radius, y: cy + Math.sin(a1) * radius },
-				{ x: cx + Math.cos(a2) * radius, y: cy + Math.sin(a2) * radius },
-			);
-		}
-	}
-
-	return verts;
-}
-
-/**
  * Generate the triangles of a filled rounded rectangle: a cross of three
  * rectangles, and a quarter disc in each corner.
  * @param {number} x - left edge

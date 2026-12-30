@@ -2927,6 +2927,7 @@ export default class WebGPURenderer extends GPURenderer {
 		// the line width is a plain field here, not context state: hand it
 		// to the stack so restore() puts it back, as on Canvas
 		this.renderState.lineWidth = this.lineWidth;
+		this.renderState.lineJoin = this.lineJoin;
 		this.renderState.save(this.scissorActive === true);
 	}
 
@@ -2955,6 +2956,7 @@ export default class WebGPURenderer extends GPURenderer {
 		const result = this.renderState.restore(canvas.width, canvas.height);
 		if (result !== null) {
 			this.lineWidth = this.renderState.lineWidth;
+			this.lineJoin = this.renderState.lineJoin;
 			this.setBlendMode(result.blendMode);
 			if (scissorChanging) {
 				this.scissorActive = result.scissorActive === true;

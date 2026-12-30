@@ -81,10 +81,11 @@ function recorder({ lineWidth = 1, lineDash = [], gradient = null } = {}) {
 		setBatcher(name) {
 			log.push(`batcher:${name}`);
 			return {
-				drawVertices(topology, verts, count = verts.length) {
+				drawVertices(topology, verts, count = verts.length, closed = []) {
 					log.push(`draw:${topology}`);
 					draws.push({
 						topology,
+						closed: [...closed],
 						verts: verts.slice(0, count).map(({ x, y }) => {
 							return { x, y };
 						}),
@@ -204,31 +205,14 @@ describe("Shapes", () => {
 		expect(draws).toHaveLength(0);
 	});
 
-	it("strokeRect has four sides, and round corners once thick", () => {
-		const thin = recorder();
-		thin.shapes.strokeRect(1, 2, 10, 20);
-		expect(
-			thin.draws.map((draw) => {
-				return draw.topology;
-			}),
-		).toEqual(["line-list"]);
-		expect(boxOf(thin.draws[0].verts)).toEqual([1, 2, 11, 22]);
-		expect(thin.log[0]).toBe("snap:1,2,10,20,0.5");
-
-		const thick = recorder({ lineWidth: 6 });
-		thick.shapes.strokeRect(1, 2, 10, 20);
-		expect(
-			thick.draws.map((draw) => {
-				return draw.topology;
-			}),
-		).toEqual(["line-list", "triangle-list"]);
-		// a disc of half the width on each corner
-		const [left, top, right, bottom] = boxOf(thick.draws[1].verts);
-		expect(left).toBeCloseTo(-2);
-		expect(top).toBeCloseTo(-1);
-		expect(right).toBeCloseTo(14);
-		expect(bottom).toBeCloseTo(25);
-		expect(thick.draws[1].verts).toHaveLength(4 * 8 * 3);
+	it("strokeRect has four sides", () => {
+		const { shapes, draws, log } = recorder({ lineWidth: 6 });
+		shapes.strokeRect(1, 2, 10, 20);
+		expect(draws).toHaveLength(1);
+		expect(draws[0].topology).toBe("line-list");
+		expect(draws[0].verts).toHaveLength(8);
+		expect(boxOf(draws[0].verts)).toEqual([1, 2, 11, 22]);
+		expect(log[0]).toBe("snap:1,2,10,20,3");
 	});
 
 	it.for([
@@ -318,6 +302,7 @@ describe("Shapes", () => {
 					{ x: 10, y: 20 },
 					{ x: 4, y: 25 },
 				],
+				closed: [],
 			},
 		]);
 		expect(log[0]).toBe("snap:4,20,6,5,2");
@@ -372,48 +357,34 @@ describe("Shapes", () => {
 		);
 	});
 
-	it("a thick dashed outline is only rounded where a dash turns", () => {
-		// 40 around: a dash over the first corner, the others in a gap, and
-		// the last dash goes round to the first
-		const around = recorder({ lineWidth: 4, lineDash: [12, 25, 3, 100] });
-		around.shapes.strokeRect(0, 0, 10, 10);
-		expect(around.draws).toHaveLength(2);
-		const joins = around.draws[1].verts;
-		expect(joins).toHaveLength(2 * 8 * 3);
-		// the centre of each disc
-		expect(joins[0].x).toBeCloseTo(10);
-		expect(joins[0].y).toBeCloseTo(0);
-		expect(joins[24].x).toBeCloseTo(0);
-		expect(joins[24].y).toBeCloseTo(0);
-
-		// every corner in a gap, but the first, where the dashes start
-		const sides = recorder({ lineWidth: 4, lineDash: [6, 4] });
-		sides.shapes.strokePolygon(new Polygon(0, 0, SQUARE));
-		expect(sides.draws[1]?.verts ?? []).toHaveLength(0);
-	});
-
-	it("strokePolygon closes the outline, with a round join per point", () => {
+	it("strokePolygon closes the outline", () => {
 		const { shapes, draws, log } = recorder({ lineWidth: 4 });
 		shapes.strokePolygon(new Polygon(100, 50, SQUARE));
+		expect(draws).toHaveLength(1);
 		expect(draws[0].topology).toBe("line-list");
 		expect(draws[0].verts).toHaveLength(8);
 		expect(draws[0].verts.at(-1)).toEqual({ x: 0, y: 0 });
-		expect(draws[1].verts).toHaveLength(4 * 8 * 3);
-		const [left, top, right, bottom] = boxOf(draws[1].verts);
-		expect(left).toBeCloseTo(-2);
-		expect(top).toBeCloseTo(-2);
-		expect(right).toBeCloseTo(12);
-		expect(bottom).toBeCloseTo(12);
 		// moved to the polygon, then back
 		expect(log[0]).toBe("translate:100,50");
 		expect(log[1]).toBe("snap:0,0,10,10,2");
 		expect(log.at(-1)).toBe("translate:-100,-50");
 	});
 
-	it("strokePolygon does not join a repeated first point twice", () => {
+	it.for([
+		["strokeRect", [0, 0, 10, 10], true],
+		["strokeRoundRect", [0, 0, 10, 10, 2], true],
+		["strokePolygon", [new Polygon(0, 0, SQUARE)], true],
+		["strokeArc", [0, 0, 10, 0, 4, false], false],
+	])("%s says whether its outline is closed", ([name, args, closed]) => {
+		const { shapes, draws } = recorder({ lineWidth: 4 });
+		shapes[name](...args);
+		expect(draws[0].closed).toEqual(closed ? [0, draws[0].verts.length] : []);
+	});
+
+	it("strokePolygon does not close it twice", () => {
 		const { shapes, draws } = recorder({ lineWidth: 4 });
 		shapes.strokePolygon(new Polygon(0, 0, [...SQUARE, { x: 0, y: 0 }]));
-		expect(draws[1].verts).toHaveLength(4 * 8 * 3);
+		expect(draws[0].verts).toHaveLength(8);
 	});
 
 	it("fillPolygon fills a concave polygon, and leaves its points alone", () => {
@@ -1004,15 +975,86 @@ describe.for(GPU_BACKENDS)(
 			}
 		});
 
+		it.for(["round", "bevel", "miter"])(
+			"a path has its corners too, %s, and is as light everywhere",
+			async (join, ctx) => {
+				const frames = await both(ctx, (renderer) => {
+					renderer.setColor("rgba(255, 255, 255, 0.5)");
+					renderer.lineWidth = 14;
+					renderer.lineJoin = join;
+					renderer.beginPath();
+					renderer.path2D.moveTo(24, 24);
+					renderer.path2D.lineTo(104, 24);
+					renderer.path2D.lineTo(64, 104);
+					renderer.closePath();
+					renderer.stroke();
+				});
+				let drawn = 0;
+				let wrong = 0;
+				for (let y = 0; y < SIZE; y++) {
+					for (let x = 0; x < SIZE; x++) {
+						const [expected] = frames[0](x, y);
+						const [actual] = frames[1](x, y);
+						drawn += expected > 120 ? 1 : 0;
+						wrong += Math.abs(expected - actual) > 100 ? 1 : 0;
+						// nothing is drawn twice
+						expect(actual).toBeLessThan(135);
+					}
+				}
+				expect(drawn).toBeGreaterThan(2500);
+				expect(wrong / drawn).toBeLessThan(0.02);
+			},
+		);
+
+		it("a path of several parts, dashed, open and closed", async (ctx) => {
+			const frames = await both(ctx, (renderer) => {
+				renderer.setColor("#ffffff");
+				renderer.lineWidth = 10;
+				renderer.setLineDash([17, 9]);
+				renderer.beginPath();
+				renderer.path2D.rect(12, 12, 40, 30);
+				renderer.path2D.moveTo(70, 20);
+				renderer.path2D.lineTo(110, 20);
+				renderer.path2D.lineTo(110, 60);
+				// back at its start, and left open
+				renderer.path2D.moveTo(20, 70);
+				renderer.path2D.lineTo(80, 70);
+				renderer.path2D.lineTo(50, 112);
+				renderer.path2D.lineTo(20, 70);
+				renderer.stroke();
+				renderer.setLineDash([]);
+			});
+			let drawn = 0;
+			let wrong = 0;
+			for (let y = 0; y < SIZE; y++) {
+				for (let x = 0; x < SIZE; x++) {
+					const [expected] = frames[0](x, y);
+					drawn += expected > 230 ? 1 : 0;
+					wrong += Math.abs(expected - frames[1](x, y)[0]) > 200 ? 1 : 0;
+				}
+			}
+			expect(drawn).toBeGreaterThan(1200);
+			expect(wrong / drawn).toBeLessThan(0.03);
+		});
+
+		it("save() and restore() keep the join", (ctx) => {
+			const renderer = get(ctx);
+			expect(renderer.lineJoin).toBe("miter");
+			renderer.save();
+			renderer.lineJoin = "round";
+			renderer.restore();
+			expect(renderer.lineJoin).toBe("miter");
+		});
+
 		it.for(
 			Object.keys(OUTLINES).flatMap((name) => {
-				return [
-					[name, [22, 14]],
-					[name, [9]],
-					[name, []],
-				];
+				return ["round", "bevel", "miter"].flatMap((join) => {
+					return [[22, 14], [9], []].map((dash) => {
+						return [name, join, dash];
+					});
+				});
 			}),
-		)("%s, %o", async ([name, dash], ctx) => {
+		)("%s, %s, %o", async ([name, join, dash], ctx) => {
 			const frames = [];
 			for (const renderer of [canvas.renderer, get(ctx)]) {
 				renderer.save();
@@ -1023,7 +1065,7 @@ describe.for(GPU_BACKENDS)(
 				renderer.clearColor("#000000", true);
 				renderer.setColor("#ffffff");
 				renderer.lineWidth = 8;
-				renderer.lineJoin = "round";
+				renderer.lineJoin = join;
 				renderer.setLineDash(dash);
 				renderer[name](...OUTLINES[name]);
 				renderer.setLineDash([]);

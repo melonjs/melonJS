@@ -76,7 +76,7 @@ export default class RenderState {
 		 * current line join, saved and restored like {@link RenderState#lineWidth}
 		 * @type {string}
 		 */
-		this.lineJoin = "round";
+		this.lineJoin = "miter";
 
 		/**
 		 * current blend mode

@@ -435,6 +435,17 @@ the global alpha (times the tint) alone, and `getGlobalAlpha()` never moves with
 `setColor`. So to fade a translucent shape, lower the global alpha and keep the
 colour; folding the colour's alpha into `setGlobalAlpha` as well counts it twice.
 
+**Outlines follow the HTML standard for a 2D context, on every renderer:**
+
+- `lineJoin` is `"miter"` (pointed, the default), `"round"` or `"bevel"`. Before
+  20.26 WebGL and WebGPU ignored it, and only rounded the corners of rectangles
+  and polygons.
+- `setLineDash([10, 6])` dashes every outline, `setLineDash([])` stops it. It is
+  not only for lines: before 20.26 WebGL and WebGPU left rectangles, ellipses and
+  arcs solid.
+- A path that comes back to its start has a corner there once it is closed, with
+  `closePath()` (or `Z` in an SVG path).
+
 `lineWidth`, `lineJoin`, the colour and the global alpha are all part of what
 `save()` / `restore()` keep, and every renderable's `draw()` runs between the
 two, so set them freely there: the next renderable gets them back.
@@ -644,6 +655,7 @@ const data = await rt.toImageData(0, 0, w, h);
 | after a translucent `setColor`, images, later colours and the next renderables come out faded (WebGL / WebGPU) | before 20.13 the colour's alpha leaked into the global alpha; update |
 | a translucent colour comes out fainter than asked | its alpha folded into `setGlobalAlpha` as well, so it counts twice |
 | a `lineWidth` set in one `draw()` thickens everything drawn after it (WebGL / WebGPU) | before 20.13 `restore()` did not put `lineWidth` back; update, or put it back yourself |
+| a thick path has a notch where it starts and ends | it is not closed: `closePath()` before `stroke()` |
 | `fillArc` with the end angle before the start fills the wrong part of the circle (WebGL / WebGPU) | before 20.13 the GPU renderers did not wrap the angles like Canvas; update |
 | a minimap's `worldToLocal` / `localToWorld` are off by the level's centring offset | before 20.13 they applied `world.pos`, which a non-default camera does not draw; update |
 | clipping in the wrong place inside a container | container clips in local coordinates, after its own translate |
