@@ -537,6 +537,7 @@ export default class BitmapText extends Renderable {
 	get fillStyle() {
 		return this.tint;
 	}
+	/** @param {Color|Gradient|string} value */
 	set fillStyle(value) {
 		if (value instanceof Gradient) {
 			this.fillGradient = value;
