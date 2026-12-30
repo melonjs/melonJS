@@ -9,7 +9,7 @@
 - CanvasRenderTarget: `clear()` takes a color to clear to, such as `target.clear("#202020")`
 
 ### Performance
-- Renderer: with WebGPU, gradients that do not change take **48%** less time to draw in Chrome and **94%** less in Safari: they are painted once instead of every frame (60 gradients: 0.7 to 0.4 ms, and 8 to 0.5 ms)
+- Renderer: gradients that do not change are painted once instead of every frame. In Safari they take about **95%** less time to draw (60 gradients: 17.5 to 0.4 ms with WebGL, 8 to 0.5 ms with WebGPU), and in Chrome **25%** less with WebGL and **50%** with WebGPU
 - Renderer: with WebGL and WebGPU, thick outlines of rectangles and polygons take about **85%** less time to draw (1,000 `strokeRect()` 4 pixels wide: 2.9 to 0.3 ms)
 - InstancedMesh: only the instances that move are measured again. An endless runner that reuses its scenery takes **20 to 35%** less JavaScript time per frame (Raptor Rush: 1.16 to 0.91 ms, Jungle Rabbit: 1.01 to 0.64 ms)
 - WebGL: on a first visit, the shaders take about **35%** less time to compile behind the loading screen, and no longer hold up the page (2.8 to 1.8 s), in Safari and in Chrome and Edge on a computer ([#1990](https://github.com/melonjs/melonJS/issues/1990)) (thanks @fcfim)

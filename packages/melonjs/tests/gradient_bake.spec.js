@@ -8,10 +8,11 @@ import {
 
 /**
  * Adversarial coverage of the fixed-resolution gradient bake (#1554):
- * gradients rasterize into a FIXED 256×256 shared target regardless of
- * on-screen size and are stretched by the destination quad — so the
- * shared canvas is allocated once and never resized, every re-bake is a
- * same-size texture update, and memory is capped. The returned
+ * gradients rasterize into a FIXED 256×256 target regardless of
+ * on-screen size and are stretched by the destination quad — so a
+ * canvas is allocated once and never resized, and every re-bake is a
+ * same-size texture update. Which canvas, and how many there are, is in
+ * `gradient-bakes.spec.js`. The returned
  * `{canvas, width, height}` is the drawImage SOURCE rect contract.
  */
 describe("Gradient.toCanvas — fixed-resolution bake", () => {
@@ -60,16 +61,20 @@ describe("Gradient.toCanvas — fixed-resolution bake", () => {
 		expect(baked.canvas.height).toBe(256);
 	});
 
-	it("the shared canvas element identity is STABLE across differently-sized bakes", (ctx) => {
+	it("a gradient drawn at another size each frame stays on the same canvas", (ctx) => {
 		requireWebGL(ctx, renderer);
 		const g = new Gradient("linear", [0, 0, 10, 0]);
 		g.addColorStop(0, "#ffffff");
 		g.addColorStop(1, "#000000");
-		const a = g.toCanvas(renderer, 0, 0, 10, 10).canvas;
-		const b = g.toCanvas(renderer, 0, 0, 5000, 5000).canvas;
-		const c = g.toCanvas(renderer, 0, 0, 33.7, 12.2).canvas;
-		expect(b).toBe(a);
-		expect(c).toBe(a);
+		const canvases = [
+			[10, 10],
+			[5000, 5000],
+			[33.7, 12.2],
+		].map(([width, height]) => {
+			renderer.clear();
+			return g.toCanvas(renderer, 0, 0, width, height).canvas;
+		});
+		expect(new Set(canvases).size).toBe(1);
 	});
 
 	it("1:1 pixel correctness: a red→blue ramp is red at the start, blue at the end, mixed mid-way", (ctx) => {
@@ -186,7 +191,7 @@ describe("Gradient.toCanvas — fixed-resolution bake", () => {
 		expect(probe[0]).toBeGreaterThan(80); // red still present → fresh bake
 	});
 
-	it("alternating two gradients over the shared target repaints each time", (ctx) => {
+	it("alternating two gradients gives each its own colors", (ctx) => {
 		requireWebGL(ctx, renderer);
 		const red = new Gradient("linear", [0, 0, 64, 0]);
 		red.addColorStop(0, "#ff0000");

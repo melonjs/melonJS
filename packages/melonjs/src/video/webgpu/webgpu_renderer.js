@@ -381,14 +381,9 @@ export default class WebGPURenderer extends GPURenderer {
 		/** @ignore
 		 * @internal */
 		this.effectUniformArena = null;
-		// monotonically increasing frame id — the texture store uses it to
-		// detect same-frame content changes that need a fresh texture
-		/** @ignore
-		 * @internal */
-		this.frameId = 0;
-		// a canvas uploaded in a frame is not painted again before the next:
-		// Safari may copy it later than the upload is asked for
-		this._gradientBakes = new GradientBakes(this, () => {
+		// a canvas uploaded in a frame is not painted again before the next, so
+		// there is no limit: Safari may copy it later than the upload is asked for
+		this._gradientBakes = new GradientBakes(this, Infinity, () => {
 			return this.frameId;
 		});
 		// GPUTextures replaced mid-frame: destroying them immediately would

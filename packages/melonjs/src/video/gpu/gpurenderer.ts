@@ -7,12 +7,16 @@ import type { RoundRect } from "../../geometries/roundrect.ts";
 import type { Sphere } from "../../geometries/sphere.ts";
 import type { Bounds } from "../../physics/bounds.ts";
 import type { Gradient } from "../gradient.js";
+import GradientBakes from "../gradientbakes.ts";
 import Renderer from "../renderer.js";
 import type { Batcher } from "./batcher.js";
 import Shapes from "./shapes.ts";
 
 type Shape =
 	Rect | RoundRect | Polygon | Line | Ellipse | Bounds | Box3d | Sphere;
+
+/** how many gradients that do not change are kept, 256 by 256 pixels each */
+const MAX_GRADIENTS = 64;
 
 /**
  * What the WebGL and WebGPU renderers have in common: they draw by handing
@@ -31,6 +35,26 @@ export default abstract class GPURenderer extends Renderer {
 	 * @internal
 	 */
 	currentGradient: Gradient | null = null;
+
+	/**
+	 * The number of the current frame, one more each time it is cleared
+	 * @ignore
+	 * @internal
+	 */
+	frameId = 0;
+
+	/**
+	 * The canvases gradients are painted on, to be drawn as images
+	 * @ignore
+	 * @internal
+	 */
+	override _gradientBakes: GradientBakes = new GradientBakes(
+		this,
+		MAX_GRADIENTS,
+		() => {
+			return this.frameId;
+		},
+	);
 
 	/**
 	 * Draws the shapes and the current path

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Ellipse, Gradient, video } from "../src/index.js";
 import GradientBakes from "../src/video/gradientbakes.ts";
 import { useGPUApp } from "./helpers/backends.js";
+import { grabFrame } from "./helpers/pixels.js";
 
 const gradient = (color = "#ff0000") => {
 	const g = new Gradient("linear", [0, 0, 100, 0]);
@@ -11,7 +12,7 @@ const gradient = (color = "#ff0000") => {
 };
 
 /** bakes for a renderer whose frame is `clock.frame` */
-const perFrame = () => {
+const perFrame = (max = Infinity) => {
 	const clock = { frame: 1 };
 	const freed = [];
 	const renderer = {
@@ -31,7 +32,7 @@ const perFrame = () => {
 			},
 		},
 	};
-	const bakes = new GradientBakes(renderer, () => {
+	const bakes = new GradientBakes(renderer, max, () => {
 		return clock.frame;
 	});
 	return { bakes, clock, freed };
@@ -39,7 +40,7 @@ const perFrame = () => {
 
 describe("the canvases gradients are painted on", () => {
 	it("one is enough for a renderer that copies it at once", () => {
-		const bakes = new GradientBakes({});
+		const bakes = new GradientBakes({}, 0);
 		const [a, b] = [gradient(), gradient()];
 		const first = bakes.get(a, 0, 0, 10, 10);
 		expect(first.painted).toBe(false);
@@ -73,11 +74,14 @@ describe("the canvases gradients are painted on", () => {
 		const { bakes, clock } = perFrame();
 		const [still, moving] = [gradient(), gradient()];
 		let painted = 0;
+		// on the first canvas, and drawn after the others from then on
+		bakes.get(still, 0, 0, 50, 50);
+		clock.frame++;
 		for (; clock.frame < 30; clock.frame++) {
 			bakes.get(moving, 0, 0, clock.frame, 10);
 			painted += bakes.get(still, 0, 0, 50, 50).painted ? 0 : 1;
 		}
-		expect(painted).toBe(1);
+		expect(painted).toBe(0);
 		expect(bakes.length).toBe(2);
 	});
 
@@ -113,6 +117,112 @@ describe("the canvases gradients are painted on", () => {
 		expect(bakes.length).toBeLessThanOrEqual(3);
 	});
 
+	it("a gradient drawn over a fixed area and a moving one is kept for the first", () => {
+		const { bakes, clock } = perFrame();
+		const g = gradient();
+		let painted = 0;
+		bakes.get(g, 0, 0, 50, 50);
+		clock.frame++;
+		bakes.get(g, 0, 0, 50, 50);
+		clock.frame++;
+		for (; clock.frame < 20; clock.frame++) {
+			bakes.get(g, clock.frame, 0, 10, 10);
+			bakes.get(g, 0, clock.frame, 10, 10);
+			painted += bakes.get(g, 0, 0, 50, 50).painted ? 0 : 1;
+		}
+		expect(painted).toBe(0);
+	});
+
+	describe("where a canvas is copied at once", () => {
+		it("those that change share one canvas", () => {
+			const { bakes, clock } = perFrame(4);
+			const gradients = [gradient(), gradient(), gradient()];
+			for (; clock.frame < 20; clock.frame++) {
+				for (const g of gradients) {
+					expect(bakes.get(g, 0, 0, clock.frame, 10).painted).toBe(false);
+				}
+			}
+			expect(bakes.length).toBe(1);
+		});
+
+		it("one animated in a loop is not taken for one that does not change", () => {
+			const { bakes, clock } = perFrame(4);
+			const [a, b] = [gradient(), gradient()];
+			for (; clock.frame < 40; clock.frame++) {
+				expect(bakes.get(a, 0, 0, 10 + (clock.frame % 5), 10).painted).toBe(
+					false,
+				);
+				bakes.get(b, 0, 0, 10 + (clock.frame % 2), 10);
+			}
+			expect(bakes.length).toBe(1);
+		});
+
+		it("one that does not is kept from the second time on", () => {
+			const { bakes, clock } = perFrame(4);
+			const [still, moving] = [gradient(), gradient()];
+			const painted = [];
+			for (; clock.frame < 6; clock.frame++) {
+				bakes.get(moving, 0, 0, clock.frame, 10);
+				painted.push(bakes.get(still, 0, 0, 50, 50).painted);
+			}
+			expect(painted).toEqual([false, false, true, true, true]);
+			expect(bakes.length).toBe(2);
+		});
+
+		it("one drawn over several areas is kept for each", () => {
+			const { bakes, clock } = perFrame(4);
+			const g = gradient();
+			let painted;
+			for (; clock.frame < 5; clock.frame++) {
+				painted = [0, 20, 40].map((x) => {
+					return bakes.get(g, x, 0, 10, 10).painted;
+				});
+			}
+			expect(painted).toEqual([true, true, true]);
+		});
+
+		it("one alone stays on the shared canvas, painted once", () => {
+			const { bakes, clock } = perFrame(4);
+			const still = gradient();
+			const painted = [];
+			for (; clock.frame < 5; clock.frame++) {
+				painted.push(bakes.get(still, 0, 0, 50, 50).painted);
+			}
+			expect(painted).toEqual([false, true, true, true]);
+			expect(bakes.length).toBe(1);
+		});
+
+		it("past the most that are kept, the others share as before", () => {
+			const { bakes, clock } = perFrame(4);
+			const gradients = Array.from({ length: 6 }, () => {
+				return gradient();
+			});
+			let painted;
+			for (; clock.frame < 10; clock.frame++) {
+				painted = gradients.map((g) => {
+					return bakes.get(g, 0, 0, 10, 10).painted;
+				});
+			}
+			expect(painted).toEqual([true, true, true, true, false, false]);
+			expect(bakes.length).toBe(5);
+		});
+
+		it("those not drawn anymore leave their place", () => {
+			const { bakes, clock } = perFrame(2);
+			for (let level = 0; level < 3; level++) {
+				const gradients = [gradient(), gradient(), gradient()];
+				let painted;
+				for (let n = 0; n < 5; n++, clock.frame++) {
+					painted = gradients.map((g) => {
+						return bakes.get(g, 0, 0, 10, 10).painted;
+					});
+				}
+				expect(painted).toEqual([true, true, true]);
+			}
+			expect(bakes.length).toBe(3);
+		});
+	});
+
 	it("lets go of those not drawn for a while", () => {
 		const { bakes, clock, freed } = perFrame();
 		for (let i = 0; i < 20; i++) {
@@ -127,7 +237,7 @@ describe("the canvases gradients are painted on", () => {
 
 	it("toCanvasGradient() does not pass for painting it", () => {
 		const g = gradient();
-		const renderer = { _gradientBakes: new GradientBakes({}), cache: {} };
+		const renderer = { _gradientBakes: new GradientBakes({}, 0), cache: {} };
 		renderer.cache.sizeChanged = () => {};
 		const context = document.createElement("canvas").getContext("2d");
 		const pixel = () => {
@@ -201,5 +311,104 @@ describe("gradients on a real WebGPU renderer", () => {
 		expect(frame(renderer, draw)).toHaveLength(2);
 		expect(frame(renderer, draw)).toHaveLength(0);
 		expect(frame(renderer, draw)).toHaveLength(0);
+	});
+});
+
+describe("gradients on a real WebGL renderer", () => {
+	const getApp = useGPUApp(video.WEBGL, 100);
+	const colors = ["#ff0000", "#00ff00", "#0000ff", "#ffff00"];
+
+	/** draw a frame, how many uploads it took, and its pixels */
+	const frame = async (renderer, draw) => {
+		const { gl } = renderer;
+		let uploads = 0;
+		for (const name of ["texImage2D", "texSubImage2D"]) {
+			gl[name] = (...args) => {
+				uploads++;
+				WebGL2RenderingContext.prototype[name].apply(gl, args);
+			};
+		}
+		renderer.clear();
+		draw();
+		renderer.flush();
+		delete gl.texImage2D;
+		delete gl.texSubImage2D;
+		return { uploads, data: (await grabFrame(renderer)).data };
+	};
+	const at = (data, x, y) => {
+		return [...data.slice((y * 100 + x) * 4, (y * 100 + x) * 4 + 3)];
+	};
+
+	it("those that do not change are not uploaded again, and are drawn right", async (ctx) => {
+		const { renderer } = getApp(ctx);
+		const gradients = colors.map(gradient);
+		for (let n = 0; n < 4; n++) {
+			const { uploads, data } = await frame(renderer, () => {
+				gradients.forEach((g, i) => {
+					renderer.setColor(g);
+					renderer.fillRect(i * 25, 0, 20, 20);
+				});
+			});
+			if (n > 1) {
+				expect(uploads).toBe(0);
+			}
+			colors.forEach((_, i) => {
+				expect(at(data, i * 25 + 10, 10)).toEqual(
+					[
+						[255, 0, 0],
+						[0, 255, 0],
+						[0, 0, 255],
+						[255, 255, 0],
+					][i],
+				);
+			});
+		}
+	});
+
+	it("those of a level take the place of those of the last one", async (ctx) => {
+		const { renderer } = getApp(ctx);
+		for (let level = 0; level < 3; level++) {
+			const gradients = Array.from({ length: 40 }, () => {
+				return gradient();
+			});
+			let last;
+			for (let n = 0; n < 5; n++) {
+				last = await frame(renderer, () => {
+					gradients.forEach((g, i) => {
+						renderer.setColor(g);
+						renderer.fillRect(i, 0, 1, 1);
+					});
+				});
+			}
+			expect(last.uploads).toBe(0);
+		}
+	});
+
+	it("more of them than are kept, all changing, are drawn right", async (ctx) => {
+		const { renderer } = getApp(ctx);
+		const gradients = Array.from({ length: 100 }, (_, i) => {
+			return gradient(`rgb(${i * 2}, ${255 - i * 2}, 128)`);
+		});
+		const canvases = renderer._gradientBakes.length;
+		for (let n = 0; n < 3; n++) {
+			const { data } = await frame(renderer, () => {
+				gradients.forEach((g, i) => {
+					renderer.setColor(g);
+					renderer.fillRect((i % 10) * 10, Math.floor(i / 10) * 10, 9, 9 - n);
+				});
+			});
+			// no more canvases than before
+			expect(renderer._gradientBakes.length).toBe(canvases);
+			for (let i = 0; i < 100; i++) {
+				const [r, g, b] = at(
+					data,
+					(i % 10) * 10 + 4,
+					Math.floor(i / 10) * 10 + 3,
+				);
+				expect(Math.abs(r - i * 2)).toBeLessThan(3);
+				expect(Math.abs(g - 255 + i * 2)).toBeLessThan(3);
+				expect(Math.abs(b - 128)).toBeLessThan(3);
+			}
+		}
 	});
 });

@@ -2668,6 +2668,7 @@ export default class WebGLRenderer extends GPURenderer {
 		// to be composited has to land first or it would appear ON TOP of the
 		// clear instead of under it
 		this._advancedBlend.drain();
+		this.frameId++;
 		const gl = this.gl;
 		const [r, g, b, a] = clearValueOf(this.backgroundColor);
 		gl.clearColor(r, g, b, a);

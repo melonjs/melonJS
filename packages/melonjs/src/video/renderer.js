@@ -367,7 +367,7 @@ export default class Renderer {
 		 * @ignore
 		 * @internal
 		 */
-		this._gradientBakes = new GradientBakes(this);
+		this._gradientBakes = new GradientBakes(this, 0);
 
 		// expose renderState properties directly (same references)
 		this.currentColor = this.renderState.currentColor;

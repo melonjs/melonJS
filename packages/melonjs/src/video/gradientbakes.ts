@@ -13,50 +13,98 @@ export const GRADIENT_BAKE_SIZE = 256;
 /** how many frames a canvas stays unused before it is let go */
 const IDLE_FRAMES = 600;
 
-/** a canvas, and the gradient painted on it */
-export interface GradientBake {
-	target: CanvasRenderTarget;
-	/** false when it has to be painted */
-	painted: boolean;
-	gradient: Gradient | null;
-	revision: number;
-	x: number;
-	y: number;
-	width: number;
-	height: number;
+/** how many of the last areas a gradient was drawn over are remembered */
+const REMEMBERED = 32;
+
+/** a gradient, and the area it covers */
+class Request {
+	gradient: Gradient | null = null;
+	revision = 0;
+	x = 0;
+	y = 0;
+	width = 0;
+	height = 0;
 	/** the last frame it was drawn in */
-	frame: number;
+	frame = 0;
+
+	set(from: Request) {
+		this.gradient = from.gradient;
+		this.revision = from.revision;
+		this.x = from.x;
+		this.y = from.y;
+		this.width = from.width;
+		this.height = from.height;
+	}
+
+	equals(other: Request) {
+		return (
+			this.gradient === other.gradient &&
+			this.revision === other.revision &&
+			this.x === other.x &&
+			this.y === other.y &&
+			this.width === other.width &&
+			this.height === other.height
+		);
+	}
+}
+
+/** a canvas, and what is painted on it */
+class Bake {
+	readonly target = new CanvasRenderTarget(
+		GRADIENT_BAKE_SIZE,
+		GRADIENT_BAKE_SIZE,
+	);
+	readonly content = new Request();
+	/** false when it has to be painted */
+	painted = false;
+	/** the last frame it was drawn in */
+	frame = 0;
 }
 
 /**
  * The canvases a renderer paints gradients on, to draw them as images.
  *
- * One is enough where a canvas is copied as it is drawn, as Canvas and WebGL
- * do: it is painted again for each gradient. With WebGPU, Safari copies it
- * later in the frame, and may find on it a gradient painted since. There, a
- * canvas is painted only once a frame. One left as it was is drawn again as it
- * is, whichever frame it was painted in.
+ * Painting one and copying it to the GPU is slow. A gradient that does not
+ * change is kept on a canvas of its own, and painted once. The others are
+ * painted one after the other on a shared canvas, which is the fastest for them.
+ *
+ * With WebGPU, none is shared: Safari copies a canvas later in the frame than it
+ * is asked to, and may find on it a gradient painted since. There, a canvas is
+ * painted once a frame at most.
  * @ignore
  * @internal
  */
 export default class GradientBakes {
 	#renderer: Renderer;
-	#frame: (() => number) | null;
-	#bakes: GradientBake[] = [];
+	#frame: () => number;
+	#max: number;
+	#kept: Bake[] = [];
+	#shared: Bake | undefined;
+	/** what each gradient painted on the shared canvas was last drawn over */
+	#seen = new WeakMap<Gradient, { requests: Request[]; next: number }>();
+	#request = new Request();
 
 	/**
 	 * @param renderer - the renderer they are drawn with
-	 * @param [frame] - the current frame, for a renderer that may copy a canvas
-	 * later than it is drawn
+	 * @param max - how many gradients are kept, each on its own canvas. With no
+	 * limit, none is painted on the shared one
+	 * @param [frame] - gives the current frame, not needed when none is kept
 	 */
-	constructor(renderer: Renderer, frame: (() => number) | null = null) {
+	constructor(
+		renderer: Renderer,
+		max: number,
+		frame: () => number = () => {
+			return 0;
+		},
+	) {
 		this.#renderer = renderer;
+		this.#max = max;
 		this.#frame = frame;
 	}
 
 	/** how many canvases there are */
 	get length() {
-		return this.#bakes.length;
+		return this.#kept.length + (this.#shared === undefined ? 0 : 1);
 	}
 
 	/**
@@ -74,71 +122,86 @@ export default class GradientBakes {
 		y: number,
 		width: number,
 		height: number,
-	): GradientBake {
-		const frame = this.#frame?.() ?? 0;
-		const revision = gradient._revision;
-		let bake = this.#bakes.find((b) => {
-			return (
-				b.gradient === gradient &&
-				b.revision === revision &&
-				b.x === x &&
-				b.y === y &&
-				b.width === width &&
-				b.height === height
-			);
+	): Bake {
+		const request = this.#request;
+		request.gradient = gradient;
+		request.revision = gradient._revision;
+		request.x = x;
+		request.y = y;
+		request.width = width;
+		request.height = height;
+
+		const frame = this.#frame();
+		let bake = this.#kept.find((b) => {
+			return b.content.equals(request);
 		});
-		if (bake !== undefined) {
-			bake.painted = true;
-		} else {
-			bake = this.#free(gradient, frame);
-			bake.painted = false;
-			bake.gradient = gradient;
-			bake.revision = revision;
-			bake.x = x;
-			bake.y = y;
-			bake.width = width;
-			bake.height = height;
+		// one still on the shared canvas is drawn from there
+		if (bake === undefined && this.#shared?.content.equals(request) !== true) {
+			if (
+				this.#max === Infinity ||
+				(this.#max > 0 && this.#isStill(gradient, request, frame))
+			) {
+				bake = this.#free(gradient, frame);
+			}
 		}
+		bake ??= this.#shared ??= new Bake();
+		bake.painted = bake.content.equals(request);
+		bake.content.set(request);
 		bake.frame = frame;
 		return bake;
 	}
 
 	/**
-	 * A canvas that may be painted now.
-	 * @param gradient - the gradient to paint on it
+	 * Whether a gradient is drawn as it was in the last frame. One that is
+	 * animated in a loop comes back to the same area, but later.
+	 * @param gradient - the gradient
+	 * @param request - the same, and the area it covers
 	 * @param frame - the current frame
-	 * @returns one of those there are, or a new one
+	 * @returns true if it is
 	 */
-	#free(gradient: Gradient, frame: number): GradientBake {
-		const bakes = this.#bakes;
-		let bake: GradientBake | undefined;
-		if (this.#frame === null) {
-			bake = bakes[0];
-		} else {
-			this.#releaseIdle(frame);
-			// its own from the last frame, or one no other gradient drew then:
-			// those that do not change keep theirs
-			bake =
-				bakes.find((b) => {
-					return b.gradient === gradient && b.frame !== frame;
-				}) ??
-				bakes.find((b) => {
-					return b.frame < frame - 1;
-				});
+	#isStill(gradient: Gradient, request: Request, frame: number) {
+		let seen = this.#seen.get(gradient);
+		if (seen === undefined) {
+			seen = { requests: [], next: 0 };
+			this.#seen.set(gradient, seen);
 		}
-		if (bake === undefined) {
-			bake = {
-				target: new CanvasRenderTarget(GRADIENT_BAKE_SIZE, GRADIENT_BAKE_SIZE),
-				painted: false,
-				gradient: null,
-				revision: 0,
-				x: 0,
-				y: 0,
-				width: 0,
-				height: 0,
-				frame,
-			};
-			bakes.push(bake);
+		const { requests, next } = seen;
+		if (
+			requests.some((r) => {
+				return r.frame === frame - 1 && r.equals(request);
+			})
+		) {
+			return true;
+		}
+		// the oldest makes place for it
+		const last = (requests[next] ??= new Request());
+		last.set(request);
+		last.frame = frame;
+		seen.next = (next + 1) % REMEMBERED;
+		return false;
+	}
+
+	/**
+	 * A canvas to keep a gradient on.
+	 * @param gradient - the gradient
+	 * @param frame - the current frame
+	 * @returns one that is not used anymore or a new one, undefined if there are
+	 * as many as there may be
+	 */
+	#free(gradient: Gradient, frame: number): Bake | undefined {
+		const kept = this.#kept;
+		this.#releaseIdle(frame);
+		// one that was not drawn in the last frame, or the one this gradient had
+		// then if it changes all the time
+		let bake = kept.find((b) => {
+			return (
+				b.frame < frame - 1 ||
+				(b.content.gradient === gradient && b.frame !== frame && !b.painted)
+			);
+		});
+		if (bake === undefined && kept.length < this.#max) {
+			bake = new Bake();
+			kept.push(bake);
 		}
 		return bake;
 	}
@@ -148,11 +211,11 @@ export default class GradientBakes {
 	 * @param frame - the current frame
 	 */
 	#releaseIdle(frame: number) {
-		const bakes = this.#bakes;
-		for (let i = bakes.length - 1; i >= 0; i--) {
-			if (bakes[i].frame < frame - IDLE_FRAMES) {
-				bakes[i].target.destroy(this.#renderer);
-				bakes.splice(i, 1);
+		const kept = this.#kept;
+		for (let i = kept.length - 1; i >= 0; i--) {
+			if (kept[i].frame < frame - IDLE_FRAMES) {
+				kept[i].target.destroy(this.#renderer);
+				kept.splice(i, 1);
 			}
 		}
 	}
