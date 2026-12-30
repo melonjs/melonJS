@@ -17,6 +17,7 @@
 - WebGL: on a first visit, the shaders take about **35%** less time to compile behind the loading screen, and no longer hold up the page (2.8 to 1.8 s), in Safari and in Chrome and Edge on a computer ([#1990](https://github.com/melonjs/melonJS/issues/1990)) (thanks @fcfim)
 
 ### Fixed
+- Container: `getChildByProp()` and `getChildByName()` find every match of a RegExp with the `g` or `y` flag. They skipped some of them (thanks @Miaoutch)
 - BitmapText: `resize()` wraps the text again, and `set()` moves the bounds with the alignment (thanks @Andres-devp)
 - BitmapText: a shadow, outline, glow or blur is whole when it is the label's only effect, and follows the size of the font when there are several. It was cut off at the edge of each letter
 - BitmapText: a kerning pair of the font moves its second letter. It moved the one after it (thanks @Miaoutch)

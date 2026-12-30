@@ -1371,7 +1371,8 @@ export default class Container extends Renderable {
 		this.forEach((child) => {
 			const v = child[prop];
 			if (value instanceof RegExp && typeof v === "string") {
-				if (value.test(v)) {
+				// search(), not test(): a "g" or "y" RegExp moves lastIndex
+				if (v.search(value) !== -1) {
 					objList.push(child);
 				}
 			} else if (v === value) {
