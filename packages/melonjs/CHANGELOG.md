@@ -42,7 +42,6 @@
 - Renderer: with WebGPU, those blend modes are prepared behind the loading screen, as with WebGL. Their first draw did it
 - Renderer: with WebGPU, `getBlendMode()` gives the mode that was set. It gave `"additive"` for `"add"` and `"lighter"`
 - Renderer: with WebGPU, a sprite in a blend mode such as `"difference"` and with several post effects is drawn. It was not seen
-- Renderer: after an error in the middle of a post effect, the next frames are drawn right if the game goes on
 - State: `state.pause()` called during a `state.freeze()` is kept. The game ran again when the freeze ended (thanks @seifeddineamireche)
 - Text: `setFont()`, `bold()` and `italic()` on a label that has its text measure it again. A larger font was cut off (thanks @Andres-devp)
 - TextureAtlas: an Aseprite tag set to reverse or ping-pong plays that way. Every tag played forward (thanks @Miaoutch)

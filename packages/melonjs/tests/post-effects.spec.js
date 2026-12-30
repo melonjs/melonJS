@@ -800,6 +800,7 @@ for (const antiAlias of [false, true]) {
 				renderer.endPostEffect(camera);
 				expect(renderer.lineWidth).toBe(5);
 				renderer.restore();
+				renderer.lineWidth = 5;
 				renderer.flush();
 				renderer.clear();
 				expect(renderer.lineWidth).toBe(1);
@@ -807,6 +808,47 @@ for (const antiAlias of [false, true]) {
 				for (const effect of camera.postEffects) {
 					effect.destroy();
 				}
+			});
+
+			it("what is waiting is drawn where it was headed when the target changes", async (ctx) => {
+				const renderer = getRenderer(ctx);
+				const other = renderer.createRenderTarget(SIZE, SIZE);
+				start(renderer, "#0000ff");
+				show(renderer, square("#ff0000", 0, 0, 16));
+				renderer.setRenderTarget(other);
+				renderer.clearRenderTarget();
+				renderer.setRenderTarget(null);
+				const pixel = await finish(renderer);
+				other.destroy();
+				expectPixelClose(pixel(8, 8), RED);
+				expectPixelClose(pixel(40, 40), BLUE);
+			});
+
+			it("a clear to the background takes the marks of masks away, and one to transparent does not", (ctx) => {
+				const renderer = getRenderer(ctx);
+				const { gl } = renderer;
+				const clears = gl && vi.spyOn(gl, "clear");
+				const takesMarks = (clear) => {
+					clears?.mockClear();
+					renderer.pendingStencilClear = false;
+					clear();
+					return gl
+						? (clears.mock.calls[0][0] & gl.STENCIL_BUFFER_BIT) !== 0
+						: renderer.pendingStencilClear;
+				};
+				start(renderer);
+				const taken = [
+					takesMarks(() => {
+						renderer.clearToBackground();
+					}),
+					takesMarks(() => {
+						renderer.clearRenderTarget();
+					}),
+				];
+				clears?.mockRestore();
+				renderer.restore();
+				renderer.flush();
+				expect(taken).toEqual([true, false]);
 			});
 
 			it("says so each time what is drawn into changes, or is cleared", (ctx) => {
