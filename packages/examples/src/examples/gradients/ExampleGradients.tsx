@@ -9,6 +9,7 @@
 import { Application, loader, Stage, state, video } from "melonjs";
 import { createExampleComponent } from "../utils";
 import { Day } from "./day";
+import { Fireflies } from "./fireflies";
 import { Lake, Mountains, Shore } from "./land";
 import { HEIGHT } from "./layer";
 import { Aurora, Clouds, Sky, Stars, SunAndMoon } from "./sky";
@@ -33,6 +34,7 @@ class LakeStage extends Stage {
 			mountains,
 			new Lake(day, mountains),
 			new Shore(day),
+			new Fireflies(app.renderer, day),
 			new Title(day),
 			new Clock(day),
 		].forEach((part, depth) => {

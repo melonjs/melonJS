@@ -204,12 +204,6 @@ export class Shore extends Layer {
 	private pines: Polygon[] = [];
 	private bark!: Gradient;
 	private grass!: Gradient;
-	private firefly!: Gradient;
-	private readonly fireflies = Array.from({ length: 26 }, () => ({
-		x: Math.random(),
-		y: math.randomFloat(500, 700),
-		phase: math.randomFloat(0, 6),
-	}));
 
 	protected override prepare(renderer: Renderer) {
 		const { width } = this;
@@ -232,11 +226,9 @@ export class Shore extends Layer {
 			renderer.createLinearGradient(0, HEIGHT - 60, 0, HEIGHT),
 			["#0d1a2a", "#03060c"],
 		);
-		this.firefly = createGlow(renderer, "214, 255, 120");
 	}
 
 	override draw(renderer: Renderer) {
-		const alpha = renderer.getGlobalAlpha();
 		renderer.setColor(this.bark);
 		for (const pine of this.pines) {
 			renderer.fill(pine);
@@ -244,21 +236,5 @@ export class Shore extends Layer {
 		renderer.setColor(this.grass);
 		renderer.fillEllipse(0, HEIGHT + 20, this.width * 0.3, 62);
 		renderer.fillEllipse(this.width, HEIGHT + 20, this.width * 0.3, 62);
-
-		if (this.day.darkness > 0) {
-			renderer.setBlendMode("additive");
-			for (const { x, y, phase } of this.fireflies) {
-				const time = this.time * 0.6 + phase;
-				const light = Math.max(0, Math.sin(time * 2.6));
-				renderer.setGlobalAlpha(alpha * this.day.darkness * light);
-				drawGlow(
-					renderer,
-					this.firefly,
-					x * this.width + Math.sin(time) * 50,
-					y + Math.sin(time * 1.7) * 24,
-					26,
-				);
-			}
-		}
 	}
 }

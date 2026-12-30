@@ -3,7 +3,7 @@
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
-import { event, type Gradient, Renderable } from "melonjs";
+import { event, type Gradient, Renderable, timer } from "melonjs";
 import type { Day } from "./day";
 import { MOODS, type Mood } from "./palette";
 
@@ -16,9 +16,6 @@ export const HORIZON = 450;
 
 /** A part of the landscape, as wide as the view. */
 export abstract class Layer extends Renderable {
-	/** in seconds */
-	protected time = 0;
-
 	constructor(protected readonly day: Day) {
 		super(0, 0, 1, HEIGHT);
 		this.anchorPoint.set(0, 0);
@@ -41,25 +38,28 @@ export abstract class Layer extends Renderable {
 		this.prepare?.(this.parentApp.renderer);
 	}
 
-	override update(dt: number) {
-		this.time += dt / 1000;
+	/** in seconds */
+	protected get time() {
+		return timer.getTime() / 1000;
+	}
+
+	override update() {
 		return true;
 	}
 
-	/** Draw in the colors of the moment: from one mood fading into the next. */
+	/** Draw in the colors of the moment: one mood fading into the next. */
 	protected drawMoods(renderer: Renderer, draw: (mood: Mood) => void) {
-		const { from, to, amount } = this.day.mix;
 		const alpha = renderer.getGlobalAlpha();
-		if (from === to) {
-			draw(from);
-			return;
+		// how much of it is still to be drawn, over this mood
+		let above = alpha;
+		for (const mood of MOODS) {
+			const share = alpha * this.day.amountOf(mood);
+			if (share > 0) {
+				above -= share;
+				renderer.setGlobalAlpha(Math.min(1, share / (1 - above)));
+				draw(mood);
+			}
 		}
-		// what is under the second one, for both to add up to `alpha`
-		const over = alpha * amount;
-		renderer.setGlobalAlpha((alpha - over) / (1 - over));
-		draw(from);
-		renderer.setGlobalAlpha(over);
-		draw(to);
 		renderer.setGlobalAlpha(alpha);
 	}
 }

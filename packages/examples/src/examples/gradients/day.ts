@@ -7,22 +7,18 @@
 import type { Application, Pointer } from "melonjs";
 import { event, input, math, Tween } from "melonjs";
 import { HORIZON } from "./layer";
-import type { Mood } from "./palette";
+import { MOODS, type Mood } from "./palette";
 
 /** how long a day takes, in milliseconds */
 const LENGTH = 60000;
 
-/** when each mood starts and ends, from midnight (0) to the next one (1) */
-const MOMENTS: [number, Mood][] = [
-	[0, "night"],
-	[0.2, "night"],
-	[0.27, "dawn"],
-	[0.37, "day"],
-	[0.63, "day"],
-	[0.73, "dusk"],
-	[0.82, "night"],
-	[1, "night"],
-];
+/** How much of each mood there is, every hour and a half from midnight. */
+const MOMENTS: Record<Mood, number[]> = {
+	night: [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1],
+	dawn: [0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+	day: [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0],
+	dusk: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0],
+};
 
 export class Day {
 	/** 0 at midnight, 0.5 at noon, and more than 1 the day after */
@@ -55,25 +51,16 @@ export class Day {
 		return math.wrap(this.time, 0, 1);
 	}
 
-	/** The mood it is, the one it turns into, and how far, from 0 to 1. */
-	get mix() {
-		const { now } = this;
-		const next = MOMENTS.findIndex(([time]) => time > now);
-		const [start, from] = MOMENTS[next - 1];
-		const [end, to] = MOMENTS[next];
-		return { from, to, amount: (now - start) / (end - start) };
+	/** How much of a mood there is, from 0 to 1. */
+	amountOf(mood: Mood) {
+		return math.lerpArray(MOMENTS[mood], this.now);
 	}
 
-	/** The mood seen the most. */
+	/** The mood there is the most of. */
 	get mood() {
-		const { from, to, amount } = this.mix;
-		return amount < 0.5 ? from : to;
-	}
-
-	/** How dark it is, from 0 to 1. */
-	get darkness() {
-		const { from, to, amount } = this.mix;
-		return math.lerp(from === "night" ? 1 : 0, to === "night" ? 1 : 0, amount);
+		return MOODS.reduce((most, mood) =>
+			this.amountOf(mood) > this.amountOf(most) ? mood : most,
+		);
 	}
 
 	/**

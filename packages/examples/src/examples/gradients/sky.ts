@@ -46,7 +46,7 @@ export class Stars extends Layer {
 	}));
 
 	override draw(renderer: Renderer) {
-		const alpha = renderer.getGlobalAlpha() * this.day.darkness;
+		const alpha = renderer.getGlobalAlpha() * this.day.amountOf("night");
 		if (alpha === 0) {
 			return;
 		}
@@ -71,7 +71,7 @@ export class Aurora extends Layer {
 	}
 
 	override draw(renderer: Renderer) {
-		const alpha = renderer.getGlobalAlpha() * this.day.darkness;
+		const alpha = renderer.getGlobalAlpha() * this.day.amountOf("night");
 		if (alpha === 0) {
 			return;
 		}
