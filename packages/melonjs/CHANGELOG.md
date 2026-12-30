@@ -1,5 +1,14 @@
 # Changelog
 
+## [21.0.0] (melonJS 2) - _unreleased_
+
+### Changed
+- **Breaking:** importing melonJS no longer starts the engine. `new Application()` still does, so games built on it need no change. Code that uses the engine without an `Application`, or that waits for the `BOOT` or `DOM_READY` event before creating one, calls `boot()` itself ([#1616](https://github.com/melonjs/melonJS/issues/1616))
+- **Breaking:** `skipAutoInit` is gone, as there is nothing left to skip
+
+### Performance
+- A game bundles only the parts of the engine it imports, as the package now ships one file per module. Importing `Vector2d` alone went from **292 kB** to **3 kB** gzipped, and `Application` from 361 to 339 kB ([#1616](https://github.com/melonjs/melonJS/issues/1616))
+
 ## [20.26.0] (melonJS 2) - _unreleased_
 
 ### Added

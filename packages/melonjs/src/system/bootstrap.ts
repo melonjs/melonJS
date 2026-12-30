@@ -1,3 +1,4 @@
+import { setSkyBackdropFactory } from "../camera/sky.ts";
 import { initKeyboardEvent } from "../input/keyboard.ts";
 import { registerBuiltinTiledClass } from "../level/tilemap/objects.js";
 import Light2d from "../lighting/light2d.ts";
@@ -8,6 +9,7 @@ import Entity from "../renderable/entity/entity.js";
 import ImageLayer from "../renderable/imagelayer.js";
 import NineSliceSprite from "../renderable/nineslicesprite.js";
 import Renderable from "../renderable/renderable.js";
+import SkyBackdrop from "../renderable/sky_backdrop.js";
 import Sprite from "../renderable/sprite.js";
 import BitmapText from "../renderable/text/bitmaptext.js";
 import Text from "../renderable/text/text.js";
@@ -23,7 +25,7 @@ export let initialized = false;
 
 /**
  * Initialize the melonJS library.
- * This is called automatically by the {@link Application} constructor.
+ * The {@link Application} constructor calls it; importing melonJS does not.
  * Multiple calls are safe — boot() is idempotent.
  * When using {@link Application} directly, calling boot() manually is not needed.
  * @see {@link Application}
@@ -58,6 +60,13 @@ export function boot() {
 	registerBuiltinTiledClass("NineSliceSprite", NineSliceSprite);
 	registerBuiltinTiledClass("ImageLayer", ImageLayer);
 	registerBuiltinTiledClass("ColorLayer", ColorLayer);
+
+	// the quad a Camera3d draws its sky on (Camera3d#setSky) is a Mesh, and the
+	// mesh module imports the camera, so the camera cannot import it back: it is
+	// handed over here
+	setSkyBackdropFactory((panorama) => {
+		return new SkyBackdrop(panorama);
+	});
 
 	// publish Boot notification
 	emit(BOOT);

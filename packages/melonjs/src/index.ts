@@ -10,7 +10,6 @@ import MaskEffect from "./camera/effects/mask_effect.ts";
 import PixelateTransitionEffect from "./camera/effects/pixelate_transition_effect.ts";
 import ShakeEffect from "./camera/effects/shake_effect.ts";
 import Frustum from "./camera/frustum.ts";
-import { setSkyBackdropFactory } from "./camera/sky.ts";
 import Pointer from "./input/pointer.ts";
 import GLTFModel from "./level/gltf/GLTFModel.js";
 import * as GLTFUtils from "./level/gltf/GLTFUtils.js";
@@ -54,7 +53,6 @@ import InstancedMesh from "./renderable/instanced_mesh.js";
 import Mesh from "./renderable/mesh.js";
 import NineSliceSprite from "./renderable/nineslicesprite.js";
 import Renderable from "./renderable/renderable.js";
-import SkyBackdrop from "./renderable/sky_backdrop.js";
 import Sprite from "./renderable/sprite.js";
 import Sprite3d from "./renderable/sprite3d.js";
 import BitmapText from "./renderable/text/bitmaptext.js";
@@ -72,8 +70,6 @@ import UISpriteElement from "./renderable/ui/uispriteelement.ts";
 import UITextButton from "./renderable/ui/uitextbutton.ts";
 import Stage from "./state/stage.ts";
 import state from "./state/state.ts";
-import { boot } from "./system/bootstrap.ts";
-import { DOMContentLoaded } from "./system/dom.ts";
 import pool from "./system/legacy_pool.ts";
 import save from "./system/save.ts";
 import timer from "./system/timer.ts";
@@ -133,6 +129,10 @@ import WebGPUQuadBatcher from "./video/webgpu/batchers/quad_batcher.js";
 import WebGPUBatcher from "./video/webgpu/batchers/webgpu_batcher.js";
 import WebGPURenderer from "./video/webgpu/webgpu_renderer.js";
 
+// the default application: the most recently *initialized* `Application`
+// registers itself here at the end of `init()`, so `game` is undefined
+// until the first `init()` resolves
+export { game } from "./application/application.ts";
 export * from "./application/scaleMethods.ts";
 export * from "./application/settings.ts";
 // export all utility function
@@ -294,6 +294,11 @@ export type {
 	InstancedMeshSettings,
 } from "./renderable/instanced_mesh.js";
 export type { MeshSettings } from "./renderable/mesh.js";
+export type {
+	GlyphEffect,
+	GlyphEffectContext,
+	GlyphEffectOutput,
+} from "./renderable/text/glypheffect.ts";
 export type { Paint } from "./renderable/ui/panelpaint.js";
 export type {
 	ProgressBarDirection,
@@ -323,6 +328,12 @@ export type {
 	UITextButtonSettings,
 	UITextButtonSkin,
 } from "./renderable/ui/uitextbutton.js";
+/**
+ * initialize the melonJS library.
+ * Creating an {@link Application} does it: call it only to use the engine
+ * without one.
+ */
+export { boot, initialized } from "./system/bootstrap.ts";
 export * as device from "./system/device.js";
 export * as event from "./system/event.ts";
 // and the two types it names, so a game can declare a field holding one
@@ -334,8 +345,18 @@ export type {
 	SaveAPI,
 	SaveStorage,
 } from "./system/save.ts";
+export type { EasingFunction } from "./tweens/easing.ts";
+export type { InterpolationFunction } from "./tweens/interpolation.ts";
+export type {
+	OnCompleteCallback,
+	OnStartCallback,
+	OnUpdateCallback,
+	TweenValueCallback,
+} from "./tweens/tween.ts";
 export * as utils from "./utils/utils.ts";
 export * from "./version.ts";
+export type { Topology } from "./video/gpu/topology.ts";
+export type { VertexFormat } from "./video/gpu/vertexformat.ts";
 export type {
 	NoiseTexture2dBakeSettings,
 	NoiseTexture2dSettings,
@@ -466,53 +487,3 @@ export {
 	WebGPURenderer,
 	World,
 };
-
-/**
- * disable melonJS auto-initialization
- * @see {@link boot}
- */
-// eslint-disable-next-line prefer-const
-export let skipAutoInit = false;
-
-// the default application: the most recently *initialized* `Application`
-// registers itself here at the end of `init()`, so `game` is undefined
-// until the first `init()` resolves
-export { game } from "./application/application.ts";
-/**
- * initialize the melonJS library.
- * this is automatically called unless skipAutoInit is set to true,
- * to allow asynchronous loaders to work.
- * @see {@link skipAutoInit}
- */
-export { boot, initialized } from "./system/bootstrap.ts";
-
-// the quad a Camera3d draws its sky on (Camera3d#setSky) is a Mesh, and the
-// mesh module imports the camera, so the camera cannot import it back: it is
-// handed over here. A call, not a side-effect import, which a bundler that
-// trusts the package's `sideEffects` list would drop.
-setSkyBackdropFactory((panorama) => {
-	return new SkyBackdrop(panorama);
-});
-
-// call the library init function when ready
-DOMContentLoaded(() => {
-	if (!skipAutoInit) {
-		boot();
-	}
-});
-
-export type {
-	GlyphEffect,
-	GlyphEffectContext,
-	GlyphEffectOutput,
-} from "./renderable/text/glypheffect.ts";
-export type { EasingFunction } from "./tweens/easing.ts";
-export type { InterpolationFunction } from "./tweens/interpolation.ts";
-export type {
-	OnCompleteCallback,
-	OnStartCallback,
-	OnUpdateCallback,
-	TweenValueCallback,
-} from "./tweens/tween.ts";
-export type { Topology } from "./video/gpu/topology.ts";
-export type { VertexFormat } from "./video/gpu/vertexformat.ts";

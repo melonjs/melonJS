@@ -210,6 +210,12 @@ needs a body) and `app.requestFullscreen()`.
 5. Is it referencing a global `game`?
 6. Is it relying on something section 8 lists as changed during 20.x?
 
+## Changed in 21.0
+
+Importing melonJS no longer starts the engine; `new Application()` does. Code
+that waits for `BOOT` or `DOM_READY` before creating one, or uses the engine
+without one, calls `boot()` itself. `skipAutoInit` is gone.
+
 ## Related skills
 
 - `melonjs-getting-started` — the correct 20.x bootstrap in full

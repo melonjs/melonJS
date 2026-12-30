@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import esbuild, { BuildOptions, Plugin } from "esbuild";
+import { fileURLToPath } from "node:url";
+import { build, type Plugin } from "vite";
 import packageJson from "../package.json" with { type: "json" };
 import { stripShaderComments } from "./strip-shader-comments.ts";
 
@@ -17,40 +18,49 @@ const banner = [
 // taken out here, or they are shipped to every game
 const shaders: Plugin = {
 	name: "strip-shader-comments",
-	setup(build) {
-		build.onLoad({ filter: /\.(vert|frag|wgsl)$/ }, async (args) => {
-			return {
-				contents: stripShaderComments(await readFile(args.path, "utf8")),
-				loader: "text",
-			};
-		});
+	enforce: "pre",
+	async load(id) {
+		if (!/\.(vert|frag|wgsl)$/.test(id)) {
+			return null;
+		}
+		const source = stripShaderComments(await readFile(id, "utf8"));
+		return {
+			code: `export default ${JSON.stringify(source)};`,
+			map: null,
+			moduleType: "js",
+		};
 	},
 };
 
-const buildOptions = {
-	entryPoints: ["src/index.ts"],
-	loader: {
-		".png": "dataurl",
-		".vert": "text",
-		".frag": "text",
-		".wgsl": "text",
-	},
-	splitting: true,
-	format: "esm",
-	outdir: "build",
-	sourcemap: true,
-	target: "es2022",
-	bundle: true,
+// One output file per source module: a single pre-bundled file keeps every
+// module-level statement of the engine in any game that imports one class
+await build({
+	configFile: false,
+	root: fileURLToPath(new URL("..", import.meta.url)),
+	publicDir: false,
+	logLevel: "warn",
 	define: { __VERSION__: JSON.stringify(packageJson.version) },
 	plugins: [shaders],
-	banner: {
-		js: banner,
+	build: {
+		outDir: "build",
+		emptyOutDir: false,
+		target: "es2022",
+		minify: false,
+		sourcemap: true,
+		watch: process.argv[2] === "watch" ? {} : null,
+		lib: {
+			entry: "src/index.ts",
+			formats: ["es"],
+		},
+		rolldownOptions: {
+			output: {
+				preserveModules: true,
+				preserveModulesRoot: "src",
+				entryFileNames: "[name].js",
+				banner: (chunk) => {
+					return chunk.name === "index" ? banner : "";
+				},
+			},
+		},
 	},
-} satisfies BuildOptions;
-
-if (process.argv[2] === "watch") {
-	const ctx = await esbuild.context(buildOptions);
-	await ctx.watch({});
-} else {
-	await esbuild.build(buildOptions);
-}
+});

@@ -201,6 +201,8 @@ describe("the object registry, under its neutral names", () => {
 	});
 
 	it("tells a registered name from one that is not", () => {
+		// the engine registers its own classes when it boots
+		boot();
 		class Chest extends Renderable {
 			constructor(x, y, settings) {
 				super(x, y, settings.width, settings.height);

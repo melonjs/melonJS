@@ -119,7 +119,7 @@ are not decoded into memory.
 | blank page, syntax error in the console | browser older than the ES2022 target |
 | transpiling changes nothing | build config excludes `node_modules` |
 | a built-in method is missing after transpiling | transpiling is syntax-only; polyfills are separate |
-| bundle much larger than expected | tree-shaking recovers little — subsystems are interconnected |
+| bundle much larger than expected | an `Application` pulls in most of the engine — subsystems are interconnected |
 
 ## Related skills
 
