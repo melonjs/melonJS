@@ -79,6 +79,12 @@ export default class RenderState {
 		this.lineJoin = "miter";
 
 		/**
+		 * current miter limit ratio, saved and restored like {@link RenderState#lineWidth}
+		 * @type {number}
+		 */
+		this.miterLimit = 10;
+
+		/**
 		 * current blend mode
 		 * @type {string}
 		 */
@@ -176,6 +182,12 @@ export default class RenderState {
 		 * @ignore
 		 * @internal
 		 */
+		this._miterLimitStack = new Float64Array(this._stackCapacity);
+
+		/**
+		 * @ignore
+		 * @internal
+		 */
 		this._scissorActive = new Uint8Array(this._stackCapacity);
 
 		/**
@@ -222,6 +234,7 @@ export default class RenderState {
 		this._lineDashStack[depth] = this.lineDash;
 		this._lineWidthStack[depth] = this.lineWidth;
 		this._lineJoinStack[depth] = this.lineJoin;
+		this._miterLimitStack[depth] = this.miterLimit;
 		this._blendStack[depth] = this.currentBlendMode;
 		this._shaderStack[depth] = this.currentShader;
 		this._depthStack[depth] = this.currentDepth;
@@ -285,6 +298,7 @@ export default class RenderState {
 			this.lineDash = this._lineDashStack[depth];
 			this.lineWidth = this._lineWidthStack[depth];
 			this.lineJoin = this._lineJoinStack[depth];
+			this.miterLimit = this._miterLimitStack[depth];
 			this.currentShader = this._shaderStack[depth];
 			this.currentDepth = this._depthStack[depth];
 			const scissorActive = !!this._scissorActive[depth];
@@ -341,6 +355,9 @@ export default class RenderState {
 		const newScissorActive = new Uint8Array(newCap);
 		newScissorActive.set(this._scissorActive);
 		this._scissorActive = newScissorActive;
+		const newMiterLimitStack = new Float64Array(newCap);
+		newMiterLimitStack.set(this._miterLimitStack);
+		this._miterLimitStack = newMiterLimitStack;
 		const newGlobalAlphaStack = new Float64Array(newCap);
 		newGlobalAlphaStack.set(this._globalAlphaStack);
 		this._globalAlphaStack = newGlobalAlphaStack;

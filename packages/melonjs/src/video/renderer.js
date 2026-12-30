@@ -389,24 +389,6 @@ export default class Renderer {
 		this.lineWidth = 1;
 
 		/**
-		 * The shape of the corners where two lines meet, as the HTML standard defines
-		 * it for a 2D context:
-		 * - `"miter"`: pointed, the outer edges go on until they cross. A corner so
-		 *   sharp that its tip would be more than 10 times half the line width away
-		 *   is drawn as a bevel.
-		 * - `"round"`: an arc as wide as the line
-		 * - `"bevel"`: cut flat
-		 *
-		 * An outline is joined to its own start only once it is closed, as a
-		 * rectangle and a polygon are, or by `closePath()`. It is part of the
-		 * state {@link Renderer#save} and {@link Renderer#restore} keep.
-		 * @see {@link https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-linejoin}
-		 * @type {string}
-		 * @default "miter"
-		 */
-		this.lineJoin = "miter";
-
-		/**
 		 * @ignore
 		 * @internal
 		 */
@@ -3172,6 +3154,73 @@ export default class Renderer {
 	 */
 	getGlobalAlpha() {
 		return this.renderState.globalAlpha;
+	}
+
+	/**
+	 * The type of corners that are placed where two lines meet, as the HTML
+	 * standard defines it for a 2D context. The three valid values are `"bevel"`,
+	 * `"round"`, and `"miter"`. Other values are ignored.
+	 *
+	 * A filled triangle connects the two outer corners of the lines and the point
+	 * where they join. The value controls whether anything else is rendered:
+	 * - `"bevel"`: this is all that is rendered at joins.
+	 * - `"round"`: an arc connecting the two corners is added, with the diameter
+	 *   equal to the line width and the origin at the point of the join.
+	 * - `"miter"`: a second triangle is added, continuing the outside edges of the
+	 *   two lines until they intersect, if {@link Renderer#miterLimit} allows it.
+	 *
+	 * The start and the end of a path are joined once it is closed, with
+	 * `closePath()`. It is part of the state {@link Renderer#save} and
+	 * {@link Renderer#restore} keep: set in the `draw()` of a renderable, it does
+	 * not change the others.
+	 * @see [lineJoin in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-linejoin)
+	 * @type {string}
+	 * @default "miter"
+	 * @example
+	 * draw(renderer) {
+	 *     renderer.setColor("#ffcc00");
+	 *     renderer.lineWidth = 8;
+	 *     renderer.lineJoin = "round";
+	 *     renderer.strokeRect(20, 20, 100, 60);
+	 * }
+	 */
+	get lineJoin() {
+		return this.renderState.lineJoin;
+	}
+
+	set lineJoin(value) {
+		if (value === "miter" || value === "round" || value === "bevel") {
+			this.renderState.lineJoin = value;
+		}
+	}
+
+	/**
+	 * The miter limit ratio, as the HTML standard defines it for a 2D context:
+	 * when {@link Renderer#lineJoin} is `"miter"`, the maximum allowed ratio of
+	 * the miter length to half the line width. The miter length is the distance
+	 * from the point where the join occurs to the intersection of the line edges
+	 * on the outside of the join. A join that would exceed it is drawn as a
+	 * `"bevel"`. The sharper the corner, the longer the miter.
+	 *
+	 * Values that are not finite values greater than zero are ignored. It is part
+	 * of the state {@link Renderer#save} and {@link Renderer#restore} keep.
+	 * @see [miterLimit in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-miterlimit)
+	 * @type {number}
+	 * @default 10
+	 * @example
+	 * // no point further than twice half the line width: right angles stay
+	 * // pointed, corners sharper than 60 degrees are cut flat
+	 * renderer.lineJoin = "miter";
+	 * renderer.miterLimit = 2;
+	 */
+	get miterLimit() {
+		return this.renderState.miterLimit;
+	}
+
+	set miterLimit(value) {
+		if (Number.isFinite(value) && value > 0) {
+			this.renderState.miterLimit = value;
+		}
 	}
 
 	/**

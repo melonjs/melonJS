@@ -13,6 +13,7 @@ function trianglesOf(
 	{
 		width = 4,
 		join = "miter",
+		limit = 10,
 		matrix = new Matrix3d(),
 		capacity = 1e6,
 		closed = pairs.closed ?? [],
@@ -45,6 +46,7 @@ function trianglesOf(
 		3,
 		width,
 		join,
+		limit,
 		closed,
 		() => {
 			flushes++;

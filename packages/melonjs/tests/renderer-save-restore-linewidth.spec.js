@@ -1,5 +1,5 @@
 /**
- * save()/restore() covers lineWidth and lineJoin on every renderer.
+ * save()/restore() covers lineWidth, lineJoin and miterLimit on every renderer.
  *
  * On Canvas both are part of the 2D context's drawing state, so a renderable
  * that thickens its lines inside its draw() (between the preDraw save() and
@@ -69,6 +69,37 @@ const suite = (getRenderer) => {
 		expect(renderer.lineJoin).toBe(before);
 	});
 
+	it("restore() puts miterLimit back, past the preallocated depth too", (ctx) => {
+		const renderer = need(ctx);
+		expect(renderer.miterLimit).toBe(10);
+		for (let i = 0; i < 40; i++) {
+			renderer.save();
+			renderer.miterLimit = i + 1;
+		}
+		for (let i = 39; i > 0; i--) {
+			renderer.restore();
+			expect(renderer.miterLimit).toBe(i);
+		}
+		renderer.restore();
+		expect(renderer.miterLimit).toBe(10);
+	});
+
+	it("values the HTML standard refuses are ignored", (ctx) => {
+		const renderer = need(ctx);
+		renderer.save();
+		renderer.miterLimit = 3;
+		for (const value of [0, -1, Infinity, -Infinity, NaN]) {
+			renderer.miterLimit = value;
+			expect(renderer.miterLimit).toBe(3);
+		}
+		renderer.lineJoin = "round";
+		for (const value of ["pointed", "MITER", "", undefined]) {
+			renderer.lineJoin = value;
+			expect(renderer.lineJoin).toBe("round");
+		}
+		renderer.restore();
+	});
+
 	it("a restore() with nothing saved leaves lineWidth alone", (ctx) => {
 		const renderer = need(ctx);
 		renderer.lineWidth = 3;
@@ -122,7 +153,7 @@ const suite = (getRenderer) => {
 	});
 };
 
-describe("lineWidth and lineJoin across save/restore", () => {
+describe("lineWidth, lineJoin and miterLimit across save/restore", () => {
 	describe("Canvas", () => {
 		let app;
 		beforeAll(async () => {

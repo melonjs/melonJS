@@ -220,6 +220,7 @@ describe("lineWidth expansion", () => {
 			0,
 			2,
 			"miter",
+			10,
 			[],
 			() => {},
 		);

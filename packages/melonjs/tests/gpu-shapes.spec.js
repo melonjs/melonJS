@@ -1037,6 +1037,40 @@ describe.for(GPU_BACKENDS)(
 			expect(wrong / drawn).toBeLessThan(0.03);
 		});
 
+		it.for([1, 1.3, 1.5, 2, 5, 10, 20])(
+			"cuts the same corners as Canvas with a miterLimit of %d",
+			async (limit, ctx) => {
+				const frames = await both(ctx, (renderer) => {
+					renderer.setColor("#ffffff");
+					renderer.lineWidth = 8;
+					renderer.miterLimit = limit;
+					renderer.beginPath();
+					// a right angle (1.41), then sharper ones (about 2.2 and 12)
+					renderer.path2D.moveTo(12, 60);
+					renderer.path2D.lineTo(12, 12);
+					renderer.path2D.lineTo(60, 12);
+					renderer.path2D.moveTo(20, 118);
+					renderer.path2D.lineTo(45, 68);
+					renderer.path2D.lineTo(70, 118);
+					renderer.path2D.moveTo(98, 118);
+					renderer.path2D.lineTo(103, 60);
+					renderer.path2D.lineTo(108, 118);
+					renderer.stroke();
+				});
+				let drawn = 0;
+				let wrong = 0;
+				for (let y = 0; y < SIZE; y++) {
+					for (let x = 0; x < SIZE; x++) {
+						const [expected] = frames[0](x, y);
+						drawn += expected > 230 ? 1 : 0;
+						wrong += Math.abs(expected - frames[1](x, y)[0]) > 200 ? 1 : 0;
+					}
+				}
+				expect(drawn).toBeGreaterThan(1200);
+				expect(wrong).toBeLessThan(6);
+			},
+		);
+
 		it("save() and restore() keep the join", (ctx) => {
 			const renderer = get(ctx);
 			expect(renderer.lineJoin).toBe("miter");

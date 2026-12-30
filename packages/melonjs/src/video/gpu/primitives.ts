@@ -79,9 +79,6 @@ export function pushPrimitiveRange(
 /** how far a round join may be from a true arc, in pixels */
 const ROUND_ERROR = 0.1;
 
-/** how far the tip of a miter join may be, in half line widths, before it is cut flat */
-const MITER_LIMIT = 10;
-
 /**
  * A segment of a thick line, in view space. Each of its four corners is an end
  * of the segment, and a normal that the vertex shader multiplies by half the
@@ -161,6 +158,8 @@ interface Style {
 	/** half the line width */
 	radius: number;
 	lineJoin: string;
+	/** how far the tip of a miter join may be, in half line widths */
+	miterLimit: number;
 	/** the largest angle between two points of a round join, and its cosine */
 	step: number;
 	cosStep: number;
@@ -171,6 +170,7 @@ const style: Style = {
 	color: 0,
 	radius: 0,
 	lineJoin: "round",
+	miterLimit: 10,
 	step: 0,
 	cosStep: 0,
 };
@@ -224,7 +224,7 @@ function pushJoin(
 	line: Style,
 	flush: () => void,
 ) {
-	const { color, radius, lineJoin, step, cosStep } = line;
+	const { color, radius, lineJoin, miterLimit, step, cosStep } = line;
 	const cos = a.nx * b.nx + a.ny * b.ny;
 	const sin = a.nx * b.ny - a.ny * b.nx;
 	// the edges do not cross when the line turns back on itself
@@ -240,7 +240,7 @@ function pushJoin(
 		!turnsBack &&
 		(cos >= cosStep ||
 			(lineJoin === "miter" &&
-				crossX * crossX + crossY * crossY <= MITER_LIMIT * MITER_LIMIT));
+				crossX * crossX + crossY * crossY <= miterLimit * miterLimit));
 
 	// the normals are on the outside of a turn one way, and on the inside of a
 	// turn the other way
@@ -352,6 +352,8 @@ function pushEnds(
  * @param z - the current renderer depth
  * @param lineWidth - the width of the lines
  * @param lineJoin - the shape of the corners: "round", "bevel" or "miter"
+ * @param miterLimit - how far the tip of a miter may be, in half line widths,
+ * before the corner is cut flat
  * @param closed - the outlines to join to their own start: pairs of indices, of
  * the first vertex and past the last
  * @param flush - drains the vertex buffer when a piece no longer fits
@@ -367,6 +369,7 @@ export function expandLinesToTriangles(
 	z: number,
 	lineWidth: number,
 	lineJoin: string,
+	miterLimit: number,
 	closed: number[],
 	flush: () => void,
 ): void {
@@ -379,6 +382,7 @@ export function expandLinesToTriangles(
 	}
 	style.color = colorUint32;
 	style.lineJoin = lineJoin;
+	style.miterLimit = miterLimit;
 
 	// of the outline being drawn: its first segment, kept until the last one is
 	// known as they may be joined, the last one so far, and where that ends

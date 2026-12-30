@@ -281,6 +281,7 @@ export default class PrimitiveBatcher extends WebGLBatcher {
 			this.renderer.currentDepth,
 			this.renderer.lineWidth,
 			this.renderer.lineJoin,
+			this.renderer.miterLimit,
 			closed,
 			() => {
 				this.flush();

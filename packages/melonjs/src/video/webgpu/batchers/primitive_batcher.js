@@ -275,6 +275,7 @@ export default class WebGPUPrimitiveBatcher extends WebGPUBatcher {
 			renderer.currentDepth,
 			renderer.lineWidth,
 			renderer.lineJoin,
+			renderer.miterLimit,
 			closed,
 			() => {
 				this.flush();

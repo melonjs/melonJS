@@ -264,13 +264,14 @@ export default class CanvasRenderer extends Renderer {
 			return;
 		}
 		const lineWidth = this.lineWidth;
-		const lineJoin = this.lineJoin;
+		const { lineJoin, miterLimit } = this;
 		super.resize(width, height);
 		this.renderTarget.setAntiAlias(this.settings.antiAlias);
 		this.setBlendMode(this.currentBlendMode);
 		this.setColor(this.renderState.currentGradient ?? this.currentColor);
 		this.lineWidth = lineWidth;
 		this.lineJoin = lineJoin;
+		this.miterLimit = miterLimit;
 		this.getContext().setLineDash(this.renderState.lineDash);
 	}
 
@@ -1974,7 +1975,8 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * the shape of the corners where two lines meet: "miter", "round" or "bevel"
+	 * The type of corners that are placed where two lines meet: `"bevel"`,
+	 * `"round"`, or `"miter"`. See {@link Renderer#lineJoin}.
 	 * @type {string}
 	 * @default "miter"
 	 */
@@ -1982,12 +1984,22 @@ export default class CanvasRenderer extends Renderer {
 		return this._stateContext().lineJoin;
 	}
 
-	/**
-	 * @ignore
-	 * @internal
-	 */
 	set lineJoin(value) {
 		this._stateContext().lineJoin = value;
+	}
+
+	/**
+	 * The miter limit ratio: how far a `"miter"` join may go. See
+	 * {@link Renderer#miterLimit}.
+	 * @type {number}
+	 * @default 10
+	 */
+	get miterLimit() {
+		return this._stateContext().miterLimit;
+	}
+
+	set miterLimit(value) {
+		this._stateContext().miterLimit = value;
 	}
 
 	/**

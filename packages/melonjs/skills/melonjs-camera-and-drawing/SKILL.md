@@ -440,13 +440,16 @@ colour; folding the colour's alpha into `setGlobalAlpha` as well counts it twice
 - `lineJoin` is `"miter"` (pointed, the default), `"round"` or `"bevel"`. Before
   20.26 WebGL and WebGPU ignored it, and only rounded the corners of rectangles
   and polygons.
+- `miterLimit` (10 by default, 20.26 and later) is how far the tip of a miter may
+  be, in half line widths, before the corner is cut flat. Lower it when a sharp
+  corner shoots a long point; 2 keeps right angles pointed.
 - `setLineDash([10, 6])` dashes every outline, `setLineDash([])` stops it. It is
   not only for lines: before 20.26 WebGL and WebGPU left rectangles, ellipses and
   arcs solid.
 - A path that comes back to its start has a corner there once it is closed, with
   `closePath()` (or `Z` in an SVG path).
 
-`lineWidth`, `lineJoin`, the colour and the global alpha are all part of what
+`lineWidth`, `lineJoin`, `miterLimit`, the colour and the global alpha are all part of what
 `save()` / `restore()` keep, and every renderable's `draw()` runs between the
 two, so set them freely there: the next renderable gets them back.
 
