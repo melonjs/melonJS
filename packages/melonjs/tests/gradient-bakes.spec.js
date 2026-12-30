@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { Ellipse, Gradient, video } from "../src/index.js";
+import { describe, expect, it, vi } from "vitest";
+import {
+	Camera2d,
+	Ellipse,
+	Gradient,
+	InvertEffect,
+	video,
+} from "../src/index.js";
 import GradientBakes from "../src/video/gradientbakes.ts";
-import { useGPUApp } from "./helpers/backends.js";
+import { GPU_BACKENDS, useGPUApp } from "./helpers/backends.js";
 import { grabFrame } from "./helpers/pixels.js";
 
 const gradient = (color = "#ff0000") => {
@@ -412,3 +418,41 @@ describe("gradients on a real WebGL renderer", () => {
 		}
 	});
 });
+
+for (const [name, backend] of GPU_BACKENDS) {
+	describe(`gradients under a camera with an effect: ${name}`, () => {
+		const getApp = useGPUApp(backend, 64);
+
+		it("the frame is counted once, and they are painted once", (ctx) => {
+			const { renderer } = getApp(ctx);
+			const camera = new Camera2d(0, 0, 64, 64);
+			// what `Camera2d#draw` begins and ends around the world
+			camera.addPostEffect(new InvertEffect(renderer));
+			const gradients = [gradient("#00ff00"), gradient("#0000ff")];
+			const uploads = [];
+			for (let i = 0; i < 5; i++) {
+				const { frameId } = renderer;
+				renderer.clear();
+				renderer.beginPostEffect(camera);
+				let painted = 0;
+				for (const g of gradients) {
+					const fillRect = vi.spyOn(
+						CanvasRenderingContext2D.prototype,
+						"fillRect",
+					);
+					renderer.setColor(g);
+					renderer.fillRect(0, 0, 64, 64);
+					painted += fillRect.mock.calls.length;
+					fillRect.mockRestore();
+				}
+				renderer.endPostEffect(camera);
+				renderer.flush();
+				uploads.push(painted);
+				expect(renderer.frameId).toBe(frameId + 1);
+			}
+			// kept from the second frame on, at the latest
+			expect(uploads.slice(2)).toEqual([0, 0, 0]);
+			camera.destroy();
+		});
+	});
+}

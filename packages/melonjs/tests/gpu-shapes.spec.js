@@ -107,6 +107,7 @@ function recorder({ lineWidth = 1, lineDash = [], gradient = null } = {}) {
 			log.push("masked");
 			drawInside();
 		},
+		drawMaskShape: GPURenderer.prototype.drawMaskShape,
 		drawImage(...args) {
 			log.push(`image:${args.slice(1).join()}`);
 		},

@@ -36,6 +36,7 @@
 - Renderer: circles, rounded corners and the curves of a path stay round when scaled up, or under a camera that zooms in. They showed their corners
 - Renderer: with WebGL and WebGPU, a path is filled with a gradient. It was filled with black
 - Renderer: with Canvas, `closePath()` closes a path made on `renderer.path2D`, and a thick polygon has its first corner
+- Renderer: an effect alone on a renderable of your own applies to the shapes it draws too, with nothing to set. It was ignored
 - Renderer: the blend modes that need a shader, such as `overlay` or `difference`, draw again after a lost graphics context. What used them was not seen anymore
 - Renderer: with WebGPU, those blend modes are prepared behind the loading screen, as with WebGL. Their first draw did it
 - Renderer: with WebGPU, `getBlendMode()` gives the mode that was set. It gave `"additive"` for `"add"` and `"lighter"`

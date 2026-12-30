@@ -3654,7 +3654,9 @@ export default class WebGPURenderer extends GPURenderer {
 		// write phase: every fragment of the mask shape increments the
 		// stencil (color writes disabled by the pipeline variant)
 		this.stencilMode = "write";
-		this.fill(mask);
+		this.drawMaskShape(() => {
+			this.fill(mask);
+		});
 		this.currentBatcher?.flush();
 
 		// render phase: draw only where the stencil matches
