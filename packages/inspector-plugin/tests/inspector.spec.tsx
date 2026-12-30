@@ -1915,6 +1915,21 @@ describe.each([
 			);
 		});
 
+		it("averages the times of the last frames, for a clock of whole milliseconds", () => {
+			// as in Safari, where a frame reads 0, 1 or 2 ms and nothing between
+			const updated = app.lastUpdateDelta;
+			for (let i = 0; i < 40; i++) {
+				app.lastUpdateDelta = i % 4 === 0 ? 1 : 0;
+				event.emit(event.GAME_BEFORE_DRAW, 1000 + i * 16);
+				event.emit(event.GAME_AFTER_DRAW, 1000 + i * 16 + 1 + (i % 2));
+			}
+			app.lastUpdateDelta = updated;
+			inspector.open();
+			const status = document.querySelector(".mji-status")?.textContent ?? "";
+			expect(status).toContain("0.25 ms update");
+			expect(status).toContain("1.50 ms draw");
+		});
+
 		it("warns that the memory is an estimate where the browser does not report it", () => {
 			// as in Safari or Firefox: no heap is ever given
 			const data = new ProfilerData();

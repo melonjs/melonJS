@@ -16,9 +16,9 @@ import { useCell, useLocal, useMenu } from "../widgets/hooks.ts";
 export interface StatusBarState {
 	/** the frames drawn in the last second */
 	fps: number;
-	/** how long the last update took, in milliseconds */
+	/** how long an update takes, averaged over the last frames, in milliseconds */
 	updateTime: number;
-	/** how long the last draw took, in milliseconds */
+	/** how long a draw takes, averaged over the last frames, in milliseconds */
 	drawTime: number;
 	/** how many renderables there are in the world */
 	objects: number;
@@ -212,15 +212,15 @@ export function StatusBar(props: {
 			/>
 			<Reading
 				label="ms update"
-				title="How long the last update took"
-				text={fixed(state.updateTime, 1)}
+				title="How long an update takes, averaged over the last frames"
+				text={fixed(state.updateTime, 2)}
 				chars={4}
 				className="mji-status-update"
 			/>
 			<Reading
 				label="ms draw"
-				title="How long the last draw took"
-				text={fixed(state.drawTime, 1)}
+				title="How long a draw takes, averaged over the last frames"
+				text={fixed(state.drawTime, 2)}
 				chars={4}
 			/>
 			<Reading

@@ -18,6 +18,7 @@ import {
 	rendererOf,
 } from "../../perf/backends.ts";
 import type { FrameMeter } from "../../perf/frameMeter.ts";
+import type { ProfilerData } from "../../perf/profilerData.ts";
 import type { Selection } from "../../scene/selection.ts";
 import type { SelectionHistory } from "../../scene/selectionHistory.ts";
 import { batch, Cell } from "../../util/store.ts";
@@ -42,6 +43,8 @@ export interface BarsSources {
 	panels: BottomPanels<"profiler" | "events">;
 	/** what the last frame took */
 	meter: FrameMeter;
+	/** what the last few took, as its panel shows */
+	profiler: ProfilerData;
 	/** what is said of the watching of files, or an empty string for nothing */
 	watching: () => string;
 	/** what went wrong and is worth saying, or an empty string for nothing */
@@ -148,12 +151,14 @@ export class BarsModel {
 	}
 
 	private statusState(): StatusBarState {
-		const { app, meter, panels } = this.sources;
+		const { app, meter, profiler, panels } = this.sources;
 		const frame = meter.last;
 		return {
 			fps: timer.fps,
-			updateTime: app.lastUpdateDelta,
-			drawTime: frame.drawTime,
+			// one frame alone reads in steps of the browser's clock: 0.1 ms in
+			// Chrome, a whole one in Safari
+			updateTime: profiler.updates.mean(),
+			drawTime: profiler.draws.mean(),
 			...countScene(app.world),
 			drawCalls: frame.drawn === null ? null : frame.drawn.calls,
 			profilerShowing: panels.isShowing("profiler"),
