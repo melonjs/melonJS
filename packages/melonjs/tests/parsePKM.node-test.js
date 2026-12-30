@@ -35,9 +35,8 @@ function buildPKMBuffer({
 	const encodedWidth = (width + 3) & ~3;
 	const encodedHeight = (height + 3) & ~3;
 
-	// block size depends on format type
-	const blockSize =
-		formatType === 0 || formatType === 1 || formatType === 4 ? 8 : 16;
+	// 16 bytes per 4×4 block for RGBA8 (3) and RG11 (6, 8), 8 for the others
+	const blockSize = [3, 6, 8].includes(formatType) ? 16 : 8;
 
 	const dataSize =
 		((encodedWidth + 3) >> 2) * ((encodedHeight + 3) >> 2) * blockSize;
@@ -147,6 +146,33 @@ describe("parsePKM", () => {
 		assert.throws(() => {
 			parsePKM(buffer);
 		}, /Unrecognized PKM format type/);
+	});
+
+	it("should read 8 or 16 bytes per block, depending on the format type", () => {
+		// an 8×8 texture is made of 4 blocks
+		const levelSizes = [
+			{ pkm: 0, size: 32 }, // ETC1 RGB
+			{ pkm: 1, size: 32 }, // ETC2 RGB
+			{ pkm: 3, size: 64 }, // ETC2 RGBA
+			{ pkm: 4, size: 32 }, // ETC2 RGB with punch-through alpha
+			{ pkm: 5, size: 32 }, // EAC R11
+			{ pkm: 6, size: 64 }, // EAC RG11
+			{ pkm: 7, size: 32 }, // EAC signed R11
+			{ pkm: 8, size: 64 }, // EAC signed RG11
+		];
+
+		for (const { pkm, size } of levelSizes) {
+			const buffer = buildPKMBuffer({
+				formatType: pkm,
+				width: 8,
+				height: 8,
+			});
+			assert.strictEqual(
+				parsePKM(buffer).mipmaps[0].data.length,
+				size,
+				`PKM format type ${pkm}`,
+			);
+		}
 	});
 
 	it("should map all known PKM format types to WebGL constants", () => {

@@ -30,8 +30,8 @@ function buildPVRBuffer({
 			case 7: // DXT1
 			case 6: // ETC1
 				return ((w + 3) >> 2) * ((h + 3) >> 2) * 8;
-			case 5: // DXT5
 			case 9: // DXT3
+			case 11: // DXT5
 				return ((w + 3) >> 2) * ((h + 3) >> 2) * 16;
 			case 2: // 4BPP_RGB
 			case 3: // 4BPP_RGBA
@@ -157,6 +157,16 @@ describe("parsePVR", () => {
 		}, /Unrecognized PVR pixel format/);
 	});
 
+	it("should not take PVRTC-II (formats 4 and 5) for another format", () => {
+		for (const format of [4, 5]) {
+			const buffer = buildPVRBuffer({ format });
+
+			assert.throws(() => {
+				parsePVR(buffer);
+			}, /Unrecognized PVR pixel format/);
+		}
+	});
+
 	it("should map all known PVR formats to WebGL constants", () => {
 		const formatMappings = [
 			{ pvr: 0, gl: 0x8c01 }, // 2BPP_RGB  → COMPRESSED_RGB_PVRTC_2BPPV1_IMG
@@ -165,8 +175,8 @@ describe("parsePVR", () => {
 			{ pvr: 3, gl: 0x8c02 }, // 4BPP_RGBA → COMPRESSED_RGBA_PVRTC_4BPPV1_IMG
 			{ pvr: 6, gl: 0x8d64 }, // ETC1      → COMPRESSED_RGB_ETC1_WEBGL
 			{ pvr: 7, gl: 0x83f0 }, // DXT1      → COMPRESSED_RGB_S3TC_DXT1_EXT
-			{ pvr: 5, gl: 0x83f3 }, // DXT5      → COMPRESSED_RGBA_S3TC_DXT5_EXT
 			{ pvr: 9, gl: 0x83f2 }, // DXT3      → COMPRESSED_RGBA_S3TC_DXT3_EXT
+			{ pvr: 11, gl: 0x83f3 }, // DXT5     → COMPRESSED_RGBA_S3TC_DXT5_EXT
 		];
 
 		for (const { pvr, gl } of formatMappings) {
