@@ -631,6 +631,7 @@ export class InspectorPlugin extends plugin.BasePlugin {
 			settings: this.settings,
 			panels: this.panels,
 			meter: this.meter,
+			profiler: this.profiler,
 			watching: () => this.reload.note,
 			notice: () => this.popouts.problem ?? "",
 			toggleKey: keyName(this.toggleKey),
