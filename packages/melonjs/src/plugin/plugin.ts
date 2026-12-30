@@ -64,12 +64,18 @@ export function patch(
 		// override the function with the new one
 		Object.defineProperty(proto, name, {
 			configurable: true,
+			// or an inherited one could not be replaced by an assignment anymore
+			writable: true,
 			value: (function (_name: string, fn: (...args: any[]) => any) {
 				return function (this: any, ...args: any[]) {
+					// already set when another patched function calls this one
+					const previous = this._patched;
 					this._patched = _parent;
-					const ret = fn.apply(this, args);
-					this._patched = null;
-					return ret;
+					try {
+						return fn.apply(this, args);
+					} finally {
+						this._patched = previous;
+					}
 				};
 			})(name, fn),
 		});
