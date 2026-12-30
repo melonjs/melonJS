@@ -5,11 +5,29 @@ import type { Polygon } from "../../geometries/polygon.ts";
 import type { Rect } from "../../geometries/rectangle.ts";
 import type { RoundRect } from "../../geometries/roundrect.ts";
 import type { Sphere } from "../../geometries/sphere.ts";
+import type { Color } from "../../math/color.ts";
+import type { Matrix3d } from "../../math/matrix3d.ts";
 import type { Bounds } from "../../physics/bounds.ts";
+import type Renderable from "../../renderable/renderable.js";
+import { emit, RENDER_TARGET_CHANGED } from "../../system/event.ts";
+import type ShaderEffect from "../effects/shadereffect.js";
 import GradientBakes from "../gradientbakes.ts";
 import Renderer from "../renderer.js";
+import RenderTargetPool from "../rendertarget/render_target_pool.js";
+import type RenderTarget from "../rendertarget/rendertarget.ts";
+import type AdvancedBlend from "./advancedblend.js";
 import type { Batcher } from "./batcher.js";
+import EffectSpace from "./effectspace.ts";
+import PostEffects from "./posteffects.ts";
 import Shapes from "./shapes.ts";
+
+/** a part of a target, in pixels, from its bottom-left corner */
+interface Viewport {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
 
 type Shape =
 	Rect | RoundRect | Polygon | Line | Ellipse | Bounds | Box3d | Sphere;
@@ -54,6 +72,289 @@ export default abstract class GPURenderer extends Renderer {
 	 * @internal
 	 */
 	_shapes: Shapes = new Shapes(this);
+
+	/**
+	 * The transform draws go through
+	 * @ignore
+	 * @internal
+	 */
+	declare currentTransform: Matrix3d;
+
+	/**
+	 * What draws now, none before the first draw
+	 * @ignore
+	 * @internal
+	 */
+	declare currentBatcher: Batcher | undefined;
+
+	/**
+	 * Draws what has post effects
+	 * @ignore
+	 * @internal
+	 */
+	_postEffects: PostEffects = new PostEffects(this);
+
+	/**
+	 * Tells effects where what they are drawn on is
+	 * @ignore
+	 * @internal
+	 */
+	_effectSpace: EffectSpace = new EffectSpace(this);
+
+	/**
+	 * The `customShader` that shapes were last drawn under, none of which read
+	 * it (see `PostEffects#end`)
+	 * @ignore
+	 * @internal
+	 */
+	_effectMissed: Renderer["customShader"] = undefined;
+
+	/**
+	 * The targets post effects are drawn through, kept from one frame to the
+	 * next
+	 * @ignore
+	 * @internal
+	 */
+	override _renderTargetPool: RenderTargetPool = new RenderTargetPool(
+		(width, height, options) => {
+			return this.createRenderTarget(width, height, options);
+		},
+	);
+
+	/**
+	 * What is drawn into now, for {@link GPURenderer#setRenderTarget} to come
+	 * back to. How the screen is told apart is up to the renderer.
+	 * @ignore
+	 * @internal
+	 */
+	declare currentRenderTarget: RenderTarget | null;
+
+	/**
+	 * The part of the target a camera draws on, from its bottom-left corner,
+	 * `null` for the whole of it
+	 * @ignore
+	 * @internal
+	 */
+	viewportRect: Viewport | null = null;
+
+	/**
+	 * Whether what is captured for effects runs bottom-up
+	 * @ignore
+	 * @internal
+	 */
+	_captureFlipsY = false;
+
+	/**
+	 * What draws the blend modes that need a shader
+	 * @ignore
+	 * @internal
+	 */
+	declare _advancedBlend: AdvancedBlend;
+
+	/**
+	 * Make a target to draw into
+	 * @param width - its width in pixels
+	 * @param height - its height in pixels
+	 * @param options - what it is for
+	 * @param options.antiAlias - whether shapes and meshes are drawn into it, smooth when the canvas is
+	 * @param options.hdr - whether it keeps colors brighter than white, when the renderer does
+	 * @ignore
+	 * @internal
+	 */
+	abstract createRenderTarget(
+		width: number,
+		height: number,
+		options?: { antiAlias?: boolean; hdr?: boolean },
+	): RenderTarget;
+
+	/**
+	 * Draw into a target from now on. What is waiting is drawn first, where it
+	 * was headed.
+	 * @param target - the target, or `null` for the screen
+	 * @ignore
+	 * @internal
+	 */
+	setRenderTarget(target: RenderTarget | null) {
+		this.drawPending();
+		this._bindRenderTarget(target);
+		emit(RENDER_TARGET_CHANGED, this);
+	}
+
+	/**
+	 * Have draws land in a target from now on
+	 * @ignore
+	 * @internal
+	 */
+	abstract _bindRenderTarget(target: RenderTarget | null): void;
+
+	/**
+	 * Clear the current target
+	 * @param [color] - to this color, its stencil too, or its colors alone, to transparent
+	 * @ignore
+	 * @internal
+	 */
+	abstract _clearTarget(color?: Color): void;
+
+	/**
+	 * Have the current target hold what was drawn into it, before it is read. It
+	 * draws nothing: {@link GPURenderer#drawPending} comes first, and
+	 * {@link GPURenderer#setRenderTarget} next.
+	 * @ignore
+	 * @internal
+	 */
+	abstract settleRenderTarget(): void;
+
+	/**
+	 * Clear the current target to the background color, its stencil too, as a
+	 * frame starts
+	 * @ignore
+	 * @internal
+	 */
+	clearToBackground() {
+		this._clearTarget(this.backgroundColor);
+		emit(RENDER_TARGET_CHANGED, this);
+	}
+
+	/**
+	 * Clear the current render target to transparent black.
+	 */
+	override clearRenderTarget() {
+		this._clearTarget();
+		emit(RENDER_TARGET_CHANGED, this);
+	}
+
+	/**
+	 * Clip to what was clipped at the last `save()`
+	 * @ignore
+	 * @internal
+	 */
+	abstract _resumeSavedClip(): void;
+
+	/**
+	 * Draw what is waiting in a batch, or to be blended, where it is headed
+	 * @ignore
+	 * @internal
+	 */
+	drawPending() {
+		if (!this._advancedBlend.drain()) {
+			this.currentBatcher?.flush();
+		}
+	}
+
+	/**
+	 * Have draws land on `viewportRect` from now on
+	 * @ignore
+	 * @internal
+	 */
+	abstract applyViewport(): void;
+
+	/**
+	 * Draw a target, or a texture, through an effect, over the current target
+	 * @ignore
+	 * @internal
+	 */
+	abstract _blit(
+		source: object,
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+		effect: ShaderEffect,
+		keepBlend: boolean,
+		alpha: number,
+	): void;
+
+	/**
+	 * Sets the part of the current target that is drawn on, the whole of it by
+	 * default.
+	 * @param [x=0] - the left of it, in pixels
+	 * @param [y=0] - the bottom of it, in pixels, from the bottom of the target
+	 * @param [w] - its width, in pixels, that of the canvas by default
+	 * @param [h] - its height, in pixels, that of the canvas by default
+	 */
+	override setViewport(
+		x = 0,
+		y = 0,
+		w = this.getCanvas().width,
+		h = this.getCanvas().height,
+	) {
+		// what is waiting was meant for the previous one
+		this.currentBatcher?.flush();
+		const { width, height } = this.getCanvas();
+		const isWhole = x === 0 && y === 0 && w === width && h === height;
+		this.viewportRect = isWhole ? null : { x, y, width: w, height: h };
+		this.applyViewport();
+	}
+
+	/**
+	 * Draw a texture through an effect, over the current target: on the whole of
+	 * it, whatever part a camera draws on, and not through the camera.
+	 * @param source - the texture to draw
+	 * @param x - where to draw it, in pixels
+	 * @param y - where to draw it, in pixels
+	 * @param width - its width, in pixels
+	 * @param height - its height, in pixels
+	 * @param effect - the effect
+	 * @param [keepBlend=false] - whether it is blended over what is there, or replaces it
+	 * @param [alpha=1] - the opacity it is drawn at
+	 */
+	override blitEffect(
+		source: object,
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+		effect: ShaderEffect,
+		keepBlend = false,
+		alpha = 1,
+	) {
+		// not a draw of the game: the blend mode set is not for it
+		this._advancedBlend.suspend();
+		const viewport = this.viewportRect;
+		try {
+			if (viewport !== null) {
+				this.setViewport();
+			}
+			this._blit(source, x, y, width, height, effect, keepBlend, alpha);
+		} finally {
+			if (viewport !== null) {
+				this.setViewport(
+					viewport.x,
+					viewport.y,
+					viewport.width,
+					viewport.height,
+				);
+			}
+			this._advancedBlend.resume();
+		}
+	}
+
+	/**
+	 * A frame starts: on the whole of the screen, even after one that failed in
+	 * the middle of an effect or of a blend mode that takes a shader, and with
+	 * thin lines.
+	 * @ignore
+	 * @internal
+	 */
+	_startFrame() {
+		this.frameId++;
+		this.lineWidth = 1;
+		if (this._postEffects.depth > 0 || this._advancedBlend.isBusy) {
+			this._advancedBlend.cancel();
+			this._postEffects.reset();
+			this._effectSpace.end();
+			this.setRenderTarget(null);
+			this.setViewport();
+		}
+	}
+
+	override beginPostEffect(renderable: Renderable): boolean {
+		return this._postEffects.begin(renderable);
+	}
+
+	override endPostEffect(renderable: Renderable) {
+		this._postEffects.end(renderable);
+	}
 
 	/**
 	 * Set the active batcher for this renderer

@@ -18,11 +18,11 @@
  */
 export default class RenderTargetPool {
 	/**
-	 * @param {function(number, number, boolean=): RenderTarget} factory - creates a RenderTarget with the given width and height; the third argument is `true` for CAPTURE slots (scene rasterization — may be multisampled) and `false` for ping-pong intermediates
+	 * @param {(width: number, height: number, options: {antiAlias: boolean, hdr: boolean}) => RenderTarget} factory - creates a RenderTarget of the given width and height, `antiAlias` when shapes and meshes are drawn into it, `hdr` when it keeps colors brighter than white
 	 */
 	constructor(factory) {
 		/**
-		 * @type {function(number, number): RenderTarget}
+		 * @type {(width: number, height: number, options: {antiAlias: boolean, hdr: boolean}) => RenderTarget}
 		 * @ignore
 		 * @internal
 		 */
@@ -55,6 +55,14 @@ export default class RenderTargetPool {
 	}
 
 	/**
+	 * How many passes are open, one inside another.
+	 * @returns {number} their number, 0 when none
+	 */
+	get depth() {
+		return this._baseStack.length;
+	}
+
+	/**
 	 * Get or create a render target at the given pool index, resized to the given dimensions.
 	 * @param {number} index - pool index
 	 * @param {number} width - desired width in pixels
@@ -66,8 +74,14 @@ export default class RenderTargetPool {
 			// even indices are CAPTURE targets (the scene rasterizes into
 			// them — factories may give those MSAA); odd indices are
 			// ping-pong intermediates (screen-aligned effect quads only,
-			// nothing to antialias — always single-sampled)
-			this._pool[index] = this._factory(width, height, index % 2 === 0, index);
+			// nothing to antialias — always single-sampled).
+			// Only the camera pair takes HDR: a sprite's chain is blended
+			// source-over, and additive content takes ALPHA past 1 in such a
+			// target, which would subtract what is behind
+			this._pool[index] = this._factory(width, height, {
+				antiAlias: index % 2 === 0,
+				hdr: index < 2,
+			});
 		} else {
 			this._pool[index].resize(width, height);
 		}
@@ -152,17 +166,30 @@ export default class RenderTargetPool {
 	}
 
 	/**
+	 * Get what the current pass is headed for, once it is drawn.
+	 * @returns {RenderTarget|null} the capture target of the pass around it, or null for the screen
+	 */
+	getParentTarget() {
+		const base = this._baseStack[this._baseStack.length - 2];
+		return this._pool[base] ?? null;
+	}
+
+	/**
 	 * End the current pass and restore the previous active base.
 	 * Returns the parent render target to rebind (or null for screen).
 	 * @returns {RenderTarget|null} the parent target, or null if returning to screen
 	 */
 	end() {
+		const parent = this.getParentTarget();
 		this._baseStack.pop();
-		const base = this.activeBase;
-		if (base >= 0 && this._pool[base]) {
-			return this._pool[base];
-		}
-		return null;
+		return parent;
+	}
+
+	/**
+	 * Forget the passes that are open, and keep the targets.
+	 */
+	reset() {
+		this._baseStack.length = 0;
 	}
 
 	/**

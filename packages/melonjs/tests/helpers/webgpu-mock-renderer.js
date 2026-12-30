@@ -222,7 +222,7 @@ export function createMockWebGPURenderer() {
 		},
 		captureTexture: undefined,
 		customShader: undefined,
-		captureFrame() {
+		toFrameTexture() {
 			calls.captureFrames++;
 			this.captureTexture = {
 				view: { capture: calls.captureFrames },
@@ -336,6 +336,8 @@ export function createMockWebGPURenderer() {
 		settings: { textureFilter: "auto" },
 		// the real pixel snapping: with `subPixel` unset here, it leaves
 		// every draw where it is given
+		// outside an effect chain
+		_effectSpace: { space: null, scale: null },
 		_pixelSnapBegin: Renderer.prototype._pixelSnapBegin,
 		_pixelSnapEnd: Renderer.prototype._pixelSnapEnd,
 		_snapsToPixels: Renderer.prototype._snapsToPixels,

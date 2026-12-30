@@ -267,9 +267,9 @@ describe("video/GL core audit reproductions", () => {
 			_postEffectManaged: false,
 		};
 		renderer.beginPostEffect(orphan);
-		expect(renderer._effectPassDepth).toBe(1);
+		expect(renderer._postEffects.depth).toBe(1);
 		renderer.reset();
-		expect(renderer._effectPassDepth).toBe(0);
+		expect(renderer._postEffects.depth).toBe(0);
 		effect.destroy();
 	});
 });

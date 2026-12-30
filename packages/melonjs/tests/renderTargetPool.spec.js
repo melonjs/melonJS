@@ -144,6 +144,23 @@ describe("RenderTargetPool", () => {
 	});
 
 	describe("end()", () => {
+		it("knows how many passes are open, and where each is headed", () => {
+			expect(pool.depth).toBe(0);
+			const camera = pool.begin(true, 1, 100, 100);
+			expect(pool.depth).toBe(1);
+			expect(pool.getParentTarget()).toBe(null);
+			const sprite = pool.begin(false, 1, 100, 100);
+			expect(pool.getParentTarget()).toBe(camera);
+			pool.begin(false, 1, 100, 100);
+			expect(pool.depth).toBe(3);
+			expect(pool.getParentTarget()).toBe(sprite);
+			expect(pool.end()).toBe(sprite);
+			expect(pool.end()).toBe(camera);
+			expect(pool.end()).toBe(null);
+			expect(pool.depth).toBe(0);
+			expect(pool.getParentTarget()).toBe(null);
+		});
+
 		it("should restore previous activeBase", () => {
 			pool.begin(true, 1, 100, 100);
 			pool.begin(false, 1, 100, 100);

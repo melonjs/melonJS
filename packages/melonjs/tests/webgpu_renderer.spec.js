@@ -194,6 +194,7 @@ describe("WebGPURenderer.setHDR (no device required)", () => {
 		// surface once it is negotiated
 		renderer.supportsFloatTargets = true;
 		renderer.preferredFormat = "bgra8unorm";
+		renderer._renderTargetPool = { destroy() {} };
 		return renderer;
 	};
 
@@ -227,7 +228,6 @@ describe("WebGPURenderer.setHDR (no device required)", () => {
 		// in the old format
 		renderer.setHDR(true);
 		expect(destroy).toHaveBeenCalledTimes(1);
-		expect(renderer._renderTargetPool).toBeUndefined();
 	});
 
 	it("says nothing at all, either way", () => {

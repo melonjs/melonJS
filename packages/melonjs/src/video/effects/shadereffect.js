@@ -867,7 +867,7 @@ export default class ShaderEffect {
 	 * texels), as it does on the renderable drawn with it alone.
 	 * @param {number} [width] - the texture's width, in pixels
 	 * @param {number} [height] - the texture's height, in pixels
-	 * @param {number[]|null} [scale=null] - on a pass of a renderable's chain, how many of the texture's pixels each pixel of the renderable covers, across and down (see `Renderer#_effectScaleOf`)
+	 * @param {number[]|null} [scale=null] - on a pass of a renderable's chain, how many of the texture's pixels each pixel of the renderable covers, across and down (see `EffectSpace#scaleOf`)
 	 * @ignore
 	 * @internal
 	 */

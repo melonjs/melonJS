@@ -551,7 +551,7 @@ export default class Renderable extends Rect {
 		/**
 		 * whether this is drawn whole first, then through its effect, when it has
 		 * only one, as it always is with several. The renderer finds out by
-		 * itself for what draws shapes (see `Renderer#_endEffectSpace`); a class
+		 * itself for what draws shapes (see `PostEffects#end`); a class
 		 * that always does sets it, to be right from its first draw. A game has
 		 * no need to, though some do since 20.8
 		 * @type {boolean}
@@ -1505,7 +1505,7 @@ export default class Renderable extends Rect {
 		// ones that place a pattern on it (a sway's planted row, a shine's
 		// sweep). Optional, for a renderer that is not a `Renderer`
 		if (!this._postEffectManaged && this.postEffects.length > 0) {
-			renderer._setEffectSpace?.(this);
+			renderer._effectSpace?.place(this);
 		}
 
 		// Apply the current tint and opacity.

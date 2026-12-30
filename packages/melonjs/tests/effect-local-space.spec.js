@@ -38,6 +38,7 @@ import { LOCAL_MODE, ME_LAYOUT } from "../src/video/effects/local_space.js";
 import { spliceEffect } from "../src/video/effects/mesh_splice.js";
 import { parseWGSLBody } from "../src/video/effects/wgsl/parse.js";
 import { buildWGSLModule } from "../src/video/effects/wgsl/scaffold.js";
+import EffectSpace from "../src/video/gpu/effectspace.ts";
 import Renderer from "../src/video/renderer.js";
 import WebGLRenderer from "../src/video/webgl/webgl_renderer.js";
 import {
@@ -732,7 +733,7 @@ describe("effects place their pattern on the renderable (WebGL)", () => {
 			// what preDraw applies before telling the effects
 			s.addPostEffect(EFFECTS.Vignette());
 			s.preDraw(renderer);
-			const space = s._effectSpace;
+			const space = renderer._effectSpace.spaceOf(s, LOCAL_MODE.sprite);
 			// where the corners of the art land, by the transform drawn with
 			const m = renderer.currentTransform.val;
 			const toTarget = (x, y) => {
@@ -773,7 +774,7 @@ describe("effects place their pattern on the renderable (WebGL)", () => {
 				s.addPostEffect(EFFECTS.Vignette());
 				s.addPostEffect(passThrough());
 				s.preDraw(renderer);
-				const space = s._effectSpace;
+				const space = renderer._effectSpace.spaceOf(s, LOCAL_MODE.chain);
 				expect(space.mode).toBe(LOCAL_MODE.chain);
 				// where the corners of the art land on the target, in pixels
 				const m = renderer.currentTransform.val;
@@ -800,7 +801,7 @@ describe("effects place their pattern on the renderable (WebGL)", () => {
 					expect(lv).toBeCloseTo(v, 5);
 				}
 				// and its pixels are twice its size there, scaled and zoomed
-				const scale = renderer._effectScales.get(s);
+				const scale = renderer._effectSpace.scaleOf(s);
 				expect(scale[0]).toBeCloseTo(SCALE * 2, 5);
 				expect(scale[1]).toBeCloseTo(SCALE * 2, 5);
 				s.postDraw(renderer);
@@ -815,16 +816,18 @@ describe("effects place their pattern on the renderable (WebGL)", () => {
 			// no finite size: nothing to be 0..1 across
 			const s = sprite();
 			s.width = Infinity;
-			expect(renderer._effectSpaceOf(s, LOCAL_MODE.chain)).toBe(null);
+			expect(renderer._effectSpace.spaceOf(s, LOCAL_MODE.chain)).toBe(null);
 			// a perspective view (Camera3d)
 			const s2 = sprite();
 			const saved = renderer.projectionMatrix.val[11];
 			renderer.projectionMatrix.val[11] = -1;
-			expect(renderer._effectSpaceOf(s2, LOCAL_MODE.chain)).toBe(null);
+			expect(renderer._effectSpace.spaceOf(s2, LOCAL_MODE.chain)).toBe(null);
 			renderer.projectionMatrix.val[11] = saved;
 			// drawn with its one effect, a renderable that is not a sprite
 			const notASprite = { width: 10, height: 10, pos: { x: 0, y: 0 } };
-			expect(renderer._effectSpaceOf(notASprite, LOCAL_MODE.sprite)).toBe(null);
+			expect(renderer._effectSpace.spaceOf(notASprite, LOCAL_MODE.sprite)).toBe(
+				null,
+			);
 		});
 
 		it("puts a renderable's one effect back once it is drawn", (ctx) => {
@@ -834,33 +837,32 @@ describe("effects place their pattern on the renderable (WebGL)", () => {
 			expect(fx._shader._uniformCache.ME_mode).toBe(LOCAL_MODE.uv);
 		});
 
-		it("gives a camera's chain no renderable space, nor its pixel size", () => {
-			const bare = Object.create(Renderer.prototype);
-			bare._effectSpaces = new WeakMap();
-			bare._effectScales = new WeakMap();
-			bare._chainSpace = { mode: LOCAL_MODE.chain };
-			bare._chainScale = [2, 2];
-			const camera = { _postEffectManaged: true };
-			bare._effectSpaces.set(camera, { mode: LOCAL_MODE.chain });
-			bare._effectScales.set(camera, [2, 2]);
-			bare._beginChainSpace(camera);
-			expect(bare._chainSpace).toBe(null);
-			expect(bare._chainScale).toBe(null);
-		});
-
-		it("hands a chain the size of its renderable's pixels, until it is done", () => {
-			const bare = Object.create(Renderer.prototype);
-			bare._effectSpaces = new WeakMap();
-			bare._effectScales = new WeakMap();
-			const sprite = {};
-			const scale = [3, 0.5];
-			bare._effectScales.set(sprite, scale);
-			bare._beginChainSpace(sprite);
-			expect(bare._chainScale).toBe(scale);
+		it("gives a chain where its renderable is, until it is done, and a camera's nothing", (ctx) => {
+			requireWebGL(ctx);
+			const place = new EffectSpace(renderer);
+			const s = sprite();
+			s.postEffects = [EFFECTS.Vignette(), EFFECTS.Vignette()];
+			place.place(s);
+			// nothing before its chain is drawn
+			expect(place.space).toBe(null);
+			expect(place.scale).toBe(null);
+			place.begin(s);
+			expect(place.space.mode).toBe(LOCAL_MODE.chain);
+			expect(place.scale).toHaveLength(2);
+			place.end();
+			expect(place.space).toBe(null);
+			expect(place.scale).toBe(null);
 			// taken once: a later chain of the same renderable is measured anew
-			expect(bare._effectScales.has(sprite)).toBe(false);
-			bare._clearChainSpace();
-			expect(bare._chainScale).toBe(null);
+			place.begin(s);
+			expect(place.space).toBe(null);
+			expect(place.scale).toBe(null);
+
+			// nor for a camera, never placed, even right after a renderable
+			place.place(s);
+			place.begin(s);
+			place.begin({ _postEffectManaged: true });
+			expect(place.space).toBe(null);
+			expect(place.scale).toBe(null);
 		});
 	});
 

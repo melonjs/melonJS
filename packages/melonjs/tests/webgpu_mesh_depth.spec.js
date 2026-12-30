@@ -46,23 +46,22 @@ describe("WebGPU mesh depth policy", () => {
 	});
 
 	describe("arming sites (real prototypes over stubs)", () => {
-		it("setRenderTarget arms the depth clear in both directions", () => {
+		it("a change of target arms the depth clear in both directions", () => {
 			const stub = withScreen({
-				currentBatcher: { flush() {} },
 				renderPass: null,
 				pendingStencilClear: false,
 				pendingDepthClear: false,
 			});
 			const target = { colorView: {}, pendingClear: null };
 
-			WebGPURenderer.prototype.setRenderTarget.call(stub, target);
+			WebGPURenderer.prototype._bindRenderTarget.call(stub, target);
 			expect(stub.pendingDepthClear).toBe(true);
 
 			// the return trip to the canvas re-arms too: the shared
 			// attachment holds the offscreen target's depth, which is stale
 			// data from the canvas's point of view
 			stub.pendingDepthClear = false;
-			WebGPURenderer.prototype.setRenderTarget.call(stub, null);
+			WebGPURenderer.prototype._bindRenderTarget.call(stub, null);
 			expect(stub.pendingDepthClear).toBe(true);
 		});
 
@@ -323,35 +322,38 @@ describe("WebGPU mesh depth policy", () => {
 			});
 		}
 
-		it("un-flips the GL bottom-left rect the cameras bake in", () => {
+		it("keeps the bottom-left rect the cameras give, and flips it for the pass", () => {
 			const stub = makeViewportStub();
 			// camera3d passes (x, canvasHeight - screenY - h, w, h) for a
 			// camera at screen (10, 20) sized 320×240
 			stub.setViewport(10, 480 - 20 - 240, 320, 240);
 			expect(stub.viewportRect).toEqual({
 				x: 10,
-				y: 20,
+				y: 220,
 				width: 320,
 				height: 240,
 			});
 			expect(stub.applied).toEqual([[10, 20, 320, 240, 0, 1]]);
 		});
 
-		it("offscreen targets always render full size; the canvas rect returns after", () => {
+		it("an effect's target is drawn into on the same part as the canvas", () => {
 			const stub = makeViewportStub();
 			stub.setViewport(0, 240, 320, 240);
 			stub.applied.length = 0;
 
 			stub.currentRenderTarget = { colorView: {} };
 			stub.applyViewport();
-			expect(stub.applied).toEqual([[0, 0, 640, 480, 0, 1]]);
-
 			stub.currentRenderTarget = stub.screenTarget;
 			stub.applyViewport();
 			expect(stub.applied).toEqual([
-				[0, 0, 640, 480, 0, 1],
+				[0, 0, 320, 240, 0, 1],
 				[0, 0, 320, 240, 0, 1],
 			]);
+
+			// the whole of it again
+			stub.setViewport();
+			expect(stub.viewportRect).toBeNull();
+			expect(stub.applied.at(-1)).toEqual([0, 0, 640, 480, 0, 1]);
 		});
 
 		it("clamps a stale rect after a canvas shrink (validation, not GL silent clip)", () => {

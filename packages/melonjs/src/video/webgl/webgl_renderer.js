@@ -12,7 +12,6 @@ import {
 	ONCONTEXT_RESTORED,
 	off,
 	on,
-	RENDER_TARGET_CHANGED,
 } from "../../system/event.ts";
 import { isAdvancedBlendMode, reportedBlendMode } from "../blendmodes.js";
 import AmbientLightEffect from "../effects/ambientlight.js";
@@ -21,7 +20,6 @@ import GPURenderer from "../gpu/gpurenderer.ts";
 import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
 import { clearValueOf } from "../rendertarget/clearvalue.ts";
-import RenderTargetPool from "../rendertarget/render_target_pool.js";
 import WebGLRenderTarget from "../rendertarget/webglrendertarget.js";
 import { createAtlas, TextureAtlas } from "./../texture/atlas.js";
 import TextureCache from "./../texture/cache.js";
@@ -149,17 +147,6 @@ export default class WebGLRenderer extends GPURenderer {
 		this.gl = this.renderTarget.context;
 
 		/**
-		 * cached FBO for post-effect processing (lazily created on first use)
-		 * @type {WebGLRenderTarget|null}
-		 * @ignore
-		 * @internal
-		 */
-		// initialize the render target pool with a WebGL factory
-		// capture targets rasterize the scene — under antiAlias they get a
-		// multisampled render half resolved via blitFramebuffer, so MSAA
-		// composes with post-effects instead of silently turning off the
-		// moment a camera has one. Ping-pong intermediates stay 1×.
-		/**
 		 * Memo for {@link WebGLRenderer#extension}. CLEARED on context
 		 * restore, never carried across: an extension object obtained from a
 		 * lost context is dead, and handing a stale one out is the kind of
@@ -170,7 +157,14 @@ export default class WebGLRenderer extends GPURenderer {
 		this._extensions = new Map();
 		this._deriveCapabilities();
 
-		const msaaSamples =
+		/**
+		 * how many samples a pixel of an anti-aliased target has, 0 without
+		 * anti-aliasing
+		 * @type {number}
+		 * @ignore
+		 * @internal
+		 */
+		this._msaaSamples =
 			this.settings.antiAlias === true
 				? Math.min(4, this.gl.getParameter(this.gl.MAX_SAMPLES))
 				: 0;
@@ -194,55 +188,12 @@ export default class WebGLRenderer extends GPURenderer {
 		this.setHDROutput(this.settings.hdrOutput === true);
 
 		/**
+		 * The target drawn into, `null` for the screen
+		 * @type {WebGLRenderTarget|null}
 		 * @ignore
 		 * @internal
 		 */
-		this._renderTargetPool = new RenderTargetPool((w, h, isCapture, index) => {
-			// Indices 0/1 are the CAMERA chain; 2 and up are sprite chains.
-			// Only the camera pair gets the half-float format, and that is a
-			// correctness limit rather than thrift: a sprite chain's final
-			// blit composites source-over with `dstFactor =
-			// ONE_MINUS_SRC_ALPHA`, and `blendFunc(ONE, ONE)` accumulates
-			// ALPHA past 1 in a float target, so that factor goes negative
-			// and subtracts the backdrop. A sprite with a multi-effect chain
-			// over additive content would draw a black box. The camera chain
-			// blits with `keepBlend = false`, so it is unaffected — and it is
-			// the documented place to put these effects anyway.
-			return new WebGLRenderTarget(this.gl, w, h, {
-				samples: isCapture === true ? msaaSamples : 0,
-				format: index < 2 ? this._colorFormat : this.gl.RGBA8,
-			});
-		});
-
-		/**
-		 * Saved projection matrix for begin/endPostEffect.
-		 * @type {Matrix3d}
-		 * @ignore
-		 * @internal
-		 */
-		// projections saved by beginPostEffect, one per (possibly nested)
-		// active pass — preallocated slots + a depth counter (zero-alloc
-		// steady state), matching RenderTargetPool's base stack
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._effectProjectionStack = [];
-
-		/**
-		 * The opacity each (possibly nested) post-effect pass was begun
-		 * under, by depth: the pass draws its content opaque, and the last
-		 * blit of a renderable's chain composites it at this.
-		 * @type {number[]}
-		 * @ignore
-		 * @internal
-		 */
-		this._effectAlphaStack = [];
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._effectPassDepth = 0;
+		this.currentRenderTarget = null;
 
 		/**
 		 * draws the blend modes that need a shader (`overlay`, `difference`…)
@@ -1068,7 +1019,7 @@ export default class WebGLRenderer extends GPURenderer {
 		// caller's task, which is between frames in practice.
 		const isCamera = renderable._postEffectManaged === true;
 		if (
-			this._effectPassDepth === 0 &&
+			this._postEffects.depth === 0 &&
 			!this._usesPostEffectFastPath(renderable, effects)
 		) {
 			const { width, height } = this.getCanvas();
@@ -1345,12 +1296,6 @@ export default class WebGLRenderer extends GPURenderer {
 	reset() {
 		super.reset();
 
-		// drop any pass state orphaned by a mid-pass exception — a stale
-		// depth would misalign every later pass and inflate the pool's
-		// nesting forever (the pool's own stack is cleared via its
-		// destroy() below; the preallocated slots are kept for reuse)
-		this._effectPassDepth = 0;
-
 		// clear gl context
 		this.clear();
 
@@ -1361,10 +1306,10 @@ export default class WebGLRenderer extends GPURenderer {
 			gpu?.reset();
 		});
 
+		this.currentBatcher = undefined;
 		// initial viewport size
 		this.setViewport();
 
-		this.currentBatcher = undefined;
 		this.currentProgram = undefined;
 		this.customShader = undefined;
 
@@ -1769,10 +1714,7 @@ export default class WebGLRenderer extends GPURenderer {
 	flush() {
 		// "put this on screen now": a draw waiting to be blended is, once it is.
 		// This is what makes the last draw of a frame land.
-		if (this._advancedBlend.drain() === true) {
-			return;
-		}
-		this.currentBatcher.flush();
+		this.drawPending();
 	}
 
 	/**
@@ -2145,10 +2087,7 @@ export default class WebGLRenderer extends GPURenderer {
 		// (copyTex*Image2D from an MSAA framebuffer is INVALID_OPERATION) —
 		// resolve it and point the READ binding at the single-sampled half
 		// for the copy, then rebind the render half for continued drawing
-		const activeTarget =
-			this._effectPassDepth > 0
-				? this._renderTargetPool.getCaptureTarget()
-				: null;
+		const activeTarget = this.currentRenderTarget;
 		const msaaActive = activeTarget?.renderFramebuffer ? activeTarget : null;
 		if (msaaActive) {
 			msaaActive.resolve();
@@ -2245,256 +2184,20 @@ export default class WebGLRenderer extends GPURenderer {
 	}
 
 	/**
-	 * Begin capturing rendering to an offscreen FBO for post-effect processing.
-	 * @param {Renderable} renderable - the renderable requesting post-effect processing
-	 * @returns {boolean} true if FBO capture started, false if skipped
-	 * @ignore
-	 * @internal
-	 */
-	beginPostEffect(renderable) {
-		// filter to only enabled effects
-		const effects = this._effectChainFor(renderable);
-		if (effects.length === 0) {
-			this.customShader = undefined;
-			return false;
-		}
-		// single effect on non-managed renderable: fast path via customShader (no FBO)
-		if (this._usesPostEffectFastPath(renderable, effects)) {
-			this.customShader = effects[0];
-			return false;
-		}
-
-		// multi-pass FBO path: clear customShader so children render with default shader
-		this.customShader = undefined;
-
-		const isCamera = renderable._postEffectManaged;
-		const canvas = this.getCanvas();
-		const w = canvas.width;
-		const h = canvas.height;
-
-		// flush pending draws BEFORE creating/resizing FBOs,
-		// since FBO construction temporarily changes GL framebuffer bindings
-		this.flush();
-		this.save();
-		// save the current projection (not part of the render state stack) —
-		// one preallocated slot per nesting depth, so nested passes each
-		// restore their own without per-frame allocation
-		let savedProjection = this._effectProjectionStack[this._effectPassDepth];
-		if (typeof savedProjection === "undefined") {
-			savedProjection = this._effectProjectionStack[this._effectPassDepth] =
-				new Matrix3d();
-		}
-		savedProjection.copy(this.projectionMatrix);
-		// the opacity the renderable is drawn at: its content goes into the
-		// target opaque, and the chain's last blit composites it at this
-		this._effectAlphaStack[this._effectPassDepth] = this.globalAlpha();
-		this._effectPassDepth++;
-
-		const rt = this._renderTargetPool.begin(
-			isCamera,
-			this._postEffectCapacity(renderable, effects),
-			w,
-			h,
-		);
-		// FBO creation/resize binds (then nulls) TEXTURE0 — invalidate EVERY
-		// batcher's cache for that unit, not just the current one: a batcher
-		// that isn't current right now would otherwise keep trusting its stale
-		// `boundTextures[0]` and skip the re-bind, sampling an unbound texture
-		// (opaque black) for as long as the post effect is active
-		this.invalidateTextureUnit(0);
-		rt.bind();
-		this.setViewport(0, 0, w, h);
-		this.disableScissor();
-		this.setGlobalAlpha(1.0);
-		this.setBlendMode("normal");
-
-		// a camera that starts the frame starts its pass like one (background
-		// colour, fresh stencil); one drawn over another camera, and any
-		// renderable, starts transparent so what is behind shows through
-		if (isCamera && !renderable._postEffectOver) {
-			this._clearToBackground();
-		} else {
-			this.clearRenderTarget();
-		}
-		return true;
-	}
-
-	/**
-	 * @ignore
-	 * @internal
-	 */
-	endPostEffect(renderable) {
-		// the SAME chain `beginPostEffect` built, tone map included: the two
-		// ends disagreeing about the pass count is a bug with no symptom
-		// until it is a very confusing one
-		const effects = this._effectChainFor(renderable);
-		if (effects.length === 0) {
-			return;
-		}
-		// single effect on non-managed renderable used customShader — no FBO
-		// to unbind; its effect is put back to the space `uv` always was
-		if (this._endEffectSpace(renderable, effects)) {
-			return;
-		}
-
-		// Replay anything this pass queued while its own target is still bound.
-		// The entries were recorded for THIS target under THIS projection, and
-		// the key is about to be handed back to the pool — so this is the only
-		// moment they can be drawn where they belong.
-		this.flushTransparentPass();
-
-		const isCamera = renderable._postEffectManaged;
-		const rt1 = this._renderTargetPool.getCaptureTarget();
-		const rt2 = this._renderTargetPool.getPingPongTarget();
-		// a camera that starts the frame replaces it; one drawn over another
-		// camera is blended over what that one drew
-		const over = isCamera && renderable._postEffectOver === true;
-		const keepBlend = !isCamera || over;
-		const canvas = this.getCanvas();
-		const w = canvas.width;
-		const h = canvas.height;
-
-		this.flush();
-
-		// `screen_texture` shader builtin (back-buffer copy semantics):
-		// refresh the shared frame capture the effects' live samplers are
-		// wired to. For a CAMERA effect the "screen" is the scene itself —
-		// capture the still-bound camera FBO before unbinding it. For a
-		// renderable's effect chain the "screen" is everything drawn behind
-		// it — captured from the parent target after it is rebound below.
-		const needsScreenTexture = effects.some((fx) => {
-			return fx._screenTextureUniforms?.length > 0;
-		});
-		if (needsScreenTexture && isCamera) {
-			this.toFrameTexture();
-		}
-
-		rt1.unbind();
-
-		// get parent render target for rebinding after blits
-		const parentRT = this._renderTargetPool.end();
-
-		// clip to camera viewport for non-default cameras
-		if (isCamera && renderable.isDefault === false) {
-			this.clipRect(
-				renderable.screenX,
-				renderable.screenY,
-				renderable.width,
-				renderable.height,
-			);
-		}
-
-		// rebind parent render target (or screen) and restore viewport.
-		// The attachments we're returning to are different physical
-		// buffers than the FBO we just unbound — let batchers with
-		// target-scoped state invalidate it (e.g. `MeshBatcher`'s lazy
-		// depth clear flag).
-		if (parentRT) {
-			parentRT.bind();
-		}
-		this.setViewport(0, 0, w, h);
-		emit(RENDER_TARGET_CHANGED, this);
-
-		// see needsScreenTexture above — the scene behind this renderable
-		if (needsScreenTexture && !isCamera) {
-			this.toFrameTexture();
-		}
-
-		// the chain's passes are told where the renderable is
-		this._beginChainSpace(renderable);
-		if (over) {
-			// whatever the camera's last draw left set
-			this.setBlendMode("normal");
-		}
-		// a renderable's chain lands at the opacity it is drawn at, by its
-		// last blit only; a camera's composites whole
-		const alpha = isCamera
-			? 1
-			: this._effectAlphaStack[this._effectPassDepth - 1];
-		if (effects.length === 1) {
-			if (!isCamera) {
-				this._resumeSavedClip();
-			}
-			this.blitEffect(rt1.texture, 0, 0, w, h, effects[0], keepBlend, alpha);
-		} else {
-			// multi-pass: ping-pong between two render targets
-			let src = rt1;
-			let dst = rt2;
-
-			for (let i = 0; i < effects.length - 1; i++) {
-				dst.bind();
-				this.setViewport(0, 0, w, h);
-				this.clearRenderTarget();
-				this.blitEffect(src.texture, 0, 0, w, h, effects[i]);
-				dst.unbind();
-				const tmp = src;
-				src = dst;
-				dst = tmp;
-			}
-
-			// rebind parent for final blit
-			if (parentRT) {
-				parentRT.bind();
-			}
-			this.setViewport(0, 0, w, h);
-			if (!isCamera) {
-				this._resumeSavedClip();
-			}
-
-			this.blitEffect(
-				src.texture,
-				0,
-				0,
-				w,
-				h,
-				effects[effects.length - 1],
-				keepBlend,
-				alpha,
-			);
-		}
-
-		if (isCamera && renderable.isDefault === false) {
-			this.disableScissor();
-		}
-		this._clearChainSpace();
-
-		// restore renderer state and projection saved in beginPostEffect
-		this.restore();
-		this._effectPassDepth--;
-		this.projectionMatrix.copy(
-			this._effectProjectionStack[this._effectPassDepth],
-		);
-		this.currentBatcher.setProjection(this.projectionMatrix);
-	}
-
-	/**
-	 * Blit a texture to the screen through a shader effect.
-	 * Draws a screen-aligned quad using the given texture as source
-	 * and the given shader for post-processing (e.g. scanlines, desaturation).
-	 * @param {WebGLTexture} source - the source texture to blit
+	 * Draw a texture, or a framebuffer's, as a quad in screen space.
+	 * @param {WebGLRenderTarget|WebGLTexture} source - what to draw
 	 * @param {number} x - destination x position
 	 * @param {number} y - destination y position
 	 * @param {number} width - destination width
 	 * @param {number} height - destination height
-	 * @param {ShaderEffect} shader - the shader effect to apply
-	 * @param {boolean} [keepBlend=false] - if true, keep current blend mode (for sprite compositing)
-	 * @param {number} [alpha=1] - the opacity to composite the blit at (0.0 to 1.0)
+	 * @param {ShaderEffect} shader - the effect
+	 * @param {boolean} keepBlend - whether to keep the current blend mode, or replace what is there
+	 * @param {number} alpha - the opacity to draw it at
+	 * @override
+	 * @ignore
+	 * @internal
 	 */
-	blitEffect(
-		source,
-		x,
-		y,
-		width,
-		height,
-		shader,
-		keepBlend = false,
-		alpha = 1,
-	) {
-		// A blit is compositing machinery, not a scene draw: it must never
-		// open an advanced-blend bracket of its own. That covers both the
-		// post-effect chain's ping-pong blits (which run under the
-		// renderable's live blend mode) and this bracket's own composite.
-		this._advancedBlend.suspend();
+	_blit(source, x, y, width, height, shader, keepBlend, alpha) {
 		// flush any pending draws
 		this.flush();
 
@@ -2513,7 +2216,8 @@ export default class WebGLRenderer extends GPURenderer {
 		if (!keepBlend) {
 			this.setBlendEnabled(false);
 		}
-		batcher.blitTexture(source, x, y, width, height, shader, alpha);
+		const texture = source.texture ?? source;
+		batcher.blitTexture(texture, x, y, width, height, shader, alpha);
 		if (!keepBlend) {
 			this.setBlendEnabled(true);
 		}
@@ -2522,7 +2226,6 @@ export default class WebGLRenderer extends GPURenderer {
 		this.currentTransform.copy(_savedTransform);
 		this.projectionMatrix.copy(_savedProjection);
 		batcher.setProjection(this.projectionMatrix);
-		this._advancedBlend.resume();
 	}
 
 	/**
@@ -2537,35 +2240,86 @@ export default class WebGLRenderer extends GPURenderer {
 	}
 
 	/**
-	 * Sets the WebGL viewport, which specifies the affine transformation of x and y from normalized device coordinates to window coordinates
-	 * @param {number} [x = 0] - x the horizontal coordinate for the lower left corner of the viewport origin
-	 * @param {number} [y = 0] - y the vertical coordinate for the lower left corner of the viewport origin
-	 * @param {number} [w = width of the canvas] - the width of viewport
-	 * @param {number} [h = height of the canvas] - the height of viewport
+	 * Give the viewport to WebGL
+	 * @override
+	 * @ignore
+	 * @internal
 	 */
-	setViewport(
-		x = 0,
-		y = 0,
-		w = this.getCanvas().width,
-		h = this.getCanvas().height,
-	) {
-		this.gl.viewport(x, y, w, h);
+	applyViewport() {
+		const { width, height } = this.getCanvas();
+		const rect = this.viewportRect;
+		if (rect === null) {
+			this.gl.viewport(0, 0, width, height);
+		} else {
+			this.gl.viewport(rect.x, rect.y, rect.width, rect.height);
+		}
 	}
 
 	/**
-	 * Clear the current render target to transparent black.
-	 *
-	 * Only clears the color buffer — `setMask()` clears `STENCIL_BUFFER_BIT`
-	 * itself when starting a mask, and including it here would emit a WebGL
-	 * `Clear called for non-existing buffers` warning when the active FBO
-	 * has no stencil attachment (rare, but happens on drivers that fail
-	 * the depth+stencil renderbuffer attachment for the FBO).
+	 * Make a framebuffer to draw into
+	 * @param {number} width - its width in pixels
+	 * @param {number} height - its height in pixels
+	 * @param {object} [options] - what it is for
+	 * @param {boolean} [options.antiAlias=false] - whether shapes and meshes are drawn into it
+	 * @param {boolean} [options.hdr=false] - whether it keeps colors brighter than white
+	 * @returns {WebGLRenderTarget} the target
+	 * @override
+	 * @ignore
+	 * @internal
 	 */
-	clearRenderTarget() {
+	createRenderTarget(width, height, { antiAlias = false, hdr = false } = {}) {
+		return new WebGLRenderTarget(this.gl, width, height, {
+			samples: antiAlias ? this._msaaSamples : 0,
+			format: hdr ? this._colorFormat : this.gl.RGBA8,
+		});
+	}
+
+	/**
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_bindRenderTarget(target) {
+		// making or resizing a target took texture unit 0
+		this.invalidateTextureUnit(0);
+		this.currentRenderTarget = target;
+		if (target === null) {
+			this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, null);
+		} else {
+			target.bind();
+		}
+	}
+
+	/**
+	 * Resolve the current target, when it is anti-aliased, for its texture to be
+	 * read. No framebuffer is then bound: `setRenderTarget` comes next.
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	settleRenderTarget() {
+		this.currentRenderTarget?.resolve();
+	}
+
+	/**
+	 * The stencil is left alone unless the target is cleared to a color:
+	 * `setMask()` clears it when it starts a mask, and WebGL warns when a target
+	 * has none, which happens on some drivers. The depth is cleared by the first
+	 * mesh drawn (see `MeshBatcher#updatePassState`).
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_clearTarget(color) {
 		const gl = this.gl;
-		gl.clearColor(0, 0, 0, 0);
-		gl.clear(gl.COLOR_BUFFER_BIT);
-		emit(RENDER_TARGET_CHANGED, this);
+		if (color === undefined) {
+			gl.clearColor(0, 0, 0, 0);
+			gl.clear(gl.COLOR_BUFFER_BIT);
+		} else {
+			const [r, g, b, a] = clearValueOf(color);
+			gl.clearColor(r, g, b, a);
+			gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+		}
 	}
 
 	/**
@@ -2665,26 +2419,8 @@ export default class WebGLRenderer extends GPURenderer {
 		// to be composited has to land first or it would appear ON TOP of the
 		// clear instead of under it
 		this._advancedBlend.drain();
-		this.frameId++;
-		this._clearToBackground();
-	}
-
-	/**
-	 * Clear the current target to the background color. The canvas at the start
-	 * of a frame, and in that same frame the target of a camera with effects.
-	 * @ignore
-	 * @internal
-	 */
-	_clearToBackground() {
-		const gl = this.gl;
-		const [r, g, b, a] = clearValueOf(this.backgroundColor);
-		gl.clearColor(r, g, b, a);
-		this.lineWidth = 1;
-		// Color + stencil are cleared here. Depth (if any batcher cares
-		// — currently only `MeshBatcher`) is cleared lazily on the first
-		// draw of its mode, via `_onTargetChanged` → `updatePassState()`.
-		gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
-		emit(RENDER_TARGET_CHANGED, this);
+		this._startFrame();
+		this.clearToBackground();
 	}
 
 	/**

@@ -12,8 +12,8 @@ import BlendEffect from "../effects/blendEffect.js";
  * where the draw was headed. Everything is made on first use: a game that
  * never asks for one of these modes pays nothing.
  *
- * What a renderer does its own way is left to its subclass: `createTarget`,
- * `redirect`, `restore`, `source` and `warm`.
+ * What a renderer does its own way is left to its subclass: `warm`, and what
+ * its targets need around a draw.
  * @ignore
  * @internal
  */
@@ -29,7 +29,7 @@ export default class AdvancedBlend {
 		this.capture = undefined;
 		/** the target the draw goes to */
 		this.target = undefined;
-		/** the target the draw was headed to, `null` for the screen */
+		/** the target the draw was headed to, for `setRenderTarget` */
 		this.parent = null;
 		/** whether a draw is waiting to be mixed */
 		this.isOpen = false;
@@ -78,6 +78,24 @@ export default class AdvancedBlend {
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Whether a draw is waiting, or being sent or mixed: never as a frame
+	 * starts, unless the one before failed.
+	 * @returns {boolean} true when it is
+	 */
+	get isBusy() {
+		return this.isOpen || this.suspended > 0;
+	}
+
+	/**
+	 * Forget the draw that is waiting, of a frame that failed.
+	 */
+	cancel() {
+		this.isOpen = false;
+		this.parent = null;
+		this.suspended = 0;
 	}
 
 	/**
@@ -136,7 +154,7 @@ export default class AdvancedBlend {
 		} else {
 			this.target.resize(width, height);
 		}
-		this.redirect(width, height);
+		this.redirect();
 
 		this.isOpen = true;
 		this.resume();
@@ -152,7 +170,7 @@ export default class AdvancedBlend {
 
 		this.suspend();
 		this.isOpen = false;
-		this.restore(width, height);
+		this.restore();
 		this.parent = null;
 
 		// The effect gives premultiplied colour, which `"normal"` finishes.
@@ -160,7 +178,7 @@ export default class AdvancedBlend {
 		// draw wants "normal" too, and another mode will be set as it comes.
 		const mode = renderer.currentBlendMode;
 		renderer.setBlendMode("normal", true);
-		renderer.blitEffect(this.source(), 0, 0, width, height, this.effect, true);
+		renderer.blitEffect(this.target, 0, 0, width, height, this.effect, true);
 		renderer.currentBatcher?.flush();
 		renderer.currentBlendMode = mode;
 		this.resume();
@@ -175,46 +193,31 @@ export default class AdvancedBlend {
 	 * @param {number} width - the width in pixels
 	 * @param {number} height - the height in pixels
 	 * @returns {object} the render target
-	 * @abstract
 	 */
 	createTarget(width, height) {
-		throw new Error(
-			`${this.constructor.name} does not implement createTarget(${width}, ${height})`,
-		);
+		return this.renderer.createRenderTarget(width, height);
 	}
 
 	/**
 	 * Remember where the draw is headed in `parent`, and draw into a cleared
 	 * `target` instead.
-	 * @param {number} width - the width in pixels
-	 * @param {number} height - the height in pixels
-	 * @abstract
 	 */
-	redirect(width, height) {
-		throw new Error(
-			`${this.constructor.name} does not implement redirect(${width}, ${height})`,
-		);
+	redirect() {
+		const renderer = this.renderer;
+		this.parent = renderer.currentRenderTarget;
+		renderer.setRenderTarget(this.target);
+		renderer.clearRenderTarget();
 	}
 
 	/**
 	 * Finish what is drawn into `target`, and draw into `parent` again.
-	 * @param {number} width - the width in pixels
-	 * @param {number} height - the height in pixels
-	 * @abstract
 	 */
-	restore(width, height) {
-		throw new Error(
-			`${this.constructor.name} does not implement restore(${width}, ${height})`,
-		);
-	}
-
-	/**
-	 * What `blitEffect` reads the finished draw from.
-	 * @returns {object} the target, or its texture
-	 * @abstract
-	 */
-	source() {
-		throw new Error(`${this.constructor.name} does not implement source()`);
+	restore() {
+		const renderer = this.renderer;
+		// the mix is about to read the target
+		renderer.drawPending();
+		renderer.settleRenderTarget();
+		renderer.setRenderTarget(this.parent);
 	}
 
 	/**
@@ -235,8 +238,6 @@ export default class AdvancedBlend {
 		this.capture = undefined;
 		this.target?.destroy();
 		this.target = undefined;
-		this.parent = null;
-		this.isOpen = false;
-		this.suspended = 0;
+		this.cancel();
 	}
 }

@@ -218,7 +218,7 @@ export default class WebGPUQuadBatcher extends WebGPUBatcher {
 			// drawn so far BEFORE this sprite's own quad, so the effect
 			// samples the scene behind it (a pass break + encoder copy)
 			if (effect._screenTextureUniforms?.length > 0) {
-				renderer.captureFrame();
+				renderer.toFrameTexture();
 			}
 
 			// the fast path stays single-texture: effect pipelines bind a
@@ -618,11 +618,11 @@ export default class WebGPUQuadBatcher extends WebGPUBatcher {
 		effect?._clearFrameRect?.(
 			source.width ?? w,
 			source.height ?? h,
-			renderer._chainScale,
+			renderer._effectSpace.scale,
 		);
 		// a pass of a renderable's chain: where the renderable is, for the
 		// effects that place a pattern on it (local_space.js)
-		effect?._setLocalSpace?.(renderer._chainSpace);
+		effect?._setLocalSpace?.(renderer._effectSpace.space);
 		const binding = effect ? prepareEffectBinding(renderer, effect) : null;
 
 		const pass = renderer.ensurePass();

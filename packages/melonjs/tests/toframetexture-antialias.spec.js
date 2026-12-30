@@ -11,6 +11,7 @@ import {
 	Application,
 	boot,
 	Renderable,
+	ShaderEffect,
 	video,
 	WebGLRenderer,
 } from "../src/index.js";
@@ -183,6 +184,32 @@ describe.each([
 				: [[SIZE, SIZE]],
 		);
 		app.world.removeChildNow(capturing);
+	});
+
+	it("so does an effect that reads what is behind its sprite", (ctx) => {
+		if (!gl) {
+			ctx.skip();
+			return;
+		}
+		const lens = new Renderable(0, 0, SIZE, SIZE);
+		for (let i = 0; i < 2; i++) {
+			lens.addPostEffect(
+				new ShaderEffect(
+					renderer,
+					`uniform sampler2D screenTex : screen_texture;
+					vec4 apply(vec4 color, vec2 uv) { return texture2D(screenTex, screen_uv); }`,
+				),
+			);
+		}
+		renderer.clear();
+		lens.preDraw(renderer);
+		lens.postDraw(renderer);
+		renderer.flush();
+		image.mockClear();
+		sub.mockClear();
+		renderer.endFrame();
+		expect(copies(image, sub)).toEqual(multisampled ? [[1, 1]] : []);
+		lens.destroy();
 	});
 
 	it("a reset lets the one-pixel texture go, and the next frame makes another", (ctx) => {

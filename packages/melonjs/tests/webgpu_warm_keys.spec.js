@@ -142,9 +142,7 @@ function makeRenderer(options = {}) {
 		getCanvas() {
 			return { width: 320, height: 240 };
 		},
-		_postEffectPool() {
-			return { reserve() {} };
-		},
+		_renderTargetPool: { reserve() {} },
 	});
 	renderer._advancedBlend = new WebGPUAdvancedBlend(renderer);
 	return { renderer, quad, mesh };

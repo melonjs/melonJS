@@ -279,7 +279,7 @@ export default class QuadBatcher extends MaterialBatcher {
 		// and the whole texture is the frame: sampling stays unbounded. The
 		// texture is the pass's render target, the size of the quad, and a
 		// renderable's chain measures in the renderable's own pixels
-		shader._clearFrameRect?.(width, height, this.renderer._chainScale);
+		shader._clearFrameRect?.(width, height, this.renderer._effectSpace.scale);
 
 		// the blit samples a bottom-up capture FBO (the Y-flipped UVs
 		// below): uv.y grows UPWARD inside apply(), so directional bodies
@@ -287,7 +287,7 @@ export default class QuadBatcher extends MaterialBatcher {
 		shader._setUVYDir?.(-1);
 		// a pass of a renderable's chain: where the renderable is, for the
 		// effects that place a pattern on it (local_space.js)
-		shader._setLocalSpace?.(this.renderer._chainSpace);
+		shader._setLocalSpace?.(this.renderer._effectSpace.space);
 
 		// (re)bind any extra textures a ShaderEffect declared via setTexture,
 		// to their reserved high units — after the source claims unit 0

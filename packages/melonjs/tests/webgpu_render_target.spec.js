@@ -238,9 +238,9 @@ describe("WebGPURenderTarget (mock device)", () => {
 		// 1 in a float target, which would turn that factor negative and
 		// subtract the backdrop.
 		const colorFormat = "rgba16float";
-		const pool = new RenderTargetPool((w, h, isCapture, index) => {
+		const pool = new RenderTargetPool((w, h, { hdr }) => {
 			return new WebGPURenderTarget(renderer, w, h, {
-				format: index < 2 ? colorFormat : renderer.preferredFormat,
+				format: hdr ? colorFormat : renderer.preferredFormat,
 			});
 		});
 		pool.begin(true, 2, 64, 64);

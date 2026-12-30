@@ -176,9 +176,10 @@ describe("warm-up triggers", () => {
 describe("render targets for a chain, made ahead", () => {
 	const makePool = () => {
 		const made = [];
-		const pool = new RenderTargetPool((w, h, isCapture, index) => {
+		const pool = new RenderTargetPool((w, h, { antiAlias, hdr }) => {
 			const target = {
-				index,
+				// the camera's pair first, then a sprite's
+				index: (hdr ? 0 : 2) + (antiAlias ? 0 : 1),
 				w,
 				h,
 				resized: 0,

@@ -3,7 +3,7 @@ import Texture2d from "../../texture/texture2d.ts";
 /**
  * The WebGPU counterpart of the WebGL `FrameTexture`: a GPU-resident
  * capture of the frame rendered so far, refreshed IN PLACE by
- * {@link WebGPURenderer#captureFrame} via `copyTextureToTexture` — an
+ * {@link WebGPURenderer#toFrameTexture} via `copyTextureToTexture` — an
  * encoder-ordered command, so the copy sees exactly the draws recorded
  * before the capture point and none after (no queue-write retroactivity).
  *
