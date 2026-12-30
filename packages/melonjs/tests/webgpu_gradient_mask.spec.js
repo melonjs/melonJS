@@ -1,6 +1,7 @@
 import "./helpers/webgpu-globals.js";
 import { describe, expect, it } from "vitest";
 import { WebGPURenderer } from "../src/index.js";
+import WebGPUAdvancedBlend from "../src/video/webgpu/advancedblend.js";
 
 /**
  * The gradientMask state machine — the GL #gradientMask parity port —
@@ -51,6 +52,7 @@ function createStub({ maskLevel = 0, maskVisibleRef = 0 } = {}) {
 			},
 		};
 	}
+	stub._advancedBlend = new WebGPUAdvancedBlend(stub);
 	return stub;
 }
 

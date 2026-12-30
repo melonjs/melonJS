@@ -858,7 +858,7 @@ describe("advanced blend modes — adversarial mixing (WebGL)", () => {
 			// warning AND no bracket: a fallback that warns and then brackets
 			// anyway would pass a warning-only assertion while still breaking
 			// the depth testing the exclusion exists to protect
-			opened = renderer._advancedBlendOpen;
+			opened = renderer._advancedBlend.isOpen;
 			renderer.setBatcher("quad");
 			renderer.setBlendMode("normal");
 			renderer.flush();

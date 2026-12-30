@@ -25,8 +25,10 @@ function makeRenderer(prewarm = true) {
 	renderer._warmDraw = (r) => {
 		renderer.calls.draws.push(r);
 	};
-	renderer._warmAdvancedBlend = () => {
-		renderer.calls.blends++;
+	renderer._advancedBlend = {
+		warm() {
+			renderer.calls.blends++;
+		},
 	};
 	return renderer;
 }

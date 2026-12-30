@@ -388,9 +388,9 @@ describe("first-use costs a preload should have paid", () => {
 			requireWebGL(ctx, renderer);
 			renderer.setBatcher("quad");
 			const bound = renderer.currentProgram;
-			renderer._warmAdvancedBlend();
-			expect(renderer._advancedBlendEffect).toBeDefined();
-			expect(renderer._advancedBlendTarget).toBeDefined();
+			renderer._advancedBlend.warm();
+			expect(renderer._advancedBlend.effect).toBeDefined();
+			expect(renderer._advancedBlend.target).toBeDefined();
 			expect(renderer.currentProgram).toBe(bound);
 		});
 	});

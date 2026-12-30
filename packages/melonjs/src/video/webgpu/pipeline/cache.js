@@ -1,4 +1,4 @@
-import { blendStateFor, normalizeBlendMode } from "../../blendmodes.js";
+import { normalizeBlendMode } from "../../blendmodes.js";
 import { stripComments } from "../../effects/wgsl/parse.js";
 import {
 	OVERLAY_DEPTH_BIAS,
@@ -10,30 +10,7 @@ import clearWGSL from "../shaders/clear.wgsl";
 import primitiveWGSL from "../shaders/primitive.wgsl";
 import quadWGSL from "../shaders/quad.wgsl";
 import { CLEAR_UNIFORM_SIZE, FRAME_UNIFORM_SIZE } from "./bindgroups.js";
-
-/**
- * A `GPUBlendState` for a mode — the shared, backend-neutral blend table
- * (`video/blendmodes.js`) in the shape WebGPU's pipeline descriptor wants.
- *
- * The neutral table describes ONE component, because every mode the engine
- * defines blends colour and alpha identically. Duplicating it across the two
- * channels is a WebGPU API detail, so it lives here rather than in the shared
- * table, which the WebGL backend also reads.
- * @param {string} mode - a canonical mode from `normalizeBlendMode`
- * @param {boolean} premultipliedAlpha - whether sources are premultiplied
- * @returns {GPUBlendState|undefined} the blend state, or `undefined` for
- * `"none"`, which means replace (no blending)
- * @ignore
- * @internal
- */
-function gpuBlendState(mode, premultipliedAlpha) {
-	const state = blendStateFor(mode, premultipliedAlpha);
-	if (typeof state === "undefined") {
-		return undefined;
-	}
-	const { alpha, ...color } = state;
-	return { color, alpha: alpha ?? color };
-}
+import { createBlendState } from "./blend.js";
 
 /**
  * Texture slots per quad draw segment — the quad family batches quads
@@ -1014,7 +991,7 @@ export default class WebGPUPipelineCache {
 					{
 						format,
 						blend:
-							shaderKey === "clear" ? undefined : gpuBlendState(blend, pma),
+							shaderKey === "clear" ? undefined : createBlendState(blend, pma),
 						writeMask: stencil.colorWriteMask,
 					},
 				],

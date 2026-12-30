@@ -47,6 +47,7 @@ import meshFragment from "./../shaders/mesh.frag";
 import meshVertex from "./../shaders/mesh.vert";
 import meshInstancedVertex from "./../shaders/mesh-instanced.vert";
 import meshShadowInstancedVertex from "./../shaders/mesh-shadow-instanced.vert";
+import { applyBlendState } from "../utils/blend.js";
 import { linkAhead } from "../utils/prewarm.js";
 import { injectDefines } from "../utils/string.js";
 import { MaterialBatcher, textureLevels } from "./material_batcher.js";
@@ -1007,10 +1008,12 @@ export default class MeshBatcher extends MaterialBatcher {
 	 * @internal
 	 */
 	beginBlendedDraw(mode = "normal", depthTest = true, overlay = false) {
-		// straight through the renderer's tables rather than the cached
-		// `setBlendMode`: this state belongs to one entry of the transparent
-		// pass and is torn down after it, so the 2D cache must not learn it
-		this.renderer.applyBlendFunction(mode);
+		// On the context itself, not through `setBlendMode`: this belongs to one
+		// entry of the transparent pass and is torn down after it, so the
+		// renderer must not take it for its current mode. ALWAYS premultiplied,
+		// whatever the renderer's textures are: the mesh shaders premultiply
+		// their own output, and a source factor of alpha would apply it twice.
+		applyBlendState(this.gl, mode, true);
 		// writes are off, so overlapping transparent draws blend instead of
 		// fighting under LEQUAL
 		this.gl.depthMask(false);
@@ -1065,7 +1068,7 @@ export default class MeshBatcher extends MaterialBatcher {
 		const mode = renderer.currentBlendMode;
 		if (typeof mode === "string") {
 			renderer.currentBlendMode = null;
-			renderer.setBlendMode(mode, renderer.currentPremultipliedAlpha);
+			renderer.setBlendMode(mode, renderer.premultipliedAlpha);
 		}
 		// back to mesh mode, which is opaque
 		gl.disable(gl.BLEND);

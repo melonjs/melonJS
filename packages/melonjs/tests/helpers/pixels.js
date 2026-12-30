@@ -83,14 +83,18 @@ export function drawOffscreen(renderer) {
 		context.getConfiguration?.()?.format ??
 		navigator.gpu.getPreferredCanvasFormat();
 	let texture;
+	let device;
 	context.getCurrentTexture = () => {
 		if (
 			texture === undefined ||
+			// a lost device is replaced, and its textures are gone with it
+			device !== renderer.device ||
 			texture.width !== canvas.width ||
 			texture.height !== canvas.height
 		) {
 			texture?.destroy();
-			texture = renderer.device.createTexture({
+			device = renderer.device;
+			texture = device.createTexture({
 				label: "test frame",
 				size: [canvas.width, canvas.height],
 				format,

@@ -14,13 +14,8 @@ import {
 	on,
 	RENDER_TARGET_CHANGED,
 } from "../../system/event.ts";
-import {
-	isAdvancedBlendMode,
-	normalizeBlendMode,
-	reportedBlendMode,
-} from "../blendmodes.js";
+import { isAdvancedBlendMode, reportedBlendMode } from "../blendmodes.js";
 import AmbientLightEffect from "../effects/ambientlight.js";
-import BlendEffect from "../effects/blendEffect.js";
 import { meshHostingBlocker } from "../effects/mesh_splice.js";
 import RadialGradientEffect from "../effects/radialGradient.ts";
 import { frameClampMode } from "../gpu/frame.js";
@@ -48,6 +43,7 @@ import {
 	createLightUniformScratch,
 	packLights,
 } from "../webgl/lighting/pack.ts";
+import WebGPUAdvancedBlend from "./advancedblend.js";
 import WebGPULitMeshBatcher from "./batchers/lit_mesh_batcher.js";
 import WebGPULitQuadBatcher from "./batchers/lit_quad_batcher.js";
 import WebGPUMeshBatcher from "./batchers/mesh_batcher.js";
@@ -340,45 +336,12 @@ export default class WebGPURenderer extends Renderer {
 		this.currentRenderTarget = this.screenTarget;
 
 		/**
-		 * Advanced-blend state — the WebGPU twin of the WebGL bracket, and
-		 * deliberately the same shape. The six CSS modes fixed-function
-		 * cannot express are composited by capturing the destination,
-		 * rendering the draw to an offscreen target, then blitting that
-		 * through {@link BlendEffect}. All lazily created.
-		 *
-		 * `_advancedBlendBusy` is a DEPTH, not a flag: the bracket nests
-		 * inside itself (the composite blit re-enters `setBatcher`).
-		 *
-		 * One documented difference from WebGL: masks need no handling here.
-		 * `beginPass` attaches the shared depth/stencil texture whatever the
-		 * current target is, so an armed mask clips the offscreen draw
-		 * directly — where the GL backend has to disable the test (its
-		 * offscreen FBO owns a separate, zeroed stencil) and let the
-		 * composite carry the clip instead. Same result, different route.
+		 * draws the blend modes that need a shader (`overlay`, `difference`…)
+		 * @type {WebGPUAdvancedBlend}
 		 * @ignore
 		 * @internal
 		 */
-		this._advancedBlendEffect = undefined;
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._advancedBlendCapture = undefined;
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._advancedBlendTarget = undefined;
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._advancedBlendOpen = false;
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._advancedBlendBusy = 0;
+		this._advancedBlend = new WebGPUAdvancedBlend(this);
 		/**
 		 * a mesh is being drawn that neither tests nor writes depth, which an
 		 * advanced blend mode can bracket as it does a sprite
@@ -386,11 +349,6 @@ export default class WebGPURenderer extends Renderer {
 		 * @internal
 		 */
 		this._flatMeshDraw = false;
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._advancedBlendParent = null;
 
 		// the mask data (stencil) and the depth live in one attachment every
 		// target shares, so their clears wait here, for the next pass opened,
@@ -1173,20 +1131,12 @@ export default class WebGPURenderer extends Renderer {
 	 *   frame, or null when no device is available
 	 */
 	toFrameTexture(options = {}) {
-		// see the WebGL twin: capturing is machinery, not a scene draw, and an
-		// unguarded bracket hook would open MID-CAPTURE and snapshot the
-		// freshly-cleared offscreen instead of the real destination
-		// Resolved off the PROTOTYPE and restored by value, not by decrement:
-		// several specs pin this contract by borrowing the prototype method
-		// onto a plain recording stub that has neither the counter nor the
-		// implementation half, and production behaviour should not depend on
-		// a test double mirroring an internal split.
-		const busy = this._advancedBlendBusy;
-		this._advancedBlendBusy = (busy ?? 0) + 1;
+		// see the WebGL renderer: a copy, not a draw of the game
+		this._advancedBlend.suspend();
 		try {
-			return WebGPURenderer.prototype._toFrameTexture.call(this, options);
+			return this._toFrameTexture(options);
 		} finally {
-			this._advancedBlendBusy = busy;
+			this._advancedBlend.resume();
 		}
 	}
 
@@ -1842,71 +1792,6 @@ export default class WebGPURenderer extends Renderer {
 	}
 
 	/**
-	 * Build the advanced blend shader and its offscreen target before the
-	 * first draw in one of those modes, and warm the two pipelines a bracket
-	 * uses: the draw itself into the 8-bit offscreen, and the composite back
-	 * onto the scene.
-	 * @override
-	 * @ignore
-	 * @internal
-	 */
-	_warmAdvancedBlend() {
-		if (!this._canWarm() || !this._warmAdvancedBlendShader()) {
-			return;
-		}
-		const { width, height } = this.getCanvas();
-		if (typeof this._advancedBlendTarget === "undefined") {
-			// the same target `_openAdvancedBlend` makes, see the note there
-			this._advancedBlendTarget = new WebGPURenderTarget(this, width, height, {
-				sampleCount: 1,
-				format: this.preferredFormat,
-			});
-		}
-		// the renderable drawn into the offscreen: an advanced mode has no
-		// blend state of its own, so it lands source-over
-		void this.pipelineCache.warm(
-			"quad",
-			"triangle-list",
-			"normal",
-			true,
-			"none",
-			undefined,
-			this.preferredFormat,
-			1,
-		);
-	}
-
-	/**
-	 * Warm the shader the advanced blend modes composite with, whichever of
-	 * them is drawn: the mode is a value it reads.
-	 * @returns {boolean} false when these modes cannot be drawn here
-	 * @ignore
-	 * @internal
-	 */
-	_warmAdvancedBlendShader() {
-		if (typeof this._advancedBlendEffect === "undefined") {
-			this._advancedBlendEffect = new BlendEffect(this);
-		}
-		const effect = this._advancedBlendEffect;
-		if (effect.enabled !== true || effect.wgslRealization?.valid !== true) {
-			return false;
-		}
-		const family = this._effectFamily(effect);
-		for (const [format, sampleCount] of this._sceneTargets()) {
-			void this.pipelineCache.warm(
-				family,
-				"triangle-list",
-				"normal",
-				true,
-				"none",
-				undefined,
-				format,
-				sampleCount,
-			);
-		}
-	}
-
-	/**
 	 * Warm the tone curve's pipeline: always the last step of a camera chain,
 	 * so a full-screen blit onto the canvas with blending off.
 	 * @override
@@ -2163,7 +2048,7 @@ export default class WebGPURenderer extends Renderer {
 		// open an advanced-blend bracket of its own. Covers both the
 		// post-effect chain's ping-pong blits (which run under the
 		// renderable's live blend mode) and this bracket's own composite.
-		this._advancedBlendBusy++;
+		this._advancedBlend.suspend();
 		const batcher = this.setBatcher("quad");
 		// screen-space ortho for the blit quad (not the camera's world
 		// projection); restored — with a fresh frame-globals slot each way —
@@ -2174,138 +2059,7 @@ export default class WebGPURenderer extends Renderer {
 		batcher.blitTexture(source, x, y, width, height, effect, keepBlend, alpha);
 		this.projectionMatrix.copy(blitSavedProjection);
 		this.pushFrameGlobals();
-		this._advancedBlendBusy--;
-	}
-
-	/**
-	 * Say once, per excluded path and mode, that an advanced blend mode is
-	 * falling back to `"normal"`. A silent data-dependent fallback is exactly
-	 * what the advanced-blend work exists to remove, so the exclusions are
-	 * loud.
-	 * @param {string} what - the excluded path, named for the message
-	 * @ignore
-	 * @internal
-	 */
-	_warnAdvancedBlendFallback(what) {
-		warnOnce(
-			`WebGPURenderer: blend mode "${this.currentBlendMode}" is not supported for ${what} and falls back to "normal"`,
-		);
-	}
-
-	/**
-	 * Close a pending advanced-blend bracket, if one is open and we are not
-	 * already inside the bracket machinery.
-	 * @ignore
-	 * @internal
-	 */
-	_drainAdvancedBlend() {
-		if (this._advancedBlendOpen === true && this._advancedBlendBusy === 0) {
-			this._closeAdvancedBlend();
-		}
-	}
-
-	/**
-	 * Open an advanced-blend bracket: capture the destination, then redirect
-	 * this draw into an offscreen target.
-	 * @returns {boolean} false when the effect could not be realized, in which
-	 * case the draw proceeds unbracketed (plain source-over)
-	 * @ignore
-	 * @internal
-	 */
-	_openAdvancedBlend() {
-		const canvas = this.getCanvas();
-		const w = canvas.width;
-		const h = canvas.height;
-
-		this._advancedBlendBusy++;
-
-		if (typeof this._advancedBlendEffect === "undefined") {
-			this._advancedBlendEffect = new BlendEffect(this);
-		}
-		if (this._advancedBlendEffect.enabled !== true) {
-			this._advancedBlendBusy--;
-			this._warnAdvancedBlendFallback("this device");
-			return false;
-		}
-		this._advancedBlendEffect.setBlendMode(this.currentBlendMode);
-
-		// drain everything queued before this draw, so the capture below
-		// holds the true destination this draw blends against
-		this.currentBatcher?.flush();
-
-		// a RENDERER-OWNED capture, not the shared `screen_texture` slot —
-		// see the WebGL twin for why
-		this._advancedBlendCapture = this.toFrameTexture({
-			target: this._advancedBlendCapture ?? null,
-		});
-		this._advancedBlendEffect.setTexture(
-			"backdrop",
-			this._advancedBlendCapture,
-		);
-
-		this._advancedBlendParent = this.currentRenderTarget;
-
-		if (typeof this._advancedBlendTarget === "undefined") {
-			// Deliberately 8 bits per channel even under `hdr`, and NOT
-			// `_colorFormat`. The W3C blend formulas this target feeds are
-			// defined on straight colour recovered from a PREMULTIPLIED
-			// source, which relies on `rgb <= a`; a texel with `rgb > a` is
-			// undefined and diverges across browsers. Half-float storage is
-			// exactly what makes `rgb > a` reachable.
-			this._advancedBlendTarget = new WebGPURenderTarget(this, w, h, {
-				sampleCount: 1,
-				format: this.preferredFormat,
-			});
-		} else {
-			this._advancedBlendTarget.resize(w, h);
-		}
-		this._advancedBlendTarget.clear();
-		this.setRenderTarget(this._advancedBlendTarget);
-
-		this._advancedBlendOpen = true;
-		this._advancedBlendBusy--;
-		return true;
-	}
-
-	/**
-	 * Close an advanced-blend bracket: drain the offscreen, retarget to the
-	 * parent, and composite through {@link BlendEffect}.
-	 * @ignore
-	 * @internal
-	 */
-	_closeAdvancedBlend() {
-		const canvas = this.getCanvas();
-		const w = canvas.width;
-		const h = canvas.height;
-
-		this._advancedBlendBusy++;
-		this._advancedBlendOpen = false;
-
-		// the composite is about to read the target
-		this.settleClear();
-		this.setRenderTarget(this._advancedBlendParent);
-		this._advancedBlendParent = null;
-
-		// The effect emits PREMULTIPLIED colour, so ordinary source-over
-		// finishes the composite and yields a correct output alpha for free.
-		// The token is restored afterwards without re-running setBlendMode:
-		// the next bracket's offscreen draw wants exactly this source-over,
-		// and a genuinely different next mode misses the cache and re-applies.
-		const mode = this.currentBlendMode;
-		this.setBlendMode("normal", true);
-		this.blitEffect(
-			this._advancedBlendTarget,
-			0,
-			0,
-			w,
-			h,
-			this._advancedBlendEffect,
-			true,
-		);
-		this.currentBatcher?.flush();
-		this.currentBlendMode = mode;
-
-		this._advancedBlendBusy--;
+		this._advancedBlend.resume();
 	}
 
 	/**
@@ -2453,7 +2207,7 @@ export default class WebGPURenderer extends Renderer {
 			ask("primitive", "triangle-list", "normal", undefined, stencil);
 		}
 		ask("quad", "triangle-list", "normal", undefined, "test");
-		this._warmAdvancedBlendShader();
+		this._advancedBlend.warmEffect();
 		// the layers of a Tiled map, whichever way it is laid out
 		for (const orientation of Object.keys(TILELAYER_ORIENTATIONS)) {
 			ask(
@@ -2551,13 +2305,9 @@ export default class WebGPURenderer extends Renderer {
 	 * @override
 	 */
 	flush() {
-		// A bracketed draw is sitting in an offscreen target that has not been
-		// composited yet, so it has to land BEFORE the encoder is submitted
-		// below — otherwise the frame ships without it. This is what makes the
-		// last draw of a frame appear: nothing calls setBatcher after it.
-		if (this._advancedBlendOpen === true && this._advancedBlendBusy === 0) {
-			this._closeAdvancedBlend();
-		}
+		// A draw waiting to be blended has to be, before the encoder is
+		// submitted below. This is what makes the last draw of a frame land.
+		this._advancedBlend.drain();
 		this.settleClear();
 		this.endPass();
 		if (this.commandEncoder !== null) {
@@ -2684,7 +2434,7 @@ export default class WebGPURenderer extends Renderer {
 		// be composited has to land first — otherwise it would appear ON TOP
 		// of the clear instead of under it. Also covers clearRect, which
 		// routes through here.
-		this._drainAdvancedBlend();
+		this._advancedBlend.drain();
 		// pending vertices belong before the clear
 		this.currentBatcher?.flush();
 		const pass = this.ensurePass();
@@ -2849,29 +2599,10 @@ export default class WebGPURenderer extends Renderer {
 			throw new Error("Invalid Batcher");
 		}
 
-		// Advanced blend modes bracket EACH draw. Every draw entry point on
-		// this renderer calls setBatcher, which makes this the one place that
-		// sees them all — and it sits ABOVE the same-batcher fast path below,
-		// or the bracket would follow batcher SWITCHES rather than draws and
-		// the per-draw semantics would collapse.
-		if (this._advancedBlendBusy === 0) {
-			if (this._advancedBlendOpen === true) {
-				this._closeAdvancedBlend();
-			}
-			if (isAdvancedBlendMode(this.currentBlendMode) === true) {
-				if (
-					(name === "mesh" || name === "litMesh") &&
-					this._flatMeshDraw !== true
-				) {
-					// the offscreen gets its own depth state and the composite
-					// is a screen-space quad writing no depth, so later meshes
-					// would not test against it
-					this._warnAdvancedBlendFallback("3D meshes");
-				} else {
-					this._openAdvancedBlend();
-				}
-			}
-		}
+		// Every draw comes through here, which makes it the one place that sees
+		// them all. It must stay ABOVE the fast path below, which is taken when
+		// the batcher does not change: that is still another draw.
+		this._advancedBlend.beforeDraw(name, this._flatMeshDraw);
 
 		if (this.currentBatcher !== batcher) {
 			if (this.currentBatcher !== null) {
@@ -3336,37 +3067,18 @@ export default class WebGPURenderer extends Renderer {
 	 * @returns {string} the blend mode actually applied (may differ if the requested mode is unsupported)
 	 */
 	setBlendMode(mode = "normal", premultipliedAlpha = true) {
-		const normalized = normalizeBlendMode(mode);
-		// An advanced mode must survive VERBATIM in `currentBlendMode`: it is
-		// what drives the per-draw bracket and what `getBlendMode()` reports,
-		// and `normalizeBlendMode` collapses all six to "normal". Storing the
-		// collapsed value would strand an open bracket — the setBlendMode
-		// clearing it would compare "normal" against "normal", hit the early
-		// return below, and leave every later draw in the advanced mode.
-		// Everything else keeps collapsing, so the alias set still shares one
-		// pipeline key. The key itself is safe either way: `cache.get` runs
-		// `normalizeBlendMode` on whatever it is handed.
-		const advanced = isAdvancedBlendMode(mode);
-		const tracked = advanced === true ? mode : normalized;
+		const applied = reportedBlendMode(mode);
 		if (
-			this.currentBlendMode !== tracked ||
+			this.currentBlendMode !== applied ||
 			this.premultipliedAlpha !== premultipliedAlpha
 		) {
-			// geometry already bracketed belongs to the OUTGOING mode —
-			// composite it before the mode changes underneath it
-			this._drainAdvancedBlend();
+			// what is drawn so far belongs to the outgoing mode
+			this._advancedBlend.drain();
 			this.currentBatcher?.flush();
-			this.currentBlendMode = tracked;
+			this.currentBlendMode = applied;
 			this.premultipliedAlpha = premultipliedAlpha;
 		}
-		// One rule, shared with the WebGL backend: a mode the engine honours
-		// reports ITSELF (including an alias like `add`, which shares a pipeline
-		// with `additive` but must not come back under that name), and only a
-		// genuinely unimplemented mode reports "normal". Callers compare the
-		// return value against their request to probe support, so reporting the
-		// canonical name for an alias once made `add` and `lighter` look
-		// rejected on this backend while WebGL showed them accepted.
-		return reportedBlendMode(mode);
+		return applied;
 	}
 
 	/**
@@ -4056,10 +3768,10 @@ export default class WebGPURenderer extends Renderer {
 		// the fill falls back to source-over — loudly, because a silent
 		// data-dependent fallback is what this feature exists to remove.
 		if (isAdvancedBlendMode(this.currentBlendMode) === true) {
-			this._warnAdvancedBlendFallback("gradient fills");
-			this._drainAdvancedBlend();
+			this._advancedBlend.warnFallback("gradient fills");
+			this._advancedBlend.drain();
 		}
-		this._advancedBlendBusy++;
+		this._advancedBlend.suspend();
 
 		const visibleRef = this.maskVisibleRef;
 		let markRef = 1;
@@ -4102,7 +3814,7 @@ export default class WebGPURenderer extends Renderer {
 			this.stencilMode = "none";
 		}
 		this.ensurePass().setStencilReference(this.maskVisibleRef);
-		this._advancedBlendBusy--;
+		this._advancedBlend.resume();
 	}
 
 	/**
@@ -5004,6 +4716,7 @@ export default class WebGPURenderer extends Renderer {
 		this.captureTexture = undefined;
 		this._renderTargetPool?.destroy();
 		this._renderTargetPool = null;
+		this._advancedBlend.destroy();
 		this.effectUniformArena?.destroy();
 		this.effectUniformArena = null;
 		this.stubTexture = null;
@@ -5106,16 +4819,7 @@ export default class WebGPURenderer extends Renderer {
 		 */
 		this._ambientShader = undefined;
 
-		// advanced-blend resources, all lazily created: a game that never used
-		// one of the six modes has nothing here to release
-		this._advancedBlendEffect?.destroy();
-		this._advancedBlendEffect = undefined;
-		this._advancedBlendCapture?.destroy();
-		this._advancedBlendCapture = undefined;
-		this._advancedBlendTarget?.destroy?.();
-		this._advancedBlendTarget = undefined;
-		this._advancedBlendOpen = false;
-		this._advancedBlendBusy = 0;
+		this._advancedBlend.destroy();
 
 		// the shared ground-shadow quads (#1515) hold retained GPU geometry
 		// keyed off this renderer's batchers — released before those go

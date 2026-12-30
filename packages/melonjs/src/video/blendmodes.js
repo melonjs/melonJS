@@ -157,7 +157,7 @@ export function reportedBlendMode(mode) {
  * nothing over a transparent one: its exact colour there would need a
  * factor of `dst + 1 - dst-alpha`, which fixed-function blending cannot
  * express.
- * @param {string} mode - a canonical mode from {@link normalizeBlendMode}
+ * @param {string} mode - a blend mode, aliases included
  * @param {boolean} premultipliedAlpha - whether sources are premultiplied
  * @returns {{operation: string, srcFactor: string, dstFactor: string, alpha?: {operation: string, srcFactor: string, dstFactor: string}}|undefined} the
  * blend state, with an `alpha` pair where alpha blends differently, or
@@ -167,7 +167,7 @@ export function reportedBlendMode(mode) {
  */
 export function blendStateFor(mode, premultipliedAlpha) {
 	const src = premultipliedAlpha ? "one" : "src-alpha";
-	switch (mode) {
+	switch (normalizeBlendMode(mode)) {
 		case "none":
 			// replace: the source overwrites the destination, alpha included
 			return undefined;

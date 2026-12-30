@@ -4,13 +4,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 // renderer is pulled in directly — the same ordering `webgpu_post_effect_flow`
 // relies on, without which the deep import hits a cycle
 import "../src/index.js";
+import WebGPUAdvancedBlend from "../src/video/webgpu/advancedblend.js";
 import WebGPURenderer from "../src/video/webgpu/webgpu_renderer.js";
 import { withScreen } from "./helpers/webgpu-screen.js";
 
 /**
  * The advanced-blend BRACKET on WebGPU, exercised through the REAL prototype
- * methods (`setBatcher`, `_openAdvancedBlend`, `_closeAdvancedBlend`,
- * `setBlendMode`, `flush`) on a bare renderer whose GPU-facing primitives
+ * methods (`setBatcher`, `setBlendMode`, `flush`) and the real
+ * `WebGPUAdvancedBlend`, on a bare renderer whose GPU-facing primitives
  * record into a log.
  *
  * This exists because headless chromium has no WebGPU: the pixel suite in
@@ -93,21 +94,6 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 				},
 			},
 			retiredTextures: [],
-			_advancedBlendEffect: {
-				enabled: true,
-				setBlendMode(mode) {
-					log.push(`effect:mode=${mode}`);
-					return true;
-				},
-				setTexture(name) {
-					log.push(`effect:bind=${name}`);
-				},
-			},
-			_advancedBlendCapture: undefined,
-			_advancedBlendTarget: fakeTarget("blendRT"),
-			_advancedBlendOpen: false,
-			_advancedBlendBusy: 0,
-			_advancedBlendParent: null,
 			getCanvas() {
 				return { width: 320, height: 200 };
 			},
@@ -129,6 +115,20 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 			destroyRetiredTextures() {},
 		});
 		withScreen(renderer);
+		renderer._advancedBlend = new WebGPUAdvancedBlend(renderer);
+		Object.assign(renderer._advancedBlend, {
+			effect: {
+				enabled: true,
+				setBlendMode(mode) {
+					log.push(`effect:mode=${mode}`);
+					return true;
+				},
+				setTexture(name) {
+					log.push(`effect:bind=${name}`);
+				},
+			},
+			target: fakeTarget("blendRT"),
+		});
 	});
 
 	it("captures the destination BEFORE redirecting to the offscreen", () => {
@@ -149,7 +149,7 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 		expect(capture).toBeLessThan(redirect);
 		expect(log[redirect - 1]).toBe("clear:blendRT");
 		expect(log[capture]).toBe("capture:canvas");
-		expect(renderer._advancedBlendOpen).toBe(true);
+		expect(renderer._advancedBlend.isOpen).toBe(true);
 	});
 
 	it("selects the formula for the mode that is actually current", () => {
@@ -162,7 +162,7 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 	it("composites before queue.submit when the frame ends mid-bracket", () => {
 		renderer.setBlendMode("difference");
 		renderer.setBatcher("quad");
-		expect(renderer._advancedBlendOpen).toBe(true);
+		expect(renderer._advancedBlend.isOpen).toBe(true);
 
 		renderer.flush();
 
@@ -178,7 +178,7 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 		expect(blit, "no composite recorded").toBeGreaterThan(-1);
 		expect(submit, "no submit recorded").toBeGreaterThan(-1);
 		expect(blit).toBeLessThan(submit);
-		expect(renderer._advancedBlendOpen).toBe(false);
+		expect(renderer._advancedBlend.isOpen).toBe(false);
 	});
 
 	it("composites with blending KEPT so source-over finishes the job", () => {
@@ -236,10 +236,10 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 		// unguarded hook would open a bracket inside the close, recursively
 		renderer.setBlendMode("overlay");
 		renderer.setBatcher("quad");
-		renderer._advancedBlendBusy++;
+		renderer._advancedBlend.suspend();
 		log.length = 0;
 		renderer.setBatcher("primitive");
-		renderer._advancedBlendBusy--;
+		renderer._advancedBlend.resume();
 		expect(
 			log.filter((l) => {
 				return l.startsWith("blit:");
@@ -257,7 +257,7 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 			log.length = 0;
 			renderer.setBlendMode(mode);
 			renderer.setBatcher("quad");
-			expect(renderer._advancedBlendOpen, `${mode} opened a bracket`).toBe(
+			expect(renderer._advancedBlend.isOpen, `${mode} opened a bracket`).toBe(
 				false,
 			);
 			expect(
@@ -280,11 +280,11 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 		try {
 			renderer.setBlendMode("difference");
 			renderer.setBatcher("mesh");
-			expect(renderer._advancedBlendOpen, "mesh bracketed").toBe(false);
+			expect(renderer._advancedBlend.isOpen, "mesh bracketed").toBe(false);
 			// the draw after it must bracket normally — the exclusion is per
 			// draw, not a latch
 			renderer.setBatcher("quad");
-			expect(renderer._advancedBlendOpen, "exclusion latched").toBe(true);
+			expect(renderer._advancedBlend.isOpen, "exclusion latched").toBe(true);
 		} finally {
 			console.warn = original;
 		}
@@ -308,7 +308,7 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 				return l.startsWith("blit:");
 			}),
 		).toHaveLength(1);
-		expect(renderer._advancedBlendOpen).toBe(false);
+		expect(renderer._advancedBlend.isOpen).toBe(false);
 	});
 
 	it("tracks the advanced token verbatim and reports it", () => {
