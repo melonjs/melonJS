@@ -6,9 +6,15 @@ import type { Rect } from "../../geometries/rectangle.ts";
 import type { RoundRect } from "../../geometries/roundrect.ts";
 import type { Sphere } from "../../geometries/sphere.ts";
 import type { Bounds } from "../../physics/bounds.ts";
+import type Renderable from "../../renderable/renderable.js";
+import type ShaderEffect from "../effects/shadereffect.js";
 import GradientBakes from "../gradientbakes.ts";
 import Renderer from "../renderer.js";
+import RenderTargetPool from "../rendertarget/render_target_pool.js";
+import type RenderTarget from "../rendertarget/rendertarget.ts";
+import type AdvancedBlend from "./advancedblend.js";
 import type { Batcher } from "./batcher.js";
+import PostEffects from "./posteffects.ts";
 import Shapes from "./shapes.ts";
 
 type Shape =
@@ -54,6 +60,141 @@ export default abstract class GPURenderer extends Renderer {
 	 * @internal
 	 */
 	_shapes: Shapes = new Shapes(this);
+
+	/**
+	 * What draws now, none before the first draw
+	 * @ignore
+	 * @internal
+	 */
+	declare currentBatcher: Batcher | undefined;
+
+	/**
+	 * Draws what has post effects
+	 * @ignore
+	 * @internal
+	 */
+	_postEffects: PostEffects = new PostEffects(this);
+
+	/**
+	 * The targets post effects are drawn through, kept from one frame to the
+	 * next: the first pair is for cameras, the only ones in HDR. In a target
+	 * of that kind, what is blended onto a renderable's chain would come out
+	 * black over additive content.
+	 * @ignore
+	 * @internal
+	 */
+	override _renderTargetPool: RenderTargetPool = new RenderTargetPool(
+		(width: number, height: number, isCapture: boolean, index: number) => {
+			return this.createRenderTarget(width, height, {
+				antiAlias: isCapture,
+				hdr: index < 2,
+			});
+		},
+	);
+
+	/**
+	 * The part of the target a camera draws on, `null` for the whole of it.
+	 * How it is written is up to the renderer.
+	 * @ignore
+	 * @internal
+	 */
+	viewportRect: object | null = null;
+
+	/**
+	 * What draws the blend modes that need a shader
+	 * @ignore
+	 * @internal
+	 */
+	declare _advancedBlend: AdvancedBlend;
+
+	/**
+	 * Make a target to draw into
+	 * @param width - its width in pixels
+	 * @param height - its height in pixels
+	 * @param options - what it is for
+	 * @param options.antiAlias - whether shapes and meshes are drawn into it, smooth when the canvas is
+	 * @param options.hdr - whether it keeps colors brighter than white, when the renderer does
+	 * @ignore
+	 * @internal
+	 */
+	abstract createRenderTarget(
+		width: number,
+		height: number,
+		options?: { antiAlias?: boolean; hdr?: boolean },
+	): RenderTarget;
+
+	/**
+	 * Draw into a target from now on. What is waiting is drawn first, where it
+	 * was headed.
+	 * @param target - the target, or `null` for the screen
+	 * @ignore
+	 * @internal
+	 */
+	abstract setRenderTarget(target: RenderTarget | null): void;
+
+	/**
+	 * Have the current target hold everything drawn into it, before it is read.
+	 * Followed by {@link GPURenderer#setRenderTarget}.
+	 * @ignore
+	 * @internal
+	 */
+	abstract settleRenderTarget(): void;
+
+	/**
+	 * Clear the current target to the background color, as a frame starts
+	 * @ignore
+	 * @internal
+	 */
+	abstract clearToBackground(): void;
+
+	/**
+	 * Clip to what was clipped at the last `save()`
+	 * @ignore
+	 * @internal
+	 */
+	abstract _resumeSavedClip(): void;
+
+	/**
+	 * Draw a target through an effect, over the current one: on the whole of
+	 * it, whatever part a camera draws on.
+	 * @param source - the target to draw
+	 * @param x - where to draw it, in pixels
+	 * @param y - where to draw it, in pixels
+	 * @param width - its width, in pixels
+	 * @param height - its height, in pixels
+	 * @param effect - the effect
+	 * @param [keepBlend] - whether it is blended over what is there, or replaces it
+	 * @param [alpha] - the opacity it is drawn at
+	 */
+	abstract override blitEffect(
+		source: RenderTarget | WebGLTexture,
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+		effect: ShaderEffect,
+		keepBlend?: boolean,
+		alpha?: number,
+	): void;
+
+	/**
+	 * Draw what is waiting in a batch, or to be blended, where it is headed
+	 * @ignore
+	 * @internal
+	 */
+	drawPending() {
+		if (!this._advancedBlend.drain()) {
+			this.currentBatcher?.flush();
+		}
+	}
+
+	override beginPostEffect(renderable: Renderable): boolean {
+		return this._postEffects.begin(renderable);
+	}
+
+	override endPostEffect(renderable: Renderable) {
+		this._postEffects.end(renderable);
+	}
 
 	/**
 	 * Set the active batcher for this renderer

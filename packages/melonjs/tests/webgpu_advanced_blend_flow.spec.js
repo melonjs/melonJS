@@ -146,7 +146,7 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 		expect(capture, "no capture recorded").toBeGreaterThan(-1);
 		expect(redirect, "no redirect recorded").toBeGreaterThan(-1);
 		expect(capture).toBeLessThan(redirect);
-		expect(log[redirect - 1]).toBe("clear:blendRT");
+		expect(log[redirect + 1]).toBe("clear:blendRT");
 		expect(log[capture]).toBe("capture:canvas");
 		expect(renderer._advancedBlend.isOpen).toBe(true);
 	});

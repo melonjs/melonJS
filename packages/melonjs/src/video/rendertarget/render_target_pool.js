@@ -18,11 +18,11 @@
  */
 export default class RenderTargetPool {
 	/**
-	 * @param {function(number, number, boolean=): RenderTarget} factory - creates a RenderTarget with the given width and height; the third argument is `true` for CAPTURE slots (scene rasterization — may be multisampled) and `false` for ping-pong intermediates
+	 * @param {(width: number, height: number, isCapture: boolean, index: number) => RenderTarget} factory - creates a RenderTarget with the given width and height; the third argument is `true` for CAPTURE slots (scene rasterization — may be multisampled) and `false` for ping-pong intermediates, the last one is the pool index
 	 */
 	constructor(factory) {
 		/**
-		 * @type {function(number, number): RenderTarget}
+		 * @type {(width: number, height: number, isCapture: boolean, index: number) => RenderTarget}
 		 * @ignore
 		 * @internal
 		 */
@@ -163,6 +163,13 @@ export default class RenderTargetPool {
 			return this._pool[base];
 		}
 		return null;
+	}
+
+	/**
+	 * Forget the passes that are open, and keep the targets.
+	 */
+	reset() {
+		this._baseStack.length = 0;
 	}
 
 	/**

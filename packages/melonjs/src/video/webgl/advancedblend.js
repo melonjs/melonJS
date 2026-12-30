@@ -1,7 +1,5 @@
-import { emit, RENDER_TARGET_CHANGED } from "../../system/event.ts";
 import BlendEffect from "../effects/blendEffect.js";
 import AdvancedBlend from "../gpu/advancedblend.js";
-import WebGLRenderTarget from "../rendertarget/webglrendertarget.js";
 
 /**
  * {@link AdvancedBlend} for the WebGL renderer.
@@ -19,29 +17,11 @@ export default class WebGLAdvancedBlend extends AdvancedBlend {
 	}
 
 	/** @override */
-	createTarget(width, height) {
-		const gl = this.renderer.gl;
-		return new WebGLRenderTarget(gl, width, height, {
-			samples: 0,
-			format: gl.RGBA8,
-		});
-	}
-
-	/** @override */
-	redirect(width, height) {
-		const renderer = this.renderer;
-		const gl = renderer.gl;
-		this.parent =
-			renderer._effectPassDepth > 0
-				? renderer._renderTargetPool.getCaptureTarget()
-				: null;
-		// making or resizing the target took texture unit 0
-		renderer.invalidateTextureUnit(0);
-		this.target.bind();
-		renderer.setViewport(0, 0, width, height);
-		renderer.clearRenderTarget();
+	redirect() {
+		super.redirect();
 		// The target has a stencil of its own, all zero, which a mask would
 		// test against and reject every pixel. It is the mix that is masked.
+		const gl = this.renderer.gl;
 		this.masked = gl.isEnabled(gl.STENCIL_TEST);
 		if (this.masked === true) {
 			gl.disable(gl.STENCIL_TEST);
@@ -49,23 +29,12 @@ export default class WebGLAdvancedBlend extends AdvancedBlend {
 	}
 
 	/** @override */
-	restore(width, height) {
-		const renderer = this.renderer;
-		const gl = renderer.gl;
-		renderer.currentBatcher.flush();
-		this.target.unbind();
-		this.parent?.bind();
-		renderer.invalidateTextureUnit(0);
-		renderer.setViewport(0, 0, width, height);
-		emit(RENDER_TARGET_CHANGED, renderer);
+	restore() {
+		super.restore();
 		if (this.masked === true) {
+			const gl = this.renderer.gl;
 			gl.enable(gl.STENCIL_TEST);
 		}
-	}
-
-	/** @override */
-	source() {
-		return this.target.texture;
 	}
 
 	/** @override */
@@ -87,7 +56,7 @@ export default class WebGLAdvancedBlend extends AdvancedBlend {
 		// the effect targets in `_warmPostEffects`
 		if (
 			this.target === undefined &&
-			renderer._effectPassDepth === 0 &&
+			renderer._postEffects.depth === 0 &&
 			this.isOpen !== true
 		) {
 			const { width, height } = renderer.getCanvas();

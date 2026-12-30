@@ -9,7 +9,12 @@ import { WebGPURenderer } from "../../src/index.js";
 import WebGPUScreenTarget from "../../src/video/rendertarget/webgpuscreentarget.js";
 import WebGPUAdvancedBlend from "../../src/video/webgpu/advancedblend.js";
 
-const PASS_METHODS = ["endPass", "endPassOn", "ensurePass", "settleClear"];
+const PASS_METHODS = [
+	"endPass",
+	"endPassOn",
+	"ensurePass",
+	"settleRenderTarget",
+];
 
 /**
  * @param {object} stub - the stand-in; what it defines itself is kept

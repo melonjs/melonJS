@@ -1,6 +1,5 @@
 import BlendEffect from "../effects/blendEffect.js";
 import AdvancedBlend from "../gpu/advancedblend.js";
-import WebGPURenderTarget from "../rendertarget/webgpurendertarget.js";
 
 /**
  * {@link AdvancedBlend} for the WebGPU renderer.
@@ -11,33 +10,6 @@ import WebGPURenderTarget from "../rendertarget/webgpurendertarget.js";
  * @internal
  */
 export default class WebGPUAdvancedBlend extends AdvancedBlend {
-	/** @override */
-	createTarget(width, height) {
-		return new WebGPURenderTarget(this.renderer, width, height, {
-			sampleCount: 1,
-			format: this.renderer.preferredFormat,
-		});
-	}
-
-	/** @override */
-	redirect() {
-		this.parent = this.renderer.currentRenderTarget;
-		this.target.clear();
-		this.renderer.setRenderTarget(this.target);
-	}
-
-	/** @override */
-	restore() {
-		// the mix is about to read the target
-		this.renderer.settleClear();
-		this.renderer.setRenderTarget(this.parent);
-	}
-
-	/** @override */
-	source() {
-		return this.target;
-	}
-
 	/** @override */
 	warm() {
 		const renderer = this.renderer;

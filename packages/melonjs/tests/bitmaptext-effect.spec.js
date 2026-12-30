@@ -163,7 +163,7 @@ for (const [name, backend] of GPU_BACKENDS) {
 		it("only that is drawn whole: the rest stays as fast", async (ctx) => {
 			const renderer = getRenderer(ctx);
 			// made on first use with WebGPU
-			const pool = renderer._postEffectPool?.() ?? renderer._renderTargetPool;
+			const pool = renderer._renderTargetPool;
 			const begin = vi.spyOn(pool, "begin");
 			const colored = label();
 			colored.addPostEffect(new DesaturateEffect(renderer));

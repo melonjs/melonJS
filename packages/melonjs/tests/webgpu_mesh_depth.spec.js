@@ -48,7 +48,7 @@ describe("WebGPU mesh depth policy", () => {
 	describe("arming sites (real prototypes over stubs)", () => {
 		it("setRenderTarget arms the depth clear in both directions", () => {
 			const stub = withScreen({
-				currentBatcher: { flush() {} },
+				drawPending() {},
 				renderPass: null,
 				pendingStencilClear: false,
 				pendingDepthClear: false,
@@ -337,21 +337,24 @@ describe("WebGPU mesh depth policy", () => {
 			expect(stub.applied).toEqual([[10, 20, 320, 240, 0, 1]]);
 		});
 
-		it("offscreen targets always render full size; the canvas rect returns after", () => {
+		it("an effect's target is drawn into on the same part as the canvas", () => {
 			const stub = makeViewportStub();
 			stub.setViewport(0, 240, 320, 240);
 			stub.applied.length = 0;
 
 			stub.currentRenderTarget = { colorView: {} };
 			stub.applyViewport();
-			expect(stub.applied).toEqual([[0, 0, 640, 480, 0, 1]]);
-
 			stub.currentRenderTarget = stub.screenTarget;
 			stub.applyViewport();
 			expect(stub.applied).toEqual([
-				[0, 0, 640, 480, 0, 1],
+				[0, 0, 320, 240, 0, 1],
 				[0, 0, 320, 240, 0, 1],
 			]);
+
+			// the whole of it again
+			stub.setViewport();
+			expect(stub.viewportRect).toBeNull();
+			expect(stub.applied.at(-1)).toEqual([0, 0, 640, 480, 0, 1]);
 		});
 
 		it("clamps a stale rect after a canvas shrink (validation, not GL silent clip)", () => {

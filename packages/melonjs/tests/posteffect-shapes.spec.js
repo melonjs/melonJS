@@ -53,7 +53,7 @@ for (const [name, backend] of GPU_BACKENDS) {
 		/** the renderer's call to draw something whole first */
 		const spyOnCapture = (renderer) => {
 			// made on first use with WebGPU
-			const pool = renderer._postEffectPool?.() ?? renderer._renderTargetPool;
+			const pool = renderer._renderTargetPool;
 			return vi.spyOn(pool, "begin");
 		};
 

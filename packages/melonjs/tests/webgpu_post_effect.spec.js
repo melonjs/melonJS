@@ -1,6 +1,7 @@
 import "./helpers/webgpu-globals.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ImageLayer, ShaderEffect } from "../src/index.js";
+import PostEffects from "../src/video/gpu/posteffects.ts";
 import WebGPUQuadBatcher from "../src/video/webgpu/batchers/quad_batcher.js";
 import { prepareEffectBinding } from "../src/video/webgpu/effect_binding.js";
 import WebGPURenderer from "../src/video/webgpu/webgpu_renderer.js";
@@ -498,6 +499,7 @@ fn apply(color : vec4f, uv : vec2f) -> vec4f {
 		const proto = WebGPURenderer.prototype;
 		Object.assign(renderer, {
 			beginPostEffect: proto.beginPostEffect,
+			_postEffects: new PostEffects(renderer),
 			_effectChainFor: proto._effectChainFor,
 			_usesPostEffectFastPath: proto._usesPostEffectFastPath,
 			drawPattern: proto.drawPattern,

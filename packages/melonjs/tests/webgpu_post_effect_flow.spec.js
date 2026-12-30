@@ -1,6 +1,7 @@
 import "./helpers/webgpu-globals.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Color, Matrix3d } from "../src/index.js";
+import PostEffects from "../src/video/gpu/posteffects.ts";
 import RenderTargetPool from "../src/video/rendertarget/render_target_pool.js";
 import WebGPURenderer from "../src/video/webgpu/webgpu_renderer.js";
 import { withScreen } from "./helpers/webgpu-screen.js";
@@ -8,7 +9,7 @@ import { withScreen } from "./helpers/webgpu-screen.js";
 /**
  * The pooled post-effect CONTROL FLOW, exercised through the REAL
  * beginPostEffect/endPostEffect prototype methods on a bare renderer whose
- * primitives (setRenderTarget/captureFrame/blitEffect/clipRect/…) record
+ * primitives (setRenderTarget/toFrameTexture/blitEffect/clipRect/…) record
  * into a log. This pins the ordering laws the WebGL parity depends on:
  * pool targets fetched BEFORE pool.end(), camera-vs-sprite capture points,
  * ping-pong clears, the camera viewport scissor bracket, and the per-depth
@@ -69,10 +70,14 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 		renderer = Object.create(WebGPURenderer.prototype);
 		Object.assign(renderer, {
 			customShader: undefined,
-			effectProjectionStack: [],
-			effectPassDepth: 0,
-			// the opacity each pass begins under, and the one drawn at now
-			effectAlphaStack: [],
+			_postEffects: new PostEffects(renderer),
+			// no draw is waiting to be blended
+			_advancedBlend: {
+				drain() {
+					return false;
+				},
+			},
+			// the opacity drawn at now
 			alpha: 1,
 			globalAlpha() {
 				return this.alpha;
@@ -103,7 +108,13 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 				this.currentRenderTarget = target ?? this.screenTarget;
 				log.push(`target:${target?.name ?? "canvas"}`);
 			},
-			captureFrame() {
+			settleRenderTarget() {},
+			// what waits for the end of a target: drawn while it is still there,
+			// and only when there is one
+			flushTransparentPass() {
+				log.push(`drain:${this.currentRenderTarget.name}`);
+			},
+			toFrameTexture() {
 				log.push(`capture:${this.currentRenderTarget?.name ?? "canvas"}`);
 			},
 			blitEffect(source, x, y, w, h, effect, keepBlend, alpha = 1) {
@@ -146,17 +157,18 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 		const camera = makeRenderable([fx1, fx2], { camera: true });
 
 		expect(renderer.beginPostEffect(camera)).toBe(true);
-		expect(renderer.effectPassDepth).toBe(1);
+		expect(renderer._postEffects.depth).toBe(1);
 		log.push("---scene---");
 		renderer.endPostEffect(camera);
 
 		expect(log).toEqual([
 			"save",
 			// camera offscreen pass opens cleared
-			"clear:rt0",
 			"target:rt0",
 			"descissor",
+			"clear:rt0",
 			"---scene---",
+			"drain:rt0",
 			// the camera "screen" is the still-active offscreen target
 			"capture:rt0",
 			// non-default camera: composite clipped to its viewport
@@ -165,8 +177,8 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 			// ping-pong: intermediate blit into a CLEARED pool target,
 			// blending replaced; final blit onto the parent, still replaced
 			// for cameras (fully composited content)
-			"clear:rt1",
 			"target:rt1",
+			"clear:rt1",
 			"blit:rt0→fx1:keep=false",
 			"target:canvas",
 			"blit:rt1→fx2:keep=false",
@@ -174,7 +186,7 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 			"restore",
 			"pushGlobals",
 		]);
-		expect(renderer.effectPassDepth).toBe(0);
+		expect(renderer._postEffects.depth).toBe(0);
 	});
 
 	it("sprite chain: transparent clear, capture AFTER the parent retarget, final blit keeps blending", () => {
@@ -195,7 +207,7 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 		const retargetIndex = log.indexOf("target:canvas");
 		expect(captureIndex).toBeGreaterThan(retargetIndex);
 		// sprite offscreen pass clears (transparent — no bg value recorded)
-		expect(log.slice(1, 3)).toEqual(["clear:rt0", "target:rt0"]);
+		expect(log.slice(1, 4)).toEqual(["target:rt0", "descissor", "clear:rt0"]);
 		// the final blit composites WITH blending (transparent texels must
 		// not overwrite the scene)
 		expect(log.at(-3)).toBe("blit:rt1→fx2:keep=true");
@@ -298,12 +310,12 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 		renderer.beginPostEffect(camera);
 		renderer.projectionMatrix.identity();
 		renderer.beginPostEffect(sprite);
-		expect(renderer.effectPassDepth).toBe(2);
+		expect(renderer._postEffects.depth).toBe(2);
 		renderer.endPostEffect(sprite);
-		expect(renderer.effectPassDepth).toBe(1);
+		expect(renderer._postEffects.depth).toBe(1);
 		renderer.endPostEffect(camera);
 
-		expect(renderer.effectPassDepth).toBe(0);
+		expect(renderer._postEffects.depth).toBe(0);
 		// the OUTER slot restored the camera's projection, not the sprite's
 		expect(renderer.projectionMatrix.equals(cameraProjection)).toBe(true);
 	});
@@ -337,10 +349,11 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 		expect(log).toEqual([
 			"save",
 			// a sprite-style pass opens on a transparent clear, unscissored
-			"clear:rt0",
 			"target:rt0",
 			"descissor",
+			"clear:rt0",
 			"---content---",
+			"drain:rt0",
 			// back to the parent, then the one effect blits straight across
 			// with no ping-pong, keeping the blend for non-camera content
 			"target:canvas",
@@ -353,11 +366,11 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 	it("both ends agree, so the pass depth comes back to where it started", () => {
 		const bar = makeRenderable([makeEffect({ name: "solo" })]);
 		bar.postEffectNeedsCapture = true;
-		expect(renderer.effectPassDepth).toBe(0);
+		expect(renderer._postEffects.depth).toBe(0);
 		renderer.beginPostEffect(bar);
-		expect(renderer.effectPassDepth).toBe(1);
+		expect(renderer._postEffects.depth).toBe(1);
 		renderer.endPostEffect(bar);
-		expect(renderer.effectPassDepth).toBe(0);
+		expect(renderer._postEffects.depth).toBe(0);
 	});
 
 	it("leaves a renderable that has not opted in on the fast path", () => {
