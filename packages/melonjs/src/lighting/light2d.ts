@@ -18,9 +18,9 @@ import type WebGLRenderer from "../video/webgl/webgl_renderer.js";
  * - **Canvas**: a small `Gradient` config object (cached per-light in a
  *   `WeakMap` and rebuilt only when radii / color / intensity change),
  *   rasterized via `Gradient.toCanvas()` on every draw into a single
- *   shared `CanvasRenderTarget`, then composited with `drawImage`. The
+ *   shared canvas, then composited with `drawImage`. The
  *   per-light cache holds only the gradient stops, not the bitmap — the
- *   render target is one-per-engine.
+ *   canvas is one per renderer.
  *
  * Light2d itself is renderer-agnostic — no shader knowledge, no canvas
  * allocation, no renderer reference held.

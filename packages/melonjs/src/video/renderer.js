@@ -11,6 +11,7 @@ import { LOCAL_MODE } from "./effects/local_space.js";
 import ToneMappingEffect, { CURVES } from "./effects/tonemap.ts";
 import WarmProgress from "./gpu/warm_progress.ts";
 import { Gradient } from "./gradient.js";
+import GradientBakes from "./gradientbakes.ts";
 import RenderState from "./renderstate.js";
 import CanvasRenderTarget from "./rendertarget/canvasrendertarget.js";
 import { is2dTransform, pixelSnap } from "./utils/pixel_snap.js";
@@ -360,6 +361,14 @@ export default class Renderer {
 		 */
 		this.renderState = new RenderState();
 
+		/**
+		 * the canvases gradients are painted on, to be drawn as images
+		 * @type {GradientBakes}
+		 * @ignore
+		 * @internal
+		 */
+		this._gradientBakes = new GradientBakes(this);
+
 		// expose renderState properties directly (same references)
 		this.currentColor = this.renderState.currentColor;
 		this.currentTint = this.renderState.currentTint;
@@ -378,6 +387,24 @@ export default class Renderer {
 		 * @default 1
 		 */
 		this.lineWidth = 1;
+
+		/**
+		 * The shape of the corners where two lines meet, as the HTML standard defines
+		 * it for a 2D context:
+		 * - `"miter"`: pointed, the outer edges go on until they cross. A corner so
+		 *   sharp that its tip would be more than 10 times half the line width away
+		 *   is drawn as a bevel.
+		 * - `"round"`: an arc as wide as the line
+		 * - `"bevel"`: cut flat
+		 *
+		 * An outline is joined to its own start only once it is closed, as a
+		 * rectangle and a polygon are, or by `closePath()`. It is part of the
+		 * state {@link Renderer#save} and {@link Renderer#restore} keep.
+		 * @see {@link https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-linejoin}
+		 * @type {string}
+		 * @default "miter"
+		 */
+		this.lineJoin = "miter";
 
 		/**
 		 * @ignore

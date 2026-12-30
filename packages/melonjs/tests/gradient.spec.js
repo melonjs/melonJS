@@ -368,10 +368,13 @@ describe("Gradient", () => {
 			const gradient = new Gradient("linear", [0, 0, 100, 0]);
 			gradient.addColorStop(0, "red");
 			gradient.addColorStop(1, "blue");
-			const first = gradient.toCanvas(app.renderer, 0, 0, 100, 50);
-			const second = gradient.toCanvas(app.renderer, 10, 10, 100, 50);
-			// same canvas object reused, but re-rendered
-			expect(first.canvas).toBe(second.canvas);
+			const redAt = (x) => {
+				const { canvas } = gradient.toCanvas(app.renderer, x, 10, 100, 50);
+				return canvas.getContext("2d").getImageData(0, 0, 1, 1).data[0];
+			};
+			// its left edge is further along the gradient
+			expect(redAt(0)).toBeGreaterThan(250);
+			expect(redAt(50)).toBeLessThan(140);
 		});
 	});
 

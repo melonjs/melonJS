@@ -24,6 +24,7 @@ import { instanceRecordLayout } from "../gpu/instancerecord.ts";
 import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
 import { Gradient } from "../gradient.js";
+import GradientBakes from "../gradientbakes.ts";
 import { clearValueOf } from "../rendertarget/clearvalue.ts";
 import RenderTargetPool from "../rendertarget/render_target_pool.js";
 import WebGPURenderTarget from "../rendertarget/webgpurendertarget.js";
@@ -385,6 +386,11 @@ export default class WebGPURenderer extends GPURenderer {
 		/** @ignore
 		 * @internal */
 		this.frameId = 0;
+		// a canvas uploaded in a frame is not painted again before the next:
+		// Safari may copy it later than the upload is asked for
+		this._gradientBakes = new GradientBakes(this, () => {
+			return this.frameId;
+		});
 		// GPUTextures replaced mid-frame: destroying them immediately would
 		// invalidate draws already recorded against them (submit rejects the
 		// whole command buffer) — they retire at frame end, after submit

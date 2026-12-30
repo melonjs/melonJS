@@ -801,9 +801,8 @@ export default class CanvasRenderer extends Renderer {
 	 * Renders the light by drawing a cached radial `Gradient` via
 	 * `Gradient.toCanvas()`. The Gradient instance is cached per-Light2d
 	 * in a `WeakMap` and rebuilt only when the light's radii / color /
-	 * intensity change. `toCanvas` itself shares a single
-	 * `CanvasRenderTarget` across all gradients in the engine, so memory
-	 * stays at O(1) regardless of how many lights are active.
+	 * intensity change. `toCanvas` paints them all on the same canvas, so
+	 * memory does not grow with the lights.
 	 *
 	 * The cached Gradient is always circular (outer radius =
 	 * `max(radiusX, radiusY)`) — `drawImage`'s non-uniform stretch
@@ -843,9 +842,8 @@ export default class CanvasRenderer extends Renderer {
 			this._lightCache.set(light, entry);
 		}
 		const r2 = entry.radius * 2;
-		// `Gradient.toCanvas` renders into the fixed-resolution shared
-		// `CanvasRenderTarget` (one per engine, reused across all
-		// gradients). `drawImage` with the returned source rect crops the
+		// painted at a fixed size, on the canvas every gradient shares:
+		// `drawImage` with the returned source rect crops the
 		// padding and stretches the circular gradient into the elliptical
 		// bounding box `(light.width × light.height)`.
 		const baked = entry.gradient.toCanvas(this, 0, 0, r2, r2);
@@ -1529,7 +1527,7 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * add a straight line from the current point to the start of the current sub-path, and close it: the two ends are then joined, see {@link lineJoin}. If the shape has only one point, this function does nothing
+	 * add a straight line from the current point to the start of the current sub-path, and close it: the two ends are then joined, see {@link Renderer#lineJoin}. If the shape has only one point, this function does nothing
 	 */
 	closePath() {
 		this.getContext().closePath();
@@ -1976,17 +1974,7 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
-	 * the shape of the corners where two lines meet, as the HTML standard defines
-	 * it for a 2D context:
-	 * - `"miter"`: pointed, the outer edges go on until they cross. A corner so
-	 *   sharp that its tip would be more than 10 times half the line width away
-	 *   is drawn as a bevel.
-	 * - `"round"`: an arc as wide as the line
-	 * - `"bevel"`: cut flat
-	 *
-	 * An outline is joined to its own start only once it is closed, as a
-	 * rectangle and a polygon are, or by `closePath()`.
-	 * @see {@link https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-linejoin}
+	 * the shape of the corners where two lines meet: "miter", "round" or "bevel"
 	 * @type {string}
 	 * @default "miter"
 	 */
@@ -1999,8 +1987,7 @@ export default class CanvasRenderer extends Renderer {
 	 * @internal
 	 */
 	set lineJoin(value) {
-		const context = this._stateContext();
-		context.lineJoin = value;
+		this._stateContext().lineJoin = value;
 	}
 
 	/**

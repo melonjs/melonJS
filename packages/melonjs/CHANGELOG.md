@@ -8,7 +8,7 @@
 - CanvasRenderTarget: `clear()` takes a color to clear to, such as `target.clear("#202020")`
 
 ### Performance
-- Renderer: with WebGL and WebGPU, thick outlines of rectangles and polygons take about **80%** less time to draw (1,000 `strokeRect()` 4 pixels wide: 2.8 to 0.5 ms)
+- Renderer: with WebGL and WebGPU, thick outlines of rectangles and polygons take about **85%** less time to draw (1,000 `strokeRect()` 4 pixels wide: 2.9 to 0.3 ms)
 - InstancedMesh: only the instances that move are measured again. An endless runner that reuses its scenery takes **20 to 35%** less JavaScript time per frame (Raptor Rush: 1.16 to 0.91 ms, Jungle Rabbit: 1.01 to 0.64 ms)
 - WebGL: on a first visit, the shaders take about **35%** less time to compile behind the loading screen, and no longer hold up the page (2.8 to 1.8 s), in Safari and in Chrome and Edge on a computer ([#1990](https://github.com/melonjs/melonJS/issues/1990)) (thanks @fcfim)
 
@@ -28,6 +28,7 @@
 - Renderer: with WebGL and WebGPU, thick curves and paths are smooth, with no gap in their corners, and a translucent outline is not darker there
 - Renderer: with WebGL and WebGPU, `lineJoin` works as with Canvas: `"miter"`, now the default there too, `"round"` or `"bevel"`. Set it to `"round"` for the rounded corners thick rectangles and polygons had
 - Renderer: with WebGL and WebGPU, `setLineDash()` also applies to rectangles, rounded rectangles, ellipses and arcs, and starts again with each part of a path. They were drawn with a solid line
+- Renderer: with WebGPU in Safari, gradients that move or change size no longer flicker, showing the colors of another one
 - Renderer: with WebGL and WebGPU, a path is filled with a gradient. It was filled with black
 - Renderer: with Canvas, `closePath()` closes a path made on `renderer.path2D`, and a thick polygon has its first corner
 - Renderer: the blend modes that need a shader, such as `overlay` or `difference`, draw again after a lost graphics context. What used them was not seen anymore

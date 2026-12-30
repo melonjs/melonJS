@@ -26,22 +26,6 @@ type Shape =
 // a part of its own, such as Shapes.
 export default abstract class GPURenderer extends Renderer {
 	/**
-	 * the shape of the corners where two lines meet, as the HTML standard defines
-	 * it for a 2D context:
-	 * - `"miter"`: pointed, the outer edges go on until they cross. A corner so
-	 *   sharp that its tip would be more than 10 times half the line width away
-	 *   is drawn as a bevel.
-	 * - `"round"`: an arc as wide as the line
-	 * - `"bevel"`: cut flat
-	 *
-	 * An outline is joined to its own start only once it is closed, as a
-	 * rectangle and a polygon are, or by `closePath()`.
-	 * @see {@link https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-linejoin}
-	 * @default "miter"
-	 */
-	lineJoin = "miter";
-
-	/**
 	 * The gradient that fills are drawn with, `null` for a plain color
 	 * @ignore
 	 * @internal
@@ -219,7 +203,7 @@ export default abstract class GPURenderer extends Renderer {
 	}
 
 	/**
-	 * add a straight line from the current point to the start of the current sub-path, and close it: the two ends are then joined, see {@link lineJoin}. If the shape has only one point, this function does nothing
+	 * add a straight line from the current point to the start of the current sub-path, and close it: the two ends are then joined, see {@link Renderer#lineJoin}. If the shape has only one point, this function does nothing
 	 */
 	closePath() {
 		this.path2D.closePath();

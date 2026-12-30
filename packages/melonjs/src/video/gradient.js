@@ -3,35 +3,7 @@ import { colorPool } from "../math/color.ts";
 /**
  * @import {Color} from "../math/color.ts";
  */
-import CanvasRenderTarget from "./rendertarget/canvasrendertarget.js";
-
-/**
- * The gradient bake resolution: gradients are rasterized into a FIXED
- * 256×256 shared target regardless of on-screen size and stretched by the
- * destination quad — a gradient is piecewise-linear between its stops and
- * the GPU interpolates linearly between texels, so a capped bake is
- * visually equivalent to a full-size one. The fixed size means the shared
- * target is allocated exactly once and never resized: every re-bake is a
- * same-size texture update (the cheap path on every backend), and memory
- * is capped at 256 KB instead of growing with the largest gradient drawn.
- * @ignore
- * @internal
- */
-const GRADIENT_BAKE_SIZE = 256;
-
-/**
- * Shared render target for GPU gradient textures.
- * Reused across all Gradient instances to avoid GPU memory leaks.
- * @ignore
- * @internal
- */
-let sharedRenderTarget = null;
-let sharedLastId = -1;
-let sharedLastX = NaN;
-let sharedLastY = NaN;
-let sharedLastW = NaN;
-let sharedLastH = NaN;
-let nextGradientId = 0;
+import { GRADIENT_BAKE_SIZE } from "./gradientbakes.ts";
 
 /**
  * A Gradient object representing a linear or radial gradient fill.
@@ -48,12 +20,6 @@ export class Gradient {
 		 * gradient type
 		 * @type {"linear"|"radial"}
 		 */
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._id = nextGradientId++;
-
 		this.type = type;
 
 		/**
@@ -81,20 +47,12 @@ export class Gradient {
 		this._canvasGradient = undefined;
 
 		/**
-		 * cached gradient render target (for WebGL renderer)
-		 * @type {CanvasRenderTarget|undefined}
+		 * changes with each stop added: what was painted before is out of date
+		 * @type {number}
 		 * @ignore
 		 * @internal
 		 */
-		this._renderTarget = undefined;
-
-		/**
-		 * whether the gradient needs to be regenerated
-		 * @type {boolean}
-		 * @ignore
-		 * @internal
-		 */
-		this._dirty = true;
+		this._revision = 0;
 
 		/**
 		 * cached parsed Color objects for sampling (lazily built)
@@ -123,7 +81,7 @@ export class Gradient {
 			offset,
 			color: typeof color === "string" ? color : color.toRGBA(),
 		});
-		this._dirty = true;
+		this._revision++;
 		this._canvasGradient = undefined;
 		// invalidate parsed Color cache so getColorAt() rebuilds on next call
 		if (this._parsedStops) {
@@ -132,8 +90,6 @@ export class Gradient {
 			}
 			this._parsedStops = null;
 		}
-		// keep _renderTarget alive — the _dirty flag will trigger re-rendering
-		// in toCanvasGradient() / toCanvas(), avoiding a GL texture leak
 		return this;
 	}
 
@@ -156,7 +112,7 @@ export class Gradient {
 	 * ctx.fillRect(0, 0, 64, 64);
 	 */
 	toCanvasGradient(context) {
-		if (this._canvasGradient && !this._dirty) {
+		if (this._canvasGradient) {
 			return this._canvasGradient;
 		}
 
@@ -183,28 +139,23 @@ export class Gradient {
 			this._canvasGradient.addColorStop(stop.offset, stop.color);
 		}
 
-		this._dirty = false;
 		return this._canvasGradient;
 	}
 
 	/**
-	 * Render the gradient into the fixed-resolution shared bake target for
-	 * the given draw rect. Uses the original gradient coordinates so the
-	 * result matches Canvas 2D behavior. Rects larger than the bake target
-	 * are rasterized scaled-down; the destination quad stretches them back,
-	 * which is visually equivalent (linear stop interpolation × linear
-	 * texture filtering). The returned `width`/`height` describe the region
-	 * of the canvas the caller must use as the drawImage SOURCE rect.
-	 * Internal: the bake target is SHARED across every gradient and valid only
-	 * until the next call, which is a renderer implementation detail rather
-	 * than something a caller should reason about. The public way to rasterise
-	 * a gradient is {@link Gradient#toCanvasGradient}.
-	 * @param {Renderer} renderer - the active renderer (used to invalidate the GPU texture)
-	 * @param {number} x - draw rect x
-	 * @param {number} y - draw rect y
-	 * @param {number} width - draw rect width
-	 * @param {number} height - draw rect height
-	 * @returns {{canvas: HTMLCanvasElement|OffscreenCanvas, width: number, height: number}} the shared gradient canvas + the used source-rect size
+	 * Paint the gradient on a canvas of the renderer, at a fixed size, for the
+	 * given area: its coordinates are those of the area, so it matches what
+	 * Canvas draws there. An area larger than the canvas is painted scaled down,
+	 * and drawing the canvas over the area stretches it back.
+	 *
+	 * The canvas is only valid until the next call. The public way to rasterise a
+	 * gradient is {@link Gradient#toCanvasGradient}.
+	 * @param {Renderer} renderer - the renderer it is drawn with
+	 * @param {number} x - left edge of the area
+	 * @param {number} y - top edge of the area
+	 * @param {number} width - width of the area
+	 * @param {number} height - height of the area
+	 * @returns {{canvas: HTMLCanvasElement|OffscreenCanvas, width: number, height: number}} the canvas, and the part of it to draw
 	 * @ignore
 	 * @internal
 	 */
@@ -217,33 +168,13 @@ export class Gradient {
 		const sw = w * sx;
 		const sh = h * sy;
 
-		// skip if this gradient already rendered to the shared target for
-		// this exact rect (the target is fixed-size, so the RECT — not the
-		// canvas dimensions — is the identity of the last bake)
-		if (
-			sharedRenderTarget &&
-			sharedLastId === this._id &&
-			!this._dirty &&
-			sharedLastX === x &&
-			sharedLastY === y &&
-			sharedLastW === w &&
-			sharedLastH === h
-		) {
-			this._renderTarget = sharedRenderTarget;
-			return { canvas: this._renderTarget.canvas, width: sw, height: sh };
+		const { target, painted } = renderer._gradientBakes.get(this, x, y, w, h);
+		const baked = { canvas: target.canvas, width: sw, height: sh };
+		if (painted) {
+			return baked;
 		}
 
-		// the shared target is allocated once and never resized — every
-		// bake is a same-size update, the cheap path on every backend
-		if (!sharedRenderTarget) {
-			sharedRenderTarget = new CanvasRenderTarget(
-				GRADIENT_BAKE_SIZE,
-				GRADIENT_BAKE_SIZE,
-			);
-		}
-		this._renderTarget = sharedRenderTarget;
-
-		const ctx = this._renderTarget.context;
+		const ctx = target.context;
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.clearRect(0, 0, GRADIENT_BAKE_SIZE, GRADIENT_BAKE_SIZE);
 
@@ -285,14 +216,8 @@ export class Gradient {
 		ctx.fillRect(0, 0, GRADIENT_BAKE_SIZE / sx, GRADIENT_BAKE_SIZE / sy);
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-		this._dirty = false;
-		sharedLastId = this._id;
-		sharedLastX = x;
-		sharedLastY = y;
-		sharedLastW = w;
-		sharedLastH = h;
-		this._renderTarget.invalidate(renderer);
-		return { canvas: this._renderTarget.canvas, width: sw, height: sh };
+		target.invalidate(renderer);
+		return baked;
 	}
 
 	/**
