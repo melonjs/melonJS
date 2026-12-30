@@ -1527,6 +1527,8 @@ export default class CanvasRenderer extends Renderer {
 	 */
 	closePath() {
 		this.getContext().closePath();
+		// a path built on `path2D` is the one drawn, when there is one
+		this.path2D.closePath();
 	}
 
 	/**

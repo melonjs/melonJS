@@ -25,6 +25,8 @@
 - ParticleEmitter: particles that start at a scale of 0 grow to their end scale. They were never seen (thanks @Andres-devp)
 - ParticleEmitter: a burst over a sphere or a cone is even. The particles bunched around its axis (thanks @AymericFerreira)
 - Renderer: with WebGL and WebGPU, `setLineDash()` also applies to rectangles, rounded rectangles, ellipses and arcs. They were drawn with a solid line
+- Renderer: with WebGL and WebGPU, a path is filled with a gradient. It was filled with black
+- Renderer: with Canvas, `closePath()` closes a path made on `renderer.path2D`. Its last side was missing
 - Renderer: with Canvas, a thick polygon outline is closed at its first corner. A notch was left there
 - Renderer: the blend modes that need a shader, such as `overlay` or `difference`, draw again after a lost graphics context. What used them was not seen anymore
 - Renderer: with WebGPU, those blend modes are prepared behind the loading screen, as with WebGL. Their first draw did it

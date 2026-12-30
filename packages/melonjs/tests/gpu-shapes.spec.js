@@ -847,100 +847,199 @@ describe.for(GPU_BACKENDS)("Shapes on screen, %s", ([, backend]) => {
 	});
 });
 
-describe.for(GPU_BACKENDS)("Dashed like Canvas, %s", ([, backend]) => {
-	const SIZE = 128;
-	const get = useGPUBackend(backend, SIZE, {
-		failIfMajorPerformanceCaveat: false,
-	});
-	let canvas;
-
-	beforeAll(async () => {
-		canvas = new Application(SIZE, SIZE, {
-			parent: "screen",
-			renderer: video.CANVAS,
-			consoleHeader: false,
+describe.for(GPU_BACKENDS)(
+	"Outlines and paths like Canvas, %s",
+	([, backend]) => {
+		const SIZE = 128;
+		const get = useGPUBackend(backend, SIZE, {
+			failIfMajorPerformanceCaveat: false,
 		});
-		await canvas.init();
-	});
+		let canvas;
 
-	afterAll(() => {
-		canvas?.destroy();
-	});
+		beforeAll(async () => {
+			canvas = new Application(SIZE, SIZE, {
+				parent: "screen",
+				renderer: video.CANVAS,
+				consoleHeader: false,
+			});
+			await canvas.init();
+		});
 
-	const OUTLINES = {
-		strokeLine: [10, 20, 118, 100],
-		strokeRect: [16, 16, 96, 90],
-		strokeRoundRect: [16, 16, 96, 90, 28],
-		strokeEllipse: [64, 64, 50, 34],
-		strokeArc: [64, 64, 48, 0.5, 5, false],
-		strokePolygon: [
-			new Polygon(16, 16, [
-				{ x: 0, y: 0 },
-				{ x: 96, y: 10 },
-				{ x: 50, y: 90 },
-			]),
-		],
-	};
-	it("a thick polygon has its first corner, like the others", async (ctx) => {
-		for (const renderer of [canvas.renderer, get(ctx)]) {
-			renderer.save();
-			if (renderer !== canvas.renderer) {
-				renderer.projectionMatrix.ortho(0, SIZE, SIZE, 0, -1000, 1000);
-				renderer.setProjection(renderer.projectionMatrix);
-			}
-			renderer.clearColor("#000000", true);
-			renderer.setColor("#ffffff");
-			renderer.lineWidth = 12;
-			renderer.strokePolygon(new Rect(20, 20, 80, 80));
-			renderer.lineWidth = 1;
-			renderer.restore();
-			const { data } = await grabFrame(renderer);
-			for (const [x, y] of [
-				[17, 17],
-				[102, 17],
-				[102, 102],
-				[17, 102],
-			]) {
-				expect(data[(y * SIZE + x) * 4]).toBeGreaterThan(200);
-			}
-		}
-	});
+		afterAll(() => {
+			canvas?.destroy();
+		});
 
-	it.for(
-		Object.keys(OUTLINES).flatMap((name) => {
-			return [
-				[name, [22, 14]],
-				[name, [9]],
-				[name, []],
-			];
-		}),
-	)("%s, %o", async ([name, dash], ctx) => {
-		const frames = [];
-		for (const renderer of [canvas.renderer, get(ctx)]) {
-			renderer.save();
-			if (renderer !== canvas.renderer) {
-				renderer.projectionMatrix.ortho(0, SIZE, SIZE, 0, -1000, 1000);
-				renderer.setProjection(renderer.projectionMatrix);
+		const OUTLINES = {
+			strokeLine: [10, 20, 118, 100],
+			strokeRect: [16, 16, 96, 90],
+			strokeRoundRect: [16, 16, 96, 90, 28],
+			strokeEllipse: [64, 64, 50, 34],
+			strokeArc: [64, 64, 48, 0.5, 5, false],
+			strokePolygon: [
+				new Polygon(16, 16, [
+					{ x: 0, y: 0 },
+					{ x: 96, y: 10 },
+					{ x: 50, y: 90 },
+				]),
+			],
+		};
+		/** the same drawing by Canvas and by the backend, as pixels */
+		const both = async (ctx, draw) => {
+			const frames = [];
+			for (const renderer of [canvas.renderer, get(ctx)]) {
+				renderer.save();
+				if (renderer !== canvas.renderer) {
+					renderer.projectionMatrix.ortho(0, SIZE, SIZE, 0, -1000, 1000);
+					renderer.setProjection(renderer.projectionMatrix);
+				}
+				renderer.clearColor("#000000", true);
+				draw(renderer);
+				renderer.lineWidth = 1;
+				renderer.restore();
+				const { data } = await grabFrame(renderer);
+				frames.push((x, y) => {
+					return [...data.slice((y * SIZE + x) * 4, (y * SIZE + x) * 4 + 3)];
+				});
 			}
-			renderer.clearColor("#000000", true);
-			renderer.setColor("#ffffff");
-			renderer.lineWidth = 8;
-			renderer.lineJoin = "round";
-			renderer.setLineDash(dash);
-			renderer[name](...OUTLINES[name]);
-			renderer.setLineDash([]);
-			renderer.lineWidth = 1;
-			renderer.restore();
-			frames.push((await grabFrame(renderer)).data);
-		}
-		let drawn = 0;
-		let wrong = 0;
-		for (let i = 0; i < frames[0].length; i += 4) {
-			drawn += frames[0][i] > 230 ? 1 : 0;
-			// clearly there on one and not on the other, past the edges
-			wrong += Math.abs(frames[0][i] - frames[1][i]) > 200 ? 1 : 0;
-		}
-		expect(drawn).toBeGreaterThan(300);
-		expect(wrong / drawn).toBeLessThan(0.04);
-	});
-});
+			return frames;
+		};
+
+		it("a path is filled with a gradient, holes left out", async (ctx) => {
+			const frames = await both(ctx, (renderer) => {
+				const paint = renderer.createLinearGradient(14, 0, 114, 0);
+				paint.addColorStop(0, "#ff0000");
+				paint.addColorStop(1, "#0000ff");
+				renderer.setColor(paint);
+				renderer.beginPath();
+				renderer.path2D.arc(64, 64, 50, 0, Math.PI * 2);
+				renderer.path2D.moveTo(84, 64);
+				renderer.path2D.arc(64, 64, 20, 0, Math.PI * 2, true);
+				renderer.fill();
+			});
+			for (const at of frames) {
+				const [red, , blue] = at(20, 64);
+				expect(red).toBeGreaterThan(200);
+				expect(blue).toBeLessThan(55);
+				const [red2, , blue2] = at(108, 64);
+				expect(red2).toBeLessThan(55);
+				expect(blue2).toBeGreaterThan(200);
+				expect(at(64, 64)).toEqual([0, 0, 0]);
+				expect(at(4, 4)).toEqual([0, 0, 0]);
+			}
+		});
+
+		it("a path is filled with a color again after a gradient", async (ctx) => {
+			const frames = await both(ctx, (renderer) => {
+				const paint = renderer.createLinearGradient(0, 0, 128, 0);
+				paint.addColorStop(0, "#ff0000");
+				paint.addColorStop(1, "#ff0000");
+				for (const [color, y] of [
+					[paint, 10],
+					["#00ff00", 70],
+				]) {
+					renderer.setColor(color);
+					renderer.beginPath();
+					renderer.path2D.rect(20, y, 80, 40);
+					renderer.fill();
+				}
+			});
+			for (const at of frames) {
+				expect(at(60, 30)).toEqual([255, 0, 0]);
+				expect(at(60, 90)).toEqual([0, 255, 0]);
+			}
+		});
+
+		it("nothing is drawn of an empty path with a gradient", async (ctx) => {
+			const [, at] = await both(ctx, (renderer) => {
+				const paint = renderer.createLinearGradient(0, 0, 128, 0);
+				paint.addColorStop(0, "#ff0000");
+				paint.addColorStop(1, "#ff0000");
+				renderer.setColor(paint);
+				renderer.beginPath();
+				renderer.fill();
+			});
+			expect(at(64, 64)).toEqual([0, 0, 0]);
+		});
+
+		it("closePath() closes a path made on path2D", async (ctx) => {
+			const frames = await both(ctx, (renderer) => {
+				renderer.setColor("#ffffff");
+				renderer.lineWidth = 6;
+				renderer.beginPath();
+				renderer.path2D.moveTo(20, 20);
+				renderer.path2D.lineTo(108, 20);
+				renderer.path2D.lineTo(108, 108);
+				renderer.closePath();
+				renderer.stroke();
+			});
+			for (const at of frames) {
+				// the middle of the side that closes it
+				expect(at(64, 64)[0]).toBeGreaterThan(200);
+				expect(at(40, 90)[0]).toBe(0);
+			}
+		});
+
+		it("a thick polygon has its first corner, like the others", async (ctx) => {
+			for (const renderer of [canvas.renderer, get(ctx)]) {
+				renderer.save();
+				if (renderer !== canvas.renderer) {
+					renderer.projectionMatrix.ortho(0, SIZE, SIZE, 0, -1000, 1000);
+					renderer.setProjection(renderer.projectionMatrix);
+				}
+				renderer.clearColor("#000000", true);
+				renderer.setColor("#ffffff");
+				renderer.lineWidth = 12;
+				renderer.strokePolygon(new Rect(20, 20, 80, 80));
+				renderer.lineWidth = 1;
+				renderer.restore();
+				const { data } = await grabFrame(renderer);
+				for (const [x, y] of [
+					[17, 17],
+					[102, 17],
+					[102, 102],
+					[17, 102],
+				]) {
+					expect(data[(y * SIZE + x) * 4]).toBeGreaterThan(200);
+				}
+			}
+		});
+
+		it.for(
+			Object.keys(OUTLINES).flatMap((name) => {
+				return [
+					[name, [22, 14]],
+					[name, [9]],
+					[name, []],
+				];
+			}),
+		)("%s, %o", async ([name, dash], ctx) => {
+			const frames = [];
+			for (const renderer of [canvas.renderer, get(ctx)]) {
+				renderer.save();
+				if (renderer !== canvas.renderer) {
+					renderer.projectionMatrix.ortho(0, SIZE, SIZE, 0, -1000, 1000);
+					renderer.setProjection(renderer.projectionMatrix);
+				}
+				renderer.clearColor("#000000", true);
+				renderer.setColor("#ffffff");
+				renderer.lineWidth = 8;
+				renderer.lineJoin = "round";
+				renderer.setLineDash(dash);
+				renderer[name](...OUTLINES[name]);
+				renderer.setLineDash([]);
+				renderer.lineWidth = 1;
+				renderer.restore();
+				frames.push((await grabFrame(renderer)).data);
+			}
+			let drawn = 0;
+			let wrong = 0;
+			for (let i = 0; i < frames[0].length; i += 4) {
+				drawn += frames[0][i] > 230 ? 1 : 0;
+				// clearly there on one and not on the other, past the edges
+				wrong += Math.abs(frames[0][i] - frames[1][i]) > 200 ? 1 : 0;
+			}
+			expect(drawn).toBeGreaterThan(300);
+			expect(wrong / drawn).toBeLessThan(0.04);
+		});
+	},
+);

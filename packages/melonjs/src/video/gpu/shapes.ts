@@ -105,10 +105,20 @@ export default class Shapes {
 	}
 
 	fillPath() {
-		this.#selectBatcher().drawVertices(
-			"triangle-list",
-			this.#renderer.path2D.triangulatePath(),
-		);
+		const renderer = this.#renderer;
+		const path = renderer.path2D;
+		const drawShape = () => {
+			this.#selectBatcher().drawVertices(
+				"triangle-list",
+				path.triangulatePath(),
+			);
+		};
+		if (renderer.currentGradient && path.points.length > 0) {
+			const [x, y, width, height] = pointsBox(path.points);
+			renderer.gradientMask(drawShape, x, y, width, height);
+		} else {
+			drawShape();
+		}
 	}
 
 	strokeLine(startX: number, startY: number, endX: number, endY: number) {
