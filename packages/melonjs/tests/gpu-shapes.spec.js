@@ -19,12 +19,11 @@ import { grabFrame } from "./helpers/pixels.js";
 
 /** the shape and path methods, which the GPU renderers have in common */
 const METHODS = [
-	...["stroke", "fill", "beginPath", "closePath", "moveTo", "lineTo"],
-	...["quadraticCurveTo", "bezierCurveTo", "arcTo", "rect", "roundRect"],
-	...["strokeLine", "fillLine", "strokeRect", "fillRect"],
+	...["stroke", "beginPath", "closePath", "moveTo", "lineTo"],
+	...["quadraticCurveTo", "bezierCurveTo", "arcTo", "arc", "ellipse"],
+	...["rect", "roundRect", "strokeLine", "strokeRect", "fillRect"],
 	...["strokeRoundRect", "fillRoundRect", "strokeArc", "fillArc"],
 	...["strokeEllipse", "fillEllipse", "strokePolygon", "fillPolygon"],
-	...["strokePoint", "fillPoint"],
 ];
 
 const SQUARE = [
@@ -75,9 +74,8 @@ function recorder({ lineWidth = 1, lineDash = [], gradient = null } = {}) {
 	const draws = [];
 	const renderer = {
 		path2D: new Path2D(),
-		renderState: { lineDash },
+		renderState: { lineDash, currentGradient: gradient },
 		lineWidth,
-		currentGradient: gradient,
 		setBatcher(name) {
 			log.push(`batcher:${name}`);
 			return {
@@ -103,24 +101,17 @@ function recorder({ lineWidth = 1, lineDash = [], gradient = null } = {}) {
 		translate(x, y) {
 			log.push(`translate:${x + 0},${y + 0}`);
 		},
-		gradientMask(drawShape, ...box) {
-			log.push(`mask:${box.join()}`);
-			this.currentGradient = null;
+		gradientMask(drawShape, drawInside) {
+			log.push("mask");
 			drawShape();
-			this.currentGradient = gradient;
 			log.push("masked");
+			drawInside();
 		},
 		drawImage(...args) {
 			log.push(`image:${args.slice(1).join()}`);
 		},
 	};
-	const shapes = new Shapes(renderer);
-	for (const name of ["fillArc", "fillEllipse", "fillRoundRect"]) {
-		renderer[name] = (...args) => {
-			shapes[name](...args);
-		};
-	}
-	return { shapes, renderer, log, draws };
+	return { shapes: new Shapes(renderer), renderer, log, draws };
 }
 
 describe("The shapes of the GPU renderers are written once", () => {
@@ -396,9 +387,9 @@ describe("Shapes", () => {
 		expect(areaOf(draws[0].verts)).toBeCloseTo(1600 - 600);
 		expect(JSON.stringify(cup.points)).toBe(before);
 		expect(log).toEqual([
-			"batcher:primitive",
 			"translate:100,50",
 			"snap:0,0,40,40",
+			"batcher:primitive",
 			"draw:triangle-list",
 			"end:snapped",
 			"translate:-100,-50",
@@ -425,27 +416,33 @@ describe("Shapes", () => {
 	});
 
 	describe("mask a gradient with the shape, over its own box", () => {
-		const gradient = {};
+		// painted on a canvas that is then drawn as an image
+		const gradient = {
+			toCanvas() {
+				return { canvas: "canvas", width: 1, height: 1 };
+			},
+		};
 		it.for([
-			["fillArc", [50, 40, 10, 0, 3, false], "mask:40,30,20,20"],
-			["fillEllipse", [50, 40, 10, 5], "mask:40,35,20,10"],
-			["fillRoundRect", [5, 6, 30, 20, 4], "mask:5,6,30,20"],
-			["fillPolygon", [new Polygon(100, 50, SQUARE)], "mask:0,0,10,10"],
-		])("%s", ([name, args, mask]) => {
-			const { shapes, renderer, log, draws } = recorder({ gradient });
+			["fillArc", [50, 40, 10, 0, 3, false], "image:0,0,1,1,40,30,20,20"],
+			["fillEllipse", [50, 40, 10, 5], "image:0,0,1,1,40,35,20,10"],
+			["fillRoundRect", [5, 6, 30, 20, 4], "image:0,0,1,1,5,6,30,20"],
+			[
+				"fillPolygon",
+				[new Polygon(100, 50, SQUARE)],
+				"image:0,0,1,1,0,0,10,10",
+			],
+		])("%s", ([name, args, image]) => {
+			const { shapes, log, draws } = recorder({ gradient });
 			shapes[name](...args);
 			const plain = recorder();
 			plain.shapes[name](...args);
-			// drawn once, inside the mask, as it is in a plain color
+			// drawn once, as it is in a plain color, then the gradient through it
 			expect(draws).toEqual(plain.draws);
-			expect(log).toContain(mask);
-			expect(log.indexOf("draw:triangle-list")).toBeGreaterThan(
-				log.indexOf(mask),
-			);
-			expect(log.indexOf("draw:triangle-list")).toBeLessThan(
-				log.indexOf("masked"),
-			);
-			expect(renderer.currentGradient).toBe(gradient);
+			expect(
+				log.filter((entry) => {
+					return /mask|draw|image/.test(entry);
+				}),
+			).toEqual(["mask", "draw:triangle-list", "masked", image]);
 		});
 
 		it("which a polygon does on whole pixels, mask and fill alike", () => {
@@ -454,10 +451,11 @@ describe("Shapes", () => {
 			expect(log).toEqual([
 				"translate:100,50",
 				"snap:0,0,10,10",
-				"mask:0,0,10,10",
+				"mask",
 				"batcher:primitive",
 				"draw:triangle-list",
 				"masked",
+				"image:0,0,1,1,0,0,10,10",
 				"end:snapped",
 				"translate:-100,-50",
 			]);

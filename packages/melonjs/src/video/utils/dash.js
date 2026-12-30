@@ -1,3 +1,5 @@
+import { isSamePoint } from "../../geometries/point.ts";
+
 // pre-allocated scratch arrays to avoid per-frame allocations
 const _dashPathResult = [];
 const _dashPathClosed = [];
@@ -98,12 +100,15 @@ export function dashPath(pts, pattern, subPaths = [], closed = []) {
 				resultClosed.push(outline, resultLen);
 			} else if (
 				resultLen > outline &&
-				meet(result[resultLen - 1], pts[i + 1])
+				isSamePoint(result[resultLen - 1], pts[i + 1])
 			) {
 				// the last dash goes on into the first, round the corner where
 				// the outline starts: list it right before
 				let first = resultLen - 2;
-				while (first > outline && meet(result[first - 1], result[first])) {
+				while (
+					first > outline &&
+					isSamePoint(result[first - 1], result[first])
+				) {
 					first -= 2;
 				}
 				const dash = result.splice(first, resultLen - first);
@@ -113,79 +118,4 @@ export function dashPath(pts, pattern, subPaths = [], closed = []) {
 	}
 	result.length = resultLen;
 	return { points: result, closed: resultClosed };
-}
-
-/**
- * Whether two points are the same one, give or take a rounding error.
- * @param {{x: number, y: number}} a - a point
- * @param {{x: number, y: number}} b - another one
- * @returns {boolean} true if they are
- */
-export function meet(a, b) {
-	const dx = a.x - b.x;
-	const dy = a.y - b.y;
-	return dx * dx + dy * dy < 1e-6;
-}
-
-/**
- * Split a single line segment into dashed sub-segments.
- * @param {number} x0 - start x
- * @param {number} y0 - start y
- * @param {number} x1 - end x
- * @param {number} y1 - end y
- * @param {number[]} pattern - dash pattern [on, off, on, off, ...]
- * @returns {Array<{x: number, y: number}>} pairs of start/end points for visible segments
- */
-export function dashSegments(x0, y0, x1, y1, pattern) {
-	const dx = x1 - x0;
-	const dy = y1 - y0;
-	const lineLen = Math.sqrt(dx * dx + dy * dy);
-	if (lineLen === 0 || pattern.length === 0) {
-		return [
-			{ x: x0, y: y0 },
-			{ x: x1, y: y1 },
-		];
-	}
-
-	const nx = dx / lineLen;
-	const ny = dy / lineLen;
-	// bail out if pattern has no positive values (would loop forever)
-	if (
-		!pattern.some((v) => {
-			return v > 0;
-		})
-	) {
-		return [
-			{ x: x0, y: y0 },
-			{ x: x1, y: y1 },
-		];
-	}
-
-	const segments = [];
-	let dist = 0;
-	let patIdx = 0;
-	let drawing = true;
-
-	while (dist < lineLen) {
-		const dashLen = pattern[patIdx % pattern.length];
-		if (dashLen <= 0) {
-			patIdx++;
-			drawing = !drawing;
-			continue;
-		}
-		const segEnd = Math.min(dist + dashLen, lineLen);
-
-		if (drawing) {
-			segments.push(
-				{ x: x0 + nx * dist, y: y0 + ny * dist },
-				{ x: x0 + nx * segEnd, y: y0 + ny * segEnd },
-			);
-		}
-
-		dist = segEnd;
-		drawing = !drawing;
-		patIdx++;
-	}
-
-	return segments;
 }

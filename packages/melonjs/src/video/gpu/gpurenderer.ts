@@ -6,7 +6,6 @@ import type { Rect } from "../../geometries/rectangle.ts";
 import type { RoundRect } from "../../geometries/roundrect.ts";
 import type { Sphere } from "../../geometries/sphere.ts";
 import type { Bounds } from "../../physics/bounds.ts";
-import type { Gradient } from "../gradient.js";
 import GradientBakes from "../gradientbakes.ts";
 import Renderer from "../renderer.js";
 import type { Batcher } from "./batcher.js";
@@ -29,13 +28,6 @@ const MAX_GRADIENTS = 64;
 // It stays thin: the public methods and the state they share. The work is left to
 // a part of its own, such as Shapes.
 export default abstract class GPURenderer extends Renderer {
-	/**
-	 * The gradient that fills are drawn with, `null` for a plain color
-	 * @ignore
-	 * @internal
-	 */
-	currentGradient: Gradient | null = null;
-
 	/**
 	 * The number of the current frame, one more each time it is cleared
 	 * @ignore
@@ -71,29 +63,15 @@ export default abstract class GPURenderer extends Renderer {
 	abstract setBatcher(name?: string): Batcher;
 
 	/**
-	 * Fill a shape with the current gradient: mark its pixels, then draw the
-	 * gradient over them, through `fillRect`.
-	 * @param drawShape - draws the shape in a plain color, called once or twice
-	 * @param x - left edge of the area the gradient covers
-	 * @param y - top edge of that area
-	 * @param width - its width
-	 * @param height - its height
+	 * Draw something where a shape is, and nowhere else: mark the pixels of the
+	 * shape, then draw over them. How to mark them is up to the graphics API.
+	 * @param drawShape - draws the shape, in any color, called once or twice
+	 * @param drawInside - draws what shows through it
 	 * @ignore
 	 * @internal
 	 */
-	abstract gradientMask(
-		drawShape: () => void,
-		x: number,
-		y: number,
-		width: number,
-		height: number,
-	): void;
+	abstract gradientMask(drawShape: () => void, drawInside: () => void): void;
 
-	/**
-	 * stroke the given shape or the current defined path
-	 * @param shape - a shape object to stroke
-	 * @param fill - fill the shape with the current color if true
-	 */
 	override stroke(shape?: Shape, fill?: boolean) {
 		if (shape !== undefined) {
 			// calls the method of that shape, `strokeRect`, `fillPolygon`…
@@ -105,75 +83,23 @@ export default abstract class GPURenderer extends Renderer {
 		}
 	}
 
-	/**
-	 * fill the given shape or the current defined path
-	 * @param shape - a shape object to fill
-	 */
-	override fill(shape?: Shape) {
-		this.stroke(shape, true);
-	}
-
-	/**
-	 * starts a new path by emptying the list of sub-paths. Call this method when you want to create a new path
-	 * @example
-	 * // First path
-	 * renderer.beginPath();
-	 * renderer.setColor("blue");
-	 * renderer.moveTo(20, 20);
-	 * renderer.lineTo(200, 20);
-	 * renderer.stroke();
-	 * // Second path
-	 * renderer.beginPath();
-	 * renderer.setColor("green");
-	 * renderer.moveTo(20, 20);
-	 * renderer.lineTo(120, 120);
-	 * renderer.stroke();
-	 */
-	beginPath() {
+	override beginPath() {
 		this.path2D.beginPath();
 	}
 
-	/**
-	 * begins a new sub-path at the point specified by the given (x, y) coordinates.
-	 * @param x - The x axis of the point.
-	 * @param y - The y axis of the point.
-	 */
-	moveTo(x: number, y: number) {
+	override moveTo(x: number, y: number) {
 		this.path2D.moveTo(x, y);
 	}
 
-	/**
-	 * adds a straight line to the current sub-path by connecting the sub-path's last point to the specified (x, y) coordinates.
-	 * @param x - x axis of the coordinate for the end point.
-	 * @param y - y axis of the coordinate for the end point.
-	 */
-	lineTo(x: number, y: number) {
+	override lineTo(x: number, y: number) {
 		this.path2D.lineTo(x, y);
 	}
 
-	/**
-	 * Adds a quadratic Bezier curve to the current sub-path.
-	 * The curve is tessellated into line segments.
-	 * @param cpx - The x-axis coordinate of the control point.
-	 * @param cpy - The y-axis coordinate of the control point.
-	 * @param x - The x-axis coordinate of the end point.
-	 * @param y - The y-axis coordinate of the end point.
-	 */
-	quadraticCurveTo(cpx: number, cpy: number, x: number, y: number) {
+	override quadraticCurveTo(cpx: number, cpy: number, x: number, y: number) {
 		this.path2D.quadraticCurveTo(cpx, cpy, x, y);
 	}
 
-	/**
-	 * Adds a cubic Bezier curve to the current sub-path.
-	 * The curve is tessellated into line segments.
-	 * @param cp1x - The x-axis coordinate of the first control point.
-	 * @param cp1y - The y-axis coordinate of the first control point.
-	 * @param cp2x - The x-axis coordinate of the second control point.
-	 * @param cp2y - The y-axis coordinate of the second control point.
-	 * @param x - The x-axis coordinate of the end point.
-	 * @param y - The y-axis coordinate of the end point.
-	 */
-	bezierCurveTo(
+	override bezierCurveTo(
 		cp1x: number,
 		cp1y: number,
 		cp2x: number,
@@ -184,39 +110,45 @@ export default abstract class GPURenderer extends Renderer {
 		this.path2D.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y);
 	}
 
-	/**
-	 * Adds a circular arc to the current sub-path, using the given control points and radius.
-	 * The arc is tessellated into line segments.
-	 * @param x1 - The x-axis coordinate of the first control point.
-	 * @param y1 - The y-axis coordinate of the first control point.
-	 * @param x2 - The x-axis coordinate of the second control point.
-	 * @param y2 - The y-axis coordinate of the second control point.
-	 * @param radius - The arc's radius. Must be non-negative.
-	 */
-	arcTo(x1: number, y1: number, x2: number, y2: number, radius: number) {
+	override arcTo(
+		x1: number,
+		y1: number,
+		x2: number,
+		y2: number,
+		radius: number,
+	) {
 		this.path2D.arcTo(x1, y1, x2, y2, radius);
 	}
 
-	/**
-	 * creates a rectangular path whose starting point is at (x, y) and whose size is specified by width and height.
-	 * @param x - The x axis of the coordinate for the rectangle starting point.
-	 * @param y - The y axis of the coordinate for the rectangle starting point.
-	 * @param width - The rectangle's width.
-	 * @param height - The rectangle's height.
-	 */
-	rect(x: number, y: number, width: number, height: number) {
+	override arc(
+		x: number,
+		y: number,
+		radius: number,
+		start: number,
+		end: number,
+		antiClockwise = false,
+	) {
+		this.path2D.arc(x, y, radius, start, end, antiClockwise);
+	}
+
+	override ellipse(
+		x: number,
+		y: number,
+		w: number,
+		h: number,
+		rotation: number,
+		start: number,
+		end: number,
+		antiClockwise = false,
+	) {
+		this.path2D.ellipse(x, y, w, h, rotation, start, end, antiClockwise);
+	}
+
+	override rect(x: number, y: number, width: number, height: number) {
 		this.path2D.rect(x, y, width, height);
 	}
 
-	/**
-	 * adds a rounded rectangle to the current path.
-	 * @param x - The x axis of the coordinate for the rectangle starting point.
-	 * @param y - The y axis of the coordinate for the rectangle starting point.
-	 * @param width - The rectangle's width.
-	 * @param height - The rectangle's height.
-	 * @param radii - The corner radius.
-	 */
-	roundRect(
+	override roundRect(
 		x: number,
 		y: number,
 		width: number,
@@ -226,20 +158,10 @@ export default abstract class GPURenderer extends Renderer {
 		this.path2D.roundRect(x, y, width, height, radii);
 	}
 
-	/**
-	 * add a straight line from the current point to the start of the current sub-path, and close it: the two ends are then joined, see {@link Renderer#lineJoin}. If the shape has only one point, this function does nothing
-	 */
-	closePath() {
+	override closePath() {
 		this.path2D.closePath();
 	}
 
-	/**
-	 * Stroke a line of the given two points
-	 * @param startX - the start x coordinate
-	 * @param startY - the start y coordinate
-	 * @param endX - the end x coordinate
-	 * @param endY - the end y coordinate
-	 */
 	override strokeLine(
 		startX: number,
 		startY: number,
@@ -249,25 +171,6 @@ export default abstract class GPURenderer extends Renderer {
 		this._shapes.strokeLine(startX, startY, endX, endY);
 	}
 
-	/**
-	 * Fill a line of the given two points
-	 * @param startX - the start x coordinate
-	 * @param startY - the start y coordinate
-	 * @param endX - the end x coordinate
-	 * @param endY - the end y coordinate
-	 */
-	fillLine(startX: number, startY: number, endX: number, endY: number) {
-		this.strokeLine(startX, startY, endX, endY);
-	}
-
-	/**
-	 * Draw a stroke rectangle at the specified coordinates
-	 * @param x - x axis of the coordinate for the rectangle starting point.
-	 * @param y - y axis of the coordinate for the rectangle starting point.
-	 * @param width - The rectangle's width.
-	 * @param height - The rectangle's height.
-	 * @param fill - also fill the shape with the current color if true
-	 */
 	override strokeRect(
 		x: number,
 		y: number,
@@ -282,27 +185,11 @@ export default abstract class GPURenderer extends Renderer {
 		}
 	}
 
-	/**
-	 * Draw a filled rectangle at the specified coordinates
-	 * @param x - x axis of the coordinate for the rectangle starting point.
-	 * @param y - y axis of the coordinate for the rectangle starting point.
-	 * @param width - The rectangle's width.
-	 * @param height - The rectangle's height.
-	 */
 	override fillRect(x: number, y: number, width: number, height: number) {
 		this._shapes.fillRect(x, y, width, height);
 	}
 
-	/**
-	 * Stroke a rounded rectangle at the specified coordinates
-	 * @param x - x axis of the coordinate for the rounded rectangle starting point.
-	 * @param y - y axis of the coordinate for the rounded rectangle starting point.
-	 * @param width - The rounded rectangle's width.
-	 * @param height - The rounded rectangle's height.
-	 * @param radius - The rounded corner's radius.
-	 * @param fill - also fill the shape with the current color if true
-	 */
-	strokeRoundRect(
+	override strokeRoundRect(
 		x: number,
 		y: number,
 		width: number,
@@ -317,15 +204,7 @@ export default abstract class GPURenderer extends Renderer {
 		}
 	}
 
-	/**
-	 * Draw a rounded filled rectangle at the specified coordinates
-	 * @param x - x axis of the coordinate for the rounded rectangle starting point.
-	 * @param y - y axis of the coordinate for the rounded rectangle starting point.
-	 * @param width - The rounded rectangle's width.
-	 * @param height - The rounded rectangle's height.
-	 * @param radius - The rounded corner's radius.
-	 */
-	fillRoundRect(
+	override fillRoundRect(
 		x: number,
 		y: number,
 		width: number,
@@ -335,17 +214,7 @@ export default abstract class GPURenderer extends Renderer {
 		this._shapes.fillRoundRect(x, y, width, height, radius);
 	}
 
-	/**
-	 * Stroke an arc at the specified coordinates with given radius, start and end points
-	 * @param x - arc center point x-axis
-	 * @param y - arc center point y-axis
-	 * @param radius - arc radius
-	 * @param start - start angle in radians
-	 * @param end - end angle in radians
-	 * @param antiClockwise - draw arc anti-clockwise
-	 * @param fill - also fill the shape with the current color if true
-	 */
-	strokeArc(
+	override strokeArc(
 		x: number,
 		y: number,
 		radius: number,
@@ -361,18 +230,7 @@ export default abstract class GPURenderer extends Renderer {
 		}
 	}
 
-	/**
-	 * Fill an arc at the specified coordinates with given radius, start and end points.
-	 * The angles are read like `CanvasRenderingContext2D.arc`: an end before
-	 * the start wraps round, and a span of 2π or more is the whole circle.
-	 * @param x - arc center point x-axis
-	 * @param y - arc center point y-axis
-	 * @param radius - arc radius
-	 * @param start - start angle in radians
-	 * @param end - end angle in radians
-	 * @param antiClockwise - draw arc anti-clockwise
-	 */
-	fillArc(
+	override fillArc(
 		x: number,
 		y: number,
 		radius: number,
@@ -383,14 +241,6 @@ export default abstract class GPURenderer extends Renderer {
 		this._shapes.fillArc(x, y, radius, start, end, antiClockwise);
 	}
 
-	/**
-	 * Stroke an ellipse at the specified coordinates with given radius
-	 * @param x - ellipse center point x-axis
-	 * @param y - ellipse center point y-axis
-	 * @param w - horizontal radius of the ellipse
-	 * @param h - vertical radius of the ellipse
-	 * @param fill - also fill the shape with the current color if true
-	 */
 	override strokeEllipse(
 		x: number,
 		y: number,
@@ -405,23 +255,11 @@ export default abstract class GPURenderer extends Renderer {
 		}
 	}
 
-	/**
-	 * Fill an ellipse at the specified coordinates with given radius
-	 * @param x - ellipse center point x-axis
-	 * @param y - ellipse center point y-axis
-	 * @param w - horizontal radius of the ellipse
-	 * @param h - vertical radius of the ellipse
-	 */
 	override fillEllipse(x: number, y: number, w: number, h: number) {
 		this._shapes.fillEllipse(x, y, w, h);
 	}
 
-	/**
-	 * Stroke a Polygon on the screen with a specified color
-	 * @param poly - the shape to draw
-	 * @param fill - also fill the shape with the current color if true
-	 */
-	strokePolygon(poly: Polygon, fill = false) {
+	override strokePolygon(poly: Polygon, fill = false) {
 		if (fill) {
 			this.fillPolygon(poly);
 		} else {
@@ -429,29 +267,7 @@ export default abstract class GPURenderer extends Renderer {
 		}
 	}
 
-	/**
-	 * Fill a Polygon on the screen
-	 * @param poly - the shape to draw
-	 */
-	fillPolygon(poly: Polygon) {
+	override fillPolygon(poly: Polygon) {
 		this._shapes.fillPolygon(poly);
-	}
-
-	/**
-	 * Stroke a Point at the specified coordinates
-	 * @param x - x axis of the coordinate for the point.
-	 * @param y - y axis of the coordinate for the point.
-	 */
-	strokePoint(x: number, y: number) {
-		this.strokeLine(x, y, x + 1, y + 1);
-	}
-
-	/**
-	 * Draw a point at the specified coordinates
-	 * @param x - x axis of the coordinate for the point.
-	 * @param y - y axis of the coordinate for the point.
-	 */
-	fillPoint(x: number, y: number) {
-		this.strokePoint(x, y);
 	}
 }

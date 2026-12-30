@@ -3,16 +3,8 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import {
-	type CanvasRenderer,
-	Polygon,
-	Rect,
-	RoundRect,
-	Tween,
-	type WebGLRenderer,
-} from "melonjs";
+import { Polygon, Rect, type Renderer, RoundRect, Tween } from "melonjs";
 
-export type Renderer = WebGLRenderer | CanvasRenderer;
 export type Paint = "fill" | "stroke";
 
 export interface Primitive {
@@ -129,8 +121,8 @@ export const PRIMITIVES: Primitive[] = [
 			// (never quite shut: the sharper a corner, the longer its miter)
 			const mouth = 0.55 + 0.25 * Math.sin(time * 4);
 			renderer.beginPath();
-			renderer.path2D.moveTo(0, 0);
-			renderer.path2D.arc(0, 0, 32, mouth, Math.PI * 2 - mouth);
+			renderer.moveTo(0, 0);
+			renderer.arc(0, 0, 32, mouth, Math.PI * 2 - mouth);
 			renderer.closePath();
 			renderer[paint]();
 		},
@@ -161,9 +153,9 @@ export const PRIMITIVES: Primitive[] = [
 			// a second part is a hole, drawn the other way round
 			const hole = 16 + 7 * Math.sin(time * 2);
 			renderer.beginPath();
-			renderer.path2D.arc(0, 0, 33, 0, Math.PI * 2);
-			renderer.path2D.moveTo(hole, 0);
-			renderer.path2D.arc(0, 0, hole, 0, Math.PI * 2, true);
+			renderer.arc(0, 0, 33, 0, Math.PI * 2);
+			renderer.moveTo(hole, 0);
+			renderer.arc(0, 0, hole, 0, Math.PI * 2, true);
 			renderer[paint]();
 		},
 	},

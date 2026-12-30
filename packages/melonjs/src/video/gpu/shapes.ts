@@ -1,5 +1,6 @@
 import type { Polygon } from "../../geometries/polygon.ts";
-import { dashPath, dashSegments } from "../utils/dash.js";
+import type { Gradient } from "../gradient.js";
+import { dashPath } from "../utils/dash.js";
 import { pointsBox } from "../utils/pixel_snap.js";
 import {
 	arcSweep,
@@ -62,20 +63,17 @@ export default class Shapes {
 	}
 
 	fillPath() {
-		const renderer = this.#renderer;
-		const path = renderer.path2D;
-		const drawShape = () => {
-			this.#selectBatcher().drawVertices(
-				"triangle-list",
-				path.triangulatePath(),
-			);
-		};
-		if (renderer.currentGradient && path.points.length > 0) {
-			const [x, y, width, height] = pointsBox(path.points);
-			renderer.gradientMask(drawShape, x, y, width, height);
-		} else {
-			drawShape();
+		const { path2D, renderState } = this.#renderer;
+		const gradient = renderState.currentGradient;
+		if (gradient === null || path2D.points.length === 0) {
+			this.#drawPath();
+			return;
 		}
+		const [x, y, width, height] = pointsBox(path2D.points);
+		const drawShape = () => {
+			this.#drawPath();
+		};
+		this.#drawInside(drawShape, gradient, x, y, width, height);
 	}
 
 	strokeLine(startX: number, startY: number, endX: number, endY: number) {
@@ -89,18 +87,10 @@ export default class Shapes {
 			renderer.lineWidth / 2,
 		);
 		const batcher = this.#selectBatcher();
-		const dash = renderer.renderState.lineDash;
-		if (dash.length > 0) {
-			const segments = dashSegments(startX, startY, endX, endY, dash);
-			if (segments.length > 0) {
-				batcher.drawVertices("line-list", segments);
-			}
-		} else {
-			path.beginPath();
-			path.moveTo(startX, startY);
-			path.lineTo(endX, endY);
-			batcher.drawVertices("line-list", path.points);
-		}
+		path.beginPath();
+		path.moveTo(startX, startY);
+		path.lineTo(endX, endY);
+		this.#drawOutline(batcher);
 		renderer._pixelSnapEnd(snapped);
 	}
 
@@ -118,27 +108,9 @@ export default class Shapes {
 
 	fillRect(x: number, y: number, width: number, height: number) {
 		const renderer = this.#renderer;
-		if (renderer.currentGradient) {
-			// the gradient is baked at a fixed resolution: `baked` tells which
-			// part of the shared canvas it takes, stretched over the rectangle
-			const baked = renderer.currentGradient.toCanvas(
-				renderer,
-				x,
-				y,
-				width,
-				height,
-			);
-			renderer.drawImage(
-				baked.canvas,
-				0,
-				0,
-				baked.width,
-				baked.height,
-				x,
-				y,
-				width,
-				height,
-			);
+		const gradient = renderer.renderState.currentGradient;
+		if (gradient !== null) {
+			this.#drawGradient(gradient, x, y, width, height);
 			return;
 		}
 		const snapped = renderer._pixelSnapBegin(x, y, width, height);
@@ -193,26 +165,15 @@ export default class Shapes {
 		height: number,
 		radius: number,
 	) {
-		const renderer = this.#renderer;
-		if (renderer.currentGradient) {
-			const drawShape = () => {
-				renderer.fillRoundRect(x, y, width, height, radius);
-			};
-			renderer.gradientMask(drawShape, x, y, width, height);
+		const gradient = this.#renderer.renderState.currentGradient;
+		if (gradient === null) {
+			this.#drawRoundRect(x, y, width, height, radius);
 			return;
 		}
-		const snapped = renderer._pixelSnapBegin(x, y, width, height);
-		const batcher = this.#selectBatcher();
-		const r = Math.min(radius, width / 2, height / 2);
-		const segments = Math.max(
-			4,
-			Math.round(renderer.path2D._countSegments((Math.PI * r) / 2)),
-		);
-		batcher.drawVertices(
-			"triangle-list",
-			generateRoundRect(x, y, width, height, r, segments),
-		);
-		renderer._pixelSnapEnd(snapped);
+		const drawShape = () => {
+			this.#drawRoundRect(x, y, width, height, radius);
+		};
+		this.#drawInside(drawShape, gradient, x, y, width, height);
 	}
 
 	strokeArc(
@@ -247,34 +208,22 @@ export default class Shapes {
 		end: number,
 		antiClockwise: boolean,
 	) {
-		const renderer = this.#renderer;
-		const left = x - radius;
-		const top = y - radius;
-		const size = radius * 2;
-		if (renderer.currentGradient) {
-			const drawShape = () => {
-				renderer.fillArc(x, y, radius, start, end, antiClockwise);
-			};
-			renderer.gradientMask(drawShape, left, top, size, size);
+		const gradient = this.#renderer.renderState.currentGradient;
+		if (gradient === null) {
+			this.#drawArc(x, y, radius, start, end, antiClockwise);
 			return;
 		}
-		const snapped = renderer._pixelSnapBegin(left, top, size, size);
-		const batcher = this.#selectBatcher();
-		const sweep = arcSweep(start, end, antiClockwise);
-		if (sweep > 0) {
-			const segments = Math.max(
-				4,
-				Math.round(renderer.path2D._countSegments(sweep * radius)),
-			);
-			// the fan always runs clockwise: an anticlockwise arc from `start`
-			// covers the same angles as a clockwise one ending at `start`
-			const from = antiClockwise ? start - sweep : start;
-			batcher.drawVertices(
-				"triangle-list",
-				generateTriangleFan(x, y, radius, radius, from, from + sweep, segments),
-			);
-		}
-		renderer._pixelSnapEnd(snapped);
+		const drawShape = () => {
+			this.#drawArc(x, y, radius, start, end, antiClockwise);
+		};
+		this.#drawInside(
+			drawShape,
+			gradient,
+			x - radius,
+			y - radius,
+			radius * 2,
+			radius * 2,
+		);
 	}
 
 	strokeEllipse(x: number, y: number, w: number, h: number) {
@@ -295,25 +244,15 @@ export default class Shapes {
 	}
 
 	fillEllipse(x: number, y: number, w: number, h: number) {
-		const renderer = this.#renderer;
-		if (renderer.currentGradient) {
-			const drawShape = () => {
-				renderer.fillEllipse(x, y, w, h);
-			};
-			renderer.gradientMask(drawShape, x - w, y - h, w * 2, h * 2);
+		const gradient = this.#renderer.renderState.currentGradient;
+		if (gradient === null) {
+			this.#drawEllipse(x, y, w, h);
 			return;
 		}
-		const snapped = renderer._pixelSnapBegin(x - w, y - h, w * 2, h * 2);
-		const batcher = this.#selectBatcher();
-		const segments = Math.max(
-			8,
-			Math.round(renderer.path2D._countSegments(Math.PI * (w + h))),
-		);
-		batcher.drawVertices(
-			"triangle-list",
-			generateTriangleFan(x, y, w, h, 0, Math.PI * 2, segments),
-		);
-		renderer._pixelSnapEnd(snapped);
+		const drawShape = () => {
+			this.#drawEllipse(x, y, w, h);
+		};
+		this.#drawInside(drawShape, gradient, x - w, y - h, w * 2, h * 2);
 	}
 
 	strokePolygon(poly: Polygon) {
@@ -347,29 +286,20 @@ export default class Shapes {
 
 	fillPolygon(poly: Polygon) {
 		const renderer = this.#renderer;
-		const gradient = renderer.currentGradient;
-		// a gradient selects its batchers itself, for the mask and the fill
-		const batcher = gradient ? undefined : this.#selectBatcher();
+		const gradient = renderer.renderState.currentGradient;
 
 		renderer.translate(poly.pos.x, poly.pos.y);
 		// the box the points drawn cover, local to the polygon
-		const box = pointsBox(poly.points);
-		// with a gradient, the mask and the fill over it move alike
-		const snapped = renderer._pixelSnapBegin(box[0], box[1], box[2], box[3]);
-		if (batcher === undefined) {
-			const bounds = poly.getBounds();
-			renderer.gradientMask(
-				() => {
-					this.#drawTriangles(this.#selectBatcher(), poly);
-				},
-				// the bounds include the position, already in the transform
-				bounds.x - poly.pos.x,
-				bounds.y - poly.pos.y,
-				bounds.width,
-				bounds.height,
-			);
+		const [x, y, width, height] = pointsBox(poly.points);
+		// with a gradient, the shape and what is inside move alike
+		const snapped = renderer._pixelSnapBegin(x, y, width, height);
+		if (gradient === null) {
+			this.#drawPolygon(poly);
 		} else {
-			this.#drawTriangles(batcher, poly);
+			const drawShape = () => {
+				this.#drawPolygon(poly);
+			};
+			this.#drawInside(drawShape, gradient, x, y, width, height);
 		}
 		renderer._pixelSnapEnd(snapped);
 		renderer.translate(-poly.pos.x, -poly.pos.y);
@@ -405,9 +335,137 @@ export default class Shapes {
 	}
 
 	/**
+	 * Draw a gradient where a shape is, and nowhere else.
+	 * @param drawShape - draws the shape in a plain color
+	 * @param gradient - the gradient
+	 * @param x - left edge of the area it covers
+	 * @param y - top edge of that area
+	 * @param width - its width
+	 * @param height - its height
+	 */
+	#drawInside(
+		drawShape: () => void,
+		gradient: Gradient,
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+	) {
+		this.#renderer.gradientMask(drawShape, () => {
+			this.#drawGradient(gradient, x, y, width, height);
+		});
+	}
+
+	/**
+	 * Draw a gradient over a rectangle: it is painted on a canvas, of a fixed
+	 * size, that is drawn as an image stretched over the rectangle.
+	 */
+	#drawGradient(
+		gradient: Gradient,
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+	) {
+		const renderer = this.#renderer;
+		const baked = gradient.toCanvas(renderer, x, y, width, height);
+		renderer.drawImage(
+			baked.canvas,
+			0,
+			0,
+			baked.width,
+			baked.height,
+			x,
+			y,
+			width,
+			height,
+		);
+	}
+
+	/**
+	 * How many lines to draw a filled curve with.
+	 * @param length - its length
+	 * @param least - the fewest it may have, however small
+	 */
+	#countSegments(length: number, least: number) {
+		const count = this.#renderer.path2D._countSegments(length);
+		return Math.max(least, Math.round(count));
+	}
+
+	/**
+	 * Draw the triangles the current path is cut into.
+	 */
+	#drawPath() {
+		this.#selectBatcher().drawVertices(
+			"triangle-list",
+			this.#renderer.path2D.triangulatePath(),
+		);
+	}
+
+	#drawRoundRect(
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+		radius: number,
+	) {
+		const renderer = this.#renderer;
+		const snapped = renderer._pixelSnapBegin(x, y, width, height);
+		const batcher = this.#selectBatcher();
+		const r = Math.min(radius, width / 2, height / 2);
+		const segments = this.#countSegments((Math.PI * r) / 2, 4);
+		batcher.drawVertices(
+			"triangle-list",
+			generateRoundRect(x, y, width, height, r, segments),
+		);
+		renderer._pixelSnapEnd(snapped);
+	}
+
+	#drawArc(
+		x: number,
+		y: number,
+		radius: number,
+		start: number,
+		end: number,
+		antiClockwise: boolean,
+	) {
+		const renderer = this.#renderer;
+		const left = x - radius;
+		const top = y - radius;
+		const size = radius * 2;
+		const snapped = renderer._pixelSnapBegin(left, top, size, size);
+		const batcher = this.#selectBatcher();
+		const sweep = arcSweep(start, end, antiClockwise);
+		if (sweep > 0) {
+			const segments = this.#countSegments(sweep * radius, 4);
+			// the fan always runs clockwise: an anticlockwise arc from `start`
+			// covers the same angles as a clockwise one ending at `start`
+			const from = antiClockwise ? start - sweep : start;
+			batcher.drawVertices(
+				"triangle-list",
+				generateTriangleFan(x, y, radius, radius, from, from + sweep, segments),
+			);
+		}
+		renderer._pixelSnapEnd(snapped);
+	}
+
+	#drawEllipse(x: number, y: number, w: number, h: number) {
+		const renderer = this.#renderer;
+		const snapped = renderer._pixelSnapBegin(x - w, y - h, w * 2, h * 2);
+		const batcher = this.#selectBatcher();
+		const segments = this.#countSegments(Math.PI * (w + h), 8);
+		batcher.drawVertices(
+			"triangle-list",
+			generateTriangleFan(x, y, w, h, 0, Math.PI * 2, segments),
+		);
+		renderer._pixelSnapEnd(snapped);
+	}
+
+	/**
 	 * Draw the triangles a polygon is cut into.
 	 */
-	#drawTriangles(batcher: PrimitiveBatcher, poly: Polygon) {
+	#drawPolygon(poly: Polygon) {
+		const batcher = this.#selectBatcher();
 		const indices = poly.getIndices();
 		const points = poly.points;
 		const verts = this.#polygon;

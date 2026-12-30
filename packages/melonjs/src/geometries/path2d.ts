@@ -1,7 +1,7 @@
 import { TAU } from "./../math/math.ts";
 import { arcSweep } from "../video/utils/tessellation.js";
 import { earcut } from "./earcut.ts";
-import { type Point, pointPool } from "./point.ts";
+import { isSamePoint, type Point, pointPool } from "./point.ts";
 import { endpointToCenterParameterization } from "./toarccanvas.ts";
 
 /** one number in SVG path data: a sign, digits with at most one point, an exponent */
@@ -421,9 +421,7 @@ class Path2D {
 		// Path2D). Detected the same way lineTo detects a new sub-path: a
 		// significant gap between the pen (startPoint) and the last drawn point.
 		const lastPoint = points[points.length - 1];
-		const dx = this.startPoint.x - lastPoint.x;
-		const dy = this.startPoint.y - lastPoint.y;
-		if (dx * dx + dy * dy > 1e-6) {
+		if (!isSamePoint(this.startPoint, lastPoint)) {
 			return;
 		}
 		// the start of the current sub-path (the last recorded boundary, or
@@ -554,12 +552,8 @@ class Path2D {
 			// and the Canvas replay can `moveTo` across it. Float-precision noise
 			// from arc/roundRect joins (well below this threshold) is ignored, so
 			// those stay single sub-paths.
-			if (points.length > 0) {
-				const dx = startPoint.x - lastPoint.x;
-				const dy = startPoint.y - lastPoint.y;
-				if (dx * dx + dy * dy > 1e-6) {
-					this.subPaths.push(points.length);
-				}
+			if (points.length > 0 && !isSamePoint(startPoint, lastPoint)) {
+				this.subPaths.push(points.length);
 			}
 			points.push(pointPool.get(startPoint.x, startPoint.y));
 		} else {

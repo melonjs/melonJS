@@ -169,7 +169,7 @@ const webgpuStandIn = () => {
 		_pixelSnapStack: [],
 		_pixelSnapDepth: 0,
 		_shapes: new Shapes(r),
-		currentGradient: null,
+		renderState: { currentGradient: null, lineDash: [] },
 		currentTint: new Color(255, 255, 255, 1),
 		currentNormalMap: null,
 		customShader: undefined,

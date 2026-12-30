@@ -1,4 +1,44 @@
-import { isDownward } from "./gradientglyphs.ts";
+/**
+ * How far from vertical a linear gradient may lean and still be treated as a
+ * per-line ramp. A gradient running mostly across the label is one the caller
+ * meant to span it, not one to repeat.
+ * @ignore
+ * @internal
+ */
+const VERTICAL_TOLERANCE = 0.1;
+
+/**
+ * Whether a gradient goes (nearly) straight down, and may start again with each
+ * line: a horizontal one has nothing to say about lines, and a diagonal one was
+ * authored for the whole block.
+ * @param {Gradient} gradient - the gradient
+ * @returns {boolean} true if it does
+ * @ignore
+ * @internal
+ */
+export function isDownward(gradient) {
+	const [x0, y0, x1, y1] = gradient.coords;
+	return (
+		gradient.type === "linear" &&
+		y0 !== y1 &&
+		Math.abs(x1 - x0) <= Math.abs(y1 - y0) * VERTICAL_TOLERANCE
+	);
+}
+
+/**
+ * Whether every letter has the same colors wherever it is on its line: the
+ * gradient goes straight down, and starts again with each line.
+ * @param {Gradient} gradient - the gradient
+ * @param {number} lines - how many lines there are
+ * @param {boolean} perLine - whether a vertical gradient starts again with each line
+ * @returns {boolean} true if it does
+ * @ignore
+ * @internal
+ */
+export function isSameAlongLine(gradient, lines, perLine) {
+	const [x0, , x1] = gradient.coords;
+	return isDownward(gradient) && x0 === x1 && (perLine || lines <= 1);
+}
 
 /**
  * The fill style a bake should use: a flat colour, the gradient as authored,

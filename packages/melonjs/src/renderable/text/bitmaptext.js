@@ -5,11 +5,22 @@ import { Gradient } from "../../video/gradient.js";
 import { resolveAnchorPoint } from "../anchorPoint.ts";
 import Renderable from "../renderable.js";
 import { bitmapTextDataPool } from "./bitmaptextdata.ts";
-import GradientGlyphs, {
-	isDownward,
-	isSameAlongLine,
-} from "./gradientglyphs.ts";
+import GradientGlyphs from "./gradientglyphs.ts";
 import TextMetrics, { sameLines, toLines } from "./textmetrics.js";
+import { isDownward, isSameAlongLine } from "./textstyle.js";
+
+/**
+ * What a letter painted with a gradient is found by.
+ * @param {boolean} shared - whether two of the same letter look the same
+ * @param {number} code - its character code
+ * @param {number} index - its place in the text
+ * @returns {number} the key
+ * @ignore
+ * @internal
+ */
+const keyOf = (shared, code, index) => {
+	return shared ? code : -1 - index;
+};
 
 /**
  * additional import for TypeScript
@@ -715,7 +726,7 @@ export default class BitmapText extends Renderable {
 		this._eachGlyph(edge, 0, (glyph, index, code, char, left, _top, line) => {
 			if (glyph !== undefined && glyph.width !== 0 && glyph.height !== 0) {
 				glyphs.add(
-					shared ? code : -1 - index,
+					keyOf(shared, code, index),
 					glyph,
 					shared ? 0 : left,
 					(perLine ? 0 : line * lineHeight) +
@@ -761,7 +772,7 @@ export default class BitmapText extends Renderable {
 				const empty = glyph.width === 0 || glyph.height === 0;
 				const source =
 					painted && !empty
-						? this._gradientGlyphs.get(shared ? code : -1 - index)
+						? this._gradientGlyphs.get(keyOf(shared, code, index))
 						: glyph;
 				if (this._glyphEffect !== null) {
 					this._drawGlyphEffect(

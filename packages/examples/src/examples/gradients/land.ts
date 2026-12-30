@@ -3,7 +3,7 @@
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
-import { Color, type Gradient, math, Polygon } from "melonjs";
+import { Color, type Gradient, math, Polygon, type Renderer } from "melonjs";
 import type { Day } from "./day";
 import {
 	createGlow,
@@ -12,7 +12,6 @@ import {
 	HEIGHT,
 	HORIZON,
 	Layer,
-	type Renderer,
 	withColors,
 } from "./layer";
 import { type Mood, PALETTES } from "./palette";

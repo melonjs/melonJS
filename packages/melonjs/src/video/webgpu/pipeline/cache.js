@@ -101,7 +101,7 @@ const STENCIL_STATES = {
 		writeMask: 0,
 		colorWriteMask: 0xf,
 	},
-	// gradient-mask phases (the GL #gradientMask parity):
+	// gradient-mask phases (see `gradientMask`):
 	// - "tag" stamps the shape's pixels with the dynamic stencil reference
 	//   on a cleared stencil (GL's ALWAYS/REPLACE, color writes off) —
 	//   replace, not increment, so overdrawing shape geometry is harmless

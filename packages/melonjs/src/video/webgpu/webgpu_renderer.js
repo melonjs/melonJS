@@ -23,7 +23,6 @@ import GPURenderer from "../gpu/gpurenderer.ts";
 import { instanceRecordLayout } from "../gpu/instancerecord.ts";
 import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
-import { Gradient } from "../gradient.js";
 import GradientBakes from "../gradientbakes.ts";
 import { clearValueOf } from "../rendertarget/clearvalue.ts";
 import RenderTargetPool from "../rendertarget/render_target_pool.js";
@@ -2962,44 +2961,8 @@ export default class WebGPURenderer extends GPURenderer {
 				this.applyScissor();
 			}
 		}
-		// sync gradient and shader from renderState
-		this.currentGradient = this.renderState.currentGradient;
+		// sync the shader from renderState
 		this.customShader = this.renderState.currentShader;
-	}
-
-	/**
-	 * Multiply the global alpha
-	 * @param {number} alpha - global alpha value (0..1)
-	 */
-	setGlobalAlpha(alpha) {
-		// apart from the colour's own alpha, as a 2D context keeps its
-		// globalAlpha apart from its fillStyle
-		this.renderState.globalAlpha = alpha;
-	}
-
-	/**
-	 * Return the global alpha
-	 * @returns {number} global alpha value
-	 */
-	getGlobalAlpha() {
-		return this.renderState.globalAlpha;
-	}
-
-	/**
-	 * Set the current fill & stroke style color
-	 * @param {Color|string|Gradient} color - css color string or a Gradient object
-	 */
-	setColor(color) {
-		if (color instanceof Gradient) {
-			this.renderState.currentGradient = color;
-			this.currentGradient = color;
-		} else {
-			this.renderState.currentGradient = null;
-			this.currentGradient = null;
-			// the colour keeps its own alpha: fills and strokes are drawn at
-			// it times the global alpha (see `packedFillColor`)
-			this.currentColor.copy(color);
-		}
 	}
 
 	/**
@@ -3717,9 +3680,8 @@ export default class WebGPURenderer extends GPURenderer {
 	}
 
 	/**
-	 * Fill an arbitrary shape with the current gradient by clipping the
-	 * baked-gradient rect to the shape through the stencil — the GL
-	 * backend's #gradientMask re-expressed as pipeline stencil variants.
+	 * Draw something where a shape is, and nowhere else, through the stencil:
+	 * the WebGL renderer's `gradientMask` as pipeline stencil variants.
 	 *
 	 * Outside a mask: the stencil is cleared (a pass break), the shape's
 	 * pixels are stamped with reference 1 ("tag": always/replace, color
@@ -3729,18 +3691,16 @@ export default class WebGPURenderer extends GPURenderer {
 	 * get a high-bit marker via "mark", the gradient clips to the marker,
 	 * then the marker is stripped and the mask's exact render test is
 	 * re-installed.
+	 * @param {Function} drawShape - draws the shape into the stencil
+	 * @param {Function} drawInside - draws what shows through it
 	 * @ignore
 	 * @internal
 	 */
-	gradientMask(drawShape, x, y, w, h) {
-		const grad = this.currentGradient;
+	gradientMask(drawShape, drawInside) {
 		const hasMask = this.maskLevel > 0;
-		// the tag/untag phases re-enter the shape's public fill method —
-		// null the gradient so they take the plain solid path
-		this.currentGradient = null;
 
-		// A gradient fill drives the stencil itself and re-enters the fill
-		// methods to do it. Bracketing any of that for an advanced blend mode
+		// A gradient fill drives the stencil itself and draws the shape
+		// twice to do it. Bracketing any of that for an advanced blend mode
 		// would corrupt the mask level, so the whole span is locked out and
 		// the fill falls back to source-over — loudly, because a silent
 		// data-dependent fallback is what this feature exists to remove.
@@ -3771,20 +3731,17 @@ export default class WebGPURenderer extends GPURenderer {
 		// clip the gradient fill (a baked-texture quad) to the marked pixels
 		this.stencilMode = "test";
 		this.ensurePass().setStencilReference(markRef);
-		this.currentGradient = grad;
-		this.fillRect(x, y, w, h);
+		drawInside();
 		this.currentBatcher?.flush();
 
 		if (hasMask) {
 			// clear the marker: replace writes the reference — a no-op on
 			// unmarked visible pixels, and it strips the high bit from the
 			// marked ones
-			this.currentGradient = null;
 			this.stencilMode = "mark";
 			this.ensurePass().setStencilReference(visibleRef);
 			drawShape();
 			this.currentBatcher?.flush();
-			this.currentGradient = grad;
 			// re-install the exact render test setMask had established
 			this.stencilMode = "test";
 		} else {

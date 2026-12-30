@@ -3,9 +3,14 @@
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
-import { CanvasRenderTarget, event, ParticleEmitter } from "melonjs";
+import {
+	CanvasRenderTarget,
+	event,
+	ParticleEmitter,
+	type Renderer,
+} from "melonjs";
 import type { Day } from "./day";
-import { createGlow, type Renderer } from "./layer";
+import { createGlow } from "./layer";
 
 const SIZE = 32;
 

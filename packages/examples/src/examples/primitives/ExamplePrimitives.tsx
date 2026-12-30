@@ -3,14 +3,21 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { Application, type Gradient, Renderable, Text, video } from "melonjs";
+import {
+	Application,
+	type Gradient,
+	Renderable,
+	type Renderer,
+	Text,
+	timer,
+	video,
+} from "melonjs";
 import { createExampleComponent } from "../utils";
 import {
 	animateCorners,
 	type Paint,
 	PRIMITIVES,
 	type Primitive,
-	type Renderer,
 } from "./shapes";
 
 interface Style {
@@ -40,7 +47,6 @@ const TOP = 60;
 
 /** Every primitive in every style: a column and a row each. */
 class Sheet extends Renderable {
-	private time = 0;
 	private gradients: Gradient[] = [];
 
 	constructor(width: number, height: number) {
@@ -66,8 +72,12 @@ class Sheet extends Renderable {
 		});
 	}
 
-	override update(dt: number) {
-		this.time += dt / 1000;
+	/** in seconds */
+	private get time() {
+		return timer.getTime() / 1000;
+	}
+
+	override update() {
 		return true;
 	}
 

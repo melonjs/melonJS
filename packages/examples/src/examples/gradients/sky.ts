@@ -3,7 +3,7 @@
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
-import { type Gradient, math, Polygon } from "melonjs";
+import { type Gradient, math, Polygon, type Renderer } from "melonjs";
 import {
 	createGlow,
 	drawGlow,
@@ -11,7 +11,6 @@ import {
 	HORIZON,
 	Layer,
 	MIST,
-	type Renderer,
 	withColors,
 } from "./layer";
 import { type Mood, PALETTES } from "./palette";
@@ -104,6 +103,7 @@ export class SunAndMoon extends Layer {
 		{ x: 420, y: -22 },
 		{ x: 420, y: 22 },
 	]);
+	private skylight!: Gradient;
 	private sun!: Gradient;
 	private moon!: Gradient;
 
@@ -119,6 +119,14 @@ export class SunAndMoon extends Layer {
 			"#fff6cf",
 			"#ffd566",
 		]);
+		this.skylight = withColors(
+			renderer.createRadialGradient(0, 0, 0, 0, 0, 700),
+			[
+				"rgba(255, 226, 170, 0.45)",
+				"rgba(255, 190, 150, 0.12)",
+				"rgba(255, 190, 150, 0)",
+			],
+		);
 		// lit from its top left
 		this.moon = withColors(
 			renderer.createRadialGradient(-12, -12, 2, -4, -4, 40),
@@ -151,14 +159,11 @@ export class SunAndMoon extends Layer {
 
 	/** The whole sky is lighter around the sun: this gradient moves with it. */
 	private drawSkylight(renderer: Renderer, { x, y }: { x: number; y: number }) {
-		renderer.setColor(
-			withColors(renderer.createRadialGradient(x, y, 0, x, y, 700), [
-				"rgba(255, 226, 170, 0.45)",
-				"rgba(255, 190, 150, 0.12)",
-				"rgba(255, 190, 150, 0)",
-			]),
-		);
-		renderer.fillRect(0, 0, this.width, HORIZON);
+		renderer.save();
+		renderer.translate(x, y);
+		renderer.setColor(this.skylight);
+		renderer.fillRect(-x, -y, this.width, HORIZON);
+		renderer.restore();
 	}
 
 	private drawRays(renderer: Renderer) {

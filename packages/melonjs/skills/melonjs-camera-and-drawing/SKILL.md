@@ -438,7 +438,7 @@ colour; folding the colour's alpha into `setGlobalAlpha` as well counts it twice
 **Curves stay round at any scale** (from 20.26): circles, rounded corners and
 the curves of a path are drawn as short lines, as many as the pixels they cover
 ask for, the current transform and the camera's zoom included. A path keeps the
-lines it was built with: scale first, then build it on `renderer.path2D`.
+lines it was built with: scale first, then build it.
 
 **Outlines follow the HTML standard for a 2D context, on every renderer:**
 
@@ -472,18 +472,41 @@ fill/stroke` for anything else.
 
 ### Paths and SVG strings
 
-For any other outline, build a path on the renderer's own `renderer.path2D`,
-then call `fill()` / `stroke()` with no argument:
+A shape is drawn at once, or added to a path, and the name says which:
+
+| | at once: `fill` or `stroke` in the name | added to the path: the bare name, as in the HTML standard |
+| --- | --- | --- |
+| rectangle | `fillRect`, `strokeRect` | `rect` |
+| rounded rectangle | `fillRoundRect`, `strokeRoundRect` | `roundRect` |
+| arc, circle | `fillArc`, `strokeArc` | `arc` (20.26) |
+| ellipse | `fillEllipse`, `strokeEllipse` | `ellipse` (20.26) |
+| line | `strokeLine` | `lineTo` |
+| corner, curves | | `arcTo`, `quadraticCurveTo`, `bezierCurveTo` |
+
+Use the first for a plain shape. For any other outline, build a path: start it
+with `beginPath()`, place the pen with `moveTo()`, add to it, and close it with
+`closePath()`. Nothing is drawn until `fill()` or `stroke()` is called with no
+argument. Do not call a `fill…` or `stroke…` method while building one: it may
+reset the path. Before 20.26, build a path with an arc on `renderer.path2D`.
 
 ```js
-renderer.path2D.parseSVGPath("M 50 0 L 100 100 L 0 100 Z");
+// a pie: from its center, round, and back to it
 renderer.setColor("#4CAF50");
+renderer.beginPath();
+renderer.moveTo(50, 50);
+renderer.arc(50, 50, 40, 0.5, Math.PI * 2 - 0.5);
+renderer.closePath();
 renderer.fill();
 ```
 
-`renderer.path2D` also takes the methods of the browser's `Path2D`
-(`beginPath`, `moveTo`, `lineTo`, `arc`, `arcTo`, `ellipse`, `rect`,
-`roundRect`, `quadraticCurveTo`, `bezierCurveTo`, `closePath`).
+An SVG path string goes on the renderer's own `renderer.path2D`, which has the
+same methods. Build a path with one or the other, not both: with Canvas, what is
+on `path2D` is drawn alone.
+
+```js
+renderer.path2D.parseSVGPath("M 50 0 L 100 100 L 0 100 Z");
+renderer.fill();
+```
 
 - **Every `moveTo`, every `M`, starts a sub-path, and filled, each one after
   the first is a HOLE**: a donut, the counter of an "O". Wind a hole the

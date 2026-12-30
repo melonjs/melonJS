@@ -17,10 +17,9 @@ import type WebGLRenderer from "../video/webgl/webgl_renderer.js";
  *   every Light2d on the renderer; no per-light texture is allocated.
  * - **Canvas**: a small `Gradient` config object (cached per-light in a
  *   `WeakMap` and rebuilt only when radii / color / intensity change),
- *   rasterized via `Gradient.toCanvas()` on every draw into a single
- *   shared canvas, then composited with `drawImage`. The
- *   per-light cache holds only the gradient stops, not the bitmap — the
- *   canvas is one per renderer.
+ *   painted by `Gradient.toCanvas()` on a canvas of the renderer, then
+ *   composited with `drawImage`. The per-light cache holds only the
+ *   gradient stops, not the bitmap.
  *
  * Light2d itself is renderer-agnostic — no shader knowledge, no canvas
  * allocation, no renderer reference held.
@@ -362,7 +361,7 @@ export default class Light2d extends Renderable {
 	 *
 	 * Delegates to `renderer.drawLight(this)` — each renderer picks its
 	 * own implementation (procedural shader on WebGL; cached `Gradient`
-	 * rasterized into a shared `CanvasRenderTarget` on Canvas). Light2d
+	 * painted on a canvas of the renderer on Canvas). Light2d
 	 * itself doesn't know which path is used.
 	 * @param renderer - a renderer instance
 	 */

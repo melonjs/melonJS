@@ -1,4 +1,4 @@
-import { meet } from "../utils/dash.js";
+import { isSamePoint } from "../../geometries/point.ts";
 
 /**
  * Primitive-batcher geometry assembly shared by both backends — pure CPU
@@ -396,7 +396,7 @@ export function expandLinesToTriangles(
 	for (let i = 0; i < vertexCount; i += 2) {
 		const from = verts[i];
 		const to = verts[i + 1];
-		if (end !== null && meet(end, from)) {
+		if (end !== null && isSamePoint(end, from)) {
 			if (next.set(from, to, z, m)) {
 				pushJoin(vertexData, last, next, style, flush);
 				if (last === first) {

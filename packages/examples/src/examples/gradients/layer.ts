@@ -3,11 +3,15 @@
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  */
-import { event, type Gradient, Renderable, timer } from "melonjs";
+import {
+	event,
+	type Gradient,
+	Renderable,
+	type Renderer,
+	timer,
+} from "melonjs";
 import type { Day } from "./day";
 import { MOODS, type Mood } from "./palette";
-
-export type Renderer = Parameters<Renderable["draw"]>[0];
 
 /** the view is always this tall, and as wide as the window */
 export const HEIGHT = 720;

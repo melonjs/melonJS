@@ -87,7 +87,7 @@ export default class PrimitiveBatcher extends WebGLBatcher {
 
 	/**
 	 * Draw an array of vertices
-	 * @param {GLenum} mode - primitive type to render (gl.POINTS, gl.LINE_STRIP, gl.LINE_LOOP, gl.LINES, gl.TRIANGLE_STRIP, gl.TRIANGLE_FAN, gl.TRIANGLES)
+	 * @param {GLenum|string} mode - primitive type to render: a name such as "triangle-list", as with WebGPU, or a constant (gl.POINTS, gl.LINE_STRIP, gl.LINE_LOOP, gl.LINES, gl.TRIANGLE_STRIP, gl.TRIANGLE_FAN, gl.TRIANGLES)
 	 * @param {Point[]} verts - an array of vertices
 	 * @param {number} [vertexCount=verts.length] - amount of points defined in the points array
 	 * @param {number[]} [closed] - for a list of lines, the outlines to join to their own start: pairs of indices, of the first point and past the last

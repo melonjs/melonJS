@@ -20,7 +20,6 @@ import RadialGradientEffect from "../effects/radialGradient.ts";
 import GPURenderer from "../gpu/gpurenderer.ts";
 import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
-import { Gradient } from "../gradient.js";
 import { clearValueOf } from "../rendertarget/clearvalue.ts";
 import RenderTargetPool from "../rendertarget/render_target_pool.js";
 import WebGLRenderTarget from "../rendertarget/webglrendertarget.js";
@@ -3295,8 +3294,7 @@ export default class WebGLRenderer extends GPURenderer {
 				}
 			}
 		}
-		// sync gradient and shader from renderState
-		this.currentGradient = this.renderState.currentGradient;
+		// sync the shader from renderState
 		this.customShader = this.renderState.currentShader;
 	}
 
@@ -3479,60 +3477,18 @@ export default class WebGLRenderer extends GPURenderer {
 	}
 
 	/**
-	 * Set the global alpha
-	 * @param {number} alpha - 0.0 to 1.0 values accepted.
-	 */
-	setGlobalAlpha(alpha) {
-		// apart from the colour's own alpha, as a 2D context keeps its
-		// globalAlpha apart from its fillStyle
-		this.renderState.globalAlpha = alpha;
-	}
-
-	/**
-	 * Return the global alpha
-	 * @returns {number} global alpha value
-	 */
-	getGlobalAlpha() {
-		return this.renderState.globalAlpha;
-	}
-
-	/**
-	 * Set the current fill & stroke style color.
-	 * By default, or upon reset, the value is set to #000000.
-	 * @param {Color|string|Gradient} color - css color string or a Gradient object.
-	 */
-	setColor(color) {
-		if (color instanceof Gradient) {
-			this.renderState.currentGradient = color;
-			this.currentGradient = color;
-		} else {
-			this.renderState.currentGradient = null;
-			this.currentGradient = null;
-			// the colour keeps its own alpha: fills and strokes are drawn at
-			// it times the global alpha (see `packedFillColor`)
-			this.currentColor.copy(color);
-		}
-	}
-
-	/**
-	 * Draw a gradient-filled shape by masking with the shape and filling the bounding rect.
-	 * Temporarily disables the gradient to prevent recursion in the fill methods.
+	 * Draw something where a shape is, and nowhere else, through the stencil.
 	 * @param {Function} drawShape - draws the shape into the stencil buffer
-	 * @param {number} x - bounding rect x
-	 * @param {number} y - bounding rect y
-	 * @param {number} w - bounding rect width
-	 * @param {number} h - bounding rect height
+	 * @param {Function} drawInside - draws what shows through it
 	 * @ignore
 	 * @internal
 	 */
-	gradientMask(drawShape, x, y, w, h) {
+	gradientMask(drawShape, drawInside) {
 		const gl = this.gl;
-		const grad = this.currentGradient;
 		const hasMask = this.maskLevel > 0;
-		this.currentGradient = null;
 
 		// A gradient fill drives the stencil itself — marking, clipping, then
-		// clearing its marker — and re-enters the fill methods twice to do it.
+		// clearing its marker — and draws the shape twice to do it.
 		// Bracketing any of that for an advanced blend mode would corrupt the
 		// mask level, so the whole span is locked out of the bracket and the
 		// fill falls back to source-over. Loudly: a silent, data-dependent
@@ -3573,20 +3529,18 @@ export default class WebGLRenderer extends GPURenderer {
 		drawShape();
 		this.flush();
 
-		// use stencil to clip the gradient to the marked pixels
+		// use stencil to clip what is inside to the marked pixels
 		gl.colorMask(true, true, true, true);
 		gl.stencilFunc(gl.EQUAL, markRef, 0xff);
 		gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
 
-		this.currentGradient = grad;
-		this.fillRect(x, y, w, h);
+		drawInside();
 		this.flush();
 
 		if (hasMask) {
 			// clear the marker: write the visible value back on the shape's
 			// pixels (REPLACE writes the func ref — a no-op on unmarked
 			// visible pixels, and it strips the high bit from marked ones)
-			this.currentGradient = null;
 			gl.colorMask(false, false, false, false);
 			gl.stencilFunc(gl.EQUAL, visibleRef, 0x7f);
 			gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
@@ -3596,7 +3550,6 @@ export default class WebGLRenderer extends GPURenderer {
 			// re-install the exact render test setMask had established
 			gl.stencilFunc(gl.EQUAL, visibleRef, 0xff);
 			gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-			this.currentGradient = grad;
 		} else {
 			gl.disable(gl.STENCIL_TEST);
 		}

@@ -1,5 +1,5 @@
-import { Color } from "../../math/color.ts";
-import type { Gradient } from "../../video/gradient.js";
+import { colorPool } from "../../math/color.ts";
+import { Gradient } from "../../video/gradient.js";
 import type Renderer from "../../video/renderer.js";
 import CanvasRenderTarget from "../../video/rendertarget/canvasrendertarget.js";
 import type Glyph from "./glyph.ts";
@@ -18,46 +18,6 @@ interface Cell {
 	/** where it is on the canvas */
 	x: number;
 	y: number;
-}
-
-/**
- * How far from vertical a linear gradient may lean and still be treated as a
- * per-line ramp. A gradient running mostly across the label is one the caller
- * meant to span it, not one to repeat.
- */
-const VERTICAL_TOLERANCE = 0.1;
-
-/**
- * Whether a gradient goes (nearly) straight down, and may start again with each
- * line: a horizontal one has nothing to say about lines, and a diagonal one was
- * authored for the whole block.
- * @param gradient - the gradient
- * @returns true if it does
- */
-export function isDownward(gradient: Gradient) {
-	const [x0, y0, x1, y1] = gradient.coords;
-	return (
-		gradient.type === "linear" &&
-		y0 !== y1 &&
-		Math.abs(x1 - x0) <= Math.abs(y1 - y0) * VERTICAL_TOLERANCE
-	);
-}
-
-/**
- * Whether every letter has the same colors wherever it is on its line: the
- * gradient goes straight down, and starts again with each line.
- * @param gradient - the gradient
- * @param lines - how many lines there are
- * @param perLine - whether a vertical gradient starts again with each line
- * @returns true if it does
- */
-export function isSameAlongLine(
-	gradient: Gradient,
-	lines: number,
-	perLine: boolean,
-) {
-	const [x0, , x1] = gradient.coords;
-	return isDownward(gradient) && x0 === x1 && (perLine || lines <= 1);
 }
 
 /**
@@ -302,20 +262,20 @@ function opaqueOf(gradient: Gradient): Gradient {
 		return known.of;
 	}
 	let of = gradient;
-	const color = new Color();
+	const color = colorPool.get();
 	const stops = gradient.colorStops.map((stop) => {
 		color.parseCSS(stop.color);
 		const { alpha } = color;
 		color.alpha = 1;
 		return { offset: stop.offset, color: color.toRGBA(), alpha };
 	});
+	colorPool.release(color);
 	if (
 		stops.some((stop) => {
 			return stop.alpha < 1;
 		})
 	) {
-		const Class = gradient.constructor as typeof Gradient;
-		of = new Class(gradient.type, gradient.coords);
+		of = new Gradient(gradient.type, gradient.coords);
 		for (const stop of stops) {
 			of.addColorStop(stop.offset, stop.color);
 		}

@@ -224,42 +224,15 @@ export class Gradient {
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.clearRect(0, 0, GRADIENT_BAKE_SIZE, GRADIENT_BAKE_SIZE);
 
-		// bake through the scale so gradient coordinates stay in draw-rect
-		// (logical) space; the destination quad's stretch inverts it exactly
-		ctx.setTransform(sx, 0, 0, sy, 0, 0);
-
-		// create gradient with coordinates offset to the draw rect origin
-		const c = this.coords;
-		let gradient;
-
-		if (this.type === "linear") {
-			gradient = ctx.createLinearGradient(
-				c[0] - x,
-				c[1] - y,
-				c[2] - x,
-				c[3] - y,
-			);
-		} else {
-			gradient = ctx.createRadialGradient(
-				c[0] - x,
-				c[1] - y,
-				c[2],
-				c[3] - x,
-				c[4] - y,
-				c[5],
-			);
-		}
-
-		for (const stop of this.colorStops) {
-			gradient.addColorStop(stop.offset, stop.color);
-		}
-
-		ctx.fillStyle = gradient;
+		// painted through a transform that puts the area at the corner of the
+		// canvas, its coordinates stay those of the area
+		ctx.setTransform(sx, 0, 0, sy, -x * sx, -y * sy);
+		ctx.fillStyle = this.toCanvasGradient(ctx);
 		// fill the WHOLE canvas (in logical units) so the padding beyond the
 		// used region carries the extended gradient — linear filtering at the
 		// source-rect edge then samples gradient-colored texels, not
 		// transparent ones (same edge behavior as the old full-canvas bake)
-		ctx.fillRect(0, 0, GRADIENT_BAKE_SIZE / sx, GRADIENT_BAKE_SIZE / sy);
+		ctx.fillRect(x, y, GRADIENT_BAKE_SIZE / sx, GRADIENT_BAKE_SIZE / sy);
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 
 		target.invalidate(renderer);
