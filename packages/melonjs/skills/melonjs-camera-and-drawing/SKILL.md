@@ -493,12 +493,53 @@ renderer.fill();
   the browser's own, which `fill()` / `stroke()` refuse as invalid geometry:
   use `renderer.path2D`.
 
-`Gradient` gives linear and radial fills, built with
-`renderer.createLinearGradient(x0, y0, x1, y1)` /
-`createRadialGradient(x0, y0, r0, x1, y1, r1)` and then handed to
-`renderer.setColor(gradient)`. `NoiseTexture2d` generates cellular and simplex
-noise — including seamless tiling and `asNormalMap` — so you rarely need to ship
-noise PNGs.
+### Gradients
+
+`renderer.createLinearGradient(x0, y0, x1, y1)` and
+`renderer.createRadialGradient(x0, y0, r0, x1, y1, r1)` make a `Gradient`, which
+`setColor` takes like a color. It fills every shape and path, on every renderer:
+
+```js
+onActivateEvent() {
+    // once: a soft light, of a radius of 100 around the origin
+    this.glow = this.parentApp.renderer.createRadialGradient(0, 0, 0, 0, 0, 100);
+    this.glow.addColorStop(0, "rgba(255, 220, 140, 1)");
+    this.glow.addColorStop(1, "rgba(255, 220, 140, 0)");
+}
+
+draw(renderer) {
+    // moved and sized by the transform, not by its coordinates
+    renderer.translate(this.pos.x, this.pos.y);
+    renderer.scale(this.size, this.size);
+    renderer.setColor(this.glow);
+    renderer.fillRect(-100, -100, 200, 200);
+}
+```
+
+- **Its coordinates are those of the drawing**, as on a 2D context, not those of
+  the shape: `(0, 0)` is the renderer's current origin. A shape past its ends
+  shows the first or the last color only.
+- **Make it once, not in `draw()`.** On WebGL and WebGPU a gradient is painted on
+  a small canvas, then drawn as an image. From 20.26 one that does not change,
+  over an area that does not change, is painted once; a new one, a stop added or
+  another area paints it again. To move, turn, size or fade one, use
+  `translate`, `rotate`, `scale` and `setGlobalAlpha`, as above: it is not
+  painted again. One made anew each frame still works, for the few that need it.
+- **To fade one into another**, such as the sky at dawn into the sky of the day,
+  draw both and raise the global alpha of the second, rather than changing stops.
+- **It is painted at 256 by 256 pixels at most** there, and stretched. Smooth
+  colors do not show it; two stops at the same place, for a hard edge, do.
+- Fade to the same color with no alpha (`rgba(255, 220, 140, 0)`), not to
+  `transparent`, which is black.
+- `gradient.getColorAt(position, color)` reads a color of it, for a tint or a
+  light that changes with time.
+- Letters take one too: `fillStyle` of `Text`, and of `BitmapText` from 20.26
+  (see `melonjs-ui-and-text`).
+
+### Noise
+
+`NoiseTexture2d` generates cellular and simplex noise — including seamless
+tiling and `asNormalMap` — so you rarely need to ship noise PNGs.
 
 Two things to get right when one is animated:
 
@@ -652,6 +693,9 @@ const data = await rt.toImageData(0, 0, w, h);
 | camera drag jumps around | using world (`gameWorldX`) instead of screen (`gameScreenX`) coordinates |
 | after a window resize, a camera that follows nothing jumps to the top left of the level | before 20.22 a resize reset the bounds and pulled the camera there before the level set them back: update; bounds of your own are re-applied on `VIEWPORT_ONRESIZE`, not `CANVAS_ONRESIZE`, which runs after the camera has gone back |
 | `colorMatrix` does nothing | it is a shader effect — inert on the Canvas renderer |
+| gradients that change color or flicker in Safari on WebGPU | before 20.26 several in one frame shared a canvas; update |
+| a gradient shows one flat color | its coordinates are not those of the shape: they are in the space the shape is drawn in |
+| many gradients are slow, in Safari above all | they are painted every frame: made in `draw()`, or drawn over an area that changes. Make them once and move them with the transform (and update: before 20.26 all were) |
 | custom drawing appears at the origin | `draw()` not reading `this.pos` |
 | custom drawing offset by half its size | centred `anchorPoint` not zeroed |
 | `setLineWidth` is not a function | it is the `lineWidth` property |

@@ -2089,19 +2089,31 @@ export default class Renderer {
 	}
 
 	/**
-	 * Create a linear gradient that can be used with {@link Renderer#setColor}.
+	 * Create a linear gradient that can be used with {@link Renderer#setColor}:
+	 * its colors go from the start point to the end point, and the first and the
+	 * last one go on past them.
 	 * @param {number} x0 - x-axis coordinate of the start point
 	 * @param {number} y0 - y-axis coordinate of the start point
 	 * @param {number} x1 - x-axis coordinate of the end point
 	 * @param {number} y1 - y-axis coordinate of the end point
 	 * @returns {Gradient} a Gradient object
+	 * @see {@link Gradient} for when to make one, and how to move it
+	 * @example
+	 * // a sky, from the top of the view to its bottom
+	 * const sky = renderer.createLinearGradient(0, 0, 0, 600);
+	 * sky.addColorStop(0, "#1a66c8");
+	 * sky.addColorStop(1, "#e6f6fb");
+	 * // in draw()
+	 * renderer.setColor(sky);
+	 * renderer.fillRect(0, 0, 800, 600);
 	 */
 	createLinearGradient(x0, y0, x1, y1) {
 		return new Gradient("linear", [x0, y0, x1, y1]);
 	}
 
 	/**
-	 * Create a radial gradient that can be used with {@link Renderer#setColor}.
+	 * Create a radial gradient that can be used with {@link Renderer#setColor}:
+	 * its colors go from the start circle to the end circle.
 	 * @param {number} x0 - x-axis coordinate of the start circle
 	 * @param {number} y0 - y-axis coordinate of the start circle
 	 * @param {number} r0 - radius of the start circle
@@ -2109,6 +2121,16 @@ export default class Renderer {
 	 * @param {number} y1 - y-axis coordinate of the end circle
 	 * @param {number} r1 - radius of the end circle
 	 * @returns {Gradient} a Gradient object
+	 * @see {@link Gradient} for when to make one, and how to move it
+	 * @example
+	 * // a ball lit from its top left
+	 * const ball = renderer.createRadialGradient(-12, -12, 2, 0, 0, 40);
+	 * ball.addColorStop(0, "#ffffff");
+	 * ball.addColorStop(1, "#8c9bd0");
+	 * // in draw()
+	 * renderer.translate(x, y);
+	 * renderer.setColor(ball);
+	 * renderer.fillEllipse(0, 0, 40, 40);
 	 */
 	createRadialGradient(x0, y0, r0, x1, y1, r1) {
 		return new Gradient("radial", [x0, y0, r0, x1, y1, r1]);

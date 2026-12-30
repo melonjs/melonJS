@@ -8,7 +8,30 @@ import { GRADIENT_BAKE_SIZE } from "./gradientbakes.ts";
 /**
  * A Gradient object representing a linear or radial gradient fill.
  * Created via {@link Renderer#createLinearGradient} or {@link Renderer#createRadialGradient}.
- * Can be passed to {@link Renderer#setColor} as a fill style.
+ * Can be passed to {@link Renderer#setColor} as a fill style, and to the
+ * `fillStyle` of a {@link Text} or a {@link BitmapText}.
+ *
+ * Its coordinates are in the space it is drawn in, as with a 2D context: with
+ * the renderer translated, turned or scaled, the gradient is as well.
+ *
+ * Make one once and keep it, rather than in `draw()`. With WebGL and WebGPU a
+ * gradient is painted on a small canvas, then drawn as an image: one that does
+ * not change, filling an area that does not either, is painted once. To move
+ * one, use the renderer's transform, which does not paint it again.
+ * @example
+ * class Glow extends Renderable {
+ *     onActivateEvent() {
+ *         const { renderer } = this.parentApp;
+ *         this.glow = renderer.createRadialGradient(0, 0, 0, 0, 0, 100);
+ *         this.glow.addColorStop(0, "rgba(255, 220, 140, 1)");
+ *         this.glow.addColorStop(1, "rgba(255, 220, 140, 0)");
+ *     }
+ *     draw(renderer) {
+ *         renderer.translate(this.pos.x, this.pos.y);
+ *         renderer.setColor(this.glow);
+ *         renderer.fillRect(-100, -100, 200, 200);
+ *     }
+ * }
  */
 export class Gradient {
 	/**
