@@ -435,6 +435,11 @@ the global alpha (times the tint) alone, and `getGlobalAlpha()` never moves with
 `setColor`. So to fade a translucent shape, lower the global alpha and keep the
 colour; folding the colour's alpha into `setGlobalAlpha` as well counts it twice.
 
+**Curves stay round at any scale** (from 20.26): circles, rounded corners and
+the curves of a path are drawn as short lines, as many as the pixels they cover
+ask for, the current transform and the camera's zoom included. A path keeps the
+lines it was built with: scale first, then build it on `renderer.path2D`.
+
 **Outlines follow the HTML standard for a 2D context, on every renderer:**
 
 - `lineJoin` is `"miter"` (pointed, the default), `"round"` or `"bevel"`. Before

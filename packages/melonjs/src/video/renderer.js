@@ -199,6 +199,9 @@ export default class Renderer {
 		 * @type {Path2D}
 		 */
 		this.path2D = new Path2D();
+		this.path2D._getScale = () => {
+			return this._getPixelScale();
+		};
 
 		/**
 		 * The renderer backend identity — the built-in renderers report
@@ -1501,6 +1504,30 @@ export default class Renderer {
 	_clearChainSpace() {
 		this._chainSpace = null;
 		this._chainScale = null;
+	}
+
+	/**
+	 * How many pixels a unit is drawn with, along its longest axis: the scale of
+	 * the current transform, times the zoom of the camera. In a view in
+	 * perspective, it is measured at the origin of that transform.
+	 * @returns {number} the number of pixels
+	 * @ignore
+	 * @internal
+	 */
+	_getPixelScale() {
+		const v = this.currentTransform.val;
+		const p = this.projectionMatrix.val;
+		const canvas = this.getCanvas();
+		const w = p[3] * v[12] + p[7] * v[13] + p[11] * v[14] + p[15];
+		const x = (canvas.width / 2) * (p[0] / w);
+		const y = (canvas.height / 2) * (p[5] / w);
+		// `Math.hypot` is slow, for what each curve asks
+		return Math.sqrt(
+			Math.max(
+				(v[0] * x) ** 2 + (v[1] * y) ** 2,
+				(v[4] * x) ** 2 + (v[5] * y) ** 2,
+			),
+		);
 	}
 
 	/**

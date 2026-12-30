@@ -206,7 +206,7 @@ export default class Shapes {
 		const r = Math.min(radius, width / 2, height / 2);
 		const segments = Math.max(
 			4,
-			Math.round((Math.PI * r) / 2 / renderer.path2D.arcResolution),
+			Math.round(renderer.path2D._countSegments((Math.PI * r) / 2)),
 		);
 		batcher.drawVertices(
 			"triangle-list",
@@ -264,7 +264,7 @@ export default class Shapes {
 		if (sweep > 0) {
 			const segments = Math.max(
 				4,
-				Math.round((sweep * radius) / renderer.path2D.arcResolution),
+				Math.round(renderer.path2D._countSegments(sweep * radius)),
 			);
 			// the fan always runs clockwise: an anticlockwise arc from `start`
 			// covers the same angles as a clockwise one ending at `start`
@@ -307,7 +307,7 @@ export default class Shapes {
 		const batcher = this.#selectBatcher();
 		const segments = Math.max(
 			8,
-			Math.round((Math.PI * (w + h)) / renderer.path2D.arcResolution),
+			Math.round(renderer.path2D._countSegments(Math.PI * (w + h))),
 		);
 		batcher.drawVertices(
 			"triangle-list",

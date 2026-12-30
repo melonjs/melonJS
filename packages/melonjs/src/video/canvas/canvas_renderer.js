@@ -389,6 +389,18 @@ export default class CanvasRenderer extends Renderer {
 	}
 
 	/**
+	 * How many pixels a unit is drawn with: the context has it all, the
+	 * projection included.
+	 * @returns {number} the number of pixels
+	 * @ignore
+	 * @internal
+	 */
+	_getPixelScale() {
+		const { a, b, c, d } = this._stateContext().getTransform();
+		return Math.max(Math.hypot(a, b), Math.hypot(c, d));
+	}
+
+	/**
 	 * Reset the canvas transform to identity
 	 */
 	resetTransform() {
