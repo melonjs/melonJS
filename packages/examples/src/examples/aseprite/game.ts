@@ -5,17 +5,22 @@
  */
 import { DebugPanelPlugin } from "@melonjs/debug-plugin";
 import { Application, loader, plugin, state } from "melonjs";
-import { PlayScreen } from "./play";
+import { playScreen } from "./play";
 
-const base = `${import.meta.env.BASE_URL}assets/aseprite/`;
+const base = `${import.meta.env.BASE_URL}assets/`;
 const resources = [
-	{ name: "paladin", type: "json", src: `${base}paladin.json` },
-	{ name: "paladin", type: "image", src: `${base}paladin.png` },
+	{ name: "paladin", type: "json", src: `${base}aseprite/paladin.json` },
+	{ name: "paladin", type: "image", src: `${base}aseprite/paladin.png` },
+	{ name: "minogram", type: "image", src: `${base}text/minogram.png` },
+	{ name: "minogram", type: "binary", src: `${base}text/minogram.fnt` },
 ];
 
 export const createGame = async () => {
-	// `parent: "screen"` — see ExampleBenchmark for the rationale.
-	const app = new Application(640, 480, { parent: "screen" });
+	const app = new Application(960, 540, {
+		parent: "screen",
+		// fit the window, whatever its size
+		scale: "auto",
+	});
 	await app.init();
 
 	// register the debug plugin
@@ -23,9 +28,9 @@ export const createGame = async () => {
 
 	loader.setOptions({ withCredentials: true });
 
-	// set all ressources to be loaded
+	// set all resources to be loaded
 	loader.preload(resources, () => {
-		state.set(state.PLAY, new PlayScreen());
+		state.set(state.PLAY, playScreen);
 
 		// Start the game.
 		state.change(state.PLAY);

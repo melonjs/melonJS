@@ -122,6 +122,26 @@ describe("aseprite texture parser", () => {
 		// no synthesized flat speed overriding the per-frame delays
 		expect(walk.speed).toBeUndefined();
 	});
+
+	it("orders the frames of a tag after its direction", () => {
+		const json = makeAsepriteJSON();
+		json.meta.frameTags = ["reverse", "pingpong", "pingpong_reverse"].map(
+			(direction) => {
+				return { name: direction, from: 0, to: 2, direction };
+			},
+		);
+		const atlas = new TextureAtlas(json, fakeImage(128, 64), false);
+		const frames = Object.values(atlas.getAtlas().anims).map((anim) => {
+			return anim.index.map((frame) => {
+				return frame.name;
+			});
+		});
+		expect(frames).toEqual([
+			[2, 1, 0],
+			[0, 1, 2, 1],
+			[2, 1, 0, 1],
+		]);
+	});
 });
 
 describe("no-arg atlas iteration (getAnimationSettings)", () => {

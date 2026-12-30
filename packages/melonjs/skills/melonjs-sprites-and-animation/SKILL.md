@@ -141,7 +141,7 @@ many it kept.
 | source | how |
 |---|---|
 | TexturePacker / Free Texture Packer JSON, "JSON (Array)" or "JSON (Hash)" | `new TextureAtlas(loader.getJSON(name), loader.getImage(name))` |
-| Aseprite **JSON export** | same as TexturePacker — the format is detected from `meta.app` |
+| Aseprite **JSON export** | same as TexturePacker — the format is detected from `meta.app` . Each tag is an animation, with the duration of each of its frames, and plays in the direction set in the tag (reverse and ping-pong since 20.26; before, all played forward, so drop a `reverseAnimation()` that made up for it) |
 | another tool writing either layout (spritesheet.dev, your own exporter) | same call. Since 20.18 an unknown `meta.app` is recognised from the file's structure: `meta.frameTags` reads as Aseprite, frames with a `frame` rectangle as TexturePacker. Before, it threw `Unknown texture atlas format` |
 | an XML description, `<TextureAtlas>` with a `<SubTexture>` per frame, as Kenney's packs have beside each sheet (20.24) | asset type `"xml"`, then `new TextureAtlas(loader.getXML(name), loader.getImage(name))`. The regions keep the names of the file, its `.png` included: `"car_red_1.png"` |
 | Aseprite **`.aseprite` / `.ase` binary** | loader type `"aseprite"`, which stores the composited image *and* a JSON sidecar under the one asset name. The layers are drawn together as in Aseprite: opacity, blend modes, groups, the z-index of a cel. Hidden and reference layers are left out. A file with a tilemap layer fails to load: convert it to a normal layer in Aseprite |

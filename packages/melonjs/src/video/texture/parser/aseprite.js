@@ -44,10 +44,15 @@ export function parseAseprite(data, textureAtlas) {
 				};
 			},
 		);
+		if (anim.direction?.endsWith("reverse")) {
+			indexArray.reverse();
+		}
+		if (anim.direction?.startsWith("pingpong")) {
+			indexArray.push(...indexArray.slice(1, -1).reverse());
+		}
 		anims[name] = {
 			name: anim.name,
 			index: indexArray,
-			// only "forward" is supported for now
 			direction: anim.direction,
 		};
 	}

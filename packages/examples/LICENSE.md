@@ -203,6 +203,7 @@ Credited here to the author; refer to the pack page for its license terms. The
 originals are AngelCode BMFont **XML** (`minogram_6x10` / `thick_8x8`); they were
 converted to the `.fnt` text format for this example (the PNG atlases are
 unchanged).
+The `aseprite` example uses `minogram` too.
 
 The dialogue panel `panel.png` and the web font `kenvector_future.woff2` in the
 same folder are from UI packs published by **Kenney** (<https://www.kenney.nl>),

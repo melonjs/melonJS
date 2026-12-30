@@ -3,7 +3,7 @@ import type { ExampleMeta } from "../../catalog/types";
 export default {
 	title: "Aseprite",
 	description:
-		"Loading and playing animations from Aseprite sprite sheets with tag-based animation control.",
+		"The animations of an Aseprite sprite sheet, made from its tags: each one plays forward, in reverse and in ping-pong side by side, over its timeline of frames.",
 	slug: "aseprite",
 	module: "ExampleAseprite.tsx",
 	component: "ExampleAseprite",
