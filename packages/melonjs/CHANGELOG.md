@@ -5,6 +5,7 @@
 ### Added
 - Audio: `audio.playRandom()` plays one of several takes of a sound, such as a footstep, never the same one twice in a row ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
 - Audio: a `rate` option on `audio.play()` sets the speed and pitch of that one sound ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
+- BitmapText: `fillStyle` takes a gradient, as with `Text`. The letters are painted with it once, so a score that counts is not painted again
 - Renderer: `miterLimit` sets how far a `"miter"` line join may point before it is cut flat, as in the HTML standard (10 by default)
 - CanvasRenderTarget: `clear()` takes a color to clear to, such as `target.clear("#202020")`
 

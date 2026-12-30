@@ -1,9 +1,14 @@
 import { getBinary, getImage } from "../../loader/loader.js";
 import { Color } from "../../math/color.ts";
 import { vector2dPool } from "../../math/vector2d.ts";
+import { Gradient } from "../../video/gradient.js";
 import { resolveAnchorPoint } from "../anchorPoint.ts";
 import Renderable from "../renderable.js";
 import { bitmapTextDataPool } from "./bitmaptextdata.ts";
+import GradientGlyphs, {
+	isDownward,
+	isSameAlongLine,
+} from "./gradientglyphs.ts";
 import TextMetrics, { sameLines, toLines } from "./textmetrics.js";
 
 /**
@@ -33,7 +38,8 @@ export default class BitmapText extends Renderable {
 	 * @param {string|Image} settings.font - a font name to identify the corresponding source image
 	 * @param {string} [settings.fontData=settings.font] - the bitmap font data corresponding name, or the bitmap font data itself (AngelCode BMFont, `.fnt` text or `.xml`)
 	 * @param {number} [settings.size=1.0] - a scaling RATIO applied to the font's authored size, not a pixel size: `2` draws it at double. ({@link Text} takes pixels here; this one does not.)
-	 * @param {Color|string} [settings.fillStyle] - a CSS color value used to tint the glyphs, see {@link Renderable#tint}
+	 * @param {Color|Gradient|string} [settings.fillStyle] - a CSS color value used to tint the glyphs, see {@link Renderable#tint}, or a {@link Gradient} to ramp them
+	 * @param {boolean} [settings.gradientPerLine=true] - restart a gradient fill on every line; `false` spans one ramp across the whole block
 	 * @param {string} [settings.textAlign="left"] - horizontal text alignment
 	 * @param {string} [settings.textBaseline="top"] - the text baseline
 	 * @param {number} [settings.lineHeight=1.0] - line spacing height
@@ -57,6 +63,15 @@ export default class BitmapText extends Renderable {
 	 * let myFont = new BitmapText(x, y, { font: "arial", text: "Hello" });
 	 * // add it to the world container
 	 * app.world.addChild(myFont);
+	 * @example
+	 * // a gradient fill, as `Text` takes one. Its coordinates are those of the
+	 * // label: (0, 0) is the top left of its letters, whatever its alignment
+	 * const title = new BitmapText(x, y, { font: "arial", text: "GAME OVER" });
+	 * const gold = app.renderer.createLinearGradient(0, 0, 0, title.metrics.height);
+	 * gold.addColorStop(0, "#fff6c8");
+	 * gold.addColorStop(0.5, "#ffb52e");
+	 * gold.addColorStop(1, "#a34700");
+	 * title.fillStyle = gold;
 	 */
 	constructor(x, y, settings) {
 		// call the parent constructor
@@ -154,6 +169,39 @@ export default class BitmapText extends Renderable {
 		if (typeof settings.floating !== "undefined") {
 			this.floating = !!settings.floating;
 		}
+
+		/**
+		 * The gradient the glyphs are filled with, when `fillStyle` was given one
+		 * instead of a color. Its coordinates are those of the label: `(0, 0)` is
+		 * the top left of its letters, whatever the alignment and the baseline.
+		 *
+		 * It multiplies the colors of the font, as a tint does: author the page
+		 * in white to see it as it is.
+		 *
+		 * The letters are painted with it once, and drawn from there. With one
+		 * that goes straight down, changing the text only paints the letters that
+		 * were not in it before. With any other the colors of a letter depend on
+		 * its place, so those that move are painted again.
+		 * @type {Gradient|undefined}
+		 * @default undefined
+		 */
+		this.fillGradient = undefined;
+
+		/**
+		 * Whether a gradient fill restarts on every line. `false` spans one ramp
+		 * across the whole block. See {@link Text#gradientPerLine}.
+		 * @type {boolean}
+		 * @default true
+		 */
+		this.gradientPerLine = settings.gradientPerLine ?? true;
+
+		/**
+		 * the letters painted with the gradient
+		 * @type {GradientGlyphs|undefined}
+		 * @ignore
+		 * @internal
+		 */
+		this._gradientGlyphs = undefined;
 
 		// apply given fillstyle
 		if (typeof settings.fillStyle !== "undefined") {
@@ -466,6 +514,10 @@ export default class BitmapText extends Renderable {
 	 * applies: white — `(255, 255, 255)` — is the absence of a tint, and any
 	 * other colour tints away from there. A page image authored in white
 	 * therefore keeps every colour available to it.
+	 *
+	 * It also takes a {@link Gradient}, kept in {@link BitmapText#fillGradient}:
+	 * the tint goes back to white then, for the gradient to show as it is.
+	 * Setting a color again removes it.
 	 * @public
 	 * @type {Color}
 	 * @see Renderable#tint
@@ -486,6 +538,15 @@ export default class BitmapText extends Renderable {
 		return this.tint;
 	}
 	set fillStyle(value) {
+		if (value instanceof Gradient) {
+			this.fillGradient = value;
+			this.tint = "#ffffff";
+			this.isDirty = true;
+			return;
+		}
+		this.fillGradient = undefined;
+		this._gradientGlyphs?.destroy();
+		this._gradientGlyphs = undefined;
 		// a Color, or a string (#RGB, #ARGB, #RRGGBB, #AARRGGBB)
 		this.tint = value;
 	}
@@ -536,17 +597,22 @@ export default class BitmapText extends Renderable {
 	}
 
 	/**
-	 * draw the bitmap font
-	 * @param {Renderer} renderer - Reference to the destination renderer instance
+	 * Go through the characters, from the position of the label.
+	 * @param {number} x - where the label is
+	 * @param {number} y - where the label is
+	 * @param {Function} visit - called with each glyph (undefined if the font has
+	 * none), its index, character code, character, left and top edge, and line.
+	 * Returns false to stop there
+	 * @ignore
+	 * @internal
 	 */
-	draw(renderer) {
-		let x = this.pos.x;
-		let y = this.pos.y;
-
+	_eachGlyph(x, y, visit) {
 		const lX = x;
 		const stringHeight = this.metrics.lineHeight();
 		const gy = this.metrics.glyphYOffset || 0;
 		const h = this.metrics.height;
+		const scaleX = this.fontScale.x;
+		const scaleY = this.fontScale.y;
 
 		// apply baseline shift once for the entire text block
 		switch (this.textBaseline) {
@@ -566,7 +632,6 @@ export default class BitmapText extends Renderable {
 
 		// running character counter for visibleCharacters
 		let charCount = 0;
-		const maxChars = this.visibleCharacters;
 
 		for (let i = 0; i < this._text.length; i++) {
 			x = lX;
@@ -586,63 +651,33 @@ export default class BitmapText extends Renderable {
 					break;
 			}
 
-			// draw the string
 			let lastGlyph = null;
 			for (let c = 0, len = string.length; c < len; c++) {
-				// stop drawing when visibleCharacters limit is reached
-				if (maxChars !== -1 && charCount >= maxChars) {
-					return;
-				}
-
 				// calculate the char index
 				const ch = string.charCodeAt(c);
 				const glyph = this.fontData.glyphs[ch];
+				let left = x;
+				let top = y;
 
 				if (typeof glyph !== "undefined") {
-					const glyphWidth = glyph.width;
-					const glyphHeight = glyph.height;
 					const kerning =
 						lastGlyph && lastGlyph.kerning ? lastGlyph.getKerning(ch) : 0;
-					const scaleX = this.fontScale.x;
-					const scaleY = this.fontScale.y;
-
 					x += kerning * scaleX;
+					left = x + glyph.xoffset * scaleX;
+					top = y + glyph.yoffset * scaleY;
+				}
 
-					// draw it
-					if (this._glyphEffect !== null) {
-						this._drawGlyphEffect(
-							renderer,
-							glyph,
-							charCount,
-							ch,
-							string.charAt(c),
-							x + glyph.xoffset * scaleX,
-							y + glyph.yoffset * scaleY,
-						);
-					} else if (glyphWidth !== 0 && glyphHeight !== 0) {
-						// some browser throw an exception when drawing a 0 width or height image
-						renderer.drawImage(
-							this.fontImage,
-							glyph.x,
-							glyph.y,
-							glyphWidth,
-							glyphHeight,
-							x + glyph.xoffset * scaleX,
-							y + glyph.yoffset * scaleY,
-							glyphWidth * scaleX,
-							glyphHeight * scaleY,
-						);
-					}
+				if (
+					visit(glyph, charCount, ch, string.charAt(c), left, top, i) === false
+				) {
+					return;
+				}
 
+				if (typeof glyph !== "undefined") {
 					// increment position
 					x += glyph.xadvance * scaleX;
 					lastGlyph = glyph;
-				} else {
-					console.warn(
-						"BitmapText: no defined Glyph in for " + String.fromCharCode(ch),
-					);
 				}
-
 				charCount++;
 			}
 			// increment line
@@ -651,9 +686,118 @@ export default class BitmapText extends Renderable {
 	}
 
 	/**
+	 * Paint the letters of the label with its gradient, those that are not yet.
+	 * @param {Renderer} renderer - the renderer they are drawn with
+	 * @returns {boolean} whether two of the same letter look the same: they are
+	 * then found by their character code, and by their index otherwise
+	 * @ignore
+	 * @internal
+	 */
+	_paintGradient(renderer) {
+		const gradient = this.fillGradient;
+		const glyphs = (this._gradientGlyphs ??= new GradientGlyphs());
+		const { x: scaleX, y: scaleY } = this.fontScale;
+		const { width, glyphYOffset } = this.metrics;
+		const lineHeight = this.metrics.lineHeight();
+		const lines = this._text.length;
+		const shared = isSameAlongLine(gradient, lines, this.gradientPerLine);
+		const perLine = this.gradientPerLine && isDownward(gradient);
+		// from the left edge of the block, whatever the alignment
+		let edge = 0;
+		if (this.textAlign === "right") {
+			edge = width;
+		} else if (this.textAlign === "center") {
+			edge = width / 2;
+		}
+
+		glyphs.begin(gradient, this.fontImage, scaleX, scaleY);
+		this._eachGlyph(edge, 0, (glyph, index, code, char, left, _top, line) => {
+			if (glyph !== undefined && glyph.width !== 0 && glyph.height !== 0) {
+				glyphs.add(
+					shared ? code : -1 - index,
+					glyph,
+					shared ? 0 : left,
+					(perLine ? 0 : line * lineHeight) +
+						glyph.yoffset * scaleY -
+						(glyphYOffset || 0),
+				);
+			}
+		});
+		glyphs.paint(renderer);
+		return shared;
+	}
+
+	/**
+	 * draw the bitmap font
+	 * @param {Renderer} renderer - Reference to the destination renderer instance
+	 */
+	draw(renderer) {
+		const maxChars = this.visibleCharacters;
+		const { x: scaleX, y: scaleY } = this.fontScale;
+		// the page of the font, or the letters painted with the gradient
+		let image = this.fontImage;
+		const painted = this.fillGradient !== undefined;
+		let shared = false;
+		if (painted) {
+			shared = this._paintGradient(renderer);
+			// not there for a text without any letter
+			image = this._gradientGlyphs.canvas ?? image;
+		}
+
+		this._eachGlyph(
+			this.pos.x,
+			this.pos.y,
+			(glyph, index, code, char, x, y) => {
+				// stop drawing when visibleCharacters limit is reached
+				if (maxChars !== -1 && index >= maxChars) {
+					return false;
+				}
+				if (glyph === undefined) {
+					console.warn("BitmapText: no defined Glyph in for " + char);
+					return true;
+				}
+				// some browser throw an exception when drawing a 0 width or height image
+				const empty = glyph.width === 0 || glyph.height === 0;
+				const source =
+					painted && !empty
+						? this._gradientGlyphs.get(shared ? code : -1 - index)
+						: glyph;
+				if (this._glyphEffect !== null) {
+					this._drawGlyphEffect(
+						renderer,
+						image,
+						source,
+						glyph,
+						index,
+						code,
+						char,
+						x,
+						y,
+					);
+				} else if (!empty) {
+					renderer.drawImage(
+						image,
+						source.x,
+						source.y,
+						glyph.width,
+						glyph.height,
+						x,
+						y,
+						glyph.width * scaleX,
+						glyph.height * scaleY,
+					);
+				}
+				return true;
+			},
+		);
+	}
+
+	/**
 	 * Draw a glyph without changing the pen advance or renderer state.
 	 * @private
 	 * @param {Renderer} renderer
+	 * @param {HTMLImageElement|HTMLCanvasElement|OffscreenCanvas} image - what it is drawn from
+	 * @param {{x: number, y: number}} source - where it is on that image
 	 * @param {import("./glyph.ts").default} glyph
 	 * @param {number} index
 	 * @param {number} code
@@ -661,7 +805,7 @@ export default class BitmapText extends Renderable {
 	 * @param {number} x
 	 * @param {number} y
 	 */
-	_drawGlyphEffect(renderer, glyph, index, code, char, x, y) {
+	_drawGlyphEffect(renderer, image, source, glyph, index, code, char, x, y) {
 		const { out, context, tint } = this._glyphEffectState;
 		out.offsetX = out.offsetY = 0;
 		out.tint.setFloat(1, 1, 1, 1);
@@ -688,9 +832,9 @@ export default class BitmapText extends Renderable {
 			renderer.setGlobalAlpha(alpha * color[3]);
 			if (glyph.width !== 0 && glyph.height !== 0) {
 				renderer.drawImage(
-					this.fontImage,
-					glyph.x,
-					glyph.y,
+					image,
+					source.x,
+					source.y,
 					glyph.width,
 					glyph.height,
 					x + out.offsetX,
@@ -713,6 +857,9 @@ export default class BitmapText extends Renderable {
 	destroy() {
 		this._glyphEffect = null;
 		this._glyphEffectState = undefined;
+		this._gradientGlyphs?.destroy();
+		this._gradientGlyphs = undefined;
+		this.fillGradient = undefined;
 		vector2dPool.release(this.fontScale);
 		this.fontScale = undefined;
 		bitmapTextDataPool.release(this.fontData);
