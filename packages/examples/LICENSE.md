@@ -339,6 +339,12 @@ The typeface `font/Fredoka.woff2` is **Fredoka**, by The Fredoka Project Authors
 1.1**: its text ships alongside as `font/OFL.txt`. The models are Kenney's, see
 below.
 
+### `gradients` example
+
+The bitmap fonts in `public/assets/gradients/font/` (`fredoka-title` and
+`fredoka-small`) are made from **Fredoka**, see `petParade` above, under the
+same **SIL Open Font License 1.1**: its text ships alongside as `font/OFL.txt`.
+
 ### `jungleRabbit` example
 
 The 3D models in `public/assets/jungleRabbit/` — boat, carrot, log, rock, palm,
