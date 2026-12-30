@@ -149,16 +149,13 @@ const _SAVED_TRANSFORM = new Matrix3d();
  * - {@link MeshBatcher#unbind} exits mesh mode — restores non-mesh
  *   defaults (`BLEND` on, `DEPTH_TEST` off, `depthMask` false) that the
  *   2D rendering paths assume.
- * - Subscribes to {@link event.RENDER_TARGET_CHANGED} (emitted by the
- *   renderer at frame-start `clear()`, non-camera FBO bind, post-effect
- *   FBO unbind) to re-arm the lazy depth clear whenever the active
- *   framebuffer's attachments change identity.
+ * - Subscribes to {@link event.RENDER_TARGET_CHANGED} to re-arm the lazy
+ *   depth clear whenever the renderer draws into another target, or clears
+ *   the current one.
  *
  * The WebGLRenderer doesn't know any of this — `setBatcher("mesh")` calls
  * `bind()` and the batcher sets up its own pass, refreshing whatever is
- * per-draw as it goes. Same lifecycle ports
- * cleanly to a future WebGPU renderer: `bind()` becomes "begin a
- * depth-enabled `RenderPassEncoder`", `unbind()` ends it.
+ * per-draw as it goes.
  * @category Rendering
  */
 export default class MeshBatcher extends MaterialBatcher {
@@ -297,9 +294,8 @@ export default class MeshBatcher extends MaterialBatcher {
 		renderer._meshDepthDirty = true;
 
 		// Subscribe to the renderer's target-changed broadcast so we re-arm the
-		// lazy depth clear (`renderer._meshDepthDirty`) whenever the active
-		// framebuffer's attachments change identity (FBO bind/unbind for
-		// post-effects, frame-start `clear()`). Same pattern as
+		// lazy depth clear (`renderer._meshDepthDirty`) whenever it draws into
+		// another target, or clears the current one. Same pattern as
 		// `MaterialBatcher`'s `GPU_TEXTURE_CACHE_RESET` subscription — only
 		// batchers that care subscribe.
 		if (!this._onTargetChanged) {

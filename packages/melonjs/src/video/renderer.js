@@ -117,8 +117,8 @@ export default class Renderer {
 		this.isContextValid = true;
 
 		/**
-		 * The GPU device identifier string (set by GPU renderers — WebGL today,
-		 * WebGPU once it lands; undefined for Canvas).
+		 * The GPU device identifier string (set by the WebGL and WebGPU renderers;
+		 * undefined for Canvas).
 		 * @type {string|undefined}
 		 */
 		this.GPURenderer = undefined;
@@ -1294,8 +1294,8 @@ export default class Renderer {
 	/**
 	 * return the list of supported compressed texture formats.
 	 * The base implementation returns null for all formats (no GPU
-	 * compressed texture support). GPU renderers (WebGL today, WebGPU
-	 * once it lands) override this with the backend-specific extension /
+	 * compressed texture support). The WebGL and WebGPU renderers
+	 * override this with the backend-specific extension /
 	 * feature query.
 	 * @returns {Object} an object with one key per extension family, each value is the backend's compressed-texture handle or null
 	 */
@@ -3388,8 +3388,8 @@ export default class Renderer {
 	}
 
 	/**
-	 * Set the current per-renderable depth value. GPU batchers (WebGL
-	 * today, WebGPU once it lands) push it into the vertex stream as the
+	 * Set the current per-renderable depth value. The WebGL and
+	 * WebGPU batchers push it into the vertex stream as the
 	 * `z` component of each vertex — a no-op under the default
 	 * orthographic projection, used by a Camera3d (perspective, to scale and
 	 * parallax sprites by distance, or orthographic, to place them in depth).
