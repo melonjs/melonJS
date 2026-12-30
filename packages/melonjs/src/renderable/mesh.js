@@ -2781,13 +2781,28 @@ export default class Mesh extends Renderable {
 	 */
 	_bounds3dHolds(model, revision, count) {
 		const kept = this._bounds3dKey;
+		return (
+			kept !== undefined &&
+			kept.revision === revision &&
+			kept.count === count &&
+			this._bounds3dPlacedBy(model)
+		);
+	}
+
+	/**
+	 * Whether the box measured last was of this geometry, placed by that matrix.
+	 * @param {Float32Array} model - the placement now
+	 * @returns {boolean} true when neither changed
+	 * @ignore
+	 * @internal
+	 */
+	_bounds3dPlacedBy(model) {
+		const kept = this._bounds3dKey;
 		if (
 			kept === undefined ||
 			kept.vertices !== this.originalVertices ||
 			kept.vertexCount !== this.vertexCount ||
-			kept.geometry !== this._geometryVersion ||
-			kept.revision !== revision ||
-			kept.count !== count
+			kept.geometry !== this._geometryVersion
 		) {
 			return false;
 		}
