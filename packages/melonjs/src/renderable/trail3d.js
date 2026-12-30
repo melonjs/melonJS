@@ -6,12 +6,12 @@ import { Vector3d } from "../math/vector3d.ts";
 import { ribbonSides } from "../math/vertex.ts";
 import { gradientFromOptions } from "../video/gradient.js";
 import Mesh from "./mesh.js";
+import Renderable from "./renderable.js";
 
 /**
  * additional import for TypeScript
  * @import {Color} from "../math/color.ts";
  * @import {Gradient} from "../video/gradient.js";
- * @import Renderable from "./renderable.js";
  * @import Renderer from "../video/renderer.js";
  */
 
@@ -96,7 +96,7 @@ export default class Trail3d extends Mesh {
 	 * @param {number} [settings.opacity=1.0] - opacity (0.0–1.0)
 	 * @param {string} [settings.blendMode="normal"] - blend mode
 	 * @param {boolean} [settings.depthTest=true] - whether the ribbon is depth tested
-	 * @param {boolean} [settings.autoDestroyOnComplete=false] - remove the trail from its container, which destroys it, once its last point has faded: for one fed with {@link Trail3d#addPoint}, a slash or a tyre mark. One that follows a target stays until `target` is `null`
+	 * @param {boolean} [settings.autoDestroyOnComplete=false] - remove the trail from its container, which destroys it, once its last point has faded: for one fed with {@link Trail3d#addPoint}, a slash or a tyre mark. One that follows a target stays until `target` is `null` or destroyed
 	 * @throws {Error} when `length` is not a finite number. Silence there is
 	 * worse than it sounds: `NaN` sizes every buffer to zero and makes the
 	 * capacity test always false, so the ribbon never renders and the point
@@ -189,6 +189,13 @@ export default class Trail3d extends Mesh {
 		 * @internal
 		 */
 		this._points = [];
+		/**
+		 * whether it was fed since it was created or cleared: an empty trail
+		 * is a finished one only then
+		 * @ignore
+		 * @internal
+		 */
+		this._fed = false;
 		/** @ignore @internal */
 		this._gradient = gradientFromOptions(settings);
 		/** @ignore @internal */
@@ -339,6 +346,7 @@ export default class Trail3d extends Mesh {
 			}
 		}
 		pts.push({ x, y, z, age: 0 });
+		this._fed = true;
 		if (pts.length > this._maxPoints) {
 			pts.shift();
 		}
@@ -347,6 +355,7 @@ export default class Trail3d extends Mesh {
 	/** drop every point, leaving the ribbon empty */
 	clear() {
 		this._points.length = 0;
+		this._fed = false;
 	}
 
 	/**
@@ -356,6 +365,12 @@ export default class Trail3d extends Mesh {
 	 * @internal
 	 */
 	update(dt) {
+		// a target removed from the game is destroyed and has no place any
+		// more: what is laid fades, as when `target` is set to `null`
+		if (this.target instanceof Renderable && this.target.pos === undefined) {
+			this.target = null;
+		}
+
 		// truthiness, not `!== null`: `trail.target = undefined` is the
 		// obvious way to stop following, and it is what the 2D one accepts
 		if (this.target) {
@@ -382,7 +397,7 @@ export default class Trail3d extends Mesh {
 
 		// a finished trail: nothing left to draw, and nobody to follow
 		if (
-			expired > 0 &&
+			this._fed &&
 			pts.length === 0 &&
 			this.autoDestroyOnComplete &&
 			!this.target &&

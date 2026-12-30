@@ -87,7 +87,7 @@ export default class Trail extends Renderable {
 	 * @param {string} [options.textureMode="stretch"] - how the texture is laid along the ribbon: `"stretch"`, `"tile"` or `"fit"`. See {@link Trail#textureMode}
 	 * @param {number} [options.opacity=1.0] - trail opacity (0.0–1.0)
 	 * @param {string} [options.blendMode="normal"] - blend mode
-	 * @param {boolean} [options.autoDestroyOnComplete=false] - remove the trail from its container, which destroys it, once its last point has faded: for one fed with {@link Trail#addPoint}, a slash or a tyre mark. One that follows a target stays until `target` is `null`
+	 * @param {boolean} [options.autoDestroyOnComplete=false] - remove the trail from its container, which destroys it, once its last point has faded: for one fed with {@link Trail#addPoint}, a slash or a tyre mark. One that follows a target stays until `target` is `null` or destroyed
 	 */
 	constructor(options = {}) {
 		super(0, 0, 1, 1);
@@ -176,6 +176,13 @@ export default class Trail extends Renderable {
 		 */
 		this._points = [];
 		/**
+		 * whether it was fed since it was created or cleared: an empty trail
+		 * is a finished one only then
+		 * @ignore
+		 * @internal
+		 */
+		this._fed = false;
+		/**
 		 * @ignore
 		 * @internal
 		 */
@@ -249,6 +256,7 @@ export default class Trail extends Renderable {
 			dist = last.dist + Math.sqrt(dx * dx + dy * dy);
 		}
 		this._points.push({ x, y, age: 0, dist });
+		this._fed = true;
 		if (this._points.length > this.maxPoints) {
 			this._points.shift();
 		}
@@ -314,6 +322,12 @@ export default class Trail extends Renderable {
 	 * @internal
 	 */
 	update(dt) {
+		// a target removed from the game is destroyed and has no place any
+		// more: what is laid fades, as when `target` is set to `null`
+		if (this.target instanceof Renderable && this.target.pos === undefined) {
+			this.target = null;
+		}
+
 		if (this.target) {
 			const pos = this.target.pos ?? this.target;
 			this.addPoint(pos.x, pos.y);
@@ -334,7 +348,7 @@ export default class Trail extends Renderable {
 
 		// a finished trail: nothing left to draw, and nobody to follow
 		if (
-			expired > 0 &&
+			this._fed &&
 			pts.length === 0 &&
 			this.autoDestroyOnComplete &&
 			!this.target &&
@@ -682,6 +696,7 @@ export default class Trail extends Renderable {
 	/** clear all trail points */
 	clear() {
 		this._points.length = 0;
+		this._fed = false;
 	}
 
 	/**
