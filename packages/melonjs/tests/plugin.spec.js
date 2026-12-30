@@ -61,6 +61,88 @@ describe("plugin", () => {
 			const o = new BaseObject();
 			expect(o.getValue()).toBe(84);
 		});
+
+		it("should keep _patched when a patched function calls another one", () => {
+			class Door {
+				open() {
+					return "open";
+				}
+
+				knock() {
+					return "come in";
+				}
+			}
+			plugin.patch(Door, "open", function () {
+				return this._patched();
+			});
+			plugin.patch(Door, "knock", function () {
+				return `${this.open()}, ${this._patched()}`;
+			});
+			expect(new Door().knock()).toBe("open, come in");
+		});
+
+		it("should keep _patched when called twice on a function patched twice", () => {
+			class Counter {
+				add(n) {
+					this.total = (this.total ?? 0) + n;
+				}
+			}
+			plugin.patch(Counter, "add", function (n) {
+				this._patched(n);
+			});
+			plugin.patch(Counter, "add", function (n) {
+				this._patched(n);
+				this._patched(n);
+			});
+			const counter = new Counter();
+			counter.add(2);
+			expect(counter.total).toBe(4);
+		});
+
+		it("should keep _patched when the other patched function throws", () => {
+			class Door {
+				open() {
+					return "open";
+				}
+
+				knock() {
+					return "come in";
+				}
+			}
+			plugin.patch(Door, "open", () => {
+				throw new Error("locked");
+			});
+			plugin.patch(Door, "knock", function () {
+				expect(() => {
+					this.open();
+				}).toThrow("locked");
+				return this._patched();
+			});
+			expect(new Door().knock()).toBe("come in");
+		});
+
+		it("should leave a patched function that is inherited replaceable", () => {
+			class Child extends BaseObject {}
+			plugin.patch(Child, "getValue", function () {
+				return this._patched();
+			});
+			const child = new Child();
+			child.getValue = () => {
+				return "mine";
+			};
+			expect(child.getValue()).toBe("mine");
+
+			// the same for an object, whose functions are those of its class
+			const o = new BaseObject();
+			plugin.patch(o, "getValue", function () {
+				return this._patched();
+			});
+			o.getValue = () => {
+				return "mine";
+			};
+			expect(o.getValue()).toBe("mine");
+			expect(new BaseObject().getValue()).not.toBe("mine");
+		});
 	});
 
 	describe("register", () => {
