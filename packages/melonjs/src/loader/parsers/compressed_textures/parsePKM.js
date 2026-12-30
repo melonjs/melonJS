@@ -40,6 +40,19 @@ const PKM_FORMAT_TO_WEBGL = {
 	8: COMPRESSED_SIGNED_RG11_EAC, // ETC2_SIGNED_RG_NO_MIPMAPS
 };
 
+// size in bytes of a 4×4 block: 16 with alpha or two channels, 8 otherwise
+function blockByteSize(format) {
+	switch (format) {
+		case COMPRESSED_RGBA8_ETC2_EAC:
+		case COMPRESSED_RG11_EAC:
+		case COMPRESSED_SIGNED_RG11_EAC:
+			return 16;
+
+		default:
+			return 8;
+	}
+}
+
 /**
  * Parse a PKM compressed texture file.
  * @param {ArrayBuffer} data - the raw PKM file data
@@ -72,12 +85,10 @@ export function parsePKM(data) {
 	const encodedWidth = header.getUint16(8, false);
 	const encodedHeight = header.getUint16(10, false);
 
-	// block size: 8 bytes for ETC1/ETC2 RGB, 16 bytes for RGBA/R11/RG11
-	const blockSize =
-		formatType === 0 || formatType === 1 || formatType === 4 ? 8 : 16;
-
 	const dataSize =
-		((encodedWidth + 3) >> 2) * ((encodedHeight + 3) >> 2) * blockSize;
+		((encodedWidth + 3) >> 2) *
+		((encodedHeight + 3) >> 2) *
+		blockByteSize(format);
 
 	return {
 		mipmaps: [
