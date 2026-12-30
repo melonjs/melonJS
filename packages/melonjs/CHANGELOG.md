@@ -21,6 +21,7 @@
 - BitmapText: a shadow, outline, glow or blur is whole when it is the label's only effect, and follows the size of the font when there are several. It was cut off at the edge of each letter
 - BitmapText: a kerning pair of the font moves its second letter. It moved the one after it (thanks @Miaoutch)
 - Camera: zoomed out past its bounds, a camera keeps the level in the middle of the view. It jumped from one corner to the other (thanks @seifeddineamireche)
+- Camera3d: a split screen view with several post effects is drawn whole, and so is one showing an object with several, or in a blend mode such as `"overlay"`. Parts of it were missing
 - GLTFModel: a model that comes into view while the game is paused is drawn in its place. Its parts were at the origin, or where they were last seen
 - Input: a key that `bindKey()` moves to another action while it is held no longer leaves the old action pressed (thanks @hyunseo1290j-commits)
 - Loader: a map, video, SVG or compressed texture loads from a url with a query string or a fragment, such as `level.tmj?v=2` (thanks @Miaoutch)
@@ -40,6 +41,8 @@
 - Renderer: the blend modes that need a shader, such as `overlay` or `difference`, draw again after a lost graphics context. What used them was not seen anymore
 - Renderer: with WebGPU, those blend modes are prepared behind the loading screen, as with WebGL. Their first draw did it
 - Renderer: with WebGPU, `getBlendMode()` gives the mode that was set. It gave `"additive"` for `"add"` and `"lighter"`
+- Renderer: with WebGPU, a sprite in a blend mode such as `"difference"` and with several post effects is drawn. It was not seen
+- Renderer: after an error in the middle of a post effect, the next frames are drawn right if the game goes on
 - State: `state.pause()` called during a `state.freeze()` is kept. The game ran again when the freeze ended (thanks @seifeddineamireche)
 - Text: `setFont()`, `bold()` and `italic()` on a label that has its text measure it again. A larger font was cut off (thanks @Andres-devp)
 - TextureAtlas: an Aseprite tag set to reverse or ping-pong plays that way. Every tag played forward (thanks @Miaoutch)
