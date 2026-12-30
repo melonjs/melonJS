@@ -126,7 +126,8 @@ export const PRIMITIVES: Primitive[] = [
 		accent: "#fef08a",
 		draw: (renderer, paint, time) => {
 			// a path: from the centre, round, and back to it
-			const mouth = 0.4 + 0.35 * Math.sin(time * 4);
+			// (never quite shut: the sharper a corner, the longer its miter)
+			const mouth = 0.55 + 0.25 * Math.sin(time * 4);
 			renderer.beginPath();
 			renderer.path2D.moveTo(0, 0);
 			renderer.path2D.arc(0, 0, 32, mouth, Math.PI * 2 - mouth);
