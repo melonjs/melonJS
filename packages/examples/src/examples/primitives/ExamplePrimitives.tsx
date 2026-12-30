@@ -18,6 +18,8 @@ interface Style {
 	paint: Paint;
 	gradient?: boolean;
 	lineWidth?: number;
+	/** the shape of its corners */
+	lineJoin?: "miter" | "round" | "bevel";
 	dash?: number[];
 }
 
@@ -26,7 +28,9 @@ const STYLES: Style[] = [
 	{ name: "Fill", paint: "fill" },
 	{ name: "Gradient", paint: "fill", gradient: true },
 	{ name: "Outline", paint: "stroke", lineWidth: 2 },
-	{ name: "Thick", paint: "stroke", lineWidth: 8 },
+	{ name: "Miter", paint: "stroke", lineWidth: 9, lineJoin: "miter" },
+	{ name: "Round", paint: "stroke", lineWidth: 9, lineJoin: "round" },
+	{ name: "Bevel", paint: "stroke", lineWidth: 9, lineJoin: "bevel" },
 	{ name: "Dashed", paint: "stroke", lineWidth: 3, dash: [10, 6] },
 ];
 
@@ -95,6 +99,7 @@ class Sheet extends Renderable {
 			style.gradient ? this.gradients[column] : primitive.color,
 		);
 		renderer.lineWidth = style.lineWidth ?? 1;
+		renderer.lineJoin = style.lineJoin ?? "miter";
 		renderer.setLineDash(style.dash ?? []);
 		primitive.draw(renderer, style.paint, this.time);
 	}
