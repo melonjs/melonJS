@@ -206,6 +206,21 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 		expect(renderer.currentRenderTarget).toBe(parent);
 	});
 
+	it("settles its target before the mix reads it, drawn into or not", () => {
+		// cleared as a pass opens: with nothing drawn, only this opens one, and
+		// the mix would read what the frame before left there
+		renderer.settleRenderTarget = function () {
+			log.push(`settle:${this.currentRenderTarget.name}`);
+		};
+		renderer.setBlendMode("difference");
+		renderer.setBatcher("quad");
+		log.length = 0;
+		renderer.flush();
+		const settled = log.indexOf("settle:blendRT");
+		expect(settled).toBeGreaterThan(-1);
+		expect(settled).toBeLessThan(log.indexOf("target:canvas"));
+	});
+
 	it("restores the advanced token after compositing", () => {
 		renderer.setBlendMode("color-burn");
 		renderer.setBatcher("quad");

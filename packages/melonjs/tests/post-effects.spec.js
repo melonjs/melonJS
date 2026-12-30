@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	Container,
 	Matrix3d,
+	Polygon,
 	Rect,
 	Renderable,
 	ShaderEffect,
@@ -247,6 +248,58 @@ for (const antiAlias of [false, true]) {
 					near(pixel(48, 40), [0, 0, 0]);
 				});
 
+				it("draws whole whatever blend mode was left set", async (ctx) => {
+					const renderer = getRenderer(ctx);
+					const camera = cameraWith([same(renderer), same(renderer)]);
+					start(renderer);
+					renderer.setBlendMode("multiply");
+					renderer.beginPostEffect(camera);
+					renderer.setColor("#00ff00");
+					renderer.fillRect(16, 16, 32, 32);
+					renderer.endPostEffect(camera);
+					near((await finish(renderer))(32, 32), GREEN);
+					for (const effect of camera.postEffects) {
+						effect.destroy();
+					}
+				});
+
+				it("has edges as smooth as the canvas has", async (ctx) => {
+					const renderer = getRenderer(ctx);
+					const slope = new Polygon(0, 0, [
+						{ x: 8, y: 8 },
+						{ x: 56, y: 24 },
+						{ x: 8, y: 56 },
+					]);
+					const shape = () => {
+						const one = new Custom((r) => {
+							r.setColor("#ffffff");
+							r.fill(slope);
+						});
+						return keep(one);
+					};
+					const between = async (...all) => {
+						start(renderer);
+						show(renderer, ...all);
+						const pixel = await finish(renderer);
+						let count = 0;
+						for (let y = 0; y < SIZE; y++) {
+							for (let x = 0; x < SIZE; x++) {
+								const [red] = pixel(x, y);
+								if (red > 8 && red < 247) {
+									count++;
+								}
+							}
+						}
+						return count;
+					};
+					const plain = await between(shape());
+					const chained = shape();
+					chained.addPostEffect(same(renderer));
+					chained.addPostEffect(same(renderer));
+					expect(plain > 0).toBe(antiAlias);
+					expect(await between(chained)).toBe(plain);
+				});
+
 				it("follows the canvas when it is resized", async (ctx) => {
 					const renderer = getRenderer(ctx);
 					const one = square("#ff0000", 0, 0, 16, [
@@ -305,6 +358,27 @@ for (const antiAlias of [false, true]) {
 					for (const effect of camera.postEffects) {
 						effect.destroy();
 					}
+				});
+
+				it("keeps what the outer one was drawing, as the inner one's targets are made", async (ctx) => {
+					const renderer = getRenderer(ctx);
+					// none is made yet
+					renderer._renderTargetPool.destroy();
+					const box = new Container(0, 0, SIZE, SIZE);
+					box.anchorPoint.set(0, 0);
+					keep(box, [turned(renderer), same(renderer)]);
+					start(renderer);
+					box.preDraw(renderer);
+					show(
+						renderer,
+						// still waiting in its batch as the next one begins
+						square("#ff0000", 0, 0, 16),
+						square("#ff0000", 32, 32, 16, [turned(renderer), same(renderer)]),
+					);
+					box.postDraw(renderer);
+					const pixel = await finish(renderer);
+					near(pixel(8, 8), GREEN);
+					near(pixel(40, 40), BLUE);
 				});
 
 				it("lands at both opacities", async (ctx) => {
