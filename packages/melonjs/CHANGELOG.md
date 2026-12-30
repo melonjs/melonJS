@@ -5,7 +5,7 @@
 ### Added
 - Audio: `audio.playRandom()` plays one of several takes of a sound, such as a footstep, never the same one twice in a row ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
 - Audio: a `rate` option on `audio.play()` sets the speed and pitch of that one sound ([#2024](https://github.com/melonjs/melonJS/issues/2024)) (thanks @hyunseo1290j-commits)
-- BitmapText: `fillStyle` takes a gradient, as with `Text`. The letters are painted with it once, so a score that counts is not painted again
+- BitmapText: `fillStyle` takes a gradient, as with `Text`
 - Renderer: `miterLimit` sets how far a `"miter"` line join may point before it is cut flat, as in the HTML standard (10 by default)
 - Renderer: `arc()` and `ellipse()` add to the current path, as in the HTML standard
 - CanvasRenderTarget: `clear()` takes a color to clear to, such as `target.clear("#202020")`
@@ -17,16 +17,14 @@
 - WebGL: on a first visit, the shaders take about **35%** less time to compile behind the loading screen, and no longer hold up the page (2.8 to 1.8 s), in Safari and in Chrome and Edge on a computer ([#1990](https://github.com/melonjs/melonJS/issues/1990)) (thanks @fcfim)
 
 ### Fixed
-- TextureAtlas: an Aseprite tag set to reverse or ping-pong plays that way. Every tag played forward (thanks @Miaoutch)
 - BitmapText: `resize()` wraps the text again, and `set()` moves the bounds with the alignment (thanks @Andres-devp)
 - BitmapText: a kerning pair of the font moves its second letter. It moved the one after it (thanks @Miaoutch)
 - Camera: zoomed out past its bounds, a camera keeps the level in the middle of the view. It jumped from one corner to the other (thanks @seifeddineamireche)
-- GLTFModel: a model that comes into view while the game is paused is drawn in its place. Its parts were drawn at the origin, or where they were last seen
+- GLTFModel: a model that comes into view while the game is paused is drawn in its place. Its parts were at the origin, or where they were last seen
 - Input: a key that `bindKey()` moves to another action while it is held no longer leaves the old action pressed (thanks @hyunseo1290j-commits)
 - Loader: a map, video, SVG or compressed texture loads from a url with a query string or a fragment, such as `level.tmj?v=2` (thanks @Miaoutch)
-- Mesh: with a shader effect it cannot use, a mesh is drawn with its normal shading, as the warning says. It was not seen at all with WebGL, and the effect was compiled again at each frame
-- UISlider: a value past `max`, or left above a lowered `max`, goes to the last step. It took `max` itself, off the step (thanks @hyunseo1290j-commits)
-- ParticleEmitter: the spawn area of a rotated or scaled emitter turns and grows with it, once. A wide area turned a quarter stayed wide, and one scaled by 2 was four times as large (thanks @Andres-devp)
+- Mesh: with a shader effect it cannot use, a mesh is drawn with its normal shading. With WebGL it was not seen at all
+- ParticleEmitter: the spawn area of a rotated or scaled emitter turns and grows with it, once. It ignored the rotation, and counted the scale twice (thanks @Andres-devp)
 - ParticleEmitter: particles that start at a scale of 0 grow to their end scale. They were never seen (thanks @Andres-devp)
 - ParticleEmitter: a burst over a sphere or a cone is even. The particles bunched around its axis (thanks @AymericFerreira)
 - Renderer: with WebGL and WebGPU, thick curves and paths are smooth, with no gap in their corners, and a translucent outline is not darker there
@@ -42,15 +40,17 @@
 - Renderer: with WebGPU, `getBlendMode()` gives the mode that was set. It gave `"additive"` for `"add"` and `"lighter"`
 - State: `state.pause()` called during a `state.freeze()` is kept. The game ran again when the freeze ended (thanks @seifeddineamireche)
 - Text: `setFont()`, `bold()` and `italic()` on a label that has its text measure it again. A larger font was cut off (thanks @Andres-devp)
+- TextureAtlas: an Aseprite tag set to reverse or ping-pong plays that way. Every tag played forward (thanks @Miaoutch)
 - TextureAtlas: animation frames of different heights stand on the same line at any `anchorPoint` (thanks @seifeddineamireche)
 - Tiled: a list property can hold classes and other lists in a TMX file too. They came as `undefined` (thanks @seifeddineamireche)
-- Trail, Trail3d: one whose target is removed from the game fades, as with `target = null`, and `autoDestroyOnComplete` then removes it. It faded faster than its `lifetime` and stayed in the world for good (thanks @Andres-devp)
+- Trail, Trail3d: one whose target is removed from the game fades over its `lifetime`, and `autoDestroyOnComplete` then removes it. It faded too fast, and stayed in the world (thanks @Andres-devp)
 - Tween: `stop()` or `start()` called from `onUpdate` on the last frame is followed. `onComplete` ran and the chained tweens started anyway (thanks @hyunseo1290j-commits)
-- WebGL: `highPrecisionShader: false` also applies to instanced meshes, meshes in the fog and shader effects on a mesh. It only lowers their colors: the positions of a plain mesh were rounded too, and could wobble on a phone
+- UISlider: a value past `max` goes to the last step. It took `max` itself, off the step (thanks @hyunseo1290j-commits)
+- WebGL: `highPrecisionShader: false` also applies to instanced meshes, meshes in the fog and shader effects on a mesh. It only lowers their colors: positions were rounded too, and could wobble on a phone
 - WebGL: a custom shader can give a uniform its own precision, as in `uniform highp float uTime`. Setting it threw an error
-- WebGL: with several games on a page, one that loses its context no longer takes the shaders of the others with it, nor makes them throw once it is closed
-- WebGPU: a camera with an effect always starts a frame from the background color. When the first object it drew had several effects, or a blend mode such as `"difference"`, the background was black and the last frames stayed on screen
-- WebGPU: after an error in the middle of a frame, what was being drawn with a blend mode such as `"difference"` no longer shows up in the next one
+- WebGL: with several games on a page, one that loses its context no longer breaks the shaders of the others
+- WebGPU: a camera with an effect always starts a frame from the background color. It could be black, with the last frames still on screen
+- WebGPU: after an error in the middle of a frame, what it was drawing no longer shows up in the next one
 
 ## [20.25.1] (melonJS 2) - _2026-12-28_
 
