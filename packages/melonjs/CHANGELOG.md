@@ -52,6 +52,7 @@
 - UISlider: a value past `max` goes to the last step. It took `max` itself, off the step (thanks @hyunseo1290j-commits)
 - WebGL: `highPrecisionShader: false` also applies to instanced meshes, meshes in the fog and shader effects on a mesh. It only lowers their colors: positions were rounded too, and could wobble on a phone
 - WebGL: a custom shader can give a uniform its own precision, as in `uniform highp float uTime`. Setting it threw an error
+- WebGL: a `lineWidth` set before a camera with post effects draws is kept. It went back to 1
 - WebGL: with several games on a page, one that loses its context no longer breaks the shaders of the others
 - WebGPU: a camera with an effect always starts a frame from the background color. It could be black, with the last frames still on screen
 - WebGPU: after an error in the middle of a frame, what it was drawing no longer shows up in the next one
