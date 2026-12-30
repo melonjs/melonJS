@@ -68,6 +68,5 @@
 	"ui": ["WebGPU", "WebGL", "Canvas"],
 	"video": ["WebGPU", "WebGL", "Canvas"],
 	"water-overworld": ["WebGPU", "WebGL", "Canvas"],
-	"webgpu": ["WebGPU", "WebGL", "Canvas"],
 	"whac-a-mole": ["WebGPU", "WebGL", "Canvas"]
 }
