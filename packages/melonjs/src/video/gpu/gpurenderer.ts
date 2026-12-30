@@ -8,12 +8,10 @@ import type { Sphere } from "../../geometries/sphere.ts";
 import type { Matrix3d } from "../../math/matrix3d.ts";
 import type { Bounds } from "../../physics/bounds.ts";
 import type Renderable from "../../renderable/renderable.js";
-import type ShaderEffect from "../effects/shadereffect.js";
 import GradientBakes from "../gradientbakes.ts";
 import Renderer from "../renderer.js";
 import RenderTargetPool from "../rendertarget/render_target_pool.js";
 import type RenderTarget from "../rendertarget/rendertarget.ts";
-import type GLShader from "../webgl/glshader.js";
 import type AdvancedBlend from "./advancedblend.js";
 import type { Batcher } from "./batcher.js";
 import EffectSpace from "./effectspace.ts";
@@ -98,7 +96,7 @@ export default abstract class GPURenderer extends Renderer {
 	 * @ignore
 	 * @internal
 	 */
-	_effectMissed: ShaderEffect | GLShader | undefined = undefined;
+	_effectMissed: Renderer["customShader"] = undefined;
 
 	/**
 	 * The targets post effects are drawn through, kept from one frame to the
@@ -178,29 +176,6 @@ export default abstract class GPURenderer extends Renderer {
 	 * @internal
 	 */
 	abstract _resumeSavedClip(): void;
-
-	/**
-	 * Draw a target through an effect, over the current one: on the whole of
-	 * it, whatever part a camera draws on.
-	 * @param source - the target to draw
-	 * @param x - where to draw it, in pixels
-	 * @param y - where to draw it, in pixels
-	 * @param width - its width, in pixels
-	 * @param height - its height, in pixels
-	 * @param effect - the effect
-	 * @param [keepBlend] - whether it is blended over what is there, or replaces it
-	 * @param [alpha] - the opacity it is drawn at
-	 */
-	abstract override blitEffect(
-		source: RenderTarget | WebGLTexture,
-		x: number,
-		y: number,
-		width: number,
-		height: number,
-		effect: ShaderEffect,
-		keepBlend?: boolean,
-		alpha?: number,
-	): void;
 
 	/**
 	 * Draw what is waiting in a batch, or to be blended, where it is headed
