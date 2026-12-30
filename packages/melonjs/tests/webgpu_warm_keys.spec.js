@@ -13,6 +13,7 @@ import state from "../src/state/state.ts";
 import ToneMappingEffect from "../src/video/effects/tonemap.ts";
 import { instanceRecordLayout } from "../src/video/gpu/instancerecord.ts";
 import WarmProgress from "../src/video/gpu/warm_progress.ts";
+import WebGPUAdvancedBlend from "../src/video/webgpu/advancedblend.js";
 import WebGPUMeshBatcher from "../src/video/webgpu/batchers/mesh_batcher.js";
 import WebGPUQuadBatcher from "../src/video/webgpu/batchers/quad_batcher.js";
 import WebGPUPipelineCache from "../src/video/webgpu/pipeline/cache.js";
@@ -65,8 +66,6 @@ const WARM_METHODS = [
 	"prewarm",
 	"_warmMeshDraw",
 	"_warmMeshDrawFog",
-	"_warmAdvancedBlend",
-	"_warmAdvancedBlendShader",
 	"_warmPluginBatchers",
 	"_warmToneMap",
 	"_sceneTargets",
@@ -146,6 +145,7 @@ function makeRenderer(options = {}) {
 			return { reserve() {} };
 		},
 	});
+	renderer._advancedBlend = new WebGPUAdvancedBlend(renderer);
 	return { renderer, quad, mesh };
 }
 
@@ -1022,6 +1022,27 @@ describe("warm-up keys match the draw path (WebGPU)", () => {
 			stop();
 			expect(shares).toHaveLength(warmed + 1);
 		});
+	});
+
+	it("a blend mode that needs a shader: the draw apart, then the mix", async () => {
+		renderer.shaderLanguage = "wgsl";
+		renderer._advancedBlend.createTarget = () => {
+			return {
+				getMaterialBindGroup() {
+					return {};
+				},
+			};
+		};
+		renderer._queueWarm(makeMesh({ blendMode: "overlay" }));
+		await settle();
+		const { target, effect } = renderer._advancedBlend;
+		expect(target).toBeDefined();
+		const warmed = renderer.pipelinesBuilt();
+		expect(warmed).toBeGreaterThan(1);
+		bindTarget(renderer, "bgra8unorm", 1);
+		renderer.pipelineCache.get("quad", "triangle-list", "overlay", true);
+		quad.blitTexture(target, 0, 0, 320, 240, effect, true);
+		expect(renderer.pipelinesBuilt()).toBe(warmed);
 	});
 
 	it("the tone curve: last in the camera chain, onto the canvas", async () => {

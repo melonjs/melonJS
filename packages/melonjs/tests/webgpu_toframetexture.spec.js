@@ -15,6 +15,7 @@ function createStub({ width = 800, height = 600 } = {}) {
 	const copies = [];
 	const retired = [];
 	const stub = {
+		_toFrameTexture: WebGPURenderer.prototype._toFrameTexture,
 		copies,
 		retired,
 		preferredFormat: "bgra8unorm",

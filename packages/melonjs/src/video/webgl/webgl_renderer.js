@@ -14,14 +14,8 @@ import {
 	on,
 	RENDER_TARGET_CHANGED,
 } from "../../system/event.ts";
-import {
-	blendStateFor,
-	isAdvancedBlendMode,
-	isSupportedBlendMode,
-	normalizeBlendMode,
-} from "../blendmodes.js";
+import { isAdvancedBlendMode, reportedBlendMode } from "../blendmodes.js";
 import AmbientLightEffect from "../effects/ambientlight.js";
-import BlendEffect from "../effects/blendEffect.js";
 import RadialGradientEffect from "../effects/radialGradient.ts";
 import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
@@ -40,6 +34,7 @@ import {
 	generateJoinCircles,
 	generateTriangleFan,
 } from "../utils/tessellation.js";
+import WebGLAdvancedBlend from "./advancedblend.js";
 import { WebGLBatcher } from "./batchers/batcher.js";
 import LitMeshBatcher from "./batchers/lit_mesh_batcher";
 import LitQuadBatcher from "./batchers/lit_quad_batcher";
@@ -50,6 +45,7 @@ import { markContextLost } from "./buffer/deletable.js";
 import { createLightUniformScratch, packLights } from "./lighting/pack.ts";
 import TileLayerGPURenderer from "./renderers/tilelayer/tilelayer.js";
 import { WebGLTextureStore } from "./texture/store.js";
+import { applyBlendState } from "./utils/blend.js";
 import FirstDraws from "./utils/firstdraws.js";
 import { resolveMaxTextures } from "./utils/maxtextures.js";
 import { getMaxShaderPrecision } from "./utils/precision.js";
@@ -74,6 +70,7 @@ import { GLSamplerCache } from "./utils/samplercache.js";
  * @import {Box3d} from "../../geometries/box3d.ts";
  * @import {Sphere} from "../../geometries/sphere.ts";
  * @import {default as WarmProgress} from "../gpu/warm_progress.ts";
+ * @import Mesh from "../../renderable/mesh.js";
  */
 
 // the one pixel `endFrame` reads off the canvas
@@ -85,80 +82,6 @@ const _tempMatrix = new Matrix3d();
 // pre-allocated matrices for blitEffect (avoids per-frame allocation)
 const _savedTransform = new Matrix3d();
 const _savedProjection = new Matrix3d();
-
-/**
- * Backend-neutral blend tokens (see `video/blendmodes.js`, which holds the
- * one table both GPU backends share) translated to `gl.*` enums. Filled
- * lazily from a live context on the first `setBlendMode`, because the enum
- * values are properties of the context object rather than module constants.
- * @ignore
- * @internal
- */
-let GL_BLEND_OP;
-/**
- * @ignore
- * @internal
- */
-let GL_BLEND_FACTOR;
-
-/**
- * Build the neutral-token → `gl.*` enum lookups for this context.
- * @param {WebGL2RenderingContext} gl - a live context
- * @ignore
- * @internal
- */
-function initBlendEnums(gl) {
-	GL_BLEND_OP = {
-		add: gl.FUNC_ADD,
-		subtract: gl.FUNC_SUBTRACT,
-		"reverse-subtract": gl.FUNC_REVERSE_SUBTRACT,
-		min: gl.MIN,
-		max: gl.MAX,
-	};
-	GL_BLEND_FACTOR = {
-		zero: gl.ZERO,
-		one: gl.ONE,
-		src: gl.SRC_COLOR,
-		"one-minus-src": gl.ONE_MINUS_SRC_COLOR,
-		"src-alpha": gl.SRC_ALPHA,
-		"one-minus-src-alpha": gl.ONE_MINUS_SRC_ALPHA,
-		dst: gl.DST_COLOR,
-		"one-minus-dst": gl.ONE_MINUS_DST_COLOR,
-		"dst-alpha": gl.DST_ALPHA,
-		"one-minus-dst-alpha": gl.ONE_MINUS_DST_ALPHA,
-	};
-}
-
-/**
- * Turn blending on with a state from `blendStateFor`, applying its `alpha`
- * pair separately where it has one.
- * @param {WebGL2RenderingContext} gl - a live context
- * @param {object} state - the blend state
- * @ignore
- * @internal
- */
-function applyBlendState(gl, state) {
-	gl.enable(gl.BLEND);
-	const alpha = state.alpha;
-	if (alpha === undefined) {
-		gl.blendEquation(GL_BLEND_OP[state.operation]);
-		gl.blendFunc(
-			GL_BLEND_FACTOR[state.srcFactor],
-			GL_BLEND_FACTOR[state.dstFactor],
-		);
-		return;
-	}
-	gl.blendEquationSeparate(
-		GL_BLEND_OP[state.operation],
-		GL_BLEND_OP[alpha.operation],
-	);
-	gl.blendFuncSeparate(
-		GL_BLEND_FACTOR[state.srcFactor],
-		GL_BLEND_FACTOR[state.dstFactor],
-		GL_BLEND_FACTOR[alpha.srcFactor],
-		GL_BLEND_FACTOR[alpha.dstFactor],
-	);
-}
 
 /**
  * How long, in milliseconds, the mesh-effect warm-up may link programs in
@@ -330,40 +253,19 @@ export default class WebGLRenderer extends Renderer {
 		this._effectPassDepth = 0;
 
 		/**
-		 * Advanced-blend state. The six CSS modes fixed-function cannot
-		 * express are composited by capturing the destination, rendering the
-		 * draw to an offscreen target, and blitting that through
-		 * {@link BlendEffect}. All of it is created lazily — a game that
-		 * never asks for an advanced mode pays nothing.
-		 *
-		 * `_advancedBlendBusy` is a DEPTH, not a flag: the bracket nests
-		 * inside itself (the composite blit re-enters `setBatcher`, and
-		 * `toFrameTexture` does too), so a boolean would be cleared by the
-		 * inner scope while the outer one is still running.
+		 * draws the blend modes that need a shader (`overlay`, `difference`…)
+		 * @type {WebGLAdvancedBlend}
 		 * @ignore
 		 * @internal
 		 */
-		this._advancedBlendEffect = undefined;
+		this._advancedBlend = new WebGLAdvancedBlend(this);
 		/**
+		 * whether the current blend mode is set for premultiplied sources, not
+		 * known until the first `setBlendMode`
 		 * @ignore
 		 * @internal
 		 */
-		this._advancedBlendCapture = undefined;
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._advancedBlendTarget = undefined;
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._advancedBlendOpen = false;
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._advancedBlendBusy = 0;
+		this.premultipliedAlpha = undefined;
 		/**
 		 * a mesh is being drawn that neither tests nor writes depth, which an
 		 * advanced blend mode can bracket as it does a sprite
@@ -371,16 +273,6 @@ export default class WebGLRenderer extends Renderer {
 		 * @internal
 		 */
 		this._flatMeshDraw = false;
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._advancedBlendParent = null;
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._advancedBlendStencil = false;
 
 		/**
 		 * sets or returns the thickness of lines for shape drawing
@@ -657,6 +549,8 @@ export default class WebGLRenderer extends Renderer {
 				this.gl.disable(this.gl.SCISSOR_TEST);
 				this._scissorActive = false;
 				this.gl.enable(this.gl.BLEND);
+				// made again, on the restored context, when they are next used
+				this._advancedBlend.destroy();
 				// invalidate the blend cache: blendFunc/blendEquation are back
 				// at driver defaults, so a matching cached mode would otherwise
 				// short-circuit setBlendMode and never re-apply them
@@ -1372,45 +1266,6 @@ export default class WebGLRenderer extends Renderer {
 	}
 
 	/**
-	 * Build the advanced blend shader and its offscreen target before the
-	 * first draw in one of those modes, which otherwise compiles the shader
-	 * and creates the target in the middle of that frame.
-	 * @override
-	 * @ignore
-	 * @internal
-	 */
-	_warmAdvancedBlend() {
-		const gl = this.gl;
-		if (gl === null || gl.isContextLost?.() === true) {
-			return;
-		}
-		if (typeof this._advancedBlendEffect === "undefined") {
-			const previous = this.currentProgram;
-			try {
-				this._advancedBlendEffect = new BlendEffect(this);
-			} finally {
-				this._restoreProgram(previous);
-			}
-		}
-		// the target only outside any pass or bracket, for the same reason as
-		// the effect targets in `_warmPostEffects`
-		if (
-			typeof this._advancedBlendTarget === "undefined" &&
-			this._effectPassDepth === 0 &&
-			this._advancedBlendOpen !== true
-		) {
-			const { width, height } = this.getCanvas();
-			this.flush();
-			// the same target `_openAdvancedBlend` makes, see the note there
-			this._advancedBlendTarget = new WebGLRenderTarget(gl, width, height, {
-				samples: 0,
-				format: gl.RGBA8,
-			});
-			this.invalidateTextureUnit(0);
-		}
-	}
-
-	/**
 	 * Put back the program a warm-up found bound. Linking leaves the new
 	 * program bound, and the batchers trust what they last bound, so a
 	 * warm-up between two draws would otherwise hand the next one a
@@ -1451,16 +1306,7 @@ export default class WebGLRenderer extends Renderer {
 		off(ONCONTEXT_RESTORED, this.onContextRestoredInvalidate);
 		off(CANVAS_ONRESIZE, this.onCanvasResize);
 
-		// advanced-blend resources, all lazily created: a game that never used
-		// one of the advanced modes has nothing here to release
-		this._advancedBlendEffect?.destroy();
-		this._advancedBlendEffect = undefined;
-		this._advancedBlendCapture?.destroy();
-		this._advancedBlendCapture = undefined;
-		this._advancedBlendTarget?.destroy?.();
-		this._advancedBlendTarget = undefined;
-		this._advancedBlendOpen = false;
-		this._advancedBlendBusy = 0;
+		this._advancedBlend.destroy();
 
 		// the shared ground-shadow quads (#1515) hold retained GPU geometry
 		// keyed off this renderer's batchers — released before those go
@@ -1831,29 +1677,10 @@ export default class WebGLRenderer extends Renderer {
 			throw new Error("Invalid Batcher");
 		}
 
-		// Advanced blend modes bracket EACH draw. Every draw entry point on
-		// this renderer calls setBatcher, which makes this the one place that
-		// sees them all — but it must sit ABOVE the same-batcher/same-shader
-		// fast path below, or the bracket would follow batcher SWITCHES
-		// rather than draws and the per-draw semantics would collapse.
-		if (this._advancedBlendBusy === 0) {
-			if (this._advancedBlendOpen === true) {
-				this._closeAdvancedBlend();
-			}
-			if (isAdvancedBlendMode(this.currentBlendMode) === true) {
-				if (
-					(name === "mesh" || name === "litMesh") &&
-					this._flatMeshDraw !== true
-				) {
-					// the offscreen gets a fresh depth buffer and the composite
-					// is a screen-space quad writing no depth, so later meshes
-					// would not test against it
-					this._warnAdvancedBlendFallback("3D meshes");
-				} else {
-					this._openAdvancedBlend();
-				}
-			}
-		}
+		// Every draw comes through here, which makes it the one place that sees
+		// them all. It must stay ABOVE the fast path below, which is taken when
+		// the batcher does not change: that is still another draw.
+		this._advancedBlend.beforeDraw(name, this._flatMeshDraw);
 
 		// resolve the target shader — the explicitly-passed one if any,
 		// otherwise the batcher's default. We always reconcile the
@@ -1981,13 +1808,9 @@ export default class WebGLRenderer extends Renderer {
 	 * Flush the batcher to the frame buffer
 	 */
 	flush() {
-		// A flush while an advanced-blend bracket is open means "put this on
-		// screen now" — which for a bracketed draw means closing it, since
-		// its geometry is sitting in an offscreen target that has not been
-		// composited yet. This is what makes the LAST draw of a frame land:
-		// nothing calls setBatcher after it.
-		if (this._advancedBlendOpen === true && this._advancedBlendBusy === 0) {
-			this._closeAdvancedBlend();
+		// "put this on screen now": a draw waiting to be blended is, once it is.
+		// This is what makes the last draw of a frame land.
+		if (this._advancedBlend.drain() === true) {
 			return;
 		}
 		this.currentBatcher.flush();
@@ -2238,23 +2061,13 @@ export default class WebGLRenderer extends Renderer {
 	 * }
 	 */
 	toFrameTexture(options = {}) {
-		// Capturing is machinery, not a scene draw. It flushes and re-enters
-		// `setBatcher("quad")` below, and an unguarded hook there would open an
-		// advanced-blend bracket MID-CAPTURE — binding the freshly-cleared
-		// offscreen right before the copy reads the framebuffer, so the capture
-		// would hold nothing. Reachable from user code: `drawImage` refreshes
-		// the shared capture for any custom shader that samples the screen,
-		// before its own setBatcher, so a renderable with an advanced mode and
-		// such an effect hits this path every draw.
-		// Resolved off the PROTOTYPE and restored by value, not by decrement —
-		// see the WebGPU twin: specs borrow this method onto a recording stub
-		// that has neither the counter nor the implementation half.
-		const busy = this._advancedBlendBusy;
-		this._advancedBlendBusy = (busy ?? 0) + 1;
+		// A copy, not a draw of the game: the draws it makes must not be
+		// blended as one, or it would copy the target that was just cleared.
+		this._advancedBlend.suspend();
 		try {
-			return WebGLRenderer.prototype._toFrameTexture.call(this, options);
+			return this._toFrameTexture(options);
 		} finally {
-			this._advancedBlendBusy = busy;
+			this._advancedBlend.resume();
 		}
 	}
 
@@ -2696,176 +2509,6 @@ export default class WebGLRenderer extends Renderer {
 	}
 
 	/**
-	 * Say once, per excluded path and mode, that an advanced blend mode is
-	 * falling back to `"normal"`. A silent data-dependent fallback is exactly
-	 * what the advanced-blend work exists to remove, so the exclusions are
-	 * loud.
-	 * @param {string} what - the excluded path, named for the message
-	 * @ignore
-	 * @internal
-	 */
-	_warnAdvancedBlendFallback(what) {
-		warnOnce(
-			`WebGLRenderer: blend mode "${this.currentBlendMode}" is not supported for ${what} and falls back to "normal"`,
-		);
-	}
-
-	/**
-	 * Close a pending advanced-blend bracket, if one is open and we are not
-	 * already inside the bracket machinery. The safe form to call from any
-	 * path that is about to disturb the destination.
-	 * @ignore
-	 * @internal
-	 */
-	_drainAdvancedBlend() {
-		if (this._advancedBlendOpen === true && this._advancedBlendBusy === 0) {
-			this._closeAdvancedBlend();
-		}
-	}
-
-	/**
-	 * Open an advanced-blend bracket: capture the destination, then redirect
-	 * this draw into an offscreen target. Closed by {@link _closeAdvancedBlend}
-	 * at the next draw, flush or clear.
-	 * @returns {boolean} false when the effect could not be realized, in which
-	 * case the draw proceeds unbracketed (plain source-over)
-	 * @ignore
-	 * @internal
-	 */
-	_openAdvancedBlend() {
-		const gl = this.gl;
-		const canvas = this.getCanvas();
-		const w = canvas.width;
-		const h = canvas.height;
-
-		this._advancedBlendBusy++;
-
-		if (typeof this._advancedBlendEffect === "undefined") {
-			this._advancedBlendEffect = new BlendEffect(this);
-		}
-		if (this._advancedBlendEffect.enabled !== true) {
-			// the shader did not compile on this device — degrade to plain
-			// source-over rather than dropping the draw entirely
-			this._advancedBlendBusy--;
-			this._warnAdvancedBlendFallback("this device");
-			return false;
-		}
-		this._advancedBlendEffect.setBlendMode(this.currentBlendMode);
-
-		// drain everything queued before this draw, so the capture below
-		// holds the true destination this draw blends against
-		this.currentBatcher.flush();
-
-		// a RENDERER-OWNED capture, not the shared `screen_texture` slot:
-		// drawImage already refreshes that one for any custom shader that
-		// samples the screen, and a renderable carrying both an advanced
-		// mode and such an effect would otherwise have the two fighting
-		// over a single texture
-		this._advancedBlendCapture = this.toFrameTexture({
-			target: this._advancedBlendCapture ?? null,
-		});
-		this._advancedBlendEffect.setTexture(
-			"backdrop",
-			this._advancedBlendCapture,
-		);
-
-		// remember where this draw was headed before redirecting it
-		this._advancedBlendParent =
-			this._effectPassDepth > 0
-				? this._renderTargetPool.getCaptureTarget()
-				: null;
-
-		if (typeof this._advancedBlendTarget === "undefined") {
-			// Deliberately 8 bits per channel even under `hdr: true`, and NOT
-			// `this._colorFormat`. The W3C blend formulas this target feeds
-			// are defined on straight color recovered from a PREMULTIPLIED
-			// source, which relies on the invariant `rgb <= a`; a texel with
-			// `rgb > a` is undefined and diverges across browsers. Half-float
-			// storage is exactly what makes `rgb > a` reachable, since an
-			// additive stack no longer saturates on the way in. So this one
-			// target keeps the clamp that keeps its own maths defined.
-			this._advancedBlendTarget = new WebGLRenderTarget(gl, w, h, {
-				samples: 0,
-				format: gl.RGBA8,
-			});
-		} else {
-			this._advancedBlendTarget.resize(w, h);
-		}
-		// FBO creation/resize binds (then nulls) TEXTURE0 — invalidate every
-		// batcher's cache for that unit, as beginPostEffect does
-		this.invalidateTextureUnit(0);
-		this._advancedBlendTarget.bind();
-		this.setViewport(0, 0, w, h);
-		this.clearRenderTarget();
-
-		// the offscreen carries its own, zeroed stencil: an armed mask tests
-		// EQUAL against a non-zero reference and would reject every fragment,
-		// so the draw would silently vanish. The COMPOSITE is clipped instead,
-		// which is where the mask belongs.
-		this._advancedBlendStencil = gl.isEnabled(gl.STENCIL_TEST);
-		if (this._advancedBlendStencil === true) {
-			gl.disable(gl.STENCIL_TEST);
-		}
-
-		this._advancedBlendOpen = true;
-		this._advancedBlendBusy--;
-		return true;
-	}
-
-	/**
-	 * Close an advanced-blend bracket: drain the offscreen, return to the
-	 * parent target, and composite through {@link BlendEffect}.
-	 * @ignore
-	 * @internal
-	 */
-	_closeAdvancedBlend() {
-		const gl = this.gl;
-		const canvas = this.getCanvas();
-		const w = canvas.width;
-		const h = canvas.height;
-
-		this._advancedBlendBusy++;
-		this._advancedBlendOpen = false;
-
-		// drain the bracketed draw into the offscreen
-		this.currentBatcher.flush();
-
-		this._advancedBlendTarget.unbind();
-		if (this._advancedBlendParent !== null) {
-			this._advancedBlendParent.bind();
-		}
-		this._advancedBlendParent = null;
-		this.invalidateTextureUnit(0);
-		this.setViewport(0, 0, w, h);
-		emit(RENDER_TARGET_CHANGED, this);
-
-		if (this._advancedBlendStencil === true) {
-			gl.enable(gl.STENCIL_TEST);
-		}
-
-		// The effect emits PREMULTIPLIED colour, so ordinary source-over
-		// finishes the composite and yields a correct output alpha for free.
-		// Restore the token afterwards without re-touching GL state: the
-		// next bracket's offscreen draw wants exactly this source-over, and
-		// a genuinely different next mode will miss the cache and re-apply.
-		const mode = this.currentBlendMode;
-		this.setBlendMode("normal", true);
-		this.blitEffect(
-			this._advancedBlendTarget.texture,
-			0,
-			0,
-			w,
-			h,
-			this._advancedBlendEffect,
-			true,
-		);
-		this.currentBatcher.flush();
-		this.currentBlendMode = mode;
-
-		this._advancedBlendBusy--;
-	}
-
-	/**
 	 * Blit a texture to the screen through a shader effect.
 	 * Draws a screen-aligned quad using the given texture as source
 	 * and the given shader for post-processing (e.g. scanlines, desaturation).
@@ -2892,7 +2535,7 @@ export default class WebGLRenderer extends Renderer {
 		// open an advanced-blend bracket of its own. That covers both the
 		// post-effect chain's ping-pong blits (which run under the
 		// renderable's live blend mode) and this bracket's own composite.
-		this._advancedBlendBusy++;
+		this._advancedBlend.suspend();
 		// flush any pending draws
 		this.flush();
 
@@ -2920,7 +2563,7 @@ export default class WebGLRenderer extends Renderer {
 		this.currentTransform.copy(_savedTransform);
 		this.projectionMatrix.copy(_savedProjection);
 		batcher.setProjection(this.projectionMatrix);
-		this._advancedBlendBusy--;
+		this._advancedBlend.resume();
 	}
 
 	/**
@@ -3062,7 +2705,7 @@ export default class WebGLRenderer extends Renderer {
 		// a clear wipes the destination, so any bracketed draw still waiting
 		// to be composited has to land first or it would appear ON TOP of the
 		// clear instead of under it
-		this._drainAdvancedBlend();
+		this._advancedBlend.drain();
 		const gl = this.gl;
 		const [r, g, b, a] = clearValueOf(this.backgroundColor);
 		gl.clearColor(r, g, b, a);
@@ -3081,7 +2724,7 @@ export default class WebGLRenderer extends Renderer {
 	 */
 	clearColor(color = "#000000", opaque = false) {
 		// see clear() — also covers clearRect, which routes through here
-		this._drainAdvancedBlend();
+		this._advancedBlend.drain();
 		const gl = this.gl;
 		const [r, g, b, a] = clearValueOf(color, opaque);
 		gl.clearColor(r, g, b, a);
@@ -3272,6 +2915,33 @@ export default class WebGLRenderer extends Renderer {
 	}
 
 	/**
+	 * Draw one ground shadow per instance of an `InstancedMesh` (#1515), in a
+	 * single call over the same instance buffer the mesh drew from.
+	 * @param {InstancedMesh} mesh - the mesh casting the shadows
+	 * @param {Matrix3d} shadowMatrix - the group matrix flattened onto the ground
+	 * @param {object} quad - the shared shadow quad
+	 * @ignore
+	 * @internal
+	 */
+	drawInstancedShadow(mesh, shadowMatrix, quad, params = mesh._shadowParams) {
+		const tint = this.currentTint.toUint32(this.getGlobalAlpha());
+		// held back for the transparent pass for the same reason a per-object
+		// decal is — see `queueTransparent`
+		if (this._transparentFlushing !== true) {
+			this.queueTransparent(quad, shadowMatrix, tint, "normal", mesh);
+			return;
+		}
+		this.setBatcher(quad.lit === true ? "litMesh" : "mesh");
+		this.currentBatcher.drawInstancedShadow(
+			mesh,
+			shadowMatrix,
+			tint,
+			quad,
+			params,
+		);
+	}
+
+	/**
 	 * Draw a textured triangle mesh.
 	 * Enables hardware depth testing and backface culling for the
 	 * duration of the draw, then restores the previous GL state. Large
@@ -3292,70 +2962,6 @@ export default class WebGLRenderer extends Renderer {
 	 * entirely by uniforms; when omitted, its vertices are taken as already
 	 * positioned and accumulated through the batcher (the 2D-camera path).
 	 */
-	/**
-	 * Draw one ground shadow per instance of an `InstancedMesh` (#1515), in a
-	 * single call over the same instance buffer the mesh drew from.
-	 * @param {InstancedMesh} mesh - the mesh casting the shadows
-	 * @param {Matrix3d} shadowMatrix - the group matrix flattened onto the ground
-	 * @param {object} quad - the shared shadow quad
-	 * @ignore
-	 * @internal
-	 */
-	/**
-	 * Install a blend function for one draw WITHOUT touching
-	 * `currentBlendMode`.
-	 *
-	 * The transparent pass sets state per entry and restores mesh-mode defaults
-	 * afterwards, so the 2D blend cache must not learn about it — the next
-	 * ordinary draw would then skip a `setBlendMode` it genuinely needs. Same
-	 * deliberate cache bypass `MeshBatcher.beginBlendedDraw` documents.
-	 * @param {string} mode - a blend mode token
-	 * @ignore
-	 * @internal
-	 */
-	applyBlendFunction(mode) {
-		const gl = this.gl;
-		// ALWAYS premultiplied, whatever `this.premultipliedAlpha` says — that
-		// flag describes source TEXTURES, while every mesh vertex shader
-		// premultiplies its own output unconditionally
-		// (`vColor = vec4(tinted.rgb * tinted.a, tinted.a)`). Passing the flag
-		// here selects SRC_ALPHA and multiplies by alpha a second time: a
-		// half-faded white mesh over blue comes out at three-quarter blue
-		// instead of full. It went unnoticed while decals were the only client,
-		// because their source colour is black and 0 × anything is 0.
-		const state = blendStateFor(normalizeBlendMode(mode), true);
-		if (state === undefined) {
-			// `"none"` is replace — the source overwrites the destination,
-			// alpha included — and blending switched off is exactly that.
-			// It reaches here because `blendMode` is an unvalidated property
-			// and `"none"` is a supported token, so a faded mesh may legally
-			// carry it; without this the `state.operation` read below throws
-			// mid-frame. Matches the WebGPU pipeline cache, which builds a
-			// replace pipeline from the same absent blend state.
-			gl.disable(gl.BLEND);
-			return;
-		}
-		applyBlendState(gl, state);
-	}
-
-	drawInstancedShadow(mesh, shadowMatrix, quad, params = mesh._shadowParams) {
-		const tint = this.currentTint.toUint32(this.getGlobalAlpha());
-		// held back for the transparent pass for the same reason a per-object
-		// decal is — see `queueTransparent`
-		if (this._transparentFlushing !== true) {
-			this.queueTransparent(quad, shadowMatrix, tint, "normal", mesh);
-			return;
-		}
-		this.setBatcher(quad.lit === true ? "litMesh" : "mesh");
-		this.currentBatcher.drawInstancedShadow(
-			mesh,
-			shadowMatrix,
-			tint,
-			quad,
-			params,
-		);
-	}
-
 	drawMesh(mesh, modelMatrix) {
 		// A fully transparent mesh must not draw — and here that is not merely
 		// a saving. The mesh path disables `GL_BLEND` (see `MeshBatcher.bind`),
@@ -3794,44 +3400,19 @@ export default class WebGLRenderer extends Renderer {
 	 * @returns {string} the blend mode actually applied (may differ if the requested mode is unsupported)
 	 */
 	setBlendMode(mode = "normal", premultipliedAlpha = true) {
+		const applied = reportedBlendMode(mode);
 		if (
-			this.currentBlendMode !== mode ||
-			this.currentPremultipliedAlpha !== premultipliedAlpha
+			this.currentBlendMode !== applied ||
+			this.premultipliedAlpha !== premultipliedAlpha
 		) {
-			const gl = this.gl;
-			// geometry already bracketed belongs to the OUTGOING mode —
-			// composite it before the mode changes underneath it
-			this._drainAdvancedBlend();
+			// what is drawn so far belongs to the outgoing mode
+			this._advancedBlend.drain();
 			this.flush();
-			this.currentBlendMode = mode;
-			this.currentPremultipliedAlpha = premultipliedAlpha;
-
-			// One table, shared with the WebGPU backend (`blendStateFor`), so a
-			// mode cannot be defined differently on the two GPU paths and make the
-			// same scene render differently depending on which one `video.AUTO`
-			// picked. Only the translation to `gl.*` enums lives here.
-			if (typeof GL_BLEND_OP === "undefined") {
-				initBlendEnums(gl);
-			}
-			const state = blendStateFor(normalizeBlendMode(mode), premultipliedAlpha);
-			if (typeof state === "undefined") {
-				// "none" — replace: the source overwrites the destination, alpha
-				// included, matching the WebGPU backend's absent blend state
-				gl.disable(gl.BLEND);
-			} else {
-				applyBlendState(gl, state);
-			}
-
-			// An unimplemented mode reports — and remembers — "normal". The six
-			// advanced modes are NOT unimplemented: their geometry rasterizes
-			// under the source-over just installed, and the token has to survive
-			// because `setBatcher` reads it back to open the compositing bracket
-			// and `BlendEffect` reads it to pick the formula.
-			if (isSupportedBlendMode(mode) === false) {
-				this.currentBlendMode = "normal";
-			}
+			this.currentBlendMode = applied;
+			this.premultipliedAlpha = premultipliedAlpha;
+			applyBlendState(this.gl, applied, premultipliedAlpha);
 		}
-		return this.currentBlendMode;
+		return applied;
 	}
 
 	/**
@@ -4713,10 +4294,10 @@ export default class WebGLRenderer extends Renderer {
 		// fallback is precisely what advanced blend support exists to remove.
 		const bracketed = isAdvancedBlendMode(this.currentBlendMode);
 		if (bracketed === true) {
-			this._warnAdvancedBlendFallback("gradient fills");
-			this._drainAdvancedBlend();
+			this._advancedBlend.warnFallback("gradient fills");
+			this._advancedBlend.drain();
 		}
-		this._advancedBlendBusy++;
+		this._advancedBlend.suspend();
 
 		this.flush();
 
@@ -4774,7 +4355,7 @@ export default class WebGLRenderer extends Renderer {
 		} else {
 			gl.disable(gl.STENCIL_TEST);
 		}
-		this._advancedBlendBusy--;
+		this._advancedBlend.resume();
 	}
 
 	/**

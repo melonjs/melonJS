@@ -24,6 +24,9 @@
 - ParticleEmitter: the spawn area of a rotated or scaled emitter turns and grows with it, once. A wide area turned a quarter stayed wide, and one scaled by 2 was four times as large (thanks @Andres-devp)
 - ParticleEmitter: particles that start at a scale of 0 grow to their end scale. They were never seen (thanks @Andres-devp)
 - ParticleEmitter: a burst over a sphere or a cone is even. The particles bunched around its axis (thanks @AymericFerreira)
+- Renderer: the blend modes that need a shader, such as `overlay` or `difference`, draw again after a lost graphics context. What used them was not seen anymore
+- Renderer: with WebGPU, those blend modes are prepared behind the loading screen, as with WebGL. Their first draw did it
+- Renderer: with WebGPU, `getBlendMode()` gives the mode that was set. It gave `"additive"` for `"add"` and `"lighter"`
 - State: `state.pause()` called during a `state.freeze()` is kept. The game ran again when the freeze ended (thanks @seifeddineamireche)
 - Text: `setFont()`, `bold()` and `italic()` on a label that has its text measure it again. A larger font was cut off (thanks @Andres-devp)
 - TextureAtlas: animation frames of different heights stand on the same line at any `anchorPoint` (thanks @seifeddineamireche)

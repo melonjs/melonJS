@@ -2503,7 +2503,7 @@ export default class Renderer {
 		}
 		this._warmDraw(renderable);
 		if (isAdvancedBlendMode(renderable.blendMode)) {
-			this._warmAdvancedBlend();
+			this._advancedBlend?.warm();
 		}
 		const children = renderable.children;
 		if (Array.isArray(children)) {
@@ -2533,15 +2533,6 @@ export default class Renderer {
 	 */
 	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
 	_warmDraw(renderable) {}
-
-	/**
-	 * Warm the advanced blend modes' machinery: the blend shader, built on
-	 * the first draw that uses one of those modes, and its offscreen target.
-	 * Nothing to do on this base.
-	 * @ignore
-	 * @internal
-	 */
-	_warmAdvancedBlend() {}
 
 	/**
 	 * Whether a renderable draws through `drawMesh`, where a lone effect is

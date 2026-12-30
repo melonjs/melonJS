@@ -664,10 +664,11 @@ describe("hdr — the render target itself", () => {
 		const gl = renderer.gl;
 		const before = renderer._colorFormat;
 		renderer._colorFormat = gl.RGBA16F;
-		renderer._advancedBlendTarget = undefined;
-		renderer._openAdvancedBlend("multiply");
-		expect(renderer._advancedBlendTarget.format).toBe(gl.RGBA8);
-		renderer._closeAdvancedBlend();
+		const blend = renderer._advancedBlend;
+		blend.destroy();
+		blend.open();
+		expect(blend.target.format).toBe(gl.RGBA8);
+		blend.close();
 		renderer._colorFormat = before;
 	});
 });

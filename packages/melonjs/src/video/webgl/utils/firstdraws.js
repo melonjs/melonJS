@@ -190,7 +190,7 @@ export default class FirstDraws {
 		const framebuffer = gl.getParameter(gl.FRAMEBUFFER_BINDING);
 		const vertexArray = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
 		const mode = renderer.currentBlendMode;
-		const premultiplied = renderer.currentPremultipliedAlpha;
+		const premultiplied = renderer.premultipliedAlpha;
 		try {
 			batcher.prepareProgram?.(program);
 			gl.useProgram(program);
