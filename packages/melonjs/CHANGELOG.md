@@ -32,7 +32,7 @@
 - Renderer: with WebGL and WebGPU, `lineJoin` works as with Canvas: `"miter"`, now the default there too, `"round"` or `"bevel"`. Set it to `"round"` for the rounded corners thick rectangles and polygons had
 - Renderer: with WebGL and WebGPU, `setLineDash()` also applies to rectangles, rounded rectangles, ellipses and arcs, and starts again with each part of a path. They were drawn with a solid line
 - Renderer: with WebGPU in Safari, gradients that move or change size no longer flicker, showing the colors of another one
-- WebGL, WebGPU: a small gradient drawn scaled up is as smooth as with Canvas, instead of showing the few pixels it was painted with
+- Renderer: with WebGL and WebGPU, a small gradient drawn scaled up has its true colors, as with Canvas. They came out coarse
 - Renderer: with WebGL and WebGPU, a path is filled with a gradient. It was filled with black
 - Renderer: with Canvas, `closePath()` closes a path made on `renderer.path2D`, and a thick polygon has its first corner
 - Renderer: the blend modes that need a shader, such as `overlay` or `difference`, draw again after a lost graphics context. What used them was not seen anymore
