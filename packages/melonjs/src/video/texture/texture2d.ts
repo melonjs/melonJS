@@ -62,8 +62,8 @@ export type Texture2dSource =
  * backing that never leaves the GPU (e.g. the capture returned by
  * `renderer.toFrameTexture()`). A GPU-resident texture is **not** a drawable
  * source: use it as a custom-shader sampler via {@link ShaderEffect#setTexture}
- * (which binds its live GL handle), NOT as `Sprite#image`. The contract admits
- * both (a future WebGPU backend follows the same shape with a `GPUTexture`).
+ * (which binds its live GPU handle), NOT as `Sprite#image`. The contract admits
+ * both, on WebGL and on WebGPU.
  *
  * Concrete implementations:
  * - {@link TextureAtlas} — packed multi-region sprite sheet (CPU-backed)

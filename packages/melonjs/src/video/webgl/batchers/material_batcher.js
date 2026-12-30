@@ -297,9 +297,7 @@ export class MaterialBatcher extends WebGLBatcher {
 			// backend-specific upload call in one place per source type.
 			// The resource's `upload(context, target)` contract is
 			// renderer-agnostic — we pass `gl` here because this is the
-			// WebGL batcher; a future WebGPU batcher would pass its own
-			// `renderer.getContext()` result and the resource subclass
-			// implementing that backend would handle it.
+			// WebGL batcher.
 			pixels.upload(gl, gl.TEXTURE_2D);
 		} else if (compressed) {
 			// immutable storage was allocated with exactly the authored

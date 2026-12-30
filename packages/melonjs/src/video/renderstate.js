@@ -12,7 +12,7 @@ import { Matrix3d } from "../math/matrix3d.ts";
  * Owns the mutable rendering state (color, global alpha, tint, transform,
  * scissor, blend mode, line width and join)
  * and provides zero-allocation save()/restore() via index-based stacks.
- * Both CanvasRenderer and WebGLRenderer (and future WebGPU) delegate state
+ * The Canvas, WebGL and WebGPU renderers delegate state
  * management here, keeping rendering-context-specific code in the renderers.
  */
 export default class RenderState {

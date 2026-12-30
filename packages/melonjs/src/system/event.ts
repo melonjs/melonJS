@@ -396,8 +396,8 @@ export const ONCONTEXT_RESTORED = "renderer.contextrestored";
  * white-pixel fallback).
  *
  * Named GPU-prefixed rather than WEBGL- because the same contract
- * applies to any GPU backend that batches textures across draw calls
- * (WebGL today, WebGPU once it lands).
+ * applies to every GPU backend that batches textures across draw calls,
+ * WebGL and WebGPU.
  *
  * Data passed: none
  * @see event.on
@@ -405,31 +405,17 @@ export const ONCONTEXT_RESTORED = "renderer.contextrestored";
 export const GPU_TEXTURE_CACHE_RESET = "renderer.gpu.texturecachereset";
 
 /**
- * Fired by the WebGL renderer at the start of a new render pass on the
- * active target. The signal is "begin new render pass — invalidate any
- * target-scoped state you've accumulated", not strictly "the framebuffer
- * identity changed". Emitted from:
+ * Emitted by the WebGL and WebGPU renderers each time what they draw into
+ * changes, the screen or a render target, and each time it is cleared: as a
+ * frame starts, and around what is drawn through post effects or in a blend
+ * mode that takes a shader. It can be sent more than once for one change.
  *
- * - `clear()` — frame start: the active target's color/stencil were just
- *   wiped, depth wasn't (lazy), so a new pass begins now.
- * - `clearRenderTarget()` — a non-camera FBO was just bound and color-
- *   cleared, beginning a new pass on it.
- * - `endPostEffect()` — the parent target was rebound (a physical change
- *   of framebuffer identity), beginning a new pass on it.
+ * What a subscriber keeps about the current target, such as whether its depth
+ * was cleared, is no longer true from then on.
  *
- * Subscribers with target-scoped state (depth-clear flag, instance buffers
- * keyed on the target, sort accumulators, etc.) invalidate it here.
- * Batchers without target-scoped state don't subscribe and pay nothing —
- * same shape as `GPU_TEXTURE_CACHE_RESET`.
- *
- * The future WebGPU renderer will emit this when it begins a new
- * `RenderPassEncoder` (clear loadOps replace `clear()` calls in WebGPU's
- * declarative pass descriptors).
- *
- * Data passed: the emitting renderer. Subscribers holding per-renderer
- * state should ignore broadcasts from other renderer instances (several
- * Applications can coexist on one page); a missing argument (legacy
- * emitters) should be treated as "mine".
+ * Data passed : {me.Renderer} the renderer instance. It is sent for every
+ * application on the page: ignore the other renderers, and take one sent with
+ * no renderer as your own.
  * @see event.on
  */
 export const RENDER_TARGET_CHANGED = "renderer.target.changed";

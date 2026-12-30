@@ -3092,8 +3092,8 @@ export default class WebGLRenderer extends GPURenderer {
 	 * Map the backend-neutral default filter mode
 	 * ({@link Renderer#getDefaultTextureFilter}) to the GL enum
 	 * (`gl.LINEAR` / `gl.NEAREST`) used for textures that don't carry their own
-	 * `texture.filter`. The neutral resolver lives on the base renderer so a
-	 * future WebGPU backend reuses it and maps to `GPUFilterMode` instead.
+	 * `texture.filter`. The neutral resolver lives on the base renderer so the
+	 * WebGPU one uses it too, and maps it to a `GPUFilterMode` instead.
 	 * @returns {number} `gl.LINEAR` or `gl.NEAREST`
 	 * @ignore
 	 * @internal
