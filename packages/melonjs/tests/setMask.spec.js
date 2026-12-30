@@ -88,6 +88,32 @@ describe("CanvasRenderer.setMask — invert mode", () => {
 		expect(alphaAt(px, 50, 50)).toBe(255);
 	});
 
+	it("a rotated ellipse mask cuts the ellipse as it is drawn", () => {
+		// 80 wide and 20 high, then the other way round
+		const e = new Ellipse(50, 50, 80, 20).rotate(Math.PI / 2);
+		const px = paintWithMasks([e]);
+
+		expect(alphaAt(px, 50, 50)).toBe(0);
+		expect(alphaAt(px, 50, 15)).toBe(0);
+		expect(alphaAt(px, 50, 85)).toBe(0);
+		// where it was before
+		expect(alphaAt(px, 15, 50)).toBe(255);
+		expect(alphaAt(px, 85, 50)).toBe(255);
+	});
+
+	it("rotated ellipse masks cut independent holes", () => {
+		const a = new Ellipse(20, 20, 30, 10).rotate(Math.PI / 4);
+		const b = new Ellipse(80, 20, 30, 10).rotate(-Math.PI / 4);
+		const c = new Ellipse(50, 80, 30, 10).rotate(Math.PI / 2);
+		const px = paintWithMasks([a, b, c]);
+
+		expect(alphaAt(px, 28, 28)).toBe(0);
+		expect(alphaAt(px, 72, 28)).toBe(0);
+		expect(alphaAt(px, 50, 92)).toBe(0);
+		// between the three of them
+		expect(alphaAt(px, 50, 45)).toBe(255);
+	});
+
 	it("a Rect mask is clipped at its actual position (not swapped axes)", () => {
 		// Use a non-square rect at an off-origin position so the bug is
 		// observable: a square or origin-positioned rect would mask the swap.
