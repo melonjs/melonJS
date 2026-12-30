@@ -176,6 +176,13 @@ export default class Trail extends Renderable {
 		 */
 		this._points = [];
 		/**
+		 * whether it was fed since it was created or cleared: an empty trail
+		 * is a finished one only then
+		 * @ignore
+		 * @internal
+		 */
+		this._fed = false;
+		/**
 		 * @ignore
 		 * @internal
 		 */
@@ -249,6 +256,7 @@ export default class Trail extends Renderable {
 			dist = last.dist + Math.sqrt(dx * dx + dy * dy);
 		}
 		this._points.push({ x, y, age: 0, dist });
+		this._fed = true;
 		if (this._points.length > this.maxPoints) {
 			this._points.shift();
 		}
@@ -340,7 +348,7 @@ export default class Trail extends Renderable {
 
 		// a finished trail: nothing left to draw, and nobody to follow
 		if (
-			expired > 0 &&
+			this._fed &&
 			pts.length === 0 &&
 			this.autoDestroyOnComplete &&
 			!this.target &&
@@ -688,6 +696,7 @@ export default class Trail extends Renderable {
 	/** clear all trail points */
 	clear() {
 		this._points.length = 0;
+		this._fed = false;
 	}
 
 	/**

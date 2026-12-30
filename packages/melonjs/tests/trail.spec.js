@@ -326,6 +326,31 @@ describe.each([
 		expect(app.world.hasChild(trail)).toBe(false);
 	});
 
+	it("is removed too when its target goes just as the last point fades", async () => {
+		// a target that stands still: its trail is empty for one frame each
+		// time its only point fades
+		const target = app.world.addChild(new Renderable(5, 5, 10, 10));
+		const trail = add({ autoDestroyOnComplete: true, target, lifetime: 500 });
+		trail.update(500);
+		// (no wait here: the running game would lay the next point)
+		expect(trail._points).toHaveLength(0);
+		app.world.removeChildNow(target);
+		trail.update(1);
+		await nextFrame();
+		expect(app.world.hasChild(trail)).toBe(false);
+	});
+
+	it("stays while it was never fed, or was cleared", async () => {
+		const trail = add({ autoDestroyOnComplete: true, lifetime: 100 });
+		trail.update(100);
+		trail.addPoint(0, 0);
+		trail.clear();
+		trail.update(100);
+		await nextFrame();
+		expect(app.world.hasChild(trail)).toBe(true);
+		app.world.removeChildNow(trail);
+	});
+
 	it("is off by default", async () => {
 		const trail = add({});
 		trail.addPoint(0, 0);

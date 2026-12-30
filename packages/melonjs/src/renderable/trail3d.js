@@ -189,6 +189,13 @@ export default class Trail3d extends Mesh {
 		 * @internal
 		 */
 		this._points = [];
+		/**
+		 * whether it was fed since it was created or cleared: an empty trail
+		 * is a finished one only then
+		 * @ignore
+		 * @internal
+		 */
+		this._fed = false;
 		/** @ignore @internal */
 		this._gradient = gradientFromOptions(settings);
 		/** @ignore @internal */
@@ -339,6 +346,7 @@ export default class Trail3d extends Mesh {
 			}
 		}
 		pts.push({ x, y, z, age: 0 });
+		this._fed = true;
 		if (pts.length > this._maxPoints) {
 			pts.shift();
 		}
@@ -347,6 +355,7 @@ export default class Trail3d extends Mesh {
 	/** drop every point, leaving the ribbon empty */
 	clear() {
 		this._points.length = 0;
+		this._fed = false;
 	}
 
 	/**
@@ -388,7 +397,7 @@ export default class Trail3d extends Mesh {
 
 		// a finished trail: nothing left to draw, and nobody to follow
 		if (
-			expired > 0 &&
+			this._fed &&
 			pts.length === 0 &&
 			this.autoDestroyOnComplete &&
 			!this.target &&
