@@ -692,7 +692,7 @@ export default class WebGPURenderer extends GPURenderer {
 		if (this.renderPass !== null || this.pipelineCache.inFrame) {
 			this.abandonFrame();
 		}
-		this._leaveFailedEffect();
+		this._leaveFailedFrame();
 
 		this.vertexArena.reset();
 		this.indexArena.reset();

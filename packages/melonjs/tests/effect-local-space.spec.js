@@ -855,8 +855,9 @@ describe("effects place their pattern on the renderable (WebGL)", () => {
 			// taken once: a later chain of the same renderable is measured anew
 			place.begin(s);
 			expect(place.space).toBe(null);
+			expect(place.scale).toBe(null);
 
-			// nor for a camera, even right after a renderable
+			// nor for a camera, never placed, even right after a renderable
 			place.place(s);
 			place.begin(s);
 			place.begin({ _postEffectManaged: true });

@@ -219,6 +219,8 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 		const settled = log.indexOf("settle:blendRT");
 		expect(settled).toBeGreaterThan(-1);
 		expect(settled).toBeLessThan(log.indexOf("target:canvas"));
+		// with all of the draw in it
+		expect(log.indexOf("flush:quad")).toBeLessThan(settled);
 	});
 
 	it("restores the advanced token after compositing", () => {

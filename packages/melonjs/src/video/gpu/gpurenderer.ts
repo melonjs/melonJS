@@ -298,12 +298,12 @@ export default abstract class GPURenderer extends Renderer {
 
 	/**
 	 * A frame starts on the whole of the screen, even after one that failed in
-	 * the middle of an effect.
+	 * the middle of an effect or of a blend mode that takes a shader.
 	 * @ignore
 	 * @internal
 	 */
-	_leaveFailedEffect() {
-		if (this._postEffects.depth > 0) {
+	_leaveFailedFrame() {
+		if (this._postEffects.depth > 0 || this._advancedBlend.isBusy) {
 			this._advancedBlend.cancel();
 			this._postEffects.reset();
 			this._effectSpace.end();

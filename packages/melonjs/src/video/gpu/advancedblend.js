@@ -82,6 +82,15 @@ export default class AdvancedBlend {
 	}
 
 	/**
+	 * Whether a draw is waiting, or being sent or mixed: never as a frame
+	 * starts, unless the one before failed.
+	 * @returns {boolean} true when it is
+	 */
+	get isBusy() {
+		return this.isOpen || this.suspended > 0;
+	}
+
+	/**
 	 * Forget the draw that is waiting, of a frame that failed.
 	 */
 	cancel() {

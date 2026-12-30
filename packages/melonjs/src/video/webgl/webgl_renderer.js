@@ -2419,7 +2419,7 @@ export default class WebGLRenderer extends GPURenderer {
 		// clear instead of under it
 		this._advancedBlend.drain();
 		this.frameId++;
-		this._leaveFailedEffect();
+		this._leaveFailedFrame();
 		this.clearToBackground();
 	}
 

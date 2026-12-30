@@ -720,6 +720,9 @@ for (const antiAlias of [false, true]) {
 					}).toThrow("in the middle of a frame");
 					blit.mockRestore();
 					renderer.setProjection(projection);
+					renderer.clear();
+					expect(renderer._effectSpace.space).toBe(null);
+					expect(renderer._effectSpace.scale).toBe(null);
 					await next(renderer);
 					// a blend mode that takes a shader still works
 					start(renderer, "#0000ff");
@@ -728,6 +731,62 @@ for (const antiAlias of [false, true]) {
 					show(renderer, mixed);
 					expectPixelClose((await finish(renderer))(8, 8), [255, 255, 0]);
 				});
+			});
+
+			describe("a frame that fails around a draw in a mode that takes a shader", () => {
+				for (const inside of [false, true]) {
+					for (const when of [
+						"waiting",
+						"as the screen is copied",
+						"as it is mixed",
+					]) {
+						it(`${when}${inside ? ", in a chain" : ""}: the next frames are whole`, async (ctx) => {
+							const renderer = getRenderer(ctx);
+							const projection = new Matrix3d().copy(renderer.projectionMatrix);
+							const mixed = (x) => {
+								const one = square("#ffffff", x, 0, 16);
+								one.blendMode = "difference";
+								return one;
+							};
+							const fail = () => {
+								throw new Error("in the middle of a frame");
+							};
+							const camera = cameraWith([same(renderer), same(renderer)]);
+							start(renderer, "#0000ff");
+							const spy =
+								when === "waiting"
+									? undefined
+									: vi
+											.spyOn(
+												renderer,
+												when === "as it is mixed" ? "_blit" : "toFrameTexture",
+											)
+											.mockImplementationOnce(fail);
+							expect(() => {
+								if (inside) {
+									renderer.beginPostEffect(camera);
+								}
+								show(renderer, mixed(0));
+								show(renderer, new Custom(fail));
+							}).toThrow("in the middle of a frame");
+							spy?.mockRestore();
+							renderer.setProjection(projection);
+							for (let frame = 0; frame < 2; frame++) {
+								start(renderer, "#0000ff");
+								renderer.resetFrameState();
+								show(renderer, square("#ff0000", 48, 0, 16), mixed(32));
+								const pixel = await finish(renderer);
+								expectPixelClose(pixel(56, 8), RED);
+								expectPixelClose(pixel(40, 8), [255, 255, 0]);
+								expectPixelClose(pixel(8, 8), BLUE);
+								expectPixelClose(pixel(32, 48), BLUE);
+							}
+							for (const effect of camera.postEffects) {
+								effect.destroy();
+							}
+						});
+					}
+				}
 			});
 
 			it("its targets: as smooth as the canvas for what is drawn, in HDR for a camera only", (ctx) => {

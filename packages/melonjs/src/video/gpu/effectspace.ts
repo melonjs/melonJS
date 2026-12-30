@@ -123,15 +123,12 @@ export default class EffectSpace {
 
 	/**
 	 * The chain of a renderable is about to be drawn: `space` and `scale` are
-	 * its own until {@link EffectSpace#end}. A camera has neither: its effects
+	 * its own until {@link EffectSpace#end}. A camera is never placed: its effects
 	 * measure in the screen's pixels.
 	 * @param renderable - the renderable whose chain it is
 	 */
 	begin(renderable: Renderable) {
 		this.end();
-		if (renderable._postEffectManaged) {
-			return;
-		}
 		const placement = this.#placementOf(renderable);
 		if (placement.hasSpace) {
 			this.space = placement.space;
