@@ -18,6 +18,7 @@
 
 ### Fixed
 - BitmapText: `resize()` wraps the text again, and `set()` moves the bounds with the alignment (thanks @Andres-devp)
+- BitmapText: a shadow, outline, glow or blur is whole when it is the label's only effect, and follows the size of the font when there are several. It was cut off at the edge of each letter
 - BitmapText: a kerning pair of the font moves its second letter. It moved the one after it (thanks @Miaoutch)
 - Camera: zoomed out past its bounds, a camera keeps the level in the middle of the view. It jumped from one corner to the other (thanks @seifeddineamireche)
 - GLTFModel: a model that comes into view while the game is paused is drawn in its place. Its parts were at the origin, or where they were last seen
@@ -35,6 +36,7 @@
 - Renderer: circles, rounded corners and the curves of a path stay round when scaled up, or under a camera that zooms in. They showed their corners
 - Renderer: with WebGL and WebGPU, a path is filled with a gradient. It was filled with black
 - Renderer: with Canvas, `closePath()` closes a path made on `renderer.path2D`, and a thick polygon has its first corner
+- Renderer: an effect alone on a renderable of your own applies to the shapes it draws too, with nothing to set. It was ignored
 - Renderer: the blend modes that need a shader, such as `overlay` or `difference`, draw again after a lost graphics context. What used them was not seen anymore
 - Renderer: with WebGPU, those blend modes are prepared behind the loading screen, as with WebGL. Their first draw did it
 - Renderer: with WebGPU, `getBlendMode()` gives the mode that was set. It gave `"additive"` for `"add"` and `"lighter"`

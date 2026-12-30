@@ -150,6 +150,7 @@ export default class BitmapText extends Renderable {
 		 * @private
 		 */
 		this.fontScale = vector2dPool.get(1.0, 1.0);
+		this._pieceScale = this.fontScale;
 
 		/**
 		 * font image
@@ -874,6 +875,7 @@ export default class BitmapText extends Renderable {
 		this.fillGradient = undefined;
 		vector2dPool.release(this.fontScale);
 		this.fontScale = undefined;
+		this._pieceScale = null;
 		bitmapTextDataPool.release(this.fontData);
 		this.fontData = undefined;
 		this._text.length = 0;

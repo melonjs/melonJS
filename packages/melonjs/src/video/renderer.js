@@ -20,6 +20,9 @@ import { is2dTransform, pixelSnap } from "./utils/pixel_snap.js";
 // Renderer#_drawnTransform), `[a, b, c, d, e, f]`
 const drawnTransform = new Float64Array(6);
 
+/** the scale of what is not drawn in pieces (see `Renderable#_pieceScale`) */
+const UNSCALED = Object.freeze({ x: 1, y: 1 });
+
 /**
  * @import RenderTargetPool from "./rendertarget/render_target_pool.js";
  * @import Application from "../application/application.ts";
@@ -137,6 +140,15 @@ export default class Renderer {
 		 * @internal
 		 */
 		this.customShader = undefined;
+
+		/**
+		 * the `customShader` that shapes were last drawn under, none of which
+		 * read it (see `_endEffectSpace`)
+		 * @type {GLShader|ShaderEffect|undefined}
+		 * @ignore
+		 * @internal
+		 */
+		this._effectMissed = undefined;
 
 		/**
 		 * Where each renderable whose effect chain is under way is, for its
@@ -1394,7 +1406,12 @@ export default class Renderer {
 	 * effect's own program stands in for the quad shader and samples the same
 	 * texture. A renderable that draws with primitives goes through a batcher
 	 * that never reads `customShader`, so its effect would silently do nothing.
-	 * Such a renderable sets {@link Renderable#postEffectNeedsCapture}.
+	 * Such a renderable has `postEffectNeedsCapture` set: by its own class, or
+	 * by `_endEffectSpace` the first time it draws a shape.
+	 *
+	 * Nor is it when the renderable is drawn in several quads and the effect
+	 * draws around what it covers: the shadow of a letter would be cut off at
+	 * the edge of that letter.
 	 *
 	 * Asked at BOTH ends from this one place on purpose. `beginPostEffect` and
 	 * `endPostEffect` have to reach the same answer, and a `begin` that opens a
@@ -1410,7 +1427,8 @@ export default class Renderer {
 		return (
 			effects.length === 1 &&
 			!renderable._postEffectManaged &&
-			renderable.postEffectNeedsCapture !== true
+			renderable.postEffectNeedsCapture !== true &&
+			!(renderable._pieceScale && effects[0]._reachesOut)
 		);
 	}
 
@@ -1460,7 +1478,9 @@ export default class Renderer {
 	/**
 	 * The other end of `_setEffectSpace`, from `endPostEffect`, for a
 	 * renderable drawn with its one effect: that effect is put back to the
-	 * space `uv` always was, for whatever draws with it next.
+	 * space `uv` always was, for whatever draws with it next. If shapes were
+	 * drawn, which it did not apply to, the renderable is captured from its
+	 * next draw on: not sooner, as both ends of a draw have to agree.
 	 * @param {Renderable} renderable - the renderable done drawing
 	 * @param {object[]} effects - its enabled effect chain
 	 * @returns {boolean} true when it was drawn with its one effect
@@ -1470,6 +1490,11 @@ export default class Renderer {
 	_endEffectSpace(renderable, effects) {
 		if (this._usesPostEffectFastPath(renderable, effects)) {
 			effects[0]._setLocalSpace?.(null);
+			if (this._effectMissed === effects[0]) {
+				this._effectMissed = undefined;
+				renderable.postEffectNeedsCapture = true;
+				this._queueWarm(renderable);
+			}
 			return true;
 		}
 		return false;
@@ -1625,8 +1650,9 @@ export default class Renderer {
 			renderable._effectScale = scale;
 		}
 		// the length of a pixel of its own, along each axis of the target
-		scale[0] = Math.hypot(m[0], m[2]);
-		scale[1] = Math.hypot(m[1], m[3]);
+		const { x, y } = renderable._pieceScale ?? UNSCALED;
+		scale[0] = Math.hypot(m[0] * x, m[2] * y);
+		scale[1] = Math.hypot(m[1] * x, m[3] * y);
 		return scale;
 	}
 

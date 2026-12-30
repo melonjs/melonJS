@@ -1069,9 +1069,7 @@ export default class WebGLRenderer extends GPURenderer {
 		const isCamera = renderable._postEffectManaged === true;
 		if (
 			this._effectPassDepth === 0 &&
-			(isCamera ||
-				effects.length > 1 ||
-				renderable.postEffectNeedsCapture === true)
+			!this._usesPostEffectFastPath(renderable, effects)
 		) {
 			const { width, height } = this.getCanvas();
 			this.flush();
@@ -2314,7 +2312,7 @@ export default class WebGLRenderer extends GPURenderer {
 		// colour, fresh stencil); one drawn over another camera, and any
 		// renderable, starts transparent so what is behind shows through
 		if (isCamera && !renderable._postEffectOver) {
-			this.clear();
+			this._clearToBackground();
 		} else {
 			this.clearRenderTarget();
 		}
@@ -2668,6 +2666,16 @@ export default class WebGLRenderer extends GPURenderer {
 		// clear instead of under it
 		this._advancedBlend.drain();
 		this.frameId++;
+		this._clearToBackground();
+	}
+
+	/**
+	 * Clear the current target to the background color. The canvas at the start
+	 * of a frame, and in that same frame the target of a camera with effects.
+	 * @ignore
+	 * @internal
+	 */
+	_clearToBackground() {
 		const gl = this.gl;
 		const [r, g, b, a] = clearValueOf(this.backgroundColor);
 		gl.clearColor(r, g, b, a);
@@ -3767,7 +3775,9 @@ export default class WebGLRenderer extends GPURenderer {
 		gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
 
 		// fill the given mask shape
-		this.fill(mask);
+		this.drawMaskShape(() => {
+			this.fill(mask);
+		});
 
 		// flush the batcher
 		this.flush();

@@ -72,6 +72,20 @@ export default abstract class GPURenderer extends Renderer {
 	 */
 	abstract gradientMask(drawShape: () => void, drawInside: () => void): void;
 
+	/**
+	 * Draw a shape that only marks pixels, for a mask: it is not seen, so the
+	 * effect of the renderable being drawn has nothing to do with it.
+	 * @param drawShape - draws the shape
+	 * @ignore
+	 * @internal
+	 */
+	drawMaskShape(drawShape: () => void) {
+		const effect = this.customShader;
+		this.customShader = undefined;
+		drawShape();
+		this.customShader = effect;
+	}
+
 	override stroke(shape?: Shape, fill?: boolean) {
 		if (shape !== undefined) {
 			// calls the method of that shape, `strokeRect`, `fillPolygon`…

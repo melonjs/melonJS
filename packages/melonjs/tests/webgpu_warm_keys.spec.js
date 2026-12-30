@@ -73,6 +73,7 @@ const WARM_METHODS = [
 	"_meshBatcherFor",
 	"_effectFamily",
 	"_postEffectCapacity",
+	"_usesPostEffectFastPath",
 	"_hostsMeshEffect",
 	"drawMesh",
 ];

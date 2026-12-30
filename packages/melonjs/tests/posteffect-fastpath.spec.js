@@ -19,7 +19,8 @@ import {
  * render target. That is equivalent only when everything the renderable draws
  * is a textured quad: `fillRect` and the shape dispatch go to the primitive
  * batcher, and NO batcher reads `customShader`, so the effect silently did
- * nothing on a renderable that draws with primitives.
+ * nothing on a renderable that draws with primitives. The renderer notices, and
+ * captures it from its next draw on.
  *
  * Measured before this existed, pure red through a `DesaturateEffect`:
  * one effect read back `[255, 0, 0]` (untouched) while two read `[76, 76, 76]`.
@@ -197,23 +198,6 @@ describe("post-effect fast path", () => {
 				const effect = new DesaturateEffect(renderer);
 				effect.enabled = false;
 				bar.addPostEffect(effect);
-				paint(bar);
-				expect(readPixel(SIZE / 2, 20)).toEqual([255, 0, 0]);
-			} finally {
-				bar.destroy();
-			}
-		});
-
-		it("a renderable that has NOT opted in keeps the fast path", (ctx) => {
-			if (skipIfNoWebGL(ctx)) {
-				return;
-			}
-			// the guard on the change: a sprite must be unaffected, so a bar
-			// with the flag cleared has to behave exactly as it did before
-			const bar = makeBar();
-			try {
-				bar.postEffectNeedsCapture = false;
-				bar.addPostEffect(new DesaturateEffect(renderer));
 				paint(bar);
 				expect(readPixel(SIZE / 2, 20)).toEqual([255, 0, 0]);
 			} finally {

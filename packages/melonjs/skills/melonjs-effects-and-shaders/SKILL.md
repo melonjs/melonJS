@@ -1,6 +1,6 @@
 ---
 name: melonjs-effects-and-shaders
-description: "Use this skill for post-processing effects, custom shaders, blend modes and colour grading in melonJS. Covers the built-in ShaderEffect presets, addPostEffect on renderables and cameras, writing a custom dual-language GLSL/WGSL effect, the screen_texture builtins, and why effects silently do nothing on the Canvas fallback. Triggers on: Tween, easing, animate an effect, ShaderEffect, addPostEffect, removePostEffect, getPostEffect, postEffectNeedsCapture, VignetteEffect, GlowEffect, BlurEffect, PixelateEffect, ScanlineEffect, OutlineEffect, BloomEffect, ToneMappingEffect, SwayEffect, SquishEffect, GradientMapEffect, DitherEffect, palette swap, dither, hdr, tone mapping, shader, GLSL, WGSL, uniform, setUniform, setTexture, setTime, getShader, prewarm, blendMode, colorMatrix, screen_texture, screen_uv, noise_uv, toFrameTexture, pixelate transition, post effect, filter."
+description: "Use this skill for post-processing effects, custom shaders, blend modes and colour grading in melonJS. Covers the built-in ShaderEffect presets, addPostEffect on renderables and cameras, writing a custom dual-language GLSL/WGSL effect, the screen_texture builtins, and why effects silently do nothing on the Canvas fallback. Triggers on: Tween, easing, animate an effect, ShaderEffect, addPostEffect, removePostEffect, getPostEffect, VignetteEffect, GlowEffect, BlurEffect, PixelateEffect, ScanlineEffect, OutlineEffect, BloomEffect, ToneMappingEffect, SwayEffect, SquishEffect, GradientMapEffect, DitherEffect, palette swap, dither, hdr, tone mapping, shader, GLSL, WGSL, uniform, setUniform, setTexture, setTime, getShader, prewarm, blendMode, colorMatrix, screen_texture, screen_uv, noise_uv, toFrameTexture, pixelate transition, post effect, filter."
 license: MIT
 ---
 
@@ -64,33 +64,21 @@ wants a small depth, not the huge z that would put it on top in 2D).
 Either way, verify it rather than reasoning about it: return a flat colour from
 the body for one frame and see what it tints.
 
-## A renderable that draws with PRIMITIVES has to ask to be captured
+## What one effect costs
 
-One effect is applied the cheap way: the renderable is drawn with the effect's
-own program instead of being captured offscreen and post-processed, which costs
-no render target. That is equivalent only when everything the renderable draws
-is a textured quad. `fillRect`, `strokeRect` and `renderer.fill(shape)` go
-through a batcher that never reads that shader, so **one** effect on such a
-renderable would silently do nothing, while **two** would work, because a chain
-always captures.
+One effect on a sprite, a `Text`, or anything of yours that only draws images
+is applied as it is drawn, at no extra cost. It is drawn offscreen first, then
+through the effect, which costs a render target while the effect is on, when:
 
-So a renderable of your own that draws with primitives says so:
+- it has two effects or more
+- it draws shapes (`fillRect`, `stroke()`, a path...), as `ProgressBar`,
+  `UIPanel` and `Trail` do. For a renderable of your own, the renderer notices
+  the first time it draws one, so that very first draw is without the effect
+- it is a `BitmapText` with an effect that draws around the letters: a shadow,
+  an outline, a glow, a blur...
 
-```js
-class Bar extends Renderable {
-    constructor(x, y, w, h) {
-        super(x, y, w, h);
-        this.postEffectNeedsCapture = true;   // ← or one effect is a no-op
-    }
-    draw(renderer) {
-        renderer.fillRect(this.pos.x, this.pos.y, this.width, this.height);
-    }
-}
-```
-
-`ProgressBar`, `UIPanel` and `Trail` set it for you, and a sprite needs
-nothing: the flag defaults to `false` and only ever changes the single-effect
-case.
+There is nothing to set. To color many small things that draw shapes, prefer
+`setColor()` or `setTint()` to an effect on each.
 
 ## Toggle with `enabled`, do not remove
 
@@ -143,6 +131,9 @@ pixel keep to the sprite's own frame.** `GlowEffect`, `OutlineEffect`,
 as transparent, as if the sprite were drawn on its own, so they never show
 along its edges and the atlas needs no padding for them. Past the texture's own
 edge (a standalone image, or the outside of an atlas) nothing changes.
+
+On a `BitmapText`, those same effects apply to the whole label, not to each
+letter.
 
 **The effects that place a pattern place it on the renderable they draw.**
 `SwayEffect`'s planted row, `WaveEffect`'s `anchor`, the centre of
@@ -906,7 +897,6 @@ same question after construction.
 | effect does nothing, warning in console | Canvas fallback — no programmable pipeline |
 | effect does nothing on some machines only | GLSL-only shader, `video.AUTO` chose WebGPU |
 | a white or solid box where the effect should be | carrier renderable drawn while the effect is disabled |
-| ONE effect does nothing but two of them work | the renderable draws with primitives — set `postEffectNeedsCapture` |
 | effect cannot be re-enabled | `removePostEffect()` destroyed it — use `enabled` |
 | on WebGL with `antiAlias` on, the screen flickers to black once something captures the frame: `toFrameTexture()`, a `screen_texture` effect, an advanced blend mode (before 20.17) | the browser lost a frame of an anti-aliased canvas that was read and then drawn over, more often on a slow frame: update |
 | ported shader renders upside down | a hand-bound `toFrameTexture()` capture — GL is bottom-up, WebGPU top-down |

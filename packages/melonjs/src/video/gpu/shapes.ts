@@ -306,10 +306,15 @@ export default class Shapes {
 	}
 
 	/**
-	 * Make the batcher that draws shapes the active one.
+	 * Make the batcher that draws shapes the active one. It does not read the
+	 * effect that a renderable is drawn with: the renderer is told so.
 	 */
 	#selectBatcher() {
-		return this.#renderer.setBatcher("primitive") as PrimitiveBatcher;
+		const renderer = this.#renderer;
+		if (renderer.customShader) {
+			renderer._effectMissed = renderer.customShader;
+		}
+		return renderer.setBatcher("primitive") as PrimitiveBatcher;
 	}
 
 	/**
@@ -351,9 +356,15 @@ export default class Shapes {
 		width: number,
 		height: number,
 	) {
-		this.#renderer.gradientMask(drawShape, () => {
-			this.#drawGradient(gradient, x, y, width, height);
-		});
+		const renderer = this.#renderer;
+		renderer.gradientMask(
+			() => {
+				renderer.drawMaskShape(drawShape);
+			},
+			() => {
+				this.#drawGradient(gradient, x, y, width, height);
+			},
+		);
 	}
 
 	/**
