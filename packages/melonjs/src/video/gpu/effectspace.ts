@@ -61,6 +61,11 @@ interface Placement {
 	hasScale: boolean;
 }
 
+/** kept on the renderable: looked up for each one drawn, a map is slower */
+interface Placed extends Renderable {
+	_effectPlacement?: Placement;
+}
+
 /**
  * Tells effects where the renderable they are drawn on is, for the ones that
  * place a pattern on it, and how large its pixels are, for the ones that draw
@@ -81,8 +86,6 @@ export default class EffectSpace {
 	scale: number[] | null = null;
 
 	#renderer: GPURenderer;
-
-	#placements = new WeakMap<Renderable, Placement>();
 
 	/**
 	 * @param renderer - the renderer this belongs to
@@ -268,8 +271,8 @@ export default class EffectSpace {
 		return space;
 	}
 
-	#placementOf(renderable: Renderable): Placement {
-		let placement = this.#placements.get(renderable);
+	#placementOf(renderable: Placed): Placement {
+		let placement = renderable._effectPlacement;
 		if (placement === undefined) {
 			placement = {
 				space: {
@@ -283,7 +286,7 @@ export default class EffectSpace {
 				scale: [1, 1],
 				hasScale: false,
 			};
-			this.#placements.set(renderable, placement);
+			renderable._effectPlacement = placement;
 		}
 		return placement;
 	}
