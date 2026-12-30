@@ -1505,7 +1505,7 @@ export default class Renderable extends Rect {
 		// ones that place a pattern on it (a sway's planted row, a shine's
 		// sweep). Optional, for a renderer that is not a `Renderer`
 		if (!this._postEffectManaged && this.postEffects.length > 0) {
-			renderer._setEffectSpace?.(this);
+			renderer._effectSpace?.place(this);
 		}
 
 		// Apply the current tint and opacity.

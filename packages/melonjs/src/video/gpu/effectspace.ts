@@ -51,10 +51,14 @@ const isDrawnFrame = (
 	);
 };
 
-/** what is kept on a renderable, for it to be made once */
-interface Placed extends Renderable {
-	_effectSpace?: Space;
-	_effectScale?: number[];
+/** what is worked out for a renderable, made once and written again */
+interface Placement {
+	space: Space;
+	/** false when it could not be placed, or once its chain has begun */
+	hasSpace: boolean;
+	scale: number[];
+	/** false when it could not be measured, or once its chain has begun */
+	hasScale: boolean;
 }
 
 /**
@@ -78,9 +82,7 @@ export default class EffectSpace {
 
 	#renderer: GPURenderer;
 
-	/** the same two, for each renderable whose chain is to be drawn */
-	#spaces = new WeakMap<Renderable, Space>();
-	#scales = new WeakMap<Renderable, number[]>();
+	#placements = new WeakMap<Renderable, Placement>();
 
 	/**
 	 * @param renderer - the renderer this belongs to
@@ -114,14 +116,9 @@ export default class EffectSpace {
 			}
 			return;
 		}
-		const space = this.spaceOf(renderable, LOCAL_MODE.chain);
-		if (space !== null) {
-			this.#spaces.set(renderable, space);
-		}
-		const scale = this.scaleOf(renderable);
-		if (scale !== null) {
-			this.#scales.set(renderable, scale);
-		}
+		const placement = this.#placementOf(renderable);
+		placement.hasSpace = this.spaceOf(renderable, LOCAL_MODE.chain) !== null;
+		placement.hasScale = this.scaleOf(renderable) !== null;
 	}
 
 	/**
@@ -131,11 +128,20 @@ export default class EffectSpace {
 	 * @param renderable - the renderable whose chain it is
 	 */
 	begin(renderable: Renderable) {
-		const own = !renderable._postEffectManaged;
-		this.space = own ? (this.#spaces.get(renderable) ?? null) : null;
-		this.scale = own ? (this.#scales.get(renderable) ?? null) : null;
-		this.#spaces.delete(renderable);
-		this.#scales.delete(renderable);
+		this.end();
+		if (renderable._postEffectManaged) {
+			return;
+		}
+		const placement = this.#placementOf(renderable);
+		if (placement.hasSpace) {
+			this.space = placement.space;
+		}
+		if (placement.hasScale) {
+			this.scale = placement.scale;
+		}
+		// used once: its next chain is placed anew
+		placement.hasSpace = false;
+		placement.hasScale = false;
 	}
 
 	/** done with a chain: back to the space `uv` always was */
@@ -153,16 +159,12 @@ export default class EffectSpace {
 	 * @param renderable - the renderable
 	 * @returns `[across, down]`, reused per renderable, `null` when it cannot be measured
 	 */
-	scaleOf(renderable: Placed): number[] | null {
+	scaleOf(renderable: Renderable): number[] | null {
 		const m = this.#drawnTransform(true);
 		if (m === null) {
 			return null;
 		}
-		let scale = renderable._effectScale;
-		if (scale === undefined) {
-			scale = [1, 1];
-			renderable._effectScale = scale;
-		}
+		const { scale } = this.#placementOf(renderable);
 		// the length of a pixel of its own, along each axis of the target
 		const { x, y } = renderable._pieceScale ?? UNSCALED;
 		scale[0] = Math.hypot(m[0] * x, m[2] * y);
@@ -180,7 +182,7 @@ export default class EffectSpace {
 	 * @param mode - `LOCAL_MODE.sprite` or `LOCAL_MODE.chain`
 	 * @returns the space, reused per renderable, `null` when it cannot be placed
 	 */
-	spaceOf(renderable: Placed, mode: number): Space | null {
+	spaceOf(renderable: Renderable, mode: number): Space | null {
 		const w = renderable.width;
 		const h = renderable.height;
 		if (!Number.isFinite(w) || !Number.isFinite(h) || w === 0 || h === 0) {
@@ -207,17 +209,7 @@ export default class EffectSpace {
 			return null;
 		}
 
-		let space = renderable._effectSpace;
-		if (space === undefined) {
-			space = {
-				mode,
-				localX: [0, 0, 0],
-				localY: [0, 0, 0],
-				toUV: [0, 0, 0, 0],
-				art: [0, 0, 1, 1],
-			};
-			renderable._effectSpace = space;
-		}
+		const { space } = this.#placementOf(renderable);
 		space.mode = mode;
 
 		// the inverse of the transform, then across the rectangle at `pos`
@@ -250,7 +242,7 @@ export default class EffectSpace {
 			toUV[3] = (h * cos) / texH;
 		} else {
 			// across the renderable, in the capture: its transform onto the
-			// target, scaled to the capture (bottom-up on WebGL)
+			// target, scaled to the capture (which may run bottom-up)
 			const canvas = this.#renderer.getCanvas();
 			const W = canvas.width || 1;
 			const H = canvas.height || 1;
@@ -277,6 +269,26 @@ export default class EffectSpace {
 			art[3] = 1;
 		}
 		return space;
+	}
+
+	#placementOf(renderable: Renderable): Placement {
+		let placement = this.#placements.get(renderable);
+		if (placement === undefined) {
+			placement = {
+				space: {
+					mode: LOCAL_MODE.uv,
+					localX: [0, 0, 0],
+					localY: [0, 0, 0],
+					toUV: [0, 0, 0, 0],
+					art: [0, 0, 1, 1],
+				},
+				hasSpace: false,
+				scale: [1, 1],
+				hasScale: false,
+			};
+			this.#placements.set(renderable, placement);
+		}
+		return placement;
 	}
 
 	/**

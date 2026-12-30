@@ -1307,10 +1307,10 @@ export default class WebGLRenderer extends GPURenderer {
 			gpu?.reset();
 		});
 
+		this.currentBatcher = undefined;
 		// initial viewport size
 		this.setViewport();
 
-		this.currentBatcher = undefined;
 		this.currentProgram = undefined;
 		this.customShader = undefined;
 
@@ -2185,33 +2185,20 @@ export default class WebGLRenderer extends GPURenderer {
 	}
 
 	/**
-	 * Blit a texture to the screen through a shader effect.
-	 * Draws a screen-aligned quad using the given texture as source
-	 * and the given shader for post-processing (e.g. scanlines, desaturation).
-	 * @param {WebGLTexture} source - the source texture to blit
+	 * Draw a texture, or a framebuffer's, as a quad in screen space.
+	 * @param {WebGLRenderTarget|WebGLTexture} source - what to draw
 	 * @param {number} x - destination x position
 	 * @param {number} y - destination y position
 	 * @param {number} width - destination width
 	 * @param {number} height - destination height
-	 * @param {ShaderEffect} shader - the shader effect to apply
-	 * @param {boolean} [keepBlend=false] - if true, keep current blend mode (for sprite compositing)
-	 * @param {number} [alpha=1] - the opacity to composite the blit at (0.0 to 1.0)
+	 * @param {ShaderEffect} shader - the effect
+	 * @param {boolean} keepBlend - whether to keep the current blend mode, or replace what is there
+	 * @param {number} alpha - the opacity to draw it at
+	 * @override
+	 * @ignore
+	 * @internal
 	 */
-	blitEffect(
-		source,
-		x,
-		y,
-		width,
-		height,
-		shader,
-		keepBlend = false,
-		alpha = 1,
-	) {
-		// A blit is compositing machinery, not a scene draw: it must never
-		// open an advanced-blend bracket of its own. That covers both the
-		// post-effect chain's ping-pong blits (which run under the
-		// renderable's live blend mode) and this bracket's own composite.
-		this._advancedBlend.suspend();
+	_blit(source, x, y, width, height, shader, keepBlend, alpha) {
 		// flush any pending draws
 		this.flush();
 
@@ -2221,10 +2208,6 @@ export default class WebGLRenderer extends GPURenderer {
 		// (not the camera's world projection which includes scrolling)
 		_savedTransform.copy(this.currentTransform);
 		_savedProjection.copy(this.projectionMatrix);
-		const viewport = this.viewportRect;
-		if (viewport !== null) {
-			this.setViewport();
-		}
 		this.currentTransform.identity();
 		this.projectionMatrix.ortho(0, width, height, 0, -1, 1);
 		batcher.setProjection(this.projectionMatrix);
@@ -2244,10 +2227,6 @@ export default class WebGLRenderer extends GPURenderer {
 		this.currentTransform.copy(_savedTransform);
 		this.projectionMatrix.copy(_savedProjection);
 		batcher.setProjection(this.projectionMatrix);
-		if (viewport !== null) {
-			this.setViewport(viewport.x, viewport.y, viewport.width, viewport.height);
-		}
-		this._advancedBlend.resume();
 	}
 
 	/**
@@ -2262,22 +2241,19 @@ export default class WebGLRenderer extends GPURenderer {
 	}
 
 	/**
-	 * Sets the WebGL viewport, which specifies the affine transformation of x and y from normalized device coordinates to window coordinates
-	 * @param {number} [x = 0] - x the horizontal coordinate for the lower left corner of the viewport origin
-	 * @param {number} [y = 0] - y the vertical coordinate for the lower left corner of the viewport origin
-	 * @param {number} [w = width of the canvas] - the width of viewport
-	 * @param {number} [h = height of the canvas] - the height of viewport
+	 * Give the viewport to WebGL
+	 * @override
+	 * @ignore
+	 * @internal
 	 */
-	setViewport(
-		x = 0,
-		y = 0,
-		w = this.getCanvas().width,
-		h = this.getCanvas().height,
-	) {
+	applyViewport() {
 		const { width, height } = this.getCanvas();
-		const isWhole = x === 0 && y === 0 && w === width && h === height;
-		this.viewportRect = isWhole ? null : { x, y, width: w, height: h };
-		this.gl.viewport(x, y, w, h);
+		const rect = this.viewportRect;
+		if (rect === null) {
+			this.gl.viewport(0, 0, width, height);
+		} else {
+			this.gl.viewport(rect.x, rect.y, rect.width, rect.height);
+		}
 	}
 
 	/**
@@ -2320,14 +2296,13 @@ export default class WebGLRenderer extends GPURenderer {
 
 	/**
 	 * Resolve the current target, when it is anti-aliased, for its texture to be
-	 * read. Leaves no framebuffer bound: `setRenderTarget` comes next.
+	 * read. No framebuffer is then bound: `setRenderTarget` comes next.
 	 * @override
 	 * @ignore
 	 * @internal
 	 */
 	settleRenderTarget() {
-		this.drawPending();
-		this.currentRenderTarget?.unbind();
+		this.currentRenderTarget?.resolve();
 	}
 
 	/**
@@ -2444,15 +2419,7 @@ export default class WebGLRenderer extends GPURenderer {
 		// clear instead of under it
 		this._advancedBlend.drain();
 		this.frameId++;
-		// a frame starts on the screen, the whole of it, even after one that
-		// failed in the middle of an effect
-		if (this._postEffects.depth > 0) {
-			this._postEffects.reset();
-			this.setRenderTarget(null);
-		}
-		if (this.viewportRect !== null) {
-			this.setViewport();
-		}
+		this._leaveFailedEffect();
 		this.clearToBackground();
 	}
 

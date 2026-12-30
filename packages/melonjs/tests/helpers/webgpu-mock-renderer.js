@@ -222,7 +222,7 @@ export function createMockWebGPURenderer() {
 		},
 		captureTexture: undefined,
 		customShader: undefined,
-		captureFrame() {
+		toFrameTexture() {
 			calls.captureFrames++;
 			this.captureTexture = {
 				view: { capture: calls.captureFrames },

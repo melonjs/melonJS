@@ -8,6 +8,7 @@ import type { Sphere } from "../../geometries/sphere.ts";
 import type { Matrix3d } from "../../math/matrix3d.ts";
 import type { Bounds } from "../../physics/bounds.ts";
 import type Renderable from "../../renderable/renderable.js";
+import type ShaderEffect from "../effects/shadereffect.js";
 import GradientBakes from "../gradientbakes.ts";
 import Renderer from "../renderer.js";
 import RenderTargetPool from "../rendertarget/render_target_pool.js";
@@ -17,6 +18,14 @@ import type { Batcher } from "./batcher.js";
 import EffectSpace from "./effectspace.ts";
 import PostEffects from "./posteffects.ts";
 import Shapes from "./shapes.ts";
+
+/** a part of a target, in pixels, from its bottom-left corner */
+interface Viewport {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
 
 type Shape =
 	Rect | RoundRect | Polygon | Line | Ellipse | Bounds | Box3d | Sphere;
@@ -100,28 +109,38 @@ export default abstract class GPURenderer extends Renderer {
 
 	/**
 	 * The targets post effects are drawn through, kept from one frame to the
-	 * next: the first pair is for cameras, the only ones in HDR. In a target
-	 * of that kind, what is blended onto a renderable's chain would come out
-	 * black over additive content.
+	 * next
 	 * @ignore
 	 * @internal
 	 */
 	override _renderTargetPool: RenderTargetPool = new RenderTargetPool(
-		(width: number, height: number, isCapture: boolean, index: number) => {
-			return this.createRenderTarget(width, height, {
-				antiAlias: isCapture,
-				hdr: index < 2,
-			});
+		(width, height, options) => {
+			return this.createRenderTarget(width, height, options);
 		},
 	);
 
 	/**
-	 * The part of the target a camera draws on, `null` for the whole of it.
-	 * How it is written is up to the renderer.
+	 * What is drawn into now, for {@link GPURenderer#setRenderTarget} to come
+	 * back to. How the screen is told apart is up to the renderer.
 	 * @ignore
 	 * @internal
 	 */
-	viewportRect: object | null = null;
+	declare currentRenderTarget: RenderTarget | null;
+
+	/**
+	 * The part of the target a camera draws on, from its bottom-left corner,
+	 * `null` for the whole of it
+	 * @ignore
+	 * @internal
+	 */
+	viewportRect: Viewport | null = null;
+
+	/**
+	 * Whether what is captured for effects runs bottom-up
+	 * @ignore
+	 * @internal
+	 */
+	_captureFlipsY = false;
 
 	/**
 	 * What draws the blend modes that need a shader
@@ -156,8 +175,9 @@ export default abstract class GPURenderer extends Renderer {
 	abstract setRenderTarget(target: RenderTarget | null): void;
 
 	/**
-	 * Have the current target hold everything drawn into it, before it is read.
-	 * Followed by {@link GPURenderer#setRenderTarget}.
+	 * Have the current target hold what was drawn into it, before it is read. It
+	 * draws nothing: {@link GPURenderer#drawPending} comes first, and
+	 * {@link GPURenderer#setRenderTarget} next.
 	 * @ignore
 	 * @internal
 	 */
@@ -189,13 +209,107 @@ export default abstract class GPURenderer extends Renderer {
 	}
 
 	/**
-	 * A renderable with effects is about to be drawn, its own transform applied
-	 * @param renderable - the renderable
+	 * Have draws land on `viewportRect` from now on
 	 * @ignore
 	 * @internal
 	 */
-	_setEffectSpace(renderable: Renderable) {
-		this._effectSpace.place(renderable);
+	abstract applyViewport(): void;
+
+	/**
+	 * Draw a target, or a texture, through an effect, over the current target
+	 * @ignore
+	 * @internal
+	 */
+	abstract _blit(
+		source: object,
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+		effect: ShaderEffect,
+		keepBlend: boolean,
+		alpha: number,
+	): void;
+
+	/**
+	 * Sets the part of the current target that is drawn on, the whole of it by
+	 * default.
+	 * @param [x=0] - the left of it, in pixels
+	 * @param [y=0] - the bottom of it, in pixels, from the bottom of the target
+	 * @param [w] - its width, in pixels, that of the canvas by default
+	 * @param [h] - its height, in pixels, that of the canvas by default
+	 */
+	override setViewport(
+		x = 0,
+		y = 0,
+		w = this.getCanvas().width,
+		h = this.getCanvas().height,
+	) {
+		// what is waiting was meant for the previous one
+		this.currentBatcher?.flush();
+		const { width, height } = this.getCanvas();
+		const isWhole = x === 0 && y === 0 && w === width && h === height;
+		this.viewportRect = isWhole ? null : { x, y, width: w, height: h };
+		this.applyViewport();
+	}
+
+	/**
+	 * Draw a texture through an effect, over the current target: on the whole of
+	 * it, whatever part a camera draws on, and not through the camera.
+	 * @param source - the texture to draw
+	 * @param x - where to draw it, in pixels
+	 * @param y - where to draw it, in pixels
+	 * @param width - its width, in pixels
+	 * @param height - its height, in pixels
+	 * @param effect - the effect
+	 * @param [keepBlend=false] - whether it is blended over what is there, or replaces it
+	 * @param [alpha=1] - the opacity it is drawn at
+	 */
+	override blitEffect(
+		source: object,
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+		effect: ShaderEffect,
+		keepBlend = false,
+		alpha = 1,
+	) {
+		// not a draw of the game: the blend mode set is not for it
+		this._advancedBlend.suspend();
+		const viewport = this.viewportRect;
+		try {
+			if (viewport !== null) {
+				this.setViewport();
+			}
+			this._blit(source, x, y, width, height, effect, keepBlend, alpha);
+		} finally {
+			if (viewport !== null) {
+				this.setViewport(
+					viewport.x,
+					viewport.y,
+					viewport.width,
+					viewport.height,
+				);
+			}
+			this._advancedBlend.resume();
+		}
+	}
+
+	/**
+	 * A frame starts on the whole of the screen, even after one that failed in
+	 * the middle of an effect.
+	 * @ignore
+	 * @internal
+	 */
+	_leaveFailedEffect() {
+		if (this._postEffects.depth > 0) {
+			this._advancedBlend.cancel();
+			this._postEffects.reset();
+			this._effectSpace.end();
+			this.setRenderTarget(null);
+			this.setViewport();
+		}
 	}
 
 	override beginPostEffect(renderable: Renderable): boolean {

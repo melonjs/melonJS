@@ -2062,9 +2062,7 @@ export default class Camera2d extends Renderable {
 		// path DOES change it inside `_setupNonDefaultProjection` to
 		// remap NDC into the sub-rect — without this restore, the
 		// next camera in the stage's render order would inherit the
-		// shrunken WebGL viewport. `endPostEffect` already does this
-		// for cameras with post-effects (FBO bracket), but non-FBO
-		// non-default Camera3d cameras would otherwise leak.
+		// shrunken viewport.
 		if (isNonDefault) {
 			renderer.setViewport(0, 0, renderer.width, renderer.height);
 		}

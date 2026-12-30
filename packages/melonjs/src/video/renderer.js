@@ -134,15 +134,6 @@ export default class Renderer {
 		this.customShader = undefined;
 
 		/**
-		 * Whether an effect pass's capture runs bottom-up (WebGL's
-		 * framebuffers), which the space of a chain's passes accounts for.
-		 * @type {boolean}
-		 * @ignore
-		 * @internal
-		 */
-		this._captureFlipsY = false;
-
-		/**
 		 * The render target pool for post-effect processing (ping-pong FBOs).
 		 * Initialized by GPU renderers (WebGL, WebGPU). Null on Canvas renderer.
 		 * @type {RenderTargetPool|null}

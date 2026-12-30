@@ -18,11 +18,11 @@
  */
 export default class RenderTargetPool {
 	/**
-	 * @param {(width: number, height: number, isCapture: boolean, index: number) => RenderTarget} factory - creates a RenderTarget with the given width and height; the third argument is `true` for CAPTURE slots (scene rasterization — may be multisampled) and `false` for ping-pong intermediates, the last one is the pool index
+	 * @param {(width: number, height: number, options: {antiAlias: boolean, hdr: boolean}) => RenderTarget} factory - creates a RenderTarget of the given width and height, `antiAlias` when shapes and meshes are drawn into it, `hdr` when it keeps colors brighter than white
 	 */
 	constructor(factory) {
 		/**
-		 * @type {(width: number, height: number, isCapture: boolean, index: number) => RenderTarget}
+		 * @type {(width: number, height: number, options: {antiAlias: boolean, hdr: boolean}) => RenderTarget}
 		 * @ignore
 		 * @internal
 		 */
@@ -66,8 +66,14 @@ export default class RenderTargetPool {
 			// even indices are CAPTURE targets (the scene rasterizes into
 			// them — factories may give those MSAA); odd indices are
 			// ping-pong intermediates (screen-aligned effect quads only,
-			// nothing to antialias — always single-sampled)
-			this._pool[index] = this._factory(width, height, index % 2 === 0, index);
+			// nothing to antialias — always single-sampled).
+			// Only the camera pair takes HDR: a sprite's chain is blended
+			// source-over, and additive content takes ALPHA past 1 in such a
+			// target, which would subtract what is behind
+			this._pool[index] = this._factory(width, height, {
+				antiAlias: index % 2 === 0,
+				hdr: index < 2,
+			});
 		} else {
 			this._pool[index].resize(width, height);
 		}

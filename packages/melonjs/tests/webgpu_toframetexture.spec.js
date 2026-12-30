@@ -187,14 +187,6 @@ describe("WebGPURenderer.toFrameTexture (contract)", () => {
 		expect(stub.copies[0].src.texture.label).toBe("offscreen");
 	});
 
-	it("captureFrame delegates to the shared-slot capture", () => {
-		const stub = createStub();
-		stub.toFrameTexture = toFrameTexture;
-		const frame = WebGPURenderer.prototype.captureFrame.call(stub);
-		expect(frame).toBeInstanceOf(WebGPUFrameTexture);
-		expect(stub.captureTexture).toBe(frame);
-	});
-
 	it("returns null without a device", () => {
 		const stub = createStub();
 		stub.device = undefined;

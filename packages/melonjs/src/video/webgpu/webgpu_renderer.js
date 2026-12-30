@@ -692,6 +692,7 @@ export default class WebGPURenderer extends GPURenderer {
 		if (this.renderPass !== null || this.pipelineCache.inFrame) {
 			this.abandonFrame();
 		}
+		this._leaveFailedEffect();
 
 		this.vertexArena.reset();
 		this.indexArena.reset();
@@ -701,12 +702,8 @@ export default class WebGPURenderer extends GPURenderer {
 		// from here to the submit, a pipeline built on demand is a compile
 		// paid inside the frame — the cache counts those
 		this.pipelineCache.inFrame = true;
-		// a frame always begins on the canvas, outside any effect bracket
-		// (an exception that escaped between begin/endPostEffect last frame
-		// must not leave the projection stack wound up)
+		// a frame always begins on the canvas
 		this.currentRenderTarget = this.screenTarget;
-		this._postEffects.reset();
-		this.viewportRect = null;
 		// clear() also resets the stroke line width, like the GL backend
 		this.lineWidth = 1;
 		this.stencilMode = "none";
@@ -971,38 +968,6 @@ export default class WebGPURenderer extends GPURenderer {
 	}
 
 	/**
-	 * Restrict rendering to a sub-rectangle of the canvas — the split-screen
-	 * camera surface (`Camera2d`/`Camera3d._setupNonDefaultProjection`).
-	 * Callers pass GL-convention rects with a BOTTOM-left origin (the flip is
-	 * baked into the camera code, which the GL backend depends on); WebGPU
-	 * viewports are top-left, so it is un-flipped here. The rect applies to
-	 * canvas passes only — offscreen post-effect targets always render full
-	 * size, like the GL pool path re-viewporting per target.
-	 * @param {number} x - viewport x (pixels)
-	 * @param {number} y - viewport y, bottom-left origin (pixels)
-	 * @param {number} width - viewport width (pixels)
-	 * @param {number} height - viewport height (pixels)
-	 * @override
-	 */
-	setViewport(
-		x = 0,
-		y = 0,
-		width = this.getCanvas().width,
-		height = this.getCanvas().height,
-	) {
-		// dynamic pass state applies to draws recorded after the call —
-		// vertices queued under the previous viewport must land first
-		this.currentBatcher?.flush();
-		const canvas = this.getCanvas();
-		const isWhole =
-			x === 0 && y === 0 && width === canvas.width && height === canvas.height;
-		this.viewportRect = isWhole
-			? null
-			: { x, y: canvas.height - y - height, width, height };
-		this.applyViewport();
-	}
-
-	/**
 	 * apply the effective viewport to the open pass (re-run on every pass
 	 * restart — pass state does not carry across passes)
 	 * @ignore
@@ -1022,8 +987,10 @@ export default class WebGPURenderer extends GPURenderer {
 			// clamp — a viewport extending past the attachment is a WebGPU
 			// validation error, not a GL-style silent clip (stale rects
 			// survive canvas resizes)
+			// (which measures from the top)
+			const top = this.getCanvas().height - rect.y - rect.height;
 			x = Math.min(Math.max(rect.x, 0), targetWidth);
-			y = Math.min(Math.max(rect.y, 0), targetHeight);
+			y = Math.min(Math.max(top, 0), targetHeight);
 			width = Math.min(rect.width, targetWidth - x);
 			height = Math.min(rect.height, targetHeight - y);
 			if (width <= 0 || height <= 0) {
@@ -1047,21 +1014,6 @@ export default class WebGPURenderer extends GPURenderer {
 			this.scissorActive = false;
 			this.applyScissor();
 		}
-	}
-
-	/**
-	 * Capture everything drawn so far into the shared frame-capture slot —
-	 * the backing of the `screen_texture` effect builtin. A pass break: the
-	 * open pass ends, an encoder-ordered `copyTextureToTexture` snapshots
-	 * the active destination (render target or canvas), and drawing resumes
-	 * lazily with a preserving load. The capture is copy-only (never a
-	 * render attachment), so the very next pass can sample it hazard-free.
-	 * @returns {import("./texture/frametexture.js").WebGPUFrameTexture|null} the shared capture, or null when no device
-	 * @ignore
-	 * @internal
-	 */
-	captureFrame() {
-		return this.toFrameTexture();
 	}
 
 	/**
@@ -1761,36 +1713,20 @@ export default class WebGPURenderer extends GPURenderer {
 	}
 
 	/**
-	 * Draw a pooled render target through an effect's pipeline as a
-	 * screen-space quad — the compositing primitive of the post-effect
-	 * chain. Blending is disabled for camera blits (the target is fully
-	 * composited) and kept for per-sprite blits (transparent texels must
-	 * not overwrite the scene).
-	 * @param {import("../rendertarget/webgpurendertarget.js").default} source - the target to sample
+	 * Draw a target as a quad in screen space.
+	 * @param {import("../rendertarget/webgpurendertarget.js").default} source - the target to draw
 	 * @param {number} x - destination x
 	 * @param {number} y - destination y
 	 * @param {number} width - destination width
 	 * @param {number} height - destination height
-	 * @param {ShaderEffect} effect - the effect to composite with
-	 * @param {boolean} [keepBlend=false] - keep the current blend mode
-	 * @param {number} [alpha=1] - the opacity to composite the blit at (0.0 to 1.0)
+	 * @param {ShaderEffect} effect - the effect
+	 * @param {boolean} keepBlend - whether to keep the current blend mode, or replace what is there
+	 * @param {number} alpha - the opacity to draw it at
 	 * @override
+	 * @ignore
+	 * @internal
 	 */
-	blitEffect(
-		source,
-		x,
-		y,
-		width,
-		height,
-		effect,
-		keepBlend = false,
-		alpha = 1,
-	) {
-		// A blit is compositing machinery, not a scene draw: it must never
-		// open an advanced-blend bracket of its own. Covers both the
-		// post-effect chain's ping-pong blits (which run under the
-		// renderable's live blend mode) and this bracket's own composite.
-		this._advancedBlend.suspend();
+	_blit(source, x, y, width, height, effect, keepBlend, alpha) {
 		const batcher = this.setBatcher("quad");
 		// screen-space ortho for the blit quad (not the camera's world
 		// projection); restored — with a fresh frame-globals slot each way —
@@ -1798,18 +1734,9 @@ export default class WebGPURenderer extends GPURenderer {
 		blitSavedProjection.copy(this.projectionMatrix);
 		this.projectionMatrix.ortho(0, width, height, 0, -1, 1);
 		this.pushFrameGlobals();
-		const viewport = this.viewportRect;
-		if (viewport !== null) {
-			this.setViewport();
-		}
 		batcher.blitTexture(source, x, y, width, height, effect, keepBlend, alpha);
 		this.projectionMatrix.copy(blitSavedProjection);
 		this.pushFrameGlobals();
-		if (viewport !== null) {
-			this.viewportRect = viewport;
-			this.applyViewport();
-		}
-		this._advancedBlend.resume();
 	}
 
 	/**
@@ -3628,7 +3555,7 @@ export default class WebGPURenderer extends GPURenderer {
 			// existed got. `"extended"` matches it inside [0, 1] and lets
 			// values past it through to the display's own range.
 			toneMapping: { mode: granted ? "extended" : "standard" },
-			// COPY_SRC on top of the default: captureFrame() copies the
+			// COPY_SRC on top of the default: toFrameTexture() copies the
 			// canvas texture into the shared capture (screen_texture builtin)
 			usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
 		});

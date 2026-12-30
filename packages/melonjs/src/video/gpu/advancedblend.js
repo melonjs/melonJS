@@ -30,7 +30,7 @@ export default class AdvancedBlend {
 		this.capture = undefined;
 		/** the target the draw goes to */
 		this.target = undefined;
-		/** the target the draw was headed to, `null` for the screen */
+		/** the target the draw was headed to, for `setRenderTarget` */
 		this.parent = null;
 		/** whether a draw is waiting to be mixed */
 		this.isOpen = false;
@@ -79,6 +79,15 @@ export default class AdvancedBlend {
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Forget the draw that is waiting, of a frame that failed.
+	 */
+	cancel() {
+		this.isOpen = false;
+		this.parent = null;
+		this.suspended = 0;
 	}
 
 	/**
@@ -198,6 +207,7 @@ export default class AdvancedBlend {
 	restore() {
 		const renderer = this.renderer;
 		// the mix is about to read the target
+		renderer.drawPending();
 		renderer.settleRenderTarget();
 		renderer.setRenderTarget(this.parent);
 		emit(RENDER_TARGET_CHANGED, renderer);
@@ -221,8 +231,6 @@ export default class AdvancedBlend {
 		this.capture = undefined;
 		this.target?.destroy();
 		this.target = undefined;
-		this.parent = null;
-		this.isOpen = false;
-		this.suspended = 0;
+		this.cancel();
 	}
 }

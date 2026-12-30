@@ -323,14 +323,14 @@ describe("WebGPU mesh depth policy", () => {
 			});
 		}
 
-		it("un-flips the GL bottom-left rect the cameras bake in", () => {
+		it("keeps the bottom-left rect the cameras give, and flips it for the pass", () => {
 			const stub = makeViewportStub();
 			// camera3d passes (x, canvasHeight - screenY - h, w, h) for a
 			// camera at screen (10, 20) sized 320×240
 			stub.setViewport(10, 480 - 20 - 240, 320, 240);
 			expect(stub.viewportRect).toEqual({
 				x: 10,
-				y: 20,
+				y: 220,
 				width: 320,
 				height: 240,
 			});

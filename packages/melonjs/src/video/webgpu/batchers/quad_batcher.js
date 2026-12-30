@@ -218,7 +218,7 @@ export default class WebGPUQuadBatcher extends WebGPUBatcher {
 			// drawn so far BEFORE this sprite's own quad, so the effect
 			// samples the scene behind it (a pass break + encoder copy)
 			if (effect._screenTextureUniforms?.length > 0) {
-				renderer.captureFrame();
+				renderer.toFrameTexture();
 			}
 
 			// the fast path stays single-texture: effect pipelines bind a

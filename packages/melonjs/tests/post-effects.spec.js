@@ -3,7 +3,7 @@
  * order a chain runs in, one inside another, what the screen is left as for
  * the next draw, and a frame that fails in the middle of an effect.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	Container,
 	Matrix3d,
@@ -14,7 +14,7 @@ import {
 	Sprite,
 } from "../src/index.js";
 import { GPU_BACKENDS, useGPUBackend } from "./helpers/backends.js";
-import { grabFrame, solidCanvas } from "./helpers/pixels.js";
+import { expectPixelClose, grabFrame, solidCanvas } from "./helpers/pixels.js";
 
 const SIZE = 64;
 const RED = [255, 0, 0];
@@ -153,15 +153,6 @@ for (const antiAlias of [false, true]) {
 				};
 			};
 
-			const near = (actual, expected) => {
-				for (let i = 0; i < 3; i++) {
-					expect(
-						Math.abs(actual[i] - expected[i]),
-						`[${actual}] is not [${expected}]`,
-					).toBeLessThanOrEqual(2);
-				}
-			};
-
 			describe("a chain", () => {
 				// (0 + 64) / 2 one way, 0 / 2 + 64 the other; red stops at 255
 				// in between
@@ -184,8 +175,8 @@ for (const antiAlias of [false, true]) {
 							start(renderer, "#0000ff");
 							show(renderer, one);
 							const pixel = await finish(renderer);
-							near(pixel(32, 32), expected);
-							near(pixel(8, 8), BLUE);
+							expectPixelClose(pixel(32, 32), expected);
+							expectPixelClose(pixel(8, 8), BLUE);
 						}
 					});
 				}
@@ -201,7 +192,7 @@ for (const antiAlias of [false, true]) {
 					]);
 					start(renderer);
 					show(renderer, one);
-					near((await finish(renderer))(32, 32), BLUE);
+					expectPixelClose((await finish(renderer))(32, 32), BLUE);
 				});
 
 				it("leaves what is drawn before and after as it is", async (ctx) => {
@@ -216,10 +207,10 @@ for (const antiAlias of [false, true]) {
 					// all three waiting in the same batch, if it let them
 					show(renderer, before, chain, after);
 					const pixel = await finish(renderer);
-					near(pixel(8, 8), RED);
-					near(pixel(32, 8), GREEN);
-					near(pixel(56, 8), RED);
-					near(pixel(32, 40), WHITE);
+					expectPixelClose(pixel(8, 8), RED);
+					expectPixelClose(pixel(32, 8), GREEN);
+					expectPixelClose(pixel(56, 8), RED);
+					expectPixelClose(pixel(32, 40), WHITE);
 				});
 
 				it("gives back the projection, the tint, the opacity, the blend mode and the clip", async (ctx) => {
@@ -244,8 +235,8 @@ for (const antiAlias of [false, true]) {
 					renderer.setGlobalAlpha(1);
 					renderer.drawImage(solidCanvas("#00ff00", 4), 0, 32, SIZE, 16);
 					const pixel = await finish(renderer);
-					near(pixel(32, 40), GREEN);
-					near(pixel(48, 40), [0, 0, 0]);
+					expectPixelClose(pixel(32, 40), GREEN);
+					expectPixelClose(pixel(48, 40), [0, 0, 0]);
 				});
 
 				it("draws whole whatever blend mode was left set", async (ctx) => {
@@ -257,7 +248,7 @@ for (const antiAlias of [false, true]) {
 					renderer.setColor("#00ff00");
 					renderer.fillRect(16, 16, 32, 32);
 					renderer.endPostEffect(camera);
-					near((await finish(renderer))(32, 32), GREEN);
+					expectPixelClose((await finish(renderer))(32, 32), GREEN);
 					for (const effect of camera.postEffects) {
 						effect.destroy();
 					}
@@ -308,7 +299,7 @@ for (const antiAlias of [false, true]) {
 					]);
 					start(renderer);
 					show(renderer, one);
-					near((await finish(renderer))(8, 8), GREEN);
+					expectPixelClose((await finish(renderer))(8, 8), GREEN);
 					const projection = new Matrix3d().copy(renderer.projectionMatrix);
 					renderer.resize(SIZE / 2, SIZE / 2);
 					renderer.setProjection(
@@ -319,8 +310,8 @@ for (const antiAlias of [false, true]) {
 					renderer.restore();
 					const { data, width } = await grabFrame(renderer);
 					expect(width).toBe(SIZE / 2);
-					near(data.slice((8 * width + 8) * 4), GREEN);
-					near(data.slice((24 * width + 24) * 4), [0, 0, 0]);
+					expectPixelClose(data.slice((8 * width + 8) * 4), GREEN);
+					expectPixelClose(data.slice((24 * width + 24) * 4), [0, 0, 0]);
 					renderer.resize(SIZE, SIZE);
 					renderer.setProjection(projection);
 				});
@@ -350,10 +341,10 @@ for (const antiAlias of [false, true]) {
 						show(renderer, outer, alone);
 						renderer.endPostEffect(camera);
 						const pixel = await finish(renderer);
-						near(pixel(8, 8), seen[0]);
-						near(pixel(32, 8), seen[1]);
-						near(pixel(56, 8), seen[2]);
-						near(pixel(32, 40), GREEN);
+						expectPixelClose(pixel(8, 8), seen[0]);
+						expectPixelClose(pixel(32, 8), seen[1]);
+						expectPixelClose(pixel(56, 8), seen[2]);
+						expectPixelClose(pixel(32, 40), GREEN);
 					}
 					for (const effect of camera.postEffects) {
 						effect.destroy();
@@ -377,8 +368,8 @@ for (const antiAlias of [false, true]) {
 					);
 					box.postDraw(renderer);
 					const pixel = await finish(renderer);
-					near(pixel(8, 8), GREEN);
-					near(pixel(40, 40), BLUE);
+					expectPixelClose(pixel(8, 8), GREEN);
+					expectPixelClose(pixel(40, 40), BLUE);
 				});
 
 				it("lands at both opacities", async (ctx) => {
@@ -396,7 +387,7 @@ for (const antiAlias of [false, true]) {
 					child.inViewport = true;
 					start(renderer);
 					show(renderer, parent);
-					near((await finish(renderer))(32, 32), [64, 64, 64]);
+					expectPixelClose((await finish(renderer))(32, 32), [64, 64, 64]);
 				});
 			});
 
@@ -411,10 +402,10 @@ for (const antiAlias of [false, true]) {
 					renderer.clipRect(16, 8, 32, 32);
 					show(renderer, one);
 					const pixel = await finish(renderer);
-					near(pixel(32, 12), GREEN);
-					near(pixel(32, 4), [0, 0, 0]);
-					near(pixel(32, 48), [0, 0, 0]);
-					near(pixel(8, 24), [0, 0, 0]);
+					expectPixelClose(pixel(32, 12), GREEN);
+					expectPixelClose(pixel(32, 4), [0, 0, 0]);
+					expectPixelClose(pixel(32, 48), [0, 0, 0]);
+					expectPixelClose(pixel(8, 24), [0, 0, 0]);
 				});
 
 				it("inside its mask", async (ctx) => {
@@ -425,8 +416,8 @@ for (const antiAlias of [false, true]) {
 					start(renderer);
 					show(renderer, one);
 					const pixel = await finish(renderer);
-					near(pixel(16, 32), GREEN);
-					near(pixel(48, 32), [0, 0, 0]);
+					expectPixelClose(pixel(16, 32), GREEN);
+					expectPixelClose(pixel(48, 32), [0, 0, 0]);
 				});
 
 				it("a camera's on its own part of the screen", async (ctx) => {
@@ -447,11 +438,11 @@ for (const antiAlias of [false, true]) {
 					// and the next draw is not cut to it
 					show(renderer, square("#ffffff", 0, 48, 16));
 					const pixel = await finish(renderer);
-					near(pixel(48, 16), GREEN);
-					near(pixel(48, 4), BLUE);
-					near(pixel(48, 28), BLUE);
-					near(pixel(32, 16), BLUE);
-					near(pixel(8, 56), WHITE);
+					expectPixelClose(pixel(48, 16), GREEN);
+					expectPixelClose(pixel(48, 4), BLUE);
+					expectPixelClose(pixel(48, 28), BLUE);
+					expectPixelClose(pixel(32, 16), BLUE);
+					expectPixelClose(pixel(8, 56), WHITE);
 					for (const effect of camera.postEffects) {
 						effect.destroy();
 					}
@@ -484,16 +475,62 @@ for (const antiAlias of [false, true]) {
 						renderer.setViewport(0, 0, SIZE, SIZE);
 						show(renderer, square("#ffffff", 0, 48, 16));
 						const pixel = await finish(renderer);
-						near(pixel(40, 8), GREEN);
-						near(pixel(56, 24), WHITE);
-						near(pixel(56, 8), BLUE);
-						near(pixel(16, 16), BLUE);
-						near(pixel(48, 48), BLUE);
-						near(pixel(8, 56), WHITE);
+						expectPixelClose(pixel(40, 8), GREEN);
+						expectPixelClose(pixel(56, 24), WHITE);
+						expectPixelClose(pixel(56, 8), BLUE);
+						expectPixelClose(pixel(16, 16), BLUE);
+						expectPixelClose(pixel(48, 48), BLUE);
+						expectPixelClose(pixel(8, 56), WHITE);
 						for (const effect of camera.postEffects) {
 							effect.destroy();
 						}
 					}
+				});
+
+				it("inside a view that sets a viewport, along with what is drawn after it", async (ctx) => {
+					const renderer = getRenderer(ctx);
+					start(renderer, "#0000ff");
+					renderer.setViewport(32, 32, 32, 32);
+					show(
+						renderer,
+						square("#ff0000", 0, 0, 32, [turned(renderer), same(renderer)]),
+						square("#ffffff", 32, 32, 32),
+					);
+					renderer.setViewport();
+					const pixel = await finish(renderer);
+					// at half the size, in the top right quarter
+					expectPixelClose(pixel(40, 8), GREEN);
+					expectPixelClose(pixel(56, 24), WHITE);
+					expectPixelClose(pixel(56, 8), BLUE);
+					expectPixelClose(pixel(16, 16), BLUE);
+					expectPixelClose(pixel(48, 48), BLUE);
+				});
+
+				it("inside such a view, in a blend mode that reads what is behind", async (ctx) => {
+					const renderer = getRenderer(ctx);
+					start(renderer, "#0000ff");
+					renderer.setViewport(32, 32, 32, 32);
+					const mixed = square("#ffffff", 0, 0, 32);
+					mixed.blendMode = "difference";
+					show(renderer, mixed, square("#ff0000", 32, 32, 32));
+					renderer.setViewport();
+					const pixel = await finish(renderer);
+					expectPixelClose(pixel(40, 8), [255, 255, 0]);
+					expectPixelClose(pixel(56, 24), RED);
+					expectPixelClose(pixel(16, 16), BLUE);
+				});
+
+				it("a viewport a game sets lasts from one frame to the next", async (ctx) => {
+					const renderer = getRenderer(ctx);
+					renderer.setViewport(0, 0, 32, 32);
+					for (let frame = 0; frame < 2; frame++) {
+						start(renderer, "#0000ff");
+						show(renderer, square("#ffffff", 0, 0, SIZE));
+						const pixel = await finish(renderer);
+						expectPixelClose(pixel(8, 56), WHITE);
+						expectPixelClose(pixel(48, 16), BLUE);
+					}
+					renderer.setViewport();
 				});
 
 				it("over what another camera drew, or in place of it", async (ctx) => {
@@ -508,8 +545,8 @@ for (const antiAlias of [false, true]) {
 						show(renderer, square("#00ff00", 32, 32, 32));
 						renderer.endPostEffect(camera);
 						const pixel = await finish(renderer);
-						near(pixel(48, 48), GREEN);
-						near(pixel(16, 16), over ? RED : BLUE);
+						expectPixelClose(pixel(48, 48), GREEN);
+						expectPixelClose(pixel(16, 16), over ? RED : BLUE);
 						camera.postEffects[0].destroy();
 					}
 				});
@@ -535,9 +572,9 @@ for (const antiAlias of [false, true]) {
 					renderer.restore();
 					renderer.setBlendMode("normal");
 					const pixel = await finish(renderer);
-					near(pixel(8, 8), [0, 255, 255]);
-					near(pixel(40, 8), GREEN);
-					near(pixel(48, 48), WHITE);
+					expectPixelClose(pixel(8, 8), [0, 255, 255]);
+					expectPixelClose(pixel(40, 8), GREEN);
+					expectPixelClose(pixel(48, 48), WHITE);
 				});
 			});
 
@@ -555,10 +592,10 @@ for (const antiAlias of [false, true]) {
 						start(renderer, "#0000ff");
 						show(renderer, back, lens);
 						const pixel = await finish(renderer);
-						near(pixel(24, 24), GREEN);
-						near(pixel(24, 40), RED);
-						near(pixel(4, 4), RED);
-						near(pixel(4, 60), BLUE);
+						expectPixelClose(pixel(24, 24), GREEN);
+						expectPixelClose(pixel(24, 40), RED);
+						expectPixelClose(pixel(4, 4), RED);
+						expectPixelClose(pixel(4, 60), BLUE);
 					});
 				}
 
@@ -577,8 +614,8 @@ for (const antiAlias of [false, true]) {
 					box.postDraw(renderer);
 					const pixel = await finish(renderer);
 					// red, turned by the lens, then by the box
-					near(pixel(24, 24), BLUE);
-					near(pixel(4, 4), GREEN);
+					expectPixelClose(pixel(24, 24), BLUE);
+					expectPixelClose(pixel(4, 4), GREEN);
 				});
 
 				it("sees what its camera has drawn", async (ctx) => {
@@ -593,8 +630,8 @@ for (const antiAlias of [false, true]) {
 						show(renderer, square("#ff0000", 0, 0, 32));
 						renderer.endPostEffect(camera);
 						const pixel = await finish(renderer);
-						near(pixel(8, 8), GREEN);
-						near(pixel(48, 48), RED);
+						expectPixelClose(pixel(8, 8), GREEN);
+						expectPixelClose(pixel(48, 48), RED);
 						for (const effect of camera.postEffects) {
 							effect.destroy();
 						}
@@ -627,9 +664,9 @@ for (const antiAlias of [false, true]) {
 						seen.push(await finish(renderer));
 					}
 					for (const pixel of seen) {
-						near(pixel(8, 8), RED);
-						near(pixel(40, 8), GREEN);
-						near(pixel(32, 48), BLUE);
+						expectPixelClose(pixel(8, 8), RED);
+						expectPixelClose(pixel(40, 8), GREEN);
+						expectPixelClose(pixel(32, 48), BLUE);
 					}
 				};
 
@@ -651,6 +688,8 @@ for (const antiAlias of [false, true]) {
 							start(renderer, "#0000ff");
 							if (camera) {
 								renderer.beginPostEffect(camera);
+								// a view in a corner, as a split screen in 3D sets
+								renderer.setViewport(32, 32, 32, 32);
 							}
 							show(renderer, broken);
 						}).toThrow("in the middle of a frame");
@@ -662,6 +701,106 @@ for (const antiAlias of [false, true]) {
 						}
 					});
 				}
+
+				it("or as the effect itself is drawn", async (ctx) => {
+					const renderer = getRenderer(ctx);
+					const projection = new Matrix3d().copy(renderer.projectionMatrix);
+					const broken = square("#ff0000", 0, 0, 16, [
+						turned(renderer),
+						same(renderer),
+					]);
+					const blit = vi
+						.spyOn(renderer, "_blit")
+						.mockImplementationOnce(() => {
+							throw new Error("in the middle of a frame");
+						});
+					expect(() => {
+						start(renderer, "#0000ff");
+						show(renderer, broken);
+					}).toThrow("in the middle of a frame");
+					blit.mockRestore();
+					renderer.setProjection(projection);
+					await next(renderer);
+					// a blend mode that takes a shader still works
+					start(renderer, "#0000ff");
+					const mixed = square("#ffffff", 0, 0, 32);
+					mixed.blendMode = "difference";
+					show(renderer, mixed);
+					expectPixelClose((await finish(renderer))(8, 8), [255, 255, 0]);
+				});
+			});
+
+			it("its targets: as smooth as the canvas for what is drawn, in HDR for a camera only", (ctx) => {
+				const renderer = getRenderer(ctx);
+				const create = vi.spyOn(renderer, "createRenderTarget");
+				renderer._renderTargetPool.destroy();
+				renderer._advancedBlend.destroy();
+				start(renderer);
+				const mixed = square("#ffffff", 0, 0, 32, [
+					same(renderer),
+					same(renderer),
+				]);
+				const camera = cameraWith([same(renderer), same(renderer)]);
+				renderer.beginPostEffect(camera);
+				show(renderer, mixed);
+				renderer.endPostEffect(camera);
+				renderer.setBlendMode("difference");
+				renderer.setBatcher("quad");
+				renderer.setBlendMode("normal");
+				renderer.restore();
+				const options = create.mock.calls.map((call) => {
+					return call[2];
+				});
+				create.mockRestore();
+				expect(options).toEqual([
+					{ antiAlias: true, hdr: true },
+					{ antiAlias: false, hdr: true },
+					{ antiAlias: true, hdr: false },
+					{ antiAlias: false, hdr: false },
+					// the blend modes': 8 bits, with no smooth edges of its own
+					undefined,
+				]);
+				for (const effect of camera.postEffects) {
+					effect.destroy();
+				}
+			});
+
+			it("resolves and switches targets no more than it has to", (ctx) => {
+				const renderer = getRenderer(ctx);
+				const { gl } = renderer;
+				if (gl === undefined) {
+					ctx.skip();
+					return;
+				}
+				const inner = square("#ff0000", 0, 0, 16, [
+					same(renderer),
+					same(renderer),
+				]);
+				const box = new Container(0, 0, SIZE, SIZE);
+				box.anchorPoint.set(0, 0);
+				keep(box, [same(renderer), same(renderer)]);
+				const draw = () => {
+					start(renderer);
+					box.preDraw(renderer);
+					show(renderer, inner);
+					box.postDraw(renderer);
+					renderer.restore();
+					renderer.flush();
+				};
+				// its targets made
+				draw();
+				const resolves = vi.spyOn(gl, "blitFramebuffer");
+				const clears = vi.spyOn(gl, "clear");
+				const draws = vi.spyOn(gl, "drawElements");
+				draw();
+				const counts = [resolves, clears, draws].map((spy) => {
+					const count = spy.mock.calls.length;
+					spy.mockRestore();
+					return count;
+				});
+				// one for each capture; the frame and two for each chain; the
+				// square, then two effects for each chain
+				expect(counts).toEqual([antiAlias ? 2 : 0, 5, 5]);
 			});
 		});
 	}

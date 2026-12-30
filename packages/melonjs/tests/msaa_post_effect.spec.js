@@ -17,11 +17,11 @@ import {
  */
 describe("RenderTargetPool capture/ping-pong parity", () => {
 	it("even slots are created as capture targets, odd slots as intermediates", () => {
-		const factory = vi.fn((w, h, isCapture) => {
+		const factory = vi.fn((w, h, { antiAlias }) => {
 			return {
 				width: w,
 				height: h,
-				isCapture,
+				antiAlias,
 				resize() {},
 				destroy() {},
 			};
@@ -35,11 +35,11 @@ describe("RenderTargetPool capture/ping-pong parity", () => {
 		pool.getPingPongTarget(64, 64);
 
 		expect(factory.mock.calls.length).toBeGreaterThanOrEqual(4);
-		for (const [, , isCapture] of factory.mock.calls) {
-			expect(typeof isCapture).toBe("boolean");
+		for (const [, , { antiAlias }] of factory.mock.calls) {
+			expect(typeof antiAlias).toBe("boolean");
 		}
 		const flags = factory.mock.results.map((r) => {
-			return r.value.isCapture;
+			return r.value.antiAlias;
 		});
 		// order of creation: capture(0), ping-pong(1), capture(2), ping-pong(3)
 		expect(flags).toEqual([true, false, true, false]);

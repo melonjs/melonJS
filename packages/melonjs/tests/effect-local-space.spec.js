@@ -733,7 +733,7 @@ describe("effects place their pattern on the renderable (WebGL)", () => {
 			// what preDraw applies before telling the effects
 			s.addPostEffect(EFFECTS.Vignette());
 			s.preDraw(renderer);
-			const space = s._effectSpace;
+			const space = renderer._effectSpace.spaceOf(s, LOCAL_MODE.sprite);
 			// where the corners of the art land, by the transform drawn with
 			const m = renderer.currentTransform.val;
 			const toTarget = (x, y) => {
@@ -774,7 +774,7 @@ describe("effects place their pattern on the renderable (WebGL)", () => {
 				s.addPostEffect(EFFECTS.Vignette());
 				s.addPostEffect(passThrough());
 				s.preDraw(renderer);
-				const space = s._effectSpace;
+				const space = renderer._effectSpace.spaceOf(s, LOCAL_MODE.chain);
 				expect(space.mode).toBe(LOCAL_MODE.chain);
 				// where the corners of the art land on the target, in pixels
 				const m = renderer.currentTransform.val;
