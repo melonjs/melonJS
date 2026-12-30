@@ -817,6 +817,8 @@ for (const antiAlias of [false, true]) {
 				show(renderer, square("#ff0000", 0, 0, 16));
 				renderer.setRenderTarget(other);
 				renderer.clearRenderTarget();
+				// were it still waiting, this would draw it here
+				renderer.currentBatcher.flush();
 				renderer.setRenderTarget(null);
 				const pixel = await finish(renderer);
 				other.destroy();
