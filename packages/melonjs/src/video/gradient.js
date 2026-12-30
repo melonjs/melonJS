@@ -11,8 +11,18 @@ import { GRADIENT_BAKE_SIZE } from "./gradientbakes.ts";
  * Can be passed to {@link Renderer#setColor} as a fill style, and to the
  * `fillStyle` of a {@link Text} or a {@link BitmapText}.
  *
- * Its coordinates are in the space it is drawn in, as with a 2D context: with
- * the renderer translated, turned or scaled, the gradient is as well.
+ * It is the `CanvasGradient` of the HTML standard, on every renderer. Once a
+ * gradient has been created, stops are placed along it to define how the colors
+ * are distributed along the gradient. The color of the gradient at each stop is
+ * the color specified for that stop. Between each such stop, the colors and the
+ * alpha component are linearly interpolated, without premultiplying the alpha
+ * value. Before the first stop, the color is the color of the first stop. After
+ * the last stop, it is the color of the last stop. When there are no stops, the
+ * gradient is transparent black.
+ *
+ * Its points are transformed as described by the current transformation matrix
+ * when rendering: with the renderer translated, turned or scaled, the gradient
+ * is as well.
  *
  * Make one once and keep it, rather than in `draw()`. With WebGL and WebGPU a
  * gradient is painted on a small canvas, then drawn as an image: one that does
@@ -32,6 +42,7 @@ import { GRADIENT_BAKE_SIZE } from "./gradientbakes.ts";
  *         renderer.fillRect(-100, -100, 200, 200);
  *     }
  * }
+ * @see https://html.spec.whatwg.org/multipage/canvas.html#fill-and-stroke-styles
  */
 export class Gradient {
 	/**
@@ -87,10 +98,17 @@ export class Gradient {
 	}
 
 	/**
-	 * Add a color stop to the gradient.
+	 * Adds a color stop with the given color to the gradient at the given offset.
+	 * 0.0 is the offset at one end of the gradient, 1.0 is the offset at the
+	 * other end.
+	 *
+	 * If multiple stops are added at the same offset, they are placed in the
+	 * order added, with the first one closest to the start of the gradient: two
+	 * of them there make a hard edge between two colors.
 	 * @param {number} offset - value between 0.0 and 1.0
 	 * @param {Color|string} color - a CSS color string or Color object
 	 * @returns {Gradient} this gradient for chaining
+	 * @throws {Error} if the offset is out of range
 	 * @example
 	 * gradient.addColorStop(0, "#FF0000");
 	 * gradient.addColorStop(0.5, "green");
@@ -185,9 +203,14 @@ export class Gradient {
 	toCanvas(renderer, x, y, width, height) {
 		const w = Math.max(1, width);
 		const h = Math.max(1, height);
-		// bake 1:1 up to the target size, scaled-down beyond it
-		const sx = w > GRADIENT_BAKE_SIZE ? GRADIENT_BAKE_SIZE / w : 1;
-		const sy = h > GRADIENT_BAKE_SIZE ? GRADIENT_BAKE_SIZE / h : 1;
+		// as large as it fits, for one drawn scaled up to stay smooth. A whole
+		// number of times when it is enlarged, for a hard edge to stay in place
+		const fit = (size) => {
+			const ratio = GRADIENT_BAKE_SIZE / size;
+			return ratio > 1 ? Math.floor(ratio) : ratio;
+		};
+		const sx = fit(w);
+		const sy = fit(h);
 		const sw = w * sx;
 		const sh = h * sy;
 

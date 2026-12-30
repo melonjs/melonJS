@@ -350,9 +350,9 @@ describe("Gradient", () => {
 			// the shared target is fixed-size (allocated once, never resized)
 			expect(baked.canvas.width).toEqual(256);
 			expect(baked.canvas.height).toEqual(256);
-			// the source rect matches the draw rect on the 1:1 path
-			expect(baked.width).toEqual(100);
-			expect(baked.height).toEqual(50);
+			// the source rect is the draw rect, as many times as it fits
+			expect(baked.width).toEqual(200);
+			expect(baked.height).toEqual(250);
 		});
 
 		it("should reuse the shared canvas for same dimensions", () => {

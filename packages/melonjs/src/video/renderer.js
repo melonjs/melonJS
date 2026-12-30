@@ -2089,15 +2089,19 @@ export default class Renderer {
 	}
 
 	/**
-	 * Create a linear gradient that can be used with {@link Renderer#setColor}:
-	 * its colors go from the start point to the end point, and the first and the
-	 * last one go on past them.
+	 * Create a linear gradient that can be used with {@link Renderer#setColor}.
+	 *
+	 * It paints along the line given by the coordinates represented by the
+	 * arguments: all points on a line perpendicular to the line that crosses the
+	 * start and end points have the color at the point where those two lines
+	 * cross. If the start and end points are the same, it paints nothing.
 	 * @param {number} x0 - x-axis coordinate of the start point
 	 * @param {number} y0 - y-axis coordinate of the start point
 	 * @param {number} x1 - x-axis coordinate of the end point
 	 * @param {number} y1 - y-axis coordinate of the end point
 	 * @returns {Gradient} a Gradient object
 	 * @see {@link Gradient} for when to make one, and how to move it
+	 * @see https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-createlineargradient
 	 * @example
 	 * // a sky, from the top of the view to its bottom
 	 * const sky = renderer.createLinearGradient(0, 0, 0, 600);
@@ -2112,8 +2116,13 @@ export default class Renderer {
 	}
 
 	/**
-	 * Create a radial gradient that can be used with {@link Renderer#setColor}:
-	 * its colors go from the start circle to the end circle.
+	 * Create a radial gradient that can be used with {@link Renderer#setColor}.
+	 *
+	 * It paints along the cone given by the circles represented by the arguments.
+	 * The part of the cone before the start circle uses the color of the first
+	 * offset, the part of the cone after the end circle uses the color of the
+	 * last offset, and areas outside the cone are untouched by the gradient. If
+	 * the two circles are the same, it paints nothing.
 	 * @param {number} x0 - x-axis coordinate of the start circle
 	 * @param {number} y0 - y-axis coordinate of the start circle
 	 * @param {number} r0 - radius of the start circle
@@ -2122,6 +2131,7 @@ export default class Renderer {
 	 * @param {number} r1 - radius of the end circle
 	 * @returns {Gradient} a Gradient object
 	 * @see {@link Gradient} for when to make one, and how to move it
+	 * @see https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-createradialgradient
 	 * @example
 	 * // a ball lit from its top left
 	 * const ball = renderer.createRadialGradient(-12, -12, 2, 0, 0, 40);
