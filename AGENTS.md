@@ -52,7 +52,8 @@ A pnpm workspace (`packages/*`), built with Turborepo. Node 24 or later.
 pnpm install
 pnpm build                             # every package (Turborepo)
 pnpm dev                               # engine in watch mode + the examples site
-pnpm test                              # the engine's browser tests (Vitest + Playwright)
+pnpm test                              # the engine's tests: Node (*.node-test.js), then browser (Vitest + Playwright)
+pnpm -F melonjs test:node              # the ones that run in Node alone
 pnpm -F @melonjs/gamepad-plugin test   # one package's tests (those that have them)
 pnpm lint                              # build, ESLint, Biome and the type checks
 pnpm -F melonjs lint                   # ESLint on one package alone

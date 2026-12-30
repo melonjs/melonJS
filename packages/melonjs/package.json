@@ -91,6 +91,7 @@
 		"clean": "tsx scripts/clean.ts",
 		"types": "tsc --project tsconfig.build.json && tsx scripts/strip-internal.ts && tsx scripts/check-declarations.ts",
 		"test:types": "tsc",
+		"test:node": "node --test \"tests/*.node-test.js\"",
 		"doc:css": "cat scripts/docs/brand.css scripts/docs/copy-page.css > scripts/docs/.docs.css"
 	}
 }

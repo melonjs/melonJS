@@ -84,7 +84,7 @@ This launches an [Astro](https://astro.build) dev server. Open the URL displayed
 
 ## Running tests
 
-melonJS uses [Vitest](https://vitest.dev) with [Playwright](https://playwright.dev) for browser-based testing.
+melonJS uses [Vitest](https://vitest.dev) with [Playwright](https://playwright.dev) for browser-based testing. The files named `*.node-test.js`, such as those of the texture parsers, run in Node, before the others.
 
 ```bash
 # Run the full test suite
