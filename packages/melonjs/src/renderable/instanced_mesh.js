@@ -19,6 +19,7 @@ import {
 	SHADOW_SPREAD,
 	tiltOntoPlane,
 } from "./groundshadow.js";
+import { InstanceBoxes } from "./instanceboxes.ts";
 import Mesh from "./mesh.js";
 
 /**
@@ -225,6 +226,15 @@ export default class InstancedMesh extends Mesh {
 		 * @internal
 		 */
 		this._instanceRevision = 0;
+
+		/**
+		 * the box of each instance, once the set is measured again where it stands
+		 * @type {InstanceBoxes|undefined}
+		 * @ignore
+		 * @internal
+		 */
+		this._instanceBoxes = undefined;
+
 		// the revision the CURRENT span started from — a consumer at exactly
 		// this revision can take the cheap partial upload
 		/**
@@ -648,8 +658,8 @@ export default class InstancedMesh extends Mesh {
 	 * Kept between calls like {@link Mesh#getBounds3d}, and measured again only
 	 * once the group moves, an instance is placed, added or removed (or
 	 * {@link InstancedMesh#needsInstanceUpdate} is set), or the geometry
-	 * changes: walking every vertex of every instance is the price of a
-	 * change, not of a frame.
+	 * changes. Only the instances that moved are walked then; when the group or
+	 * the geometry changes, all of them are.
 	 * @returns {AABB3d} the union of all instance bounds (reused instance)
 	 */
 	getBounds3d() {
@@ -662,6 +672,8 @@ export default class InstancedMesh extends Mesh {
 		}
 		const count = this._instanceCount;
 		if (count === 0) {
+			// the group may move while it is empty
+			this._instanceBoxes = undefined;
 			return super.getBounds3d();
 		}
 		const group = this._composeModelMatrix();
@@ -669,15 +681,31 @@ export default class InstancedMesh extends Mesh {
 		if (this._bounds3dHolds(group.val, revision, count)) {
 			return this._bounds3dKept();
 		}
+		// Measured before in this same place: the instances changed, so keep a
+		// box for each from now on. A set that never changes, or whose group is
+		// what moves, has no use for them.
+		if (this._bounds3dPlacedBy(group.val)) {
+			this._instanceBoxes ??= new InstanceBoxes();
+			this._instanceBoxes.reserve(count);
+		} else {
+			this._instanceBoxes = undefined;
+		}
+		const boxes = this._instanceBoxes;
+		const records = this.instanceBuffer;
 		const floats = this.instanceLayout.floats;
+		const placed = _instanceBounds;
 		for (let i = 0; i < count; i++) {
-			readInstanceTransform(this.instanceBuffer, i * floats, _instanceMatrix);
-			// group × instance — the order the shader applies them in
-			const placed = _instanceBounds.fromVertices(
-				this.originalVertices,
-				this.vertexCount,
-				multiplyInto(group, _instanceMatrix).val,
-			);
+			const at = i * floats;
+			if (boxes === undefined || !boxes.read(i, records, at, placed)) {
+				readInstanceTransform(records, at, _instanceMatrix);
+				// group × instance — the order the shader applies them in
+				placed.fromVertices(
+					this.originalVertices,
+					this.vertexCount,
+					multiplyInto(group, _instanceMatrix).val,
+				);
+				boxes?.keep(i, records, at, placed);
+			}
 			// the first fold clears, so the union starts from this instance
 			// rather than from whatever the previous frame left behind
 			this._bounds3d.addAABB(placed, i === 0);

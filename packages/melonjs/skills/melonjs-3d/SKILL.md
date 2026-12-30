@@ -1072,9 +1072,10 @@ plants.forEach((plant, i) => {
   on one side than on the other: the same distance on both sides makes plants
   pop up in plain view. Give each row, near or far, its own pair, and measure
   them with `camera.worldToScreen()`.
-- Placing an instance has the set measured again, every vertex of every copy,
-  the next time it is drawn. That is nothing for hundreds of low-poly plants;
-  with many thousands, split the set, or place several at once now and then.
+- Placing an instance costs little, however many there are: only the ones that
+  moved are measured again (20.26; before, every vertex of every copy was).
+  Moving the whole group measures all of them, so move the instances or the
+  camera rather than a set of many thousands.
 
 ## A box, a ball or a floor without a model
 

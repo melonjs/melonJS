@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { playwright } from "@vitest/browser-playwright";
 import { default as glsl } from "vite-plugin-glsl";
 import { defineConfig, type Plugin } from "vitest/config";
+import { BaseSequencer, type TestSpecification } from "vitest/node";
 import { stripShaderComments } from "./scripts/strip-shader-comments.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -57,6 +58,34 @@ function collectGarbageInWatchMode(): Plugin {
 	};
 }
 
+/** the spec files that click for real, with `userEvent` */
+const CLICKS = ["audio-errors.spec.js"];
+
+/**
+ * Runs the spec files that click for real after all the others.
+ *
+ * A page stays unlocked for sound once it was clicked, and the spec files that
+ * follow in it find it that way, where the audio ones need it locked. Vitest
+ * orders the files by their last results, so which came first changed from one
+ * run to the next.
+ */
+class ClicksLast extends BaseSequencer {
+	override async sort(files: TestSpecification[]) {
+		const clicks = (file: TestSpecification) => {
+			return CLICKS.some((name) => {
+				return file.moduleId.endsWith(name);
+			});
+		};
+		const sorted = await super.sort(files);
+		return [
+			...sorted.filter((file) => {
+				return !clicks(file);
+			}),
+			...sorted.filter(clicks),
+		];
+	}
+}
+
 export default defineConfig(() =>
 	defineConfig({
 		// Anchor to this package. `pnpm test` invokes this config from the repo
@@ -79,6 +108,7 @@ export default defineConfig(() =>
 			globalSetup: ["tests/helpers/cors-servers.js"],
 			// in watch mode, a garbage collection at the end of every spec file
 			setupFiles: ["tests/helpers/collect-garbage.js"],
+			sequence: { sequencer: ClicksLast },
 			// Several specs create a WebGL context in `beforeAll`. On a CI
 			// container with no GPU that runs through a software rasterizer and
 			// can genuinely take tens of seconds under load, so the default hook
