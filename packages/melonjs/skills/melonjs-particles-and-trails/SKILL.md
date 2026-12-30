@@ -482,6 +482,7 @@ answer when you want discrete puffs rather than a continuous ribbon.
 | the whole burst launches from one pixel | `width`/`height` are the spawn area and default to `1` |
 | the burst sits down-right of its source | the emitter was moved by setting `pos` to the source: `pos` is the area's top-left corner, so offset by half (only the constructor centres it) |
 | the burst sits up-left of its source | the constructor was given the top-left corner: it centres the area on (x, y), so pass the centre |
+| the spawn area of a rotated emitter does not turn, or that of a scaled one has the wrong size | before 20.26.0 the rotation and scale were applied twice: update, or give the emitter the `width`/`height` you want instead of turning or scaling it |
 | the middle of a burst goes white | additive sprites overlapping — `textureAdditive: false`, or spread them |
 | debris chunks look like squares | the default sprite is a filled square; pass your own `image` |
 | a ring tilts with the camera instead of staying on a surface | the launch axis is in WORLD axes, not the camera basis |
