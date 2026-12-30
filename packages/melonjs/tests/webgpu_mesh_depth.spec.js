@@ -46,23 +46,22 @@ describe("WebGPU mesh depth policy", () => {
 	});
 
 	describe("arming sites (real prototypes over stubs)", () => {
-		it("setRenderTarget arms the depth clear in both directions", () => {
+		it("a change of target arms the depth clear in both directions", () => {
 			const stub = withScreen({
-				drawPending() {},
 				renderPass: null,
 				pendingStencilClear: false,
 				pendingDepthClear: false,
 			});
 			const target = { colorView: {}, pendingClear: null };
 
-			WebGPURenderer.prototype.setRenderTarget.call(stub, target);
+			WebGPURenderer.prototype._bindRenderTarget.call(stub, target);
 			expect(stub.pendingDepthClear).toBe(true);
 
 			// the return trip to the canvas re-arms too: the shared
 			// attachment holds the offscreen target's depth, which is stale
 			// data from the canvas's point of view
 			stub.pendingDepthClear = false;
-			WebGPURenderer.prototype.setRenderTarget.call(stub, null);
+			WebGPURenderer.prototype._bindRenderTarget.call(stub, null);
 			expect(stub.pendingDepthClear).toBe(true);
 		});
 

@@ -12,7 +12,6 @@ import {
 	ONCONTEXT_RESTORED,
 	off,
 	on,
-	RENDER_TARGET_CHANGED,
 } from "../../system/event.ts";
 import { isAdvancedBlendMode, reportedBlendMode } from "../blendmodes.js";
 import AmbientLightEffect from "../effects/ambientlight.js";
@@ -690,36 +689,26 @@ export default class WebGPURenderer extends GPURenderer {
 		if (this.renderPass !== null || this.pipelineCache.inFrame) {
 			this.abandonFrame();
 		}
-		this._leaveFailedFrame();
+		this._startFrame();
 
 		this.vertexArena.reset();
 		this.indexArena.reset();
 		this.uniformRing.reset();
 		this.effectUniformArena.reset();
-		this.frameId++;
 		// from here to the submit, a pipeline built on demand is a compile
 		// paid inside the frame — the cache counts those
 		this.pipelineCache.inFrame = true;
 		// a frame always begins on the canvas
 		this.currentRenderTarget = this.screenTarget;
-		// clear() also resets the stroke line width, like the GL backend
-		this.lineWidth = 1;
 		this.stencilMode = "none";
 		this.maskLevel = 0;
 
-		// frame start clears every attachment half, depth included
-		this.screenTarget.clear(this.backgroundColor);
-		this.pendingStencilClear = true;
+		// the depth too, with everything else
 		this.pendingDepthClear = true;
+		this.clearToBackground();
 
 		// the frame's first frame-globals slot
 		this.pushFrameGlobals();
-
-		// a new frame is a new render pass on the active target — same
-		// per-frame signal the WebGL backend emits from its clear()
-		// the event payload is the RENDERER on every other emitter (both
-		// backends), and subscribers filter on `emitter === this.renderer`
-		emit(RENDER_TARGET_CHANGED, this);
 	}
 
 	/**
@@ -866,23 +855,18 @@ export default class WebGPURenderer extends GPURenderer {
 	}
 
 	/**
-	 * Switch the active draw destination — a pass break under the recording
-	 * model: pending vertices drain, the open pass ends, and the next pass
-	 * (opened lazily by `ensurePass`) targets the given render target's
-	 * color view, or the canvas when `target` is null. It starts from what the
-	 * target holds, unless it was cleared (see `RenderTarget#clear`).
-	 * @param {import("../rendertarget/webgpurendertarget.js").default|null} target - the render target, or null for the canvas
+	 * A pass break under the recording model: the open pass ends, and the next
+	 * one, opened by `ensurePass`, draws into the target, from what it holds
+	 * unless it was cleared (see `RenderTarget#clear`).
+	 * @override
 	 * @ignore
 	 * @internal
 	 */
-	setRenderTarget(target) {
-		this.drawPending();
+	_bindRenderTarget(target) {
 		this.endPass();
 		this.currentRenderTarget = target ?? this.screenTarget;
-		// a target change re-arms the depth clear in BOTH directions — the
-		// GL RENDER_TARGET_CHANGED re-arm: each destination gets one depth
-		// clear per frame (the shared attachment holds the other target's
-		// depth, which is stale data from this destination's point of view)
+		// the depth is cleared once for each target, whichever way it changes:
+		// it is shared, and holds that of the previous one
 		this.pendingDepthClear = true;
 	}
 
@@ -3308,28 +3292,16 @@ export default class WebGPURenderer extends GPURenderer {
 	}
 
 	/**
-	 * Clear the current render target with transparent black — the
-	 * offscreen-target analogue of a frame clear, realized as this
-	 * backend's pass-level clear (the next pass on the target loads
-	 * cleared content instead of recording a clearing draw).
-	 * @override
-	 */
-	clearRenderTarget() {
-		this.currentRenderTarget.clear();
-		emit(RENDER_TARGET_CHANGED, this);
-	}
-
-	/**
-	 * Clear the current target to the background color, its stencil too, as a
-	 * frame starts
+	 * Done as the next pass on the target opens, not by a draw.
 	 * @override
 	 * @ignore
 	 * @internal
 	 */
-	clearToBackground() {
-		this.currentRenderTarget.clear(this.backgroundColor);
-		this.pendingStencilClear = true;
-		emit(RENDER_TARGET_CHANGED, this);
+	_clearTarget(color) {
+		this.currentRenderTarget.clear(color);
+		if (color !== undefined) {
+			this.pendingStencilClear = true;
+		}
 	}
 
 	/**

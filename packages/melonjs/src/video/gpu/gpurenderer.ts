@@ -5,9 +5,11 @@ import type { Polygon } from "../../geometries/polygon.ts";
 import type { Rect } from "../../geometries/rectangle.ts";
 import type { RoundRect } from "../../geometries/roundrect.ts";
 import type { Sphere } from "../../geometries/sphere.ts";
+import type { Color } from "../../math/color.ts";
 import type { Matrix3d } from "../../math/matrix3d.ts";
 import type { Bounds } from "../../physics/bounds.ts";
 import type Renderable from "../../renderable/renderable.js";
+import { emit, RENDER_TARGET_CHANGED } from "../../system/event.ts";
 import type ShaderEffect from "../effects/shadereffect.js";
 import GradientBakes from "../gradientbakes.ts";
 import Renderer from "../renderer.js";
@@ -172,7 +174,26 @@ export default abstract class GPURenderer extends Renderer {
 	 * @ignore
 	 * @internal
 	 */
-	abstract setRenderTarget(target: RenderTarget | null): void;
+	setRenderTarget(target: RenderTarget | null) {
+		this.drawPending();
+		this._bindRenderTarget(target);
+		emit(RENDER_TARGET_CHANGED, this);
+	}
+
+	/**
+	 * Have draws land in a target from now on
+	 * @ignore
+	 * @internal
+	 */
+	abstract _bindRenderTarget(target: RenderTarget | null): void;
+
+	/**
+	 * Clear the current target
+	 * @param [color] - to this color, its stencil too, or its colors alone, to transparent
+	 * @ignore
+	 * @internal
+	 */
+	abstract _clearTarget(color?: Color): void;
 
 	/**
 	 * Have the current target hold what was drawn into it, before it is read. It
@@ -184,11 +205,23 @@ export default abstract class GPURenderer extends Renderer {
 	abstract settleRenderTarget(): void;
 
 	/**
-	 * Clear the current target to the background color, as a frame starts
+	 * Clear the current target to the background color, its stencil too, as a
+	 * frame starts
 	 * @ignore
 	 * @internal
 	 */
-	abstract clearToBackground(): void;
+	clearToBackground() {
+		this._clearTarget(this.backgroundColor);
+		emit(RENDER_TARGET_CHANGED, this);
+	}
+
+	/**
+	 * Clear the current render target to transparent black.
+	 */
+	override clearRenderTarget() {
+		this._clearTarget();
+		emit(RENDER_TARGET_CHANGED, this);
+	}
 
 	/**
 	 * Clip to what was clipped at the last `save()`
@@ -297,12 +330,15 @@ export default abstract class GPURenderer extends Renderer {
 	}
 
 	/**
-	 * A frame starts on the whole of the screen, even after one that failed in
-	 * the middle of an effect or of a blend mode that takes a shader.
+	 * A frame starts: on the whole of the screen, even after one that failed in
+	 * the middle of an effect or of a blend mode that takes a shader, and with
+	 * thin lines.
 	 * @ignore
 	 * @internal
 	 */
-	_leaveFailedFrame() {
+	_startFrame() {
+		this.frameId++;
+		this.lineWidth = 1;
 		if (this._postEffects.depth > 0 || this._advancedBlend.isBusy) {
 			this._advancedBlend.cancel();
 			this._postEffects.reset();

@@ -55,6 +55,14 @@ export default class RenderTargetPool {
 	}
 
 	/**
+	 * How many passes are open, one inside another.
+	 * @returns {number} their number, 0 when none
+	 */
+	get depth() {
+		return this._baseStack.length;
+	}
+
+	/**
 	 * Get or create a render target at the given pool index, resized to the given dimensions.
 	 * @param {number} index - pool index
 	 * @param {number} width - desired width in pixels
@@ -158,17 +166,23 @@ export default class RenderTargetPool {
 	}
 
 	/**
+	 * Get what the current pass is headed for, once it is drawn.
+	 * @returns {RenderTarget|null} the capture target of the pass around it, or null for the screen
+	 */
+	getParentTarget() {
+		const base = this._baseStack[this._baseStack.length - 2];
+		return this._pool[base] ?? null;
+	}
+
+	/**
 	 * End the current pass and restore the previous active base.
 	 * Returns the parent render target to rebind (or null for screen).
 	 * @returns {RenderTarget|null} the parent target, or null if returning to screen
 	 */
 	end() {
+		const parent = this.getParentTarget();
 		this._baseStack.pop();
-		const base = this.activeBase;
-		if (base >= 0 && this._pool[base]) {
-			return this._pool[base];
-		}
-		return null;
+		return parent;
 	}
 
 	/**

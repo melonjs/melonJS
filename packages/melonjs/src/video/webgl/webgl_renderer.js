@@ -12,7 +12,6 @@ import {
 	ONCONTEXT_RESTORED,
 	off,
 	on,
-	RENDER_TARGET_CHANGED,
 } from "../../system/event.ts";
 import { isAdvancedBlendMode, reportedBlendMode } from "../blendmodes.js";
 import AmbientLightEffect from "../effects/ambientlight.js";
@@ -2276,14 +2275,11 @@ export default class WebGLRenderer extends GPURenderer {
 	}
 
 	/**
-	 * Draw into a target from now on, once what is waiting is drawn
-	 * @param {WebGLRenderTarget|null} target - the target, or `null` for the screen
 	 * @override
 	 * @ignore
 	 * @internal
 	 */
-	setRenderTarget(target) {
-		this.drawPending();
+	_bindRenderTarget(target) {
 		// making or resizing a target took texture unit 0
 		this.invalidateTextureUnit(0);
 		this.currentRenderTarget = target;
@@ -2306,19 +2302,24 @@ export default class WebGLRenderer extends GPURenderer {
 	}
 
 	/**
-	 * Clear the current render target to transparent black.
-	 *
-	 * Only clears the color buffer — `setMask()` clears `STENCIL_BUFFER_BIT`
-	 * itself when starting a mask, and including it here would emit a WebGL
-	 * `Clear called for non-existing buffers` warning when the active FBO
-	 * has no stencil attachment (rare, but happens on drivers that fail
-	 * the depth+stencil renderbuffer attachment for the FBO).
+	 * The stencil is left alone unless the target is cleared to a color:
+	 * `setMask()` clears it when it starts a mask, and WebGL warns when a target
+	 * has none, which happens on some drivers. The depth is cleared by the first
+	 * mesh drawn (see `MeshBatcher#updatePassState`).
+	 * @override
+	 * @ignore
+	 * @internal
 	 */
-	clearRenderTarget() {
+	_clearTarget(color) {
 		const gl = this.gl;
-		gl.clearColor(0, 0, 0, 0);
-		gl.clear(gl.COLOR_BUFFER_BIT);
-		emit(RENDER_TARGET_CHANGED, this);
+		if (color === undefined) {
+			gl.clearColor(0, 0, 0, 0);
+			gl.clear(gl.COLOR_BUFFER_BIT);
+		} else {
+			const [r, g, b, a] = clearValueOf(color);
+			gl.clearColor(r, g, b, a);
+			gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+		}
 	}
 
 	/**
@@ -2418,27 +2419,8 @@ export default class WebGLRenderer extends GPURenderer {
 		// to be composited has to land first or it would appear ON TOP of the
 		// clear instead of under it
 		this._advancedBlend.drain();
-		this.frameId++;
-		this._leaveFailedFrame();
+		this._startFrame();
 		this.clearToBackground();
-	}
-
-	/**
-	 * Clear the current target to the background color. The canvas at the start
-	 * of a frame, and in that same frame the target of a camera with effects.
-	 * @ignore
-	 * @internal
-	 */
-	clearToBackground() {
-		const gl = this.gl;
-		const [r, g, b, a] = clearValueOf(this.backgroundColor);
-		gl.clearColor(r, g, b, a);
-		this.lineWidth = 1;
-		// Color + stencil are cleared here. Depth (if any batcher cares
-		// — currently only `MeshBatcher`) is cleared lazily on the first
-		// draw of its mode, via `_onTargetChanged` → `updatePassState()`.
-		gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
-		emit(RENDER_TARGET_CHANGED, this);
 	}
 
 	/**

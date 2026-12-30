@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	Container,
+	event,
 	Matrix3d,
 	Polygon,
 	Rect,
@@ -787,6 +788,57 @@ for (const antiAlias of [false, true]) {
 						});
 					}
 				}
+			});
+
+			it("a camera's effects leave the width of the lines alone, and a frame starts with thin ones", (ctx) => {
+				const renderer = getRenderer(ctx);
+				const camera = cameraWith([same(renderer), same(renderer)]);
+				start(renderer);
+				renderer.lineWidth = 5;
+				renderer.beginPostEffect(camera);
+				expect(renderer.lineWidth).toBe(5);
+				renderer.endPostEffect(camera);
+				expect(renderer.lineWidth).toBe(5);
+				renderer.restore();
+				renderer.flush();
+				renderer.clear();
+				expect(renderer.lineWidth).toBe(1);
+				renderer.flush();
+				for (const effect of camera.postEffects) {
+					effect.destroy();
+				}
+			});
+
+			it("says so each time what is drawn into changes, or is cleared", (ctx) => {
+				const renderer = getRenderer(ctx);
+				const other = renderer.createRenderTarget(16, 16);
+				let count = 0;
+				const said = (emitter) => {
+					count += emitter === renderer ? 1 : 0;
+				};
+				event.on(event.RENDER_TARGET_CHANGED, said);
+				const counts = [
+					() => {
+						renderer.clear();
+					},
+					() => {
+						renderer.setRenderTarget(other);
+					},
+					() => {
+						renderer.clearRenderTarget();
+					},
+					() => {
+						renderer.setRenderTarget(null);
+					},
+				].map((change) => {
+					count = 0;
+					change();
+					return count;
+				});
+				event.off(event.RENDER_TARGET_CHANGED, said);
+				renderer.flush();
+				other.destroy();
+				expect(counts).toEqual([1, 1, 1, 1]);
 			});
 
 			it("its targets: as smooth as the canvas for what is drawn, in HDR for a camera only", (ctx) => {

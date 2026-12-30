@@ -1,7 +1,6 @@
 import type Camera2d from "../../camera/camera2d.ts";
 import { Matrix3d } from "../../math/matrix3d.ts";
 import type Renderable from "../../renderable/renderable.js";
-import { emit, RENDER_TARGET_CHANGED } from "../../system/event.ts";
 import type ShaderEffect from "../effects/shadereffect.js";
 import type RenderTarget from "../rendertarget/rendertarget.ts";
 import type GPURenderer from "./gpurenderer.ts";
@@ -28,9 +27,6 @@ export default class PostEffects {
 	/** one for each renderable being captured, the outermost first; reused */
 	#passes: Pass[] = [];
 
-	/** how many of them are in use */
-	#depth = 0;
-
 	/**
 	 * @param renderer - the renderer this belongs to
 	 */
@@ -40,7 +36,7 @@ export default class PostEffects {
 
 	/** how many captures are open, one inside another */
 	get depth() {
-		return this.#depth;
+		return this.#renderer._renderTargetPool.depth;
 	}
 
 	/**
@@ -66,7 +62,7 @@ export default class PostEffects {
 		renderer.drawPending();
 		renderer.save();
 
-		const pass = (this.#passes[this.#depth++] ??= {
+		const pass = (this.#passes[this.depth] ??= {
 			projection: new Matrix3d(),
 			alpha: 1,
 		});
@@ -113,7 +109,7 @@ export default class PostEffects {
 			this.#endSwap(renderable, effects[0]);
 			return;
 		}
-		if (this.#depth === 0) {
+		if (this.depth === 0) {
 			return;
 		}
 
@@ -125,7 +121,7 @@ export default class PostEffects {
 		const camera = renderable as Camera2d;
 		const isOver = isCamera && camera._postEffectOver;
 		const isCameraClipped = isCamera && !camera.isDefault;
-		const pass = this.#passes[this.#depth - 1];
+		const pass = this.#passes[this.depth - 1];
 		const pool = renderer._renderTargetPool;
 		// at most two are in use, one read while the other is drawn into
 		let source = pool.getCaptureTarget() as RenderTarget;
@@ -149,9 +145,8 @@ export default class PostEffects {
 				renderable.height,
 			);
 		}
-		const parent = pool.end();
+		const parent = pool.getParentTarget();
 		renderer.setRenderTarget(parent);
-		emit(RENDER_TARGET_CHANGED, renderer);
 		if (readsScreen && !isCamera) {
 			renderer.toFrameTexture();
 		}
@@ -191,7 +186,7 @@ export default class PostEffects {
 		renderer._effectSpace.end();
 
 		renderer.restore();
-		this.#depth--;
+		pool.end();
 		renderer.setProjection(pass.projection);
 	}
 
@@ -200,7 +195,6 @@ export default class PostEffects {
 	 * never ends it, and the next frame starts on the screen.
 	 */
 	reset() {
-		this.#depth = 0;
 		this.#renderer._renderTargetPool.reset();
 	}
 

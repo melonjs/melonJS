@@ -1,5 +1,4 @@
 import { warnOnce } from "../../lang/console.ts";
-import { emit, RENDER_TARGET_CHANGED } from "../../system/event.ts";
 import { isAdvancedBlendMode } from "../blendmodes.js";
 import BlendEffect from "../effects/blendEffect.js";
 
@@ -219,7 +218,6 @@ export default class AdvancedBlend {
 		renderer.drawPending();
 		renderer.settleRenderTarget();
 		renderer.setRenderTarget(this.parent);
-		emit(RENDER_TARGET_CHANGED, renderer);
 	}
 
 	/**
