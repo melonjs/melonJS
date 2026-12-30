@@ -1,11 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import Path2D from "../src/geometries/path2d.ts";
 import {
+	Application,
 	Ellipse,
 	Gradient,
 	Polygon,
 	Rect,
 	RoundRect,
+	video,
 	WebGLRenderer,
 	WebGPURenderer,
 } from "../src/index.js";
@@ -340,6 +342,54 @@ describe("Shapes", () => {
 		renderer.path2D.lineTo(10, 0);
 		shapes.strokePath();
 		expect(draws[2].verts).toEqual(dashes);
+	});
+
+	it.for([
+		["strokeRect", [0, 0, 10, 10]],
+		["strokeRoundRect", [0, 0, 10, 10, 0]],
+		["strokeEllipse", [0, 0, 10, 10]],
+		["strokeArc", [0, 0, 10, 0, 4, false]],
+	])("%s has its gaps too", ([name, args]) => {
+		const lengthOf = ({ verts }) => {
+			let length = 0;
+			for (let i = 0; i < verts.length; i += 2) {
+				length += Math.hypot(
+					verts[i + 1].x - verts[i].x,
+					verts[i + 1].y - verts[i].y,
+				);
+			}
+			return length;
+		};
+		const plain = recorder();
+		plain.shapes[name](...args);
+		const dashed = recorder({ lineDash: [1, 3] });
+		dashed.shapes[name](...args);
+		expect(dashed.draws[0].topology).toBe("line-list");
+		// one part in four is drawn
+		expect(lengthOf(dashed.draws[0]) / lengthOf(plain.draws[0])).toBeCloseTo(
+			0.25,
+			1,
+		);
+	});
+
+	it("a thick dashed outline is only rounded where a dash turns", () => {
+		// 40 around: a dash over the first corner, the others in a gap, and
+		// the last dash goes round to the first
+		const around = recorder({ lineWidth: 4, lineDash: [12, 25, 3, 100] });
+		around.shapes.strokeRect(0, 0, 10, 10);
+		expect(around.draws).toHaveLength(2);
+		const joins = around.draws[1].verts;
+		expect(joins).toHaveLength(2 * 8 * 3);
+		// the centre of each disc
+		expect(joins[0].x).toBeCloseTo(10);
+		expect(joins[0].y).toBeCloseTo(0);
+		expect(joins[24].x).toBeCloseTo(0);
+		expect(joins[24].y).toBeCloseTo(0);
+
+		// every corner in a gap, but the first, where the dashes start
+		const sides = recorder({ lineWidth: 4, lineDash: [6, 4] });
+		sides.shapes.strokePolygon(new Polygon(0, 0, SQUARE));
+		expect(sides.draws[1]?.verts ?? []).toHaveLength(0);
 	});
 
 	it("strokePolygon closes the outline, with a round join per point", () => {
@@ -794,5 +844,103 @@ describe.for(GPU_BACKENDS)("Shapes on screen, %s", ([, backend]) => {
 		]) {
 			expect(data[(y * SIZE + x) * 4]).toBeCloseTo(255 - 64, -1);
 		}
+	});
+});
+
+describe.for(GPU_BACKENDS)("Dashed like Canvas, %s", ([, backend]) => {
+	const SIZE = 128;
+	const get = useGPUBackend(backend, SIZE, {
+		failIfMajorPerformanceCaveat: false,
+	});
+	let canvas;
+
+	beforeAll(async () => {
+		canvas = new Application(SIZE, SIZE, {
+			parent: "screen",
+			renderer: video.CANVAS,
+			consoleHeader: false,
+		});
+		await canvas.init();
+	});
+
+	afterAll(() => {
+		canvas?.destroy();
+	});
+
+	const OUTLINES = {
+		strokeLine: [10, 20, 118, 100],
+		strokeRect: [16, 16, 96, 90],
+		strokeRoundRect: [16, 16, 96, 90, 28],
+		strokeEllipse: [64, 64, 50, 34],
+		strokeArc: [64, 64, 48, 0.5, 5, false],
+		strokePolygon: [
+			new Polygon(16, 16, [
+				{ x: 0, y: 0 },
+				{ x: 96, y: 10 },
+				{ x: 50, y: 90 },
+			]),
+		],
+	};
+	it("a thick polygon has its first corner, like the others", async (ctx) => {
+		for (const renderer of [canvas.renderer, get(ctx)]) {
+			renderer.save();
+			if (renderer !== canvas.renderer) {
+				renderer.projectionMatrix.ortho(0, SIZE, SIZE, 0, -1000, 1000);
+				renderer.setProjection(renderer.projectionMatrix);
+			}
+			renderer.clearColor("#000000", true);
+			renderer.setColor("#ffffff");
+			renderer.lineWidth = 12;
+			renderer.strokePolygon(new Rect(20, 20, 80, 80));
+			renderer.lineWidth = 1;
+			renderer.restore();
+			const { data } = await grabFrame(renderer);
+			for (const [x, y] of [
+				[17, 17],
+				[102, 17],
+				[102, 102],
+				[17, 102],
+			]) {
+				expect(data[(y * SIZE + x) * 4]).toBeGreaterThan(200);
+			}
+		}
+	});
+
+	it.for(
+		Object.keys(OUTLINES).flatMap((name) => {
+			return [
+				[name, [22, 14]],
+				[name, [9]],
+				[name, []],
+			];
+		}),
+	)("%s, %o", async ([name, dash], ctx) => {
+		const frames = [];
+		for (const renderer of [canvas.renderer, get(ctx)]) {
+			renderer.save();
+			if (renderer !== canvas.renderer) {
+				renderer.projectionMatrix.ortho(0, SIZE, SIZE, 0, -1000, 1000);
+				renderer.setProjection(renderer.projectionMatrix);
+			}
+			renderer.clearColor("#000000", true);
+			renderer.setColor("#ffffff");
+			renderer.lineWidth = 8;
+			renderer.lineJoin = "round";
+			renderer.setLineDash(dash);
+			renderer[name](...OUTLINES[name]);
+			renderer.setLineDash([]);
+			renderer.lineWidth = 1;
+			renderer.restore();
+			frames.push((await grabFrame(renderer)).data);
+		}
+		let drawn = 0;
+		let wrong = 0;
+		for (let i = 0; i < frames[0].length; i += 4) {
+			drawn += frames[0][i] > 230 ? 1 : 0;
+			// clearly there on one and not on the other, past the edges
+			wrong += Math.abs(frames[0][i] - frames[1][i]) > 200 ? 1 : 0;
+		}
+		expect(drawn).toBeGreaterThan(300);
+		expect(wrong / drawn).toBeLessThan(0.04);
 	});
 });

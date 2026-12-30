@@ -41,6 +41,36 @@ function cornersOf(
 }
 
 /**
+ * The corners of a polygon, without a last point that repeats the first.
+ */
+function cornersOfPolygon(points: Polygon["points"]): Vertex[] {
+	const corners = points.slice(1);
+	if (!points[points.length - 1].equals(points[0])) {
+		corners.push(points[0]);
+	}
+	return corners;
+}
+
+/**
+ * The corners of an outline that a dash goes around: a dash ends there, and
+ * another starts at the same place. A corner in a gap has nothing to join.
+ * @param dashes - the lines of the dashes, by pairs of points
+ */
+function turnsOf(dashes: Vertex[]): Vertex[] {
+	const turns: Vertex[] = [];
+	for (let i = 1; i < dashes.length; i += 2) {
+		// the last dash may go round to the first
+		const next = dashes[(i + 1) % dashes.length];
+		const dx = next.x - dashes[i].x;
+		const dy = next.y - dashes[i].y;
+		if (dx * dx + dy * dy < 1e-6) {
+			turns.push(next);
+		}
+	}
+	return turns;
+}
+
+/**
  * Draws the shapes and the current path, for both GPU renderers.
  *
  * It works out the triangles and lines a shape is made of, and hands them to
@@ -115,9 +145,9 @@ export default class Shapes {
 		const batcher = this.#selectBatcher();
 		path.beginPath();
 		path.rect(x, y, width, height);
-		batcher.drawVertices("line-list", path.points);
+		const dashes = this.#drawOutline(batcher);
 		if (renderer.lineWidth > 1) {
-			this.#drawJoins(batcher, cornersOf(x, y, width, height));
+			this.#joinRect(batcher, dashes, x, y, width, height);
 		}
 		renderer._pixelSnapEnd(snapped);
 	}
@@ -188,7 +218,7 @@ export default class Shapes {
 		const batcher = this.#selectBatcher();
 		path.beginPath();
 		path.roundRect(x, y, width, height, radius);
-		batcher.drawVertices("line-list", path.points);
+		this.#drawOutline(batcher);
 		renderer._pixelSnapEnd(snapped);
 	}
 
@@ -241,7 +271,7 @@ export default class Shapes {
 		const batcher = this.#selectBatcher();
 		path.beginPath();
 		path.arc(x, y, radius, start, end, antiClockwise);
-		batcher.drawVertices("line-list", path.points);
+		this.#drawOutline(batcher);
 		renderer._pixelSnapEnd(snapped);
 	}
 
@@ -296,7 +326,7 @@ export default class Shapes {
 		const batcher = this.#selectBatcher();
 		path.beginPath();
 		path.ellipse(x, y, w, h, 0, 0, 360);
-		batcher.drawVertices("line-list", path.points);
+		this.#drawOutline(batcher);
 		renderer._pixelSnapEnd(snapped);
 	}
 
@@ -346,13 +376,12 @@ export default class Shapes {
 			path.lineTo(points[i + 1].x, points[i + 1].y);
 		}
 		path.closePath();
-		this.#drawOutline(batcher);
+		const dashes = this.#drawOutline(batcher);
 		if (renderer.lineWidth > 1) {
-			const joins = points.slice(1);
-			if (!points[len - 1].equals(points[0])) {
-				joins.push(points[0]);
-			}
-			this.#drawJoins(batcher, joins);
+			this.#drawJoins(
+				batcher,
+				dashes === null ? cornersOfPolygon(points) : turnsOf(dashes),
+			);
 		}
 		renderer._pixelSnapEnd(snapped);
 		renderer.translate(-poly.pos.x, -poly.pos.y);
@@ -397,18 +426,38 @@ export default class Shapes {
 
 	/**
 	 * Draw the lines of the current path, dashed when the renderer asks for it.
+	 * @returns the dashes drawn, `null` for a plain line
 	 */
-	#drawOutline(batcher: PrimitiveBatcher) {
+	#drawOutline(batcher: PrimitiveBatcher): Vertex[] | null {
 		const { path2D, renderState } = this.#renderer;
 		const dash = renderState.lineDash;
 		if (dash.length === 0) {
 			batcher.drawVertices("line-list", path2D.points);
-			return;
+			return null;
 		}
-		const dashed = dashPath(path2D.points, dash);
-		if (dashed.length > 0) {
-			batcher.drawVertices("line-list", dashed);
+		const dashes: Vertex[] = dashPath(path2D.points, dash);
+		if (dashes.length > 0) {
+			batcher.drawVertices("line-list", dashes);
 		}
+		return dashes;
+	}
+
+	/**
+	 * Draw the round corners of a thick rectangle. Apart from `strokeRect`,
+	 * which a browser runs measurably slower with this rare case inside.
+	 */
+	#joinRect(
+		batcher: PrimitiveBatcher,
+		dashes: Vertex[] | null,
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+	) {
+		this.#drawJoins(
+			batcher,
+			dashes === null ? cornersOf(x, y, width, height) : turnsOf(dashes),
+		);
 	}
 
 	/**

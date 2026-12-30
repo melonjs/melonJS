@@ -1700,9 +1700,9 @@ export default class CanvasRenderer extends Renderer {
 			const point = points[i];
 			context.lineTo(point.x, point.y);
 		}
-		context.lineTo(firstPoint.x, firstPoint.y);
-		context[fill === true ? "fill" : "stroke"]();
+		// closed first: the outline has a corner there like at the others
 		context.closePath();
+		context[fill === true ? "fill" : "stroke"]();
 
 		this._pixelSnapEnd(snapped);
 		this.translate(-poly.pos.x, -poly.pos.y);

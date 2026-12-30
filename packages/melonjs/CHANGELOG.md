@@ -24,6 +24,8 @@
 - ParticleEmitter: the spawn area of a rotated or scaled emitter turns and grows with it, once. A wide area turned a quarter stayed wide, and one scaled by 2 was four times as large (thanks @Andres-devp)
 - ParticleEmitter: particles that start at a scale of 0 grow to their end scale. They were never seen (thanks @Andres-devp)
 - ParticleEmitter: a burst over a sphere or a cone is even. The particles bunched around its axis (thanks @AymericFerreira)
+- Renderer: with WebGL and WebGPU, `setLineDash()` also applies to rectangles, rounded rectangles, ellipses and arcs. They were drawn with a solid line
+- Renderer: with Canvas, a thick polygon outline is closed at its first corner. A notch was left there
 - Renderer: the blend modes that need a shader, such as `overlay` or `difference`, draw again after a lost graphics context. What used them was not seen anymore
 - Renderer: with WebGPU, those blend modes are prepared behind the loading screen, as with WebGL. Their first draw did it
 - Renderer: with WebGPU, `getBlendMode()` gives the mode that was set. It gave `"additive"` for `"add"` and `"lighter"`
