@@ -87,3 +87,57 @@ export function generateJoinCircles(centers, radius) {
 
 	return verts;
 }
+
+/**
+ * Generate the triangles of a filled rounded rectangle: a cross of three
+ * rectangles, and a quarter disc in each corner.
+ * @param {number} x - left edge
+ * @param {number} y - top edge
+ * @param {number} width - width of the rectangle
+ * @param {number} height - height of the rectangle
+ * @param {number} radius - radius of the corners, at most half the smaller side
+ * @param {number} segments - number of segments in each corner
+ * @returns {Array<{x: number, y: number}>} triangle vertices
+ */
+export function generateRoundRect(x, y, width, height, radius, segments) {
+	const right = x + width;
+	const bottom = y + height;
+	const PI = Math.PI;
+	const corner = (cx, cy, start) => {
+		return generateTriangleFan(
+			cx,
+			cy,
+			radius,
+			radius,
+			start,
+			start + PI * 0.5,
+			segments,
+		);
+	};
+	return [
+		// the middle: full width, without the corners' height
+		...rectangle(x, y + radius, right, bottom - radius),
+		// above and below it, between the corners
+		...rectangle(x + radius, y, right - radius, y + radius),
+		...rectangle(x + radius, bottom - radius, right - radius, bottom),
+		...corner(x + radius, y + radius, PI),
+		...corner(right - radius, y + radius, PI * 1.5),
+		...corner(right - radius, bottom - radius, 0),
+		...corner(x + radius, bottom - radius, PI * 0.5),
+	];
+}
+
+/**
+ * The two triangles of a rectangle, given by its edges.
+ * @ignore
+ */
+function rectangle(left, top, right, bottom) {
+	return [
+		{ x: left, y: top },
+		{ x: right, y: top },
+		{ x: left, y: bottom },
+		{ x: right, y: top },
+		{ x: right, y: bottom },
+		{ x: left, y: bottom },
+	];
+}

@@ -12,6 +12,7 @@ import {
 	state,
 	video,
 } from "../src/index.js";
+import Shapes from "../src/video/gpu/shapes.ts";
 import { pixelSnap } from "../src/video/utils/pixel_snap.js";
 import WebGLRenderer from "../src/video/webgl/webgl_renderer.js";
 import WebGPURenderer from "../src/video/webgpu/webgpu_renderer.js";
@@ -167,9 +168,7 @@ const webgpuStandIn = () => {
 		projectionMatrix: new Matrix3d(),
 		_pixelSnapStack: [],
 		_pixelSnapDepth: 0,
-		rectTriangles: Array.from({ length: 6 }, () => {
-			return { x: 0, y: 0 };
-		}),
+		_shapes: new Shapes(r),
 		currentGradient: null,
 		currentTint: new Color(255, 255, 255, 1),
 		currentNormalMap: null,

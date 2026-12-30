@@ -92,8 +92,13 @@ export default class PrimitiveBatcher extends WebGLBatcher {
 		// Normalize before anything compares it. Every branch below tests the
 		// mode numerically (`=== gl.LINES`, `!== this.mode`, the topology
 		// switch), and a string would fail all of them while coercing to 0 —
-		// i.e. POINTS — at the draw call.
-		if (typeof mode === "string") {
+		// i.e. POINTS — at the draw call. The two that shapes are drawn with are
+		// compared here: the lookup takes a rectangle a sixth of its time.
+		if (mode === "triangle-list") {
+			mode = this.gl.TRIANGLES;
+		} else if (mode === "line-list") {
+			mode = this.gl.LINES;
+		} else if (typeof mode === "string") {
 			mode = resolveTopology(this.gl, mode);
 		}
 		const lineWidth = this.renderer.lineWidth;
