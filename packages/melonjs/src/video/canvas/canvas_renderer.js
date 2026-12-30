@@ -22,7 +22,8 @@ const NO_PROJECTION = [1, 1, 0, 0];
  * The box a mask shape covers, as `fill` would snap it on a GPU renderer.
  * @ignore
  * @param {Rect|RoundRect|Polygon|Ellipse|Bounds} mask - the mask
- * @returns {number[]|null} `[x, y, w, h]`, or null for any other shape
+ * @returns {number[]|null} `[x, y, w, h]`, or null for a rotated ellipse, which
+ * is not snapped, and any other shape
  */
 function maskBox(mask) {
 	switch (mask.type) {
@@ -35,6 +36,9 @@ function maskBox(mask) {
 			return [mask.pos.x + box[0], mask.pos.y + box[1], box[2], box[3]];
 		}
 		case "Ellipse":
+			if (mask.angle !== 0) {
+				return null;
+			}
 			return [
 				mask.pos.x - mask.radiusV.x,
 				mask.pos.y - mask.radiusV.y,
@@ -2220,27 +2224,21 @@ export default class CanvasRenderer extends Renderer {
 
 				case "Ellipse":
 					{
-						const _x = mask.pos.x;
-						const _y = mask.pos.y;
-						const hw = mask.radiusV.x;
-						const hh = mask.radiusV.y;
-						const lx = _x - hw;
-						const rx = _x + hw;
-						const ty = _y - hh;
-						const by = _y + hh;
-
-						const xmagic = hw * 0.551784;
-						const ymagic = hh * 0.551784;
-						const xmin = _x - xmagic;
-						const xmax = _x + xmagic;
-						const ymin = _y - ymagic;
-						const ymax = _y + ymagic;
-
-						context.moveTo(_x, ty);
-						context.bezierCurveTo(xmax, ty, rx, ymin, rx, _y);
-						context.bezierCurveTo(rx, ymax, xmax, by, _x, by);
-						context.bezierCurveTo(xmin, by, lx, ymax, lx, _y);
-						context.bezierCurveTo(lx, ymin, xmin, ty, _x, ty);
+						const { pos, radiusV, angle } = mask;
+						// a path of its own: `ellipse` draws a line to where it starts
+						context.moveTo(
+							pos.x + radiusV.x * Math.cos(angle),
+							pos.y + radiusV.x * Math.sin(angle),
+						);
+						context.ellipse(
+							pos.x,
+							pos.y,
+							radiusV.x,
+							radiusV.y,
+							angle,
+							0,
+							Math.PI * 2,
+						);
 					}
 					break;
 
