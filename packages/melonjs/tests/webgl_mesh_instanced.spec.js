@@ -875,6 +875,228 @@ describe("Mesh instancing (#1508)", () => {
 				mesh.destroy();
 			});
 
+			// once a set was measured again where it stands, each instance has a
+			// box of its own: only the ones that moved are walked
+			describe("each instance's own box", () => {
+				// the same instances in a set of their own, never measured before
+				const fresh = (mesh) => {
+					const copy = makeInstanced(mesh.instanceCount);
+					copy.originalVertices.set(mesh.originalVertices);
+					copy.pos.set(mesh.pos.x, mesh.pos.y, mesh.pos.z);
+					copy.currentTransform.copy(mesh.currentTransform);
+					for (let i = 0; i < mesh.instanceCount; i++) {
+						copy.setInstance(i, mesh.getInstance(i));
+					}
+					const whole = box(copy);
+					copy.destroy();
+					return whole;
+				};
+				// how many instances are walked to measure the set again
+				const walked = (mesh, change) => {
+					const walk = vi.spyOn(AABB3d.prototype, "fromVertices");
+					let count;
+					try {
+						change(mesh);
+						mesh.getBounds3d();
+						count = walk.mock.calls.length;
+					} finally {
+						walk.mockRestore();
+					}
+					expect(box(mesh)).toEqual(fresh(mesh));
+					return count;
+				};
+				const place = (index, x) => {
+					return (mesh) => {
+						mesh.setInstance(index, placement.identity().translate(x, 0, 0));
+					};
+				};
+				// a row whose instances all have their box
+				const makeMeasuredRow = (settings) => {
+					const mesh = makeInstanced(3, settings);
+					for (let i = 0; i < 3; i++) {
+						placement.identity().translate(i * 100, i * 10, i * 5);
+						mesh.setInstance(i, placement);
+					}
+					mesh.getBounds3d();
+					mesh.needsInstanceUpdate = true;
+					mesh.getBounds3d();
+					return mesh;
+				};
+
+				it.for([
+					["one that moves", place(1, 900), 1],
+					["one that moves back in", place(2, 10), 1],
+					[
+						"one that turns",
+						(mesh) => {
+							placement.identity().rotate(0.7, new Vector3d(1, 2, 3));
+							mesh.setInstance(1, placement);
+						},
+						1,
+					],
+					[
+						"one that is added",
+						(mesh) => {
+							mesh.addInstance(placement.identity().translate(-250, 0, 0));
+						},
+						1,
+					],
+					[
+						"the one that takes the place of a removed one",
+						(mesh) => {
+							mesh.removeInstance(0);
+						},
+						1,
+					],
+					[
+						"none when the last one is removed",
+						(mesh) => {
+							mesh.removeInstance(2);
+						},
+						0,
+					],
+					[
+						"the one written into the buffer",
+						(mesh) => {
+							mesh.instanceBuffer[mesh.instanceLayout.floats + 3] += 700;
+							mesh.needsInstanceUpdate = true;
+						},
+						1,
+					],
+					[
+						"all of them once the group moves",
+						(mesh) => {
+							mesh.pos.set(40, -20, 7);
+						},
+						3,
+					],
+					[
+						"all of them once the geometry is edited",
+						(mesh) => {
+							mesh.originalVertices[0] = -40;
+							mesh.needsUpdate = true;
+						},
+						3,
+					],
+				])("walks %s", ([, change, count], ctx) => {
+					requireWebGL(ctx, renderer);
+					const mesh = makeMeasuredRow();
+					expect(walked(mesh, change)).toBe(count);
+					mesh.destroy();
+				});
+
+				it("walks one when any single number of its transform changes", (ctx) => {
+					requireWebGL(ctx, renderer);
+					const mesh = makeMeasuredRow();
+					// three rows of four: a turn or a scale, then a move
+					for (let number = 0; number < 12; number++) {
+						const count = walked(mesh, () => {
+							mesh.instanceBuffer[mesh.instanceLayout.floats + number] += 600;
+							mesh.needsInstanceUpdate = true;
+						});
+						expect(count, `number ${number}`).toBe(1);
+					}
+					mesh.destroy();
+				});
+
+				it("walks none for one that comes back where it was", (ctx) => {
+					requireWebGL(ctx, renderer);
+					const mesh = makeMeasuredRow();
+					const last = mesh.getInstance(2);
+					mesh.removeInstance(2);
+					mesh.getBounds3d();
+					const count = walked(mesh, () => {
+						mesh.addInstance(last);
+					});
+					expect(count).toBe(0);
+					mesh.destroy();
+				});
+
+				it("walks none for a color or a custom value", (ctx) => {
+					requireWebGL(ctx, renderer);
+					const mesh = makeMeasuredRow({
+						instanceColors: true,
+						instanceData: true,
+					});
+					const count = walked(mesh, () => {
+						mesh.setInstanceColor(1, new Color(200, 255, 200));
+						mesh.setInstanceData(2, 1, 0, 0);
+					});
+					expect(count).toBe(0);
+					mesh.destroy();
+				});
+
+				it("forgets them when the group moves while it is empty", (ctx) => {
+					requireWebGL(ctx, renderer);
+					const mesh = makeMeasuredRow();
+					const kept = [0, 1, 2].map((i) => {
+						return mesh.getInstance(i);
+					});
+					mesh.instanceCount = 0;
+					mesh.pos.set(500, 0, 0);
+					mesh.getBounds3d();
+					// the same instances again, in a group that is elsewhere
+					for (const transform of kept) {
+						mesh.addInstance(transform);
+					}
+					expect(box(mesh)).toEqual(fresh(mesh));
+					mesh.destroy();
+				});
+
+				it("keeps none for a set that never changes, or whose group moves", (ctx) => {
+					requireWebGL(ctx, renderer);
+					const mesh = makeRow();
+					mesh.getBounds3d();
+					mesh.getBounds3d();
+					expect(mesh._instanceBoxes).toBeUndefined();
+					for (let i = 1; i < 4; i++) {
+						mesh.pos.set(i * 10, 0, 0);
+						mesh.getBounds3d();
+						expect(mesh._instanceBoxes).toBeUndefined();
+					}
+					mesh.destroy();
+				});
+
+				it("stays the box of the whole set through a long run of changes", (ctx) => {
+					requireWebGL(ctx, renderer);
+					const mesh = makeRow();
+					// the same run every time
+					let seed = 7;
+					const random = (max) => {
+						seed = (seed * 16807) % 2147483647;
+						return seed % max;
+					};
+					const axis = new Vector3d(1, 2, 3).normalize();
+					for (let step = 0; step < 300; step++) {
+						const count = mesh.instanceCount;
+						const kind = random(12);
+						if (kind === 0 && count > 0) {
+							mesh.removeInstance(random(count));
+						} else if (kind === 1) {
+							mesh.instanceCount = random(6);
+						} else if (kind === 2) {
+							mesh.pos.set(random(50), random(50), random(50));
+						} else if (kind < 6 || count === 0) {
+							mesh.addInstance(
+								placement.identity().translate(random(900), 0, 0),
+							);
+						} else {
+							placement
+								.identity()
+								.translate(random(900), random(90), random(900))
+								.rotate(random(6), axis);
+							mesh.setInstance(random(count), placement);
+						}
+						if (mesh.instanceCount > 0) {
+							expect(box(mesh), `step ${step}`).toEqual(fresh(mesh));
+						} else {
+							mesh.getBounds3d();
+						}
+					}
+					mesh.destroy();
+				});
+			});
+
 			it("an empty set measures the prototype, and keeps that too", (ctx) => {
 				requireWebGL(ctx, renderer);
 				const mesh = makeRow();
