@@ -34,3 +34,18 @@ describe("Container#getChildByProp documented example", () => {
 		expect(c.getChildByProp("z", 10)).toEqual([]);
 	});
 });
+
+describe("Container#getChildByProp with a global RegExp", () => {
+	it("finds every matching child, each time", () => {
+		const container = new Container(0, 0, 200, 200);
+		for (const name of ["coin1", "coin2", "coin3"]) {
+			const child = new Renderable(0, 0, 16, 16);
+			child.name = name;
+			container.addChild(child);
+		}
+		const pattern = /coin/g;
+
+		expect(container.getChildByProp("name", pattern)).toHaveLength(3);
+		expect(container.getChildByName(pattern)).toHaveLength(3);
+	});
+});
