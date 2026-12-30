@@ -18,6 +18,7 @@
 
 ### Fixed
 - BitmapText: `resize()` wraps the text again, and `set()` moves the bounds with the alignment (thanks @Andres-devp)
+- BitmapText: a shadow, outline, glow or blur is whole when it is the label's only effect, and follows the size of the font when there are several. It was cut off at the edge of each letter
 - BitmapText: a kerning pair of the font moves its second letter. It moved the one after it (thanks @Miaoutch)
 - Camera: zoomed out past its bounds, a camera keeps the level in the middle of the view. It jumped from one corner to the other (thanks @seifeddineamireche)
 - GLTFModel: a model that comes into view while the game is paused is drawn in its place. Its parts were at the origin, or where they were last seen

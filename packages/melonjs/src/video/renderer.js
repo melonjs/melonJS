@@ -20,6 +20,9 @@ import { is2dTransform, pixelSnap } from "./utils/pixel_snap.js";
 // Renderer#_drawnTransform), `[a, b, c, d, e, f]`
 const drawnTransform = new Float64Array(6);
 
+/** the scale of what is not drawn in pieces (see `Renderable#_pieceScale`) */
+const UNSCALED = Object.freeze({ x: 1, y: 1 });
+
 /**
  * @import RenderTargetPool from "./rendertarget/render_target_pool.js";
  * @import Application from "../application/application.ts";
@@ -1396,6 +1399,10 @@ export default class Renderer {
 	 * that never reads `customShader`, so its effect would silently do nothing.
 	 * Such a renderable sets {@link Renderable#postEffectNeedsCapture}.
 	 *
+	 * Nor is it when the renderable is drawn in several quads and the effect
+	 * draws around what it covers: the shadow of a letter would be cut off at
+	 * the edge of that letter.
+	 *
 	 * Asked at BOTH ends from this one place on purpose. `beginPostEffect` and
 	 * `endPostEffect` have to reach the same answer, and a `begin` that opens a
 	 * render target which `end` then declines to resolve leaves the renderable
@@ -1410,7 +1417,8 @@ export default class Renderer {
 		return (
 			effects.length === 1 &&
 			!renderable._postEffectManaged &&
-			renderable.postEffectNeedsCapture !== true
+			renderable.postEffectNeedsCapture !== true &&
+			!(renderable._pieceScale && effects[0]._reachesOut)
 		);
 	}
 
@@ -1625,8 +1633,9 @@ export default class Renderer {
 			renderable._effectScale = scale;
 		}
 		// the length of a pixel of its own, along each axis of the target
-		scale[0] = Math.hypot(m[0], m[2]);
-		scale[1] = Math.hypot(m[1], m[3]);
+		const { x, y } = renderable._pieceScale ?? UNSCALED;
+		scale[0] = Math.hypot(m[0] * x, m[2] * y);
+		scale[1] = Math.hypot(m[1] * x, m[3] * y);
 		return scale;
 	}
 

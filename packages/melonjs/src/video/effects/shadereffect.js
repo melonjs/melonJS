@@ -209,6 +209,17 @@ export default class ShaderEffect {
 	shared = false;
 
 	/**
+	 * whether it draws around what it covers, from the pixels next to each
+	 * one: a shadow, an outline, a glow... What is made of several quads is
+	 * then drawn whole first (see `Renderer#_usesPostEffectFastPath`), or the
+	 * effect would be cut off at the edge of each
+	 * @type {boolean}
+	 * @ignore
+	 * @internal
+	 */
+	_reachesOut = false;
+
+	/**
 	 * @param {Renderer} renderer - the current renderer instance
 	 * @param {string|{glsl?: string, wgsl?: string}} body - the effect body:
 	 *   a GLSL string (containing a `vec4 apply(vec4 color, vec2 uv)` function —
@@ -427,6 +438,7 @@ export default class ShaderEffect {
 			 * @internal
 			 */
 			this._frameHalf = new Float32Array(2);
+			this._reachesOut = true;
 			this._uniformValues.set("ME_frame", new Float32Array(UNBOUNDED_FRAME));
 			if (typeof this.wgslRealization !== "undefined") {
 				this.wgslRealization.setUniform(

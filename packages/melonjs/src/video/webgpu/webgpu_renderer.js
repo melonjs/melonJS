@@ -1356,8 +1356,7 @@ export default class WebGPURenderer extends GPURenderer {
 			return;
 		}
 		const isCamera = renderable._postEffectManaged === true;
-		const needsCapture = renderable.postEffectNeedsCapture === true;
-		const pooled = isCamera || count > 1 || needsCapture;
+		const pooled = !this._usesPostEffectFastPath(renderable, effects);
 		const canvas = [this.canvasFormat, this.canvasSampleCount];
 		const scene = this._sceneTargets();
 		const blit = (family, blendMode, [format, sampleCount]) => {
@@ -1406,7 +1405,7 @@ export default class WebGPURenderer extends GPURenderer {
 		for (let i = 0; i < count; i++) {
 			const fx = effects[i];
 			const family = this._effectFamily(fx);
-			if (!needsCapture) {
+			if (this._usesPostEffectFastPath(renderable, [fx])) {
 				// alone on the renderable (the only effect, or the only one
 				// left enabled): no offscreen pass, the effect IS the draw
 				if (meshHost) {

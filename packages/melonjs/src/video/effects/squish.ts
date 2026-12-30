@@ -138,6 +138,9 @@ export default class SquishEffect extends ShaderEffect {
 			wgsl: wgslFragment,
 		});
 
+		// it makes its own room, by stretching the quad it draws
+		this._reachesOut = false;
+
 		this._bulge = 0;
 
 		this._frame = new Float32Array([0, 0, 1, 1]);

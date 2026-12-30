@@ -1069,9 +1069,7 @@ export default class WebGLRenderer extends GPURenderer {
 		const isCamera = renderable._postEffectManaged === true;
 		if (
 			this._effectPassDepth === 0 &&
-			(isCamera ||
-				effects.length > 1 ||
-				renderable.postEffectNeedsCapture === true)
+			!this._usesPostEffectFastPath(renderable, effects)
 		) {
 			const { width, height } = this.getCanvas();
 			this.flush();

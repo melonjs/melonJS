@@ -487,6 +487,16 @@ export default class Renderable extends Rect {
 		this._postEffectOver = false;
 
 		/**
+		 * for one drawn with a quad for each piece of an image, as a
+		 * {@link BitmapText} is for each letter: the scale those are drawn at.
+		 * `null` for all others
+		 * @type {{x: number, y: number}|null}
+		 * @ignore
+		 * @internal
+		 */
+		this._pieceScale = null;
+
+		/**
 		 * the blend mode to be applied to this renderable — any of the modes
 		 * listed on {@link CanvasRenderer#setBlendMode}, honoured identically by
 		 * every renderer

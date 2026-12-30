@@ -144,6 +144,11 @@ as transparent, as if the sprite were drawn on its own, so they never show
 along its edges and the atlas needs no padding for them. Past the texture's own
 edge (a standalone image, or the outside of an atlas) nothing changes.
 
+On a `BitmapText`, those same effects apply to the whole label, not to each
+letter: the label is drawn offscreen first, as with two effects, which costs a
+render target while the effect is on. An effect that only changes colors costs
+nothing more than the label.
+
 **The effects that place a pattern place it on the renderable they draw.**
 `SwayEffect`'s planted row, `WaveEffect`'s `anchor`, the centre of
 `VignetteEffect`, `RadialGradientEffect` and `ScanlineEffect`'s curvature all
