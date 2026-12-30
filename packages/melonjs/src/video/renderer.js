@@ -13,6 +13,7 @@ import { Gradient } from "./gradient.js";
 import GradientBakes from "./gradientbakes.ts";
 import RenderState from "./renderstate.js";
 import CanvasRenderTarget from "./rendertarget/canvasrendertarget.js";
+import { drawnType } from "./utils/drawn_type.js";
 import { is2dTransform, pixelSnap } from "./utils/pixel_snap.js";
 
 /**
@@ -2619,7 +2620,7 @@ export default class Renderer {
 	 * @see [stroke in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-stroke)
 	 */
 	stroke(shape, fill) {
-		switch (shape.type) {
+		switch (drawnType(shape)) {
 			// RoundRect
 			case "RoundRect":
 				if (fill) {

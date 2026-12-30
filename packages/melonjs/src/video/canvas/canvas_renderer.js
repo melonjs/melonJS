@@ -11,6 +11,7 @@ import { createCanvas } from "./../canvas_factory.js";
 import Renderer from "./../renderer.js";
 import TextureCache from "./../texture/cache.js";
 import { CanvasFrameTexture } from "./../texture/frametexture.js";
+import { drawnType } from "./../utils/drawn_type.js";
 import { pixelSnap, pointsBox } from "./../utils/pixel_snap.js";
 import LeaningSurface from "./leaningsurface.ts";
 
@@ -25,7 +26,7 @@ const NO_PROJECTION = [1, 1, 0, 0];
  * is not snapped, and any other shape
  */
 function maskBox(mask) {
-	switch (mask.type) {
+	switch (drawnType(mask)) {
 		case "RoundRect":
 		case "Rectangle":
 		case "Bounds":
@@ -2397,7 +2398,7 @@ export default class CanvasRenderer extends Renderer {
 			const box = maskBox(mask);
 			const snapped =
 				box !== null && this._pixelSnapBegin(box[0], box[1], box[2], box[3]);
-			switch (mask.type) {
+			switch (drawnType(mask)) {
 				// RoundRect
 				case "RoundRect":
 					context.roundRect(

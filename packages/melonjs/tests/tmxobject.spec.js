@@ -356,7 +356,11 @@ describe("TMXObject", () => {
 				0,
 			);
 			expect(obj.shapes.length).toEqual(1);
-			expect(obj.shapes[0].type).toEqual("RoundRect");
+			const [capsule] = obj.shapes;
+			expect(capsule.type).toEqual("RoundRect");
+			// a quarter turn about its corner: from -40 to 0 across, 0 to 100 down
+			expect(capsule.contains(-20, 90)).toEqual(true);
+			expect(capsule.contains(50, 20)).toEqual(false);
 		});
 
 		it("should apply rotation to ellipse shape", () => {

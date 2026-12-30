@@ -758,6 +758,7 @@ const data = await rt.toImageData(0, 0, w, h);
 | a `rotate()` or `scale()` on the camera is lost | `roll` owns the camera's `currentTransform` and rebuilds it; use `roll` and `zoom` |
 | an SVG path from an editor comes out scrambled | `parseSVGPath` reads absolute commands only; before 20.25.1 it also read `H` / `V` as offsets from the pen |
 | an SVG path with its numbers run together (`10-5`, `20.5.5`) loses points | before 20.20 `parseSVGPath` split numbers on spaces and commas only; upgrade |
+| a rotated or mirrored `RoundRect`, such as a rotated Tiled capsule, is drawn upright, and `contains()` answers for the upright one | before 20.27 only its collisions were turned; upgrade |
 | a stroked round rectangle with a large radius (a pill) is scrambled on WebGL or WebGPU | before 20.20 `strokeRoundRect` did not limit the radius to half the shorter side as the fill does; upgrade |
 | a hole that starts with a curve is torn open, `arcTo()` loops round a corner to the left, or part of an `ellipse()` is closed by a line | before 20.24 the engine's `Path2D` differed from the browser's there: `renderer.path2D` on every renderer, `renderer.arcTo()` and the curves on WebGL and WebGPU; upgrade |
 | a hole in a path fills in, on Canvas only | it is wound the same way as the outline; wind it the opposite way |
