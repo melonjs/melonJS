@@ -432,11 +432,9 @@ export default class WebGPURenderer extends GPURenderer {
 				this.flush();
 				this.createDepthTexture();
 			}
-			// a stored split-screen viewport was un-flipped against the OLD
-			// canvas height — drop it, like the GL resize path's
-			// setViewport(0, 0, width, height); cameras re-set theirs next
-			// frame
-			this.viewportRect = null;
+			// back to the whole canvas, at its new size, as with WebGL: a
+			// split-screen camera sets its own again on the next frame
+			this.setViewport();
 		};
 		on(CANVAS_ONRESIZE, this.onCanvasResize);
 	}
