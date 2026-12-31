@@ -3,12 +3,12 @@
 ## [20.26.1] (melonJS 2) - _unreleased_
 
 ### Fixed
-- Loader: an OBJ face vertex with a trailing slash such as `1/` no longer produces a `NaN` vertex key that collapses different vertices into one; trailing slashes on `1/2/` and `1//` also return no normal index
 - Sprite, Sprite3d: `pause()` in an animation callback holds that frame, also in a long tick, and `stop()` goes back to the first one. The animation went on, or held its last frame (thanks @Andres-devp)
 - Loader: an SVG image loads from a data URI, a `blob:` url or an address without `.svg` (thanks @Andres-devp)
 - Loader: a video that failed to load is fetched again the next time. It counted as loaded, and never played; `getVideo()` now gives `null` for it (thanks @Andres-devp)
 - Loader: an MTL color given as one number, such as `Kd 0.8`, is that gray. It came out red, or black on Canvas (thanks @seifeddineamireche)
 - Loader: an OBJ file whose long lines are wrapped with a backslash, as Rhino can export, loads whole. Faces were missing (thanks @seifeddineamireche)
+- Loader: an OBJ file whose faces end with a slash, such as `f 1/ 2/ 3/`, shows its model. It was empty (thanks @garvit-pandia)
 - BitmapText: a text `.fnt` file loads without `padding`, with its values in any order, and keeps its decimals, as an XML one does
 - Loader: OBJ and MTL values the format makes optional are read: `map_Kd` with `-cc` or without a file (the model failed to load), `d -halo`, and `vt` with one number
 
