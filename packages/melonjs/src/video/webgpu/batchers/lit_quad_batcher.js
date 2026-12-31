@@ -9,6 +9,8 @@ import {
 	writeLight2dBlock,
 } from "../../webgl/lighting/std140.ts";
 import litQuadWGSL from "../shaders/quad-lit.wgsl";
+import { uploadImage } from "../texture/canvascopies.ts";
+import { createCompressedTexture } from "../texture/compressed.js";
 import WebGPUQuadBatcher from "./quad_batcher.js";
 
 /**
@@ -217,19 +219,23 @@ export default class WebGPULitQuadBatcher extends WebGPUQuadBatcher {
 			if (typeof entry !== "undefined") {
 				this.renderer.retireTexture(entry.texture);
 			}
-			const texture = this.device.createTexture({
-				label: "melonJS normal map",
-				size: [width, height],
-				format: "rgba8unorm",
-				usage:
-					GPUTextureUsage.TEXTURE_BINDING |
-					GPUTextureUsage.COPY_DST |
-					GPUTextureUsage.RENDER_ATTACHMENT,
-			});
+			const compressed = source.compressed === true;
+			const texture = compressed
+				? createCompressedTexture(this.device, source)
+				: this.device.createTexture({
+						label: "melonJS normal map",
+						size: [width, height],
+						format: "rgba8unorm",
+						usage:
+							GPUTextureUsage.TEXTURE_BINDING |
+							GPUTextureUsage.COPY_DST |
+							GPUTextureUsage.RENDER_ATTACHMENT,
+					});
 			entry = {
 				texture,
 				view: texture.createView(),
-				version: undefined,
+				// a compressed one is made with its pixels
+				version: compressed ? version : undefined,
 				width,
 				height,
 				frameId: -1,
@@ -238,8 +244,9 @@ export default class WebGPULitQuadBatcher extends WebGPUQuadBatcher {
 		}
 		if (entry.version !== version) {
 			// normals are geometry, not color — never premultiply
-			this.device.queue.copyExternalImageToTexture(
-				{ source },
+			uploadImage(
+				this.renderer,
+				source,
 				{ texture: entry.texture, premultipliedAlpha: false },
 				[width, height],
 			);

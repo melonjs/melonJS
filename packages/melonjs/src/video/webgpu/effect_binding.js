@@ -16,6 +16,8 @@
  */
 
 import { ME_LAYOUT } from "../effects/local_space.js";
+import { uploadImage } from "./texture/canvascopies.ts";
+import { createCompressedTexture } from "./texture/compressed.js";
 
 /**
  * round up to a power-of-two alignment
@@ -243,28 +245,72 @@ function residentTexture(renderer, gpu, name, entry) {
 		if (typeof resident !== "undefined") {
 			renderer.retireTexture(resident.texture);
 		}
-		const width = entry.image.width || 1;
-		const height = entry.image.height || 1;
-		const texture = renderer.device.createTexture({
-			label: "melonJS effect texture",
-			size: [width, height],
-			format: "rgba8unorm",
-			usage:
-				GPUTextureUsage.TEXTURE_BINDING |
-				GPUTextureUsage.COPY_DST |
-				GPUTextureUsage.RENDER_ATTACHMENT,
-		});
-		renderer.device.queue.copyExternalImageToTexture(
-			{ source: entry.image },
-			// effect inputs keep raw texel values (GL parity: uploaded with
-			// premultiply OFF)
-			{ texture, premultipliedAlpha: false },
-			[width, height],
-		);
+		let texture;
+		if (entry.image.compressed === true) {
+			texture = createCompressedTexture(renderer.device, entry.image);
+		} else {
+			const width = entry.image.width || 1;
+			const height = entry.image.height || 1;
+			texture = renderer.device.createTexture({
+				label: "melonJS effect texture",
+				size: [width, height],
+				format: "rgba8unorm",
+				usage:
+					GPUTextureUsage.TEXTURE_BINDING |
+					GPUTextureUsage.COPY_DST |
+					GPUTextureUsage.RENDER_ATTACHMENT,
+			});
+			uploadImage(
+				renderer,
+				entry.image,
+				// effect inputs keep raw texel values (GL parity: uploaded with
+				// premultiply OFF)
+				{ texture, premultipliedAlpha: false },
+				[width, height],
+			);
+		}
 		resident = { entry, version, texture, view: texture.createView() };
 		gpu.residentTextures.set(name, resident);
+		// it was made with the last one
+		gpu.invalidateBindGroup();
 	}
 	return resident;
+}
+
+/**
+ * The state of an effect on this device, made on first use.
+ * @ignore
+ * @internal
+ */
+function effectGPU(renderer, effect, realization) {
+	if (
+		realization.gpu === null ||
+		realization.gpu.epoch !== renderer.pipelineCache.epoch
+	) {
+		buildEffectGPU(renderer, effect, realization);
+	}
+	return realization.gpu;
+}
+
+/**
+ * Upload the textures of an effect that changed, as they are now: a canvas may
+ * be painted again before what is drawn with it is flushed.
+ * @param {import("./webgpu_renderer.js").default} renderer - the renderer
+ * @param {import("../effects/shadereffect.js").default} effect - the effect
+ * @ignore
+ * @internal
+ */
+export function uploadEffectTextures(renderer, effect) {
+	const realization = effect.wgslRealization;
+	if (!realization?.valid || !(effect._extraTextures?.size > 0)) {
+		return;
+	}
+	const gpu = effectGPU(renderer, effect, realization);
+	for (const [name, entry] of effect._extraTextures) {
+		if (entry.live !== true) {
+			residentTexture(renderer, gpu, name, entry);
+		}
+	}
 }
 
 /**
@@ -283,13 +329,7 @@ export function prepareEffectBinding(renderer, effect) {
 	if (typeof realization === "undefined" || !realization.valid) {
 		return null;
 	}
-	if (
-		realization.gpu === null ||
-		realization.gpu.epoch !== renderer.pipelineCache.epoch
-	) {
-		buildEffectGPU(renderer, effect, realization);
-	}
-	const gpu = realization.gpu;
+	const gpu = effectGPU(renderer, effect, realization);
 	if (!gpu.hasEffectGroup) {
 		return {
 			key: gpu.key,

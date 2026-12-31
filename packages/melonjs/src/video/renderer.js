@@ -1293,11 +1293,19 @@ export default class Renderer {
 
 	/**
 	 * return the list of supported compressed texture formats.
-	 * The base implementation returns null for all formats (no GPU
+	 * It depends on the GPU and on the renderer: WebGPU has no PVRTC, and
+	 * Canvas has none of them. The base implementation returns null for all formats (no GPU
 	 * compressed texture support). The WebGL and WebGPU renderers
 	 * override this with the backend-specific extension /
 	 * feature query.
-	 * @returns {Object} an object with one key per extension family, each value is the backend's compressed-texture handle or null
+	 * @returns {Record<"astc" | "bptc" | "s3tc" | "s3tc_srgb" | "pvrtc" | "etc1" | "etc2", object | null>} an object with one key per extension family, each value is the backend's compressed-texture handle or null
+	 * @example
+	 * if (app.renderer.getSupportedCompressedTextureFormats().astc) {
+	 *     // this device reads ASTC textures
+	 * }
+	 * @example
+	 * // not needed to load one: the first this device can read is taken
+	 * loader.preload([{ name: "hero", type: "image", src: ["hero.ktx", "hero.dds", "hero.png"] }]);
 	 */
 	getSupportedCompressedTextureFormats() {
 		return {
@@ -1313,7 +1321,7 @@ export default class Renderer {
 
 	/**
 	 * return true if the given compressed texture format is supported
-	 * @param {number} format - a WebGL compressed texture format constant
+	 * @param {number} format - a WebGL compressed texture format constant, such as `0x93b0` for ASTC 4x4
 	 * @returns {boolean}
 	 */
 	hasSupportedCompressedFormats(format) {
@@ -1330,6 +1338,19 @@ export default class Renderer {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Why a compressed texture cannot be used with this renderer.
+	 * @param {CompressedImage} texture - the texture
+	 * @returns {string|undefined} the reason, undefined if it can
+	 * @ignore
+	 * @internal
+	 */
+	_whyNotCompressed(texture) {
+		return this.hasSupportedCompressedFormats(texture.format)
+			? undefined
+			: `0x${texture.format.toString(16)}`;
 	}
 
 	/**

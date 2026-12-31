@@ -264,6 +264,43 @@ fn apply(color : vec4f, uv : vec2f) -> vec4f {
 			effect.destroy();
 		});
 
+		it("as an effect's texture, twice in one frame", async (ctx) => {
+			const r = getRenderer(ctx);
+			const target = painted("#ff0000");
+			const image = painted("#ffffff");
+			const effect = new ShaderEffect(r, {
+				glsl: `uniform sampler2D uPic;
+					vec4 apply(vec4 color, vec2 uv) { return texture2D(uPic, uv); }`,
+				wgsl: `@group(3) @binding(1) var uPic : texture_2d<f32>;
+					@group(3) @binding(2) var uPicSampler : sampler;
+					fn apply(color : vec4f, uv : vec2f) -> vec4f { return textureSample(uPic, uPicSampler, uv); }`,
+			});
+			effect.setTexture("uPic", target.canvas);
+			const draw = (x) => {
+				r.save();
+				r.customShader = effect;
+				r.drawImage(image.canvas, x, 0);
+				r.restore();
+			};
+			for (const [first, second] of [
+				[RED, GREEN],
+				[GREEN, RED],
+			]) {
+				r.clear();
+				paint(target, `rgb(${first})`);
+				target.invalidate(r);
+				draw(0);
+				paint(target, `rgb(${second})`);
+				target.invalidate(r);
+				draw(64);
+				r.flush();
+				const drawn = await grabFrame(r);
+				expect(rgbAt(drawn, 20, 20)).toEqual(first);
+				expect(rgbAt(drawn, 84, 20)).toEqual(second);
+			}
+			effect.destroy();
+		});
+
 		it("as a sky", async (ctx) => {
 			const r = getRenderer(ctx);
 			const target = painted("#ff0000", 64, 32);

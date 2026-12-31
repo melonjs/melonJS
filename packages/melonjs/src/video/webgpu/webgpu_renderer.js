@@ -46,7 +46,10 @@ import WebGPUUniformRing from "./buffer/uniformring.js";
 import { buildEffectGPU } from "./effect_binding.js";
 import WebGPUPipelineCache, { DEPTH_STENCIL_FORMAT } from "./pipeline/cache.js";
 import TileLayerGPURenderer from "./renderers/tilelayer/tilelayer.js";
-import { COMPRESSION_FEATURES } from "./texture/compressed.js";
+import {
+	COMPRESSED_FORMATS,
+	COMPRESSION_FEATURES,
+} from "./texture/compressed.js";
 import { WebGPUFrameTexture } from "./texture/frametexture.js";
 import WebGPUTextureStore from "./texture/store.js";
 
@@ -2602,7 +2605,7 @@ export default class WebGPURenderer extends GPURenderer {
 	 * emit — unsupported ones are null, so the shared
 	 * hasSupportedCompressedFormats works unchanged). PVRTC has no WebGPU
 	 * equivalent and stays null.
-	 * @returns {object} one key per extension family
+	 * @returns {Record<"astc" | "bptc" | "s3tc" | "s3tc_srgb" | "pvrtc" | "etc1" | "etc2", object | null>} one key per extension family
 	 * @override
 	 */
 	getSupportedCompressedTextureFormats() {
@@ -2622,6 +2625,12 @@ export default class WebGPURenderer extends GPURenderer {
 							COMPRESSED_RGBA_ASTC_8x5_KHR: 0x93b5,
 							COMPRESSED_RGBA_ASTC_8x6_KHR: 0x93b6,
 							COMPRESSED_RGBA_ASTC_8x8_KHR: 0x93b7,
+							COMPRESSED_RGBA_ASTC_10x5_KHR: 0x93b8,
+							COMPRESSED_RGBA_ASTC_10x6_KHR: 0x93b9,
+							COMPRESSED_RGBA_ASTC_10x8_KHR: 0x93ba,
+							COMPRESSED_RGBA_ASTC_10x10_KHR: 0x93bb,
+							COMPRESSED_RGBA_ASTC_12x10_KHR: 0x93bc,
+							COMPRESSED_RGBA_ASTC_12x12_KHR: 0x93bd,
 							COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR: 0x93d0,
 							COMPRESSED_SRGB8_ALPHA8_ASTC_5x4_KHR: 0x93d1,
 							COMPRESSED_SRGB8_ALPHA8_ASTC_5x5_KHR: 0x93d2,
@@ -2630,6 +2639,12 @@ export default class WebGPURenderer extends GPURenderer {
 							COMPRESSED_SRGB8_ALPHA8_ASTC_8x5_KHR: 0x93d5,
 							COMPRESSED_SRGB8_ALPHA8_ASTC_8x6_KHR: 0x93d6,
 							COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR: 0x93d7,
+							COMPRESSED_SRGB8_ALPHA8_ASTC_10x5_KHR: 0x93d8,
+							COMPRESSED_SRGB8_ALPHA8_ASTC_10x6_KHR: 0x93d9,
+							COMPRESSED_SRGB8_ALPHA8_ASTC_10x8_KHR: 0x93da,
+							COMPRESSED_SRGB8_ALPHA8_ASTC_10x10_KHR: 0x93db,
+							COMPRESSED_SRGB8_ALPHA8_ASTC_12x10_KHR: 0x93dc,
+							COMPRESSED_SRGB8_ALPHA8_ASTC_12x12_KHR: 0x93dd,
 						}
 					: null,
 				bptc: bc ? { COMPRESSED_RGBA_BPTC_UNORM_EXT: 0x8e8c } : null,
@@ -2676,6 +2691,23 @@ export default class WebGPURenderer extends GPURenderer {
 			this.supportedCompressedFormats = table;
 		}
 		return this.supportedCompressedFormats;
+	}
+
+	/**
+	 * WebGPU also refuses a texture that is not made of whole blocks.
+	 * @param {CompressedImage} texture - the texture
+	 * @returns {string|undefined} the reason, undefined if it can be used
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_whyNotCompressed(texture) {
+		const { width, height, format } = texture;
+		const block = COMPRESSED_FORMATS.get(format);
+		if (block && (width % block.blockW > 0 || height % block.blockH > 0)) {
+			return `with WebGPU, its size, ${width}x${height}, has to be a multiple of ${block.blockW}x${block.blockH}`;
+		}
+		return super._whyNotCompressed(texture);
 	}
 
 	/**

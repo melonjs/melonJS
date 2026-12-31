@@ -28,6 +28,8 @@
 - Input: a key that `bindKey()` moves to another action while it is held no longer leaves the old action pressed (thanks @hyunseo1290j-commits)
 - Loader: a map, video, SVG or compressed texture loads from a url with a query string or a fragment, such as `level.tmj?v=2` (thanks @Miaoutch)
 - Loader: a `.pvr` texture in DXT5 (BC3) and a `.pkm` texture with a single channel (R11 EAC) load. They were refused (thanks @Jivhesh)
+- Loader: with WebGPU, ASTC textures with blocks of 10x5 to 12x12 load, as with WebGL. They were refused
+- Loader: with WebGPU, a compressed texture whose size is not a multiple of its blocks is refused with the reason, and the next `src` of its list is loaded. It failed when drawn
 - Mesh: with a shader effect it cannot use, a mesh is drawn with its normal shading. With WebGL it was not seen at all
 - ParticleEmitter: the spawn area of a rotated or scaled emitter turns and grows with it, once. It ignored the rotation, and counted the scale twice (thanks @Andres-devp)
 - ParticleEmitter: particles that start at a scale of 0 grow to their end scale. They were never seen (thanks @Andres-devp)
@@ -37,6 +39,7 @@
 - Renderer: with WebGL and WebGPU, `lineJoin` works as with Canvas: `"miter"`, now the default there too, `"round"` or `"bevel"`. Set it to `"round"` for the rounded corners thick rectangles and polygons had
 - Renderer: with WebGL and WebGPU, `setLineDash()` also applies to rectangles, rounded rectangles, ellipses and arcs, and starts again with each part of a path. They were drawn with a solid line
 - Renderer: with WebGPU in Safari, gradients that move or change size no longer flicker, showing the colors of another one
+- Renderer: with WebGPU in Safari, a `Text`, or any canvas, changed and drawn several times in a frame no longer flickers, showing what it was changed to later
 - Renderer: with WebGL and WebGPU, a small gradient drawn scaled up has its true colors, as with Canvas. They came out coarse
 - Renderer: circles, rounded corners and the curves of a path stay round when scaled up, or under a camera that zooms in. They showed their corners
 - Renderer: with WebGL and WebGPU, a path is filled with a gradient. It was filled with black
@@ -50,6 +53,8 @@
 - Renderer: with WebGPU, those blend modes are prepared behind the loading screen, as with WebGL. Their first draw did it
 - Renderer: with WebGPU, `getBlendMode()` gives the mode that was set. It gave `"additive"` for `"add"` and `"lighter"`
 - Renderer: with WebGPU, a sprite in a blend mode such as `"difference"` and with several post effects is drawn. It was not seen
+- ShaderEffect: with WebGPU, a canvas given to `setTexture()` and painted again between two draws shows in each what was on it then. Both showed the last one
+- ShaderEffect, Sprite: with WebGPU, a compressed texture works in `setTexture()` and as a `normalMap`, as with WebGL. It threw an error
 - State: `state.pause()` called during a `state.freeze()` is kept. The game ran again when the freeze ended (thanks @seifeddineamireche)
 - Text: `setFont()`, `bold()` and `italic()` on a label that has its text measure it again. A larger font was cut off (thanks @Andres-devp)
 - TextureAtlas: an Aseprite tag set to reverse or ping-pong plays that way. Every tag played forward (thanks @Miaoutch)
