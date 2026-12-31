@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.1 - _unreleased_
+## 1.3.1 - _2026-12-31_
 
 ### Fixed
 - Tiled: a rectangle with no width or no height, such as the one a single click makes, gets a body 1 pixel thick. It crashed Rapier, and the level did not load
