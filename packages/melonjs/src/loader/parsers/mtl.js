@@ -134,6 +134,11 @@ function readColor(parts) {
 	return [r, Number.isNaN(g) ? r : g, Number.isNaN(b) ? r : b];
 }
 
+function readNumber(token, integer = false) {
+	const value = integer ? parseInt(token, 10) : parseFloat(token);
+	return Number.isFinite(value) ? value : undefined;
+}
+
 /**
  * Parse a Wavefront MTL file into material data.
  * Supports: `newmtl`, `Kd` (diffuse color), `Ke` (emissive color), `Ks`/`Ns`
@@ -190,6 +195,7 @@ export function parseMTL(text, basePath) {
 			case "newmtl": {
 				if (!parts[1]) {
 					console.warn("MTL: newmtl missing material name, skipping");
+					current = null;
 					break;
 				}
 				// a name may contain spaces, and `usemtl` in the OBJ keeps them
@@ -262,7 +268,7 @@ export function parseMTL(text, basePath) {
 			case "illum":
 				// illumination model, read but not obeyed
 				if (current) {
-					current.illum = parseInt(parts[1], 10);
+					current.illum = readNumber(parts[1], true) ?? current.illum;
 				}
 				break;
 
@@ -278,7 +284,7 @@ export function parseMTL(text, basePath) {
 				// highlight is. 0 means none, which is why Ks alone is not
 				// enough to turn specular on
 				if (current) {
-					current.Ns = parseFloat(parts[1]);
+					current.Ns = readNumber(parts[1]) ?? current.Ns;
 				}
 				break;
 
@@ -287,28 +293,32 @@ export function parseMTL(text, basePath) {
 				// (and `Pm`) for every material, so these are already in the
 				// assets people bring to the engine
 				if (current) {
-					current.Pr = parseFloat(parts[1]);
+					current.Pr = readNumber(parts[1]) ?? current.Pr;
 				}
 				break;
 
 			case "Pm":
 				// PBR extension: metalness
 				if (current) {
-					current.Pm = parseFloat(parts[1]);
+					current.Pm = readNumber(parts[1]) ?? current.Pm;
 				}
 				break;
 
 			case "d":
 				if (current) {
 					// `-halo` fades it toward the middle, which is not shaded
-					current.d = parseFloat(parts[1] === "-halo" ? parts[2] : parts[1]);
+					current.d =
+						readNumber(parts[1] === "-halo" ? parts[2] : parts[1]) ?? current.d;
 				}
 				break;
 
 			case "Tr":
 				// Tr is inverse of d (transparency = 1 - opacity)
 				if (current) {
-					current.d = 1.0 - parseFloat(parts[1]);
+					const value = readNumber(parts[1]);
+					if (value !== undefined) {
+						current.d = 1.0 - value;
+					}
 				}
 				break;
 

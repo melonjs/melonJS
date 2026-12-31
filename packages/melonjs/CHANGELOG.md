@@ -3,6 +3,7 @@
 ## [20.26.1] (melonJS 2) - _unreleased_
 
 ### Fixed
+- Loader: a nameless `newmtl` no longer writes following lines into the previous material, and missing or invalid `illum`, `Ns`, `Pr`, `Pm`, `d` or `Tr` values keep the current value instead of storing `NaN`
 - Sprite, Sprite3d: `pause()` in an animation callback holds that frame, also in a long tick, and `stop()` goes back to the first one. The animation went on, or held its last frame (thanks @Andres-devp)
 - Loader: an SVG image loads from a data URI, a `blob:` url or an address without `.svg` (thanks @Andres-devp)
 - Loader: a video that failed to load is fetched again the next time. It counted as loaded, and never played; `getVideo()` now gives `null` for it (thanks @Andres-devp)
