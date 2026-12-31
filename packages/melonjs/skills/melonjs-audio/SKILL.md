@@ -569,6 +569,8 @@ preload when a clip cannot be loaded after its retries: the error reaches the
 loader, so `await loader.preload(...)` rejects and your `catch` runs, and the
 reason is logged (`failed loading <name>: <reason>`). A file that is not audio,
 or a format no codec here plays, is not retried: it would fail the same way.
+A game that catches the error can go on: playing that clip is silent, and
+loading it again (`loader.load(asset)`, or its bundle) fetches it again.
 Turn the flag off and the engine mutes audio, warns
 (`failed loading <name>: <reason>, disabling audio`) and lets the load *continue* — the
 preload finishes and the game reaches the next scene without sound.

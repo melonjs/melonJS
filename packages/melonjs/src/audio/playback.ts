@@ -9,6 +9,7 @@
 import { warnOnce } from "../lang/console.ts";
 import { clamp } from "../math/math.ts";
 import { isDataUrl } from "../utils/string.ts";
+import { unload } from "./audio.ts";
 import { Sound } from "./backend/core.ts";
 import { failureOf } from "./backend/errors.ts";
 import type { SpatialSound } from "./backend/spatial.ts";
@@ -20,7 +21,9 @@ import {
 } from "./spatial.ts";
 import {
 	state as audioState,
+	failedClips,
 	getSoundOrThrow,
+	hasClip,
 	soundLoadError,
 	stopAllPlayback,
 	stopOnAudioError,
@@ -60,9 +63,11 @@ export function load(
 	// re-preloading a manifest (e.g. re-entering a stage that preloads) used
 	// to silently replace the Sound and leak the old instance's decoded
 	// buffers / HTML5 nodes. Unload first to genuinely reload a clip.
-	if (typeof audioState.tracks[sound.name] !== "undefined") {
+	if (hasClip(sound.name)) {
 		return 0;
 	}
+	// one that failed to load makes way for the new attempt
+	unload(sound.name);
 	const urls: string[] = [];
 	if (audioState.audioExts.length === 0) {
 		throw new Error(
@@ -80,7 +85,7 @@ export function load(
 	}
 
 	// the spatial plugin augments every instance via its onSoundCreate hook
-	audioState.tracks[sound.name] = new Sound({
+	const clip = new Sound({
 		src: urls,
 		// the clip's own level, not the global volume: that one is the master
 		// gain (and the HTML5 multiplier), which every sound already goes
@@ -118,7 +123,15 @@ export function load(
 			? { xhr: { withCredentials: settings.withCredentials } }
 			: {}),
 		onloaderror(_id: number | null, message: string, error?: unknown) {
-			soundLoadError(sound.name, onerrorcb, stopOnAudioError, onloadcb, {
+			const onfailed = () => {
+				// this one, and not whichever has its name by now. Nor one that
+				// had loaded and breaks later: the game is using it
+				if (clip.state() !== "loaded") {
+					failedClips.add(clip);
+				}
+				onerrorcb?.();
+			};
+			soundLoadError(sound.name, onfailed, stopOnAudioError, onloadcb, {
 				message,
 				error,
 			});
@@ -142,6 +155,7 @@ export function load(
 			}
 		},
 	}) as SpatialSound;
+	audioState.tracks[sound.name] = clip;
 
 	// `preload: false` asks the backend NOT to fetch anything now, so neither
 	// `onload` nor `onloaderror` will ever fire — a preload manifest waiting on
