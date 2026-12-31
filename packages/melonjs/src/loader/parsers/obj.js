@@ -282,9 +282,13 @@ export function parseOBJ(text) {
 	// parse lines and build geometry in a single pass
 	const lines = text.split("\n");
 	for (let i = 0; i < lines.length; i++) {
-		const line = lines[i].trim();
+		let line = lines[i].trim();
 		if (line.length === 0 || line[0] === COMMENT_CHAR) {
 			continue;
+		}
+		// a backslash at its end joins the next line to this one
+		while (line.endsWith("\\") && i + 1 < lines.length) {
+			line = line.slice(0, -1) + " " + lines[++i].trim();
 		}
 
 		const first = line[0];
