@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { loader } from "../src/index.js";
 import { videoList } from "../src/loader/cache.js";
 import { preloadVideo } from "../src/loader/parsers/video.js";
 
@@ -94,5 +95,61 @@ describe("video parser wiring", () => {
 		const el = videoList["vp-auto"];
 		expect(typeof el.oncanplay).toBe("function");
 		expect(el.onloadedmetadata).toBe(null);
+	});
+});
+
+describe("a video that fails to load", () => {
+	it("is not kept, so that loading it again tries again", async () => {
+		for (const src of [
+			// a file that is not there
+			"/data/video/missing.webm",
+			// one that is not a video
+			WEBM_DATA_URL,
+			// a format no browser plays: refused before anything is fetched
+			"/data/video/clip.xyz",
+		]) {
+			const asset = { name: "vf-asset", type: "video", src };
+			for (let attempt = 0; attempt < 2; attempt++) {
+				await expect(loader.load(asset), src).rejects.toBeDefined();
+				expect(loader.getVideo("vf-asset"), src).toBe(null);
+			}
+		}
+	});
+
+	it("leaves its bundle not loaded, and loading the bundle again tries again", async () => {
+		loader.setBundle("vf-bundle", [
+			{ name: "vf-intro", type: "video", src: "/data/video/missing.webm" },
+		]);
+		for (let attempt = 0; attempt < 2; attempt++) {
+			await expect(loader.load("vf-bundle")).rejects.toThrow(
+				"Failed loading resource",
+			);
+			expect(loader.isLoaded("vf-bundle")).toBe(false);
+		}
+	});
+
+	it("does not take away a video that loaded and breaks later", () => {
+		for (const [name, autoplay, ready] of [
+			["vp-later", false, "loadedmetadata"],
+			["vp-later-auto", true, "canplay"],
+		]) {
+			let errors = 0;
+			preloadVideo(
+				{ name, type: "video", src: "/data/video/missing.webm", autoplay },
+				noop,
+				() => {
+					errors++;
+				},
+				{},
+			);
+			const el = videoList[name];
+			el.dispatchEvent(new Event(ready));
+			el.dispatchEvent(new Event("error"));
+			expect(errors).toBe(1);
+			expect(videoList[name]).toBe(el);
+			// nothing more to hear from the missing file
+			el.onerror = null;
+			delete videoList[name];
+		}
 	});
 });
