@@ -196,6 +196,14 @@ describe("utils", () => {
 			expect(utils.string.isNumeric("+123")).toEqual(true);
 		});
 
+		it("toHex", () => {
+			expect(utils.string.toHex("melon")).toEqual("6d656c6f6e");
+			// with one digit each, these two read as "a9", a copyright sign
+			expect(utils.string.toHex("\n\t")).toEqual("0a09");
+			expect(utils.string.toHex("\0")).toEqual("00");
+			expect(utils.string.toHex("")).toEqual("");
+		});
+
 		it("isDataUrl", () => {
 			// valid urls
 			expect(
