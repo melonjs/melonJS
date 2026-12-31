@@ -1011,6 +1011,54 @@ describe("loader", () => {
 		});
 	});
 
+	describe("an SVG image whose url does not end with .svg", () => {
+		// "é" is two bytes in UTF-8: the text is decoded as such, not per byte
+		const svg =
+			'<svg xmlns="http://www.w3.org/2000/svg" width="12" height="7"><title>é</title><rect width="12" height="7" fill="#f00"/></svg>';
+		const base64 = btoa(String.fromCharCode(...new TextEncoder().encode(svg)));
+
+		const expectRedSVG = async (src) => {
+			const asset = { name: "svg-no-ext", type: "image", src };
+			await loader.load(asset);
+			const image = loader.getImage("svg-no-ext");
+			expect(image).toBeInstanceOf(HTMLImageElement);
+			expect([image.width, image.height]).toEqual([12, 7]);
+			const context = document.createElement("canvas").getContext("2d");
+			context.drawImage(image, 0, 0);
+			expect([...context.getImageData(6, 3, 1, 1).data]).toEqual([
+				255, 0, 0, 255,
+			]);
+			expect(loader.unload(asset)).toBe(true);
+		};
+
+		it("loads from a data URI, in base64 or percent-encoded", async () => {
+			await expectRedSVG(`data:image/svg+xml;base64,${base64}`);
+			await expectRedSVG(`data:image/svg+xml,${encodeURIComponent(svg)}`);
+			await expectRedSVG(
+				`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
+			);
+		});
+
+		it("loads from a blob url", async () => {
+			const url = URL.createObjectURL(
+				new Blob([svg], { type: "image/svg+xml" }),
+			);
+			await expectRedSVG(url);
+			URL.revokeObjectURL(url);
+		});
+
+		it("still fails when it is not a valid SVG", async () => {
+			await expect(
+				loader.load({
+					name: "svg-broken",
+					type: "image",
+					src: "data:image/svg+xml,<svg",
+				}),
+			).rejects.toBeDefined();
+			expect(loader.getImage("svg-broken")).toBe(null);
+		});
+	});
+
 	describe("promise form (await)", () => {
 		it("preload() resolves as a Promise, and the callback still fires too", async () => {
 			let cbFired = false;
