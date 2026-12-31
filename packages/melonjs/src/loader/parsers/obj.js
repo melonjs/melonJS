@@ -212,7 +212,7 @@ export function parseOBJ(text) {
 			return NO_UV;
 		}
 		const second = part.indexOf(SLASH_CHAR, slashIdx + 1);
-		if (second === -1) {
+		if (second === -1 || second + 1 >= part.length) {
 			return NO_UV;
 		}
 		return readIndex(
@@ -230,7 +230,11 @@ export function parseOBJ(text) {
 	 * @internal
 	 */
 	function parseUVIndex(part, slashIdx) {
-		if (slashIdx !== -1 && part[slashIdx + 1] !== SLASH_CHAR) {
+		if (
+			slashIdx !== -1 &&
+			slashIdx + 1 < part.length &&
+			part[slashIdx + 1] !== SLASH_CHAR
+		) {
 			return readIndex(
 				part.substring(slashIdx + 1),
 				texcoords.length / UV_STRIDE,
