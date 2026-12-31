@@ -1,5 +1,7 @@
 # Changelog
 
+## [20.26.1] (melonJS 2) - _unreleased_
+
 ## [20.26.0] (melonJS 2) - _2026-12-31_
 
 **Highlights:** games start sooner and run faster: shaders compile in about a third less time on a first visit, and texts, gradients and moving 3D scenery cost far less per frame. With WebGPU in Safari, texts and gradients no longer flicker, and lines and shapes now look the same on every renderer. Half of the 40 fixes come from the community: thank you!
