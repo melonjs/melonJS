@@ -137,6 +137,11 @@ export default class FrameAnimation {
 		 * @internal
 		 */
 		this._selections = 0;
+
+		// whether `rewind()` was called since the last step: a stop from a
+		// callback of `update()` leaves no last frame to hold, nor a next
+		// animation to chain to
+		this._rewound = false;
 	}
 
 	/**
@@ -316,6 +321,9 @@ export default class FrameAnimation {
 								return false;
 							}
 						}
+						if (this._rewound) {
+							return false;
+						}
 						this.setCurrentAnimation(next, null, true);
 					};
 				} else if (opts.loop === false) {
@@ -485,9 +493,7 @@ export default class FrameAnimation {
 	 * {@link Sprite#stop} — the host still handles any video / pause concerns).
 	 */
 	rewind() {
-		// called from a callback of `update()`, it replaces what was playing:
-		// there is no last frame to hold
-		this._selections++;
+		this._rewound = true;
 		this.resetTimer();
 		if (this.current.name !== undefined && this.current.length > 0) {
 			this.setAnimationFrame(0);
@@ -523,6 +529,7 @@ export default class FrameAnimation {
 				this.dt -= duration;
 				// what was playing, to tell whether a callback below replaced it
 				const playing = this._selections;
+				this._rewound = false;
 				const onFrame = this.onFrame;
 
 				// a one-frame animation stays on its frame: each elapsed delay
@@ -557,8 +564,11 @@ export default class FrameAnimation {
 						}
 						// (nor is there a last frame to hold for one it selected)
 						if (keepPlaying === false && this._selections === playing) {
-							// Reset to last frame (already there for a one-frame one)
-							if (this.current.idx !== this.current.length - 1) {
+							if (this._rewound) {
+								// stopped: on its first frame, ready to play again
+								this._animDone = false;
+							} else if (this.current.idx !== this.current.length - 1) {
+								// Reset to last frame (already there for a one-frame one)
 								this.setAnimationFrame(this.current.length - 1);
 							}
 

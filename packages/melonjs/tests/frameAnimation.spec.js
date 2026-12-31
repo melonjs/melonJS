@@ -477,6 +477,44 @@ for (const HOST of HOSTS) {
 			expect(s.getCurrentAnimationFrame()).toBe(1);
 		});
 
+		it("stop() from onended rewinds, and onComplete is still told", () => {
+			for (const options of [{}, { loop: false }, { next: "walk" }]) {
+				const s = make();
+				let completed = 0;
+				s.onended = () => {
+					s.stop();
+				};
+				s.setCurrentAnimation("ab", {
+					...options,
+					onComplete: () => {
+						completed++;
+					},
+				});
+				s.update(200);
+				expect(completed).toBe(1);
+				expect(s.isCurrentAnimation("ab")).toBe(true);
+				expect(s.getCurrentAnimationFrame()).toBe(0);
+				// it plays again from there
+				s.play();
+				s.update(100);
+				expect(s.getCurrentAnimationFrame()).toBe(1);
+			}
+		});
+
+		it("stop() from onComplete wins over the next animation", () => {
+			const s = make();
+			s.setCurrentAnimation("ab", {
+				next: "walk",
+				onComplete: () => {
+					s.stop();
+				},
+			});
+			s.update(200);
+			expect(s.isCurrentAnimation("ab")).toBe(true);
+			expect(s.getCurrentAnimationFrame()).toBe(0);
+			expect(s.animationpause).toBe(true);
+		});
+
 		// ── reverseAnimation + dt accessor ───────────────────────────────────
 
 		it("reverseAnimation reverses the frame order", () => {
