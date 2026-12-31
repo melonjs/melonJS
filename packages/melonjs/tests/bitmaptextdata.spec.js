@@ -9,7 +9,7 @@ import BitmapTextData from "../src/renderable/text/bitmaptextdata.ts";
  * Node). Format-specific quirks are covered separately below.
  */
 
-// the eight glyph fields, in the positional order the text (.fnt) parser expects
+// the eight glyph fields, in the order the AngelCode tool writes them
 const CHAR_FIELDS = [
 	"id",
 	"x",
@@ -68,9 +68,9 @@ ${charLines}
   </chars>${kernBlock}
 </font>`;
 	}
-	// text (.fnt) — padding is mandatory in this flavour
+	// text (.fnt)
 	const lines = [
-		`info face="t" size=10 bold=0 italic=0 padding=${padding ?? "0,0,0,0"} spacing=0,0`,
+		`info face="t" size=10 bold=0 italic=0${padding ? ` padding=${padding}` : ""} spacing=0,0`,
 		"common lineHeight=12 base=10 scaleW=64 scaleH=64 pages=1 packed=0",
 		'page id=0 file="t.png"',
 		`chars count=${chars.length}`,
@@ -180,6 +180,13 @@ for (const format of ["text", "xml"]) {
 			});
 			expect(g).toBeDefined();
 			expect(g.id).toBe(8364);
+		});
+
+		it("defaults all padding to 0 when it is left out", () => {
+			const d = font({ padding: null, chars: [{ id: 65, width: 6 }] });
+			expect([d.padTop, d.padRight, d.padBottom, d.padLeft]).toEqual([
+				0, 0, 0, 0,
+			]);
 		});
 
 		it("maps padding in AngelCode order: up, right, down, left", () => {

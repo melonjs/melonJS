@@ -319,7 +319,8 @@ export function parseOBJ(text) {
 					parseFloat(parts[3]),
 				);
 			} else if (parts[0] === TEXCOORD_PREFIX) {
-				texcoords.push(parseFloat(parts[1]), 1.0 - parseFloat(parts[2]));
+				// the second number is optional, 0 when it is left out
+				texcoords.push(parseFloat(parts[1]), 1.0 - (parseFloat(parts[2]) || 0));
 			} else if (parts[0] === NORMAL_PREFIX) {
 				// stored raw: the Y/Z axis bridge is applied at draw through
 				// the model matrix (`mat3(uModelMatrix) * aNormal`), exactly

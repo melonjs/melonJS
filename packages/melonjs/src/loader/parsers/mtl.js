@@ -66,6 +66,7 @@ const MAP_OPTIONS = new Map([
 	// these take a word, not a number ("on"/"off", a channel letter, a type
 	// name), so their value count is exact rather than a maximum
 	["-clamp", [1, false]],
+	["-cc", [1, false]],
 	["-blendu", [1, false]],
 	["-blendv", [1, false]],
 	["-imfchan", [1, false]],
@@ -73,18 +74,19 @@ const MAP_OPTIONS = new Map([
 ]);
 
 /**
- * The filename off a `map_*` line, with any leading option flags removed.
+ * The path of the file of a `map_*` line, with any leading option flags removed.
  *
  * The filename is everything that survives, rejoined — a path may contain
  * spaces, so it cannot simply be the last token. Only KNOWN flags are
  * consumed, so a filename that happens to start with a dash ends the scan
  * rather than being eaten.
  * @param {string[]} parts - the whitespace-split line, keyword included
- * @returns {string} the filename, or an empty string if the line carried none
+ * @param {string} basePath - the folder of the MTL file, which it is relative to
+ * @returns {string|undefined} its path, or undefined if the line carried none
  * @ignore
  * @internal
  */
-function mapFilename(parts) {
+function mapPath(parts, basePath) {
 	let i = 1;
 	while (i < parts.length) {
 		const option = MAP_OPTIONS.get(parts[i]);
@@ -104,7 +106,8 @@ function mapFilename(parts) {
 			taken += 1;
 		}
 	}
-	return parts.slice(i).join(" ");
+	const file = parts.slice(i).join(" ");
+	return file === "" ? undefined : basePath + file;
 }
 
 /**
@@ -297,7 +300,8 @@ export function parseMTL(text, basePath) {
 
 			case "d":
 				if (current) {
-					current.d = parseFloat(parts[1]);
+					// `-halo` fades it toward the middle, which is not shaded
+					current.d = parseFloat(parts[1] === "-halo" ? parts[2] : parts[1]);
 				}
 				break;
 
@@ -310,8 +314,7 @@ export function parseMTL(text, basePath) {
 
 			case "map_Kd":
 				if (current) {
-					// resolve texture path relative to MTL file location
-					current.map_Kd = basePath + mapFilename(parts);
+					current.map_Kd = mapPath(parts, basePath) ?? current.map_Kd;
 				}
 				break;
 
@@ -329,11 +332,7 @@ export function parseMTL(text, basePath) {
 				// the same keyword with the capital the exporters actually
 				// write; the format is case-sensitive, so it needs saying.
 				if (current) {
-					// a line whose options consumed everything names no file
-					const file = mapFilename(parts);
-					if (file !== "") {
-						current.map_bump = basePath + file;
-					}
+					current.map_bump = mapPath(parts, basePath) ?? current.map_bump;
 				}
 				break;
 
@@ -341,7 +340,7 @@ export function parseMTL(text, basePath) {
 				// per-texel opacity, driving the mesh alpha cutout per pixel
 				// rather than per material
 				if (current) {
-					current.map_d = basePath + mapFilename(parts);
+					current.map_d = mapPath(parts, basePath) ?? current.map_d;
 				}
 				break;
 		}

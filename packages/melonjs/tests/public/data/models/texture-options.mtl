@@ -1,0 +1,6 @@
+# values the format allows, and few files have
+newmtl corrected
+map_Kd -cc on multitex-a.png
+newmtl faded
+d -halo 0.5
+map_Kd
