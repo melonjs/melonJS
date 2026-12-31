@@ -21,6 +21,7 @@ import {
 } from "./spatial.ts";
 import {
 	state as audioState,
+	failedClips,
 	getSoundOrThrow,
 	hasClip,
 	soundLoadError,
@@ -84,7 +85,7 @@ export function load(
 	}
 
 	// the spatial plugin augments every instance via its onSoundCreate hook
-	audioState.tracks[sound.name] = new Sound({
+	const clip = new Sound({
 		src: urls,
 		// the clip's own level, not the global volume: that one is the master
 		// gain (and the HTML5 multiplier), which every sound already goes
@@ -122,7 +123,15 @@ export function load(
 			? { xhr: { withCredentials: settings.withCredentials } }
 			: {}),
 		onloaderror(_id: number | null, message: string, error?: unknown) {
-			soundLoadError(sound.name, onerrorcb, stopOnAudioError, onloadcb, {
+			const onfailed = () => {
+				// this one, and not whichever has its name by now. Nor one that
+				// had loaded and breaks later: the game is using it
+				if (clip.state() !== "loaded") {
+					failedClips.add(clip);
+				}
+				onerrorcb?.();
+			};
+			soundLoadError(sound.name, onfailed, stopOnAudioError, onloadcb, {
 				message,
 				error,
 			});
@@ -146,6 +155,7 @@ export function load(
 			}
 		},
 	}) as SpatialSound;
+	audioState.tracks[sound.name] = clip;
 
 	// `preload: false` asks the backend NOT to fetch anything now, so neither
 	// `onload` nor `onloaderror` will ever fire — a preload manifest waiting on

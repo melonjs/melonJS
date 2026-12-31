@@ -165,11 +165,6 @@ export const soundLoadError = function (
 			// which for a promise-based preload is the reject: that is what a
 			// caller actually catches, and it is unchanged.
 			console.error(errmsg);
-			const sound = state.tracks[sound_name];
-			// not one that had loaded and breaks later: the game is using it
-			if (sound !== undefined && sound.state() !== "loaded") {
-				failedClips.add(sound);
-			}
 			onerror_cb?.();
 		}
 	} else {

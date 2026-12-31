@@ -724,6 +724,21 @@ describe("audio: a clip that failed to load", () => {
 		}
 	});
 
+	it("does not pass its failure on to the clip loaded after it", async () => {
+		const asset = { name: "af-again", type: "audio", src: WORKING };
+		// unloaded while it decodes, which it reports as a failure, and only
+		// once the next one, longer to decode, has taken its name
+		const first = outcomeOf(asset);
+		audio.unload("af-again");
+		const second = outcomeOf({ ...asset, src: makeSilentWavDataUrl(300) });
+		expect(await first).toBe("failed");
+		expect(await second).toBe("loaded");
+		expect(isListed("af-again")).toBe(true);
+		const clip = state.tracks["af-again"];
+		await loader.load(asset);
+		expect(state.tracks["af-again"]).toBe(clip);
+	}, 30000);
+
 	it("can still be played, silently, by a game that goes on without it", async () => {
 		const asset = { name: "af-silent", type: "audio", src: BROKEN };
 		expect(await outcomeOf(asset)).toBe("failed");
