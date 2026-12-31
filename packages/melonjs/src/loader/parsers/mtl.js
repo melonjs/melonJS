@@ -134,8 +134,15 @@ function readColor(parts) {
 	return [r, Number.isNaN(g) ? r : g, Number.isNaN(b) ? r : b];
 }
 
-function readNumber(token, integer = false) {
-	const value = integer ? parseInt(token, 10) : parseFloat(token);
+/**
+ * Read the number of a line such as `Ns`, `d` or `illum`.
+ * @param {string} [text] - what follows the keyword
+ * @returns {number|undefined} the number, or undefined if there is none
+ * @ignore
+ * @internal
+ */
+function readNumber(text) {
+	const value = parseFloat(text);
 	return Number.isFinite(value) ? value : undefined;
 }
 
@@ -268,7 +275,7 @@ export function parseMTL(text, basePath) {
 			case "illum":
 				// illumination model, read but not obeyed
 				if (current) {
-					current.illum = readNumber(parts[1], true) ?? current.illum;
+					current.illum = readNumber(parts[1]) ?? current.illum;
 				}
 				break;
 
