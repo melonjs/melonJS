@@ -768,7 +768,6 @@ throws, the same trap as the removed `loader.onload` / `onProgress`.
 | "TMX file format not supported: tmj?v=2", or a video, an SVG or a compressed texture that fails with a query string on its url | before 20.26.0 the query was read as part of the file extension: update |
 | the loading bar starts part-full on a second preload, or never reaches the end after one asset failed (before 20.13) | the progress counters ran for the whole session; update, progress is per preload |
 | `loader.reload(src)` of a custom asset type throws `unload : unknown or invalid resource type` (before 20.13) | update: a type registered with `setParser` can now be retried |
-| a video that failed to load counts as loaded when it, or its bundle, is loaded again, and never plays | before 20.26.1 a failed video stayed in memory: update, or `loader.unload` it before loading it again |
 | `load : unknown or invalid resource type` | a custom type in the manifest before its `loader.setParser` call |
 | black or frozen screen when a stage is first entered, the profile shows your own code (noise, a canvas bake) | a costly derived asset built on stage entry — bake it inside the preload as a [custom asset type](#custom-asset-types) |
 | a custom asset preloads but the result is nowhere to be found | `onload` takes no value and the loader stores nothing for custom types — keep the result in your own module |
