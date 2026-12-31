@@ -50,6 +50,7 @@
 - TextureAtlas: an Aseprite tag set to reverse or ping-pong plays that way. Every tag played forward (thanks @Miaoutch)
 - TextureAtlas: animation frames of different heights stand on the same line at any `anchorPoint` (thanks @seifeddineamireche)
 - Tiled: a list property can hold classes and other lists in a TMX file too. They came as `undefined` (thanks @seifeddineamireche)
+- Tiled: a map with a point object, such as a spawn position, loads with the matter, planck and Rapier adapters. It threw an error. With the built-in physics, `queryAABB()` no longer returns the point wherever it looks
 - Trail, Trail3d: one whose target is removed from the game fades over its `lifetime`, and `autoDestroyOnComplete` then removes it. It faded too fast, and stayed in the world (thanks @Andres-devp)
 - Tween: `stop()` or `start()` called from `onUpdate` on the last frame is followed. `onComplete` ran and the chained tweens started anyway (thanks @hyunseo1290j-commits)
 - UISlider: a value past `max` goes to the last step. It took `max` itself, off the step (thanks @hyunseo1290j-commits)

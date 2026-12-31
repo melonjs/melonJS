@@ -12,6 +12,7 @@ import {
 	Vector2d,
 	video,
 } from "../src/index.js";
+import TMXObject from "../src/level/tiled/TMXObject.js";
 import { createShapeObject } from "../src/level/tilemap/factories/shape.js";
 import { getDefaultShape } from "../src/level/tilemap/objects.js";
 
@@ -214,6 +215,44 @@ describe("createShapeObject — TMX shape factory", () => {
 				shapes: [new Point(40, 50)],
 			});
 			expect([obj.pos.x, obj.pos.y]).toEqual([40, 50]);
+		});
+	});
+
+	// A point has no area: the matter, planck and Rapier adapters throw on a
+	// body made of one, so a map with a spawn point did not load, and the
+	// built-in one gave the point back for every queryAABB, wherever it was.
+	describe("a point drawn in Tiled", () => {
+		function pointObject() {
+			return createShapeObject(
+				new TMXObject(
+					{
+						orientation: "orthogonal",
+						tilewidth: 32,
+						tileheight: 32,
+						getRenderer: () => {
+							return { adjustPosition: () => {} };
+						},
+					},
+					{ id: 12, name: "spawn", x: 40, y: 50, point: true },
+					0,
+				),
+			);
+		}
+
+		it("has no body", () => {
+			expect(pointObject().bodyDef).toBeUndefined();
+		});
+
+		it("is not found by a queryAABB far from it", () => {
+			const spawn = pointObject();
+			app.world.addChild(spawn);
+			try {
+				app.world.update(16);
+				const found = app.world.adapter.queryAABB(new Rect(500, 400, 10, 10));
+				expect(found).not.toContain(spawn);
+			} finally {
+				app.world.removeChildNow(spawn);
+			}
 		});
 	});
 });
