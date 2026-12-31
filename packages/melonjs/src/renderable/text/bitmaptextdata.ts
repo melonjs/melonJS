@@ -31,18 +31,35 @@ const capChars: string[] = [
 	"Z",
 ];
 
+// a `name="value"` pair of the XML flavour. Bounded name/whitespace repetition
+// keeps this strictly linear (no polynomial backtracking) on arbitrary font
+// data; BMFont attribute names and the surrounding spacing are always short
+const XML_PAIR = /(\w{1,64})\s{0,8}=\s{0,8}"([^"]*)"/g;
+
+// a `name=value` pair of the text flavour, its value quoted when it is a string
+const TEXT_PAIR = /(\w{1,64})=(?:"([^"]*)"|(\S*))/g;
+
 /**
- * Gets the value from a string of pairs.
+ * The values of an element, by name: one line of the text flavour, or one tag
+ * of the XML one.
  * @ignore
  * @internal
  */
-function getValueFromPair(string: string, pattern: RegExp): string {
-	const value = string.match(pattern);
-	if (!value) {
-		throw new Error(`Could not find pattern ${pattern} in string: ${string}`);
+function readPairs(element: string, pair: RegExp): Map<string, string> {
+	const values = new Map<string, string>();
+	for (const match of element.matchAll(pair)) {
+		values.set(match[1], match[2] ?? match[3]);
 	}
+	return values;
+}
 
-	return value[0].split("=")[1];
+/**
+ * A number among the values of an element, 0 when it is not there.
+ * @ignore
+ * @internal
+ */
+function readNumber(values: Map<string, string>, name: string): number {
+	return parseFloat(values.get(name) ?? "0");
 }
 
 /**
@@ -191,59 +208,42 @@ export default class BitmapTextData {
 	}
 
 	/**
-	 * Parse the AngelCode BMFont text (.fnt) format.
+	 * Parse the AngelCode BMFont text (.fnt) format: one element a line, named
+	 * by its first word.
 	 * @ignore
 	 * @internal
 	 */
 	parseText(fontData: string) {
-		const lines = fontData.split(/\r\n|\n/);
-		const padding = fontData.match(/padding=\d+,\d+,\d+,\d+/g);
-		if (!padding) {
-			throw new Error("Padding not found in first line");
-		}
-		const paddingValues = padding[0].split("=")[1].split(",");
+		let info = new Map<string, string>();
+		let common: Map<string, string> | undefined;
+		const chars: Map<string, string>[] = [];
+		const kernings: Map<string, string>[] = [];
 
-		// AngelCode order is up, RIGHT, down, LEFT (T/R/B/L, like CSS)
-		this.padTop = parseFloat(paddingValues[0]);
-		this.padRight = parseFloat(paddingValues[1]);
-		this.padBottom = parseFloat(paddingValues[2]);
-		this.padLeft = parseFloat(paddingValues[3]);
-		this.lineHeight = parseFloat(getValueFromPair(lines[1], /lineHeight=\d+/g));
-		const baseLine = parseFloat(getValueFromPair(lines[1], /base=\d+/g));
-
-		for (let i = 4; i < lines.length; i++) {
-			const line = lines[i];
-			const characterValues = line.split(/=|\s+/);
-			if (!line || /^kernings/.test(line)) {
-				continue;
-			}
-			if (/^kerning\s/.test(line)) {
-				const first = parseFloat(characterValues[2]);
-				const second = parseFloat(characterValues[4]);
-				const amount = parseFloat(characterValues[6]);
-
-				const glyph = this.glyphFor(first);
-				if (glyph) {
-					glyph.setKerning(second, amount);
-				}
-			} else {
-				const glyph = new Glyph();
-				glyph.id = parseFloat(characterValues[2]);
-				glyph.x = parseFloat(characterValues[4]);
-				glyph.y = parseFloat(characterValues[6]);
-				glyph.width = parseFloat(characterValues[8]);
-				glyph.height = parseFloat(characterValues[10]);
-				glyph.xoffset = parseFloat(characterValues[12]);
-				glyph.yoffset = parseFloat(characterValues[14]);
-				glyph.xadvance = parseFloat(characterValues[16]);
-				this.recordGlyph(glyph, baseLine);
+		for (const line of fontData.split(/\r\n|\n/)) {
+			const element = line.trim();
+			switch (element.split(/\s/, 1)[0]) {
+				case "info":
+					info = readPairs(element, TEXT_PAIR);
+					break;
+				case "common":
+					common = readPairs(element, TEXT_PAIR);
+					break;
+				case "char":
+					chars.push(readPairs(element, TEXT_PAIR));
+					break;
+				case "kerning":
+					kernings.push(readPairs(element, TEXT_PAIR));
+					break;
 			}
 		}
+		if (common === undefined) {
+			throw new Error("Invalid BMFont text: missing `common` line.");
+		}
+		this.readFont(info, common, chars, kernings);
 	}
 
 	/**
 	 * Parse the AngelCode BMFont XML format (same data as the .fnt text form).
-	 * Padding is optional in XML exports (e.g. frostyfreeze) and defaults to 0.
 	 * @ignore
 	 * @internal
 	 */
@@ -251,57 +251,61 @@ export default class BitmapTextData {
 		// Parsed with simple regex rather than DOMParser, so it also works where
 		// no DOM is available (Node / SSR / headless). BMFont XML is a flat,
 		// attributes-only format, which makes this safe and dependency-free.
-		const attrs = (tag: string) => {
-			const out = new Map<string, string>();
-			// bounded name/whitespace repetition keeps this strictly linear (no
-			// polynomial backtracking) on arbitrary font data; BMFont attribute
-			// names and the surrounding spacing are always short
-			for (const m of tag.matchAll(/(\w{1,64})\s{0,8}=\s{0,8}"([^"]*)"/g)) {
-				out.set(m[1], m[2]);
-			}
-			return out;
+		const readAll = (tag: RegExp) => {
+			return Array.from(fontData.matchAll(tag), (match) => {
+				return readPairs(match[0], XML_PAIR);
+			});
 		};
-		const num = (o: Map<string, string>, name: string) => {
-			return parseFloat(o.get(name) ?? "0");
-		};
-
-		const commonTag = fontData.match(/<common\b[^>]*>/);
-		if (commonTag === null) {
+		const common = readAll(/<common\b[^>]*>/g).at(0);
+		if (common === undefined) {
 			throw new Error("Invalid BMFont XML: missing <common> element.");
 		}
-		const infoTag = fontData.match(/<info\b[^>]*>/);
-		const info = infoTag ? attrs(infoTag[0]) : new Map<string, string>();
-		const common = attrs(commonTag[0]);
+		this.readFont(
+			readAll(/<info\b[^>]*>/g).at(0) ?? new Map<string, string>(),
+			common,
+			readAll(/<char\b[^>]*>/g),
+			readAll(/<kerning\b[^>]*>/g),
+		);
+	}
 
-		// padding is optional in XML exports (e.g. frostyfreeze) → default to 0
-		const pad = (info.get("padding") ?? "0,0,0,0").split(",");
+	/**
+	 * Take the font from its elements, which are the same in both flavours.
+	 * @ignore
+	 * @internal
+	 */
+	readFont(
+		info: Map<string, string>,
+		common: Map<string, string>,
+		chars: Map<string, string>[],
+		kernings: Map<string, string>[],
+	) {
+		// padding is optional (frostyfreeze leaves it out) → default to 0.
 		// AngelCode order is up, RIGHT, down, LEFT (T/R/B/L, like CSS)
-		this.padTop = parseFloat(pad[0]);
-		this.padRight = parseFloat(pad[1]);
-		this.padBottom = parseFloat(pad[2]);
-		this.padLeft = parseFloat(pad[3]);
-		this.lineHeight = num(common, "lineHeight");
-		const baseLine = num(common, "base");
+		const padding = (info.get("padding") ?? "0,0,0,0").split(",");
+		this.padTop = parseFloat(padding[0]);
+		this.padRight = parseFloat(padding[1]);
+		this.padBottom = parseFloat(padding[2]);
+		this.padLeft = parseFloat(padding[3]);
+		this.lineHeight = readNumber(common, "lineHeight");
+		const baseLine = readNumber(common, "base");
 
-		for (const m of fontData.matchAll(/<char\b[^>]*>/g)) {
-			const a = attrs(m[0]);
+		for (const char of chars) {
 			const glyph = new Glyph();
-			glyph.id = num(a, "id");
-			glyph.x = num(a, "x");
-			glyph.y = num(a, "y");
-			glyph.width = num(a, "width");
-			glyph.height = num(a, "height");
-			glyph.xoffset = num(a, "xoffset");
-			glyph.yoffset = num(a, "yoffset");
-			glyph.xadvance = num(a, "xadvance");
+			glyph.id = readNumber(char, "id");
+			glyph.x = readNumber(char, "x");
+			glyph.y = readNumber(char, "y");
+			glyph.width = readNumber(char, "width");
+			glyph.height = readNumber(char, "height");
+			glyph.xoffset = readNumber(char, "xoffset");
+			glyph.yoffset = readNumber(char, "yoffset");
+			glyph.xadvance = readNumber(char, "xadvance");
 			this.recordGlyph(glyph, baseLine);
 		}
-		for (const m of fontData.matchAll(/<kerning\b[^>]*>/g)) {
-			const a = attrs(m[0]);
-			const glyph = this.glyphFor(num(a, "first"));
-			if (glyph) {
-				glyph.setKerning(num(a, "second"), num(a, "amount"));
-			}
+		for (const kerning of kernings) {
+			this.glyphFor(readNumber(kerning, "first"))?.setKerning(
+				readNumber(kerning, "second"),
+				readNumber(kerning, "amount"),
+			);
 		}
 	}
 }

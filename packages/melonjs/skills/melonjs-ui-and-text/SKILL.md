@@ -197,7 +197,8 @@ title.fillStyle = gold;             // a color again removes it
 
 Load the descriptor as `binary` and its page as `image` under the **same name**.
 Both BMFont flavours — text (`.fnt`) and XML — are auto-detected, so an `.xml`
-descriptor loads as-is:
+descriptor loads as-is. Both are read by name: the order of the values does not
+matter, and `padding` may be left out:
 
 ```js
 loader.preload([
