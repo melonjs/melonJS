@@ -448,8 +448,9 @@ opposite of `level.load`'s.
 Draw collision geometry in Tiled on an object layer and melonJS turns it into
 world shapes automatically — rectangles, polygons, polylines and ellipses all
 work. A point only marks a place, such as a spawn position, and gets no body.
-On an isometric map they are projected with the map's tile ratio; a circle stays an `Ellipse`, but any other ellipse comes out tilted and
-becomes a `Polygon`, so code that checks a shape's type should expect either.
+On an isometric map they are projected with the map's tile ratio; a circle stays
+an `Ellipse`, but any other ellipse comes out tilted and becomes a `Polygon`, so
+code that checks a shape's type should expect either.
 
 The contract is the **layer name**: melonJS lowercases it and checks whether it
 *contains* `"collision"` (so `collision`, `Collision`, `world collision` all

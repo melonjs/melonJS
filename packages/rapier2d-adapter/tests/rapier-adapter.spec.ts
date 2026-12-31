@@ -261,6 +261,36 @@ describe("RapierAdapter", () => {
 			}).toThrow(/builtin adapter/);
 		});
 
+		// a rectangle drawn in Tiled comes as a polygon
+		const outline = (w: number, h: number) => {
+			return new Polygon(0, 0, [
+				new Vector2d(0, 0),
+				new Vector2d(w, 0),
+				new Vector2d(w, h),
+				new Vector2d(0, h),
+			]);
+		};
+
+		// Rapier crashes on the hull of an outline with no area
+		it.each([
+			["no size", 0, 0, 1, 1],
+			["no width", 0, 40, 1, 40],
+			["no height", 40, 0, 40, 1],
+		])("a polygon of %s is a box 1 px thick", (_name, w, h, width, height) => {
+			const [shape] = shapesOf([outline(w, h)]);
+			expect(shape.getBounds().width).toBeCloseTo(width, 3);
+			expect(shape.getBounds().height).toBeCloseTo(height, 3);
+		});
+
+		it.each([
+			[0.5, 0.5],
+			[0.1, 40],
+		])("a polygon of %f by %f px keeps its own outline", (w, h) => {
+			const [shape] = shapesOf([outline(w, h)]);
+			expect(shape.getBounds().width).toBeCloseTo(w, 3);
+			expect(shape.getBounds().height).toBeCloseTo(h, 3);
+		});
+
 		it("shapes are reported at the body's current pose", () => {
 			const r = make(100, 100, 40, 40, {
 				type: "dynamic",
