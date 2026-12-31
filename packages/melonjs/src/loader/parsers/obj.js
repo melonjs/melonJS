@@ -286,12 +286,15 @@ export function parseOBJ(text) {
 		if (line.length === 0 || line[0] === COMMENT_CHAR) {
 			continue;
 		}
-		// a backslash at its end joins the next line to this one
-		while (line.endsWith("\\") && i + 1 < lines.length) {
-			line = line.slice(0, -1) + " " + lines[++i].trim();
+		const first = line[0];
+		// a backslash at the end of a vertex or a face joins the next line to
+		// it. Not after a name, which can end with a folder of Windows
+		if (first === VERTEX_PREFIX || first === FACE_PREFIX) {
+			while (line.endsWith("\\")) {
+				line = (line.slice(0, -1) + " " + (lines[++i] ?? "")).trim();
+			}
 		}
 
-		const first = line[0];
 		// tokenize once for keyword + argument lookup. The v/vt/f
 		// paths below also split on `\s+`, so this is just hoisting
 		// the same parse — handles tabs and multiple-space separators
@@ -339,6 +342,9 @@ export function parseOBJ(text) {
 
 			let prevIdx = -1;
 			for (let j = 2; j < parts.length; j++) {
+				if (parts[j][0] === COMMENT_CHAR) {
+					break;
+				}
 				slashIdx = parts[j].indexOf(SLASH_CHAR);
 				const v = readIndex(parts[j], positions.length / POS_STRIDE);
 				const vt = parseUVIndex(parts[j], slashIdx);
