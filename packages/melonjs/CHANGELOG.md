@@ -3,7 +3,8 @@
 ## [20.26.1] (melonJS 2) - _unreleased_
 
 ### Fixed
-- Loader: an SVG image loads from a data URI, a `blob:` url or an address without the `.svg` extension. It failed with "The source image could not be decoded" (thanks @Andres-devp)
+- Sprite, Sprite3d: `pause()` in an animation callback holds that frame, also in a long tick, and `stop()` goes back to the first one. The animation went on, or held its last frame (thanks @Andres-devp)
+- Loader: an SVG image loads from a data URI, a `blob:` url or an address without `.svg` (thanks @Andres-devp)
 
 ## [20.26.0] (melonJS 2) - _2026-12-31_
 

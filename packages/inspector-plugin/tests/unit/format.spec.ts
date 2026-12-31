@@ -62,6 +62,10 @@ describe("formatting a value", () => {
 		expect(formatBytes(1536)).toBe("1.5 kB");
 		expect(formatBytes(1048576)).toBe("1 MB");
 		expect(formatBytes(3.25 * 1048576)).toBe("3.3 MB");
+		// just under 1 MB rounds to 1024.0 kB, which is 1 MB
+		expect(formatBytes(1048575)).toBe("1 MB");
+		expect(formatBytes(1048525)).toBe("1 MB");
+		expect(formatBytes(1048524)).toBe("1023.9 kB");
 	});
 
 	it("shows each kind of value its own way", () => {
