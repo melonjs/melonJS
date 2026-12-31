@@ -6,16 +6,18 @@ license: MIT
 
 # UI, HUD and text
 
-## `BitmapText` first, `Text` when it has to be
+## `BitmapText` for a game, `Text` for a prototype
 
-In a game, prefer `BitmapText`: its letters come from a picture loaded with the
-other assets, so they look the same in every browser, and changing the words
-redraws and uploads nothing. `Text` paints the words into a canvas of its own
-and uploads that again at each change.
+**In a game made to ship, every label is a `BitmapText`.** Its letters come from
+a picture loaded with the other assets, so they look the same in every browser,
+and all the labels of a font share one texture. Nothing is painted or uploaded
+when the words change or the label moves.
 
-Use `Text` for what a bitmap font cannot do: words in any language or typed by
-the player, or a quick prototype. An outline is no
-reason: bake it into the letters.
+`Text` needs no font file, which makes it right for a quick prototype. It paints
+its words on a canvas of its own, uploaded again when they change: replace it
+before the game ships. The one reason to keep it is what a bitmap font cannot
+hold: words typed by the player, or in a language with thousands of characters.
+An outline is no reason: bake it into the letters.
 
 Make a bitmap font once with any BMFont tool, near each size it is shown at: a
 title and a HUD want a page each, and one stretched far looks soft. White
@@ -56,20 +58,15 @@ new Text(x, y, { font: "Display", lineWidth: 1, lineHeight: 1.45, text: "" });
 hud.setText("SCORE 100");
 ```
 
-`setText()` measures and redraws the label each time, the same words included
-(that is how a changed colour or outline shows), then uploads it. For a clock
-or a score set every frame, call it only when the words change:
+A label is painted, and uploaded to the GPU, only when its picture changes
+(20.26): its words, font, colours, outline, alignment or wrapping. Calling
+`setText()` every frame with the same words, turning, scaling or fading a label,
+moving it by whole pixels and resizing the window paint nothing. New words do,
+and so does a move by a part of a pixel, as in a tween: the letters are painted
+at that part of a pixel. A score, a timer or damage numbers that fly are
+therefore a `BitmapText`, even in a prototype.
 
-```js
-const text = `${Math.ceil(timeLeft)}s`;
-if (text !== this.shown) {
-    this.shown = text;
-    clock.setText(text);
-}
-```
-
-Better, make a number that changes several times a second a `BitmapText`. That
-also avoids a Safari leak: while the page redraws every frame, each change of a
+A `BitmapText` also avoids a Safari leak: while the page redraws every frame, each change of a
 text in a web font can leave another copy of the font file in memory. System
 fonts are not affected.
 
@@ -208,9 +205,6 @@ loader.preload([
     { name: "arial", type: "image",  src: "data/font/arial.png" },
 ]);
 ```
-
-Reach for it over `Text` when the text is mostly static, has to stay crisp at
-integer scales, or wants recolouring without a re-bake.
 
 ### Do not build a throwaway label to measure a string
 

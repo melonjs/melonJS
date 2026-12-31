@@ -7,6 +7,7 @@ import CanvasRenderTarget from "../../video/rendertarget/canvasrendertarget.js";
 import { resolveAnchorPoint } from "../anchorPoint.ts";
 import Renderable, { resetRenderableState } from "../renderable.js";
 import TextMetrics, { sameLines, toLines } from "./textmetrics.js";
+import { TextSnapshot } from "./textsnapshot.ts";
 import setContextStyle from "./textstyle.js";
 
 /**
@@ -52,7 +53,8 @@ const genericFontFamilies = new Set([
 /**
  * a Text object: draws a string using a system or web font.
  *
- * The text is rasterised to a cached texture, so it draws as fast as a sprite
+ * The text is rasterised to a cached texture, again only when its picture
+ * changes (its words, font, colors or layout), so it draws as fast as a sprite
  * while staying fully styleable — `fillStyle`, `strokeStyle` + `lineWidth`
  * (with the outline behind or over the glyphs by `paintOrder`, and its corners
  * set by `lineJoin` / `miterLimit`), and
@@ -62,8 +64,10 @@ const genericFontFamilies = new Set([
  * keywords (`sans-serif`, `monospace`, …); a web font loaded through the
  * `fontface` loader is referenced by its family name.
  *
- * For a crisp, tintable, retro look — or large amounts of mostly-static text —
- * consider {@link BitmapText} instead.
+ * It needs no font file, which makes it handy for a quick prototype. In a game
+ * made to ship, prefer {@link BitmapText}: its letters come from a loaded
+ * picture, so changing the words or moving the label paints and uploads nothing,
+ * and they look the same in every browser.
  * @category Text
  */
 export default class Text extends Renderable {
@@ -528,6 +532,13 @@ export default class Text extends Renderable {
 		 */
 		this._visibleCharacters = -1;
 
+		/**
+		 * what the canvas shows, kept across a recycle with it
+		 * @ignore
+		 * @internal
+		 */
+		this._snapshot ??= new TextSnapshot();
+
 		// instance to text metrics functions. Kept across a recycle too: it
 		// closes over this label and is re-measured by `setText` below.
 		if (typeof this.metrics === "undefined") {
@@ -619,7 +630,8 @@ export default class Text extends Renderable {
 	}
 
 	/**
-	 * change the text to be displayed
+	 * change the text to be displayed. The label is painted again only if its
+	 * words, or its style, changed: it can be called every frame.
 	 * @param {number|string|string[]} value - a string, or an array of strings
 	 * @returns {Text} this object for chaining
 	 */
@@ -639,28 +651,37 @@ export default class Text extends Renderable {
 
 		this._layout();
 
-		const renderer = this.parentApp?.renderer ?? game.renderer;
-
-		this.canvasTexture.clear();
-		this._drawFont(
-			this.canvasTexture.context,
-			this._text,
-			this.pos.x - this.metrics.x,
-			this.pos.y - this.metrics.y,
-		);
-
-		// Invalidate LAST, so the renderer re-uploads the canvas at the size
-		// and with the content it ends up with. Invalidating first told the
-		// renderer to refresh against the dimensions the canvas had BEFORE the
-		// resize above — harmless on WebGL, which re-specifies texture storage
-		// on every upload, but a WebGPU texture is immutable-sized, so the
-		// refreshed copy kept the old height and the bottom of the label was
-		// sampled from outside it. Visible as glyph tops shorn off on Safari.
-		this.canvasTexture.invalidate(renderer);
+		this._paint(this.parentApp?.renderer ?? game.renderer);
 
 		this.isDirty = true;
 
 		return this;
+	}
+
+	/**
+	 * Paint the text on its canvas, unless the canvas already shows it.
+	 * @param {Renderer} renderer - the renderer it is drawn with
+	 * @ignore
+	 * @internal
+	 */
+	_paint(renderer) {
+		const x = this.pos.x - this.metrics.x;
+		const y = this.pos.y - this.metrics.y;
+		if (!this._snapshot.changed(this, x, y)) {
+			return;
+		}
+		this.canvasTexture.clear();
+		this._drawFont(this.canvasTexture.context, this._text, x, y);
+		this._snapshot.painted();
+
+		// Invalidate LAST, so the renderer re-uploads the canvas at the size
+		// and with the content it ends up with. Invalidating first told the
+		// renderer to refresh against the dimensions the canvas had BEFORE a
+		// resize — harmless on WebGL, which re-specifies texture storage
+		// on every upload, but a WebGPU texture is immutable-sized, so the
+		// refreshed copy kept the old height and the bottom of the label was
+		// sampled from outside it. Visible as glyph tops shorn off on Safari.
+		this.canvasTexture.invalidate(renderer);
 	}
 
 	/**
@@ -740,6 +761,8 @@ export default class Text extends Renderable {
 			this.canvasTexture.height < height
 		) {
 			this.canvasTexture.resize(width, height);
+			// resizing a canvas empties it
+			this._snapshot.forget();
 		}
 	}
 
@@ -891,17 +914,10 @@ export default class Text extends Renderable {
 		// glyphs.
 		this.metrics.updateOrigin();
 
-		// re-render the canvas texture when dirty (e.g. visibleCharacters changed)
+		// something changed since the last draw: its words or its style, or only
+		// where it is, which does not need painting
 		if (this.isDirty) {
-			this.canvasTexture.clear();
-			this._drawFont(
-				this.canvasTexture.context,
-				this._text,
-				this.pos.x - this.metrics.x,
-				this.pos.y - this.metrics.y,
-			);
-			// after the repaint, not before it — see `setText`
-			this.canvasTexture.invalidate(renderer);
+			this._paint(renderer);
 		}
 
 		// adjust x,y position based on the bounding box. The blit moves back
