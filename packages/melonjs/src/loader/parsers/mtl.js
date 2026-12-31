@@ -108,6 +108,30 @@ function mapFilename(parts) {
 }
 
 /**
+ * Read the color of a `Kd`, `Ke`, `Ka` or `Ks` line. Green and blue are
+ * optional in the format, and the same as red when they are left out.
+ * @param {string[]} parts - the line, split on whitespace
+ * @returns {number[]|undefined} [r, g, b], or undefined for a color that is not given as RGB
+ * @ignore
+ * @internal
+ */
+function readColor(parts) {
+	const r = parseFloat(parts[1]);
+	if (Number.isNaN(r)) {
+		// a spectral curve file or CIE XYZ values
+		console.warn(
+			"MTL: '" +
+				parts.slice(0, 2).join(" ") +
+				"' is not supported and will be ignored",
+		);
+		return undefined;
+	}
+	const g = parseFloat(parts[2]);
+	const b = parseFloat(parts[3]);
+	return [r, Number.isNaN(g) ? r : g, Number.isNaN(b) ? r : b];
+}
+
+/**
  * Parse a Wavefront MTL file into material data.
  * Supports: `newmtl`, `Kd` (diffuse color), `Ke` (emissive color), `Ks`/`Ns`
  * (specular color and exponent), `Pr`/`Pm` (the PBR roughness/metalness
@@ -213,11 +237,7 @@ export function parseMTL(text, basePath) {
 
 			case "Kd":
 				if (current) {
-					current.Kd = [
-						parseFloat(parts[1]),
-						parseFloat(parts[2]),
-						parseFloat(parts[3]),
-					];
+					current.Kd = readColor(parts) ?? current.Kd;
 				}
 				break;
 
@@ -225,22 +245,14 @@ export function parseMTL(text, basePath) {
 				// emissive color (self-illumination — Blender's OBJ exporter
 				// writes it for materials with an emission shader)
 				if (current) {
-					current.Ke = [
-						parseFloat(parts[1]),
-						parseFloat(parts[2]),
-						parseFloat(parts[3]),
-					];
+					current.Ke = readColor(parts) ?? current.Ke;
 				}
 				break;
 
 			case "Ka":
 				// ambient colour, read but not shaded with
 				if (current) {
-					current.Ka = [
-						parseFloat(parts[1]),
-						parseFloat(parts[2]),
-						parseFloat(parts[3]),
-					];
+					current.Ka = readColor(parts) ?? current.Ka;
 				}
 				break;
 
@@ -254,11 +266,7 @@ export function parseMTL(text, basePath) {
 			case "Ks":
 				// specular color — the highlight's tint and strength
 				if (current) {
-					current.Ks = [
-						parseFloat(parts[1]),
-						parseFloat(parts[2]),
-						parseFloat(parts[3]),
-					];
+					current.Ks = readColor(parts) ?? current.Ks;
 				}
 				break;
 
