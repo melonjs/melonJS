@@ -56,23 +56,27 @@ describe("CostRecorder", () => {
 		expect(costs.isRecording).toBe(true);
 		// before a frame has gone by there is nothing to divide by
 		expect(costs.take()).toEqual([]);
+		const start = performance.now();
 		for (let i = 0; i < 4; i++) {
 			root.update(16);
 			costs.frame();
 		}
+		const elapsed = (performance.now() - start) / 4;
 		const rows = costs.take();
 		expect(rows.map((row) => row.name)).toContain("Slow");
 		// the dearest first
 		expect(rows[0].name).toBe("Slow");
 		expect(rows[0].count).toBe(1);
 		expect(rows[0].update).toBeGreaterThan(3);
-		expect(rows[0].update).toBeLessThan(8);
 		const quick = rows.find((row) => row.name === "Quick");
 		expect(quick?.count).toBe(2);
 		// what a container spends in its children is theirs
 		const group = rows.find((row) => row.name === "Group");
 		expect(group?.count).toBe(1);
-		expect(group?.update).toBeLessThan(1);
+		// so nothing is counted twice: together, no more than the time that went
+		// by, however slow the machine
+		const total = rows.reduce((sum, row) => sum + row.update, 0);
+		expect(total).toBeLessThan(elapsed + 0.01);
 		// taken, the figures start again
 		expect(costs.take()).toEqual([]);
 		costs.stop();
@@ -163,12 +167,14 @@ describe("CostRecorder", () => {
 		// back in the game, as one from a pool is: it is timed again
 		root.addChild(slow);
 		costs.include(root);
+		const start = performance.now();
 		root.update(16);
+		const elapsed = performance.now() - start;
 		costs.frame();
 		const back = costs.take().find((row) => row.name === "Slow");
 		expect(back?.count).toBe(1);
 		expect(back?.update).toBeGreaterThan(3);
-		expect(back?.update).toBeLessThan(8);
+		expect(back?.update).toBeLessThan(elapsed + 0.01);
 		costs.stop();
 		expect(Object.hasOwn(slow, "update")).toBe(false);
 	});

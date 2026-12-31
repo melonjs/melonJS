@@ -38,6 +38,30 @@ function loadImageElement(imgPath, imgName, settings = {}) {
 }
 
 /**
+ * decode an SVG through an `Image` element: `createImageBitmap` does not take
+ * an SVG file
+ * @param {string} svgText - the SVG source
+ * @param {string} imgName - the image name (cache key)
+ * @returns {Promise} resolves once the image is decoded and cached
+ * @ignore
+ * @internal
+ */
+function loadSVG(svgText, imgName) {
+	return new Promise((resolve, reject) => {
+		const svgImage = new Image();
+		svgImage.onload = function () {
+			imgList[imgName] = svgImage;
+			resolve();
+		};
+		svgImage.onerror = function (error) {
+			reject(error);
+		};
+		svgImage.src =
+			"data:image/svg+xml;charset=utf8," + encodeURIComponent(svgText);
+	});
+}
+
+/**
  * try to load a single image source
  * @param {string} imgPath - the image path
  * @param {string} imgName - the image name (cache key)
@@ -73,18 +97,7 @@ function tryLoadSource(imgPath, imgName, settings) {
 		// SVG file
 		case "svg":
 			return fetchData(imgPath, "text", settings).then((svgText) => {
-				return new Promise((resolve, reject) => {
-					const svgImage = new Image();
-					svgImage.onload = function () {
-						imgList[imgName] = svgImage;
-						resolve();
-					};
-					svgImage.onerror = function (error) {
-						reject(error);
-					};
-					svgImage.src =
-						"data:image/svg+xml;charset=utf8," + encodeURIComponent(svgText);
-				});
+				return loadSVG(svgText, imgName);
 			});
 
 		// default is regular images (jpg, png and friends)
@@ -95,6 +108,13 @@ function tryLoadSource(imgPath, imgName, settings) {
 				return loadImageElement(imgPath, imgName, settings);
 			}
 			return fetchData(imgPath, "blob", settings).then((blob) => {
+				// an SVG whose url does not say so: a data URI, a blob url, an
+				// address without extension. createImageBitmap refuses them
+				if (blob.type.startsWith("image/svg+xml")) {
+					return blob.text().then((svgText) => {
+						return loadSVG(svgText, imgName);
+					});
+				}
 				return globalThis.createImageBitmap(blob).then((bitmap) => {
 					imgList[imgName] = bitmap;
 				});

@@ -3,7 +3,9 @@
 ## [20.26.1] (melonJS 2) - _unreleased_
 
 ### Fixed
-- Loader: a video that failed to load is tried again when it, or its bundle, is loaded again. It was taken for loaded, and `getVideo()` gave a video that never plays; it now gives `null` (thanks @Andres-devp)
+- Sprite, Sprite3d: `pause()` in an animation callback holds that frame, also in a long tick, and `stop()` goes back to the first one. The animation went on, or held its last frame (thanks @Andres-devp)
+- Loader: an SVG image loads from a data URI, a `blob:` url or an address without `.svg` (thanks @Andres-devp)
+- Loader: a video that failed to load is fetched again the next time. It counted as loaded, and never played; `getVideo()` now gives `null` for it (thanks @Andres-devp)
 
 ## [20.26.0] (melonJS 2) - _2026-12-31_
 

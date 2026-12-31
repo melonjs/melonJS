@@ -178,7 +178,8 @@ export function formatBytes(bytes: number): string {
 	if (bytes < 1024) {
 		return `${String(bytes)} B`;
 	}
-	if (bytes < 1048576) {
+	// the unit is picked after rounding: 1048575 bytes read 1 MB, not 1024 kB
+	if (Math.round((bytes / 1024) * 10) < 10240) {
 		return `${rounded(bytes / 1024, 1)} kB`;
 	}
 	return `${rounded(bytes / 1048576, 1)} MB`;
