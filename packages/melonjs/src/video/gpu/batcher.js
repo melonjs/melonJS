@@ -83,6 +83,15 @@ export class Batcher {
 	reset() {}
 
 	/**
+	 * release the geometry kept on the GPU for a mesh, if this batcher keeps any
+	 * @param {object} mesh - the mesh
+	 * @ignore
+	 * @internal
+	 */
+	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
+	releaseRetained(mesh) {}
+
+	/**
 	 * release every GPU resource this batcher owns
 	 */
 	destroy() {}

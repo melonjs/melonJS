@@ -790,7 +790,7 @@ for (const antiAlias of [false, true]) {
 				}
 			});
 
-			it("a camera's effects leave the width of the lines alone, and a frame starts with thin ones", (ctx) => {
+			it("a camera's effects leave the width of the lines alone, and so does a new frame", (ctx) => {
 				const renderer = getRenderer(ctx);
 				const camera = cameraWith([same(renderer), same(renderer)]);
 				start(renderer);
@@ -803,7 +803,8 @@ for (const antiAlias of [false, true]) {
 				renderer.lineWidth = 5;
 				renderer.flush();
 				renderer.clear();
-				expect(renderer.lineWidth).toBe(1);
+				expect(renderer.lineWidth).toBe(5);
+				renderer.lineWidth = 1;
 				renderer.flush();
 				for (const effect of camera.postEffects) {
 					effect.destroy();

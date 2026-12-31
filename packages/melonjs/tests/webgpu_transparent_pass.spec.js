@@ -357,11 +357,12 @@ describe("the instanced ground-shadow decal defers exactly once", () => {
 				queueTransparent: (...args) => {
 					return queued.push(args);
 				},
-				setBatcher: () => {},
-				currentBatcher: {
-					drawInstancedShadow: (...a) => {
-						return drawn.push(a);
-					},
+				setBatcher: () => {
+					return {
+						drawInstancedShadow: (...a) => {
+							return drawn.push(a);
+						},
+					};
 				},
 				_transparentFlushing: false,
 			});

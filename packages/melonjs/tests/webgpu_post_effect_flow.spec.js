@@ -69,8 +69,14 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 		alphas = [];
 		let targetCount = 0;
 		renderer = Object.create(WebGPURenderer.prototype);
+		// the clip saved by the pass's own save(): none by default
+		renderer.renderState = {
+			saved: null,
+			peekScissor() {
+				return this.saved;
+			},
+		};
 		Object.assign(renderer, {
-			customShader: undefined,
 			_postEffects: new PostEffects(renderer),
 			// no draw is waiting to be blended
 			_advancedBlend: {
@@ -122,15 +128,9 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 			clipRect(x, y, w, h) {
 				log.push(`clip:${x},${y},${w},${h}`);
 			},
-			// the clip saved by the pass's own save(): none by default
-			renderState: {
-				saved: null,
-				peekScissor() {
-					return this.saved;
-				},
-			},
-			setScissorRect(x, y, w, h) {
-				log.push(`scissor:${x},${y},${w},${h}`);
+			currentScissor: new Int32Array(4),
+			_applyScissor() {
+				log.push(`scissor:${this.currentScissor.join(",")}`);
 			},
 			disableScissor() {
 				log.push("descissor");

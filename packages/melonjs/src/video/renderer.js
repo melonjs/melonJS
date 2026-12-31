@@ -124,16 +124,6 @@ export default class Renderer {
 		this.GPURenderer = undefined;
 
 		/**
-		 * an optional custom shader to use instead of the default one.
-		 * Set by a renderable's preDraw when a shader is assigned.
-		 * (GPU renderers only; ignored by Canvas renderer)
-		 * @type {GLShader|ShaderEffect|undefined}
-		 * @ignore
-		 * @internal
-		 */
-		this.customShader = undefined;
-
-		/**
 		 * The render target pool for post-effect processing (ping-pong FBOs).
 		 * Initialized by GPU renderers (WebGL, WebGPU). Null on Canvas renderer.
 		 * @type {RenderTargetPool|null}
@@ -326,20 +316,6 @@ export default class Renderer {
 		this.currentScissor = this.renderState.currentScissor;
 
 		/**
-		 * The thickness of lines for shape drawing operations like
-		 * {@link Renderer#strokeRect}, {@link Renderer#strokeEllipse}
-		 * and {@link Renderer#strokeLine}. Subclasses override the
-		 * storage — `CanvasRenderer` proxies it to the underlying 2D
-		 * context via a getter/setter, while `WebGLRenderer` treats it
-		 * as a regular field consumed by its shape-stroke routines. On
-		 * every renderer it is part of the state {@link Renderer#save}
-		 * and {@link Renderer#restore} keep.
-		 * @type {number}
-		 * @default 1
-		 */
-		this.lineWidth = 1;
-
-		/**
 		 * @ignore
 		 * @internal
 		 */
@@ -440,6 +416,26 @@ export default class Renderer {
 
 	set currentBlendMode(value) {
 		this.renderState.currentBlendMode = value;
+	}
+
+	/**
+	 * an optional custom shader to use instead of the default one.
+	 * Set by a renderable's preDraw when a shader is assigned.
+	 * (GPU renderers only; ignored by Canvas renderer)
+	 * @type {GLShader|ShaderEffect|undefined}
+	 * @ignore
+	 * @internal
+	 */
+	get customShader() {
+		return this.renderState.currentShader;
+	}
+
+	/**
+	 * @ignore
+	 * @internal
+	 */
+	set customShader(value) {
+		this.renderState.currentShader = value;
 	}
 
 	/**
@@ -1172,6 +1168,10 @@ export default class Renderer {
 		this.resetTransform();
 		this.setBlendMode(this.settings.blendMode);
 		this.setColor("#000000");
+		this.lineWidth = 1;
+		this.lineJoin = "miter";
+		this.miterLimit = 10;
+		this.setLineDash([]);
 		this.clearTint();
 		this.cache.clear();
 		this.clearMask();
@@ -1824,7 +1824,9 @@ export default class Renderer {
 	/**
 	 * Set the line dash pattern for stroke operations, as the HTML standard
 	 * defines it for a 2D context: it applies to every outline, goes on round
-	 * the corners, and starts again with each part of a path.
+	 * the corners, and starts again with each part of a path. A pattern with a
+	 * negative or a non-finite number is ignored, and one with an odd number of
+	 * them is repeated: `[5]` is the same as `[5, 5]`.
 	 * @param {number[]} segments - an array of numbers specifying distances to alternately draw a line and a gap. An empty array clears the dash pattern (solid lines).
 	 * @see {@link https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-setlinedash}
 	 * @example
@@ -1835,6 +1837,13 @@ export default class Renderer {
 	 * renderer.setLineDash([]);
 	 */
 	setLineDash(segments) {
+		if (
+			!segments.every((v) => {
+				return Number.isFinite(v) && v >= 0;
+			})
+		) {
+			return;
+		}
 		// skip allocation if the pattern hasn't changed
 		const current = this.renderState.lineDash;
 		if (
@@ -1845,9 +1854,8 @@ export default class Renderer {
 		) {
 			return;
 		}
-		this.renderState.lineDash = segments.filter((v) => {
-			return Number.isFinite(v) && v >= 0;
-		});
+		this.renderState.lineDash =
+			segments.length % 2 === 0 ? segments.slice() : [...segments, ...segments];
 	}
 
 	/**
@@ -2804,50 +2812,77 @@ export default class Renderer {
 	clipRect(x, y, width, height) {}
 
 	/**
+	 * Fill what is clipped, or the whole screen without a clip, with a color.
+	 * @param {Color|string} [color="#000000"] - CSS color
+	 * @param {boolean} [opaque=false] - allow transparency (the default), or clear the surface completely
+	 */
+	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
+	clearColor(color, opaque) {}
+
+	/**
 	 * Reset the current transform back to the identity matrix.
-	 * Implemented by subclasses.
 	 */
 	resetTransform() {}
 
 	/**
-	 * Push the current transform / alpha / clip state onto an internal
-	 * stack. Pair with {@link Renderer#restore}. Implemented by subclasses.
+	 * Save the entire state of the renderer (the transform, the clip, the
+	 * colors, the line settings, the blend mode...) onto a stack, for
+	 * {@link Renderer#restore} to bring back.
+	 * @example
+	 * // save the current state
+	 * renderer.save();
+	 *
+	 * // apply a transform and draw a rect
+	 * renderer.translate(50, 50);
+	 * renderer.rotate(Math.PI / 4);
+	 * renderer.fillRect(10, 10, 100, 100);
+	 *
+	 * // back to the state saved by the most recent call to save()
+	 * renderer.restore();
 	 */
 	save() {}
 
 	/**
-	 * Pop the topmost saved state from the stack, restoring transform,
-	 * alpha and clip. Pair with {@link Renderer#save}. Implemented by
-	 * subclasses.
+	 * Bring back the state saved by the most recent call to
+	 * {@link Renderer#save}, and take it off the stack. Without one, nothing
+	 * changes.
 	 */
 	restore() {}
 
 	/**
-	 * Translate the current transform by `(x, y)`. Implemented by subclasses.
-	 * @param {number} x - horizontal translation in pixels
-	 * @param {number} y - vertical translation in pixels
+	 * Add a translation to the current transform.
+	 * @param {number} x - distance to move in the horizontal direction. Positive values are to the right, and negative to the left.
+	 * @param {number} y - distance to move in the vertical direction. Positive values are down, and negative are up.
 	 */
 	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
 	translate(x, y) {}
 
 	/**
-	 * Rotate the current transform by `angle` (radians). Implemented by subclasses.
-	 * @param {number} angle - rotation angle in radians
+	 * Add a rotation to the current transform.
+	 * @param {number} angle - the rotation angle, clockwise in radians
+	 * @example
+	 * // a rotated rectangle
+	 * renderer.rotate(Math.PI / 4);
+	 * renderer.setColor("red");
+	 * renderer.fillRect(10, 10, 100, 100);
+	 *
+	 * // back to no transform at all
+	 * renderer.resetTransform();
 	 */
 	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
 	rotate(angle) {}
 
 	/**
-	 * Scale the current transform by `(x, y)`. Implemented by subclasses.
-	 * @param {number} x - horizontal scale factor
-	 * @param {number} y - vertical scale factor
+	 * Add a scaling to the current transform.
+	 * @param {number} x - scaling factor in the horizontal direction, 1 for none. A negative value flips pixels across the vertical axis.
+	 * @param {number} y - scaling factor in the vertical direction, 1 for none. A negative value flips pixels across the horizontal axis.
 	 */
 	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
 	scale(x, y) {}
 
 	/**
 	 * Multiply the current transform by a matrix, or by the six components of
-	 * one. Implemented by subclasses.
+	 * one.
 	 * @param {Matrix2d|Matrix3d|number} a - a matrix, or the a component
 	 * @param {number} [b] - the b component
 	 * @param {number} [c] - the c component
@@ -2865,10 +2900,16 @@ export default class Renderer {
 	 * separate from the alpha of the colour given to {@link Renderer#setColor}:
 	 * a fill or a stroke is drawn at both multiplied together, and an image
 	 * at the global alpha (times the tint) alone.
+	 *
+	 * Values outside of the range 0 to 1 are ignored, as the HTML standard
+	 * defines it for a 2D context.
 	 * @param {number} alpha - opacity value in the [0..1] range
+	 * @see [globalAlpha in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-globalalpha)
 	 */
 	setGlobalAlpha(alpha) {
-		this.renderState.globalAlpha = alpha;
+		if (alpha >= 0 && alpha <= 1) {
+			this.renderState.globalAlpha = alpha;
+		}
 	}
 
 	/**
@@ -2877,6 +2918,29 @@ export default class Renderer {
 	 */
 	getGlobalAlpha() {
 		return this.renderState.globalAlpha;
+	}
+
+	/**
+	 * The width of lines, for what is outlined, such as with
+	 * {@link Renderer#strokeRect}, {@link Renderer#strokeEllipse} or
+	 * {@link Renderer#strokeLine}. {@link Renderer#save} and
+	 * {@link Renderer#restore} keep it: set in the `draw()` of a renderable, it
+	 * does not change the others.
+	 *
+	 * Values that are not finite values greater than zero are ignored, as the
+	 * HTML standard defines it for a 2D context.
+	 * @type {number}
+	 * @default 1
+	 * @see [lineWidth in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-linewidth)
+	 */
+	get lineWidth() {
+		return this.renderState.lineWidth;
+	}
+
+	set lineWidth(value) {
+		if (Number.isFinite(value) && value > 0) {
+			this.renderState.lineWidth = value;
+		}
 	}
 
 	/**
@@ -3471,29 +3535,53 @@ export default class Renderer {
 	 * ready to feed a shader as a screen texture (water refraction, heat haze,
 	 * frosted glass).
 	 *
-	 * Abstract on the base renderer: the concrete backends implement it —
-	 * {@link WebGLRenderer#toFrameTexture} (a `copyTexImage2D` into a live GPU
-	 * texture, bound as an extra sampler via {@link ShaderEffect#setTexture}) and
-	 * {@link CanvasRenderer#toFrameTexture} (an offscreen-canvas copy, for family
-	 * parity — custom shaders don't run under Canvas).
+	 * It holds what is drawn **at the call site**, so call it right before
+	 * drawing the surface that needs the backdrop. It reads what is drawn into at
+	 * the time: the screen normally, or a camera's own target while it has post
+	 * effects, so it works under both `Camera2d` and `Camera3d`. Under a
+	 * perspective camera, "drawn so far" is draw order, not depth order: capture
+	 * after the opaque scene, just before the refracting surface.
+	 *
+	 * {@link ShaderEffect#setTexture} binds the **live** handle, so capturing
+	 * each frame into the shared slot refreshes what the shader samples without
+	 * any re-bind.
+	 *
+	 * Color only: the depth of the frame is not captured. By default the result
+	 * is a shared, renderer-owned texture valid until the next parameterless
+	 * call; pass `options.target` for an independent, caller-owned one.
+	 *
+	 * What differs from one renderer to the other:
+	 * - WebGL captures into an opaque texture (it samples with alpha = 1), whose
+	 *   row 0 is the BOTTOM of the frame
+	 * - WebGPU keeps the alpha, and row 0 is the TOP of the frame, as `screen_uv`
+	 *   is: a GLSL body that samples a capture flips it with `1.0 - uv.y`, its
+	 *   WGSL twin must not
+	 * - Canvas copies into an offscreen canvas, for family parity: custom shaders
+	 *   don't run there
 	 * @param {object} [options]
 	 * @param {Texture2d|null} [options.target] - controls the destination: omit
 	 *   for the shared renderer slot (default); pass a capture previously
 	 *   returned by this method to refresh it in place; pass `null` to mint a
-	 *   fresh, caller-owned capture
+	 *   fresh, caller-owned capture (`destroy()` it yourself when done)
 	 * @param {Bounds|{x: number, y: number, width: number, height: number}} [options.region] - capture
 	 *   only this sub-region of the frame — a {@link Bounds} (or any
 	 *   `{x, y, width, height}`); from a {@link Rect} pass `rect.getBounds()`.
-	 *   NOTE the origin differs by backend: WebGL uses framebuffer coords
-	 *   (**bottom-left** origin), Canvas uses **top-left** — relevant under
-	 *   `video.AUTO`.
+	 *   NOTE the origin differs by backend: WebGL and WebGPU use framebuffer
+	 *   coords (**bottom-left** origin), Canvas uses **top-left** — relevant
+	 *   under `video.AUTO`. A smaller region is a proportionally cheaper copy;
+	 *   the whole frame by default.
 	 * @returns {Texture2d|null} a texture holding the captured frame, or `null`
 	 *   when the backend has no device to capture with. The WebGPU renderer
 	 *   returns null in that case and there is a spec pinning it, so this is the
 	 *   honest contract: declaring a bare `Texture2d` here had every caller
 	 *   skipping a check the implementation can require
 	 * @example
-	 * effect.setTexture("uScene", renderer.toFrameTexture());
+	 * // a water surface that refracts the scene rendered behind it
+	 * draw(renderer) {
+	 *     const scene = renderer.toFrameTexture();          // grab the backdrop
+	 *     this.shader.setTexture("uScene", scene);          // live-bound
+	 *     super.draw(renderer);                             // draw the rippling water
+	 * }
 	 */
 	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
 	toFrameTexture(options) {

@@ -140,13 +140,13 @@ describe("nested clipping containers draw inside both clips", () => {
 			// clips that do not overlap leave nothing to draw in
 			renderer.save();
 			renderer.clipRect(40, 0, 8, 8);
-			expect(renderer._scissorActive).toBe(true);
+			expect(renderer.renderState._scissorActive).toBe(true);
 			expect(renderer.currentScissor[2] * renderer.currentScissor[3]).toBe(0);
 			renderer.restore();
 			renderer.restore();
 			expect(Array.from(renderer.currentScissor)).toEqual([0, 0, 32, 64]);
 			renderer.restore();
-			expect(renderer._scissorActive).toBe(false);
+			expect(renderer.renderState._scissorActive).toBe(false);
 		});
 
 		it("a clip under a non-finite transform keeps the clip already set", (ctx) => {
@@ -161,7 +161,7 @@ describe("nested clipping containers draw inside both clips", () => {
 			// as a ColorLayer's infinite size and centred anchor leave it
 			renderer.translate(-Infinity, -Infinity);
 			renderer.clipRect(0, 0, 10, 10);
-			expect(renderer._scissorActive).toBe(true);
+			expect(renderer.renderState._scissorActive).toBe(true);
 			expect(Array.from(renderer.currentScissor)).toEqual([0, 0, 32, 64]);
 			renderer.restore();
 			renderer.restore();
@@ -182,9 +182,9 @@ describe("nested clipping containers draw inside both clips", () => {
 				currentTransform: new Matrix2d(),
 				clipAABB: new Bounds(),
 				currentScissor: new Int32Array(4),
-				scissorActive: false,
+				renderState: { _scissorActive: false },
 				currentBatcher: { flush() {} },
-				applyScissor() {},
+				_applyScissor() {},
 				_snapsToPixels: () => {
 					return true;
 				},
@@ -200,7 +200,7 @@ describe("nested clipping containers draw inside both clips", () => {
 			clip(h, 0, 0, 32, 64);
 			expect(Array.from(h.currentScissor)).toEqual([0, 0, 32, 64]);
 			clip(h, 16, 8, 32, 32);
-			expect(h.scissorActive).toBe(true);
+			expect(h.renderState._scissorActive).toBe(true);
 			expect(Array.from(h.currentScissor)).toEqual([16, 8, 16, 32]);
 		});
 
@@ -208,7 +208,7 @@ describe("nested clipping containers draw inside both clips", () => {
 			const h = host();
 			clip(h, 0, 0, 16, 16);
 			clip(h, 32, 32, 16, 16);
-			expect(h.scissorActive).toBe(true);
+			expect(h.renderState._scissorActive).toBe(true);
 			expect(h.currentScissor[2] * h.currentScissor[3]).toBe(0);
 		});
 
@@ -216,7 +216,7 @@ describe("nested clipping containers draw inside both clips", () => {
 			const h = host();
 			clip(h, 8, 8, 16, 16);
 			clip(h, 0, 0, SIZE, SIZE);
-			expect(h.scissorActive).toBe(true);
+			expect(h.renderState._scissorActive).toBe(true);
 			expect(Array.from(h.currentScissor)).toEqual([8, 8, 16, 16]);
 		});
 
@@ -225,7 +225,7 @@ describe("nested clipping containers draw inside both clips", () => {
 			clip(h, 0, 0, 32, 64);
 			h.currentTransform.translate(-Infinity, -Infinity);
 			clip(h, 0, 0, 10, 10);
-			expect(h.scissorActive).toBe(true);
+			expect(h.renderState._scissorActive).toBe(true);
 			expect(Array.from(h.currentScissor)).toEqual([0, 0, 32, 64]);
 		});
 	});

@@ -6,12 +6,54 @@ import { Matrix3d } from "../math/matrix3d.ts";
  * @import ShaderEffect from "./effects/shadereffect.js";
  */
 
+/** what `restore()` returns: the same object each time, as every sprite calls it */
+const restored = { blendMode: "none", scissorActive: false };
+
+/** how many levels are made ahead: more are when a game goes deeper */
+const LEVELS = 32;
+
+/**
+ * What one `save()` keeps
+ * @ignore
+ */
+class SavedState {
+	color = new Color();
+	tint = new Color();
+	transform = new Matrix3d();
+	scissor = new Int32Array(4);
+	scissorActive = false;
+	globalAlpha = 1;
+	depth = 0;
+	lineWidth = 1;
+	miterLimit = 10;
+	lineJoin = "miter";
+	/** @type {number[]} */
+	lineDash = [];
+	/** @type {Gradient|null} */
+	gradient = null;
+	/** @type {ShaderEffect|undefined} */
+	shader = undefined;
+	blendMode = "none";
+}
+
+/**
+ * One by one: `TypedArray#set` is a call, slower than four numbers
+ * @param {Int32Array} from
+ * @param {Int32Array} to
+ */
+function copyScissor(from, to) {
+	to[0] = from[0];
+	to[1] = from[1];
+	to[2] = from[2];
+	to[3] = from[3];
+}
+
 /**
  * Renderer-agnostic state container with a pre-allocated save/restore stack.
  *
  * Owns the mutable rendering state (color, global alpha, tint, transform,
  * scissor, blend mode, line width and join)
- * and provides zero-allocation save()/restore() via index-based stacks.
+ * and provides zero-allocation save()/restore() into levels that are kept.
  * The Canvas, WebGL and WebGPU renderers delegate state
  * management here, keeping rendering-context-specific code in the renderers.
  */
@@ -51,6 +93,15 @@ export default class RenderState {
 		 * @type {Int32Array}
 		 */
 		this.currentScissor = new Int32Array(4);
+
+		/**
+		 * whether {@link RenderState#currentScissor} clips what is drawn: the
+		 * GPU renderers say so, a 2D context keeps its clip itself
+		 * @type {boolean}
+		 * @ignore
+		 * @internal
+		 */
+		this._scissorActive = false;
 
 		/**
 		 * current gradient fill (null when using solid color)
@@ -110,12 +161,6 @@ export default class RenderState {
 		// ---- pre-allocated save/restore stack ----
 
 		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._stackCapacity = 32;
-
-		/**
 		 * current stack depth
 		 * @ignore
 		 * @internal
@@ -123,130 +168,42 @@ export default class RenderState {
 		this._stackDepth = 0;
 
 		/**
+		 * the levels of the stack, those under `_stackDepth` in use
+		 * @type {SavedState[]}
 		 * @ignore
 		 * @internal
 		 */
-		this._colorStack = Array.from({ length: this._stackCapacity }, () => {
-			return new Color();
+		this._levels = Array.from({ length: LEVELS }, () => {
+			return new SavedState();
 		});
-
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._tintStack = Array.from({ length: this._stackCapacity }, () => {
-			return new Color();
-		});
-
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._matrixStack = Array.from({ length: this._stackCapacity }, () => {
-			return new Matrix3d();
-		});
-
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._scissorStack = Array.from({ length: this._stackCapacity }, () => {
-			return new Int32Array(4);
-		});
-
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._lineDashStack = new Array(this._stackCapacity);
-
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._lineWidthStack = new Float64Array(this._stackCapacity);
-
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._globalAlphaStack = new Float64Array(this._stackCapacity);
-
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._lineJoinStack = new Array(this._stackCapacity);
-
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._miterLimitStack = new Float64Array(this._stackCapacity);
-
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._scissorActive = new Uint8Array(this._stackCapacity);
-
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._gradientStack = new Array(this._stackCapacity);
-
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._blendStack = new Array(this._stackCapacity);
-
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._shaderStack = new Array(this._stackCapacity);
-
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._depthStack = new Float32Array(this._stackCapacity);
 	}
 
 	/**
 	 * Save the current state onto the stack (zero allocations).
-	 * @param {boolean} [scissorTestActive=false] - whether scissor/clip is currently enabled
+	 * @param {boolean} [scissorTestActive] - whether scissor/clip is currently enabled, as last set or restored by default
 	 */
-	save(scissorTestActive = false) {
-		const depth = this._stackDepth;
-
-		if (depth >= this._stackCapacity) {
-			this._growStacks();
+	save(scissorTestActive = this._scissorActive) {
+		if (this._stackDepth === this._levels.length) {
+			this._levels.push(new SavedState());
 		}
+		const level = this._levels[this._stackDepth++];
 
-		this._colorStack[depth].copy(this.currentColor);
-		this._globalAlphaStack[depth] = this.globalAlpha;
-		this._tintStack[depth].copy(this.currentTint);
-		this._matrixStack[depth].copy(this.currentTransform);
-		this._gradientStack[depth] = this.currentGradient;
-		this._lineDashStack[depth] = this.lineDash;
-		this._lineWidthStack[depth] = this.lineWidth;
-		this._lineJoinStack[depth] = this.lineJoin;
-		this._miterLimitStack[depth] = this.miterLimit;
-		this._blendStack[depth] = this.currentBlendMode;
-		this._shaderStack[depth] = this.currentShader;
-		this._depthStack[depth] = this.currentDepth;
-
+		level.color.copy(this.currentColor);
+		level.tint.copy(this.currentTint);
+		level.transform.copy(this.currentTransform);
+		level.globalAlpha = this.globalAlpha;
+		level.depth = this.currentDepth;
+		level.lineWidth = this.lineWidth;
+		level.miterLimit = this.miterLimit;
+		level.lineJoin = this.lineJoin;
+		level.lineDash = this.lineDash;
+		level.gradient = this.currentGradient;
+		level.shader = this.currentShader;
+		level.blendMode = this.currentBlendMode;
+		level.scissorActive = scissorTestActive;
 		if (scissorTestActive) {
-			this._scissorStack[depth].set(this.currentScissor);
-			this._scissorActive[depth] = 1;
-		} else {
-			this._scissorActive[depth] = 0;
+			copyScissor(this.currentScissor, level.scissor);
 		}
-
-		this._stackDepth = depth + 1;
 	}
 
 	/**
@@ -270,11 +227,11 @@ export default class RenderState {
 	 * @returns {Int32Array | null}
 	 */
 	peekScissor() {
-		const depth = this._stackDepth - 1;
-		if (depth < 0 || !this._scissorActive[depth]) {
+		if (this._stackDepth === 0) {
 			return null;
 		}
-		return this._scissorStack[depth];
+		const level = this._levels[this._stackDepth - 1];
+		return level.scissorActive ? level.scissor : null;
 	}
 
 	/**
@@ -284,36 +241,42 @@ export default class RenderState {
 	 * renderer can call its own `setBlendMode()` (which has context-specific side effects).
 	 * @param {number} canvasWidth - current canvas width (used when scissor was inactive)
 	 * @param {number} canvasHeight - current canvas height (used when scissor was inactive)
-	 * @returns {{ blendMode: string, scissorActive: boolean } | null} restored blend mode and scissor flag, or null if stack was empty
+	 * @returns {{ blendMode: string, scissorActive: boolean } | null} restored blend mode and scissor flag, to read at once (the next call gives the same object), or null if stack was empty
 	 */
 	restore(canvasWidth, canvasHeight) {
-		if (this._stackDepth > 0) {
-			const depth = --this._stackDepth;
-
-			this.currentColor.copy(this._colorStack[depth]);
-			this.globalAlpha = this._globalAlphaStack[depth];
-			this.currentTint.copy(this._tintStack[depth]);
-			this.currentTransform.copy(this._matrixStack[depth]);
-			this.currentGradient = this._gradientStack[depth];
-			this.lineDash = this._lineDashStack[depth];
-			this.lineWidth = this._lineWidthStack[depth];
-			this.lineJoin = this._lineJoinStack[depth];
-			this.miterLimit = this._miterLimitStack[depth];
-			this.currentShader = this._shaderStack[depth];
-			this.currentDepth = this._depthStack[depth];
-			const scissorActive = !!this._scissorActive[depth];
-			if (scissorActive) {
-				this.currentScissor.set(this._scissorStack[depth]);
-			} else {
-				this.currentScissor[0] = 0;
-				this.currentScissor[1] = 0;
-				this.currentScissor[2] = canvasWidth;
-				this.currentScissor[3] = canvasHeight;
-			}
-
-			return { blendMode: this._blendStack[depth], scissorActive };
+		if (this._stackDepth === 0) {
+			return null;
 		}
-		return null;
+		const level = this._levels[--this._stackDepth];
+
+		this.currentColor.copy(level.color);
+		this.currentTint.copy(level.tint);
+		// the level is done with: its numbers are taken instead of copied
+		const { val } = level.transform;
+		level.transform.val = this.currentTransform.val;
+		this.currentTransform.val = val;
+		this.globalAlpha = level.globalAlpha;
+		this.currentDepth = level.depth;
+		this.lineWidth = level.lineWidth;
+		this.miterLimit = level.miterLimit;
+		this.lineJoin = level.lineJoin;
+		this.lineDash = level.lineDash;
+		this.currentGradient = level.gradient;
+		this.currentShader = level.shader;
+		const { blendMode, scissorActive } = level;
+		this._scissorActive = scissorActive;
+		if (scissorActive) {
+			copyScissor(level.scissor, this.currentScissor);
+		} else {
+			this.currentScissor[0] = 0;
+			this.currentScissor[1] = 0;
+			this.currentScissor[2] = canvasWidth;
+			this.currentScissor[3] = canvasHeight;
+		}
+
+		restored.blendMode = blendMode;
+		restored.scissorActive = scissorActive;
+		return restored;
 	}
 
 	/**
@@ -328,45 +291,9 @@ export default class RenderState {
 		this.currentScissor[1] = 0;
 		this.currentScissor[2] = width;
 		this.currentScissor[3] = height;
+		this._scissorActive = false;
 		this.currentShader = undefined;
 		this.currentDepth = 0;
 		this.globalAlpha = 1.0;
-	}
-
-	/**
-	 * @private — doubles stack capacity when exceeded
-	 * @ignore
-	 * @internal
-	 */
-	_growStacks() {
-		const oldCap = this._stackCapacity;
-		const newCap = oldCap * 2;
-		for (let i = oldCap; i < newCap; i++) {
-			this._colorStack.push(new Color());
-			this._tintStack.push(new Color());
-			this._matrixStack.push(new Matrix3d());
-			this._scissorStack.push(new Int32Array(4));
-			this._gradientStack.push(null);
-			this._lineDashStack.push([]);
-			this._lineJoinStack.push(undefined);
-			this._blendStack.push(undefined);
-			this._shaderStack.push(undefined);
-		}
-		const newScissorActive = new Uint8Array(newCap);
-		newScissorActive.set(this._scissorActive);
-		this._scissorActive = newScissorActive;
-		const newMiterLimitStack = new Float64Array(newCap);
-		newMiterLimitStack.set(this._miterLimitStack);
-		this._miterLimitStack = newMiterLimitStack;
-		const newGlobalAlphaStack = new Float64Array(newCap);
-		newGlobalAlphaStack.set(this._globalAlphaStack);
-		this._globalAlphaStack = newGlobalAlphaStack;
-		const newLineWidthStack = new Float64Array(newCap);
-		newLineWidthStack.set(this._lineWidthStack);
-		this._lineWidthStack = newLineWidthStack;
-		const newDepthStack = new Float32Array(newCap);
-		newDepthStack.set(this._depthStack);
-		this._depthStack = newDepthStack;
-		this._stackCapacity = newCap;
 	}
 }

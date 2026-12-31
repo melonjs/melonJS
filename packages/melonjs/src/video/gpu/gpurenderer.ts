@@ -6,13 +6,16 @@ import type { Rect } from "../../geometries/rectangle.ts";
 import type { RoundRect } from "../../geometries/roundrect.ts";
 import type { Sphere } from "../../geometries/sphere.ts";
 import type { Color } from "../../math/color.ts";
-import type { Matrix3d } from "../../math/matrix3d.ts";
+import type { Matrix2d } from "../../math/matrix2d.ts";
+import { Matrix3d } from "../../math/matrix3d.ts";
 import type { Bounds } from "../../physics/bounds.ts";
+import type InstancedMesh from "../../renderable/instanced_mesh.js";
 import type Renderable from "../../renderable/renderable.js";
 import { emit, RENDER_TARGET_CHANGED } from "../../system/event.ts";
 import type ShaderEffect from "../effects/shadereffect.js";
 import GradientBakes from "../gradientbakes.ts";
 import Renderer from "../renderer.js";
+import type RenderState from "../renderstate.js";
 import RenderTargetPool from "../rendertarget/render_target_pool.js";
 import type RenderTarget from "../rendertarget/rendertarget.ts";
 import type AdvancedBlend from "./advancedblend.js";
@@ -32,8 +35,40 @@ interface Viewport {
 type Shape =
 	Rect | RoundRect | Polygon | Line | Ellipse | Bounds | Box3d | Sphere;
 
+/** a batcher that draws the ground shadows of a set, as the mesh ones do */
+interface ShadowBatcher extends Batcher {
+	drawInstancedShadow(
+		mesh: InstancedMesh,
+		shadowMatrix: Matrix3d,
+		tint: number,
+		quad: ShadowQuad,
+		params?: Float32Array,
+	): void;
+}
+
+/** the square a ground shadow is drawn on */
+type ShadowQuad = object & { lit?: boolean };
+
 /** how many gradients that do not change are kept, 256 by 256 pixels each */
 const MAX_GRADIENTS = 64;
+
+/** for `transform()` to take six numbers without making a matrix each time */
+const sixNumbers = new Matrix3d();
+
+// whether the next `restore()` changes what is clipped
+function clipWillChange(state: RenderState) {
+	const next = state.peekScissor();
+	if (next === null || !state._scissorActive) {
+		return (next !== null) !== state._scissorActive;
+	}
+	const current = state.currentScissor;
+	return (
+		current[0] !== next[0] ||
+		current[1] !== next[1] ||
+		current[2] !== next[2] ||
+		current[3] !== next[3]
+	);
+}
 
 /**
  * What the WebGL and WebGPU renderers have in common: they draw by handing
@@ -74,11 +109,17 @@ export default abstract class GPURenderer extends Renderer {
 	_shapes: Shapes = new Shapes(this);
 
 	/**
-	 * The transform draws go through
+	 * The current transform, that everything is drawn through. It is the one
+	 * {@link Renderer#save} and {@link Renderer#restore} keep.
+	 */
+	currentTransform: Matrix3d = this.renderState.currentTransform;
+
+	/**
+	 * What draws, by name
 	 * @ignore
 	 * @internal
 	 */
-	declare currentTransform: Matrix3d;
+	declare batchers: Map<string, Batcher>;
 
 	/**
 	 * What draws now, none before the first draw
@@ -224,11 +265,160 @@ export default abstract class GPURenderer extends Renderer {
 	}
 
 	/**
-	 * Clip to what was clipped at the last `save()`
+	 * Have draws clipped to `currentScissor` from now on, or not at all when
+	 * `renderState._scissorActive` says so
 	 * @ignore
 	 * @internal
 	 */
-	abstract _resumeSavedClip(): void;
+	abstract _applyScissor(): void;
+
+	/**
+	 * Clip to what was clipped at the last `save()`, for what an effect gives to
+	 * land inside it: a camera's view on the screen, a clipping container. The
+	 * effect took the clip off, to draw on the whole of its target, and the
+	 * `restore()` that brings it back comes after.
+	 * @ignore
+	 * @internal
+	 */
+	_resumeSavedClip() {
+		const saved = this.renderState.peekScissor();
+		if (saved !== null) {
+			this.drawPending();
+			this.currentScissor.set(saved);
+			this.renderState._scissorActive = true;
+			this._applyScissor();
+		}
+	}
+
+	override save() {
+		this.renderState.save();
+	}
+
+	override restore() {
+		const { renderState } = this;
+		const clipChanges = clipWillChange(renderState);
+		if (clipChanges) {
+			// what is waiting was drawn under the current clip
+			this.drawPending();
+		}
+		const { width, height } = this.getCanvas();
+		const restored = renderState.restore(width, height);
+		if (restored !== null) {
+			this.setBlendMode(restored.blendMode);
+			if (clipChanges) {
+				this._applyScissor();
+			}
+		}
+	}
+
+	override resetTransform() {
+		this.currentTransform.identity();
+	}
+
+	override translate(x: number, y: number) {
+		// not snapped here: a draw is snapped once, where it lands (see
+		// _pixelSnapBegin)
+		this.currentTransform.translate(x, y);
+	}
+
+	override rotate(angle: number) {
+		this.currentTransform.rotate(angle);
+	}
+
+	override scale(x: number, y: number) {
+		this.currentTransform.scale(x, y, 1);
+	}
+
+	override transform(
+		a: Matrix2d | Matrix3d | number,
+		b = 0,
+		c = 0,
+		d = 0,
+		e = 0,
+		f = 0,
+	) {
+		this.currentTransform.multiply(
+			typeof a === "object"
+				? a
+				: sixNumbers.setTransform(
+						a,
+						b,
+						0,
+						0,
+						c,
+						d,
+						0,
+						0,
+						0,
+						0,
+						1,
+						0,
+						e,
+						f,
+						0,
+						1,
+					),
+		);
+	}
+
+	/**
+	 * Reset the current transform to the identity matrix, then multiply it by a
+	 * matrix, or by the six components of one.
+	 * @param a - a matrix, or the a component
+	 * @param [b] - the b component
+	 * @param [c] - the c component
+	 * @param [d] - the d component
+	 * @param [e] - the e component
+	 * @param [f] - the f component
+	 */
+	setTransform(
+		a: Matrix2d | Matrix3d | number,
+		b?: number,
+		c?: number,
+		d?: number,
+		e?: number,
+		f?: number,
+	) {
+		this.resetTransform();
+		this.transform(a, b, c, d, e, f);
+	}
+
+	/**
+	 * Erase the pixels in the given rectangular area by setting them to transparent black (rgba(0,0,0,0)).
+	 * @param x - x axis of the coordinate for the rectangle starting point.
+	 * @param y - y axis of the coordinate for the rectangle starting point.
+	 * @param width - The rectangle's width.
+	 * @param height - The rectangle's height.
+	 */
+	clearRect(x: number, y: number, width: number, height: number) {
+		this.save();
+		this.clipRect(x, y, width, height);
+		// given, as the default is opaque black
+		this.clearColor("rgba(0,0,0,0)");
+		this.restore();
+	}
+
+	override toFrameTexture(
+		options: Parameters<Renderer["toFrameTexture"]>[0] = {},
+	) {
+		// a copy, not a draw of the game: what it draws must not be blended as
+		// one, or it would copy the target that was just cleared
+		this._advancedBlend.suspend();
+		try {
+			return this._toFrameTexture(options);
+		} finally {
+			this._advancedBlend.resume();
+		}
+	}
+
+	/**
+	 * Copy the current target into a texture
+	 * @ignore
+	 * @internal
+	 */
+	abstract _toFrameTexture(
+		options: Parameters<Renderer["toFrameTexture"]>[0],
+	): ReturnType<Renderer["toFrameTexture"]>;
 
 	/**
 	 * Draw what is waiting in a batch, or to be blended, where it is headed
@@ -331,14 +521,12 @@ export default abstract class GPURenderer extends Renderer {
 
 	/**
 	 * A frame starts: on the whole of the screen, even after one that failed in
-	 * the middle of an effect or of a blend mode that takes a shader, and with
-	 * thin lines.
+	 * the middle of an effect or of a blend mode that takes a shader.
 	 * @ignore
 	 * @internal
 	 */
 	_startFrame() {
 		this.frameId++;
-		this.lineWidth = 1;
 		if (this._postEffects.depth > 0 || this._advancedBlend.isBusy) {
 			this._advancedBlend.cancel();
 			this._postEffects.reset();
@@ -362,6 +550,69 @@ export default abstract class GPURenderer extends Renderer {
 	 * @returns the batcher, now the active one
 	 */
 	abstract setBatcher(name?: string): Batcher;
+
+	/**
+	 * Add a batcher to this renderer.
+	 * @param batcher - a batcher made for this renderer
+	 * @param [name="default"] - a name of its own
+	 * @param [activate=false] - whether it is the active one from now on
+	 */
+	addBatcher(batcher: Batcher, name = "default", activate = false) {
+		if (this.batchers.has(name)) {
+			throw new Error("Invalid Batcher name");
+		}
+		this.batchers.set(name, batcher);
+		if (activate) {
+			this.setBatcher(name);
+		}
+	}
+
+	/**
+	 * Draw one ground shadow per instance of an `InstancedMesh` (#1515), in a
+	 * single call over the same instance buffer the mesh drew from.
+	 * @param mesh - the mesh casting the shadows
+	 * @param shadowMatrix - the group matrix flattened onto the ground
+	 * @param quad - the shared shadow quad
+	 * @param [params] - the values the blobs are built from, the set's own
+	 * unless a queued copy is replayed
+	 * @ignore
+	 * @internal
+	 */
+	drawInstancedShadow(
+		mesh: InstancedMesh,
+		shadowMatrix: Matrix3d,
+		quad: ShadowQuad,
+		params: Float32Array | undefined = mesh._shadowParams,
+	) {
+		const tint = this.currentTint.toUint32(this.getGlobalAlpha());
+		// kept for the transparent pass, as the shadow of one mesh is
+		if (this._transparentFlushing !== true) {
+			this.queueTransparent(quad, shadowMatrix, tint, "normal", mesh);
+			return;
+		}
+		const batcher = this.setBatcher(quad.lit === true ? "litMesh" : "mesh");
+		(batcher as ShadowBatcher).drawInstancedShadow(
+			mesh,
+			shadowMatrix,
+			tint,
+			quad,
+			params,
+		);
+	}
+
+	/**
+	 * Release any GPU geometry retained for the given mesh. Called when a mesh
+	 * is destroyed; harmless if it never had any.
+	 * @param mesh - the mesh whose geometry should be freed
+	 */
+	deleteMeshGeometry(mesh: object) {
+		// one that goes between being queued and the transparent pass must not
+		// be drawn there: its geometry would be sent again
+		this.removeQueuedTransparent(mesh);
+		for (const batcher of this.batchers.values()) {
+			batcher.releaseRetained(mesh);
+		}
+	}
 
 	/**
 	 * Draw something where a shape is, and nowhere else: mark the pixels of the

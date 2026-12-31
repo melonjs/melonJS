@@ -93,8 +93,6 @@ const BUILT_IN_BATCHERS = new Set([
  * @import {Box3d} from "../../geometries/box3d.ts";
  * @import {Sphere} from "../../geometries/sphere.ts";
  */
-// scratch matrix for the affine-components form of transform()
-const tempMatrix = new Matrix3d();
 // scratch: the projection saved across a blitEffect quad
 const blitSavedProjection = new Matrix3d();
 
@@ -245,10 +243,6 @@ export default class WebGPURenderer extends GPURenderer {
 		 * @internal
 		 */
 		this.cache = new TextureCache(this);
-
-		// the model/view matrix lives in the base-owned RenderState — same
-		// aliasing as the WebGL backend
-		this.currentTransform = this.renderState.currentTransform;
 
 		// scratch bounds for the clipRect screen-space AABB derivation
 		/** @ignore
@@ -404,9 +398,6 @@ export default class WebGPURenderer extends GPURenderer {
 		/** @ignore
 		 * @internal */
 		this.currentFrameBinding = null;
-		/** @ignore
-		 * @internal */
-		this.scissorActive = false;
 		// premultiplied-alpha flag mirrored from setBlendMode (pipeline key)
 		/** @ignore
 		 * @internal */
@@ -795,7 +786,7 @@ export default class WebGPURenderer extends GPURenderer {
 			},
 		});
 		this.applyViewport();
-		this.applyScissor();
+		this._applyScissor();
 		// a new pass resets the stencil reference to 0 — re-apply the mask
 		// reference so content masked ACROSS a pass restart (post-effect
 		// retargets, captures) keeps testing against the right level
@@ -991,44 +982,10 @@ export default class WebGPURenderer extends GPURenderer {
 	 * @override
 	 */
 	disableScissor() {
-		if (this.scissorActive === true) {
+		if (this.renderState._scissorActive) {
 			this.currentBatcher?.flush();
-			this.scissorActive = false;
-			this.applyScissor();
-		}
-	}
-
-	/**
-	 * Capture the current frame — everything drawn to the active target so
-	 * far — into a {@link Texture2d}, entirely on the GPU (an encoder-ordered
-	 * `copyTextureToTexture`; no readback round-trip). Same contract as the
-	 * WebGL backend's `toFrameTexture`: a shared, renderer-owned slot by
-	 * default, `target: null` for a fresh caller-owned capture, or a prior
-	 * capture as `target` to refresh it in place; `options.region` captures
-	 * a sub-region (framebuffer pixels, bottom-left origin — converted to
-	 * this backend's top-left copy origin internally).
-	 *
-	 * Two documented divergences from the GL capture:
-	 * - alpha is preserved (the GL path captures into an opaque RGB texture)
-	 * - row 0 of the capture is the TOP of the frame (matching `screen_uv`),
-	 *   where the GL capture is bottom-up — GLSL bodies sampling a capture
-	 *   flip with `1.0 - uv.y`; their WGSL twins must not.
-	 * @param {object} [options]
-	 * @param {Texture2d|null} [options.target] - omit for the shared renderer
-	 *   slot; a prior capture to refresh it in place; `null` to mint a fresh,
-	 *   caller-owned capture (`destroy()` it yourself when done)
-	 * @param {Bounds|{x: number, y: number, width: number, height: number}} [options.region] - capture
-	 *   only this sub-region; defaults to the whole frame
-	 * @returns {Texture2d|null} a GPU-resident texture holding the captured
-	 *   frame, or null when no device is available
-	 */
-	toFrameTexture(options = {}) {
-		// see the WebGL renderer: a copy, not a draw of the game
-		this._advancedBlend.suspend();
-		try {
-			return this._toFrameTexture(options);
-		} finally {
-			this._advancedBlend.resume();
+			this.renderState._scissorActive = false;
+			this._applyScissor();
 		}
 	}
 
@@ -2053,12 +2010,12 @@ export default class WebGPURenderer extends GPURenderer {
 	 * @ignore
 	 * @internal
 	 */
-	applyScissor() {
+	_applyScissor() {
 		if (this.renderPass === null) {
 			return;
 		}
 		const [width, height] = this.getTargetSize();
-		if (this.scissorActive === true) {
+		if (this.renderState._scissorActive) {
 			// clamp defensively: an out-of-attachment scissor is a WebGPU
 			// validation error that invalidates the whole pass (GL clamps)
 			const s = this.currentScissor;
@@ -2113,23 +2070,6 @@ export default class WebGPURenderer extends GPURenderer {
 		pass.draw(3);
 		// the clear draw invalidated the tracked pipeline/bindings
 		this.currentPipeline = null;
-	}
-
-	/**
-	 * Erase the pixels in the given rectangular area by setting them to
-	 * transparent black (rgba(0,0,0,0)).
-	 * @param {number} x - x axis of the coordinate for the rectangle starting point.
-	 * @param {number} y - y axis of the coordinate for the rectangle starting point.
-	 * @param {number} width - The rectangle's width.
-	 * @param {number} height - The rectangle's height.
-	 */
-	clearRect(x, y, width, height) {
-		this.save();
-		this.clipRect(x, y, width, height);
-		// actual transparent black — the bare clearColor() default
-		// ("#000000") parses with alpha 1 and would paint OPAQUE black
-		this.clearColor("rgba(0,0,0,0)");
-		this.restore();
 	}
 
 	/**
@@ -2235,13 +2175,7 @@ export default class WebGPURenderer extends GPURenderer {
 				"addBatcher: batcher must be a WebGPUBatcher subclass (custom WebGPU batchers extend WebGPUBatcher)",
 			);
 		}
-		if (typeof this.batchers.get(name) !== "undefined") {
-			throw new Error("Invalid Batcher name");
-		}
-		this.batchers.set(name, batcher);
-		if (activate === true) {
-			this.setBatcher(name);
-		}
+		super.addBatcher(batcher, name, activate);
 	}
 
 	/**
@@ -2289,35 +2223,6 @@ export default class WebGPURenderer extends GPURenderer {
 	 *   2D-camera path).
 	 * @override
 	 */
-	/**
-	 * Draw one ground shadow per instance of an `InstancedMesh` (#1515), in a
-	 * single recorded call over the mesh's own instance buffer.
-	 * @param {InstancedMesh} mesh - the mesh casting the shadows
-	 * @param {Matrix3d} shadowMatrix - the group matrix flattened onto the ground
-	 * @param {object} quad - the shared shadow quad
-	 * @param {Float32Array} [params] - the values the blobs are built from,
-	 * the set's own unless a queued copy is replayed
-	 * @ignore
-	 * @internal
-	 */
-	drawInstancedShadow(mesh, shadowMatrix, quad, params = mesh._shadowParams) {
-		const tint = this.currentTint.toUint32(this.getGlobalAlpha());
-		// held back for the transparent pass for the same reason a per-object
-		// decal is — see `Renderer#queueTransparent`
-		if (this._transparentFlushing !== true) {
-			this.queueTransparent(quad, shadowMatrix, tint, "normal", mesh);
-			return;
-		}
-		this.setBatcher(quad.lit === true ? "litMesh" : "mesh");
-		this.currentBatcher.drawInstancedShadow(
-			mesh,
-			shadowMatrix,
-			tint,
-			quad,
-			params,
-		);
-	}
-
 	drawMesh(mesh, modelMatrix) {
 		// A fully transparent mesh must not draw. The mesh pipeline renders
 		// opaque, so the alpha never reaches a blend stage: the colour is
@@ -2514,138 +2419,6 @@ export default class WebGPURenderer extends GPURenderer {
 			// was frozen without it, and drop the frame.
 			batcher.hostedEffect = null;
 		}
-	}
-
-	/**
-	 * Release any retained geometry held for the given mesh (called from
-	 * `Mesh.onDeactivateEvent` / `Mesh.destroy`).
-	 * @param {object} mesh - the mesh whose GPU geometry should be freed
-	 */
-	deleteMeshGeometry(mesh) {
-		// a mesh torn down between being queued and the transparent pass
-		// running must not be replayed — the replay would re-upload geometry
-		// for something the caller has finished with
-		this.removeQueuedTransparent(mesh);
-		this.batchers.forEach((batcher) => {
-			batcher.releaseRetained?.(mesh);
-		});
-	}
-
-	/**
-	 * Reset the transform to identity
-	 */
-	resetTransform() {
-		this.currentTransform.identity();
-	}
-
-	/**
-	 * adds a translation transformation to the current matrix
-	 * @param {number} x - distance to move in the horizontal direction
-	 * @param {number} y - distance to move in the vertical direction
-	 */
-	translate(x, y) {
-		// not snapped here: a draw is snapped once, where it lands (see
-		// _pixelSnapBegin)
-		this.currentTransform.translate(x, y);
-	}
-
-	/**
-	 * adds a rotation to the transformation matrix
-	 * @param {number} angle - the rotation angle, clockwise in radians
-	 */
-	rotate(angle) {
-		this.currentTransform.rotate(angle);
-	}
-
-	/**
-	 * adds a scaling transformation to the renderer units
-	 * @param {number} x - horizontal scaling factor
-	 * @param {number} y - vertical scaling factor
-	 */
-	scale(x, y) {
-		this.currentTransform.scale(x, y, 1);
-	}
-
-	/**
-	 * Multiply the given matrix (or 2D affine components) into the current
-	 * transformation matrix
-	 * @param {Matrix2d|Matrix3d|number} a - a matrix, or the a component
-	 * @param {number} [b] - the b component
-	 * @param {number} [c] - the c component
-	 * @param {number} [d] - the d component
-	 * @param {number} [e] - the e component
-	 * @param {number} [f] - the f component
-	 */
-	transform(a, b, c, d, e, f) {
-		if (typeof a === "object") {
-			// accepts both Matrix2d and Matrix3d (no temporary copy needed)
-			this.currentTransform.multiply(a);
-		} else {
-			// individual 2D affine components
-			this.currentTransform.multiply(
-				tempMatrix.setTransform(a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, e, f, 0, 1),
-			);
-		}
-	}
-
-	/**
-	 * Reset then multiply the transformation matrix
-	 * @param {Matrix2d|Matrix3d|number} a - a matrix, or the a component
-	 * @param {number} [b] - the b component
-	 * @param {number} [c] - the c component
-	 * @param {number} [d] - the d component
-	 * @param {number} [e] - the e component
-	 * @param {number} [f] - the f component
-	 */
-	setTransform(a, b, c, d, e, f) {
-		this.resetTransform();
-		this.transform(a, b, c, d, e, f);
-	}
-
-	/**
-	 * saves the entire state of the renderer onto the state stack
-	 */
-	save() {
-		this.renderState.currentShader = this.customShader;
-		// the line width is a plain field here, not context state: hand it
-		// to the stack so restore() puts it back, as on Canvas
-		this.renderState.lineWidth = this.lineWidth;
-		this.renderState.save(this.scissorActive === true);
-	}
-
-	/**
-	 * restores the most recently saved renderer state
-	 */
-	restore() {
-		const canvas = this.getCanvas();
-		// Peek at the to-be-restored scissor so vertices queued inside a
-		// tighter clip drain under the CURRENT scissor before it widens —
-		// otherwise they would flush later and visually escape their clip.
-		const peek = this.renderState.peekScissor();
-		const cur = this.currentScissor;
-		const curActive = this.scissorActive === true;
-		const willBeActive = peek !== null;
-		const scissorChanging =
-			curActive !== willBeActive ||
-			(willBeActive &&
-				(cur[0] !== peek[0] ||
-					cur[1] !== peek[1] ||
-					cur[2] !== peek[2] ||
-					cur[3] !== peek[3]));
-		if (scissorChanging) {
-			this.currentBatcher?.flush();
-		}
-		const result = this.renderState.restore(canvas.width, canvas.height);
-		if (result !== null) {
-			this.lineWidth = this.renderState.lineWidth;
-			this.setBlendMode(result.blendMode);
-			if (scissorChanging) {
-				this.scissorActive = result.scissorActive === true;
-				this.applyScissor();
-			}
-		}
-		// sync the shader from renderState
-		this.customShader = this.renderState.currentShader;
 	}
 
 	/**
@@ -3151,7 +2924,7 @@ export default class WebGPURenderer extends GPURenderer {
 
 		// a clip inside a clip is the overlap of the two, as Canvas's
 		// `context.clip()` is; `save()` / `restore()` bring the outer back
-		if (this.scissorActive) {
+		if (this.renderState._scissorActive) {
 			const cs = this.currentScissor;
 			const left = Math.max(sx, cs[0]);
 			const top = Math.max(sy, cs[1]);
@@ -3172,31 +2945,11 @@ export default class WebGPURenderer extends GPURenderer {
 			sx + sw >= canvas.width &&
 			sy + sh >= canvas.height
 		) {
-			if (this.scissorActive) {
-				this.currentBatcher?.flush();
-				this.scissorActive = false;
-				this.applyScissor();
-			}
+			this.disableScissor();
 			return;
 		}
 
 		this.setScissorRect(sx, sy, sw, sh);
-	}
-
-	/**
-	 * Put back the clip a renderable's effect pass was begun under, for its
-	 * composite to land inside it: a camera's view on the screen, a
-	 * clipping container. The pass drops it (see `beginPostEffect`) to
-	 * capture the whole canvas, and the `restore()` that ends the pass
-	 * would only put it back once the composite has drawn.
-	 * @ignore
-	 * @internal
-	 */
-	_resumeSavedClip() {
-		const saved = this.renderState.peekScissor();
-		if (saved !== null) {
-			this.setScissorRect(saved[0], saved[1], saved[2], saved[3]);
-		}
 	}
 
 	/**
@@ -3228,7 +2981,7 @@ export default class WebGPURenderer extends GPURenderer {
 
 		const cs = this.currentScissor;
 		if (
-			this.scissorActive &&
+			this.renderState._scissorActive &&
 			cs[0] === sx &&
 			cs[1] === sy &&
 			cs[2] === sw &&
@@ -3238,12 +2991,12 @@ export default class WebGPURenderer extends GPURenderer {
 		}
 		// drain vertices queued under the previous clip state
 		this.currentBatcher?.flush();
-		this.scissorActive = true;
+		this.renderState._scissorActive = true;
 		cs[0] = sx;
 		cs[1] = sy;
 		cs[2] = sw;
 		cs[3] = sh;
-		this.applyScissor();
+		this._applyScissor();
 	}
 
 	/**
