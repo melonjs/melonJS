@@ -66,6 +66,11 @@ shader. Right for accents, wrong for hundreds of objects. `normal`, `additive`,
 `multiply`, `screen` and `exclusion` are plain fixed-function state and cost
 nothing extra.
 
+**Labels are `BitmapText`.** All those of a font share one texture, so they are
+drawn together, and new words upload nothing. Each `Text` is a texture of its
+own, uploaded again when its words change: good for a prototype, to replace
+before the game ships.
+
 ## Pooling
 
 Anything spawned frequently — bullets, particles, pickups, damage numbers —
@@ -480,6 +485,7 @@ In rough order for a typical 2D game:
 | everything updates even when idle | `update()` returning `true` unconditionally |
 | 60 fps on a phone at first, less after a while | it gets hot and slows itself down: less work per frame, starting with `antiAlias` in 3D (see "Phones") |
 | memory grows with long music | missing `stream: true` |
+| a frame is slow while many labels change or fly | each `Text` is painted and uploaded again: use `BitmapText` |
 | memory grows on Safari while a score counts | a `Text` in a web font that changes often: use a `BitmapText` (see `melonjs-ui-and-text`) |
 | slow only on some machines | Canvas fallback — no GPU tilemap path |
 | a freeze the first time a level shows, never again | shader variants linking on first draw — warm them behind the loading screen |

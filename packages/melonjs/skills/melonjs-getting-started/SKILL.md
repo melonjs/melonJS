@@ -41,7 +41,10 @@ app.world.addChild(
 );
 ```
 
-**This is the single most common thing to get wrong.** On 19.x the constructor
+`Text` is handy here, as it needs no font file. The labels of a real game are
+`BitmapText` (see `melonjs-ui-and-text`).
+
+**`await app.init()` is the single most common thing to get wrong.** On 19.x the constructor
 called `init(width, height, options)` for you; on 20.x `init()` takes no
 arguments and calling — and awaiting — it is your job. Nothing that follows
 names the missing call. The constructor does build `app.world`, so adding a

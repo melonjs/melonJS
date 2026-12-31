@@ -64,8 +64,10 @@ const genericFontFamilies = new Set([
  * keywords (`sans-serif`, `monospace`, …); a web font loaded through the
  * `fontface` loader is referenced by its family name.
  *
- * For a crisp, tintable, retro look — or large amounts of mostly-static text —
- * consider {@link BitmapText} instead.
+ * It needs no font file, which makes it handy for a quick prototype. In a game
+ * made to ship, prefer {@link BitmapText}: its letters come from a loaded
+ * picture, so changing the words or moving the label paints and uploads nothing,
+ * and they look the same in every browser.
  * @category Text
  */
 export default class Text extends Renderable {
