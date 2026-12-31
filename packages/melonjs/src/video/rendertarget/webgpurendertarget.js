@@ -45,7 +45,9 @@ function halfToFloat(h) {
  * renderer's canvas-sized depth-stencil texture (targets in this flow are
  * canvas-sized, only one pass is open at a time — and sharing the stencil
  * means a mask active around a post-effect renderable keeps clipping its
- * offscreen content, which is what masks promise).
+ * offscreen content, which is what masks promise). A target of the caller's,
+ * of any size, is the exception: it is drawn with one of its own, kept here
+ * (see `WebGPURenderer#_enterTarget`).
  *
  * Under the recording model "binding" a target is a pass break: draws
  * recorded after {@link WebGPURenderer#setRenderTarget} land in a new pass
@@ -96,6 +98,10 @@ export default class WebGPURenderTarget extends RenderTarget {
 		this.msaaTexture = null;
 		/** @type {GPUTextureView|null} */
 		this.msaaView = null;
+		/** its own depth-stencil, when it is drawn with one @type {GPUTexture|null} */
+		this.depthTexture = null;
+		/** @type {GPUTexture|null} */
+		this.msaaDepthTexture = null;
 		/**
 		 * bumped whenever the backing texture is reallocated — cached bind
 		 * groups referencing the old view key on this
@@ -370,6 +376,12 @@ export default class WebGPURenderTarget extends RenderTarget {
 			this.renderer.retireTexture(this.msaaTexture);
 			this.msaaTexture = null;
 			this.msaaView = null;
+		}
+		for (const slot of ["depthTexture", "msaaDepthTexture"]) {
+			if (this[slot] !== null) {
+				this.renderer.retireTexture(this[slot]);
+				this[slot] = null;
+			}
 		}
 		this.materialBindGroup = null;
 		this.width = 0;

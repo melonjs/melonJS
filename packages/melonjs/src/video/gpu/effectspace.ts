@@ -243,9 +243,9 @@ export default class EffectSpace {
 		} else {
 			// across the renderable, in the capture: its transform onto the
 			// target, scaled to the capture (which may run bottom-up)
-			const canvas = this.#renderer.getCanvas();
-			const W = canvas.width || 1;
-			const H = canvas.height || 1;
+			const surface = this.#renderer._surface;
+			const W = surface.width || 1;
+			const H = surface.height || 1;
 			const yDir = this.#renderer._captureFlipsY ? -1 : 1;
 			toUV[0] = (a * w) / W;
 			toUV[1] = (yDir * b * w) / H;
@@ -324,9 +324,9 @@ export default class EffectSpace {
 		let f = v[13];
 		if (toTarget) {
 			// clip space to the target's pixels, y down
-			const canvas = renderer.getCanvas();
-			const hw = (canvas.width || 1) / 2;
-			const hh = (canvas.height || 1) / 2;
+			const surface = renderer._surface;
+			const hw = (surface.width || 1) / 2;
+			const hh = (surface.height || 1) / 2;
 			const pa = hw * p[0];
 			const pc = hw * p[4];
 			const pb = -hh * p[1];

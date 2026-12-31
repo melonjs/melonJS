@@ -70,7 +70,7 @@ export default class PostEffects {
 		// captured opaque: the last effect draws it at its opacity
 		pass.alpha = renderer.globalAlpha();
 
-		const { width, height } = renderer.getCanvas();
+		const { width, height } = renderer._surface;
 		const isCamera = renderable._postEffectManaged;
 		const target = renderer._renderTargetPool.begin(
 			isCamera,
@@ -216,7 +216,7 @@ export default class PostEffects {
 
 	/** draw a target through an effect, over the whole of the current one */
 	#draw(source: RenderTarget, effect: ShaderEffect, blend = false, alpha = 1) {
-		const { width, height } = this.#renderer.getCanvas();
+		const { width, height } = this.#renderer._surface;
 		this.#renderer.blitEffect(
 			source,
 			0,

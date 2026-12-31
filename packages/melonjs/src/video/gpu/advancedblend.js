@@ -132,7 +132,7 @@ export default class AdvancedBlend {
 	 */
 	open() {
 		const renderer = this.renderer;
-		const { width, height } = renderer.getCanvas();
+		const { width, height } = renderer._surface;
 
 		this.suspend();
 		this.effect ??= new BlendEffect(renderer);
@@ -166,7 +166,7 @@ export default class AdvancedBlend {
 	 */
 	close() {
 		const renderer = this.renderer;
-		const { width, height } = renderer.getCanvas();
+		const { width, height } = renderer._surface;
 
 		this.suspend();
 		this.isOpen = false;

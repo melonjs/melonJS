@@ -378,6 +378,11 @@ export default class WebGPURenderer extends GPURenderer {
 		/** @ignore
 		 * @internal */
 		this.depthTexture = null;
+		// the target whose own depth-stencil passes are drawn with, when a
+		// target of another size than the canvas is drawn into
+		/** @ignore
+		 * @internal */
+		this._depthOwner = null;
 		// MSAA state (antiAlias: true): canvas passes render into a shared
 		// multisampled color texture resolving into the canvas view, with a
 		// matching multisampled depth-stencil twin. Offscreen render targets
@@ -599,7 +604,8 @@ export default class WebGPURenderer extends GPURenderer {
 	}
 
 	/**
-	 * (re)create the shared depth-stencil attachment. Defaults to the canvas
+	 * (re)create the shared depth-stencil attachment, or that of the target
+	 * drawn with its own (see `_enterTarget`). Defaults to the canvas
 	 * size; `beginPass` passes the active target's size because every
 	 * attachment of a pass must have identical dimensions (in the 2D flow
 	 * all targets are canvas-sized, so this recreates nothing per frame).
@@ -615,7 +621,8 @@ export default class WebGPURenderer extends GPURenderer {
 		// single-sampled and multisampled passes each keep their own
 		// attachment (a pass's attachments must share one sample count)
 		const slot = sampleCount > 1 ? "msaaDepthTexture" : "depthTexture";
-		const current = this[slot];
+		const owner = this._depthOwner ?? this;
+		const current = owner[slot];
 		if (current && current.width === width && current.height === height) {
 			return;
 		}
@@ -623,7 +630,7 @@ export default class WebGPURenderer extends GPURenderer {
 			// recorded passes may reference the old attachment — retire it
 			this.retireTexture(current);
 		}
-		this[slot] = this.device.createTexture({
+		owner[slot] = this.device.createTexture({
 			label: `melonJS depth-stencil${sampleCount > 1 ? " msaa" : ""}`,
 			size: [width, height],
 			format: DEPTH_STENCIL_FORMAT,
@@ -694,6 +701,7 @@ export default class WebGPURenderer extends GPURenderer {
 		this.pipelineCache.inFrame = true;
 		// a frame always begins on the canvas
 		this.currentRenderTarget = this.screenTarget;
+		this._depthOwner = null;
 		this.stencilMode = "none";
 		this.maskLevel = 0;
 
@@ -772,13 +780,14 @@ export default class WebGPURenderer extends GPURenderer {
 			this.pendingDepthClear,
 		);
 		this.pendingDepthClear = false;
+		const depthOwner = this._depthOwner ?? this;
 		this.renderPass = this.commandEncoder.beginRenderPass({
 			label: "melonJS pass",
 			colorAttachments: [colorAttachment],
 			depthStencilAttachment: {
 				view: (sampleCount > 1
-					? this.msaaDepthTexture
-					: this.depthTexture
+					? depthOwner.msaaDepthTexture
+					: depthOwner.depthTexture
 				).createView(),
 				depthLoadOp,
 				depthClearValue: 1.0,
@@ -862,6 +871,36 @@ export default class WebGPURenderer extends GPURenderer {
 		// the depth is cleared once for each target, whichever way it changes:
 		// it is shared, and holds that of the previous one
 		this.pendingDepthClear = true;
+	}
+
+	/**
+	 * The target is drawn with a depth-stencil of its own, as are those drawn
+	 * into inside it, which are as large: the renderer's one is as large as
+	 * the canvas, and holds the mask of the target being left.
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_enterTarget(target, kept) {
+		kept[0] = this.maskLevel;
+		kept[1] = this.maskVisibleRef;
+		kept[2] = this._depthOwner;
+		// no depth is stored before the first mesh
+		kept[3] = this.pendingDepthClear || this.meshDepthActive !== true;
+		this._depthOwner = target;
+	}
+
+	/**
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_leaveTarget(kept) {
+		this.maskLevel = kept[0];
+		this.stencilMode = kept[0] > 0 ? "test" : "none";
+		this.maskVisibleRef = kept[1];
+		this._depthOwner = kept[2];
+		this.pendingDepthClear = kept[3];
 	}
 
 	/**
@@ -1965,6 +2004,7 @@ export default class WebGPURenderer extends GPURenderer {
 		// an abandoned frame may have died inside a post-effect bracket —
 		// never leave an offscreen target active for the next frame
 		this.currentRenderTarget = this.screenTarget;
+		this._depthOwner = null;
 		this.pendingStencilClear = false;
 		this.pendingDepthClear = false;
 		this.currentPipeline = null;
@@ -2931,7 +2971,7 @@ export default class WebGPURenderer extends GPURenderer {
 	 * @param {number} height - the height of the region
 	 */
 	clipRect(x, y, width, height) {
-		const canvas = this.getCanvas();
+		const canvas = this.currentRenderTarget ?? this.getCanvas();
 		// treat a non-finite transform as "no further clip": the clip
 		// already active, if any, stays, as a clip can only narrow
 		const m = this.currentTransform;
@@ -2996,7 +3036,7 @@ export default class WebGPURenderer extends GPURenderer {
 	 * @internal
 	 */
 	setScissorRect(sx, sy, sw, sh) {
-		const canvas = this.getCanvas();
+		const canvas = this.currentRenderTarget ?? this.getCanvas();
 		// clamp to the canvas — WebGPU raises a validation error on any
 		// out-of-attachment scissor where GL silently clamps; degenerate
 		// boxes become a 0-sized scissor (nothing draws), not an error

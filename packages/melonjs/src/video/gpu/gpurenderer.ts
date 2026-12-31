@@ -23,6 +23,7 @@ import type { Batcher } from "./batcher.js";
 import EffectSpace from "./effectspace.ts";
 import PostEffects from "./posteffects.ts";
 import Shapes from "./shapes.ts";
+import TargetPass from "./targetpass.ts";
 
 /** a part of a target, in pixels, from its bottom-left corner */
 interface Viewport {
@@ -143,6 +144,13 @@ export default abstract class GPURenderer extends Renderer {
 	_effectSpace: EffectSpace = new EffectSpace(this);
 
 	/**
+	 * Draws into a target of the caller's
+	 * @ignore
+	 * @internal
+	 */
+	_targetPass: TargetPass = new TargetPass(this);
+
+	/**
 	 * The `customShader` that shapes were last drawn under, none of which read
 	 * it (see `PostEffects#end`)
 	 * @ignore
@@ -169,6 +177,15 @@ export default abstract class GPURenderer extends Renderer {
 	 * @internal
 	 */
 	declare currentRenderTarget: RenderTarget | null;
+
+	/**
+	 * What is drawn into now, for its size: the current target, or the canvas
+	 * @ignore
+	 * @internal
+	 */
+	get _surface(): { width: number; height: number } {
+		return this.currentRenderTarget ?? this.getCanvas();
+	}
 
 	/**
 	 * The part of the target a camera draws on, from its bottom-left corner,
@@ -202,7 +219,7 @@ export default abstract class GPURenderer extends Renderer {
 	 * @ignore
 	 * @internal
 	 */
-	abstract createRenderTarget(
+	abstract override createRenderTarget(
 		width: number,
 		height: number,
 		options?: { antiAlias?: boolean; hdr?: boolean },
@@ -227,6 +244,26 @@ export default abstract class GPURenderer extends Renderer {
 	 * @internal
 	 */
 	abstract _bindRenderTarget(target: RenderTarget | null): void;
+
+	/**
+	 * A target of the caller's is about to be drawn into, with a depth and a
+	 * stencil of its own: keep what is to be found again in those of the
+	 * target being left, its mask and the depth of its meshes.
+	 * @param target - the target
+	 * @param kept - where to keep it
+	 * @ignore
+	 * @internal
+	 */
+	abstract _enterTarget(target: RenderTarget, kept: unknown[]): void;
+
+	/**
+	 * The target left by `_enterTarget` is drawn into again, with its mask and
+	 * the depth of its meshes.
+	 * @param kept - what `_enterTarget` kept
+	 * @ignore
+	 * @internal
+	 */
+	abstract _leaveTarget(kept: unknown[]): void;
 
 	/**
 	 * Clear the current target

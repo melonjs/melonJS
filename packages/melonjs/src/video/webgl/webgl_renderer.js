@@ -1845,7 +1845,7 @@ export default class WebGLRenderer extends GPURenderer {
 	 */
 	_toFrameTexture(options = {}) {
 		const gl = this.gl;
-		const canvas = this.getCanvas();
+		const canvas = this._surface;
 
 		// resolve the capture rect in framebuffer pixels (default: everything).
 		// a Bounds — or any object exposing numeric x/y/width/height (a Rect via
@@ -2113,7 +2113,7 @@ export default class WebGLRenderer extends GPURenderer {
 	 * @internal
 	 */
 	applyViewport() {
-		const { width, height } = this.getCanvas();
+		const { width, height } = this._surface;
 		const rect = this.viewportRect;
 		if (rect === null) {
 			this.gl.viewport(0, 0, width, height);
@@ -2155,6 +2155,34 @@ export default class WebGLRenderer extends GPURenderer {
 		} else {
 			target.bind();
 		}
+	}
+
+	/**
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_enterTarget(target, kept) {
+		kept[0] = this.maskLevel;
+		kept[1] = this._maskVisibleRef;
+		kept[2] = this._meshDepthDirty;
+	}
+
+	/**
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_leaveTarget(kept) {
+		if (kept[0] > 0) {
+			const gl = this.gl;
+			this.maskLevel = kept[0];
+			this._maskVisibleRef = kept[1];
+			gl.enable(gl.STENCIL_TEST);
+			gl.stencilFunc(gl.EQUAL, kept[1], 0xff);
+		}
+		// its depth was not drawn into meanwhile
+		this._meshDepthDirty = kept[2];
 	}
 
 	/**
@@ -2233,7 +2261,7 @@ export default class WebGLRenderer extends GPURenderer {
 			// from the top of the screen, where GL counts from the bottom
 			gl.scissor(
 				box[0],
-				this.getCanvas().height - box[3] - box[1],
+				this._surface.height - box[3] - box[1],
 				box[2],
 				box[3],
 			);
@@ -3014,7 +3042,7 @@ export default class WebGLRenderer extends GPURenderer {
 	 * @param {number} height - the height of the rectangle to start clipping from.
 	 */
 	clipRect(x, y, width, height) {
-		const canvas = this.getCanvas();
+		const canvas = this._surface;
 
 		// `ColorLayer`-style hosts have `Infinity` dimensions + a 0.5
 		// anchor, leaving `currentTransform.tx/ty = -Infinity`. Running

@@ -42,6 +42,14 @@ export default class RenderTargetPool {
 		 * @internal
 		 */
 		this._baseStack = [];
+		/**
+		 * the targets given to `enter()`, each at the place of its pass in
+		 * `_baseStack`
+		 * @type {RenderTarget[]}
+		 * @ignore
+		 * @internal
+		 */
+		this._entered = [];
 	}
 
 	/**
@@ -98,26 +106,41 @@ export default class RenderTargetPool {
 	 * @returns {RenderTarget} the capture target (ready to bind)
 	 */
 	begin(isCamera, effectCount, width, height) {
-		let newBase;
-		if (isCamera) {
-			newBase = 0;
-		} else {
-			// each nested sprite pass gets its own capture/ping-pong pair
-			// (2/3, then 4/5, 6/7, … — lazily allocated)
-			let depth = 0;
-			for (const base of this._baseStack) {
-				if (base >= 2) {
-					depth++;
-				}
-			}
-			newBase = 2 + depth * 2;
-		}
+		const newBase = isCamera ? 0 : this._nextSpriteBase();
 		this._baseStack.push(newBase);
 		const rt = this.get(newBase, width, height);
 		if (effectCount > 1) {
 			this.get(newBase + 1, width, height);
 		}
 		return rt;
+	}
+
+	/**
+	 * Begin a pass into a target of the caller's, which the pool neither
+	 * resizes nor destroys. It takes the place of a sprite pass, whose pair
+	 * of targets is left unused.
+	 * @param {RenderTarget} target - the target the pass draws into
+	 */
+	enter(target) {
+		this._baseStack.push(this._nextSpriteBase());
+		this._entered[this._baseStack.length - 1] = target;
+	}
+
+	/**
+	 * The base of the next sprite pass: each nested one gets its own
+	 * capture/ping-pong pair (2/3, then 4/5, 6/7, … — lazily allocated).
+	 * @returns {number}
+	 * @ignore
+	 * @internal
+	 */
+	_nextSpriteBase() {
+		let depth = 0;
+		for (const base of this._baseStack) {
+			if (base >= 2) {
+				depth++;
+			}
+		}
+		return 2 + depth * 2;
 	}
 
 	/**
@@ -150,7 +173,7 @@ export default class RenderTargetPool {
 		if (base < 0) {
 			return undefined;
 		}
-		return this._pool[base];
+		return this._entered[this._baseStack.length - 1] ?? this._pool[base];
 	}
 
 	/**
@@ -170,8 +193,8 @@ export default class RenderTargetPool {
 	 * @returns {RenderTarget|null} the capture target of the pass around it, or null for the screen
 	 */
 	getParentTarget() {
-		const base = this._baseStack[this._baseStack.length - 2];
-		return this._pool[base] ?? null;
+		const at = this._baseStack.length - 2;
+		return this._entered[at] ?? this._pool[this._baseStack[at]] ?? null;
 	}
 
 	/**
@@ -182,6 +205,7 @@ export default class RenderTargetPool {
 	end() {
 		const parent = this.getParentTarget();
 		this._baseStack.pop();
+		this._entered.length = this._baseStack.length;
 		return parent;
 	}
 
@@ -190,6 +214,7 @@ export default class RenderTargetPool {
 	 */
 	reset() {
 		this._baseStack.length = 0;
+		this._entered.length = 0;
 	}
 
 	/**
@@ -215,6 +240,6 @@ export default class RenderTargetPool {
 			}
 		}
 		this._pool.length = 0;
-		this._baseStack.length = 0;
+		this.reset();
 	}
 }
