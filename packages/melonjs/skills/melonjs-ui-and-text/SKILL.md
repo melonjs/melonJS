@@ -56,20 +56,18 @@ new Text(x, y, { font: "Display", lineWidth: 1, lineHeight: 1.45, text: "" });
 hud.setText("SCORE 100");
 ```
 
-`setText()` measures and redraws the label each time, the same words included
-(that is how a changed colour or outline shows), then uploads it. For a clock
-or a score set every frame, call it only when the words change:
+A label is painted, and uploaded to the GPU, only when its picture changes
+(20.26): its words, font, colours, outline, alignment or wrapping. Calling
+`setText()` every frame with the same words, turning, scaling or fading a label,
+moving it by whole pixels and resizing the window paint nothing. Two cases still
+do, each time:
 
-```js
-const text = `${Math.ceil(timeLeft)}s`;
-if (text !== this.shown) {
-    this.shown = text;
-    clock.setText(text);
-}
-```
+- new words: make a number that changes several times a second a `BitmapText`
+- a move by a part of a pixel, as in a tween: its letters are painted at that
+  part of a pixel. For many labels that fly, such as damage numbers, use
+  `BitmapText`, or move them by whole pixels
 
-Better, make a number that changes several times a second a `BitmapText`. That
-also avoids a Safari leak: while the page redraws every frame, each change of a
+A `BitmapText` also avoids a Safari leak: while the page redraws every frame, each change of a
 text in a web font can leave another copy of the font file in memory. System
 fonts are not affected.
 

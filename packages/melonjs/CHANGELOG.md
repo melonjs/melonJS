@@ -13,6 +13,7 @@
 ### Performance
 - Renderer: gradients that do not change are painted once instead of every frame. With WebGL they take **98%** less time to draw in Safari (60 gradients: 17.5 to 0.4 ms) and **25%** less in Chrome. With WebGPU, **95%** less in Safari (8 to 0.5 ms) and **50%** less in Chrome
 - Renderer: with WebGL and WebGPU, thick outlines of rectangles and polygons take about **85%** less time to draw (1,000 `strokeRect()` 4 pixels wide: 2.9 to 0.3 ms)
+- Text: a label is painted only when its picture changes, no longer when it moves by whole pixels, turns, fades or is given the same words. Such labels take over **95%** less time to draw with WebGL and WebGPU (50 of them: 4.5 to 0.2 ms in Chrome, 12.7 to 0.3 ms in Safari with WebGPU) and over **80%** less with Canvas
 - Renderer: `save()` and `restore()`, called for every object drawn, take about **30%** less time with WebGL and WebGPU, and almost **40%** less inside a clip (100,000 of each: 5.7 to 3.9 ms, and 7.2 to 4.3 ms)
 - InstancedMesh: only the instances that move are measured again. An endless runner that reuses its scenery takes **20 to 35%** less JavaScript time per frame (Raptor Rush: 1.16 to 0.91 ms, Jungle Rabbit: 1.01 to 0.64 ms)
 - WebGL: on a first visit, the shaders take about **35%** less time to compile behind the loading screen, and no longer hold up the page (2.8 to 1.8 s), in Safari and in Chrome and Edge on a computer ([#1990](https://github.com/melonjs/melonJS/issues/1990)) (thanks @fcfim)
@@ -28,33 +29,22 @@
 - Input: a key that `bindKey()` moves to another action while it is held no longer leaves the old action pressed (thanks @hyunseo1290j-commits)
 - Loader: a map, video, SVG or compressed texture loads from a url with a query string or a fragment, such as `level.tmj?v=2` (thanks @Miaoutch)
 - Loader: a `.pvr` texture in DXT5 (BC3) and a `.pkm` texture with a single channel (R11 EAC) load. They were refused (thanks @Jivhesh)
-- Loader: with WebGPU, ASTC textures with blocks of 10x5 to 12x12 load, as with WebGL. They were refused
-- Loader: with WebGPU, a compressed texture whose size is not a multiple of its blocks is refused with the reason, and the next `src` of its list is loaded. It failed when drawn
 - Mesh: with a shader effect it cannot use, a mesh is drawn with its normal shading. With WebGL it was not seen at all
-- ParticleEmitter: the spawn area of a rotated or scaled emitter turns and grows with it, once. It ignored the rotation, and counted the scale twice (thanks @Andres-devp)
-- ParticleEmitter: particles that start at a scale of 0 grow to their end scale. They were never seen (thanks @Andres-devp)
+- ParticleEmitter: the spawn area of a rotated or scaled emitter turns and grows with it, once, and particles that start at a scale of 0 grow to their end scale (thanks @Andres-devp)
 - ParticleEmitter: a burst over a sphere or a cone is even. The particles bunched around its axis (thanks @AymericFerreira)
 - Plugin: a function patched with `plugin.patch()` can call another patched one, and can be replaced afterwards. Both threw an error (thanks @Jivhesh)
-- Renderer: with WebGL and WebGPU, thick curves and paths are smooth, with no gap in their corners, and a translucent outline is not darker there
-- Renderer: with WebGL and WebGPU, `lineJoin` works as with Canvas: `"miter"`, now the default there too, `"round"` or `"bevel"`. Set it to `"round"` for the rounded corners thick rectangles and polygons had
+- Renderer: with WebGL and WebGPU, thick curves and paths are smooth, with no gap or darker spot in their corners, and `lineJoin` works as with Canvas: `"miter"`, now the default there too, `"round"` or `"bevel"`. Set it to `"round"` for the rounded corners thick rectangles and polygons had
 - Renderer: with WebGL and WebGPU, `setLineDash()` also applies to rectangles, rounded rectangles, ellipses and arcs, and starts again with each part of a path. They were drawn with a solid line
-- Renderer: with WebGPU in Safari, gradients that move or change size no longer flicker, showing the colors of another one
-- Renderer: with WebGPU in Safari, a `Text`, or any canvas, changed and drawn several times in a frame no longer flickers, showing what it was changed to later
-- Renderer: with WebGL and WebGPU, a small gradient drawn scaled up has its true colors, as with Canvas. They came out coarse
+- Renderer: with WebGPU in Safari, gradients, texts and canvases that change no longer flicker
+- Renderer: with WebGL and WebGPU, a gradient fills a path, and a small one drawn scaled up has its true colors
 - Renderer: circles, rounded corners and the curves of a path stay round when scaled up, or under a camera that zooms in. They showed their corners
-- Renderer: with WebGL and WebGPU, a path is filled with a gradient. It was filled with black
-- Renderer: with Canvas, `closePath()` closes a path made on `renderer.path2D`, and a thick polygon has its first corner
+- Renderer: with Canvas, `closePath()` closes a path made on `renderer.path2D`, a thick polygon has its first corner, and `reset()` removes a clip or a mask
 - Renderer: WebGL and WebGPU follow the HTML standard for `lineWidth`, `setLineDash()`, `setGlobalAlpha()` and `reset()`, as Canvas does: a line width stays until it is changed, values that are not valid are ignored, and `reset()` puts the line settings back to their defaults
-- Renderer: with Canvas, a `reset()` in the middle of a clip or a mask removes it. It stayed on
 - Renderer: with WebGL and WebGPU, a `restore()` without a `save()` keeps the custom shader. It was lost
 - Renderer: with Canvas, a rotated `Ellipse` used as a mask is rotated, as with WebGL and WebGPU (thanks @Jivhesh)
 - Renderer: an effect alone on a renderable of your own applies to the shapes it draws too, with nothing to set. It was ignored
-- Renderer: the blend modes that need a shader, such as `overlay` or `difference`, draw again after a lost graphics context. What used them was not seen anymore
-- Renderer: with WebGPU, those blend modes are prepared behind the loading screen, as with WebGL. Their first draw did it
-- Renderer: with WebGPU, `getBlendMode()` gives the mode that was set. It gave `"additive"` for `"add"` and `"lighter"`
-- Renderer: with WebGPU, a sprite in a blend mode such as `"difference"` and with several post effects is drawn. It was not seen
+- Renderer: the blend modes that need a shader, such as `overlay` or `difference`, draw again after a lost graphics context. With WebGPU, they are also prepared behind the loading screen, work on a sprite with several post effects, and `getBlendMode()` gives the mode that was set
 - ShaderEffect: with WebGPU, a canvas given to `setTexture()` and painted again between two draws shows in each what was on it then. Both showed the last one
-- ShaderEffect, Sprite: with WebGPU, a compressed texture works in `setTexture()` and as a `normalMap`, as with WebGL. It threw an error
 - State: `state.pause()` called during a `state.freeze()` is kept. The game ran again when the freeze ended (thanks @seifeddineamireche)
 - Text: `setFont()`, `bold()` and `italic()` on a label that has its text measure it again. A larger font was cut off (thanks @Andres-devp)
 - TextureAtlas: an Aseprite tag set to reverse or ping-pong plays that way. Every tag played forward (thanks @Miaoutch)
@@ -66,8 +56,8 @@
 - WebGL: `highPrecisionShader: false` also applies to instanced meshes, meshes in the fog and shader effects on a mesh. It only lowers their colors: positions were rounded too, and could wobble on a phone
 - WebGL: a custom shader can give a uniform its own precision, as in `uniform highp float uTime`. Setting it threw an error
 - WebGL: with several games on a page, one that loses its context no longer breaks the shaders of the others
-- WebGPU: a camera with an effect always starts a frame from the background color. It could be black, with the last frames still on screen
-- WebGPU: after an error in the middle of a frame, what it was drawing no longer shows up in the next one
+- WebGPU: a camera with an effect starts every frame from the background color, and an error in the middle of a frame no longer shows up in the next one
+- WebGPU: compressed textures work as with WebGL: ASTC with blocks of 10x5 to 12x12 loads, and they can be used in `setTexture()` and as a `normalMap`. One whose size is not a multiple of its blocks is refused with the reason, and the next `src` of its list is loaded
 
 ## [20.25.1] (melonJS 2) - _2026-12-28_
 
