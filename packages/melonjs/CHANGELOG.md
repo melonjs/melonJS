@@ -13,6 +13,7 @@
 - BitmapText: a text `.fnt` file loads without `padding`, with its values in any order, and keeps its decimals, as an XML one does
 - Text: a font size in `rem`, `%`, `cm` or any other CSS unit works. The text was not drawn (thanks @seifeddineamireche)
 - Loader: OBJ and MTL values the format makes optional are read: `map_Kd` with `-cc` or without a file (the model failed to load), `d -halo`, and `vt` with one number
+- Utils: `string.toHex()` gives two digits for a line break, a tab and the other control characters (thanks @seifeddineamireche)
 
 ## [20.26.0] (melonJS 2) - _2026-12-31_
 

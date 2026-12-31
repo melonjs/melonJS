@@ -34,7 +34,8 @@ export function isBoolean(str: string) {
 }
 
 /**
- * convert a string to the corresponding hexadecimal value
+ * convert a string to the corresponding hexadecimal value, with at least two
+ * digits for each character
  * @param str - the string to be converted
  * @returns the converted hexadecimal value
  */
@@ -42,7 +43,7 @@ export function toHex(str: string) {
 	let res = "";
 	let c = 0;
 	while (c < str.length) {
-		res += str.charCodeAt(c++).toString(16);
+		res += str.charCodeAt(c++).toString(16).padStart(2, "0");
 	}
 	return res;
 }
