@@ -766,6 +766,7 @@ throws, the same trap as the removed `loader.onload` / `onProgress`.
 | `await loader.preload(level)` sends the game back to its title screen, or runs the boot setup twice (before 20.13) | a preload with no callback re-ran the previous preload's callback; update, each preload now calls only its own |
 | the loading bar is full but the game takes another second or more to start, mostly on a first visit (before 20.25.1) | the bar only counted the files, and the shaders were still compiling; update, it follows both |
 | "TMX file format not supported: tmj?v=2", or a video, an SVG or a compressed texture that fails with a query string on its url | before 20.26.0 the query was read as part of the file extension: update |
+| an SVG from an address without `.svg` fails with "The source image could not be decoded" | the server must send it as `image/svg+xml`, which is how the loader tells it from the other images |
 | the loading bar starts part-full on a second preload, or never reaches the end after one asset failed (before 20.13) | the progress counters ran for the whole session; update, progress is per preload |
 | `loader.reload(src)` of a custom asset type throws `unload : unknown or invalid resource type` (before 20.13) | update: a type registered with `setParser` can now be retried |
 | `load : unknown or invalid resource type` | a custom type in the manifest before its `loader.setParser` call |
