@@ -5,12 +5,12 @@
 ### Fixed
 - Sprite, Sprite3d: `pause()` in an animation callback holds that frame, also in a long tick, and `stop()` goes back to the first one. The animation went on, or held its last frame (thanks @Andres-devp)
 - Loader: an SVG image loads from a data URI, a `blob:` url or an address without `.svg` (thanks @Andres-devp)
-- Utils: `string.toHex()` gives two digits for a line break, a tab and the other control characters. They had one, so the result could not be read back (thanks @seifeddineamireche)
 - Loader: a video that failed to load is fetched again the next time. It counted as loaded, and never played; `getVideo()` now gives `null` for it (thanks @Andres-devp)
 - Loader: an MTL color given as one number, such as `Kd 0.8`, is that gray. It came out red, or black on Canvas (thanks @seifeddineamireche)
 - Loader: an OBJ file whose long lines are wrapped with a backslash, as Rhino can export, loads whole. Faces were missing (thanks @seifeddineamireche)
 - BitmapText: a text `.fnt` file loads without `padding`, with its values in any order, and keeps its decimals, as an XML one does
 - Loader: OBJ and MTL values the format makes optional are read: `map_Kd` with `-cc` or without a file (the model failed to load), `d -halo`, and `vt` with one number
+- Utils: `string.toHex()` gives two digits for a line break, a tab and the other control characters (thanks @seifeddineamireche)
 
 ## [20.26.0] (melonJS 2) - _2026-12-31_
 
