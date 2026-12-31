@@ -9,6 +9,7 @@
 - Loader: an MTL color given as one number, such as `Kd 0.8`, is that gray. It came out red, or black on Canvas (thanks @seifeddineamireche)
 - Loader: an MTL material without a name no longer changes the one before it, and a number left out keeps its default instead of `NaN` (thanks @garvit-pandia)
 - Loader: an OBJ file whose long lines are wrapped with a backslash, as Rhino can export, loads whole. Faces were missing (thanks @seifeddineamireche)
+- Loader: an OBJ file whose faces end with a slash, such as `f 1/ 2/ 3/`, shows its model. It was empty (thanks @garvit-pandia)
 - BitmapText: a text `.fnt` file loads without `padding`, with its values in any order, and keeps its decimals, as an XML one does
 - Text: a font size in `rem`, `%`, `cm` or any other CSS unit works. The text was not drawn (thanks @seifeddineamireche)
 - Loader: OBJ and MTL values the format makes optional are read: `map_Kd` with `-cc` or without a file (the model failed to load), `d -halo`, and `vt` with one number
