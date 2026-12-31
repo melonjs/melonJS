@@ -3,7 +3,7 @@
 ## [20.26.1] (melonJS 2) - _unreleased_
 
 ### Fixed
-- Sprite, Sprite3d: `pause()` called from `onFrame`, `onComplete` or `onended` holds that frame. In a long tick the animation went on to the frames after it. And `stop()` called from the `onComplete` of a `loop: false` animation goes back to the first frame: it stayed on the last one (thanks @Andres-devp)
+- Sprite, Sprite3d: `pause()` in an animation callback holds that frame, also in a long tick, and `stop()` goes back to the first one. The animation went on, or held its last frame (thanks @Andres-devp)
 
 ## [20.26.0] (melonJS 2) - _2026-12-31_
 
