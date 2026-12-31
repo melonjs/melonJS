@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.26.1] (melonJS 2) - _unreleased_
+
+### Fixed
+- Sprite, Sprite3d: `pause()` called from `onFrame`, `onComplete` or `onended` holds that frame. In a long tick the animation went on to the frames after it. And `stop()` called from the `onComplete` of a `loop: false` animation goes back to the first frame: it stayed on the last one (thanks @Andres-devp)
+
 ## [20.26.0] (melonJS 2) - _2026-12-31_
 
 **Highlights:** games start sooner and run faster: shaders compile in about a third less time on a first visit, and texts, gradients and moving 3D scenery cost far less per frame. With WebGPU in Safari, texts and gradients no longer flicker, and lines and shapes now look the same on every renderer. Half of the 40 fixes come from the community: thank you!

@@ -485,6 +485,9 @@ export default class FrameAnimation {
 	 * {@link Sprite#stop} — the host still handles any video / pause concerns).
 	 */
 	rewind() {
+		// called from a callback of `update()`, it replaces what was playing:
+		// there is no last frame to hold
+		this._selections++;
 		this.resetTimer();
 		if (this.current.name !== undefined && this.current.length > 0) {
 			this.setAnimationFrame(0);
@@ -588,6 +591,13 @@ export default class FrameAnimation {
 				// animation, which has nothing to step: stop here instead of
 				// spinning its cycle end until `dt` is drained
 				if (!this._isStepping()) {
+					break;
+				}
+
+				// a callback above paused the animation: it stays on this frame,
+				// and does not catch up on the rest of this tick when it resumes
+				if (this.animationpause) {
+					this.dt %= duration;
 					break;
 				}
 			}

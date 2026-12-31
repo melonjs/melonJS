@@ -100,6 +100,9 @@ The callback may also select the animation itself, for a choice made when this o
 ends: `onComplete: () => hero.setCurrentAnimation(hurt ? "limp" : "idle")`. The
 same goes for `onended`. Before 20.25.1 an animation selected that way did not play.
 
+Any of these callbacks may call `pause()`, to hold the frame just reached (the
+wind-up of an attack, say) until `play()`, or `stop()`, to go back to the first one.
+
 `sprite.onended = fn` is the one callback that is not tied to an animation: it
 is called at every cycle end, whichever animation is playing, and when a video
 sprite reaches the end of its video. `Sprite3d` and `GLTFModel` have the same
@@ -297,6 +300,7 @@ Two consequences:
 | animation plays once and stops | `{ loop: false }`, or a callback that returned `false` |
 | a `loop: false` animation keeps replaying | `setCurrentAnimation` called every frame: a finished play-once run is restarted by selecting it again |
 | a one-frame animation never calls its `onComplete` | a looping one-frame animation does not step; play it with `loop: false` or `next` (before 20.12 even those never completed) |
+| a sprite paused from `onFrame` or `onended` sometimes stops a frame or more too late, or `stop()` in the `onComplete` of a `loop: false` animation leaves it on the last frame | before 20.26.1 the rest of a long tick was still played, and the last frame held; update |
 | `TypeError` reading `offset` or `delay` in `update()` after re-adding the playing animation with fewer frames, or a longer one never shows its new frames | before 20.13 redefining the current animation kept its old frame count; upgrade |
 | a console warning `addAnimation("walk"): no frame … in the texture`, or a `TypeError` reading `delay` / `offset` on an older melonJS | a frame number or name the sheet or atlas does not have (often an atlas re-exported without one of its images): fix the frame list or re-export the atlas |
 | `this` is wrong in a `flicker(ms, callback)` callback, or a flicker started from it stops at once | before 20.13.0 the callback ran on an internal object and the flicker was stopped after it; now `this` is the sprite and the flicker has already ended |

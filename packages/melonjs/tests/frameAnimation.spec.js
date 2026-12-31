@@ -411,6 +411,72 @@ for (const HOST of HOSTS) {
 			expect(s.getCurrentAnimationFrame()).toBe(0);
 		});
 
+		it("pause() from onFrame holds that frame, even in a long tick", () => {
+			const s = make();
+			const seen = [];
+			s.setCurrentAnimation("walk", {
+				onFrame: (frame) => {
+					seen.push(frame);
+					if (frame === 1) {
+						s.pause();
+					}
+				},
+			});
+			s.update(350);
+			expect(s.getCurrentAnimationFrame()).toBe(1);
+			expect(seen).toEqual([0, 1]);
+			// it goes on from there, without catching up on that tick
+			s.play();
+			s.update(100);
+			expect(s.getCurrentAnimationFrame()).toBe(2);
+			expect(seen).toEqual([0, 1, 2]);
+		});
+
+		it("pause() at the end of a cycle holds the first frame, even in a long tick", () => {
+			for (const listen of [
+				(s) => {
+					s.setCurrentAnimation("ab", {
+						onComplete: () => {
+							s.pause();
+						},
+					});
+				},
+				(s) => {
+					s.setCurrentAnimation("ab");
+					s.onended = () => {
+						s.pause();
+					};
+				},
+			]) {
+				const s = make();
+				listen(s);
+				s.update(350);
+				expect(s.getCurrentAnimationFrame()).toBe(0);
+			}
+		});
+
+		it("stop() from the onComplete of a play-once animation rewinds it", () => {
+			const s = make();
+			s.setCurrentAnimation("walk", {
+				loop: false,
+				onComplete: () => {
+					s.stop();
+				},
+			});
+			s.update(400);
+			expect(s.getCurrentAnimationFrame()).toBe(0);
+			expect(s.animationpause).toBe(true);
+			// a pause there holds the last frame, as with no callback
+			s.play("ab", {
+				loop: false,
+				onComplete: () => {
+					s.pause();
+				},
+			});
+			s.update(200);
+			expect(s.getCurrentAnimationFrame()).toBe(1);
+		});
+
 		// ── reverseAnimation + dt accessor ───────────────────────────────────
 
 		it("reverseAnimation reverses the frame order", () => {
