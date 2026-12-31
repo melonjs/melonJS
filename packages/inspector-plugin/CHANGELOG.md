@@ -3,7 +3,7 @@
 ## [0.5.2] - _unreleased_
 
 ### Fixed
-- Sizes: a size just under 1 MB, from 1048525 bytes up, is shown as `1 MB`. It was rounded after its unit was picked and read `1024 kB`
+- Assets, Profiler: a size just under 1 MB reads `1 MB`, not `1024 kB` (thanks @SwastikTripathi)
 
 ## [0.5.1] - _2026-12-31_
 
