@@ -86,21 +86,16 @@ describe("LineDash", () => {
 			app.renderer.setLineDash([]);
 		});
 
-		it("should filter out negative values", () => {
+		it("should ignore a pattern with a negative value", () => {
+			app.renderer.setLineDash([4, 2]);
 			app.renderer.setLineDash([10, -5, 8, -3]);
-			expect(app.renderer.getLineDash()).toEqual([10, 8]);
+			expect(app.renderer.getLineDash()).toEqual([4, 2]);
 			app.renderer.setLineDash([]);
 		});
 
 		it("should keep zero values", () => {
 			app.renderer.setLineDash([10, 0, 5, 0]);
 			expect(app.renderer.getLineDash()).toEqual([10, 0, 5, 0]);
-			app.renderer.setLineDash([]);
-		});
-
-		it("should handle all-negative values (becomes empty = solid)", () => {
-			app.renderer.setLineDash([-1, -2, -3]);
-			expect(app.renderer.getLineDash()).toEqual([]);
 			app.renderer.setLineDash([]);
 		});
 

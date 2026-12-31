@@ -58,11 +58,11 @@ function makePassStub({ canvasSampleCount = 4, target = null } = {}) {
 		currentPipeline: {},
 		maskVisibleRef: 0,
 		viewportRect: null,
-		scissorActive: false,
+		renderState: { _scissorActive: false },
 		canvasSampleCount,
 		pipelineCache: {},
 		retireTexture() {},
-		applyScissor() {},
+		_applyScissor() {},
 		applyViewport() {},
 		getTargetSize() {
 			return [64, 48];

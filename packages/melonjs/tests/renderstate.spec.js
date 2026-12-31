@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { RenderState } from "../src/index.js";
+import { random } from "./helpers/random.js";
 
 /**
  * Tests for the standalone RenderState class.
@@ -388,6 +389,155 @@ describe("RenderState", () => {
 
 		// restore should return null (stack empty)
 		expect(state.restore(1024, 768)).toBeNull();
+	});
+
+	// ---- Whether there is a clip ----
+
+	it("save() without a value keeps whether there was a clip", () => {
+		// none to start with
+		state.save();
+		expect(state.restore(800, 600).scissorActive).toBe(false);
+
+		state.currentScissor.set([1, 2, 3, 4]);
+		state.save(true);
+		state.restore(800, 600);
+		// the clip that came back is the current one
+		state.save();
+		state.currentScissor.set([5, 6, 7, 8]);
+		expect(state.restore(800, 600).scissorActive).toBe(true);
+		expect([...state.currentScissor]).toEqual([1, 2, 3, 4]);
+	});
+
+	it("reset() leaves no clip", () => {
+		state.save(true);
+		state.restore(800, 600);
+		state.reset(800, 600);
+		state.save();
+		expect(state.restore(800, 600).scissorActive).toBe(false);
+	});
+
+	// ---- Against a plain model ----
+
+	it("any sequence of save(), changes and restore() gives back what was saved", () => {
+		const next = random(20261231);
+		const pick = (list) => {
+			return list[Math.floor(next() * list.length)];
+		};
+		const read = () => {
+			return {
+				color: [...state.currentColor.toArray()],
+				tint: [...state.currentTint.toArray()],
+				transform: [...state.currentTransform.val],
+				alpha: state.globalAlpha,
+				depth: state.currentDepth,
+				lineWidth: state.lineWidth,
+				lineJoin: state.lineJoin,
+				miterLimit: state.miterLimit,
+				lineDash: state.lineDash,
+				gradient: state.currentGradient,
+				shader: state.currentShader,
+				blend: state.currentBlendMode,
+				scissor: [...state.currentScissor],
+			};
+		};
+		const changes = [
+			() => {
+				state.currentColor.setFloat(next(), next(), next(), next());
+			},
+			() => {
+				state.currentTint.setFloat(next(), next(), next(), next());
+			},
+			() => {
+				state.currentTransform.translate(next() * 9, next() * 9, next());
+			},
+			() => {
+				state.currentTransform.rotate(next());
+			},
+			() => {
+				state.currentTransform.identity();
+			},
+			() => {
+				state.globalAlpha = next();
+				state.currentDepth = next() * 1000;
+			},
+			() => {
+				state.lineWidth = next() * 10;
+				state.miterLimit = next() * 10;
+				state.lineJoin = pick(["miter", "round", "bevel"]);
+			},
+			() => {
+				state.lineDash = pick([[], [1, 2], [3]]);
+			},
+			() => {
+				state.currentGradient = pick([null, { name: "a" }, { name: "b" }]);
+				state.currentShader = pick([undefined, { name: "c" }, { name: "d" }]);
+			},
+			() => {
+				state.currentBlendMode = pick(["normal", "add", "multiply"]);
+			},
+		];
+
+		state.currentScissor.set([0, 0, 800, 600]);
+		const saved = [];
+		let clipped = false;
+		let deepest = 0;
+		for (let i = 0; i < 20000; i++) {
+			// mostly deeper for a while, then mostly back up
+			const deeper = i % 2000 < 1000 ? 0.3 : 0.1;
+			const what = next();
+			if (what < deeper) {
+				saved.push({ clipped, values: read() });
+				state.save(clipped);
+				deepest = Math.max(deepest, saved.length);
+			} else if (what < 0.4) {
+				const expected = saved.pop();
+				const before = read();
+				const result = state.restore(800, 600);
+				if (expected === undefined) {
+					expect(result).toBeNull();
+					expect(read()).toEqual(before);
+				} else {
+					clipped = expected.clipped;
+					expect(result).toEqual({
+						blendMode: expected.values.blend,
+						scissorActive: clipped,
+					});
+					// a renderer applies the blend mode itself
+					state.currentBlendMode = result.blendMode;
+					const { values } = expected;
+					if (!clipped) {
+						values.scissor = [0, 0, 800, 600];
+					}
+					expect(read()).toEqual(values);
+				}
+			} else if (what < 0.5) {
+				clipped = true;
+				state.currentScissor.set(
+					[1, 2, 3, 4].map(() => {
+						return Math.floor(next() * 500);
+					}),
+				);
+			} else {
+				pick(changes)();
+			}
+		}
+		// past the levels there are to start with
+		expect(deepest).toBeGreaterThan(64);
+	});
+
+	it("each has levels of its own", () => {
+		const other = new RenderState();
+		state.lineWidth = 2;
+		state.save();
+		other.lineWidth = 3;
+		other.save();
+		state.lineWidth = other.lineWidth = 9;
+		state.restore(800, 600);
+		expect(state.lineWidth).toBe(2);
+		expect(other.lineWidth).toBe(9);
+		expect(state.restore(800, 600)).toBeNull();
+		other.restore(800, 600);
+		expect(other.lineWidth).toBe(3);
 	});
 
 	// ---- Combined state integrity ----

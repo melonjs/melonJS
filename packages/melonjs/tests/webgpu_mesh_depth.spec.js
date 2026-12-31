@@ -186,11 +186,11 @@ describe("WebGPU mesh depth policy", () => {
 				currentPipeline: {},
 				maskVisibleRef: 0,
 				viewportRect: null,
-				scissorActive: false,
+				renderState: { _scissorActive: false },
 				canvasSampleCount: 1,
 				pipelineCache: {},
 				retireTexture() {},
-				applyScissor() {},
+				_applyScissor() {},
 				applyViewport() {},
 				getTargetSize() {
 					return [64, 48];

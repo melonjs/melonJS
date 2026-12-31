@@ -187,7 +187,7 @@ function makeRenderer() {
 		pendingDepthClear: false,
 		meshDepthActive: false,
 		viewportRect: null,
-		scissorActive: false,
+		renderState: { _scissorActive: false },
 		maskVisibleRef: 0,
 		uniformRing: null,
 		currentFrameBinding: null,
@@ -199,7 +199,7 @@ function makeRenderer() {
 			this.depthTexture = texture("depth");
 		},
 		applyViewport() {},
-		applyScissor() {},
+		_applyScissor() {},
 		getCanvas() {
 			return canvas;
 		},

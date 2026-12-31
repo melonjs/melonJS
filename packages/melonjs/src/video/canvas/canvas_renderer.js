@@ -268,8 +268,7 @@ export default class CanvasRenderer extends Renderer {
 		if (width === canvas.width && height === canvas.height) {
 			return;
 		}
-		const lineWidth = this.lineWidth;
-		const { lineJoin, miterLimit } = this;
+		const { lineWidth, lineJoin, miterLimit } = this;
 		super.resize(width, height);
 		this.renderTarget.setAntiAlias(this.settings.antiAlias);
 		this.setBlendMode(this.currentBlendMode);
@@ -284,6 +283,19 @@ export default class CanvasRenderer extends Renderer {
 	 * Reset context state
 	 */
 	reset() {
+		if (this._saves > 0) {
+			// in the middle of a draw: what the context has saved goes too, or
+			// the clip and the masks set since would stay for good. Nothing but
+			// setting its size empties it in every browser.
+			const canvas = this.getCanvas();
+			canvas.width = Number(canvas.width);
+			this.renderTarget.setAntiAlias(this.settings.antiAlias);
+			this._leaning = undefined;
+			this._saves = 0;
+			this._changed.length = 0;
+			this._projection = NO_PROJECTION;
+			this.maskLevel = this._otherMasks = 0;
+		}
 		super.reset();
 		this.clear();
 		// drop the per-light gradient cache; entries will lazily re-bake on
@@ -1991,8 +2003,6 @@ export default class CanvasRenderer extends Renderer {
 		if (result !== null) {
 			this.setBlendMode(result.blendMode);
 		}
-		// sync customShader from renderState (mirrors WebGLRenderer.restore)
-		this.customShader = this.renderState.currentShader;
 		// re-sync from the native context (which is authoritative for Canvas)
 		// fillStyle may be a CanvasGradient/CanvasPattern — only sync if it's a color string
 		if (typeof context.fillStyle === "string") {
@@ -2021,7 +2031,6 @@ export default class CanvasRenderer extends Renderer {
 	save() {
 		this._stateContext().save();
 		this._saves++;
-		this.renderState.currentShader = this.customShader;
 		this.renderState.save();
 	}
 

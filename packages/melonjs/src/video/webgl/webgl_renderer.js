@@ -66,9 +66,6 @@ import { GLSamplerCache } from "./utils/samplercache.js";
 // the one pixel `endFrame` reads off the canvas
 const ONE_PIXEL = { x: 0, y: 0, width: 1, height: 1 };
 
-// reusable constants for 2D→3D matrix operations
-const _tempMatrix = new Matrix3d();
-
 // pre-allocated matrices for blitEffect (avoids per-frame allocation)
 const _savedTransform = new Matrix3d();
 const _savedProjection = new Matrix3d();
@@ -218,13 +215,6 @@ export default class WebGLRenderer extends GPURenderer {
 		this._flatMeshDraw = false;
 
 		/**
-		 * sets or returns the thickness of lines for shape drawing
-		 * @type {number}
-		 * @default 1
-		 */
-		this.lineWidth = 1;
-
-		/**
 		 * the vertex buffer used by this WebGL Renderer
 		 * @type {WebGLBuffer}
 		 */
@@ -308,13 +298,6 @@ export default class WebGLRenderer extends GPURenderer {
 		 */
 		this._maskVisibleRef = 0;
 
-		/**
-		 * The current transformation matrix used for transformations on the overall scene
-		 * (alias to renderState.currentTransform for backward compatibility)
-		 * @type {Matrix3d}
-		 */
-		this.currentTransform = this.renderState.currentTransform;
-
 		// an effect pass's capture is a framebuffer, read bottom-up
 		this._captureFlipsY = true;
 
@@ -369,11 +352,6 @@ export default class WebGLRenderer extends GPURenderer {
 
 		this.gl.disable(this.gl.SCISSOR_TEST);
 		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._scissorActive = false;
-		/**
 		 * The face culling set on the context, as `_setCulling` last set it:
 		 * whether back faces are culled, and the winding that faces front.
 		 * @ignore
@@ -394,8 +372,6 @@ export default class WebGLRenderer extends GPURenderer {
 				debugInfo.UNMASKED_RENDERER_WEBGL,
 			);
 		}
-
-		// customShader is declared on the base Renderer class
 
 		// Create a texture cache
 		/**
@@ -459,7 +435,7 @@ export default class WebGLRenderer extends GPURenderer {
 				this.gl.disable(this.gl.DEPTH_TEST);
 				this.gl.depthMask(false);
 				this.gl.disable(this.gl.SCISSOR_TEST);
-				this._scissorActive = false;
+				this.renderState._scissorActive = false;
 				this.gl.enable(this.gl.BLEND);
 				// made again, on the restored context, when they are next used
 				this._advancedBlend.destroy();
@@ -795,21 +771,6 @@ export default class WebGLRenderer extends GPURenderer {
 	 * leak across `Application.destroy()` cycles. Safe to call multiple
 	 * times — subsequent calls are no-ops.
 	 */
-	/**
-	 * Release any GPU geometry retained for the given mesh. Called when a mesh
-	 * is destroyed; harmless if it never had any.
-	 * @param {object} mesh - the mesh whose geometry should be freed
-	 */
-	deleteMeshGeometry(mesh) {
-		// a mesh torn down between being queued and the transparent pass
-		// running must not be replayed — the replay would re-upload geometry
-		// for something the caller has finished with
-		this.removeQueuedTransparent(mesh);
-		this.batchers?.forEach((batcher) => {
-			batcher.releaseRetained?.(mesh);
-		});
-	}
-
 	/**
 	 * Compile every shader variant the built-in batchers can reach.
 	 *
@@ -1324,8 +1285,8 @@ export default class WebGLRenderer extends GPURenderer {
 
 		this.setBatcher("quad");
 
-		this.gl.disable(this.gl.SCISSOR_TEST);
-		this._scissorActive = false;
+		// no clip is left, see RenderState#reset
+		this._applyScissor();
 		// back to the context's own default, which a restored context is at
 		this._setCulling(false, this.gl.CCW);
 
@@ -1557,15 +1518,7 @@ export default class WebGLRenderer extends GPURenderer {
 				"addBatcher: batcher must be a WebGLBatcher subclass (custom WebGL batchers extend WebGLBatcher)",
 			);
 		}
-		if (typeof this.batchers.get(name) !== "undefined") {
-			throw new Error("Invalid Batcher name");
-		}
-
-		this.batchers.set(name, batcher);
-
-		if (activate === true) {
-			this.setBatcher(name);
-		}
+		super.addBatcher(batcher, name, activate);
 	}
 
 	/**
@@ -1627,13 +1580,6 @@ export default class WebGLRenderer extends GPURenderer {
 		this.currentBatcher.useShader(targetShader);
 
 		return this.currentBatcher;
-	}
-
-	/**
-	 * Reset the gl transform to identity
-	 */
-	resetTransform() {
-		this.currentTransform.identity();
 	}
 
 	/**
@@ -1908,68 +1854,6 @@ export default class WebGLRenderer extends GPURenderer {
 			);
 		}
 		return this._lightAtlas;
-	}
-
-	/**
-	 * Capture the current frame — everything drawn to the active framebuffer so
-	 * far — into a {@link Texture2d}, entirely on the GPU (a `copyTexImage2D` on
-	 * the first capture, then `copyTexSubImage2D` to refresh in place; no
-	 * `readPixels` round-trip or pipeline stall). The fourth member of the
-	 * {@link Renderer#toDataURL} / {@link Renderer#toBlob} /
-	 * {@link Renderer#toImageBitmap} family — "the current frame as X" — and the
-	 * only one whose result never leaves the GPU.
-	 *
-	 * The capture reflects the framebuffer **at the call site** (a `flush()`
-	 * runs first), so call it right before drawing the surface that needs the
-	 * backdrop — the classic back-buffer-copy placement model. It reads whichever
-	 * framebuffer is currently bound: the backbuffer normally, or a camera's
-	 * post-effect FBO during that pass — so it works under both `Camera2d` and
-	 * `Camera3d`. Under a perspective camera, "drawn so far" is draw order, not
-	 * depth order: capture after the opaque scene, just before the refracting
-	 * surface (the usual opaque-scene-texture guidance).
-	 *
-	 * Feed the result straight into a custom post-effect:
-	 * ```js
-	 * effect.setTexture("uScene", renderer.toFrameTexture());
-	 * ```
-	 * {@link ShaderEffect#setTexture} binds the **live** handle, so re-capturing
-	 * each frame into the shared slot refreshes what the shader samples without
-	 * any re-bind.
-	 *
-	 * Color only, captured into an RGB texture (opaque — samples with alpha = 1);
-	 * the framebuffer's depth is not captured. By default the result is a shared,
-	 * renderer-owned texture valid until the next parameterless call — pass
-	 * `options.target` for an independent, caller-owned capture (e.g. two
-	 * captures alive in the same frame).
-	 * @param {object} [options]
-	 * @param {Texture2d|null} [options.target] - controls the destination: omit
-	 *   for the shared renderer slot (default); pass a capture previously
-	 *   returned by this method to refresh it in place; pass `null` to mint a
-	 *   fresh, caller-owned capture (for two independent captures in one frame —
-	 *   `destroy()` it yourself when done)
-	 * @param {Bounds|{x: number, y: number, width: number, height: number}} [options.region] - capture
-	 *   only this sub-region (framebuffer pixels, bottom-left origin); a smaller
-	 *   region is a proportionally cheaper copy. Defaults to the whole framebuffer.
-	 *   A {@link Bounds} (or any `{x, y, width, height}`); from a {@link Rect}
-	 *   pass `rect.getBounds()`.
-	 * @returns {Texture2d} a GPU-resident texture holding the captured frame
-	 * @example
-	 * // a water surface that refracts the scene rendered behind it
-	 * draw(renderer) {
-	 *     const scene = renderer.toFrameTexture();          // grab the backdrop
-	 *     this.shader.setTexture("uScene", scene);          // live-bound
-	 *     super.draw(renderer);                             // draw the rippling water
-	 * }
-	 */
-	toFrameTexture(options = {}) {
-		// A copy, not a draw of the game: the draws it makes must not be
-		// blended as one, or it would copy the target that was just cleared.
-		this._advancedBlend.suspend();
-		try {
-			return this._toFrameTexture(options);
-		} finally {
-			this._advancedBlend.resume();
-		}
 	}
 
 	/**
@@ -2330,8 +2214,6 @@ export default class WebGLRenderer extends GPURenderer {
 	 * @param {number} height - height of the scissor rectangle
 	 */
 	enableScissor(x, y, width, height) {
-		const gl = this.gl;
-		const canvas = this.getCanvas();
 		// Derive the screen-space AABB via `Bounds.addFrame`, which
 		// short-circuits the 4-corner walk when `currentTransform` is
 		// identity. `currentScissor` stores screen-space coords directly
@@ -2346,57 +2228,50 @@ export default class WebGLRenderer extends GPURenderer {
 		const sw = Math.ceil(aabb.max.x - sx);
 		const sh = Math.ceil(aabb.max.y - sy);
 		this.flush();
-		gl.enable(gl.SCISSOR_TEST);
-		this._scissorActive = true;
-		gl.scissor(sx, canvas.height - sh - sy, sw, sh);
 		this.currentScissor[0] = sx;
 		this.currentScissor[1] = sy;
 		this.currentScissor[2] = sw;
 		this.currentScissor[3] = sh;
+		this.renderState._scissorActive = true;
+		this._applyScissor();
 	}
 
 	/**
-	 * Put back the clip a renderable's effect pass was begun under, for its
-	 * composite to land inside it: a camera's view on the screen, a
-	 * clipping container. The pass drops it (see `beginPostEffect`) to
-	 * capture the whole canvas, and the `restore()` that ends the pass
-	 * would only put it back once the composite has drawn.
+	 * Clip what is drawn to `currentScissor`, or not at all when it is not
+	 * active
 	 * @ignore
 	 * @internal
 	 */
-	_resumeSavedClip() {
-		const saved = this.renderState.peekScissor();
-		if (saved === null) {
-			return;
-		}
+	_applyScissor() {
 		const gl = this.gl;
-		const canvas = this.getCanvas();
-		this.flush();
-		gl.enable(gl.SCISSOR_TEST);
-		this._scissorActive = true;
-		this.currentScissor.set(saved);
-		// screen-space coords (see `clipRect`), with GL's bottom-left y-flip
-		gl.scissor(
-			saved[0],
-			canvas.height - saved[3] - saved[1],
-			saved[2],
-			saved[3],
-		);
+		if (this.renderState._scissorActive) {
+			const box = this.currentScissor;
+			gl.enable(gl.SCISSOR_TEST);
+			// from the top of the screen, where GL counts from the bottom
+			gl.scissor(
+				box[0],
+				this.getCanvas().height - box[3] - box[1],
+				box[2],
+				box[3],
+			);
+		} else {
+			gl.disable(gl.SCISSOR_TEST);
+		}
 	}
 
 	/**
 	 * Disable the scissor test, allowing rendering to the full viewport.
 	 */
 	disableScissor() {
-		if (this._scissorActive === true) {
+		if (this.renderState._scissorActive) {
 			// drain quads batched under the scissor BEFORE turning the test
 			// off — GL scissor applies at draw time, not at batch time
 			// (mirrors enableScissor / clipRect / restore, which all flush
 			// for exactly this reason)
 			this.flush();
 		}
-		this.gl.disable(this.gl.SCISSOR_TEST);
-		this._scissorActive = false;
+		this.renderState._scissorActive = false;
+		this._applyScissor();
 	}
 
 	/**
@@ -2435,23 +2310,6 @@ export default class WebGLRenderer extends GPURenderer {
 		const [r, g, b, a] = clearValueOf(color, opaque);
 		gl.clearColor(r, g, b, a);
 		gl.clear(gl.COLOR_BUFFER_BIT);
-	}
-
-	/**
-	 * Erase the pixels in the given rectangular area by setting them to transparent black (rgba(0,0,0,0)).
-	 * @param {number} x - x axis of the coordinate for the rectangle starting point.
-	 * @param {number} y - y axis of the coordinate for the rectangle starting point.
-	 * @param {number} width - The rectangle's width.
-	 * @param {number} height - The rectangle's height.
-	 */
-	clearRect(x, y, width, height) {
-		this.save();
-		this.clipRect(x, y, width, height);
-		// actual transparent black, per the JSDoc above and the Canvas
-		// renderer's native clearRect — the bare clearColor() default
-		// ("#000000") parses with alpha 1 and would paint OPAQUE black
-		this.clearColor("rgba(0,0,0,0)");
-		this.restore();
 	}
 
 	/**
@@ -2618,33 +2476,6 @@ export default class WebGLRenderer extends GPURenderer {
 			this.currentTint.toUint32(this.getGlobalAlpha()),
 		);
 		this._pixelSnapEnd(snapped);
-	}
-
-	/**
-	 * Draw one ground shadow per instance of an `InstancedMesh` (#1515), in a
-	 * single call over the same instance buffer the mesh drew from.
-	 * @param {InstancedMesh} mesh - the mesh casting the shadows
-	 * @param {Matrix3d} shadowMatrix - the group matrix flattened onto the ground
-	 * @param {object} quad - the shared shadow quad
-	 * @ignore
-	 * @internal
-	 */
-	drawInstancedShadow(mesh, shadowMatrix, quad, params = mesh._shadowParams) {
-		const tint = this.currentTint.toUint32(this.getGlobalAlpha());
-		// held back for the transparent pass for the same reason a per-object
-		// decal is — see `queueTransparent`
-		if (this._transparentFlushing !== true) {
-			this.queueTransparent(quad, shadowMatrix, tint, "normal", mesh);
-			return;
-		}
-		this.setBatcher(quad.lit === true ? "litMesh" : "mesh");
-		this.currentBatcher.drawInstancedShadow(
-			mesh,
-			shadowMatrix,
-			tint,
-			quad,
-			params,
-		);
 	}
 
 	/**
@@ -2977,118 +2808,6 @@ export default class WebGLRenderer extends GPURenderer {
 	}
 
 	/**
-	 * restores the most recently saved renderer state by popping the top entry in the drawing state stack
-	 * @example
-	 * // Save the current state
-	 * renderer.save();
-	 *
-	 * // apply a transform and draw a rect
-	 * renderer.tranform(matrix);
-	 * renderer.fillRect(10, 10, 100, 100);
-	 *
-	 * // Restore to the state saved by the most recent call to save()
-	 * renderer.restore();
-	 */
-	restore() {
-		const canvas = this.getCanvas();
-		// Peek at the to-be-restored scissor (without mutating state)
-		// so we can detect whether the restore actually changes the
-		// scissor box. If it does, drain pending vertices first under
-		// the *current* GL scissor — otherwise vertices queued inside
-		// a tighter clip would flush later under a more permissive
-		// scissor and visually escape their clip.
-		// `peekScissor` returns the saved box directly (live ref) or
-		// null when scissor will be inactive after the restore. Treat
-		// the returned array as read-only — it points into the stack.
-		const peek = this.renderState.peekScissor();
-		const cur = this.currentScissor;
-		const curActive = this._scissorActive === true;
-		const willBeActive = peek !== null;
-		const scissorChanging =
-			curActive !== willBeActive ||
-			(willBeActive &&
-				(cur[0] !== peek[0] ||
-					cur[1] !== peek[1] ||
-					cur[2] !== peek[2] ||
-					cur[3] !== peek[3]));
-		if (scissorChanging) {
-			this.flush();
-		}
-		const result = this.renderState.restore(canvas.width, canvas.height);
-		if (result !== null) {
-			this.lineWidth = this.renderState.lineWidth;
-			this.setBlendMode(result.blendMode);
-			if (scissorChanging) {
-				const gl = this.gl;
-				if (result.scissorActive) {
-					const next = this.currentScissor;
-					gl.enable(gl.SCISSOR_TEST);
-					this._scissorActive = true;
-					// `currentScissor` stores screen-space coords directly
-					// (see `clipRect`); apply with the GL bottom-left y-flip.
-					gl.scissor(
-						next[0],
-						canvas.height - next[3] - next[1],
-						next[2],
-						next[3],
-					);
-				} else {
-					gl.disable(gl.SCISSOR_TEST);
-					this._scissorActive = false;
-				}
-			}
-		}
-		// sync the shader from renderState
-		this.customShader = this.renderState.currentShader;
-	}
-
-	/**
-	 * saves the entire state of the renderer by pushing the current state onto a stack.
-	 * @example
-	 * // Save the current state
-	 * renderer.save();
-	 *
-	 * // apply a transform and draw a rect
-	 * renderer.tranform(matrix);
-	 * renderer.fillRect(10, 10, 100, 100);
-	 *
-	 * // Restore to the state saved by the most recent call to save()
-	 * renderer.restore();
-	 */
-	save() {
-		this.renderState.currentShader = this.customShader;
-		// the line width is a plain field here, not context state: hand it
-		// to the stack so restore() puts it back, as on Canvas
-		this.renderState.lineWidth = this.lineWidth;
-		this.renderState.save(this._scissorActive === true);
-	}
-
-	/**
-	 * adds a rotation to the transformation matrix.
-	 * @param {number} angle - the rotation angle, clockwise in radians
-	 * @example
-	 * // Rotated rectangle
-	 * renderer.rotate((45 * Math.PI) / 180);
-	 * renderer.setColor("red");
-	 * renderer.fillRect(10, 10, 100, 100);
-	 *
-	 * // Reset transformation matrix to the identity matrix
-	 * renderer.setTransform(1, 0, 0, 1, 0, 0);
-	 */
-	rotate(angle) {
-		this.currentTransform.rotate(angle);
-	}
-
-	/**
-	 * adds a scaling transformation to the renderer units horizontally and/or vertically
-	 * @param {number} x - Scaling factor in the horizontal direction. A negative value flips pixels across the vertical axis. A value of 1 results in no horizontal scaling.
-	 * @param {number} y - Scaling factor in the vertical direction. A negative value flips pixels across the horizontal axis. A value of 1 results in no vertical scaling
-	 */
-	scale(x, y) {
-		this.currentTransform.scale(x, y, 1);
-	}
-
-	/**
 	 * Map the backend-neutral default filter mode
 	 * ({@link Renderer#getDefaultTextureFilter}) to the GL enum
 	 * (`gl.LINEAR` / `gl.NEAREST`) used for textures that don't carry their own
@@ -3301,71 +3020,6 @@ export default class WebGLRenderer extends GPURenderer {
 	}
 
 	/**
-	 * Reset (overrides) the renderer transformation matrix to the
-	 * identity one, and then apply the given transformation matrix.
-	 * @param {Matrix2d|Matrix3d|number} a - a matrix to transform by, or the a component to multiply the current matrix by
-	 * @param {number} [b] - the b component to multiply the current matrix by; omitted when `a` is a matrix
-	 * @param {number} [c] - the c component to multiply the current matrix by; omitted when `a` is a matrix
-	 * @param {number} [d] - the d component to multiply the current matrix by; omitted when `a` is a matrix
-	 * @param {number} [e] - the e component to multiply the current matrix by; omitted when `a` is a matrix
-	 * @param {number} [f] - the f component to multiply the current matrix by; omitted when `a` is a matrix
-	 */
-	setTransform(a, b, c, d, e, f) {
-		this.resetTransform();
-		this.transform(a, b, c, d, e, f);
-	}
-
-	/**
-	 * Multiply given matrix into the renderer tranformation matrix
-	 * @see {@link WebGLRenderer.setTransform} which will reset the current transform matrix prior to performing the new transformation
-	 * @param {Matrix2d|Matrix3d|number} a - a matrix to transform by, or the a component to multiply the current matrix by
-	 * @param {number} [b] - the b component to multiply the current matrix by; omitted when `a` is a matrix
-	 * @param {number} [c] - the c component to multiply the current matrix by; omitted when `a` is a matrix
-	 * @param {number} [d] - the d component to multiply the current matrix by; omitted when `a` is a matrix
-	 * @param {number} [e] - the e component to multiply the current matrix by; omitted when `a` is a matrix
-	 * @param {number} [f] - the f component to multiply the current matrix by; omitted when `a` is a matrix
-	 */
-	transform(a, b, c, d, e, f) {
-		if (typeof a === "object") {
-			// accepts both Matrix2d and Matrix3d (no temporary copy needed)
-			this.currentTransform.multiply(a);
-		} else {
-			// individual 2D affine components
-			this.currentTransform.multiply(
-				_tempMatrix.setTransform(
-					a,
-					b,
-					0,
-					0,
-					c,
-					d,
-					0,
-					0,
-					0,
-					0,
-					1,
-					0,
-					e,
-					f,
-					0,
-					1,
-				),
-			);
-		}
-	}
-
-	/**
-	 * adds a translation transformation to the current matrix.
-	 * @param {number} x - Distance to move in the horizontal direction. Positive values are to the right, and negative to the left.
-	 * @param {number} y - Distance to move in the vertical direction. Positive values are down, and negative are up.
-	 */
-	translate(x, y) {
-		// not snapped here: a draw is snapped once, where it lands (see
-		// _pixelSnapBegin)
-		this.currentTransform.translate(x, y);
-	}
-
-	/**
 	 * clip the given region from the original canvas. Once a region is clipped,
 	 * all future drawing will be limited to the clipped region.
 	 * You can however save the current region using the save(),
@@ -3378,7 +3032,6 @@ export default class WebGLRenderer extends GPURenderer {
 	 */
 	clipRect(x, y, width, height) {
 		const canvas = this.getCanvas();
-		const gl = this.gl;
 
 		// `ColorLayer`-style hosts have `Infinity` dimensions + a 0.5
 		// anchor, leaving `currentTransform.tx/ty = -Infinity`. Running
@@ -3414,7 +3067,7 @@ export default class WebGLRenderer extends GPURenderer {
 		// a scrolling panel in a clipping parent, stays inside both.
 		// `save()` / `restore()` bring the outer clip back.
 		const cs = this.currentScissor;
-		if (this._scissorActive) {
+		if (this.renderState._scissorActive) {
 			const left = Math.max(sx, cs[0]);
 			const top = Math.max(sy, cs[1]);
 			const right = Math.min(sx + sw, cs[0] + cs[2]);
@@ -3438,18 +3091,14 @@ export default class WebGLRenderer extends GPURenderer {
 			sx + sw >= canvas.width &&
 			sy + sh >= canvas.height
 		) {
-			if (this._scissorActive) {
-				this.flush();
-				gl.disable(gl.SCISSOR_TEST);
-				this._scissorActive = false;
-			}
+			this.disableScissor();
 			return;
 		}
 
 		// `currentScissor` now stores screen-space coords directly so
 		// `restore()` can re-apply without re-running the transform math.
 		if (
-			this._scissorActive &&
+			this.renderState._scissorActive &&
 			cs[0] === sx &&
 			cs[1] === sy &&
 			cs[2] === sw &&
@@ -3461,14 +3110,12 @@ export default class WebGLRenderer extends GPURenderer {
 		// vertices were queued under the previous clip state and need to
 		// drain there.
 		this.flush();
-		gl.enable(gl.SCISSOR_TEST);
-		this._scissorActive = true;
-		// GL scissor uses bottom-left origin
-		gl.scissor(sx, canvas.height - sh - sy, sw, sh);
 		cs[0] = sx;
 		cs[1] = sy;
 		cs[2] = sw;
 		cs[3] = sh;
+		this.renderState._scissorActive = true;
+		this._applyScissor();
 	}
 
 	/**

@@ -250,7 +250,7 @@ describe("WebGLRenderer.clipRect (#1349)", () => {
 		// No `gl.scissor` call should have happened; SCISSOR_TEST is
 		// disabled instead.
 		expect(calls.length).toBe(0);
-		expect(renderer._scissorActive).toBe(false);
+		expect(renderer.renderState._scissorActive).toBe(false);
 	});
 
 	// ---- Regression guard: vertices queued under a tighter clip
@@ -263,7 +263,7 @@ describe("WebGLRenderer.clipRect (#1349)", () => {
 	/**
 	 * Spy on `gl.drawArrays` / `gl.drawElements` and capture the
 	 * renderer's tracked scissor state at the moment each draw is
-	 * issued. Internal `_scissorActive` / `currentScissor` mirror the
+	 * issued. Internal `renderState._scissorActive` / `currentScissor` mirror the
 	 * GL state we set, so reading them is equivalent to and cheaper
 	 * than calling `gl.getParameter(gl.SCISSOR_BOX)`.
 	 */
@@ -274,7 +274,7 @@ describe("WebGLRenderer.clipRect (#1349)", () => {
 		const snapshot = () => {
 			const s = renderer.currentScissor;
 			calls.push({
-				active: renderer._scissorActive === true,
+				active: renderer.renderState._scissorActive,
 				x: s[0],
 				y: s[1],
 				w: s[2],
@@ -398,7 +398,7 @@ describe("WebGLRenderer.clipRect (#1349)", () => {
 		// no `gl.scissor` call should have been issued; the scissor
 		// state should be off.
 		expect(calls.length).toBe(0);
-		expect(renderer._scissorActive).toBe(false);
+		expect(renderer.renderState._scissorActive).toBe(false);
 	});
 
 	// ---- Regression guard: primitive draw-mode change inside a clip
@@ -486,9 +486,9 @@ describe("WebGLRenderer.clipRect (#1349)", () => {
 		renderer.save();
 		renderer.resetTransform();
 		// ensure scissor is disabled at start.
-		if (renderer._scissorActive) {
+		if (renderer.renderState._scissorActive) {
 			renderer.gl.disable(renderer.gl.SCISSOR_TEST);
-			renderer._scissorActive = false;
+			renderer.renderState._scissorActive = false;
 		}
 		renderer.currentScissor[0] = -1;
 

@@ -456,7 +456,11 @@ lines it was built with: scale first, then build it.
 
 `lineWidth`, `lineJoin`, `miterLimit`, the colour and the global alpha are all part of what
 `save()` / `restore()` keep, and every renderable's `draw()` runs between the
-two, so set them freely there: the next renderable gets them back.
+two, so set them freely there: the next renderable gets them back. Set outside
+of a renderable, they stay from one frame to the next, until they are changed
+again. A value the standard does not take is ignored: a `lineWidth` of 0 (to
+draw no outline, leave the call out), an alpha outside of 0 to 1, a dash pattern
+with a negative number.
 
 `fillArc` / `strokeArc` read their angles like `CanvasRenderingContext2D.arc`:
 an end before the start wraps round (`end + 2π`), and a span of 2π or more in
@@ -733,7 +737,6 @@ const data = await rt.toImageData(0, 0, w, h);
 | `setLineWidth` is not a function | it is the `lineWidth` property |
 | after a translucent `setColor`, images, later colours and the next renderables come out faded (WebGL / WebGPU) | before 20.13 the colour's alpha leaked into the global alpha; update |
 | a translucent colour comes out fainter than asked | its alpha folded into `setGlobalAlpha` as well, so it counts twice |
-| a `lineWidth` set in one `draw()` thickens everything drawn after it (WebGL / WebGPU) | before 20.13 `restore()` did not put `lineWidth` back; update, or put it back yourself |
 | a thick path has a notch where it starts and ends | it is not closed: `closePath()` before `stroke()` |
 | `fillArc` with the end angle before the start fills the wrong part of the circle (WebGL / WebGPU) | before 20.13 the GPU renderers did not wrap the angles like Canvas; update |
 | a minimap's `worldToLocal` / `localToWorld` are off by the level's centring offset | before 20.13 they applied `world.pos`, which a non-default camera does not draw; update |

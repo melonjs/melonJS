@@ -138,10 +138,10 @@ describe("a chain of effects composites inside its clip (WebGL)", () => {
 		sprite.preDraw(renderer);
 		sprite.draw(renderer);
 		sprite.postDraw(renderer);
-		expect(renderer._scissorActive).toBe(true);
+		expect(renderer.renderState._scissorActive).toBe(true);
 		expect(Array.from(renderer.currentScissor)).toEqual([0, 0, SIZE / 2, SIZE]);
 		renderer.restore();
-		expect(renderer._scissorActive).toBe(false);
+		expect(renderer.renderState._scissorActive).toBe(false);
 	});
 
 	it("unclipped, it covers the screen", (ctx) => {
