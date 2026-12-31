@@ -67,6 +67,27 @@ describe("Font : Text", () => {
 			},
 		);
 
+		it.each(["24PX", "1.5rem", "150%", "1cm", "0.25in", "2pc", "large"])(
+			"a text in %s has the size the browser reads, not NaN",
+			(size) => {
+				const text = new Text(0, 0, { font: "Arial", size, text: "one" });
+				const context = text.canvasTexture.context;
+				context.font = "10px serif";
+				context.font = `${size} Arial`;
+				const pixels = parseFloat(context.font);
+				expect(pixels).toBeGreaterThan(10);
+				expect(text.fontSize).toEqual(pixels);
+				// bounds are whole pixels
+				expect(text.getBounds().height).toEqual(Math.ceil(pixels));
+				text.destroy();
+			},
+		);
+
+		it("a size that is not valid CSS leaves the default one", () => {
+			font.setFont("Arial", "24 px");
+			expect(font.fontSize).toEqual(10);
+		});
+
 		it("set font size to 18pt", () => {
 			font.setFont("Arial", "18pt");
 			// a point is 1/72 of an inch, a pixel 1/96: 18pt is 24px

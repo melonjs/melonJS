@@ -10,6 +10,7 @@
 - Loader: an OBJ file whose long lines are wrapped with a backslash, as Rhino can export, loads whole. Faces were missing (thanks @seifeddineamireche)
 - BitmapText: a text `.fnt` file loads without `padding`, with its values in any order, and keeps its decimals, as an XML one does
 - Loader: OBJ and MTL values the format makes optional are read: `map_Kd` with `-cc` or without a file (the model failed to load), `d -halo`, and `vt` with one number
+- Text: a font size in `rem`, `%`, `cm` or any other CSS unit works. The text was not drawn, and its height was `NaN` (thanks @seifeddineamireche)
 
 ## [20.26.0] (melonJS 2) - _2026-12-31_
 
