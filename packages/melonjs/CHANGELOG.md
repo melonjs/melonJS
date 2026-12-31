@@ -39,7 +39,7 @@
 - Renderer: with WebGL and WebGPU, a gradient fills a path, and a small one drawn scaled up has its true colors
 - Renderer: circles, rounded corners and the curves of a path stay round when scaled up, or under a camera that zooms in. They showed their corners
 - Renderer: with Canvas, `closePath()` closes a path made on `renderer.path2D`, a thick polygon has its first corner, and `reset()` removes a clip or a mask
-- Renderer: WebGL and WebGPU follow the HTML standard for `lineWidth`, `setLineDash()`, `setGlobalAlpha()` and `reset()`, as Canvas does: a line width stays until it is changed, values that are not valid are ignored, and `reset()` puts the line settings back to their defaults
+- Renderer: with WebGL and WebGPU, as with Canvas and in the HTML standard, a line width stays until it is changed, `reset()` puts the line settings back to their defaults, and values that are not valid, such as a `setGlobalAlpha()` above 1, are ignored
 - Renderer: with WebGL and WebGPU, a `restore()` without a `save()` keeps the custom shader. It was lost
 - Renderer: with Canvas, a rotated `Ellipse` used as a mask is rotated, as with WebGL and WebGPU (thanks @Jivhesh)
 - Renderer: an effect alone on a renderable of your own applies to the shapes it draws too, with nothing to set. It was ignored
