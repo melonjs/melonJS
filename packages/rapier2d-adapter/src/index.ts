@@ -2016,7 +2016,15 @@ export class RapierAdapter implements PhysicsAdapter {
 					return parts;
 				}
 			}
-			const desc = R.ColliderDesc.convexHull(flat(points));
+			// twice the area. Rapier crashes on the hull of an outline with none,
+			// such as the rectangle of no size one click makes in Tiled
+			let area = 0;
+			points.forEach((p, i) => {
+				const next = points[(i + 1) % points.length];
+				area += p.x * next.y - next.x * p.y;
+			});
+			const desc =
+				Math.abs(area) > 1e-3 ? R.ColliderDesc.convexHull(flat(points)) : null;
 			if (desc !== null) {
 				return [{ desc, geometry: { kind: "polygon", points } }];
 			}

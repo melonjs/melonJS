@@ -446,10 +446,11 @@ opposite of `level.load`'s.
 ## Collision shapes
 
 Draw collision geometry in Tiled on an object layer and melonJS turns it into
-world shapes automatically — rectangles, polygons, polylines, ellipses and
-points all work. On an isometric map they are projected with the map's tile
-ratio; a circle stays an `Ellipse`, but any other ellipse comes out tilted and
-becomes a `Polygon`, so code that checks a shape's type should expect either.
+world shapes automatically — rectangles, polygons, polylines and ellipses all
+work. A point only marks a place, such as a spawn position, and gets no body.
+On an isometric map they are projected with the map's tile ratio; a circle stays
+an `Ellipse`, but any other ellipse comes out tilted and becomes a `Polygon`, so
+code that checks a shape's type should expect either.
 
 The contract is the **layer name**: melonJS lowercases it and checks whether it
 *contains* `"collision"` (so `collision`, `Collision`, `world collision` all
@@ -460,7 +461,8 @@ mix triggers into the collision layer.
 
 An object that matches no factory and carries no text or tile data falls to the
 `"shape"` factory: a plain `Renderable` with a static `bodyDef` built from its
-geometry, which the world auto-registers with the active adapter on `addChild`.
+geometry (none for a point), which the world auto-registers with the active
+adapter on `addChild`.
 
 For per-object physics, set the object's custom properties in Tiled; they arrive
 on the settings object passed to your entity's constructor. Properties set on

@@ -3,7 +3,8 @@ import Renderable from "../../../renderable/renderable.js";
 import { getDefaultShape } from "../objects.js";
 
 /**
- * create an unnamed shape object (Renderable with a static adapter-managed body)
+ * create an unnamed shape object (Renderable with a static adapter-managed
+ * body, or none for a point)
  * @param {object} settings - TMX object settings
  * @returns {Renderable} the created shape object
  * @ignore
@@ -50,11 +51,18 @@ export function createShapeObject(settings) {
 	obj.type = settings.type;
 	obj.class = settings.class || settings.type;
 	obj.id = settings.id;
-	// declarative body — adapter-portable, auto-registered on addChild
-	obj.bodyDef = {
-		type: "static",
-		shapes,
-	};
+	// A point marks a place, such as a spawn position: nothing collides with
+	// it, and the adapters refuse to build a body from one.
+	const isPoint = shapes.every((s) => {
+		return s.type === "Point";
+	});
+	if (!isPoint) {
+		// declarative body — adapter-portable, auto-registered on addChild
+		obj.bodyDef = {
+			type: "static",
+			shapes,
+		};
+	}
 	obj.pos.z = settings.z;
 	return obj;
 }
