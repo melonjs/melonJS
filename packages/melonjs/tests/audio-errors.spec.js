@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { audioEngine, Sound } from "../src/audio/backend/core.ts";
 import { failureOf } from "../src/audio/backend/errors.ts";
 import { load as loadSound } from "../src/audio/playback.ts";
 import { setStopOnAudioError, state } from "../src/audio/state.ts";
-import { audio } from "../src/index.js";
+import { audio, loader } from "../src/index.js";
 
 /**
  * How the audio backend reports a clip that cannot load or play, and what
@@ -639,4 +639,106 @@ describe("audio: a clip that cannot load", () => {
 			}),
 		).toBe(true);
 	}, 30000);
+});
+
+describe("audio: a clip that failed to load", () => {
+	// not audio at all: refused at once, with no retry to wait for
+	const BROKEN = "data:audio/wav;base64,bm90LWEtd2F2";
+	const WORKING = makeSilentWavDataUrl();
+
+	beforeEach(() => {
+		audio.init("wav");
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+		setStopOnAudioError(true);
+		audio.unloadAll();
+		audio.enable();
+	});
+
+	const isListed = (name) => {
+		return loader.getAssetList().some((asset) => {
+			return asset.type === "audio" && asset.name === name;
+		});
+	};
+
+	// a sound is refused with no reason: the console has it
+	const outcomeOf = (asset) => {
+		return loader.load(asset).then(
+			() => {
+				return "loaded";
+			},
+			() => {
+				return "failed";
+			},
+		);
+	};
+
+	it("is fetched again by the next load", async () => {
+		const asset = { name: "af-clip", type: "audio", src: BROKEN };
+		for (let attempt = 0; attempt < 2; attempt++) {
+			expect(await outcomeOf(asset)).toBe("failed");
+			expect(isListed("af-clip")).toBe(false);
+		}
+		// the file is there this time
+		expect(await outcomeOf({ ...asset, src: WORKING })).toBe("loaded");
+		expect(audio.state("af-clip")).toBe("loaded");
+		expect(isListed("af-clip")).toBe(true);
+	});
+
+	it("calls back for a second audio.load() too", async () => {
+		const load = (src) => {
+			return new Promise((resolve) => {
+				const count = audio.load(
+					{ name: "af-direct", src },
+					() => {
+						resolve("loaded");
+					},
+					() => {
+						resolve("failed");
+					},
+				);
+				if (count === 0) {
+					resolve("already loaded");
+				}
+			});
+		};
+		expect(await load(BROKEN)).toBe("failed");
+		expect(await load(WORKING)).toBe("loaded");
+		// loaded for good: not fetched again
+		expect(await load(WORKING)).toBe("already loaded");
+	});
+
+	it("leaves its bundle not loaded, and loading the bundle again tries again", async () => {
+		loader.setBundle("af-bundle", [
+			{ name: "af-music", type: "audio", src: BROKEN },
+		]);
+		for (let attempt = 0; attempt < 2; attempt++) {
+			await expect(loader.load("af-bundle")).rejects.toThrow(
+				"Failed loading resource",
+			);
+			expect(loader.isLoaded("af-bundle")).toBe(false);
+		}
+	});
+
+	it("can still be played, silently, by a game that goes on without it", async () => {
+		const asset = { name: "af-silent", type: "audio", src: BROKEN };
+		expect(await outcomeOf(asset)).toBe("failed");
+		expect(() => {
+			audio.play("af-silent");
+			audio.stop("af-silent");
+		}).not.toThrow();
+	});
+
+	it("counts as loaded when audio errors are ignored", async () => {
+		setStopOnAudioError(false);
+		loader.setBundle("af-ignored", [
+			{ name: "af-ignored-clip", type: "audio", src: BROKEN },
+		]);
+		await loader.load("af-ignored");
+		expect(loader.isLoaded("af-ignored")).toBe(true);
+	});
 });

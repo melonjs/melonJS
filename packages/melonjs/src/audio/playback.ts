@@ -9,6 +9,7 @@
 import { warnOnce } from "../lang/console.ts";
 import { clamp } from "../math/math.ts";
 import { isDataUrl } from "../utils/string.ts";
+import { unload } from "./audio.ts";
 import { Sound } from "./backend/core.ts";
 import { failureOf } from "./backend/errors.ts";
 import type { SpatialSound } from "./backend/spatial.ts";
@@ -21,6 +22,7 @@ import {
 import {
 	state as audioState,
 	getSoundOrThrow,
+	hasClip,
 	soundLoadError,
 	stopAllPlayback,
 	stopOnAudioError,
@@ -60,9 +62,11 @@ export function load(
 	// re-preloading a manifest (e.g. re-entering a stage that preloads) used
 	// to silently replace the Sound and leak the old instance's decoded
 	// buffers / HTML5 nodes. Unload first to genuinely reload a clip.
-	if (typeof audioState.tracks[sound.name] !== "undefined") {
+	if (hasClip(sound.name)) {
 		return 0;
 	}
+	// one that failed to load makes way for the new attempt
+	unload(sound.name);
 	const urls: string[] = [];
 	if (audioState.audioExts.length === 0) {
 		throw new Error(

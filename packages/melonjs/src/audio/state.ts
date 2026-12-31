@@ -79,6 +79,25 @@ export const state = {
 };
 
 /**
+ * The clips whose load was reported as failed. They stay in `tracks`, so that
+ * a game that goes on without one can still name it, but they do not count as
+ * loaded: the next load replaces them.
+ * @ignore
+ * @internal
+ */
+export const failedClips = new WeakSet<SpatialSound>();
+
+/**
+ * Whether a clip is loaded, or loading, under this name.
+ * @ignore
+ * @internal
+ */
+export function hasClip(sound_name: string): boolean {
+	const sound = state.tracks[sound_name];
+	return sound !== undefined && !failedClips.has(sound);
+}
+
+/**
  * Look up a loaded `Sound` instance by logical name, or throw a
  * uniform "audio clip X does not exist" error if it isn't loaded.
  * Used by every per-clip helper across `playback.ts` / `audio.ts` so
@@ -146,6 +165,11 @@ export const soundLoadError = function (
 			// which for a promise-based preload is the reject: that is what a
 			// caller actually catches, and it is unchanged.
 			console.error(errmsg);
+			const sound = state.tracks[sound_name];
+			// not one that had loaded and breaks later: the game is using it
+			if (sound !== undefined && sound.state() !== "loaded") {
+				failedClips.add(sound);
+			}
 			onerror_cb?.();
 		}
 	} else {
