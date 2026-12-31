@@ -23,6 +23,11 @@ describe("MTL colors", () => {
 		},
 	);
 
+	it("a comment after a color is not read as one of its numbers", () => {
+		expect(parse("Kd 0.8 # gray").Kd).toEqual([0.8, 0.8, 0.8]);
+		expect(parse("Kd 0.1 0.2 0.3 # blue").Kd).toEqual([0.1, 0.2, 0.3]);
+	});
+
 	it("a color that is not RGB is reported, and leaves the default", () => {
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		const material = parse("Kd spectral red.rfl 1", "Ks xyz 0.4 0.2 0.1");

@@ -126,8 +126,9 @@ function readColor(parts) {
 		);
 		return undefined;
 	}
-	const [g = r, b = r] = parts.slice(2).map(parseFloat);
-	return [r, g, b];
+	const g = parseFloat(parts[2]);
+	const b = parseFloat(parts[3]);
+	return [r, Number.isNaN(g) ? r : g, Number.isNaN(b) ? r : b];
 }
 
 /**
