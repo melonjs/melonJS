@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.5.1] - _unreleased_
+## [0.5.1] - _2026-12-31_
 
 ### Fixed
 - Status bar: the update and draw times are averaged over the last frames, with two decimals, as in the profiler. They were those of the last frame alone, which Safari only gives in whole milliseconds
