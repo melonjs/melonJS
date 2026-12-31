@@ -689,7 +689,7 @@ export default class WebGLRenderer extends GPURenderer {
 
 	/**
 	 * return the list of supported compressed texture formats
-	 * @return {Object}
+	 * @returns {Record<"astc" | "bptc" | "s3tc" | "s3tc_srgb" | "pvrtc" | "etc1" | "etc2", object | null>} an object with one key per extension family, each value is the extension or null
 	 */
 	getSupportedCompressedTextureFormats() {
 		// per-instance (the WebGPU backend's convention): a module-level memo
@@ -742,23 +742,6 @@ export default class WebGLRenderer extends GPURenderer {
 			}
 		}
 		return this._compressedTextureFormats;
-	}
-
-	/**
-	 * return true if the given compressed texture format is supported
-	 * @param {Number} format
-	 * @returns
-	 */
-	hasSupportedCompressedFormats(format) {
-		const supportedFormats = this.getSupportedCompressedTextureFormats();
-		for (const supportedFormat in supportedFormats) {
-			for (const extension in supportedFormats[supportedFormat]) {
-				if (format === supportedFormats[supportedFormat][extension]) {
-					return true;
-				}
-			}
-		}
-		return false;
 	}
 
 	/**

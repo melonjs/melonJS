@@ -183,16 +183,13 @@ export function parseCompressedImage(arrayBuffer, imgExt) {
 			break;
 	}
 
-	if (typeof texture !== "undefined") {
-		// post-parse check: verify the specific format constant is supported
-		if (_renderer.hasSupportedCompressedFormats(texture.format)) {
-			return texture;
-		}
+	// post-parse check: verify the specific format constant is supported
+	const reason = texture && _renderer._whyNotCompressed(texture);
+	if (texture && typeof reason === "undefined") {
+		return texture;
 	}
 
 	throw new Error(
-		"unsupported texture format: " +
-			imgExt +
-			(texture ? " (" + texture.format + ")" : ""),
+		"unsupported texture format: " + imgExt + (texture ? ` (${reason})` : ""),
 	);
 }

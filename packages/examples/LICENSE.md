@@ -339,6 +339,14 @@ The typeface `font/Fredoka.woff2` is **Fredoka**, by The Fredoka Project Authors
 1.1**: its text ships alongside as `font/OFL.txt`. The models are Kenney's, see
 below.
 
+### `compressedTextures` example
+
+The photo, `shannon-*`, comes from
+[toji/texture-tester](https://github.com/toji/texture-tester) and
+[toji/web-texture-tool](https://github.com/toji/web-texture-tool) by Brandon
+Jones, the latter under the **MIT License**. The formats they do not have are
+made from it.
+
 ### `gradients` example
 
 The bitmap fonts in `public/assets/gradients/font/` (`fredoka-title` and

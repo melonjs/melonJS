@@ -1,6 +1,7 @@
 import type { Gradient } from "./gradient.js";
 import type Renderer from "./renderer.js";
 import CanvasRenderTarget from "./rendertarget/canvasrendertarget.js";
+import { markPaintedOnce } from "./texture/revision.js";
 
 /**
  * The size gradients are painted at, whatever the size they are drawn at: the
@@ -201,6 +202,7 @@ export default class GradientBakes {
 		});
 		if (bake === undefined && kept.length < this.#max) {
 			bake = new Bake();
+			markPaintedOnce(bake.target.canvas);
 			kept.push(bake);
 		}
 		return bake;

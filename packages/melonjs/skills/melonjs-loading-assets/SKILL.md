@@ -41,6 +41,23 @@ The type strings are melonJS-specific — this is not a generic loader:
 | `"js"` | scripts |
 | any type you register | your own formats, and things you generate rather than download — see [Custom asset types](#custom-asset-types) |
 
+### Compressed textures
+
+They stay compressed in the memory of the GPU, but no format is read by every
+device. Give a list, and the first one this device can read is loaded:
+
+```js
+{ name: "hero", type: "image", src: ["hero.ktx", "hero.dds", "hero.png"] }   // ASTC, S3TC, any
+```
+
+- End with a PNG or a WebP: the Canvas renderer reads no compressed texture, and
+  WebGPU has no PVRTC.
+- `app.renderer.getSupportedCompressedTextureFormats()` says what there is, one
+  key per family (`astc`, `s3tc`, `bptc`, `etc1`, `etc2`, `pvrtc`), null without
+  it. It is on the renderer, not on `device`, and known once `app.init()` is done.
+- WebGPU wants a size that is a multiple of the block: 4 for S3TC and ETC, 6 for
+  ASTC 6x6. Another size is refused (20.26), and the next of the list is loaded.
+
 ### Levels from a map editor
 
 Four of the types are levels made in an editor. Each is loaded as the editor

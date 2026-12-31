@@ -3,7 +3,10 @@ import IndexBuffer from "../../buffer/index.js";
 import { FRAME_UNBOUNDED, isFramed } from "../../gpu/frame.js";
 import { scaleQuad, transformQuadCorners } from "../../gpu/quadcorners.ts";
 import { TextureSlotTable } from "../../gpu/textureslots.js";
-import { prepareEffectBinding } from "../effect_binding.js";
+import {
+	prepareEffectBinding,
+	uploadEffectTextures,
+} from "../effect_binding.js";
 import { MAX_QUAD_TEXTURES } from "../pipeline/cache.js";
 import WebGPUBatcher from "./webgpu_batcher.js";
 
@@ -249,6 +252,12 @@ export default class WebGPUQuadBatcher extends WebGPUBatcher {
 			// and keep its samples inside that frame: on an atlas, the
 			// texture goes on into the neighbouring frames
 			effect._setFrameTexel?.(sourceWidth, sourceHeight);
+
+			// the first of a draw: those that follow have the same textures, as
+			// a change to one draws what is queued first
+			if (vertexData.vertexCount === 0) {
+				uploadEffectTextures(renderer, effect);
+			}
 
 			// the effect's vertex stage, AFTER the frame rect above, which
 			// must stay the sprite's own

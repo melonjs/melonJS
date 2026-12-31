@@ -1,7 +1,8 @@
 import { GPU_TEXTURE_CACHE_RESET, off, on } from "../../../system/event.ts";
 import { TextureStore } from "../../gpu/texturestore.js";
 import mipblitWGSL from "../shaders/mipblit.wgsl";
-import { COMPRESSED_FORMATS, uploadCompressedTexture } from "./compressed.js";
+import { uploadImage } from "./canvascopies.ts";
+import { createCompressedTexture } from "./compressed.js";
 
 /**
  * How many mip levels a full chain for this size has.
@@ -154,24 +155,10 @@ export default class WebGPUTextureStore extends TextureStore {
 			// path, and static content — no same-frame re-upload concerns
 			if (source.compressed === true) {
 				if (typeof record === "undefined" || record.source !== source) {
-					const metrics = COMPRESSED_FORMATS.get(source.format);
-					if (typeof metrics === "undefined") {
-						throw new Error(
-							`WebGPUTextureStore: unsupported compressed texture format 0x${source.format.toString(16)}`,
-						);
-					}
+					const gpuTexture = createCompressedTexture(this.device, source);
 					if (typeof record !== "undefined") {
 						this.retireRecord(record);
 					}
-					const gpuTexture = this.device.createTexture({
-						label: "melonJS compressed texture",
-						size: [source.width, source.height],
-						format: metrics.format,
-						mipLevelCount: source.mipmaps.length,
-						// compressed formats cannot be render attachments
-						usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-					});
-					uploadCompressedTexture(this.device, gpuTexture, source, metrics);
 					record = {
 						// `handle` and `generation` are the base class's fields —
 						// it walks them for lifetime, and a record missing the
@@ -294,8 +281,9 @@ export default class WebGPUTextureStore extends TextureStore {
 				// same premultiplication convention as the GL path's
 				// UNPACK_PREMULTIPLY_ALPHA_WEBGL default; no flipY (both APIs
 				// store row 0 = image top)
-				this.device.queue.copyExternalImageToTexture(
-					{ source },
+				uploadImage(
+					this.renderer,
+					source,
 					{
 						texture: record.texture,
 						premultipliedAlpha: texture.premultipliedAlpha !== false,

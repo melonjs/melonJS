@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Renderer, WebGPURenderer } from "../src/index.js";
 import {
 	COMPRESSED_FORMATS,
+	COMPRESSION_FEATURES,
 	uploadCompressedTexture,
 } from "../src/video/webgpu/texture/compressed.js";
 import WebGPUTextureStore from "../src/video/webgpu/texture/store.js";
@@ -22,6 +23,19 @@ describe("WebGPU compressed textures", () => {
 			expect(metrics.blockH).toBeGreaterThanOrEqual(4);
 			expect([8, 16]).toContain(metrics.bytes);
 		}
+	});
+
+	it("the renderer says it reads every format it can upload, and no other", () => {
+		const formats =
+			WebGPURenderer.prototype.getSupportedCompressedTextureFormats.call({
+				device: { features: new Set(COMPRESSION_FEATURES) },
+			});
+		const said = Object.values(formats).flatMap((family) => {
+			return Object.values(family ?? {});
+		});
+		expect(said.sort()).toEqual([...COMPRESSED_FORMATS.keys()].sort());
+		// the fourteen sizes of ASTC, in linear and in sRGB
+		expect(Object.keys(formats.astc)).toHaveLength(28);
 	});
 
 	it("uploads each mip with block-aligned bytesPerRow", () => {

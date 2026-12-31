@@ -13,3 +13,27 @@
 export function markContentChanged(source) {
 	source.version = (source.version ?? 0) + 1;
 }
+
+/** the canvases painted once a frame at most */
+const paintedOnce = new WeakSet();
+
+/**
+ * Say that a canvas is never painted twice in a frame, so that it can be
+ * uploaded as it is where the others have to be copied first.
+ * @param {object} source - the canvas
+ * @ignore
+ * @internal
+ */
+export function markPaintedOnce(source) {
+	paintedOnce.add(source);
+}
+
+/**
+ * @param {object} source - a texture source
+ * @returns {boolean} true if it is never painted twice in a frame
+ * @ignore
+ * @internal
+ */
+export function isPaintedOnce(source) {
+	return paintedOnce.has(source);
+}
