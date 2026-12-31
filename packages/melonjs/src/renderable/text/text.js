@@ -94,7 +94,7 @@ export default class Text extends Renderable {
 	 * @param {number} y - position of the text object
 	 * @param {object} settings - the text configuration
 	 * @param {string} settings.font - a CSS font family: a specific name (`"Arial"`), a generic keyword (`"sans-serif"`, `"monospace"`, …), or a web font loaded via the `fontface` loader (referenced by its family name)
-	 * @param {number|string} settings.size - the font size: a number in pixels, or a CSS size string with a unit (`"24px"` / `"18pt"` / `"1.5em"`, an `em` being 10 pixels)
+	 * @param {number|string} settings.size - the font size: a number in pixels, or a CSS size string with a unit (`"24px"` / `"18pt"` / `"1.5em"`, an `em` being 10 pixels, or any other, such as `"1.5rem"`, read when it is set)
 	 * @param {Color|Gradient|string} [settings.fillStyle="#000000"] - a CSS color value used to fill the glyphs, or a {@link Gradient} to ramp them
 	 * @param {boolean} [settings.gradientPerLine=true] - restart a gradient fill on every line; `false` spans one ramp across the whole block, as a plain canvas does
 	 * @param {Color|string} [settings.strokeStyle="#000000"] - a CSS color value used for the glyph outline (drawn when `lineWidth` > 0)
@@ -633,10 +633,15 @@ export default class Text extends Renderable {
 			this.fontSize = parseFloat(CSSval[1]);
 			if (CSSval[2]) {
 				const unit = runits.indexOf(CSSval[2]);
-				this.fontSize =
-					unit !== -1
-						? this.fontSize * toPX[unit]
-						: readSize(this.canvasTexture.context, size);
+				if (unit !== -1) {
+					this.fontSize *= toPX[unit];
+				} else {
+					this.fontSize = readSize(this.canvasTexture.context, size);
+					// drawn at the size it is measured at: the canvas keeps its
+					// last font if it cannot read this one, and one in "vw"
+					// changes with the window
+					size = this.fontSize + "px";
+				}
 			} else {
 				// no unit define, assume px
 				size += "px";

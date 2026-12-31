@@ -88,6 +88,16 @@ describe("Font : Text", () => {
 			expect(font.fontSize).toEqual(10);
 		});
 
+		it("a text is drawn at the size it is measured at, also for one that is not valid CSS", () => {
+			const text = new Text(0, 0, { font: "Arial", size: 40, text: "one" });
+			text.setFont("Arial", "24 px");
+			const context = text.canvasTexture.context;
+			context.font = "40px serif";
+			context.font = text.font;
+			expect(parseFloat(context.font)).toEqual(text.fontSize);
+			text.destroy();
+		});
+
 		it("set font size to 18pt", () => {
 			font.setFont("Arial", "18pt");
 			// a point is 1/72 of an inch, a pixel 1/96: 18pt is 24px
