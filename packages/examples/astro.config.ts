@@ -13,6 +13,7 @@ export default defineConfig({
 	// the addresses of examples that were renamed
 	redirects: {
 		"/graphics/": `${process.env.VITE_BASE_PATH || "/"}primitives/`,
+		"/drag-and-drop/": `${process.env.VITE_BASE_PATH || "/"}solitaire/`,
 		"/webgpu/": process.env.VITE_BASE_PATH || "/",
 	},
 	integrations: [
