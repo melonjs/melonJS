@@ -359,8 +359,13 @@ outright rather than add to it, start from `currentTransform.identity()`:
 const along = b.clone().sub(a);
 beam.currentTransform.identity();
 beam.rotate(new Quaternion().setFromUnitVectors(new Vector3d(1, 0, 0), along));
-beam.currentTransform.scale(along.length(), 1, 1);
+beam.scale(along.length(), 1, 1);
 ```
+
+End with the renderable's own `rotate()` or `scale()`, as here: they update its
+bounds, which a change to `currentTransform` alone does not. The engine draws
+what its bounds say is in view, so a picture stretched through the matrix alone
+can vanish while it still covers the screen.
 
 `Matrix3d#rotate(q)` and `Renderable#rotate(q)` normalize `q`, and a zero or
 `NaN` one turns nothing. `Matrix3d#compose(t, q, s)` overwrites the whole
