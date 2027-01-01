@@ -194,7 +194,7 @@ This is the setting most likely to surprise, because it is not one switch:
 1. the texture filter, but only while `textureFilter` is `"auto"` (the
    default), which TRACKS it: linear when on, nearest when off. Setting
    `textureFilter` explicitly decouples the two
-2. `imageSmoothingEnabled` on the 2D context
+2. polygon-edge smoothing (MSAA) on the GPU backends
 3. the canvas CSS `image-rendering`: `pixelated` when off, `auto` when on
 
 So `antiAlias: false` gives hard-edged textures AND a hard-edged upscale of
@@ -203,7 +203,8 @@ what a smooth 3D scene wants, because it also disables MSAA, the smoothing
 of polygon edges on the GPU backends.
 
 `textureFilter: "nearest" | "linear"` separates the texture half, so a scene
-can have smooth model edges and nearest-sampled sprites. The presentation half
+can have smooth model edges and nearest-sampled sprites. It is the same with
+the Canvas renderer (20.27), whose images it scales crisp or smooth. The presentation half
 is not separable: there is no way to get MSAA silhouettes and a hard-edged
 upscale at the same time.
 

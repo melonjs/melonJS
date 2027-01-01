@@ -130,6 +130,7 @@ export default class CanvasRenderer extends Renderer {
 		// inherit the failed attempt's context type from the shared settings
 		super(Object.assign(options, { context: "2d" }));
 
+		this._syncSmoothing();
 		this.setBlendMode(this.settings.blendMode);
 
 		// apply the default color to the 2d context
@@ -270,13 +271,46 @@ export default class CanvasRenderer extends Renderer {
 		}
 		const { lineWidth, lineJoin, miterLimit } = this;
 		super.resize(width, height);
-		this.renderTarget.setAntiAlias(this.settings.antiAlias);
+		this._syncSmoothing();
 		this.setBlendMode(this.currentBlendMode);
 		this.setColor(this.renderState.currentGradient ?? this.currentColor);
 		this.lineWidth = lineWidth;
 		this.lineJoin = lineJoin;
 		this.miterLimit = miterLimit;
 		this.getContext().setLineDash(this.renderState.lineDash);
+	}
+
+	/**
+	 * Set how images are scaled, from the `textureFilter` setting, and how the
+	 * browser stretches the frame, from `antiAlias`.
+	 * @ignore
+	 * @internal
+	 */
+	_syncSmoothing() {
+		this.renderTarget.setAntiAlias(this.settings.antiAlias);
+		this.getContext().imageSmoothingEnabled =
+			this.getDefaultTextureFilter() === "linear";
+	}
+
+	/**
+	 * enable/disable image smoothing (scaling interpolation)
+	 * @param {boolean} [enable=false]
+	 */
+	setAntiAlias(enable = false) {
+		if (this.settings.antiAlias !== enable) {
+			super.setAntiAlias(enable);
+			this._syncSmoothing();
+		}
+	}
+
+	/**
+	 * Set how images are scaled, at runtime: crisp, or smooth.
+	 * @param {"auto"|"nearest"|"linear"|"linear-mipmap"} [mode="auto"] - `"auto"`
+	 * follows `antiAlias`, `"linear-mipmap"` is the same as `"linear"`
+	 */
+	setTextureFilter(mode = "auto") {
+		super.setTextureFilter(mode);
+		this._syncSmoothing();
 	}
 
 	/**
@@ -289,7 +323,7 @@ export default class CanvasRenderer extends Renderer {
 			// setting its size empties it in every browser.
 			const canvas = this.getCanvas();
 			canvas.width = Number(canvas.width);
-			this.renderTarget.setAntiAlias(this.settings.antiAlias);
+			this._syncSmoothing();
 			this._leaning = undefined;
 			this._saves = 0;
 			this._changed.length = 0;

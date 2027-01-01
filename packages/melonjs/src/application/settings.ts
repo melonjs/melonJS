@@ -340,8 +340,8 @@ export type ApplicationSettings = {
 
 	/**
 	 * Default texture magnification/minification filter, **decoupled from
-	 * `antiAlias`** (GPU backends — WebGL and WebGPU; the 2D Canvas
-	 * renderer has no per-texture filtering and ignores this).
+	 * `antiAlias`**. The Canvas renderer applies it to every image, without
+	 * mipmaps: `"linear-mipmap"` is the same as `"linear"` there.
 	 *
 	 * `antiAlias` conflates two separate concerns: polygon-edge antialiasing
 	 * (MSAA) *and* texture sampling smoothness. This setting separates the
