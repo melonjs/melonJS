@@ -12,8 +12,7 @@ import BlendEffect from "../effects/blendEffect.js";
  * where the draw was headed. Everything is made on first use: a game that
  * never asks for one of these modes pays nothing.
  *
- * What a renderer does its own way is left to its subclass: `warm`, and what
- * its targets need around a draw.
+ * What a renderer does its own way is left to its subclass: `warm`.
  * @ignore
  * @internal
  */
@@ -200,13 +199,15 @@ export default class AdvancedBlend {
 
 	/**
 	 * Remember where the draw is headed in `parent`, and draw into a cleared
-	 * `target` instead.
+	 * `target` instead. The masks are not in the stencil it has: it is the mix
+	 * that is masked.
 	 */
 	redirect() {
 		const renderer = this.renderer;
 		this.parent = renderer.currentRenderTarget;
 		renderer.setRenderTarget(this.target);
 		renderer.clearRenderTarget();
+		renderer._testStencil(0);
 	}
 
 	/**
@@ -218,6 +219,7 @@ export default class AdvancedBlend {
 		renderer.drawPending();
 		renderer.settleRenderTarget();
 		renderer.setRenderTarget(this.parent);
+		renderer._testStencil(renderer.maskLevel);
 	}
 
 	/**

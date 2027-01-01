@@ -170,7 +170,7 @@ export default class CanvasRenderer extends Renderer {
 		 * @ignore
 		 * @internal
 		 */
-		this._otherMasks = 0;
+		this._otherMasks = { level: 0, base: 0, bases: [] };
 		/**
 		 * whether the current path has the rect an inverted mask puts around it
 		 * @ignore
@@ -335,7 +335,8 @@ export default class CanvasRenderer extends Renderer {
 			this._saves = 0;
 			this._changed.length = 0;
 			this._projection = NO_PROJECTION;
-			this.maskLevel = this._otherMasks = 0;
+			this.maskLevel = 0;
+			this._otherMasks = { level: 0, base: 0, bases: [] };
 		}
 		super.reset();
 		this.clear();
@@ -2369,9 +2370,15 @@ export default class CanvasRenderer extends Renderer {
 	 * @internal
 	 */
 	_swapMasks() {
-		const masks = this.maskLevel;
-		this.maskLevel = this._otherMasks;
-		this._otherMasks = masks;
+		const { level, base, bases } = this._otherMasks;
+		this._otherMasks = {
+			level: this.maskLevel,
+			base: this._maskBase,
+			bases: this._maskBases,
+		};
+		this.maskLevel = level;
+		this._maskBase = base;
+		this._maskBases = bases;
 	}
 
 	/**
@@ -2385,8 +2392,8 @@ export default class CanvasRenderer extends Renderer {
 	setMask(mask, invert = false) {
 		const context = this._stateContext();
 
-		if (this.maskLevel === 0) {
-			// only save context on the first mask
+		if (this.maskLevel === this._maskBase) {
+			// the first of those `clearMask` removes together
 			context.save();
 		}
 
@@ -2488,8 +2495,8 @@ export default class CanvasRenderer extends Renderer {
 	 * @see CanvasRenderer#setMask
 	 */
 	clearMask() {
-		if (this.maskLevel > 0) {
-			this.maskLevel = 0;
+		if (this.maskLevel > this._maskBase) {
+			this.maskLevel = this._maskBase;
 			this._stateContext().restore();
 		}
 	}

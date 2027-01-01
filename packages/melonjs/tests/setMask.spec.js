@@ -1,16 +1,28 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
 	Application,
 	boot,
+	Camera2d,
 	Color,
+	Container,
 	Ellipse,
+	ImageLayer,
+	InvertEffect,
 	Polygon,
 	Rect,
+	Renderable,
 	RoundRect,
 	video,
 } from "../src/index.js";
 import { GPU_BACKENDS, useGPUBackend } from "./helpers/backends.js";
-import { grabFrame } from "./helpers/pixels.js";
+import { grabFrame, solidCanvas } from "./helpers/pixels.js";
+
+/** look at the whole canvas: the application draws frames of its own between tests */
+const setView = (renderer, size) => {
+	renderer.setProjection(
+		renderer.projectionMatrix.ortho(0, size, size, 0, -1000, 1000),
+	);
+};
 
 describe("CanvasRenderer.setMask — invert mode", () => {
 	let renderer;
@@ -198,6 +210,7 @@ describe.for([["Canvas", video.CANVAS], ...GPU_BACKENDS])(
 			renderer.clear();
 			renderer.save();
 			renderer.resetTransform();
+			setView(renderer, 100);
 			renderer.clearColor("#000000", true);
 			renderer.setGlobalAlpha(1);
 			renderer.setColor("#ffffff");
@@ -305,3 +318,397 @@ describe.for([["Canvas", video.CANVAS], ...GPU_BACKENDS])(
 		});
 	},
 );
+
+describe.for([
+	["Canvas", video.CANVAS, false],
+	...GPU_BACKENDS.flatMap(([name, backend]) => {
+		return [
+			[name, backend, false],
+			[`${name}, antiAlias`, backend, true],
+		];
+	}),
+])("masks of a container and its children: %s", ([, backend, antiAlias]) => {
+	const SIZE = 120;
+	const isCanvas = backend === video.CANVAS;
+	const getRenderer = useGPUBackend(backend, SIZE, {
+		antiAlias,
+		failIfMajorPerformanceCaveat: false,
+	});
+	const made = [];
+	const camera = new Camera2d(0, 0, SIZE, SIZE);
+
+	/** a white box of 30 by 60, whose draw can be replaced */
+	class Box extends Renderable {
+		constructor(x, mask, paint) {
+			super(x, 20, 30, 60);
+			this.anchorPoint.set(0, 0);
+			this.mask = mask;
+			this.paint = paint;
+		}
+
+		update() {
+			return true;
+		}
+
+		draw(renderer) {
+			renderer.setColor("#ffffff");
+			if (this.paint !== undefined) {
+				this.paint(renderer, this.pos.x, this.pos.y);
+			} else {
+				renderer.fillRect(this.pos.x, this.pos.y, 30, 60);
+			}
+		}
+	}
+
+	/** keeps the top 30 pixels of its children */
+	const halved = (...children) => {
+		const container = new Container(0, 0, SIZE, SIZE);
+		container.anchorPoint.set(0, 0);
+		container.mask = new Rect(0, 0, SIZE, 50);
+		children.forEach((child, i) => {
+			container.addChild(child, i + 1);
+		});
+		return container;
+	};
+
+	const withEffects = (renderer, renderable, count) => {
+		for (let i = 0; i < count; i++) {
+			renderable.addPostEffect(new InvertEffect(renderer));
+		}
+		return renderable;
+	};
+
+	/** what an update would do: everything is on screen, and in order */
+	const prepare = (renderable) => {
+		renderable.inViewport = true;
+		renderable.children?.sort((a, b) => {
+			return b.pos.z - a.pos.z;
+		});
+		renderable.children?.forEach(prepare);
+	};
+
+	/** which of the points are painted, once `root` is drawn */
+	const litBy = async (renderer, root, points) => {
+		made.push(root);
+		prepare(root);
+		renderer.clear();
+		renderer.save();
+		renderer.resetTransform();
+		setView(renderer, SIZE);
+		renderer.clearColor("#000000", true);
+		renderer.setGlobalAlpha(1);
+		root.preDraw(renderer);
+		root.draw(renderer, camera);
+		root.postDraw(renderer);
+		renderer.restore();
+		const { data, width } = await grabFrame(renderer);
+		return points
+			.filter(([x, y]) => {
+				return data[(y * width + x) * 4] > 127;
+			})
+			.map(([x, y]) => {
+				return `${x},${y}`;
+			});
+	};
+
+	afterEach(() => {
+		for (const root of made.splice(0)) {
+			root.destroy();
+		}
+	});
+
+	// three boxes side by side: their top left corner, their middle line above
+	// the edge of the container's mask, and below it
+	const ALL = [5, 45, 85].flatMap((x) => {
+		return [
+			[x + 1, 21],
+			[x + 15, 45],
+			[x + 15, 65],
+		];
+	});
+	// a disc in a box, which leaves its corners out
+	const disc = () => {
+		return new Ellipse(15, 30, 30, 60);
+	};
+
+	it("a child's mask ends with it, and the container's goes on", async (ctx) => {
+		const root = halved(new Box(5, disc()), new Box(45), new Box(85));
+		expect(await litBy(getRenderer(ctx), root, ALL)).toEqual([
+			"20,45",
+			"46,21",
+			"60,45",
+			"86,21",
+			"100,45",
+		]);
+	});
+
+	it("each child has its own mask", async (ctx) => {
+		const root = halved(
+			new Box(5, disc()),
+			new Box(45, disc()),
+			new Box(85, disc()),
+		);
+		expect(await litBy(getRenderer(ctx), root, ALL)).toEqual([
+			"20,45",
+			"60,45",
+			"100,45",
+		]);
+	});
+
+	it("masks end in turn, whatever their depth", async (ctx) => {
+		// inside the halved one, a container that leaves out the left 40 pixels
+		// of what it holds
+		const inner = new Container(0, 0, SIZE, SIZE);
+		inner.anchorPoint.set(0, 0);
+		inner.mask = new Rect(40, 0, 80, SIZE);
+		inner.addChild(new Box(45, disc()), 1);
+		inner.addChild(new Box(25), 2);
+		const root = halved(inner, new Box(85));
+		expect(
+			await litBy(getRenderer(ctx), root, [
+				...ALL,
+				// the second box of the inner container, out of its mask and in it
+				[30, 30],
+				[43, 30],
+			]),
+		).toEqual(["46,21", "60,45", "86,21", "100,45", "43,30"]);
+	});
+
+	it("a mask set in draw() ends there, and the container's goes on", async (ctx) => {
+		const clipped = new Box(5, undefined, (renderer, x, y) => {
+			renderer.setMask(new Ellipse(x + 15, y + 30, 30, 60));
+			renderer.fillRect(x, y, 30, 60);
+			renderer.clearMask();
+		});
+		const root = halved(clipped, new Box(45), new Box(85));
+		expect(await litBy(getRenderer(ctx), root, ALL)).toEqual([
+			"20,45",
+			"46,21",
+			"60,45",
+			"86,21",
+			"100,45",
+		]);
+	});
+
+	it("an inverted mask in a masked container leaves the rest of it", async (ctx) => {
+		// two of them, then one that is not
+		const pierced = new Box(5, undefined, (renderer) => {
+			renderer.setMask(new Rect(0, 0, 40, SIZE), true);
+			renderer.setMask(new Rect(80, 0, 40, SIZE), true);
+			renderer.fillRect(0, 0, SIZE, SIZE);
+			renderer.setMask(new Rect(40, 0, 10, SIZE));
+			renderer.setColor("#000000");
+			renderer.fillRect(0, 0, SIZE, SIZE);
+			renderer.clearMask();
+		});
+		const root = halved(pierced, new Box(85));
+		expect(await litBy(getRenderer(ctx), root, ALL)).toEqual([
+			"60,45",
+			"86,21",
+			"100,45",
+		]);
+	});
+
+	it("a mask does not take the gradient or the blend mode of what is drawn", async (ctx) => {
+		const painted = new Box(5, undefined, (renderer, x, y) => {
+			const gradient = renderer.createLinearGradient(0, 0, SIZE, 0);
+			gradient.addColorStop(0, "#ffffff").addColorStop(1, "#ffffff");
+			renderer.setColor(gradient);
+			renderer.setBlendMode("difference");
+			renderer.setMask(new Ellipse(x + 15, y + 30, 30, 60));
+			renderer.fillRect(x, y, 30, 60);
+			renderer.clearMask();
+		});
+		const root = halved(painted, new Box(45));
+		expect(await litBy(getRenderer(ctx), root, ALL)).toEqual([
+			"20,45",
+			"46,21",
+			"60,45",
+		]);
+	});
+
+	it("a shape filled with a gradient leaves the masks as they were", async (ctx) => {
+		// two that overlap, in no mask, in one and in two: what comes after is
+		// still masked, and not by them
+		const twice = (renderer, x, y) => {
+			const gradient = renderer.createLinearGradient(0, 0, SIZE, 0);
+			gradient.addColorStop(0, "#ffffff").addColorStop(1, "#ffffff");
+			renderer.setColor(gradient);
+			renderer.fillEllipse(x + 15, y + 30, 15, 30);
+			renderer.fillEllipse(x + 15, y + 30, 10, 30);
+		};
+		const box = (x) => {
+			return new Box(x, disc(), (renderer, left, y) => {
+				twice(renderer, left, y);
+				renderer.setColor("#ffffff");
+				renderer.fillRect(left, y, 30, 60);
+			});
+		};
+		const renderer = getRenderer(ctx);
+		const alone = new Box(5, undefined, twice);
+		expect(await litBy(renderer, alone, ALL)).toEqual(["20,45", "20,65"]);
+		const root = halved(new Box(5, undefined, twice), box(45), new Box(85));
+		expect(await litBy(renderer, root, ALL)).toEqual([
+			"20,45",
+			"60,45",
+			"86,21",
+			"100,45",
+		]);
+		expect(renderer.maskLevel).toBe(0);
+	});
+
+	it("a clipping container ends its mask where it is not clipped too", async (ctx) => {
+		// its mask is the whole of it, and it clips to its left half
+		const clipping = new Container(5, 20, 30, 60);
+		clipping.anchorPoint.set(0, 0);
+		clipping.mask = new Rect(0, 0, 30, 60);
+		clipping.clipping = true;
+		const narrow = new Container(0, 0, 10, 60);
+		narrow.anchorPoint.set(0, 0);
+		narrow.clipping = true;
+		narrow.mask = new Rect(0, 0, 30, 60);
+		clipping.addChild(narrow);
+		// drawn over the same place, in the container's mask alone
+		const root = halved(clipping, new Box(5), new Box(45));
+		expect(await litBy(getRenderer(ctx), root, ALL)).toEqual([
+			"6,21",
+			"20,45",
+			"46,21",
+			"60,45",
+		]);
+	});
+
+	it("a mask left set by a draw() ends with what set it", async (ctx) => {
+		const careless = new Box(5, disc(), (renderer, x, y) => {
+			renderer.setMask(new Rect(x, 0, 20, SIZE));
+			renderer.setMask(new Rect(x, 0, 18, SIZE));
+			renderer.fillRect(x, y, 30, 60);
+		});
+		const root = halved(careless, new Box(45));
+		expect(await litBy(getRenderer(ctx), root, ALL)).toEqual([
+			"20,45",
+			"46,21",
+			"60,45",
+		]);
+	});
+
+	it("a mask given or taken by a draw() applies from the next one", async (ctx) => {
+		const taken = new Box(5, disc(), (renderer, x, y) => {
+			taken.mask = undefined;
+			renderer.fillRect(x, y, 30, 60);
+		});
+		const given = new Box(45, undefined, (renderer, x, y) => {
+			given.mask = disc();
+			renderer.fillRect(x, y, 30, 60);
+		});
+		const root = halved(taken, given, new Box(85));
+		expect(await litBy(getRenderer(ctx), root, ALL)).toEqual([
+			"20,45",
+			"46,21",
+			"60,45",
+			"86,21",
+			"100,45",
+		]);
+	});
+
+	it("a frame that fails in a mask leaves none to the next", async (ctx) => {
+		const renderer = getRenderer(ctx);
+		const broken = new Box(5, disc(), () => {
+			throw new Error("a bug in the game");
+		});
+		withEffects(renderer, broken, 2);
+		await expect(litBy(renderer, halved(broken), ALL)).rejects.toThrow("bug");
+		// what the application does as the next one starts
+		renderer.reset();
+		renderer.resetFrameState();
+		expect(renderer.maskLevel).toBe(0);
+		expect(await litBy(renderer, new Box(5), ALL)).toEqual([
+			"6,21",
+			"20,45",
+			"20,65",
+		]);
+		const root = halved(new Box(5, disc()), new Box(45));
+		expect(await litBy(renderer, root, ALL)).toEqual([
+			"20,45",
+			"46,21",
+			"60,45",
+		]);
+	});
+
+	it.for([0, 1, 2])(
+		"an image layer with a mask and %i effects",
+		async (count, ctx) => {
+			const renderer = getRenderer(ctx);
+			const white = count % 2 === 0 || isCanvas;
+			const layer = new ImageLayer(0, 0, {
+				image: solidCanvas(white ? "#ffffff" : "#000000", 64),
+				name: "layer",
+				repeat: "repeat",
+			});
+			// made as it joins a game
+			layer._pattern = renderer.createPattern(layer.image, "repeat");
+			layer.mask = new Rect(0, 0, 40, SIZE);
+			withEffects(renderer, layer, count);
+			const root = halved(layer, new Box(85));
+			expect(await litBy(renderer, root, ALL)).toEqual([
+				"6,21",
+				"20,45",
+				"86,21",
+				"100,45",
+			]);
+		},
+	);
+
+	describe.for([1, 2, 3])("with %i effects", (count) => {
+		// an even number of inversions, or on Canvas where there are none, gives
+		// white back: an odd one is given black to draw
+		const paint = (renderer, x, y) => {
+			renderer.setColor(count % 2 === 0 || isCanvas ? "#ffffff" : "#000000");
+			renderer.fillRect(x, y, 30, 60);
+		};
+
+		it("the mask of a renderable applies", async (ctx) => {
+			const renderer = getRenderer(ctx);
+			// twice: a single effect is captured from the second draw on
+			for (let i = 0; i < 2; i++) {
+				const box = withEffects(renderer, new Box(5, disc(), paint), count);
+				box.postEffectNeedsCapture = true;
+				expect(await litBy(renderer, box, ALL)).toEqual(["20,45", "20,65"]);
+			}
+		});
+
+		it("the mask of its container applies, and goes on after it", async (ctx) => {
+			const renderer = getRenderer(ctx);
+			const box = withEffects(renderer, new Box(5, disc(), paint), count);
+			box.postEffectNeedsCapture = true;
+			const root = halved(box, new Box(45), new Box(85));
+			expect(await litBy(renderer, root, ALL)).toEqual([
+				"20,45",
+				"46,21",
+				"60,45",
+				"86,21",
+				"100,45",
+			]);
+		});
+
+		it("masks inside a container with effects apply", async (ctx) => {
+			const renderer = getRenderer(ctx);
+			const group = new Container(0, 0, SIZE, SIZE);
+			group.anchorPoint.set(0, 0);
+			const color = (r, x, y) => {
+				paint(r, x, y);
+			};
+			group.addChild(new Box(5, disc(), color), 1);
+			group.addChild(new Box(45, undefined, color), 2);
+			withEffects(renderer, group, count).postEffectNeedsCapture = true;
+			const root = halved(group, new Box(85));
+			expect(await litBy(renderer, root, ALL)).toEqual([
+				"20,45",
+				"46,21",
+				"60,45",
+				"86,21",
+				"100,45",
+			]);
+		});
+	});
+});

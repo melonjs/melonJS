@@ -188,7 +188,7 @@ function makeRenderer() {
 		meshDepthActive: false,
 		viewportRect: null,
 		renderState: { _scissorActive: false },
-		maskVisibleRef: 0,
+		maskLevel: 0,
 		uniformRing: null,
 		currentFrameBinding: null,
 		pipelineCache: { inFrame: false },
