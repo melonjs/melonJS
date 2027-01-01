@@ -5,6 +5,7 @@ import {
 	Draggable,
 	DropTarget,
 	input,
+	Renderable,
 	UIBaseElement,
 	video,
 } from "../src/index.js";
@@ -193,5 +194,88 @@ describe("dragging with several fingers", () => {
 		expect(dropped).toEqual([token]);
 		expect(at(resting)).toEqual([220, 220]);
 		input.releasePointerEvent("pointerenter", resting);
+	});
+
+	it("is not moved while nothing drags it", () => {
+		let moves = 0;
+		class Counted extends Draggable {
+			dragMove(e) {
+				moves++;
+				super.dragMove(e);
+			}
+		}
+		add(new Counted(100, 100, 50, 50));
+		send("pointermove", 1, 300, 300);
+		expect(moves).toBe(0);
+		send("pointerdown", 1, 110, 110);
+		send("pointermove", 1, 120, 120);
+		send("pointerup", 1, 120, 120);
+		expect(moves).toBe(1);
+		send("pointermove", 1, 300, 300);
+		expect(moves).toBe(1);
+	});
+
+	it("is picked up alone from a pile", () => {
+		const low = add(new Draggable(100, 100, 50, 50));
+		const top = add(new Draggable(110, 110, 50, 50));
+		send("pointerdown", 1, 130, 130);
+		expect([low.dragging, top.dragging]).toEqual([false, true]);
+		send("pointermove", 1, 330, 330);
+		expect(at(low)).toEqual([100, 100]);
+		expect(at(top)).toEqual([310, 310]);
+		send("pointerup", 1, 330, 330);
+	});
+
+	it("lets the press go to the one under it when it is not picked up", () => {
+		class Locked extends Draggable {
+			dragStart() {
+				return undefined;
+			}
+		}
+		const low = add(new Draggable(100, 100, 50, 50));
+		const top = add(new Locked(110, 110, 50, 50));
+		send("pointerdown", 1, 130, 130);
+		expect([low.dragging, top.dragging]).toEqual([true, false]);
+		send("pointerup", 1, 130, 130);
+	});
+
+	it("is let go under something drawn over it", () => {
+		const dropped = [];
+		class Slot extends DropTarget {
+			drop(draggable) {
+				dropped.push(draggable);
+			}
+		}
+		add(new Slot(300, 300, 200, 200));
+		const token = add(new Draggable(100, 100, 50, 50));
+		const cover = add(new Renderable(300, 300, 200, 200));
+		cover.isKinematic = false;
+		for (const type of ["pointermove", "pointerup"]) {
+			input.registerPointerEvent(type, cover, () => {
+				return false;
+			});
+		}
+		send("pointerdown", 1, 110, 110);
+		send("pointermove", 1, 350, 350);
+		send("pointerup", 1, 350, 350);
+		expect(token.dragging).toBe(false);
+		expect(dropped).toEqual([token]);
+		for (const type of ["pointermove", "pointerup"]) {
+			input.releasePointerEvent(type, cover);
+		}
+	});
+
+	it("is let go outside the canvas", () => {
+		const token = add(new Draggable(100, 100, 50, 50));
+		send("pointerdown", 1, 110, 110);
+		globalThis.dispatchEvent(
+			new PointerEvent("pointerup", {
+				clientX: -50,
+				clientY: -50,
+				pointerId: 1,
+				pointerType: "touch",
+			}),
+		);
+		expect(token.dragging).toBe(false);
 	});
 });

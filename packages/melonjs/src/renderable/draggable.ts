@@ -1,4 +1,5 @@
 import * as input from "./../input/input.ts";
+import type Pointer from "../input/pointer.ts";
 import { Vector2d } from "../math/vector2d.ts";
 import Renderable from "./../renderable/renderable.js";
 import {
@@ -7,7 +8,9 @@ import {
 	emit,
 	off,
 	on,
+	POINTERCANCEL,
 	POINTERMOVE,
+	POINTERUP,
 } from "../system/event.ts";
 
 /**
@@ -20,6 +23,7 @@ export class Draggable extends Renderable {
 	dragId: any;
 	grabOffset: Vector2d;
 	handlePointerMove!: (e: any) => void;
+	private handleRelease!: (e: Pointer) => void;
 	handleDragStart!: (e: any, draggable: any) => void;
 	handleDragEnd!: (e: any, draggable: any) => void;
 
@@ -48,22 +52,21 @@ export class Draggable extends Renderable {
 	private initEvents() {
 		input.registerPointerEvent("pointerdown", this, (e) => {
 			emit(DRAGSTART, e, this);
-		});
-		// a pointer let go over it while it is not dragged drops nothing
-		input.registerPointerEvent("pointerup", this, (e) => {
-			if (this.dragging && this._isDraggedBy(e)) {
-				emit(DRAGEND, e, this);
-			}
-		});
-		input.registerPointerEvent("pointercancel", this, (e) => {
-			if (this.dragging && this._isDraggedBy(e)) {
-				emit(DRAGEND, e, this);
-			}
+			// what lies under it is not pressed too, unless it let the press go
+			return !this.dragging;
 		});
 
 		this.handlePointerMove = (e) => {
 			if (this._isDraggedBy(e)) {
 				this.dragMove(e);
+			}
+		};
+
+		// the release heard anywhere, not the one on this object: that one is
+		// missed under something drawn over it, or outside the canvas
+		this.handleRelease = (e) => {
+			if (this._isDraggedBy(e)) {
+				this._emitDragEnd(e);
 			}
 		};
 
@@ -80,6 +83,8 @@ export class Draggable extends Renderable {
 		};
 
 		on(POINTERMOVE, this.handlePointerMove);
+		on(POINTERUP, this.handleRelease);
+		on(POINTERCANCEL, this.handleRelease);
 		on(DRAGSTART, this.handleDragStart);
 		on(DRAGEND, this.handleDragEnd);
 	}
@@ -88,10 +93,31 @@ export class Draggable extends Renderable {
 	 * Whether a pointer is the one dragging this object: with several fingers
 	 * on the screen, the others move and lift too.
 	 * @param e - the pointer event
-	 * @returns false for another pointer than the one that started the drag
+	 * @returns false for another pointer than the one that started the drag,
+	 * and for any pointer while the object is not dragged
 	 */
 	private _isDraggedBy(e: any): boolean {
-		return this.dragId === null || e.pointerId === this.dragId;
+		return (
+			this.dragging && (this.dragId === null || e.pointerId === this.dragId)
+		);
+	}
+
+	/**
+	 * Say that the drag is over, with the pointer's `gameX` and `gameY` in the
+	 * world for an object in the world, as in its `dragStart`. The release is
+	 * shared with everyone who listens for it, in screen coordinates: it is
+	 * given back as it came.
+	 * @param e - the pointer let go
+	 */
+	private _emitDragEnd(e: Pointer) {
+		const { gameX, gameY } = e;
+		if (!this.isFloating) {
+			e.gameX = e.gameWorldX;
+			e.gameY = e.gameWorldY;
+		}
+		emit(DRAGEND, e, this);
+		e.gameX = gameX;
+		e.gameY = gameY;
 	}
 
 	/**
@@ -101,7 +127,7 @@ export class Draggable extends Renderable {
 	 */
 	dragStart(e: any): boolean | undefined {
 		// a second finger on it takes the drag over, from where it touches
-		if (!this.dragging || !this._isDraggedBy(e)) {
+		if (!this._isDraggedBy(e)) {
 			this.dragging = true;
 			this.dragId = e.pointerId ?? null;
 			this.grabOffset.set(e.gameX, e.gameY);
@@ -146,11 +172,11 @@ export class Draggable extends Renderable {
 	 */
 	override destroy() {
 		off(POINTERMOVE, this.handlePointerMove);
+		off(POINTERUP, this.handleRelease);
+		off(POINTERCANCEL, this.handleRelease);
 		off(DRAGSTART, this.handleDragStart);
 		off(DRAGEND, this.handleDragEnd);
 		input.releasePointerEvent("pointerdown", this);
-		input.releasePointerEvent("pointerup", this);
-		input.releasePointerEvent("pointercancel", this);
 		super.destroy();
 	}
 }
