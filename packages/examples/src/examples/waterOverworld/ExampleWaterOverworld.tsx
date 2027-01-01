@@ -18,7 +18,8 @@ export const ExampleWaterOverworld = () => {
 				style={{
 					position: "absolute",
 					top: 44,
-					left: 16,
+					left: "calc(16px + var(--notch-left, 0px))",
+					right: "calc(16px + var(--notch-right, 0px))",
 					zIndex: 1000,
 					padding: "6px 12px",
 					fontSize: 13,
