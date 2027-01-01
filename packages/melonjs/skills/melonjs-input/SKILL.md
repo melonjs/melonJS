@@ -214,6 +214,11 @@ input.registerPointerEvent("dblclick", card, () => {
 The second press has 500 ms to follow the first; `input.setDoubleClickTime(300)`
 changes it for the whole game.
 
+A finger held on the canvas does not select it or open the browser's menu, as
+long as `input.setPreventDefault` is on. A press an object takes, by returning
+`false`, is hidden from the browser altogether. The page around the canvas is
+yours: give its texts `user-select: none` if a long press selects them.
+
 ## Which object gets the event
 
 The dispatcher collects the regions near the pointer from the broadphase,

@@ -330,6 +330,46 @@ function registerEventListener(
 	}
 }
 
+/** styles that keep a finger held on the canvas from selecting it */
+const NO_SELECTION = {
+	"user-select": "none",
+	"-webkit-user-select": "none",
+	"-webkit-touch-callout": "none",
+	"-webkit-tap-highlight-color": "transparent",
+};
+
+/** whether an object of the game took the last press */
+let pressTaken = false;
+
+/**
+ * Keep the browser from answering a finger held on the canvas, by selecting it
+ * or opening a menu. Canceling the pointer events does not prevent it.
+ * @ignore
+ */
+function preventLongPress(element: HTMLElement): void {
+	for (const [name, value] of Object.entries(NO_SELECTION)) {
+		// (unless the page has a style of its own for it)
+		if (element.style?.getPropertyValue(name) === "") {
+			element.style.setProperty(name, value);
+		}
+	}
+	// it comes right after the "pointerdown" of the same finger
+	element.addEventListener(
+		"touchstart",
+		(e) => {
+			if (pressTaken && e.cancelable) {
+				e.preventDefault();
+			}
+		},
+		{ passive: false },
+	);
+	element.addEventListener("contextmenu", (e) => {
+		if (e.pointerType === "touch") {
+			e.preventDefault();
+		}
+	});
+}
+
 /**
  * enable pointer event (Pointer/Mouse/Touch)
  * @ignore
@@ -425,6 +465,9 @@ function enablePointerEvent(): void {
 
 		// disable all gesture by default
 		setTouchAction(pointerEventTarget as HTMLCanvasElement);
+		if (preventDefault && hasDOM()) {
+			preventLongPress(pointerEventTarget as HTMLCanvasElement);
+		}
 
 		// set a on change listener on pointerlock if supported
 		if (device.hasPointerLockSupport) {
@@ -1194,7 +1237,11 @@ function onPointerEvent(e: Event): void {
 	const button = normalizedEvents[0].button;
 
 	// dispatch event to registered objects
-	if (dispatchEvent(normalizedEvents) || e.type === "wheel") {
+	const handled = dispatchEvent(normalizedEvents);
+	if (POINTER_DOWN.includes(e.type)) {
+		pressTaken = handled;
+	}
+	if (handled || e.type === "wheel") {
 		// always preventDefault for wheel event (?legacy code/behavior?)
 		if (preventDefault) {
 			e.preventDefault();

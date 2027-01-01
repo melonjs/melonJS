@@ -27,6 +27,7 @@
 - Draggable: a card is dropped once, and only if it was dragged, and `dragMove()` is called only during a drag (thanks @sikhunit10)
 - Draggable: a press on several that overlap, such as a pile of cards, picks up the top one only. It picked them all up
 - Draggable: it is let go wherever the pointer comes up. Under something drawn over it, or outside the canvas, it stayed stuck to the pointer
+- Input: a finger held on the canvas no longer selects it, or opens a menu of the browser
 - UIPanel: `autoSize` makes room for a title wider than the content, which stuck out of the panel
 - Container: `moveToTop()`, `moveToBottom()`, `moveUp()` and `moveDown()` work on a child just added. It could end up at the other end
 - TypeScript: `TextureAtlas.getRegion()` says what it returns: the region's name, offset and size. It was an `object` with nothing to read
