@@ -49,13 +49,14 @@ export class Draggable extends Renderable {
 		input.registerPointerEvent("pointerdown", this, (e) => {
 			emit(DRAGSTART, e, this);
 		});
+		// a pointer let go over it while it is not dragged drops nothing
 		input.registerPointerEvent("pointerup", this, (e) => {
-			if (this._isDraggedBy(e)) {
+			if (this.dragging && this._isDraggedBy(e)) {
 				emit(DRAGEND, e, this);
 			}
 		});
 		input.registerPointerEvent("pointercancel", this, (e) => {
-			if (this._isDraggedBy(e)) {
+			if (this.dragging && this._isDraggedBy(e)) {
 				emit(DRAGEND, e, this);
 			}
 		});
