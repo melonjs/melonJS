@@ -9,8 +9,6 @@
 - Audio: `filter` and `filterSweep` options on `audio.tone()`, as `audio.noise()` has
 - Audio: a `pitchVariation` option on `audio.play()`, `playRandom()`, `tone()` and `noise()` changes the pitch a little each time, so that a sound played often does not repeat exactly
 
-## [20.26.1] (melonJS 2) - _unreleased_
-
 ### Fixed
 - Sprite, Sprite3d: `pause()` in an animation callback holds that frame, also in a long tick, and `stop()` goes back to the first one. The animation went on, or held its last frame (thanks @Andres-devp)
 - Loader: an SVG image loads from a data URI, a `blob:` url or an address without `.svg` (thanks @Andres-devp)
