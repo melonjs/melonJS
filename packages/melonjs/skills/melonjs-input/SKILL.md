@@ -1,6 +1,6 @@
 ---
 name: melonjs-input
-description: "Use this skill for keyboard, pointer, mouse, touch and gamepad input in melonJS. Covers named actions, registerPointerEvent on regions, the isKinematic requirement that silently blocks pointer events, which overlapping object receives an event, world vs screen coordinates, pointer events on 3D meshes, and gamepads on the same actions. Triggers on: input, bindKey, isKeyPressed, isKeyJustPressed, getAxis, getVector, KEY, bindPointer, mouse button, vibrateGamepad, rumble, activeGamepad, registerPointerEvent, releasePointerEvent, pointerdown, pointerup, pointermove, POINTERMOVE, gamepad, bindGamepad, triggerKeyEvent, virtual gamepad, touch controls, joystick, gamepad-plugin, floating stick, floating button, floating joystick, two thumbs, tap to fire, hideAtRest, mobile controls, KEYDOWN, KEYUP, press any key, splash screen, click, touch, drag, POINTERUP, hit test, event propagation, stop propagating, overlapping, which object gets the click, click a mesh, hit3d, 3D picking."
+description: "Use this skill for keyboard, pointer, mouse, touch and gamepad input in melonJS. Covers named actions, registerPointerEvent on regions, the isKinematic requirement that silently blocks pointer events, which overlapping object receives an event, world vs screen coordinates, pointer events on 3D meshes, and gamepads on the same actions. Triggers on: input, bindKey, isKeyPressed, isKeyJustPressed, getAxis, getVector, KEY, bindPointer, mouse button, vibrateGamepad, rumble, activeGamepad, registerPointerEvent, releasePointerEvent, pointerdown, pointerup, pointermove, dblclick, double tap, POINTERMOVE, gamepad, bindGamepad, triggerKeyEvent, virtual gamepad, touch controls, joystick, gamepad-plugin, floating stick, floating button, floating joystick, two thumbs, tap to fire, hideAtRest, mobile controls, KEYDOWN, KEYUP, press any key, splash screen, click, touch, drag, POINTERUP, hit test, event propagation, stop propagating, overlapping, which object gets the click, click a mesh, hit3d, 3D picking."
 license: MIT
 ---
 
@@ -189,7 +189,7 @@ screen's viewport and never fires.
 
 The accepted event names are exactly `"pointerdown"`, `"pointerup"`,
 `"pointermove"`, `"pointercancel"`, `"pointerenter"`, `"pointerover"`,
-`"pointerleave"` and `"wheel"`. Anything else — `"click"`, `"mousedown"`,
+`"pointerleave"`, `"wheel"` and `"dblclick"`. Anything else — `"click"`, `"mousedown"`,
 `"touchstart"` — makes both `registerPointerEvent` and `releasePointerEvent`
 throw `invalid event type`. melonJS maps the canonical name onto whichever
 mouse/touch events the device actually supports, so you always register the
@@ -199,6 +199,17 @@ A region can listen to `"pointerup"` alone, to act on release: it gets the
 release of a press made on it. With several fingers on one region, each finger
 that pressed it gets its own `pointerup` / `pointercancel`; `pointerenter` and
 `pointerleave` still follow one pointer per region.
+
+`"dblclick"` (20.27) is two quick clicks or taps on the same region, by mouse,
+finger or pen. It comes after the second `"pointerup"`, so the two presses and
+releases have been heard by then: what one click does must be harmless to do
+twice. A drag is not a click, so it works on a `Draggable` too:
+
+```js
+input.registerPointerEvent("dblclick", card, () => {
+    card.play();
+});
+```
 
 ## Which object gets the event
 
