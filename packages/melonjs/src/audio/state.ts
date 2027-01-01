@@ -15,6 +15,7 @@
 import { audioEngine } from "./backend/core.ts";
 import { failureOf } from "./backend/errors.ts";
 import type { SpatialSound } from "./backend/spatial.ts";
+import type { AudioChannel } from "./types.ts";
 
 /**
  * Whether to stop on an audio loading error.
@@ -221,6 +222,17 @@ export function getMasterGain(): GainNode | null {
 }
 
 /**
+ * Where the sounds made in code go: the volume of the effects, then the master
+ * one. `null` when there is no Web Audio.
+ * @ignore
+ * @internal
+ */
+export function getEffectsOutput(): GainNode | null {
+	if (!getAudioContext()) return null;
+	return audioEngine._channelGains?.effects ?? null;
+}
+
+/**
  * Which of the browser's two ways of playing sound the game's sounds go
  * through: `"webaudio"`, an `AudioContext`, the usual one; `"html5"`,
  * `<audio>` elements, the fallback where the browser has no Web Audio or
@@ -279,6 +291,24 @@ export function getGlobalVolume(): number {
  */
 export function setGlobalVolume(v: number): void {
 	audioEngine.volume(v);
+}
+
+/**
+ * Get the volume of one channel.
+ * @ignore
+ * @internal
+ */
+export function getChannelVolume(channel: AudioChannel): number {
+	return audioEngine._channelVolumes[channel];
+}
+
+/**
+ * Set the volume of one channel.
+ * @ignore
+ * @internal
+ */
+export function setChannelVolume(channel: AudioChannel, volume: number): void {
+	audioEngine.setChannelVolume(channel, volume);
 }
 
 /**

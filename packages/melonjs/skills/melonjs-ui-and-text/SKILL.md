@@ -1139,12 +1139,15 @@ new UICheckbox(0, 0, {
 const volume = new UISlider(40, 120, {
     label: "Music", showValue: true,
     valueFormat: (v, ratio) => Math.round(ratio * 100) + "%",
-    min: 0, max: 1, step: 0.01, value: audio.getVolume(),
+    min: 0, max: 1, step: 0.01, value: audio.getVolume("music"),
     length: 300,                           // orientation: "vertical" too
-    onChange: (v) => audio.setVolume(v),   // every step of the drag
+    onChange: (v) => audio.setVolume(v, "music"),   // every step of the drag
     onChangeEnd: () => saveSettings(),     // once, on release
 });
 ```
+
+`"music"` and `"effects"` are the two volumes under the global one (20.27, see
+`melonjs-audio`); without a name, `setVolume` sets the global one.
 
 Drag the thumb, or click the track to jump there. The drag follows the
 pointer after it leaves the track, until it is released. As on any widget, the

@@ -1,4 +1,5 @@
 // Import audioEngine singleton from core.ts
+import type { AudioChannel } from "../types.ts";
 import { audioEngine, type Sound } from "./core.ts";
 import { describeAudioError } from "./errors.ts";
 import { applySpatialAfterLoad, installSpatialOnVoice } from "./spatial.ts";
@@ -54,6 +55,13 @@ export class Voice {
 	 * @internal
 	 */
 	_sprite: string = "__default";
+	/**
+	 * the volume it plays under, besides the master one: `playTrack()` moves
+	 * its voice to the music, see {@link Voice#setChannel}
+	 * @ignore
+	 * @internal
+	 */
+	_channel: AudioChannel = "effects";
 	/**
 	 * @ignore
 	 * @internal
@@ -166,7 +174,7 @@ export class Voice {
 				this._node = gainNode;
 				this._node.gain.setValueAtTime(volume, audioEngine.ctx.currentTime);
 				(this._node as { paused?: boolean }).paused = true;
-				this._node.connect(audioEngine.masterGain!);
+				this._node.connect(audioEngine._channelGains![this._channel]);
 			}
 		} else if (!audioEngine.noAudio) {
 			this._node = audioEngine._obtainHtml5Audio();
@@ -200,10 +208,7 @@ export class Voice {
 							? "metadata"
 							: "auto";
 			this._node.preload = preloadValue;
-			const volumeOrEngine = audioEngine.volume();
-			if (typeof volumeOrEngine === "number") {
-				this._node.volume = volume * volumeOrEngine;
-			}
+			this._node.volume = volume * audioEngine._elementLevel(this._channel);
 
 			this._node.load();
 		}
@@ -211,8 +216,33 @@ export class Voice {
 		return this;
 	}
 
+	/**
+	 * Move this voice to a channel, and under its volume.
+	 * @ignore
+	 * @internal
+	 */
+	setChannel(channel: AudioChannel): void {
+		if (channel === this._channel) {
+			return;
+		}
+		this._channel = channel;
+		const node = this._node;
+		if (node === null) {
+			return;
+		}
+		if (isHTMLAudioElement(node)) {
+			node.volume = this._volume * audioEngine._elementLevel(channel);
+		} else {
+			node.disconnect();
+			node.connect(audioEngine._channelGains![channel]);
+		}
+	}
+
 	reset(): this {
 		const parent = this._parent;
+
+		// used again, for a sound of any kind
+		this.setChannel("effects");
 
 		this._muted = parent._muted;
 		this._loop = parent._loop;

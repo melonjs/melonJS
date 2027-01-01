@@ -1,6 +1,5 @@
 /**
- * Procedural audio — fire-and-forget envelope-shaped primitives that
- * build on the shared `AudioContext` exposed by `backend.ts`. Designed
+ * Procedural audio — envelope-shaped primitives that build on the shared `AudioContext` exposed by `backend.ts`. Designed
  * for "just play a beep / explosion / whoosh" use cases where loading
  * an audio file would be overkill.
  *
@@ -13,79 +12,303 @@
  * primitives can be added with zero copy-paste.
  */
 
-import { getAudioContext, getMasterGain, resumeAudioContext } from "./state.ts";
-import type { NoiseOptions, ToneOptions } from "./types.ts";
+import { clamp } from "../math/math.ts";
+import {
+	getAudioContext,
+	getEffectsOutput,
+	resumeAudioContext,
+} from "./state.ts";
+import type {
+	GeneratedSound,
+	NoiseFilter,
+	NoiseOptions,
+	ToneOptions,
+} from "./types.ts";
 
 // ---------------------------------------------------------------------
 // Procedural-audio internals — shared between `tone` and `noise`.
 // ---------------------------------------------------------------------
 
+// what an exponential ramp ends at: it cannot reach 0
+const SILENCE = 0.0001;
+
+// the time a held sound takes to pause and to come back, short but no click
+const PAUSE_FADE = 0.01;
+
 /**
- * Build the linear-attack / exponential-decay gain envelope used by
- * every procedural primitive.
- *
- * The decay uses an exponential ramp when there's enough headroom for
- * a smooth taper (peak gain greater than the `0.0001` near-silence
- * floor). Otherwise we use a linear ramp to `0`, which covers both
- * `gain === 0` (exp ramps reject a `0` start value with
- * `InvalidStateError`) AND tiny positive gains where a target of
- * `0.0001` would ramp UP and produce an audible click.
+ * A value moved at random, up to `variation` of it either way.
  * @ignore
  * @internal
  */
-function _buildGainEnvelope(
+export function vary(value: number, variation: number): number {
+	return value * (1 + (Math.random() * 2 - 1) * variation);
+}
+
+/**
+ * Ramp a gain to a level, along the curve the ear hears as even. That curve
+ * cannot start or end at 0, where a straight one is used.
+ * @ignore
+ * @internal
+ */
+function rampGain(
+	param: AudioParam,
+	from: number,
+	to: number,
+	time: number,
+): void {
+	if (from > SILENCE) {
+		param.exponentialRampToValueAtTime(Math.max(SILENCE, to), time);
+	} else {
+		param.linearRampToValueAtTime(to, time);
+	}
+}
+
+/**
+ * Build the gain envelope of a sound: how loud it is from its start to its
+ * end.
+ *
+ * Without `sustain`, a linear attack and a decay over all the rest. With it,
+ * or with no end, the attack, a decay to that level, the level held, and the
+ * release.
+ * @ignore
+ * @internal
+ */
+function buildEnvelope(
 	ctx: AudioContext,
 	t0: number,
-	t1: number,
-	attack: number,
 	duration: number,
-	gain: number,
+	opts: ToneOptions | NoiseOptions,
 ): GainNode {
-	// Clamp attack to `[0.001, duration / 2]`. For very short durations
-	// (< 2 ms) the range is degenerate — the upper bound wins so the
-	// envelope still fits inside the playback window.
-	const atk = Math.min(duration / 2, Math.max(0.001, attack));
+	const { gain = 0.1, attack = 0.005, decay = 0.1, release = 0.02 } = opts;
 	const env = ctx.createGain();
-	env.gain.setValueAtTime(0, t0);
-	env.gain.linearRampToValueAtTime(gain, t0 + atk);
-	if (gain > 0.0001) {
-		env.gain.exponentialRampToValueAtTime(0.0001, t1);
-	} else {
-		env.gain.linearRampToValueAtTime(0, t1);
+	const param = env.gain;
+	param.setValueAtTime(0, t0);
+
+	if (opts.sustain === undefined && duration !== Infinity) {
+		// Clamp attack to `[0.001, duration / 2]`. For very short durations
+		// (< 2 ms) the range is degenerate — the upper bound wins so the
+		// envelope still fits inside the playback window.
+		const atk = Math.min(duration / 2, Math.max(0.001, attack));
+		param.linearRampToValueAtTime(gain, t0 + atk);
+		rampGain(param, gain, 0, t0 + duration);
+		return env;
+	}
+
+	const sustain = clamp(opts.sustain ?? 1, 0, 1);
+	let atk = Math.max(0.001, attack);
+	let dec = sustain < 1 ? Math.max(0.001, decay) : 0;
+	let rel = Math.max(0.001, release);
+	const needed = atk + dec + rel;
+	if (needed > duration) {
+		atk *= duration / needed;
+		dec *= duration / needed;
+		rel *= duration / needed;
+	}
+	const level = gain * sustain;
+	param.linearRampToValueAtTime(gain, t0 + atk);
+	if (dec > 0) {
+		rampGain(param, gain, level, t0 + atk + dec);
+	}
+	if (duration !== Infinity) {
+		param.setValueAtTime(level, t0 + duration - rel);
+		rampGain(param, level, 0, t0 + duration);
 	}
 	return env;
 }
 
 /**
- * Final hop of any procedural primitive — route `source` to the audio
- * module's master gain (so `muteAll` / `setVolume` apply), optionally
- * through a `StereoPanner`. Falls back to `ctx.destination` only if the
- * master gain isn't available (very restricted audio envs).
- *
- * Returns the `StereoPannerNode` it created (or `null` if `pan === 0`)
- * so the caller can disconnect it once playback ends.
+ * Make the filter of a sound, its frequency moving over the sound's duration
+ * with `sweep`.
  * @ignore
  * @internal
  */
-function _connectToOutput(
+function buildFilter(
 	ctx: AudioContext,
-	source: AudioNode,
-	pan: number,
+	filter: NoiseFilter,
+	frequency: number,
+	sweep: number,
 	t0: number,
-): StereoPannerNode | null {
-	const out = getMasterGain() ?? ctx.destination;
-	if (pan === 0) {
-		source.connect(out);
-		return null;
+	duration: number,
+): BiquadFilterNode {
+	const biquad = ctx.createBiquadFilter();
+	biquad.type = filter.type;
+	biquad.frequency.setValueAtTime(frequency, t0);
+	if (filter.Q !== undefined) {
+		biquad.Q.setValueAtTime(filter.Q, t0);
 	}
-	const panner = ctx.createStereoPanner();
-	panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), t0);
-	source.connect(panner).connect(out);
-	return panner;
+	// An exponential ramp needs a start and a target above 0
+	if (sweep !== 1 && frequency > 0 && duration !== Infinity) {
+		biquad.frequency.exponentialRampToValueAtTime(
+			Math.max(0.01, frequency * sweep),
+			t0 + duration,
+		);
+	}
+	return biquad;
+}
+
+/** the sounds with no end that play: `stop()` and `pauseAll()` reach them */
+const held = new Set<PlayingSound>();
+
+/**
+ * A sound that was started: its sources, and what they go through on their
+ * way out, `sources -> chain[0] -> ... -> the effects volume`.
+ * @ignore
+ * @internal
+ */
+class PlayingSound implements GeneratedSound {
+	private readonly ctx: AudioContext;
+	private readonly sources: AudioScheduledSourceNode[];
+	private readonly chain: AudioNode[];
+	// the last of the chain, its gain left at 1 until the sound is stopped or
+	// paused: the envelope's own is a schedule already written
+	private readonly gate: GainNode;
+	private readonly startTime: number;
+	private readonly release: number;
+	private sounding: number;
+	private readonly pausedBy = new Set<string>();
+	playing = true;
+
+	constructor(
+		ctx: AudioContext,
+		sources: AudioScheduledSourceNode[],
+		chain: AudioNode[],
+		t0: number,
+		duration: number,
+		opts: ToneOptions | NoiseOptions,
+	) {
+		this.ctx = ctx;
+		this.sources = sources;
+		this.sounding = sources.length;
+		this.startTime = t0;
+		this.release = Math.max(0.001, opts.release ?? 0.02);
+
+		const pan = clamp(opts.pan ?? 0, -1, 1);
+		if (pan !== 0) {
+			const panner = ctx.createStereoPanner();
+			panner.pan.setValueAtTime(pan, t0);
+			chain.push(panner);
+		}
+		this.gate = ctx.createGain();
+		chain.push(this.gate);
+		this.chain = chain;
+		for (let i = 1; i < chain.length; i++) {
+			chain[i - 1].connect(chain[i]);
+		}
+		// the effects volume, and the master one after it, so that `setVolume`
+		// and `muteAll` apply
+		this.gate.connect(getEffectsOutput() ?? ctx.destination);
+
+		for (const source of sources) {
+			source.connect(chain[0]);
+			source.onended = () => {
+				// the last of them takes the rest down
+				if (--this.sounding === 0) {
+					this.end();
+				}
+			};
+			source.start(t0);
+			if (duration !== Infinity) {
+				// Small tail so the exponential ramp has room to settle
+				// before the node is torn down.
+				source.stop(t0 + duration + 0.02);
+			}
+		}
+		if (duration === Infinity) {
+			held.add(this);
+		}
+	}
+
+	stop(): void {
+		if (!this.playing) {
+			return;
+		}
+		const now = this.ctx.currentTime;
+		if (now < this.startTime || this.pausedBy.size > 0) {
+			// not heard yet, or not any more: there is nothing to fade
+			for (const source of this.sources) {
+				source.stop();
+			}
+			this.end();
+			return;
+		}
+		this.playing = false;
+		held.delete(this);
+		this.fade(0, this.release);
+		for (const source of this.sources) {
+			source.stop(now + this.release);
+		}
+	}
+
+	pause(by: string): void {
+		this.pausedBy.add(by);
+		this.fade(0, PAUSE_FADE);
+	}
+
+	resume(by: string): void {
+		if (this.pausedBy.delete(by) && this.pausedBy.size === 0) {
+			this.fade(1, PAUSE_FADE);
+		}
+	}
+
+	private fade(to: number, seconds: number): void {
+		const now = this.ctx.currentTime;
+		const { gain } = this.gate;
+		const from = gain.value;
+		gain.cancelScheduledValues(now);
+		gain.setValueAtTime(from, now);
+		gain.linearRampToValueAtTime(to, now + seconds);
+	}
+
+	private end(): void {
+		this.playing = false;
+		held.delete(this);
+		for (const node of [...this.sources, ...this.chain]) {
+			node.disconnect();
+		}
+	}
+}
+
+/** what `tone` and `noise` return when there is nothing to hear */
+const SILENT: GeneratedSound = {
+	playing: false,
+	stop() {},
+};
+
+/**
+ * Stop every sound with no end.
+ * @ignore
+ * @internal
+ */
+export function stopHeld(): void {
+	for (const sound of [...held]) {
+		sound.stop();
+	}
 }
 
 /**
- * Fire a single-shot envelope-shaped oscillator on the shared
+ * Pause every sound with no end, for `pauseAll()`.
+ * @ignore
+ * @internal
+ */
+export function pauseHeld(by: string): void {
+	for (const sound of held) {
+		sound.pause(by);
+	}
+}
+
+/**
+ * Go on with the sounds {@link pauseHeld} paused.
+ * @ignore
+ * @internal
+ */
+export function resumeHeld(by: string): void {
+	for (const sound of held) {
+		sound.resume(by);
+	}
+}
+
+/**
+ * Play an envelope-shaped oscillator on the shared
  * {@link getAudioContext} context. Designed for the "just play a beep"
  * niche where loading an audio file is overkill — UI clicks, hit
  * confirms, retro arcade-style cues, placeholder feedback during
@@ -103,8 +326,13 @@ function _connectToOutput(
  * {@link getAudioContext} to detect that case up front if your game
  * wants to show a "no audio" badge or fall back to a different
  * feedback channel.
+ *
+ * A tone fades from its attack to its end, as a bell does. `sustain` holds it
+ * instead, and `duration: Infinity` holds it until it is stopped.
  * @param opts - the {@link ToneOptions} (frequency, duration,
- *   envelope, pan, slide, delay). See the interface for per-field defaults.
+ *   envelope, pan, slide, filter, delay). See the interface for per-field
+ *   defaults.
+ * @returns The {@link GeneratedSound}, to stop it before its end.
  * @example
  * // simple UI click
  * me.audio.tone({ freq: 1200, duration: 0.08, pitchSlide: 0.5 });
@@ -117,69 +345,71 @@ function _connectToOutput(
  * me.audio.tone({ freq: 392, duration: 0.12 });
  * me.audio.tone({ freq: 587, duration: 0.18, delay: 0.11 });
  * me.audio.tone({ freq: [784, 1176], duration: 0.75, delay: 0.23 });
+ * // a note held at 60%, a soft one: the filter takes the edge off the square
+ * me.audio.tone({
+ *     freq: 440,
+ *     duration: 0.5,
+ *     wave: "square",
+ *     sustain: 0.6,
+ *     release: 0.15,
+ *     filter: { type: "lowpass", frequency: 1200 },
+ * });
+ * // an alarm, until it is turned off
+ * const alarm = me.audio.tone({ freq: 660, duration: Infinity, wave: "square" });
+ * alarm.stop();
  * @category Audio
  */
-export function tone(opts: ToneOptions): void {
-	const ctx = getAudioContext();
-	if (!ctx) return;
-
-	const {
-		freq,
-		duration,
-		wave = "sine",
-		gain = 0.1,
-		attack = 0.005,
-		pan = 0,
-		pitchSlide = 1,
-		delay = 0,
-	} = opts;
-
+export function tone(opts: ToneOptions): GeneratedSound {
+	const { freq, wave = "sine", pitchSlide = 1, filter } = opts;
 	const freqs = Array.isArray(freq) ? freq : [freq];
+	const ctx = getAudioContext();
 	// Empty partial list = nothing to play. Bail before building any
-	// nodes so we don't leave an env/panner connected forever (no
-	// oscillator would ever fire `onended` to clean them up).
-	if (freqs.length === 0) return;
+	// nodes so we don't leave an envelope connected forever (no
+	// oscillator would ever fire `onended` to clean it up).
+	if (!ctx || freqs.length === 0) {
+		return SILENT;
+	}
 
 	resumeAudioContext();
 
-	const dur = Math.max(0.001, duration);
+	const duration = Math.max(0.001, opts.duration);
 	// Everything below hangs off `t0`, so a delay is one addition here
 	// rather than a timer around the whole call.
-	const t0 = ctx.currentTime + Math.max(0, delay);
-	const t1 = t0 + dur;
-	const env = _buildGainEnvelope(ctx, t0, t1, attack, dur, gain);
-	const panner = _connectToOutput(ctx, env, pan, t0);
+	const t0 = ctx.currentTime + Math.max(0, opts.delay ?? 0);
+	// one change for all the partials, or a chord would be out of tune
+	const shift = vary(1, opts.pitchVariation ?? 0);
 
-	// Count oscillators down to zero so the LAST one to end is the one
-	// that disconnects the shared envelope + panner — otherwise we'd
-	// leave the graph half-wired.
-	let remaining = freqs.length;
-	for (const f of freqs) {
+	const oscillators = freqs.map((partial) => {
+		const f = partial * shift;
 		const osc = ctx.createOscillator();
 		osc.type = wave;
 		osc.frequency.setValueAtTime(f, t0);
 		// Pitch slide also goes through `exponentialRampToValueAtTime`,
 		// which needs the starting frequency to be > 0. Skip the ramp
 		// when `f <= 0` (silent / DC) so it can't throw.
-		if (pitchSlide !== 1 && f > 0) {
+		if (pitchSlide !== 1 && f > 0 && duration !== Infinity) {
 			osc.frequency.exponentialRampToValueAtTime(
 				Math.max(0.01, f * pitchSlide),
-				t1,
+				t0 + duration,
 			);
 		}
-		osc.connect(env);
-		osc.start(t0);
-		// Small tail so the exponential ramp has room to settle before
-		// the node is torn down.
-		osc.stop(t1 + 0.02);
-		osc.onended = () => {
-			osc.disconnect();
-			if (--remaining === 0) {
-				env.disconnect();
-				panner?.disconnect();
-			}
-		};
+		return osc;
+	});
+
+	const chain: AudioNode[] = [buildEnvelope(ctx, t0, duration, opts)];
+	if (filter !== undefined) {
+		chain.push(
+			buildFilter(
+				ctx,
+				filter,
+				filter.frequency,
+				opts.filterSweep ?? 1,
+				t0,
+				duration,
+			),
+		);
 	}
+	return new PlayingSound(ctx, oscillators, chain, t0, duration, opts);
 }
 
 /**
@@ -231,8 +461,48 @@ function fillNoiseBuffer(
 	}
 }
 
+// what a noise with no end repeats, in seconds: long enough not to be heard as
+// a loop, and the time its end takes to blend into its start
+const NOISE_LOOP = 4;
+const NOISE_BLEND = 0.1;
+
 /**
- * Fire a single-shot envelope-shaped noise burst on the shared
+ * The samples of a noise, or of a loop of it when it has no end. A loop's end
+ * is blended into its start: the jump between the two is a click, the louder
+ * the lower the noise.
+ * @ignore
+ * @internal
+ */
+function buildNoise(
+	ctx: AudioContext,
+	type: "white" | "pink" | "brown",
+	duration: number,
+): AudioBuffer {
+	const looping = duration === Infinity;
+	const length = Math.max(
+		1,
+		Math.ceil((looping ? NOISE_LOOP : duration) * ctx.sampleRate),
+	);
+	const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+	const data = buffer.getChannelData(0);
+	if (!looping) {
+		fillNoiseBuffer(data, type);
+		return buffer;
+	}
+	const blend = Math.ceil(NOISE_BLEND * ctx.sampleRate);
+	const samples = new Float32Array(length + blend);
+	fillNoiseBuffer(samples, type);
+	data.set(samples.subarray(0, length));
+	for (let i = 0; i < blend; i++) {
+		const k = i / blend;
+		// square roots: two noises of the same power keep it when mixed so
+		data[i] = data[i] * Math.sqrt(k) + samples[length + i] * Math.sqrt(1 - k);
+	}
+	return buffer;
+}
+
+/**
+ * Play an envelope-shaped noise burst on the shared
  * {@link getAudioContext} context. Sits alongside {@link tone} as the
  * non-pitched half of the procedural-audio surface — `tone` is the right
  * tool for anything with a clear pitch (clicks, chimes, lasers), `noise`
@@ -250,6 +520,7 @@ function fillNoiseBuffer(
  * @param opts - the {@link NoiseOptions} (duration, spectral colour,
  *   envelope, pan, delay, optional filter + sweep). See the interface for
  *   per-field defaults.
+ * @returns The {@link GeneratedSound}, to stop it before its end.
  * @example
  * // Explosion: brown rumble closing into a thud
  * me.audio.noise({
@@ -279,77 +550,54 @@ function fillNoiseBuffer(
  *     filter: { type: "bandpass", frequency: 600 },
  *     gain: 0.08,
  * });
- * // Footstep on dirt — short brown thump
+ * // Rain, until it stops
+ * const rain = me.audio.noise({
+ *     duration: Infinity,
+ *     attack: 2,
+ *     release: 3,
+ *     filter: { type: "highpass", frequency: 2500 },
+ * });
+ * rain.stop();
+ * // Footstep on dirt — short brown thump, never quite the same
  * me.audio.noise({
  *     duration: 0.08,
  *     type: "brown",
  *     filter: { type: "lowpass", frequency: 200 },
+ *     pitchVariation: 0.2,
  *     gain: 0.25,
  * });
  * @category Audio
  */
-export function noise(opts: NoiseOptions): void {
+export function noise(opts: NoiseOptions): GeneratedSound {
 	const ctx = getAudioContext();
-	if (!ctx) return;
-
-	const {
-		duration,
-		type = "white",
-		gain = 0.1,
-		attack = 0.005,
-		pan = 0,
-		filter,
-		filterSweep = 1,
-		delay = 0,
-	} = opts;
+	if (!ctx) {
+		return SILENT;
+	}
+	const { type = "white", filter } = opts;
 
 	resumeAudioContext();
 
-	const dur = Math.max(0.001, duration);
+	const duration = Math.max(0.001, opts.duration);
 	// Everything below hangs off `t0`, so a delay is one addition here
 	// rather than a timer around the whole call.
-	const t0 = ctx.currentTime + Math.max(0, delay);
-	const t1 = t0 + dur;
-	const env = _buildGainEnvelope(ctx, t0, t1, attack, dur, gain);
+	const t0 = ctx.currentTime + Math.max(0, opts.delay ?? 0);
 
-	// Source: a one-shot buffer of `dur * sampleRate` random samples.
-	const sampleCount = Math.max(1, Math.ceil(dur * ctx.sampleRate));
-	const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
-	fillNoiseBuffer(buffer.getChannelData(0), type);
-	const src = ctx.createBufferSource();
-	src.buffer = buffer;
-	src.connect(env);
+	const source = ctx.createBufferSource();
+	source.buffer = buildNoise(ctx, type, duration);
+	source.loop = duration === Infinity;
 
-	// Optional band-shaping filter (with optional sweep on its frequency).
-	let tail: AudioNode = env;
+	const chain: AudioNode[] = [buildEnvelope(ctx, t0, duration, opts)];
 	if (filter !== undefined) {
-		const biquad = ctx.createBiquadFilter();
-		biquad.type = filter.type;
-		biquad.frequency.setValueAtTime(filter.frequency, t0);
-		if (filter.Q !== undefined) {
-			biquad.Q.setValueAtTime(filter.Q, t0);
-		}
-		// Filter sweep also goes through `exponentialRampToValueAtTime`
-		// — only schedule the ramp when both start and target are > 0.
-		if (filterSweep !== 1 && filter.frequency > 0) {
-			biquad.frequency.exponentialRampToValueAtTime(
-				Math.max(0.01, filter.frequency * filterSweep),
-				t1,
-			);
-		}
-		tail.connect(biquad);
-		tail = biquad;
+		chain.push(
+			buildFilter(
+				ctx,
+				filter,
+				vary(filter.frequency, opts.pitchVariation ?? 0),
+				opts.filterSweep ?? 1,
+				t0,
+				duration,
+			),
+		);
 	}
-
-	const panner = _connectToOutput(ctx, tail, pan, t0);
-
-	src.start(t0);
-	src.stop(t1 + 0.02);
-	src.onended = () => {
-		src.disconnect();
-		env.disconnect();
-		// If a filter was inserted between env and the output, tail !== env.
-		if (tail !== env) tail.disconnect();
-		panner?.disconnect();
-	};
+	return new PlayingSound(ctx, [source], chain, t0, duration, opts);
 }

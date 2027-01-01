@@ -1,5 +1,14 @@
 # Changelog
 
+## [20.27.0] (melonJS 2) - _unreleased_
+
+### Added
+- Audio: a volume for the music and one for the effects, under the global one: `audio.setVolume(0.3, "music")` and `audio.setVolume(0.5, "effects")`. The music is what `playTrack()` plays
+- Audio: `audio.tone()` and `audio.noise()` return the sound, to `stop()` it. With `duration: Infinity` it plays until then, as an alarm or the wind does
+- Audio: `sustain`, `decay` and `release` options on `audio.tone()` and `audio.noise()` hold a note instead of fading it from its start
+- Audio: `filter` and `filterSweep` options on `audio.tone()`, as `audio.noise()` has
+- Audio: a `pitchVariation` option on `audio.play()`, `playRandom()`, `tone()` and `noise()` changes the pitch a little each time, so that a sound played often does not repeat exactly
+
 ## [20.26.1] (melonJS 2) - _unreleased_
 
 ### Fixed

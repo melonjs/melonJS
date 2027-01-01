@@ -582,8 +582,7 @@ class Sound {
 				node.currentTime = seek;
 				node.muted =
 					sound._muted || this._muted || audioEngine._muted || node.muted;
-				const volume = audioEngine.volume();
-				node.volume = sound._volume * (typeof volume === "number" ? volume : 1);
+				node.volume = sound._volume * audioEngine._elementLevel(sound._channel);
 				node.playbackRate = sound._rate;
 
 				try {
@@ -986,10 +985,8 @@ class Sound {
 						isHTMLAudioElement(sound._node) &&
 						!sound._muted
 					) {
-						const volumeMultiplierOrGlobal = audioEngine.volume();
-						if (typeof volumeMultiplierOrGlobal === "number") {
-							sound._node.volume = volume * volumeMultiplierOrGlobal;
-						}
+						sound._node.volume =
+							volume * audioEngine._elementLevel(sound._channel);
 					}
 
 					this._emit("volume", sound._id);

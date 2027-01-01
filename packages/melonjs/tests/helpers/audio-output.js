@@ -15,12 +15,13 @@ import { audio } from "../../src/index.js";
  *
  * - every `AudioBufferSourceNode` started and not yet stopped or disconnected
  *   is a sound being heard;
- * - each such source feeds a voice's `GainNode`, which feeds the master gain;
+ * - each such source feeds a voice's `GainNode`, which feeds the gain of the
+ *   music or of the effects, which feeds the master gain;
  * - the gain an `AudioParam` holds is the last value the engine scheduled on
  *   it (a suspended context never renders, so `.value` does not move).
  *
  * `level()` sums, over the sources being heard, amplitude × voice gain ×
- * master gain: exactly what an analyser after the master gain would read for
+ * channel gain × master gain: exactly what an analyser after the master gain would read for
  * a constant signal. One voice at full level reads as `AMPLITUDE`, two
  * layered voices as twice that, silence as 0.
  */
@@ -126,7 +127,7 @@ export const until = async (predicate, ms = 2000) => {
 const scheduled = new WeakMap();
 /** the sources started and not stopped or disconnected since */
 const heard = new Set();
-/** where each source was connected */
+/** where each node was connected */
 const feeds = new WeakMap();
 
 let restoreGraph = null;
@@ -166,9 +167,7 @@ const instrument = () => {
 		return saved.stop.apply(this, args);
 	};
 	node.connect = function (destination, ...rest) {
-		if (this instanceof AudioBufferSourceNode) {
-			feeds.set(this, destination);
-		}
+		feeds.set(this, destination);
 		return saved.connect.call(this, destination, ...rest);
 	};
 	node.disconnect = function (...args) {
@@ -234,8 +233,8 @@ export const stopEngine = () => {
 
 /**
  * The level the engine makes audible right now.
- * @returns {number} Σ amplitude × voice gain × master gain over every source
- *   being heard
+ * @returns {number} Σ amplitude × voice gain × channel gain × master gain over
+ *   every source being heard
  */
 export const level = () => {
 	const master = gainOf(audioEngine.masterGain.gain);
@@ -244,7 +243,8 @@ export const level = () => {
 		const into = feeds.get(source);
 		// voices only: the unlock path's scratch source goes straight out
 		if (into instanceof GainNode && into !== audioEngine.masterGain) {
-			sum += AMPLITUDE * gainOf(into.gain) * master;
+			const channel = feeds.get(into);
+			sum += AMPLITUDE * gainOf(into.gain) * gainOf(channel.gain) * master;
 		}
 	}
 	return sum;
