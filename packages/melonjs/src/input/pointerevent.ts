@@ -29,6 +29,7 @@ import Pointer from "./pointer.ts";
 /** where a pointer went down, and when */
 interface Press {
 	pointerId: number | undefined;
+	isTouch: boolean;
 	time: number;
 	x: number;
 	y: number;
@@ -239,8 +240,11 @@ const POINTER_LEAVE = ["pointerleave", "mouseleave", "touchleave"];
 // a double click, or a double tap. Browsers have no such event for a finger:
 // it is made here, the same for every pointer, from the presses and releases
 const DOUBLE_CLICK = "dblclick";
-/** how far it may wander, in pixels of the page: a finger is not precise */
+/** how far a click may wander from its press, in pixels of the page */
+const CLICK_DISTANCE = 20;
+/** how far apart the two may be: a finger does not land twice at one place */
 const DOUBLE_CLICK_DISTANCE = 20;
+const DOUBLE_TAP_DISTANCE = 45;
 
 // list of standard pointer event type
 const pointerEventList: string[] = [
@@ -553,11 +557,11 @@ function triggerEvent(
 }
 
 /**
- * Whether two presses are close enough to make one click or one double click.
+ * How far apart two presses are, in pixels of the page.
  * @ignore
  */
-function isSamePlace(a: Press, b: Press): boolean {
-	return Math.hypot(a.x - b.x, a.y - b.y) <= DOUBLE_CLICK_DISTANCE;
+function distanceBetween(a: Press, b: Press): number {
+	return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
 /**
@@ -567,6 +571,11 @@ function isSamePlace(a: Press, b: Press): boolean {
 function toPress({ event, pointerId, clientX, clientY }: Pointer): Press {
 	return {
 		pointerId,
+		isTouch:
+			event !== undefined &&
+			("pointerType" in event
+				? event.pointerType === "touch"
+				: event.type.startsWith("touch")),
 		time: event?.timeStamp ?? globalThis.performance.now(),
 		x: clientX,
 		y: clientY,
@@ -594,12 +603,13 @@ function endClick(handlers: PointerHandler, pointer: Pointer): boolean {
 	if (!press || press.pointerId !== pointer.pointerId) {
 		return false;
 	}
-	const isClick = isSamePlace(press, toPress(pointer));
+	const isClick = distanceBetween(press, toPress(pointer)) <= CLICK_DISTANCE;
+	const reach = press.isTouch ? DOUBLE_TAP_DISTANCE : DOUBLE_CLICK_DISTANCE;
 	const isDouble =
 		isClick &&
 		click !== undefined &&
 		press.time - click.time <= doubleClickTime &&
-		isSamePlace(press, click);
+		distanceBetween(press, click) <= reach;
 	handlers.press = undefined;
 	handlers.click = isClick && !isDouble ? press : undefined;
 	return isDouble;

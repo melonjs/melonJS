@@ -9,6 +9,7 @@ import {
 	audio,
 	loader,
 	ScanlineEffect,
+	save,
 	state,
 	video,
 } from "melonjs";
@@ -51,6 +52,9 @@ export const createGame = async () => {
 		{ name: "thick", type: "binary", src: `${BASE}text/thick.fnt` },
 	]);
 
-	state.set(state.PLAY, new TableStage(scanlines));
+	// kept by the browser, from one visit to the next
+	const saved = save.add({ solitaireBest: 0 });
+
+	state.set(state.PLAY, new TableStage(scanlines, saved));
 	state.change(state.PLAY);
 };

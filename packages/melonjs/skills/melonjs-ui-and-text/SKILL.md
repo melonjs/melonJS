@@ -1243,6 +1243,11 @@ entry.setLabel(`FULLSCREEN: ${app.isFullscreen() ? "ON" : "OFF"}`);
 `device.hasFullscreenSupport` only to decide whether to *offer* the option at
 all.
 
+**On an iPad, a quick drag downward leaves fullscreen.** It is a gesture of
+Safari, and a page cannot turn it off: not with `preventDefault()`, nor with
+`touch-action: none`. A player who drags things down may leave fullscreen by
+accident, so the game must go on well without it.
+
 Fullscreen does not resize a fixed-resolution game: with
 `new Application(w, h, { scale: "auto" })` the internal resolution is
 unchanged and only the canvas scales, so a HUD built from

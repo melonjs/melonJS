@@ -107,6 +107,37 @@ describe('the "dblclick" pointer event', () => {
 		expect(seen.times).toBe(1);
 	});
 
+	/** pixels of the page, in those of the canvas, which may be shown smaller */
+	const toCanvas = (distance) => {
+		const canvas = app.renderer.getCanvas();
+		return (distance * canvas.width) / canvas.getBoundingClientRect().width;
+	};
+
+	it("lets two taps be further apart than two clicks: a finger is not precise", () => {
+		const seen = count(box(100, 100, 400));
+		const clickTwice = (distance, kind) => {
+			now += 600;
+			seen.times = 0;
+			click(150, 150, { id: 7, kind });
+			click(150 + toCanvas(distance), 150, { id: 8, kind });
+			return seen.times;
+		};
+		expect(clickTwice(15, "mouse")).toBe(1);
+		expect(clickTwice(35, "mouse")).toBe(0);
+		expect(clickTwice(35, "touch")).toBe(1);
+		expect(clickTwice(60, "touch")).toBe(0);
+	});
+
+	it("does not take a short drag of a finger for a tap", () => {
+		const seen = count(box(100, 100, 400));
+		const touch = { id: 7, kind: "touch" };
+		click(150, 150, touch);
+		send("pointerdown", 150, 150, touch);
+		now += 40;
+		send("pointerup", 150 + toCanvas(35), 150, touch);
+		expect(seen.times).toBe(0);
+	});
+
 	it("does not come from two slow clicks, nor from two apart", () => {
 		const seen = count(box(100, 100));
 		click(150, 150);

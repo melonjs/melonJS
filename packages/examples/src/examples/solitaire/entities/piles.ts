@@ -123,6 +123,20 @@ export abstract class Pile extends DropTarget {
 		this.arrange(delay);
 	}
 
+	/** Take back the cards this pile had before a move. */
+	restore(cards: Card[], faceUp: boolean[]) {
+		const returning = cards.filter((card) => card.pile !== this);
+		this.cards.splice(0, this.cards.length, ...cards);
+		cards.forEach((card, index) => {
+			card.pile = this;
+			card.turnOver(faceUp[index]);
+		});
+		for (const card of returning) {
+			card.bringToFront();
+		}
+		this.arrange();
+	}
+
 	/** Let a card go to another pile. */
 	protected give(card: Card) {
 		this.cards.splice(this.cards.indexOf(card), 1);
@@ -284,12 +298,14 @@ export class Stock extends Pile {
 
 	private takeWasteBack() {
 		const cards = this.waste.cards.slice().reverse();
-		if (cards.length > 0) {
-			playStockSound();
+		if (cards.length === 0) {
+			return;
 		}
+		playStockSound();
 		this.take(cards);
 		for (const card of cards) {
 			card.turnOver(false);
 		}
+		this.onMove?.(cards[0], 0);
 	}
 }
