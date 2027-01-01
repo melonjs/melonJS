@@ -1,10 +1,16 @@
 /**
- * melonJS — Solitaire: the labels and buttons of the panel and the dialogs.
+ * melonJS — Solitaire: what the panel and the dialogs are made of.
  *
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { BitmapText, state, UITextButton } from "melonjs";
+import {
+	BitmapText,
+	type Renderable,
+	state,
+	UIPanel,
+	UITextButton,
+} from "melonjs";
 import { BOLD_FONT, FONT } from "../constants";
 
 export const createLabel = (
@@ -59,4 +65,25 @@ export const createSmallButton = (
 		borderColor: "#00000000",
 		onClick,
 	});
+};
+
+/** Things next to each other, or under each other. */
+export const createGroup = (
+	layout: "row" | "column",
+	gap: number,
+	children: Renderable[],
+) => {
+	const group = new UIPanel(0, 0, {
+		width: 0,
+		height: 0,
+		autoSize: true,
+		borderColor: null,
+		layout,
+		gap,
+		blocking: false,
+	});
+	for (const child of children) {
+		group.addChild(child);
+	}
+	return group;
 };

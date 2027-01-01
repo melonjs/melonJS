@@ -20,22 +20,24 @@ import {
 	Sprite,
 	timer,
 } from "melonjs";
+import { CARD_HEIGHT } from "../constants";
 
 const glsl = `
 uniform float uTime;
 uniform float uWarmth; // 0 is green, 1 is red
 uniform vec2 uSize;    // of the table, in pixels
-uniform vec3 uStirA;   // where the paint is stirred, and how much
-uniform vec3 uStirB;   // the same, for the other hand
+uniform vec4 uStirA;   // where the paint is stirred, how far down, and how much
+uniform vec4 uStirB;   // the same, for the other hand
 uniform vec2 uVortex;  // how far it has turned, and how strong it is, up to 1
 
 const float PIXEL = 6.0;
 const float SHADES = 6.0;
 
-// 1 under the card in the hand, fading to 0 around it
-float stirAt(vec2 pixel, vec3 stir) {
+// 1 under the middle of the hand, fading to 0 around it
+float stirAt(vec2 pixel, vec4 stir) {
 	vec2 away = (pixel - stir.xy) / uSize.y;
-	return exp(-dot(away, away) * 22.0) * stir.z;
+	away.y /= stir.z;
+	return exp(-dot(away, away) * 22.0) * stir.w;
 }
 
 vec4 apply(vec4 color, vec2 uv) {
@@ -79,8 +81,8 @@ struct SwirlUniforms {
 	uTime : f32,
 	uWarmth : f32,
 	uSize : vec2f,
-	uStirA : vec3f,
-	uStirB : vec3f,
+	uStirA : vec4f,
+	uStirB : vec4f,
 	uVortex : vec2f,
 };
 @group(3) @binding(0) var<uniform> fx : SwirlUniforms;
@@ -88,9 +90,10 @@ struct SwirlUniforms {
 const PIXEL : f32 = 6.0;
 const SHADES : f32 = 6.0;
 
-fn stirAt(pixel : vec2f, stir : vec3f) -> f32 {
-	let away = (pixel - stir.xy) / fx.uSize.y;
-	return exp(-dot(away, away) * 22.0) * stir.z;
+fn stirAt(pixel : vec2f, stir : vec4f) -> f32 {
+	var away = (pixel - stir.xy) / fx.uSize.y;
+	away.y /= stir.z;
+	return exp(-dot(away, away) * 22.0) * stir.w;
 }
 
 fn apply(color : vec4f, uv : vec2f) -> vec4f {
@@ -131,10 +134,13 @@ const VORTEX_SPEED = 0.9;
 
 /** A place where the paint is stirred. */
 interface Stir {
-	/** the card that stirs it, until it is let go */
-	card?: Renderable | undefined;
-	/** the center of it, then how much, from 0 to 1 */
-	readonly uniform: [number, number, number];
+	/** the cards that stir it, one under the other, until they are let go */
+	cards?: Renderable[] | undefined;
+	/**
+	 * the middle of them, how many times taller than one card they are, then how
+	 * much they stir it, from 0 to 1
+	 */
+	readonly uniform: [number, number, number, number];
 }
 
 export class Swirl extends Sprite {
@@ -148,8 +154,8 @@ export class Swirl extends Sprite {
 
 	private effect?: ShaderEffect;
 	private readonly stirs: [Stir, Stir] = [
-		{ uniform: [0, 0, 0] },
-		{ uniform: [0, 0, 0] },
+		{ uniform: [0, 0, 1, 0] },
+		{ uniform: [0, 0, 1, 0] },
 	];
 
 	constructor() {
@@ -179,36 +185,39 @@ export class Swirl extends Sprite {
 		this.effect?.setUniform("uSize", [width, height]);
 	}
 
-	/** Swirl around this card, until it is let go. */
-	stirWith(card: Renderable) {
+	/** Swirl around the cards of a hand, until they are let go. */
+	stirWith(cards: Renderable[]) {
 		// where the paint is the calmest: the last card let go may still show
 		const free = this.stirs
 			.filter((stir) => {
-				return !stir.card;
+				return !stir.cards;
 			})
 			.sort((a, b) => {
-				return a.uniform[2] - b.uniform[2];
+				return a.uniform[3] - b.uniform[3];
 			})[0];
 		if (free) {
-			free.card = card;
+			free.cards = cards;
 		}
 	}
 
-	/** Calm down around this card, and only this one. */
+	/** Calm down around the hand that starts with this card, and only this one. */
 	letGoOf(card: Renderable) {
 		for (const stir of this.stirs) {
-			if (stir.card === card) {
-				stir.card = undefined;
+			if (stir.cards?.[0] === card) {
+				stir.cards = undefined;
 			}
 		}
 	}
 
-	private updateStir({ card, uniform }: Stir, dt: number) {
-		if (card) {
-			uniform[0] = card.pos.x;
-			uniform[1] = card.pos.y;
+	private updateStir({ cards, uniform }: Stir, dt: number) {
+		const first = cards?.at(0);
+		const last = cards?.at(-1);
+		if (first && last) {
+			uniform[0] = (first.pos.x + last.pos.x) / 2;
+			uniform[1] = (first.pos.y + last.pos.y) / 2;
+			uniform[2] = 1 + Math.abs(last.pos.y - first.pos.y) / CARD_HEIGHT;
 		}
-		uniform[2] = math.damp(uniform[2], card ? 1 : 0, 6, dt / 1000);
+		uniform[3] = math.damp(uniform[3], cards ? 1 : 0, 6, dt / 1000);
 	}
 
 	override update(dt: number) {

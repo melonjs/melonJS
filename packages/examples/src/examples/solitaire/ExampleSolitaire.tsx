@@ -5,7 +5,7 @@
  * - `scenes/table.ts`: the stage, which deals the cards and keeps the score
  * - `entities/`: a card, a `DraggableSprite`, and the piles, `DropTarget`s with the
  *   rules of the game
- * - `lib/moves.ts`: whether the player can still go on
+ * - `lib/`: what can still be played, and the moves to take back
  * - `ui/`: the panel on the left, its title, and the dialogs
  * - `fx/`: the sounds, the particles and the points that pop up
  * - `shaders/swirl.ts`: the paint under the cards

@@ -4,12 +4,12 @@
  * Copyright (C) 2011 - 2026 AltByte Pte Ltd — MIT License.
  * See `packages/examples/LICENSE.md` for full license + asset credits.
  */
-import { BitmapText, device, type Renderable, UIPanel } from "melonjs";
+import { BitmapText, device } from "melonjs";
 import { FONT, KING } from "../constants";
 import { createCardSheet } from "../entities/cardsheet";
 import { CardExample, type CardExampleSettings } from "./cardexample";
 import { Dialog } from "./dialog";
-import { createButton, createLabel } from "./widgets";
+import { createButton, createGroup, createLabel } from "./widgets";
 
 const HEADING_COLOR = "#ffd23f";
 const TEXT_COLOR = "#dfe8e2";
@@ -84,27 +84,6 @@ const getHints = () => {
 		],
 		["SCORE", "+10 on a pile, -10 if taken back, +5 from the deck."],
 	];
-};
-
-/** Things next to each other, or under each other. */
-const createGroup = (
-	layout: "row" | "column",
-	gap: number,
-	children: Renderable[],
-) => {
-	const group = new UIPanel(0, 0, {
-		width: 0,
-		height: 0,
-		autoSize: true,
-		borderColor: null,
-		layout,
-		gap,
-		blocking: false,
-	});
-	for (const child of children) {
-		group.addChild(child);
-	}
-	return group;
 };
 
 /** The cards that go together and those that do not, under a heading. */

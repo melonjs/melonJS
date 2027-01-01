@@ -34,6 +34,7 @@ const GLIDE_TIME = 260;
 const TURN_TIME = 260;
 const BOUNCE_TIME = 300;
 const SHAKE_TIME = 350;
+const HOP_TIME = 900;
 
 // how fast a card follows what it is after: the higher, the closer
 const LIFT_SPEED = 14;
@@ -54,6 +55,9 @@ const BOUNCE_GROWTH = 0.05;
 /** how far it goes to each side as it shakes its head, and how many times */
 const SHAKE_WIDTH = 9;
 const SHAKES = 3;
+/** how high it hops to show that it can be played, and how many times */
+const HOP_HEIGHT = 14;
+const HOPS = 2;
 
 /** the lean, in radians, for a speed of one pixel a second, and at most */
 const LEAN_PER_SPEED = 0.00016;
@@ -115,6 +119,9 @@ export class Card extends DraggableSprite {
 	/** goes from 1 to 0 as it shakes its head, and the tween that does it */
 	private shake = 0;
 	private shaking?: Tween;
+	/** goes from 1 to 0 as it hops, and the tween that does it */
+	private hop = 0;
+	private hopping?: Tween;
 
 	/**
 	 * @param rank - from 1, the ace, to 13, the king
@@ -275,6 +282,15 @@ export class Card extends DraggableSprite {
 			.start();
 	}
 
+	/** Here: it can be played. */
+	beckon() {
+		this.hop = 1;
+		this.hopping?.stop();
+		this.hopping = new Tween(this)
+			.to({ hop: 0 }, { duration: HOP_TIME })
+			.start();
+	}
+
 	/** The whole hand says no where it was let go, then goes back. */
 	private returnHand() {
 		this.refused = false;
@@ -351,9 +367,10 @@ export class Card extends DraggableSprite {
 		// half way through turning over it is seen edge on: almost no width
 		const width = Math.max(Math.abs(1 - 2 * this.turning), 0.01);
 		const swing = Math.sin(this.shake * SHAKES * math.TAU) * this.shake;
+		const rise = Math.abs(Math.sin(this.hop * HOPS * Math.PI));
 		this.currentTransform
 			.identity()
-			.translate(swing * SHAKE_WIDTH, 0)
+			.translate(swing * SHAKE_WIDTH, -rise * HOP_HEIGHT)
 			.rotate(this.tilt + this.lean);
 		this.scale(size * width, size);
 	}

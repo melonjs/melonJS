@@ -22,11 +22,12 @@ const BUTTON_HEIGHT = 92;
 const GAP = 64;
 
 // the button breathes: wider, then taller, so that it looks soft
-const BREATH_TIME = 1100;
+const BREATH_TIME = 550;
 const BREATH = 0.035;
 /** and shakes its head from time to time, to be noticed, in milliseconds */
-const WIGGLE_EVERY = 2600;
+const WIGGLE_PAUSE = 2000;
 const WIGGLE_TIME = 600;
+const WIGGLES = 2;
 const WIGGLE_ANGLE = math.degToRad(4);
 
 const LEAVING_TIME = 250;
@@ -40,8 +41,11 @@ const wave: GlyphEffect = (out, { index, time }) => {
 class DealButton extends UIPanel {
 	/** held down */
 	isPressed = false;
-	private time = 0;
 	private squeeze = 0;
+	/** from -1, taller, to 1, wider */
+	private breath = -1;
+	/** goes from 1 to 0 as it shakes its head */
+	private wiggle = 1;
 
 	constructor() {
 		super(0, 0, {
@@ -67,17 +71,37 @@ class DealButton extends UIPanel {
 		this.addChild(label);
 	}
 
+	override onActivateEvent() {
+		super.onActivateEvent();
+		new Tween(this)
+			.to(
+				{ breath: 1 },
+				{
+					duration: BREATH_TIME,
+					easing: Tween.Easing.Sinusoidal.InOut,
+					yoyo: true,
+					repeat: Infinity,
+				},
+			)
+			.start();
+		new Tween(this)
+			.to(
+				{ wiggle: 0 },
+				{ duration: WIGGLE_TIME, repeat: Infinity, repeatDelay: WIGGLE_PAUSE },
+			)
+			.start();
+	}
+
 	override update(dt: number) {
-		this.time += dt;
 		this.squeeze = math.damp(
 			this.squeeze,
 			this.isPressed ? 1 : 0,
 			25,
 			dt / 1000,
 		);
-		const breath = Math.sin((this.time / BREATH_TIME) * math.TAU) * BREATH;
-		const wiggle = Math.min((this.time % WIGGLE_EVERY) / WIGGLE_TIME, 1);
-		const angle = Math.sin(wiggle * math.TAU * 2) * (1 - wiggle) * WIGGLE_ANGLE;
+		const breath = this.breath * BREATH;
+		const swing = Math.sin(this.wiggle * WIGGLES * math.TAU) * this.wiggle;
+		const angle = swing * WIGGLE_ANGLE;
 		const size = 1 - this.squeeze * 0.1;
 		// around its middle
 		this.currentTransform

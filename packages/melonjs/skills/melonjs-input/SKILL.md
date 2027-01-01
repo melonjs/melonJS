@@ -203,7 +203,8 @@ that pressed it gets its own `pointerup` / `pointercancel`; `pointerenter` and
 `"dblclick"` (20.27) is two quick clicks or taps on the same region, by mouse,
 finger or pen. It comes after the second `"pointerup"`, so the two presses and
 releases have been heard by then: what one click does must be harmless to do
-twice. A drag is not a click, so it works on a `Draggable` too:
+twice. A drag is not a click, so it works on a `Draggable` too. Two taps may
+land further apart than two clicks, as a finger is not precise:
 
 ```js
 input.registerPointerEvent("dblclick", card, () => {
