@@ -37,17 +37,17 @@ export class HUDContainer extends Container {
 			size: 1.5,
 			textAlign: "left",
 			textBaseline: "top",
-			text: "0",
+			text: "SCORE 0",
 		});
 		this.addChild(this.score);
 
 		// hiscore display
-		this.hiscore = new BitmapText(game.renderer.width, 10, {
+		this.hiscore = new BitmapText(game.renderer.width - 10, 10, {
 			font: "PressStart2P",
 			size: 1.5,
 			textAlign: "right",
 			textBaseline: "top",
-			text: data.hiscore.toString(),
+			text: `BEST ${data.hiscore}`,
 		});
 		this.addChild(this.hiscore);
 	}
@@ -55,11 +55,11 @@ export class HUDContainer extends Container {
 	override update(dt: number) {
 		if (data.score !== this.lastScore) {
 			this.lastScore = data.score;
-			this.score.setText(data.score.toString());
+			this.score.setText(`SCORE ${data.score}`);
 		}
 		if (data.hiscore !== this.lastHiscore) {
 			this.lastHiscore = data.hiscore;
-			this.hiscore.setText(data.hiscore.toString());
+			this.hiscore.setText(`BEST ${data.hiscore}`);
 		}
 		return super.update(dt);
 	}
