@@ -17,15 +17,28 @@ interface Props {
 	imageAlt: string;
 	/** schema.org structured data */
 	jsonLd?: object;
+	/** draw beside the notch of a phone too: the page keeps clear of it itself */
+	coversNotch?: boolean;
 }
 
-const { title, description, url, image, imageAlt, jsonLd } = Astro.props;
+const {
+	title,
+	description,
+	url,
+	image,
+	imageAlt,
+	jsonLd,
+	coversNotch = false,
+} = Astro.props;
 const imageUrl = absolute(image);
 const favicon = `${SITE_URL}favicon.png`;
 ---
 
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+	name="viewport"
+	content={`width=device-width, initial-scale=1.0${coversNotch ? ", viewport-fit=cover" : ""}`}
+/>
 <title>{title}</title>
 <meta name="description" content={description} />
 <link rel="canonical" href={url} />

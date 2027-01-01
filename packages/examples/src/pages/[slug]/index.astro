@@ -42,9 +42,11 @@ const parts = example.description
 	.split("`")
 	.map((part, i) => ({ part, code: i % 2 === 1 }));
 const others = related(example);
+// a tool is used with its panels and the bar, a game or a demo gets the screen
+const isTool = example.tags.includes("Tool");
 ---
 
-<html lang="en">
+<html lang="en" class={isTool ? undefined : "gets-screen"}>
 	<head>
 		<!-- the examples load their assets from paths relative to the site's root -->
 		<base href={base} />
@@ -55,10 +57,22 @@ const others = related(example);
 			image={example.preview}
 			imageAlt={`${example.title}: ${plainText(example.description)}`}
 			jsonLd={exampleJsonLd(example, github)}
+			coversNotch={!isTool}
 		/>
 	</head>
 	<body>
-		<header class="example-topbar">
+		<!-- only on a phone held sideways: the bar is out of the way until asked for -->
+		<button
+			type="button"
+			class="example-menu"
+			aria-label="Menu"
+			aria-expanded="false"
+			aria-controls="example-topbar"
+		>
+			<span></span><span></span><span></span>
+		</button>
+		<div class="example-backdrop"></div>
+		<header id="example-topbar" class="example-topbar">
 			<a href={base} class="example-back">&larr; Examples</a>
 			<h1 class="example-topbar-title">{example.title}</h1>
 			<button

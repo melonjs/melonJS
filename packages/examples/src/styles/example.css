@@ -1,3 +1,12 @@
+:root {
+	/* the height of the bar, and what it takes from the example */
+	--bar: 41px;
+	--bar-room: var(--bar);
+	/* beside the notch of a phone held sideways */
+	--notch-left: env(safe-area-inset-left, 0px);
+	--notch-right: env(safe-area-inset-right, 0px);
+}
+
 body {
 	margin: 0;
 	font-family: "Droid Sans", Tahoma, "Lucida Grande", sans-serif;
@@ -19,7 +28,7 @@ body:has(#screen canvas) {
  * ratio differs from the browser window (e.g. the 720×900 plinko
  * example in a typical landscape window).
  *
- * Flex with absolute positioning under the 41px example topbar keeps
+ * Flex with absolute positioning under the example topbar keeps
  * the centre while leaving room for the controls. When no example is
  * mounted (`#screen` is empty), the flex container is a no-op.
  */
@@ -30,10 +39,10 @@ body:has(#screen canvas) {
  */
 #stage {
 	position: fixed;
-	top: 41px;
-	right: 0;
+	top: var(--bar-room);
+	right: var(--notch-right);
 	bottom: 0;
-	left: 0;
+	left: var(--notch-left);
 	/* see the pointer-events note on #screen below */
 	pointer-events: none;
 }
@@ -46,7 +55,7 @@ body:has(#screen canvas) {
 	justify-content: center;
 	/*
 	 * #screen fills a `position: fixed` overlay covering everything
-	 * below the 41 px topbar. Without `pointer-events: none`, the
+	 * below the topbar. Without `pointer-events: none`, the
 	 * parts of it the canvas leaves empty would swallow the clicks
 	 * meant for an example's own UI in `#example-root` beneath it.
 	 * Direct children opt back in with `pointer-events: auto` —
@@ -69,11 +78,20 @@ body:has(#screen canvas) {
 	display: flex;
 	align-items: center;
 	gap: 16px;
-	padding: 8px 16px;
+	box-sizing: border-box;
+	height: var(--bar);
+	padding: 0 calc(16px + var(--notch-right)) 0 calc(16px + var(--notch-left));
 	background: #1a1a1a;
 	border-bottom: 1px solid #333;
 	position: relative;
 	z-index: 999;
+}
+
+.example-back,
+.example-source,
+.example-code-toggle {
+	flex-shrink: 0;
+	white-space: nowrap;
 }
 
 .example-back {
@@ -94,6 +112,9 @@ body:has(#screen canvas) {
 	font-size: 14px;
 	font-weight: normal;
 	color: #aaa;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .example-source {
@@ -112,6 +133,12 @@ body:has(#screen canvas) {
 .example-source:hover {
 	border-color: #82c743;
 	color: #82c743;
+}
+
+/* The button that brings the bar in, and what closes it: see the end */
+.example-menu,
+.example-backdrop {
+	display: none;
 }
 
 /* Code toggle button */
@@ -137,10 +164,12 @@ body:has(#screen canvas) {
 /* Code editor panel — fixed right side overlay */
 .example-editor {
 	position: fixed;
-	top: 41px;
+	top: var(--bar);
 	right: 0;
+	bottom: 0;
+	box-sizing: border-box;
 	width: min(500px, 100vw);
-	height: calc(100vh - 41px);
+	padding-right: var(--notch-right);
 	display: flex;
 	flex-direction: column;
 	border-left: 1px solid #333;
@@ -201,7 +230,7 @@ body:has(#screen canvas) {
 /* About panel: what the example is, its tags, related examples */
 .example-about {
 	overflow: auto;
-	padding: 16px 20px 24px;
+	padding: 16px calc(20px + var(--notch-right)) 24px 20px;
 	background: #1a1a1a;
 	color: #c8c8c8;
 	font-size: 14px;
@@ -286,4 +315,94 @@ body:has(#screen canvas) {
 	object-fit: cover;
 	border-radius: 4px;
 	border: 1px solid #333;
+}
+
+/* A phone held upright: the title gives way, and GitHub is in "About" too */
+@media (max-width: 600px) {
+	.example-topbar {
+		gap: 8px;
+		padding: 0 8px;
+	}
+
+	.example-topbar-title {
+		flex: 1;
+	}
+
+	.example-source {
+		display: none;
+	}
+}
+
+/*
+ * A phone held sideways has no height to spare: a game or a demo gets all of it, and
+ * the bar slides in over it from a small button. That one is beside the notch,
+ * where nothing is drawn, or at the top of a phone without one, in the middle:
+ * games keep their own buttons and scores in the corners.
+ */
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+	.gets-screen {
+		--bar-room: 0px;
+		--menu: 36px;
+		--menu-left: max(4px, calc((var(--notch-left) - var(--menu)) / 2));
+	}
+
+	.gets-screen .example-topbar {
+		position: fixed;
+		top: 0;
+		right: 0;
+		left: 0;
+		padding-left: calc(max(var(--notch-left), var(--menu) + 8px) + 8px);
+		transform: translateY(-100%);
+		visibility: hidden;
+		transition:
+			transform 0.2s,
+			visibility 0.2s;
+	}
+
+	.gets-screen .example-menu {
+		position: fixed;
+		top: 3px;
+		/* the middle value is far below 0 with a notch, and huge without one */
+		left: clamp(
+			var(--menu-left),
+			calc((var(--menu) - var(--notch-left)) * 9999),
+			calc(50% - var(--menu) / 2)
+		);
+		z-index: 1000;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		width: var(--menu);
+		height: var(--menu);
+		padding: 0;
+		border: none;
+		border-radius: 50%;
+		background: #1a1a1a80;
+		cursor: pointer;
+	}
+
+	.gets-screen .example-menu[aria-expanded="true"] {
+		left: var(--menu-left);
+	}
+
+	.gets-screen .example-menu span {
+		width: 16px;
+		height: 2px;
+		border-radius: 1px;
+		background: #e0e0e0;
+	}
+
+	.gets-screen .example-menu[aria-expanded="true"] ~ .example-topbar {
+		transform: none;
+		visibility: visible;
+	}
+
+	.gets-screen .example-menu[aria-expanded="true"] ~ .example-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 997;
+		display: block;
+	}
 }

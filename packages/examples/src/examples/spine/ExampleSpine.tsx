@@ -117,7 +117,7 @@ const CharacterSelector = () => {
 			style={{
 				position: "absolute",
 				top: 200,
-				left: 16,
+				left: "calc(16px + var(--notch-left, 0px))",
 				zIndex: 1000,
 			}}
 		>
