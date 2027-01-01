@@ -17,7 +17,8 @@ export let preventDefault: boolean = true;
 
 /**
  * set whether melonJS should prevent the default browser action on registered
- * events, such as the page scrolling with the arrow keys or Space. This is the
+ * events, such as the page scrolling with the arrow keys or Space, or a finger
+ * held on the canvas selecting it or opening a menu. This is the
  * global default; {@link input.bindKey}'s `preventDefault` argument overrides
  * it per binding.
  *

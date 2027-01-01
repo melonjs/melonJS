@@ -1196,7 +1196,7 @@ Three methods on the `Application`, not on `device` (they moved there in
 
 ```js
 app.isFullscreen();        // boolean
-app.requestFullscreen();   // needs a USER GESTURE
+app.requestFullscreen();   // needs a USER GESTURE; a promise of whether it worked
 app.exitFullscreen();      // needs none
 ```
 
@@ -1254,9 +1254,11 @@ A game made for landscape can keep the phone from turning it to portrait
 once it is fullscreen (or installed as an app):
 
 ```js
-// once fullscreen: the lock is refused before
+// from a button: fullscreen first, the lock is refused before
+await app.requestFullscreen();
 if (!(await device.lockOrientation("landscape"))) {
-    // not possible here: show a "turn your device" hint instead
+    // not possible here: show a "turn your device" hint while the phone is
+    // upright, see `melonjs-display-and-scaling`
 }
 // later, back in a menu that works both ways
 device.unlockOrientation();
@@ -1268,15 +1270,15 @@ device.unlockOrientation();
 - **`false` is the common answer.** The browser refuses outside fullscreen
   or an installed app, a desktop browser has nothing to turn, and iOS has no
   orientation lock for web pages at all. Plan for the hint, not just the lock.
-- **Lock once `app.isFullscreen()` is true.** `app.requestFullscreen()`
-  returns at once and the browser enters fullscreen a moment later; a lock
-  asked for in between is refused. Check `app.isFullscreen()` in `update()`,
-  or listen to the page's own `fullscreenchange` event.
+- **Lock once the page is fullscreen**: a lock asked for before is refused.
+  `await app.requestFullscreen()` resolves once the browser has answered, with
+  whether it is fullscreen (20.27; before, it returned at once, with nothing to
+  wait for).
 - Values: `"landscape"`, `"portrait"`, or a precise one such as
   `"landscape-primary"`. A native app built with Capacitor uses the Capacitor
   plugin's own `lockOrientation` (see `melonjs-plugins`).
 
-### Dragging: `isDraggable`, or `Draggable` and `DropTarget`
+### Dragging: `isDraggable`, or `DraggableSprite` and `DropTarget`
 
 Any UI element follows the pointer while held once `isDraggable` is set:
 `onClick` is the pick-up, `onMove(event)` runs after each move with `pos`
@@ -1298,31 +1300,76 @@ class Token extends UISpriteElement {
 }
 ```
 
-When something else has to notice the drop, `Draggable` and `DropTarget` are
-the pair. Both are plain `Renderable`s, in the world unless you make them
-`floating`, that draw nothing until you give them a `draw()`. A `Draggable`
-follows the pointer while held (`dragStart(e)` / `dragEnd(e)` to override,
-calling `super`), and when it is let go every `DropTarget` its bounds overlap
-gets `drop(draggable)`; after `setCheckMethod(target.CHECKMETHOD_CONTAINS)`
-only one it lies wholly inside does.
+When something else has to notice the drop, a `DraggableSprite` and a
+`DropTarget` are the pair, in the world unless you make them `floating`. A
+`DraggableSprite` (20.27) is a `Sprite`, with the same settings and animations,
+that follows the pointer while held (`dragStart(e)` / `dragEnd(e)` to override,
+calling `super`). When it is let go every `DropTarget` its bounds overlap gets
+`drop(draggable)`; after `setCheckMethod(target.CHECKMETHOD_CONTAINS)` only one
+it lies wholly inside does.
+
+For something you draw yourself, `Draggable` is the same without the picture:
+`super(x, y, width, height)` and a `draw()`. A `DropTarget` draws nothing either
+until you give it one.
 
 ```js
+class Card extends DraggableSprite {
+    constructor(x, y, atlas, name) {
+        super(x, y, { image: atlas, region: name, anchorPoint: "top-left" });
+        this.home = { x, y };
+    }
+    dragStart(e) {
+        if (!this.faceUp) {
+            return;                          // stays where it is
+        }
+        this.parentApp.world.moveToTop(this);
+        return super.dragStart(e);
+    }
+    dragEnd(e) {
+        this.settle(this.home.x, this.home.y);   // back, unless a slot took it
+        return super.dragEnd(e);
+    }
+    settle(x, y) {
+        this.home = { x, y };
+        this.glide?.stop();
+        this.glide = new Tween(this.pos).to({ x, y }, { duration: 250 }).start();
+    }
+}
+
 class Slot extends DropTarget {
+    constructor(x, y, width, height) {
+        super(x, y, width, height);
+        this.anchorPoint.set(0, 0);
+    }
     drop(card) {
-        card.pos.set(this.pos.x, this.pos.y, card.pos.z);   // settle it in
+        if (!this.card) {
+            this.card = card;
+            card.settle(this.pos.x, this.pos.y);
+        }
     }
 }
 ```
+
+The anchor point matters here: a sprite's `pos` is its center by default, and a
+`DropTarget`'s its top left corner once you `anchorPoint.set(0, 0)`. With both at
+the top left, as above, one position serves for both.
+
+`drop()` and `dragEnd()` come in the order the two objects were created, so
+write them to work either way round, as above: both go through one `settle()`.
 
 It is let go wherever the pointer comes up, also under something drawn over it
 or outside the canvas (20.27; before, the release had to land on the draggable
 itself, or it stayed stuck to the pointer).
 
 Of several that overlap, a press picks up the one on top, and nothing under it
-hears that press. One that must stay where it is, such as a card face down,
-overrides `dragStart` and returns without calling `super`: the press then goes
-on to what lies under it. A card sent back when no target takes it glides to its
-last place from `dragEnd`.
+hears that press (20.27; before, it picked them all up). One that refuses, by
+returning from `dragStart` without calling `super`, lets the press go on to what
+lies under it.
+
+Let go over several targets, it is dropped on each of them: the first to take it
+has to leave a sign for the others. To carry several at once, such as the end of
+a column of cards, drag the one held and move the others after it in `update()`,
+with `math.damp()` for a little lag.
 
 ### `z` is container-local
 

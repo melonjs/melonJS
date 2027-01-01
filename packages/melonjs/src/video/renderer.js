@@ -2451,8 +2451,8 @@ export default class Renderer {
 	 *
 	 * Backend-neutral on purpose: it returns the mode as a string so each GPU
 	 * backend maps it to its own enum (WebGL `gl.LINEAR` / `gl.NEAREST`, a future
-	 * WebGPU renderer `GPUFilterMode`). The Canvas renderer has no per-texture
-	 * filtering, so this is informational there.
+	 * WebGPU renderer `GPUFilterMode`). The Canvas renderer smooths images, or
+	 * not, by it.
 	 * @returns {"linear"|"nearest"} the resolved default filter mode
 	 */
 	getDefaultTextureFilter() {
@@ -2495,8 +2495,7 @@ export default class Renderer {
 	/**
 	 * Set the default texture magnification/minification filter at runtime,
 	 * decoupled from {@link Renderer#setAntiAlias}. The base implementation just
-	 * records the setting (the Canvas renderer has no per-texture filtering);
-	 * GPU backends override this to re-apply the filter to live textures.
+	 * records the setting; each renderer overrides this to apply it.
 	 * @param {"auto"|"nearest"|"linear"|"linear-mipmap"} [mode="auto"] - `"auto"` follows `antiAlias`
 	 * @example
 	 * // smooth, and from the mipmaps wherever something is drawn small

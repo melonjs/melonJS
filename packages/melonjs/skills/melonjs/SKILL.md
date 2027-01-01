@@ -330,7 +330,7 @@ check for:
 - **UI:** `UIPanel` (laid out, scrolling, skinnable), `UITextButton`,
   `UICheckbox` (a radio button with a `group`), `UISlider`, `ProgressBar`,
   `UISpriteElement`, keyboard and gamepad navigation between widgets once one
-  has `focus()`, `NineSliceSprite`, `Draggable` / `DropTarget`.
+  has `focus()`, `NineSliceSprite`, `DraggableSprite` / `DropTarget`.
 - **Text:** `BitmapText` for every label of a game made to ship. `Text` is for a
   quick prototype, or words a bitmap font cannot hold.
 - **Art:** `TextureAtlas` (TexturePacker, ShoeBox, Aseprite, and any tool that

@@ -1,11 +1,21 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import {
 	Application,
 	boot,
 	Draggable,
+	DraggableSprite,
 	DropTarget,
 	input,
 	Renderable,
+	Sprite,
 	UIBaseElement,
 	video,
 } from "../src/index.js";
@@ -81,8 +91,18 @@ describe("dragging with several fingers", () => {
 		}
 	}
 
+	class SpriteToken extends DraggableSprite {
+		constructor(x, y, w, h) {
+			const image = globalThis.document.createElement("canvas");
+			image.width = w;
+			image.height = h;
+			super(x, y, { image });
+		}
+	}
+
 	describe.each([
 		["a Draggable", Draggable],
+		["a DraggableSprite", SpriteToken],
 		["a draggable UI element", UIToken],
 	])("%s", (_, Token) => {
 		it("does not follow a finger that is elsewhere", () => {
@@ -277,5 +297,89 @@ describe("dragging with several fingers", () => {
 			}),
 		);
 		expect(token.dragging).toBe(false);
+	});
+
+	describe("a DraggableSprite", () => {
+		const sprite = (x, y, size = 50) => {
+			const token = new SpriteToken(x, y, size, size);
+			added.push(app.world.addChild(token));
+			app.world.update(16);
+			return token;
+		};
+
+		it("is a sprite, and keeps its anchor point under the pointer", () => {
+			const token = sprite(100, 100);
+			expect(token).toBeInstanceOf(Sprite);
+			expect([token.anchorPoint.x, token.anchorPoint.y]).toEqual([0.5, 0.5]);
+			// its top left corner is at 75, 75
+			send("pointerdown", 1, 80, 80);
+			expect(token.dragging).toBe(true);
+			send("pointermove", 1, 180, 280);
+			expect(at(token)).toEqual([200, 300]);
+			send("pointerup", 1, 180, 280);
+			expect(token.dragging).toBe(false);
+			expect(at(token)).toEqual([200, 300]);
+		});
+
+		it("is touched where it is drawn once scaled", () => {
+			const token = sprite(200, 200);
+			send("pointerdown", 1, 240, 240);
+			expect(token.dragging).toBe(false);
+			send("pointerup", 1, 240, 240);
+			token.scale(2);
+			send("pointerdown", 1, 240, 240);
+			expect(token.dragging).toBe(true);
+			send("pointermove", 1, 340, 240);
+			expect(at(token)).toEqual([300, 200]);
+			send("pointerup", 1, 340, 240);
+		});
+
+		it("is dropped on a target, once, in either order of creation", () => {
+			const dropped = [];
+			class Slot extends DropTarget {
+				drop(draggable) {
+					dropped.push([this.name, draggable]);
+				}
+			}
+			const before = add(new Slot(280, 280, 100, 100));
+			before.name = "before";
+			const token = sprite(100, 100);
+			const after = add(new Slot(280, 280, 100, 100));
+			after.name = "after";
+			send("pointerdown", 1, 100, 100);
+			send("pointermove", 1, 330, 330);
+			expect(dropped).toEqual([]);
+			send("pointerup", 1, 330, 330);
+			expect(dropped).toEqual([
+				["before", token],
+				["after", token],
+			]);
+		});
+
+		it("stays in place when dragStart() refuses", () => {
+			const token = sprite(100, 100);
+			token.dragStart = () => {
+				return undefined;
+			};
+			const under = add(new Draggable(80, 80, 50, 50));
+			app.world.moveToBottom(under);
+			send("pointerdown", 1, 100, 100);
+			expect([token.dragging, under.dragging]).toEqual([false, true]);
+			send("pointerup", 1, 100, 100);
+		});
+
+		it("hears nothing more once removed in the middle of a drag", () => {
+			const token = sprite(100, 100);
+			const moves = vi.spyOn(token, "dragMove");
+			const ends = vi.spyOn(token, "dragEnd");
+			send("pointerdown", 1, 100, 100);
+			send("pointermove", 1, 120, 100);
+			expect(moves).toHaveBeenCalledTimes(1);
+			app.world.removeChildNow(added.pop());
+			send("pointermove", 1, 140, 100);
+			send("pointerup", 1, 140, 100);
+			expect(moves).toHaveBeenCalledTimes(1);
+			expect(ends).not.toHaveBeenCalled();
+		});
 	});
 });

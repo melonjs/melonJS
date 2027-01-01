@@ -26,6 +26,14 @@ import { preventDefault } from "./input.ts";
 import { getBindingKey, triggerKeyEvent } from "./keyboard.ts";
 import Pointer from "./pointer.ts";
 
+/** where a pointer went down, and when */
+interface Press {
+	pointerId: number | undefined;
+	time: number;
+	x: number;
+	y: number;
+}
+
 interface PointerHandler {
 	region: any;
 	callbacks: Record<string, Array<(pointer: Pointer) => boolean | void>>;
@@ -33,6 +41,9 @@ interface PointerHandler {
 	// every pointer pressed on the region that has not left it since: with
 	// several fingers on it, `pointerId` holds only the last one to touch it
 	pressed: Set<number | undefined>;
+	/** the last press on the region, and the last whole click: see `endClick` */
+	press?: Press | undefined;
+	click?: Press | undefined;
 }
 
 /**
@@ -225,6 +236,12 @@ const POINTER_ENTER = ["pointerenter", "mouseenter", "touchenter"];
 const POINTER_OVER = ["pointerover", "mouseover", "touchover"];
 const POINTER_LEAVE = ["pointerleave", "mouseleave", "touchleave"];
 
+// a double click, or a double tap. Browsers have no such event for a finger:
+// it is made here, the same for every pointer, from the presses and releases
+const DOUBLE_CLICK = "dblclick";
+/** how far it may wander, in pixels of the page: a finger is not precise */
+const DOUBLE_CLICK_DISTANCE = 20;
+
 // list of standard pointer event type
 const pointerEventList: string[] = [
 	WHEEL[0],
@@ -272,6 +289,23 @@ const pointerEventMap: Record<string, string[]> = {
 };
 
 /**
+ * The names a region's callbacks are kept under for an event type: the ones the
+ * device uses for it.
+ * @param eventType - as given by the user
+ * @returns the names
+ * @ignore
+ */
+function callbackNames(eventType: string): string[] {
+	if (eventType === DOUBLE_CLICK) {
+		return [DOUBLE_CLICK];
+	}
+	if (pointerEventList.indexOf(eventType) === -1) {
+		throw new Error(`invalid event type : ${eventType}`);
+	}
+	return findAllActiveEvents(activeEventList, pointerEventMap[eventType]);
+}
+
+/**
  * Array of normalized events (mouse, touch, pointer)
  * @ignore
  * @internal
@@ -294,6 +328,46 @@ function registerEventListener(
 			});
 		}
 	}
+}
+
+/** styles that keep a finger held on the canvas from selecting it */
+const NO_SELECTION = {
+	"user-select": "none",
+	"-webkit-user-select": "none",
+	"-webkit-touch-callout": "none",
+	"-webkit-tap-highlight-color": "transparent",
+};
+
+/** whether an object of the game took the last press */
+let pressTaken = false;
+
+/**
+ * Keep the browser from answering a finger held on the canvas, by selecting it
+ * or opening a menu. Canceling the pointer events does not prevent it.
+ * @ignore
+ */
+function preventLongPress(element: HTMLElement): void {
+	for (const [name, value] of Object.entries(NO_SELECTION)) {
+		// (unless the page has a style of its own for it)
+		if (element.style?.getPropertyValue(name) === "") {
+			element.style.setProperty(name, value);
+		}
+	}
+	// it comes right after the "pointerdown" of the same finger
+	element.addEventListener(
+		"touchstart",
+		(e) => {
+			if (pressTaken && e.cancelable) {
+				e.preventDefault();
+			}
+		},
+		{ passive: false },
+	);
+	element.addEventListener("contextmenu", (e) => {
+		if (e.pointerType === "touch") {
+			e.preventDefault();
+		}
+	});
 }
 
 /**
@@ -391,6 +465,9 @@ function enablePointerEvent(): void {
 
 		// disable all gesture by default
 		setTouchAction(pointerEventTarget as HTMLCanvasElement);
+		if (preventDefault && hasDOM()) {
+			preventLongPress(pointerEventTarget as HTMLCanvasElement);
+		}
 
 		// set a on change listener on pointerlock if supported
 		if (device.hasPointerLockSupport) {
@@ -473,6 +550,59 @@ function triggerEvent(
 		}
 	}
 	return false;
+}
+
+/**
+ * Whether two presses are close enough to make one click or one double click.
+ * @ignore
+ */
+function isSamePlace(a: Press, b: Press): boolean {
+	return Math.hypot(a.x - b.x, a.y - b.y) <= DOUBLE_CLICK_DISTANCE;
+}
+
+/**
+ * Where and when a pointer is, to tell a double click.
+ * @ignore
+ */
+function toPress({ event, pointerId, clientX, clientY }: Pointer): Press {
+	return {
+		pointerId,
+		time: event?.timeStamp ?? globalThis.performance.now(),
+		x: clientX,
+		y: clientY,
+	};
+}
+
+/**
+ * Remember a press on a region that waits for a double click.
+ * @ignore
+ */
+function startClick(handlers: PointerHandler, pointer: Pointer) {
+	if (handlers.callbacks[DOUBLE_CLICK] && pointer.button === 0) {
+		handlers.press = toPress(pointer);
+	}
+}
+
+/**
+ * A pointer pressed on a region is released over it: is it the second click of
+ * a double one? A drag is not a click, and a third click starts again.
+ * @returns whether it is
+ * @ignore
+ */
+function endClick(handlers: PointerHandler, pointer: Pointer): boolean {
+	const { press, click } = handlers;
+	if (!press || press.pointerId !== pointer.pointerId) {
+		return false;
+	}
+	const isClick = isSamePlace(press, toPress(pointer));
+	const isDouble =
+		isClick &&
+		click !== undefined &&
+		press.time - click.time <= doubleClickTime &&
+		isSamePlace(press, click);
+	handlers.press = undefined;
+	handlers.click = isClick && !isDouble ? press : undefined;
+	return isDouble;
 }
 
 /**
@@ -861,7 +991,11 @@ function dispatchEvent(normalizedEvents: Pointer[]): boolean {
 								keep = lifted ? null : (pointer.pointerId ?? null);
 							}
 							// trigger the corresponding callback
-							const stop = triggerEvent(handlers, pointer.type, pointer, keep);
+							let stop = triggerEvent(handlers, pointer.type, pointer, keep);
+							if (pressed && endClick(handlers, pointer)) {
+								stop =
+									triggerEvent(handlers, DOUBLE_CLICK, pointer, keep) || stop;
+							}
 							if (lifted && ours) {
 								triggerEvent(
 									handlers,
@@ -918,6 +1052,7 @@ function dispatchEvent(normalizedEvents: Pointer[]): boolean {
 						if (eventInBounds) {
 							if (POINTER_DOWN.includes(pointer.type)) {
 								handlers.pressed.add(pointer.pointerId);
+								startClick(handlers, pointer);
 								hold(handlers);
 								// a press takes the pointer for a region waiting
 								// for its release, even with no callback for the
@@ -1102,7 +1237,11 @@ function onPointerEvent(e: Event): void {
 	const button = normalizedEvents[0].button;
 
 	// dispatch event to registered objects
-	if (dispatchEvent(normalizedEvents) || e.type === "wheel") {
+	const handled = dispatchEvent(normalizedEvents);
+	if (POINTER_DOWN.includes(e.type)) {
+		pressTaken = handled;
+	}
+	if (handled || e.type === "wheel") {
 		// always preventDefault for wheel event (?legacy code/behavior?)
 		if (preventDefault) {
 			e.preventDefault();
@@ -1143,6 +1282,31 @@ export let locked: boolean = false;
  * set to 0 ms to disable the feature
  */
 export let throttlingInterval: number | undefined;
+
+/**
+ * the longest time between the two presses of a `"dblclick"`, in milliseconds.
+ *
+ * Read-only: change it with {@link input.setDoubleClickTime}.
+ * @default 500
+ * @see input.setDoubleClickTime
+ */
+export let doubleClickTime: number = 500;
+
+/**
+ * Set how much time a player has for a double click, or a double tap, from the
+ * first press to the second. It is for the whole game, and can be changed at any
+ * time.
+ * @param value - the time, in milliseconds (500 by default)
+ * @example
+ * // only quick double taps
+ * input.setDoubleClickTime(300);
+ * input.registerPointerEvent("dblclick", card, () => {
+ *     card.play();
+ * });
+ */
+export function setDoubleClickTime(value: number): void {
+	doubleClickTime = value;
+}
 
 /**
  * return true if there are pending pointer events in the queue
@@ -1275,6 +1439,9 @@ export function unbindPointer(button?: number): void {
  *   <li><code>"pointerleave"</code></li>
  *   <li><code>"pointercancel"</code></li>
  *   <li><code>"wheel"</code></li>
+ *   <li><code>"dblclick"</code>: two quick clicks, or taps, on the region. It comes
+ * with the second release, after both presses and releases. See
+ * {@link input.setDoubleClickTime} for the time between them</li>
  * </ul>
  * @param region - a shape representing the region to register on
  * @param callback - methods to be called when the event occurs.
@@ -1293,6 +1460,11 @@ export function unbindPointer(button?: number): void {
  *    // don"t propagate the event to other objects
  *    return false;
  *  },
+ * @example
+ * // a double click, or a double tap, on a card plays it
+ * input.registerPointerEvent("dblclick", card, () => {
+ *     card.play();
+ * });
  */
 export function registerPointerEvent(
 	eventType: string,
@@ -1302,20 +1474,13 @@ export function registerPointerEvent(
 	// make sure the mouse/touch events are initialized
 	enablePointerEvent();
 
-	if (pointerEventList.indexOf(eventType) === -1) {
-		throw new Error(`invalid event type : ${eventType}`);
-	}
+	const eventTypes = callbackNames(eventType);
 
 	if (typeof region === "undefined") {
 		throw new Error(
 			`registerPointerEvent: region for ${String(region)} event is undefined `,
 		);
 	}
-
-	const eventTypes = findAllActiveEvents(
-		activeEventList,
-		pointerEventMap[eventType],
-	);
 
 	// register the event
 	if (!eventHandlers.has(region)) {
@@ -1354,15 +1519,8 @@ export function releasePointerEvent(
 	region: any,
 	callback?: (pointer: Pointer) => boolean | void,
 ): void {
-	if (pointerEventList.indexOf(eventType) === -1) {
-		throw new Error(`invalid event type : ${eventType}`);
-	}
-
 	// convert to supported event type if pointerEvent not natively supported
-	const eventTypes = findAllActiveEvents(
-		activeEventList,
-		pointerEventMap[eventType],
-	);
+	const eventTypes = callbackNames(eventType);
 
 	const handlers = eventHandlers.get(region);
 	if (typeof handlers !== "undefined") {
@@ -1401,6 +1559,7 @@ export function releaseAllPointerEvents(region: any): void {
 		for (let i = 0; i < pointerEventList.length; i++) {
 			releasePointerEvent(pointerEventList[i], region);
 		}
+		releasePointerEvent(DOUBLE_CLICK, region);
 	}
 }
 

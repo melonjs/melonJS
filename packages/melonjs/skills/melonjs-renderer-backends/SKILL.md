@@ -48,7 +48,7 @@ the slow context instead.
 | `Camera3d` / depth sorting | ✅ | ✅ | ❌ warns, renders wrong |
 | `InstancedMesh` | ✅ | ✅ | ⚠️ one draw per instance |
 | GPU tilemap rendering | ✅ | ✅ | ❌ per-tile CPU path |
-| `textureFilter: "linear-mipmap"` | ✅ | ✅ | ❌ no mipmaps |
+| `textureFilter: "linear-mipmap"` | ✅ | ✅ | ❌ no mipmaps: as `"linear"` |
 | `hdr` (headroom through the effects) | ✅ | ✅ where the driver can render and filter half-float | ❌ |
 | `hdrOutput` (HDR presentation) | ✅ with `hdr` on too | ❌ | ❌ |
 | `state.transition("pixelate", …)` | ✅ | ✅ | ❌ the state changes with no transition |

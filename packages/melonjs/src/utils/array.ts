@@ -45,3 +45,21 @@ export function random<T>(arr: T[]) {
 export function weightedRandom<T>(arr: T[]) {
 	return arr[mathWeightedRandom(0, arr.length)];
 }
+
+/**
+ * Put the elements of an array in a random order, each order as likely as any
+ * other. The array itself is changed: pass a copy to keep the original.
+ * @param arr - array to shuffle
+ * @returns the same array
+ * @example
+ * // a deck of cards, numbered from 0 to 51
+ * const deck = me.utils.array.shuffle(Array.from({ length: 52 }, (_, i) => i));
+ */
+export function shuffle<T>(arr: T[]): T[] {
+	// each place, from the last one, takes one of those not placed yet
+	for (let last = arr.length - 1; last > 0; last--) {
+		const picked = mathRandom(0, last + 1);
+		[arr[last], arr[picked]] = [arr[picked], arr[last]];
+	}
+	return arr;
+}

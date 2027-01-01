@@ -8,6 +8,10 @@
 - Audio: `sustain`, `decay` and `release` options on `audio.tone()` and `audio.noise()` hold a note instead of fading it from its start
 - Audio: `filter` and `filterSweep` options on `audio.tone()`, as `audio.noise()` has
 - Audio: a `pitchVariation` option on `audio.play()`, `playRandom()`, `tone()` and `noise()` changes the pitch a little each time, so that a sound played often does not repeat exactly
+- DraggableSprite: a sprite the player picks up and moves, and drops on a `DropTarget`. A `Draggable` has no picture of its own
+- Input: a `"dblclick"` event in `registerPointerEvent()`, for a double click or a double tap on an object, and `input.setDoubleClickTime()` for the time between the two (500 ms by default)
+- Application: `requestFullscreen()` returns a promise of whether the game is fullscreen, so that `device.lockOrientation()` can wait for it
+- Utils: `utils.array.shuffle()` puts an array in a random order, such as a deck of cards
 
 ### Fixed
 - Sprite, Sprite3d: `pause()` in an animation callback holds that frame, also in a long tick, and `stop()` goes back to the first one. The animation went on, or held its last frame (thanks @Andres-devp)
@@ -23,6 +27,11 @@
 - Draggable: a card is dropped once, and only if it was dragged, and `dragMove()` is called only during a drag (thanks @sikhunit10)
 - Draggable: a press on several that overlap, such as a pile of cards, picks up the top one only. It picked them all up
 - Draggable: it is let go wherever the pointer comes up. Under something drawn over it, or outside the canvas, it stayed stuck to the pointer
+- Input: a finger held on the canvas no longer selects it, or opens a menu of the browser
+- Canvas: the `textureFilter` setting applies, so pixel art stays crisp with `antiAlias: true`. It was ignored
+- UIPanel: `autoSize` makes room for a title wider than the content, which stuck out of the panel
+- Container: `moveToTop()`, `moveToBottom()`, `moveUp()` and `moveDown()` work on a child just added. It could end up at the other end
+- TypeScript: `TextureAtlas.getRegion()` says what it returns: the region's name, offset and size. It was an `object` with nothing to read
 - BitmapText: a text `.fnt` file loads without `padding`, with its values in any order, and keeps its decimals, as an XML one does
 - Text: a font size in `rem`, `%`, `cm` or any other CSS unit works. The text was not drawn (thanks @seifeddineamireche)
 - Loader: OBJ and MTL values the format makes optional are read: `map_Kd` with `-cc` or without a file (the model failed to load), `d -halo`, and `vt` with one number
