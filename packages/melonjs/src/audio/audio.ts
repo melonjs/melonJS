@@ -22,15 +22,17 @@ import { pauseVoices, play, resumeVoice } from "./playback.ts";
 import { releaseSpatialClip } from "./spatial.ts";
 import {
 	state as audioState,
+	getChannelVolume,
 	getGlobalVolume,
 	getSoundOrThrow,
 	hasCodec,
 	isAudioAvailable,
 	isGlobalMuted,
+	setChannelVolume,
 	setGlobalMuted,
 	setGlobalVolume,
 } from "./state.ts";
-import type { TrackOptions } from "./types.ts";
+import type { AudioChannel, TrackOptions } from "./types.ts";
 
 export {
 	duration,
@@ -73,6 +75,8 @@ export {
 } from "./state.ts";
 // Public type surface.
 export type {
+	AudioChannel,
+	GeneratedSound,
 	LoadSettings,
 	NoiseFilter,
 	NoiseOptions,
@@ -218,8 +222,10 @@ export function playTrack(
 		sprite: options.sprite ?? "__default",
 		volume: options.volume,
 	});
+	getSoundOrThrow(sound_name)._soundById(id)?.setChannel("music");
 	audioState.currentTrackId = sound_name;
 	audioState.currentTrackVoiceId = id;
+	audioState.currentTrackOptions = options;
 
 	if (previousName !== null && previousVoice !== undefined) {
 		audioState.tracks[previousName]?.stop(previousVoice);
@@ -288,8 +294,10 @@ export function resumeTrack(): void {
 	// second copy of it.
 	if (id === undefined || !resumeVoice(sound, id)) {
 		// no voice of the track left to resume (its clip was stopped): start
-		// the clip, which is what this has always done with nothing paused
-		sound.play();
+		// it again as it was played. A bare play() could resume an effect of
+		// the same clip instead
+		audioState.currentTrackVoiceId = undefined;
+		playTrack(audioState.currentTrackId, audioState.currentTrackOptions);
 	}
 }
 
@@ -307,20 +315,47 @@ export function getCurrentTrack(): string | null {
  * already playing included. A sound's own volume, given to {@link play} or
  * {@link playTrack}, is scaled by it, so at `0.5` a sound played at `0.8` is
  * heard at `0.4`.
+ *
+ * With a channel, set the volume of the music alone, or of the effects alone:
+ * the two sliders of an options screen. The music is what {@link playTrack}
+ * plays, and the effects are everything else, {@link tone} and {@link noise}
+ * included. The global volume scales both on top.
  * @param volume - Volume value, `0.0..1.0`.
+ * @param channel - `"music"` or `"effects"`. Omit for the global volume.
+ * @example
+ * me.audio.setVolume(0.8);            // everything
+ * me.audio.setVolume(0.3, "music");   // the music, quieter than the rest
+ * me.audio.setVolume(0, "effects");   // no effects
  * @category Audio
  */
-export function setVolume(volume: number): void {
-	setGlobalVolume(volume);
+export function setVolume(volume: number, channel?: AudioChannel): void {
+	if (channel === undefined) {
+		setGlobalVolume(volume);
+	} else {
+		setChannelVolume(checkChannel(channel), volume);
+	}
 }
 
 /**
- * Get the default global volume.
+ * Get the global volume, or the one of the music or of the effects.
+ * @param channel - `"music"` or `"effects"`. Omit for the global volume.
  * @returns The current volume value, `0.0..1.0`.
  * @category Audio
  */
-export function getVolume(): number {
-	return getGlobalVolume();
+export function getVolume(channel?: AudioChannel): number {
+	return channel === undefined
+		? getGlobalVolume()
+		: getChannelVolume(checkChannel(channel));
+}
+
+// a mistyped name would otherwise set a volume nothing plays under
+function checkChannel(channel: string): AudioChannel {
+	if (channel !== "music" && channel !== "effects") {
+		throw new Error(
+			`melonJS: no audio channel "${channel}", only "music" and "effects"`,
+		);
+	}
+	return channel;
 }
 
 /**

@@ -1,11 +1,20 @@
 # Changelog
 
-## [20.26.1] (melonJS 2) - _unreleased_
+## [20.27.0] (melonJS 2) - _unreleased_
+
+### Added
+- Audio: a volume for the music and one for the effects, under the global one: `audio.setVolume(0.3, "music")` and `audio.setVolume(0.5, "effects")`. The music is what `playTrack()` plays
+- Audio: `audio.tone()` and `audio.noise()` return the sound, to `stop()` it. With `duration: Infinity` it plays until then, as an alarm or the wind does
+- Audio: `sustain`, `decay` and `release` options on `audio.tone()` and `audio.noise()` hold a note instead of fading it from its start
+- Audio: `filter` and `filterSweep` options on `audio.tone()`, as `audio.noise()` has
+- Audio: a `pitchVariation` option on `audio.play()`, `playRandom()`, `tone()` and `noise()` changes the pitch a little each time, so that a sound played often does not repeat exactly
 
 ### Fixed
 - Sprite, Sprite3d: `pause()` in an animation callback holds that frame, also in a long tick, and `stop()` goes back to the first one. The animation went on, or held its last frame (thanks @Andres-devp)
 - Loader: an SVG image loads from a data URI, a `blob:` url or an address without `.svg` (thanks @Andres-devp)
 - Loader: a video that failed to load is fetched again the next time. It counted as loaded, and never played; `getVideo()` now gives `null` for it (thanks @Andres-devp)
+- Audio: the `rate` of a streamed clip changes its pitch with its speed, as it does for any other clip. Only the speed changed
+- Audio: `resumeTrack()` after the clip was stopped plays it as `playTrack()` did, in a loop and at its volume. It played once, at full volume
 - Audio, Loader: a sound that failed to load is fetched again the next time. It counted as loaded, and stayed silent (thanks @Andres-devp)
 - Loader: an MTL color given as one number, such as `Kd 0.8`, is that gray. It came out red, or black on Canvas (thanks @seifeddineamireche)
 - Loader: an MTL material without a name no longer changes the one before it, and a number left out keeps its default instead of `NaN` (thanks @garvit-pandia)
