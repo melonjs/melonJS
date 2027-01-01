@@ -23,6 +23,21 @@ for (let i = 0; i <= CORNER_SEGMENTS; i++) {
 }
 
 /**
+ * Whether a point is this far from the position, to either side of it.
+ * @param point - a point of the outline
+ * @param x - distance across
+ * @param y - distance down
+ * @param margin - the error to accept
+ * @returns true if it is
+ */
+function isAt(point: Vector2d, x: number, y: number, margin: number) {
+	return (
+		Math.abs(Math.abs(point.x) - x) <= margin &&
+		Math.abs(Math.abs(point.y) - y) <= margin
+	);
+}
+
+/**
  * Update existing vertex positions to approximate a rounded rectangle,
  * or create new vertices if the array length doesn't match.
  * Vertices are in clockwise winding order.
@@ -294,7 +309,7 @@ export class RoundRect extends Polygon {
 	/**
 	 * Whether the outline still is the box its size describes, mirrored or not:
 	 * `rotate()`, `toIso()` and a skew turn the points and leave the size as it
-	 * was. Two of the points tell, as no other turn leaves both in place.
+	 * was. The ends of the four sides tell.
 	 * @ignore
 	 * @internal
 	 */
@@ -306,15 +321,17 @@ export class RoundRect extends Polygon {
 			// `setVertices()` gave it another outline
 			return false;
 		}
-		// where the top side ends, and where the right one does
+		// where the top, the right, the bottom and the left side end
 		const top = this.points[r > 0 ? 0 : 1];
 		const right = this.points[r > 0 ? CORNER_SEGMENTS + 1 : 2];
+		const bottom = this.points[r > 0 ? 2 * (CORNER_SEGMENTS + 1) : 3];
+		const left = this.points[r > 0 ? 3 * (CORNER_SEGMENTS + 1) : 0];
 		const margin = 1e-6 * Math.max(w, h);
 		return (
-			Math.abs(Math.abs(top.x) - (w - r)) <= margin &&
-			Math.abs(top.y) <= margin &&
-			Math.abs(Math.abs(right.x) - w) <= margin &&
-			Math.abs(Math.abs(right.y) - (h - r)) <= margin
+			isAt(top, w - r, 0, margin) &&
+			isAt(right, w, h - r, margin) &&
+			isAt(bottom, r, h, margin) &&
+			isAt(left, 0, r, margin)
 		);
 	}
 

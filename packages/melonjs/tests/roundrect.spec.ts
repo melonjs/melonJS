@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { roundedRectanglePool } from "../src/geometries/roundrect.ts";
-import { pool, Rect, RoundRect, Vector2d } from "../src/index.js";
+import { Matrix2d, pool, Rect, RoundRect, Vector2d } from "../src/index.js";
 
 describe("Shape : RoundRect", () => {
 	let rrect: RoundRect;
@@ -581,6 +581,23 @@ describe("Shape : RoundRect", () => {
 				[
 					[130, 110],
 					[41, 101],
+				],
+			],
+			[
+				"transform(), mirrored across its right side",
+				// not rounded, from 160 to 220 across
+				() => {
+					return new RoundRect(100, 100, 60, 40, 0).transform(
+						new Matrix2d().translate(60, 0).scale(-1, 1).translate(-60, 0),
+					);
+				},
+				[
+					[190, 120],
+					[219, 101],
+				],
+				[
+					[130, 120],
+					[101, 101],
 				],
 			],
 			[
