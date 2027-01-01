@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { roundedRectanglePool } from "../src/geometries/roundrect.ts";
-import { pool, Rect, RoundRect, Vector2d } from "../src/index.js";
+import { Matrix2d, pool, Rect, RoundRect, Vector2d } from "../src/index.js";
 
 describe("Shape : RoundRect", () => {
 	let rrect: RoundRect;
@@ -528,6 +528,146 @@ describe("Shape : RoundRect", () => {
 			expect(rrect.width).toEqual(200);
 			expect(rrect.height).toEqual(200);
 			expect(rrect.radius).toEqual(20);
+		});
+	});
+
+	describe("turned", () => {
+		// [how, the shape, points in it, points out of it]: the latter are where
+		// it was before, or in one of its corners
+		const TURNS: [string, () => RoundRect, number[][], number[][]][] = [
+			[
+				"rotate()",
+				// from 60 to 100 across, from 100 to 300 down
+				() => {
+					return new RoundRect(100, 100, 200, 40, 10).rotate(Math.PI / 2);
+				},
+				[
+					[80, 200],
+					[80, 299],
+					[61, 120],
+				],
+				[
+					[200, 120],
+					[120, 120],
+					[61, 101],
+				],
+			],
+			[
+				"toIso()",
+				// centered on 100, 130, twice as wide as high
+				() => {
+					return new RoundRect(100, 100, 60, 60, 30).toIso();
+				},
+				[
+					[100, 130],
+					[62, 130],
+					[138, 130],
+				],
+				[
+					[155, 130],
+					[130, 155],
+				],
+			],
+			[
+				"scale() with a negative factor",
+				// from 40 to 100 across
+				() => {
+					return new RoundRect(100, 100, 60, 20, 5).scale(-1, 1);
+				},
+				[
+					[70, 110],
+					[41, 110],
+				],
+				[
+					[130, 110],
+					[41, 101],
+				],
+			],
+			[
+				"transform(), mirrored across its right side",
+				// not rounded, from 160 to 220 across
+				() => {
+					return new RoundRect(100, 100, 60, 40, 0).transform(
+						new Matrix2d().translate(60, 0).scale(-1, 1).translate(-60, 0),
+					);
+				},
+				[
+					[190, 120],
+					[219, 101],
+				],
+				[
+					[130, 120],
+					[101, 101],
+				],
+			],
+			[
+				"setVertices()",
+				// a triangle
+				() => {
+					return new RoundRect(100, 100, 60, 60, 10).setVertices([
+						{ x: 0, y: 0 },
+						{ x: 60, y: 0 },
+						{ x: 0, y: 60 },
+					]);
+				},
+				[[110, 110]],
+				[[150, 150]],
+			],
+		];
+
+		const expectSameOutline = (actual: RoundRect, expected: RoundRect) => {
+			expect(actual.points.length).toEqual(expected.points.length);
+			actual.points.forEach((point, i) => {
+				expect(point).not.toBe(expected.points[i]);
+				expect(point.x).toBeCloseTo(expected.points[i].x);
+				expect(point.y).toBeCloseTo(expected.points[i].y);
+			});
+			const [a, b] = [actual.getBounds(), expected.getBounds()];
+			expect(a.left).toBeCloseTo(b.left);
+			expect(a.top).toBeCloseTo(b.top);
+			expect(a.right).toBeCloseTo(b.right);
+			expect(a.bottom).toBeCloseTo(b.bottom);
+			expect([actual.width, actual.height, actual.radius]).toEqual([
+				expected.width,
+				expected.height,
+				expected.radius,
+			]);
+		};
+
+		it.each(TURNS)("contains() follows %s", (_, make, inside, outside) => {
+			const rrect = make();
+			for (const [x, y] of inside) {
+				expect(rrect.contains(x, y), `${x}, ${y}`).toEqual(true);
+				expect(rrect.contains(new Vector2d(x, y))).toEqual(true);
+			}
+			for (const [x, y] of outside) {
+				expect(rrect.contains(x, y), `${x}, ${y}`).toEqual(false);
+			}
+		});
+
+		it.each(TURNS)("clone() and copy() keep %s", (_, make) => {
+			const rrect = make();
+			const clone = rrect.clone();
+			expectSameOutline(clone, rrect);
+			expectSameOutline(new RoundRect(0, 0, 1, 1, 0).copy(rrect), rrect);
+			// a copy of its own
+			clone.rotate(1);
+			expectSameOutline(make(), rrect);
+		});
+
+		it("is upright again when turned back, or made one", () => {
+			const upright = new RoundRect(100, 100, 200, 40, 10);
+			const turned = upright.clone().rotate(Math.PI / 2);
+			expect(
+				turned
+					.clone()
+					.rotate(-Math.PI / 2)
+					.contains(200, 120),
+			).toEqual(true);
+			expectSameOutline(turned.clone().copy(upright), upright);
+			// the pool lends a turned one upright
+			roundedRectanglePool.release(turned);
+			expectSameOutline(upright.clone(), upright);
 		});
 	});
 
