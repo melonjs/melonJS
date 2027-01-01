@@ -9,7 +9,7 @@
 - Audio: `filter` and `filterSweep` options on `audio.tone()`, as `audio.noise()` has
 - Audio: a `pitchVariation` option on `audio.play()`, `playRandom()`, `tone()` and `noise()` changes the pitch a little each time, so that a sound played often does not repeat exactly
 - DraggableSprite: a sprite the player picks up and moves, and drops on a `DropTarget`. A `Draggable` has no picture of its own
-- Input: a `"dblclick"` event in `registerPointerEvent()`, for a double click or a double tap on an object
+- Input: a `"dblclick"` event in `registerPointerEvent()`, for a double click or a double tap on an object, and `input.setDoubleClickTime()` for the time between the two (500 ms by default)
 - Application: `requestFullscreen()` returns a promise of whether the game is fullscreen, so that `device.lockOrientation()` can wait for it
 - Utils: `utils.array.shuffle()` puts an array in a random order, such as a deck of cards
 

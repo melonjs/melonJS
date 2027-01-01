@@ -119,6 +119,25 @@ describe('the "dblclick" pointer event', () => {
 		expect(seen.times).toBe(0);
 	});
 
+	it("leaves as much time as it is told to", () => {
+		expect(input.doubleClickTime).toBe(500);
+		const seen = count(box(100, 100));
+		try {
+			input.setDoubleClickTime(1000);
+			expect(input.doubleClickTime).toBe(1000);
+			click(150, 150);
+			now += 600;
+			click(150, 150);
+			expect(seen.times).toBe(1);
+			input.setDoubleClickTime(120);
+			click(150, 150);
+			click(150, 150);
+			expect(seen.times).toBe(1);
+		} finally {
+			input.setDoubleClickTime(500);
+		}
+	});
+
 	it("does not come from clicks on two regions", () => {
 		const left = count(box(100, 100, 50));
 		const right = count(box(150, 100, 50));

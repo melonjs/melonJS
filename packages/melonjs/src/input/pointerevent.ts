@@ -239,8 +239,6 @@ const POINTER_LEAVE = ["pointerleave", "mouseleave", "touchleave"];
 // a double click, or a double tap. Browsers have no such event for a finger:
 // it is made here, the same for every pointer, from the presses and releases
 const DOUBLE_CLICK = "dblclick";
-/** the longest time between its two presses, in milliseconds */
-const DOUBLE_CLICK_TIME = 500;
 /** how far it may wander, in pixels of the page: a finger is not precise */
 const DOUBLE_CLICK_DISTANCE = 20;
 
@@ -557,7 +555,7 @@ function endClick(handlers: PointerHandler, pointer: Pointer): boolean {
 	const isDouble =
 		isClick &&
 		click !== undefined &&
-		press.time - click.time <= DOUBLE_CLICK_TIME &&
+		press.time - click.time <= doubleClickTime &&
 		isSamePlace(press, click);
 	handlers.press = undefined;
 	handlers.click = isClick && !isDouble ? press : undefined;
@@ -1239,6 +1237,31 @@ export let locked: boolean = false;
 export let throttlingInterval: number | undefined;
 
 /**
+ * the longest time between the two presses of a `"dblclick"`, in milliseconds.
+ *
+ * Read-only: change it with {@link input.setDoubleClickTime}.
+ * @default 500
+ * @see input.setDoubleClickTime
+ */
+export let doubleClickTime: number = 500;
+
+/**
+ * Set how much time a player has for a double click, or a double tap, from the
+ * first press to the second. It is for the whole game, and can be changed at any
+ * time.
+ * @param value - the time, in milliseconds (500 by default)
+ * @example
+ * // only quick double taps
+ * input.setDoubleClickTime(300);
+ * input.registerPointerEvent("dblclick", card, () => {
+ *     card.play();
+ * });
+ */
+export function setDoubleClickTime(value: number): void {
+	doubleClickTime = value;
+}
+
+/**
  * return true if there are pending pointer events in the queue
  * @returns true if there are pending events
  */
@@ -1370,7 +1393,8 @@ export function unbindPointer(button?: number): void {
  *   <li><code>"pointercancel"</code></li>
  *   <li><code>"wheel"</code></li>
  *   <li><code>"dblclick"</code>: two quick clicks, or taps, on the region. It comes
- * with the second release, after both presses and releases</li>
+ * with the second release, after both presses and releases. See
+ * {@link input.setDoubleClickTime} for the time between them</li>
  * </ul>
  * @param region - a shape representing the region to register on
  * @param callback - methods to be called when the event occurs.

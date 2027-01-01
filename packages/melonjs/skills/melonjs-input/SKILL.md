@@ -211,6 +211,9 @@ input.registerPointerEvent("dblclick", card, () => {
 });
 ```
 
+The second press has 500 ms to follow the first; `input.setDoubleClickTime(300)`
+changes it for the whole game.
+
 ## Which object gets the event
 
 The dispatcher collects the regions near the pointer from the broadphase,
