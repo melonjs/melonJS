@@ -4,9 +4,13 @@ import {
 	boot,
 	Color,
 	Ellipse,
+	Polygon,
 	Rect,
+	RoundRect,
 	video,
 } from "../src/index.js";
+import { GPU_BACKENDS, useGPUBackend } from "./helpers/backends.js";
+import { grabFrame } from "./helpers/pixels.js";
 
 describe("CanvasRenderer.setMask — invert mode", () => {
 	let renderer;
@@ -140,3 +144,164 @@ describe("CanvasRenderer.setMask — invert mode", () => {
 		expect(alphaAt(px, 90, 10)).toBe(255);
 	});
 });
+
+/** [name, a mask from 50 to 90 across and from 30 to 70 down] */
+const INNER_MASKS = [
+	[
+		"a Rect",
+		() => {
+			return new Rect(50, 30, 40, 40);
+		},
+	],
+	[
+		"a RoundRect",
+		() => {
+			return new RoundRect(50, 30, 40, 40, 5);
+		},
+	],
+	[
+		"a mirrored RoundRect",
+		() => {
+			return new RoundRect(90, 30, 40, 40, 5).scale(-1, 1);
+		},
+	],
+	[
+		"an Ellipse",
+		() => {
+			return new Ellipse(70, 50, 40, 40);
+		},
+	],
+	[
+		"a clockwise Polygon",
+		() => {
+			return new Polygon(50, 30, [0, 0, 40, 0, 40, 40, 0, 40]);
+		},
+	],
+	[
+		"a counter-clockwise Polygon",
+		() => {
+			return new Polygon(50, 30, [0, 40, 40, 40, 40, 0, 0, 0]);
+		},
+	],
+];
+
+describe.for([["Canvas", video.CANVAS], ...GPU_BACKENDS])(
+	"setMask() inside another mask: %s",
+	([, backend]) => {
+		const getRenderer = useGPUBackend(backend, 100, {
+			antiAlias: false,
+			failIfMajorPerformanceCaveat: false,
+		});
+
+		/** whether each of the points is painted, under the masks `mask` sets */
+		const litUnder = async (renderer, mask, points) => {
+			renderer.clear();
+			renderer.save();
+			renderer.resetTransform();
+			renderer.clearColor("#000000", true);
+			renderer.setGlobalAlpha(1);
+			renderer.setColor("#ffffff");
+			mask(renderer);
+			renderer.fillRect(0, 0, 100, 100);
+			renderer.clearMask();
+			renderer.restore();
+			const { data, width } = await grabFrame(renderer);
+			return points.map(([x, y]) => {
+				return data[(y * width + x) * 4] > 127;
+			});
+		};
+
+		// in the outer one only, in both, in the inner one only, in neither
+		const POINTS = [
+			[30, 50],
+			[57, 50],
+			[75, 50],
+			[95, 5],
+		];
+		const outer = () => {
+			return new RoundRect(10, 10, 55, 80, 5);
+		};
+
+		it.for(INNER_MASKS)("%s leaves what is in both", async ([, inner], ctx) => {
+			const lit = await litUnder(
+				getRenderer(ctx),
+				(renderer) => {
+					renderer.setMask(outer());
+					renderer.setMask(inner());
+				},
+				POINTS,
+			);
+			expect(lit).toEqual([false, true, false, false]);
+		});
+
+		it.for(INNER_MASKS)(
+			"%s, inverted, leaves what is in neither",
+			async ([, inner], ctx) => {
+				const lit = await litUnder(
+					getRenderer(ctx),
+					(renderer) => {
+						renderer.setMask(outer(), true);
+						renderer.setMask(inner(), true);
+					},
+					POINTS,
+				);
+				expect(lit).toEqual([false, false, false, true]);
+			},
+		);
+
+		it("three leave what is in all of them", async (ctx) => {
+			const lit = await litUnder(
+				getRenderer(ctx),
+				(renderer) => {
+					renderer.setMask(new Rect(10, 10, 60, 80));
+					renderer.setMask(new Rect(30, 10, 60, 80));
+					renderer.setMask(new Rect(10, 40, 80, 20));
+				},
+				[
+					[50, 50],
+					[20, 50],
+					[80, 50],
+					[50, 20],
+				],
+			);
+			expect(lit).toEqual([true, false, false, false]);
+		});
+
+		// the current path, when no shape is given
+		const rect = (renderer, x, y, w, h) => {
+			renderer.moveTo(x, y);
+			renderer.lineTo(x + w, y);
+			renderer.lineTo(x + w, y + h);
+			renderer.lineTo(x, y + h);
+			renderer.closePath();
+		};
+
+		it.for([
+			["a path inside a path", false, true],
+			["a path inside a path, inverted", true, true],
+			// the GPU renderers read it as one path, with a hole where its
+			// two parts overlap
+			...(backend === video.CANVAS
+				? [["a path that goes on, inverted", true, false]]
+				: []),
+		])("%s", async ([, invert, begin], ctx) => {
+			const lit = await litUnder(
+				getRenderer(ctx),
+				(renderer) => {
+					renderer.beginPath();
+					rect(renderer, 10, 10, 55, 80);
+					renderer.setMask(undefined, invert);
+					if (begin) {
+						renderer.beginPath();
+					}
+					rect(renderer, 50, 30, 40, 40);
+					renderer.setMask(undefined, invert);
+				},
+				POINTS,
+			);
+			expect(lit).toEqual(
+				invert ? [false, false, false, true] : [false, true, false, false],
+			);
+		});
+	},
+);
