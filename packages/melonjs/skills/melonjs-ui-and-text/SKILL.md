@@ -1369,7 +1369,7 @@ lies under it.
 Let go over several targets, it is dropped on each of them: the first to take it
 has to leave a sign for the others. To carry several at once, such as the end of
 a column of cards, drag the one held and move the others after it in `update()`,
-with `math.damp()` for a little lag.
+with `math.damp()` for a little lag. The [Solitaire](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/solitaire) example has all of this.
 
 ### `z` is container-local
 
