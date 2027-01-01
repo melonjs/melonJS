@@ -598,9 +598,10 @@ function currentOrientationApi(): ScreenOrientation | undefined {
  * @returns a promise that resolves `true` once the screen is locked, and
  * `false` when it cannot be. It never rejects.
  * @example
- * // once the game is fullscreen, or installed as an app
+ * // from a button: a page has to be fullscreen first
+ * await app.requestFullscreen();
  * if (!(await device.lockOrientation("landscape"))) {
- *     // show a "turn your device" hint instead
+ *     // not possible here: show a "turn your device" hint instead
  * }
  * @category Application
  */
@@ -682,7 +683,7 @@ export function isPortrait() {
 }
 
 /**
- * return true if the device screen orientation is in Portrait mode
+ * return true if the device screen orientation is in Landscape mode
  * @category Application
  */
 export function isLandscape() {

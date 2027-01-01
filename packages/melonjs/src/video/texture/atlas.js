@@ -500,10 +500,22 @@ export class TextureAtlas extends Texture2d {
 	}
 
 	/**
-	 * return a normalized region (or frame) information for the specified sprite name
+	 * Return a named region of the texture: where it is in its image, and its
+	 * size. The cells of a spritesheet are named by their number, `"0"` being
+	 * the first one.
 	 * @param {string} name - name of the sprite
 	 * @param {string} [atlas] - name of a specific atlas where to search for the region
-	 * @returns {object}
+	 * @returns {{name: string, offset: Vector2d, width: number, height: number, angle: number}}
+	 * the region, or `undefined` when there is none of that name
+	 * @example
+	 * // draw the third cell of a spritesheet
+	 * const sheet = new TextureAtlas({ framewidth: 32, frameheight: 32 }, "tiles");
+	 * const cell = sheet.getRegion("2");
+	 * renderer.drawImage(
+	 *     sheet.getTexture(),
+	 *     cell.offset.x, cell.offset.y, cell.width, cell.height,
+	 *     x, y, cell.width, cell.height,
+	 * );
 	 */
 	getRegion(name, atlas) {
 		let region;

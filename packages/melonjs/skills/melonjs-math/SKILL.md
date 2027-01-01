@@ -382,6 +382,7 @@ math.degToRad(deg);  math.radToDeg(rad);
 math.random(lo, hi);             // integer, hi EXCLUDED: random(1, 6) never gives 6
 math.randomFloat(lo, hi);
 math.weightedRandom(lo, hi);     // integer, biased toward LO, hi excluded
+utils.array.random(list);        // one of a list; `utils.array.shuffle(list)` puts it in a random order (20.27)
 math.round(n, decimals);        // nearest; a tie goes up, as Math.round: -2.5 → -2
 math.pow(n);                     // n squared
 math.lerpArray([1, 0.5, 0], t);  // a value along evenly spaced samples, t in 0..1 (past 1 the last; below 0 extended)

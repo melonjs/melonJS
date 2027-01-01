@@ -652,6 +652,59 @@ describe("Container", () => {
 		});
 	});
 
+	// a child just added is sorted in on the next tick: moved before that, it
+	// was put by the first one added, taken for the one at the top
+	describe("moving children just added, before they are sorted", () => {
+		const fill = () => {
+			return ["a", "b", "c", "d"].map((name) => {
+				const child = new Renderable(0, 0, 10, 10);
+				child.name = name;
+				return container.addChild(child);
+			});
+		};
+		// from the top one down, once sorted
+		const order = () => {
+			container.sortNow();
+			return container
+				.getChildren()
+				.map((child) => {
+					return child.name;
+				})
+				.join("");
+		};
+
+		it("moveToTop puts it over all the others", () => {
+			const [a, b] = fill();
+			container.moveToTop(a);
+			container.moveToTop(b);
+			expect(order()).toEqual("badc");
+		});
+
+		it("moveToTop leaves the last one added on top", () => {
+			const [, , , d] = fill();
+			container.moveToTop(d);
+			expect(order()).toEqual("dcba");
+		});
+
+		it("moveToBottom puts it under all the others", () => {
+			const [, , , d] = fill();
+			container.moveToBottom(d);
+			expect(order()).toEqual("cbad");
+		});
+
+		it("moveUp puts it over the next one", () => {
+			const [a] = fill();
+			container.moveUp(a);
+			expect(order()).toEqual("dcab");
+		});
+
+		it("moveDown puts it under the next one", () => {
+			const [, , , d] = fill();
+			container.moveDown(d);
+			expect(order()).toEqual("cdba");
+		});
+	});
+
 	// under a Camera3d the smaller depth is in front: a panel moved to the top
 	// went behind its neighbours at the next sort
 	describe("moveToTop and moveToBottom, sorted by distance", () => {

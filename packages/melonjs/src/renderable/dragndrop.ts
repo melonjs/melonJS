@@ -3,8 +3,27 @@ import { DRAGEND, on } from "../system/event.ts";
 import type { Draggable } from "./draggable.ts";
 
 /**
- * a base drop target object
+ * A place to let a {@link Draggable} go: a slot, a pile of cards, a bin. Its
+ * {@link DropTarget#drop} is called with each one let go on it. It draws
+ * nothing by itself: give it a `draw()`.
+ *
+ * Touching it is enough by default. With
+ * `setCheckMethod(target.CHECKMETHOD_CONTAINS)` the object must lie wholly
+ * inside. One let go over several targets is dropped on each of them: a target
+ * that takes it has to leave a sign for the next ones, such as the object's new
+ * place.
  * @see Draggable
+ * @category Game Objects
+ * @example
+ * // a slot that takes one card, with the `Card` of {@link Draggable}'s example
+ * class Slot extends DropTarget {
+ *     drop(card) {
+ *         if (!this.card) {
+ *             this.card = card;
+ *             card.settle(this.pos.x, this.pos.y);
+ *         }
+ *     }
+ * }
  */
 export class DropTarget extends Renderable {
 	/**
@@ -73,8 +92,9 @@ export class DropTarget extends Renderable {
 	}
 
 	/**
-	 * Gets called when a draggable entity is dropped on the current entity
-	 * @param _draggable - the draggable object that is dropped
+	 * Called when a draggable object is let go on this one. Override it to take
+	 * the object, or to leave it: its own `dragEnd()` can send it back.
+	 * @param _draggable - the object let go
 	 */
 	drop(_draggable: Draggable) {}
 

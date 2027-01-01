@@ -14,13 +14,55 @@ import {
 } from "../system/event.ts";
 
 /**
- * A Draggable base object
+ * An object the player picks up and moves, with the mouse or a finger: a card,
+ * a puzzle piece, an item of an inventory. It draws nothing by itself: give it
+ * a `draw()`.
+ *
+ * It is let go wherever the pointer comes up, and every {@link DropTarget} it
+ * then lies on is told. With several fingers on the screen, each one moves the
+ * object it picked up. Of several that overlap, a press picks up the top one,
+ * and what lies under it does not hear that press.
+ *
+ * Override {@link Draggable#dragStart} to decide whether it can be picked up,
+ * and {@link Draggable#dragEnd} to send it back to its place.
  * @see DropTarget
  * @category Game Objects
+ * @example
+ * class Card extends Draggable {
+ *     home = { x: this.pos.x, y: this.pos.y };
+ *
+ *     dragStart(pointer) {
+ *         if (!this.faceUp) {
+ *             return;   // not picked up: the press goes to what lies under it
+ *         }
+ *         this.parentApp.world.moveToTop(this);
+ *         return super.dragStart(pointer);
+ *     }
+ *
+ *     // back to its place, unless a drop target gave it another one
+ *     dragEnd(pointer) {
+ *         this.settle(this.home.x, this.home.y);
+ *         return super.dragEnd(pointer);
+ *     }
+ *
+ *     settle(x, y) {
+ *         this.home = { x, y };
+ *         this.glide?.stop();
+ *         this.glide = new Tween(this.pos).to({ x, y }, { duration: 250 }).start();
+ *     }
+ *
+ *     draw(renderer) {
+ *         renderer.setColor("#f4f4f4");
+ *         renderer.fillRect(this.pos.x, this.pos.y, this.width, this.height);
+ *     }
+ * }
  */
 export class Draggable extends Renderable {
+	/** whether it is being dragged */
 	dragging: boolean;
+	/** the id of the pointer dragging it, `null` when there is none */
 	dragId: any;
+	/** where it was grabbed, from its own position */
 	grabOffset: Vector2d;
 	handlePointerMove!: (e: any) => void;
 	private handleRelease!: (e: Pointer) => void;
@@ -121,8 +163,10 @@ export class Draggable extends Renderable {
 	}
 
 	/**
-	 * Gets called when the user starts dragging the entity
-	 * @param e - the pointer event
+	 * Called when it is pressed, to pick it up. Override it to refuse: return
+	 * without calling `super.dragStart(e)`, and the press goes on to what lies
+	 * under it.
+	 * @param e - the pointer that pressed it
 	 * @returns false if the object is being dragged
 	 */
 	dragStart(e: any): boolean | undefined {
@@ -153,8 +197,9 @@ export class Draggable extends Renderable {
 	}
 
 	/**
-	 * Gets called when the user stops dragging the entity
-	 * @param _e - the triggering event
+	 * Called when it is let go, or when the browser took the pointer away. The
+	 * {@link DropTarget#drop} of a target it lies on may come before or after.
+	 * @param _e - the pointer that let it go
 	 * @returns false if the object stopped being dragged
 	 */
 	dragEnd(_e?: any): boolean | undefined {

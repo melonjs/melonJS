@@ -1682,6 +1682,7 @@ export default class Container extends Renderable {
 	 * @param {Renderable|Entity|Sprite|Collectable|Trigger|Draggable|DropTarget|NineSliceSprite|ImageLayer|ColorLayer|Light2d|UIBaseElement|UISpriteElement|UITextButton|Text|BitmapText} child -  Child to be moved
 	 */
 	moveUp(child) {
+		this._sortPending();
 		const childIndex = this.getChildIndex(child);
 		if (childIndex - 1 >= 0) {
 			// note : we use an inverted loop
@@ -1696,6 +1697,7 @@ export default class Container extends Renderable {
 	 * @param {Renderable|Entity|Sprite|Collectable|Trigger|Draggable|DropTarget|NineSliceSprite|ImageLayer|ColorLayer|Light2d|UIBaseElement|UISpriteElement|UITextButton|Text|BitmapText} child - Child to be moved
 	 */
 	moveDown(child) {
+		this._sortPending();
 		const childIndex = this.getChildIndex(child);
 		if (childIndex >= 0 && childIndex + 1 < this.getChildren().length) {
 			// note : we use an inverted loop
@@ -1719,6 +1721,7 @@ export default class Container extends Renderable {
 	 * @param {Renderable|Entity|Sprite|Collectable|Trigger|Draggable|DropTarget|NineSliceSprite|ImageLayer|ColorLayer|Light2d|UIBaseElement|UISpriteElement|UITextButton|Text|BitmapText} child - Child to be moved
 	 */
 	moveToTop(child) {
+		this._sortPending();
 		const childIndex = this.getChildIndex(child);
 		if (childIndex > 0) {
 			const children = this.getChildren();
@@ -1745,6 +1748,7 @@ export default class Container extends Renderable {
 	 * @param {Renderable|Entity|Sprite|Collectable|Trigger|Draggable|DropTarget|NineSliceSprite|ImageLayer|ColorLayer|Light2d|UIBaseElement|UISpriteElement|UITextButton|Text|BitmapText} child - Child to be moved
 	 */
 	moveToBottom(child) {
+		this._sortPending();
 		const childIndex = this.getChildIndex(child);
 		const children = this.getChildren();
 		if (childIndex >= 0 && childIndex < children.length - 1) {
@@ -1765,6 +1769,18 @@ export default class Container extends Renderable {
 			}
 			// mark the container as dirty
 			this.isDirty = true;
+		}
+	}
+
+	/**
+	 * Sort the children now if a sort is waiting for the next tick, as after
+	 * an `addChild`: until then the first one is not the one on top.
+	 * @ignore
+	 * @internal
+	 */
+	_sortPending() {
+		if (this.pendingSort !== null) {
+			this.sortNow();
 		}
 	}
 
