@@ -20,6 +20,9 @@
 - Loader: an MTL material without a name no longer changes the one before it, and a number left out keeps its default instead of `NaN` (thanks @garvit-pandia)
 - Loader: an OBJ file whose long lines are wrapped with a backslash, as Rhino can export, loads whole. Faces were missing (thanks @seifeddineamireche)
 - Loader: an OBJ file whose faces end with a slash, such as `f 1/ 2/ 3/`, shows its model. It was empty (thanks @garvit-pandia)
+- Draggable: a card is dropped once, and only if it was dragged, and `dragMove()` is called only during a drag (thanks @sikhunit10)
+- Draggable: a press on several that overlap, such as a pile of cards, picks up the top one only. It picked them all up
+- Draggable: it is let go wherever the pointer comes up. Under something drawn over it, or outside the canvas, it stayed stuck to the pointer
 - BitmapText: a text `.fnt` file loads without `padding`, with its values in any order, and keeps its decimals, as an XML one does
 - Text: a font size in `rem`, `%`, `cm` or any other CSS unit works. The text was not drawn (thanks @seifeddineamireche)
 - Loader: OBJ and MTL values the format makes optional are read: `map_Kd` with `-cc` or without a file (the model failed to load), `d -halo`, and `vt` with one number

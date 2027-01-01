@@ -1314,8 +1314,15 @@ class Slot extends DropTarget {
 }
 ```
 
-The drop is checked on the draggable's own pointer-up (`event.DRAGEND` comes
-from it), so the release has to land on the draggable itself.
+It is let go wherever the pointer comes up, also under something drawn over it
+or outside the canvas (20.27; before, the release had to land on the draggable
+itself, or it stayed stuck to the pointer).
+
+Of several that overlap, a press picks up the one on top, and nothing under it
+hears that press. One that must stay where it is, such as a card face down,
+overrides `dragStart` and returns without calling `super`: the press then goes
+on to what lies under it. A card sent back when no target takes it glides to its
+last place from `dragEnd`.
 
 ### `z` is container-local
 

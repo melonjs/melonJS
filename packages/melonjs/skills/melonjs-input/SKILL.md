@@ -340,11 +340,9 @@ more: it hands over the browser's coordinates, not the game's, and is easy to
 forget to remove.
 
 For plain drag-and-drop, `Draggable` / `DropTarget` already wire all of this up
-(`pointerdown` / `pointerup` / `pointercancel` regions plus a global
-`POINTERMOVE` listener) and emit `event.DRAGSTART` / `event.DRAGEND`, and
-follow the pointer under any camera, scrolled or zoomed. `DRAGEND` still
-originates from a region handler, so it only fires when the release lands on
-the draggable itself.
+and emit `event.DRAGSTART` / `event.DRAGEND`, and follow the pointer under any
+camera, scrolled or zoomed. The drag ends wherever the pointer comes up (20.27;
+before, only when the release landed on the draggable itself).
 
 ## Gamepad
 

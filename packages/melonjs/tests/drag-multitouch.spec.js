@@ -4,6 +4,8 @@ import {
 	boot,
 	Draggable,
 	DropTarget,
+	input,
+	Renderable,
 	UIBaseElement,
 	video,
 } from "../src/index.js";
@@ -153,6 +155,127 @@ describe("dragging with several fingers", () => {
 		expect(token.dragging).toBe(true);
 		send("pointerup", 2, 140, 140);
 		expect(dropped).toEqual([token]);
+		expect(token.dragging).toBe(false);
+	});
+
+	it("is dropped once when the finger dragging it lifts first", () => {
+		const dropped = [];
+		class Slot extends DropTarget {
+			drop(draggable) {
+				dropped.push(draggable);
+			}
+		}
+		add(new Slot(80, 80, 200, 200));
+		const token = add(new Draggable(100, 100, 50, 50));
+		send("pointerdown", 1, 110, 110);
+		send("pointerdown", 2, 140, 140);
+		send("pointerup", 2, 140, 140);
+		expect(dropped).toEqual([token]);
+		// the other finger was still on it, and drags nothing
+		send("pointerup", 1, 110, 110);
+		expect(dropped).toEqual([token]);
+	});
+
+	it("is not dropped with another one let go over it", () => {
+		const dropped = [];
+		class Slot extends DropTarget {
+			drop(draggable) {
+				dropped.push(draggable);
+			}
+		}
+		add(new Slot(200, 200, 200, 200));
+		const resting = add(new Draggable(220, 220, 50, 50));
+		const token = add(new Draggable(20, 20, 50, 50));
+		// a hover callback: the region is told of the release over it
+		input.registerPointerEvent("pointerenter", resting, () => {});
+		send("pointerdown", 1, 30, 30);
+		send("pointermove", 1, 235, 235);
+		send("pointerup", 1, 235, 235);
+		expect(dropped).toEqual([token]);
+		expect(at(resting)).toEqual([220, 220]);
+		input.releasePointerEvent("pointerenter", resting);
+	});
+
+	it("is not moved while nothing drags it", () => {
+		let moves = 0;
+		class Counted extends Draggable {
+			dragMove(e) {
+				moves++;
+				super.dragMove(e);
+			}
+		}
+		add(new Counted(100, 100, 50, 50));
+		send("pointermove", 1, 300, 300);
+		expect(moves).toBe(0);
+		send("pointerdown", 1, 110, 110);
+		send("pointermove", 1, 120, 120);
+		send("pointerup", 1, 120, 120);
+		expect(moves).toBe(1);
+		send("pointermove", 1, 300, 300);
+		expect(moves).toBe(1);
+	});
+
+	it("is picked up alone from a pile", () => {
+		const low = add(new Draggable(100, 100, 50, 50));
+		const top = add(new Draggable(110, 110, 50, 50));
+		send("pointerdown", 1, 130, 130);
+		expect([low.dragging, top.dragging]).toEqual([false, true]);
+		send("pointermove", 1, 330, 330);
+		expect(at(low)).toEqual([100, 100]);
+		expect(at(top)).toEqual([310, 310]);
+		send("pointerup", 1, 330, 330);
+	});
+
+	it("lets the press go to the one under it when it is not picked up", () => {
+		class Locked extends Draggable {
+			dragStart() {
+				return undefined;
+			}
+		}
+		const low = add(new Draggable(100, 100, 50, 50));
+		const top = add(new Locked(110, 110, 50, 50));
+		send("pointerdown", 1, 130, 130);
+		expect([low.dragging, top.dragging]).toEqual([true, false]);
+		send("pointerup", 1, 130, 130);
+	});
+
+	it("is let go under something drawn over it", () => {
+		const dropped = [];
+		class Slot extends DropTarget {
+			drop(draggable) {
+				dropped.push(draggable);
+			}
+		}
+		add(new Slot(300, 300, 200, 200));
+		const token = add(new Draggable(100, 100, 50, 50));
+		const cover = add(new Renderable(300, 300, 200, 200));
+		cover.isKinematic = false;
+		for (const type of ["pointermove", "pointerup"]) {
+			input.registerPointerEvent(type, cover, () => {
+				return false;
+			});
+		}
+		send("pointerdown", 1, 110, 110);
+		send("pointermove", 1, 350, 350);
+		send("pointerup", 1, 350, 350);
+		expect(token.dragging).toBe(false);
+		expect(dropped).toEqual([token]);
+		for (const type of ["pointermove", "pointerup"]) {
+			input.releasePointerEvent(type, cover);
+		}
+	});
+
+	it("is let go outside the canvas", () => {
+		const token = add(new Draggable(100, 100, 50, 50));
+		send("pointerdown", 1, 110, 110);
+		globalThis.dispatchEvent(
+			new PointerEvent("pointerup", {
+				clientX: -50,
+				clientY: -50,
+				pointerId: 1,
+				pointerType: "touch",
+			}),
+		);
 		expect(token.dragging).toBe(false);
 	});
 });
