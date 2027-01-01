@@ -1,6 +1,6 @@
 ---
 name: melonjs-platforms
-description: "Use this skill when a melonJS game runs somewhere other than a plain browser tab: a game portal (YouTube Playables, Facebook Instant Games, Poki, CrazyGames), a mini-game runtime (WeChat Mini Games), a native app wrapper (Capacitor, Cordova), or a runtime with no DOM (nx.js on the Nintendo Switch, a Web Worker). Covers a portal's SDK, handing pausing to the platform (device.setFocusEvents versus the pauseOnBlur / stopOnBlur flags), saving to its cloud (save.createCloudStorage, save.setStorage), following its mute, pausing for its ads, its loading and ready signals, a frame with no size yet, and the canvas setting with no page. Triggers on: YouTube Playables, ytgame, firstFrameReady, gameReady, Facebook Instant Games, FBInstant, Messenger, startGameAsync, Poki, PokiSDK, commercialBreak, CrazyGames, requestAd, WeChat mini game, wx, weapp-adapter, Capacitor, Cordova, iOS, Android, nx.js, Nintendo Switch, Web Worker, OffscreenCanvas, no DOM, game portal, cloud save, setFocusEvents, createCloudStorage."
+description: "Use this skill when a melonJS game runs somewhere other than a plain browser tab: a game portal (YouTube Playables, Facebook Instant Games, Snapchat Web Lenses, Poki, CrazyGames), a mini-game runtime (WeChat Mini Games), a native app wrapper (Capacitor, Cordova), or a runtime with no DOM (nx.js on the Nintendo Switch, a Web Worker). Covers a portal's SDK, handing pausing to the platform (device.setFocusEvents versus the pauseOnBlur / stopOnBlur flags), saving to its cloud (save.createCloudStorage, save.setStorage), following its mute, pausing for its ads, its ready signals, a frame with no size yet, and running with no page. Triggers on: YouTube Playables, ytgame, firstFrameReady, gameReady, Facebook Instant Games, FBInstant, startGameAsync, Snapchat, Web Lens, Poki, PokiSDK, commercialBreak, CrazyGames, requestAd, WeChat mini game, wx, weapp-adapter, Capacitor, Cordova, iOS, Android, nx.js, Nintendo Switch, Web Worker, OffscreenCanvas, no DOM, game portal, cloud save, setFocusEvents, createCloudStorage."
 license: MIT
 ---
 
@@ -12,6 +12,7 @@ A melonJS game is a web page, so it runs anywhere a browser does. Beyond that:
 |---|---|---|---|
 | YouTube Playables | game portal (SDK) | 20.15+ for the integration below | [YouTube Playables](#youtube-playables) |
 | Facebook Instant Games | game portal (SDK), also reached from Messenger | 20.15+ for the integration below | [Facebook Instant Games](#facebook-instant-games) |
+| Snapchat (Web Lenses, beta) | games in the Snapchat app, from an uploaded zip | 20.15+ | [Snapchat](#snapchat) |
 | Poki | game portal (SDK) | 20.15+ | [Poki](#poki) |
 | CrazyGames | game portal (SDK) | 20.15+ for `save.setStorage()` | [CrazyGames](#crazygames) |
 | WeChat Mini Games | mini-game runtime; WeChat's adapter stands in for the DOM | 20.15+ | [WeChat Mini Games](#wechat-mini-games) |
@@ -30,6 +31,8 @@ handed over the same way on every platform.
 
 A portal's SDK is a script it hosts. Load it in `index.html` **before** the
 game, from the portal's URL. Never bundle it: portals reject bundles that do.
+Snapchat is the one exception: a Lens has no network, so its SDK is an npm
+package bundled with the game.
 
 ### Pausing: who reports it, and what the game does
 
@@ -69,7 +72,7 @@ Two ways to get this wrong:
 `save` writes to `localStorage` by default. `save.setStorage()` points it
 elsewhere, and the game keeps using `save` as usual:
 
-- A **cloud save** (YouTube, Facebook) loads and saves asynchronously, in one
+- A **cloud save** (YouTube, Facebook, Snapchat) loads and saves asynchronously, in one
   piece. Load it before the game reads `save`, then hand it over through
   `save.createCloudStorage({ data, write })`. It holds the items in memory,
   saves the changes made together in one `write()`, one write at a time with
@@ -240,6 +243,65 @@ state.change(state.PLAY, true);
 - Real tests run in Facebook's player:
   `https://www.facebook.com/embed/instantgames/APP_ID/player?game_url=https://localhost:8080`,
   served over HTTPS, logged in with a role on the app.
+
+## Snapchat
+
+Snapchat plays web games as Web Lenses (beta): a zip uploaded to My Lenses
+(<https://my-lenses.snapchat.com/>), reviewed, then opened in the app. SDK:
+`npm install @snap/web-lens-api`, **bundled in the game**. Outside Snapchat it
+answers with canned data, so the game runs in any browser; an older app may lack
+a feature, so ask `snapchat.isSupported(name)` after `init()`.
+
+```js
+import snapchat from "@snap/web-lens-api";
+
+async function connect() {
+    try {
+        await snapchat.init();
+        if (!snapchat.isSupported("storage")) {
+            return;
+        }
+        // localStorage is empty at each launch: read the save before writing one
+        const { found, value } = await snapchat.storage.get("save");
+        const cloud = save.createCloudStorage({
+            data: found ? value : undefined,
+            write: (items) => snapchat.storage.set("save", items),
+        });
+        save.setStorage(cloud);
+        event.on(event.BLUR, () => cloud.flush());
+    } catch (error) {
+        console.warn("the save could not be read", error);   // play without one
+    }
+}
+
+// always 720 wide, as high as the phone makes it
+const app = new Application(720, 1280, { parent: "screen", scaleMethod: "flex-height" });
+await app.init();
+audio.init("mp3");
+await Promise.all([connect(), loader.preload(resources)]);
+```
+
+- **No network**: every script, font and asset is in the zip, with relative
+  paths (`base: ""` in Vite). Zip the inside of `dist/`: `index.html` at the
+  root, 1 MB at most, 8 MB in all.
+- `.mp3` sounds and `.mp4` videos only: other media are served as plain binary.
+  `audio.tone()` / `audio.noise()` cost nothing of the 8 MB (`melonjs-audio`).
+- Portrait, full screen, touch. No camera, microphone, motion sensors or
+  geolocation. Place things from `app.viewport.height`, not the 1280 asked for.
+- **Snapchat's buttons cover the top**, lower than the notch. Set
+  `viewport-fit=cover` in the viewport meta, copy `env(safe-area-inset-top)` into
+  a CSS custom property (`:root { --inset-top: env(safe-area-inset-top, 0px) }`),
+  read it with `getComputedStyle`, and multiply by
+  `app.viewport.height / canvas.clientHeight` for game pixels. It is 0 in a
+  desktop browser: set the property to `120px` to see the layout.
+- Keep melonJS's own pause on blur: no `setFocusEvents(false)`.
+- Save: 32 KiB per value, 100 KiB in all.
+- `snapchat.leaderboards.submitScore({ score })` takes an integer;
+  `leaderboards.show()`; `haptics.impact("light" | "medium" | "heavy")`. All
+  return promises that can reject: catch them.
+
+Checked against Snapchat's documentation, and with a small game in a browser
+under a Lens's restrictions; not yet inside Snapchat.
 
 ## Poki
 
@@ -489,6 +551,8 @@ to work, not a test on Switch hardware.
 | `Cannot read properties of null (reading 'getItem')` at boot in a sandboxed frame (YouTube's Test Suite) | `localStorage` is `null` there; fixed in melonJS 20.15 |
 | a cloud save comes back with the defaults | read before it loaded: await the platform's load, then `save.createCloudStorage()` |
 | `PENDING_REQUEST` from Facebook's `setDataAsync()` | a hand-written storage saving on every change; `save.createCloudStorage()` saves one at a time |
+| the save is empty at each launch in Snapchat | `localStorage` is cleared there: `snapchat.storage` through `save.createCloudStorage()` |
+| the score is under Snapchat's buttons, or the safe area is always 0 | place the HUD below `env(safe-area-inset-top)`, which needs `viewport-fit=cover` |
 | `FBInstant.player.getName is not a function` | removed in Instant Games SDK 8.0 |
 | an Instant Game run locally stays on a blank page | `initializeAsync()` never resolves outside Facebook: use a local stand-in when `window.self === window.top` |
 | YouTube's Test Suite fails "filenames must only contain supported characters" | a dev server's internal files: test the production build |
