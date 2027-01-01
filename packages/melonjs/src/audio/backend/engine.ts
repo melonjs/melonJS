@@ -1,4 +1,5 @@
 // Import helper functions directly for better tree-shaking
+import { clamp } from "../../math/math.ts";
 import { hasDOM } from "../../system/dom.ts";
 import { AudioContextOwner } from "../context.ts";
 import type { AudioChannel } from "../types.ts";
@@ -32,6 +33,23 @@ const AUDIO_FORMATS = [
 	"flac",
 ];
 
+/**
+ * A sound made in code, by `tone` or `noise`: the engine has no voice for it,
+ * but must not put the context to sleep under it.
+ * @ignore
+ * @internal
+ */
+export interface GeneratedVoice {
+	/** it has no end, and plays until it is stopped */
+	readonly held: boolean;
+	readonly paused: boolean;
+	stop(): void;
+	pause(by: string): void;
+	resume(by: string): void;
+	/** take it down at once, heard or not */
+	end(): void;
+}
+
 export class AudioEngine {
 	/**
 	 * @ignore
@@ -50,6 +68,12 @@ export class AudioEngine {
 	 */
 	_codecs: Record<string, boolean> = {};
 	sounds: Sound[] = [];
+	/**
+	 * the sounds made in code that are not over
+	 * @ignore
+	 * @internal
+	 */
+	readonly _generated: Set<GeneratedVoice> = new Set();
 	/**
 	 * @ignore
 	 * @internal
@@ -192,11 +216,16 @@ export class AudioEngine {
 	}
 
 	/**
-	 * Set the volume of one channel, under the master one.
+	 * Set the volume of one channel, under the master one. What is not a number
+	 * is ignored, as the master one does.
 	 * @ignore
 	 * @internal
 	 */
-	setChannelVolume(channel: AudioChannel, volume: number): void {
+	setChannelVolume(channel: AudioChannel, value: number): void {
+		const volume = clamp(parseFloat(String(value)), 0, 1);
+		if (Number.isNaN(volume)) {
+			return;
+		}
 		this._channelVolumes[channel] = volume;
 		if (this.ensureContext() && this._channelGains) {
 			this._channelGains[channel].gain.setValueAtTime(
@@ -284,6 +313,10 @@ export class AudioEngine {
 			void this.ctx.close();
 			this.ctx = null;
 			this.contextOwner.detach();
+			// they were on the context just closed
+			for (const voice of [...this._generated]) {
+				voice.end();
+			}
 			this.ensureContext();
 		}
 
@@ -701,6 +734,12 @@ export class AudioEngine {
 						return;
 					}
 				}
+			}
+		}
+
+		for (const voice of this._generated) {
+			if (!voice.paused) {
+				return;
 			}
 		}
 

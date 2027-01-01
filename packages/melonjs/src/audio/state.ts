@@ -13,9 +13,10 @@
  */
 
 import { audioEngine } from "./backend/core.ts";
+import type { GeneratedVoice } from "./backend/engine.ts";
 import { failureOf } from "./backend/errors.ts";
 import type { SpatialSound } from "./backend/spatial.ts";
-import type { AudioChannel } from "./types.ts";
+import type { AudioChannel, TrackOptions } from "./types.ts";
 
 /**
  * Whether to stop on an audio loading error.
@@ -64,6 +65,8 @@ export function setStopOnAudioError(value: boolean): void {
  *   while the clip is loading or the context is still locked, and a queued
  *   group stop resolves its ids when it finally runs, by which point the
  *   replacement voice is among them and gets stopped too.
+ * - `currentTrackOptions` — what `playTrack` was given, to start the track
+ *   again when its voice is gone.
  * - `retryCounters` — per-sound retry counters for `soundLoadError`'s
  *   back-off, keyed by sound name (a single shared counter let parallel
  *   loads steal each other's retry budget).
@@ -75,6 +78,7 @@ export const state = {
 	tracks: {} as Record<string, SpatialSound | undefined>,
 	currentTrackId: null as string | null,
 	currentTrackVoiceId: undefined as number | undefined,
+	currentTrackOptions: {} as TrackOptions,
 	retryCounters: {} as Record<string, number>,
 	audioExts: [] as string[],
 };
@@ -326,6 +330,25 @@ export function resumeAudioContext(): void {
 	// and left the engine's own state behind: one context, two owners, and
 	// only one of them keeping the books.
 	audioEngine.contextOwner.requestResume();
+}
+
+/**
+ * The sounds made in code that are not over. The context is kept awake while
+ * one that is not paused is in it.
+ * @ignore
+ * @internal
+ */
+export function getGeneratedVoices(): Set<GeneratedVoice> {
+	return audioEngine._generated;
+}
+
+/**
+ * Let the context go to sleep after a while, if nothing plays any more.
+ * @ignore
+ * @internal
+ */
+export function sleepWhenIdle(): void {
+	audioEngine._autoSuspend();
 }
 
 /**

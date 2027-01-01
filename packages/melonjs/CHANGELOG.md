@@ -13,6 +13,8 @@
 - Sprite, Sprite3d: `pause()` in an animation callback holds that frame, also in a long tick, and `stop()` goes back to the first one. The animation went on, or held its last frame (thanks @Andres-devp)
 - Loader: an SVG image loads from a data URI, a `blob:` url or an address without `.svg` (thanks @Andres-devp)
 - Loader: a video that failed to load is fetched again the next time. It counted as loaded, and never played; `getVideo()` now gives `null` for it (thanks @Andres-devp)
+- Audio: the `rate` of a streamed clip changes its pitch with its speed, as it does for any other clip. Only the speed changed
+- Audio: `resumeTrack()` after the clip was stopped plays it as `playTrack()` did, in a loop and at its volume. It played once, at full volume
 - Audio, Loader: a sound that failed to load is fetched again the next time. It counted as loaded, and stayed silent (thanks @Andres-devp)
 - Loader: an MTL color given as one number, such as `Kd 0.8`, is that gray. It came out red, or black on Canvas (thanks @seifeddineamireche)
 - Loader: an MTL material without a name no longer changes the one before it, and a number left out keeps its default instead of `NaN` (thanks @garvit-pandia)

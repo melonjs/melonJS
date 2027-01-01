@@ -49,6 +49,11 @@ describe("the volumes of the music and of the effects", () => {
 		expect(audio.getVolume("music")).toBe(1);
 		audio.setVolume(-1, "effects");
 		expect(audio.getVolume("effects")).toBe(0);
+		// what is not a number changes nothing
+		audio.setVolume(0.5, "music");
+		audio.setVolume(Number.NaN, "music");
+		audio.setVolume(undefined, "music");
+		expect(audio.getVolume("music")).toBe(0.5);
 	});
 
 	it("refuses a channel that does not exist", () => {
@@ -121,6 +126,37 @@ describe("the volumes of the music and of the effects", () => {
 		audio.resumeTrack();
 		await settle();
 		expectLevel(level(), AMPLITUDE * 0.25);
+	});
+
+	it("starts a track again as it was, next to a paused effect of its clip", async () => {
+		await loadClip("ch-both");
+		audio.playTrack("ch-both", 0.5);
+		await settle();
+		audio.stop("ch-both");
+		const effect = audio.play("ch-both", { loop: true, sprite: "__default" });
+		await settle();
+		audio.pause("ch-both", effect);
+		audio.resumeTrack();
+		await settle();
+		const sound = getSoundOrThrow("ch-both");
+		expect(sound._soundById(effect)._paused).toBe(true);
+		expect(sound._soundById(effect)._channel).toBe("effects");
+		expectLevel(level(), AMPLITUDE * 0.5);
+		// and it is the track from there on
+		audio.pauseTrack();
+		await settle();
+		expectLevel(level(), 0);
+		audio.resumeTrack();
+		await settle();
+		expectLevel(level(), AMPLITUDE * 0.5);
+	});
+
+	it("changes the pitch of a streamed clip with its rate", async () => {
+		await loadClip("ch-pitch", { stream: true });
+		const id = audio.play("ch-pitch", { rate: 1.5 });
+		const element = getSoundOrThrow("ch-pitch")._soundById(id)._node;
+		expect(element).toBeInstanceOf(HTMLAudioElement);
+		expect(element.preservesPitch).toBe(false);
 	});
 
 	it("applies to streamed clips, which have no gain node", async () => {

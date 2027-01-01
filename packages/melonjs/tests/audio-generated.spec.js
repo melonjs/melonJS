@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { audioEngine } from "../src/audio/backend/core.ts";
 import { audio } from "../src/index.js";
 import { render } from "./helpers/audio-render.js";
 
@@ -10,7 +11,9 @@ import { render } from "./helpers/audio-render.js";
 describe("generated sounds", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
-		audio.stop();
+		for (const voice of [...audioEngine._generated]) {
+			voice.end();
+		}
 		audio.setVolume(1);
 		audio.setVolume(1, "effects");
 		audio.setVolume(1, "music");
@@ -67,6 +70,35 @@ describe("generated sounds", () => {
 			});
 			near(peak(0, 0.1), 0.5, 0.03);
 			expect(peak(0.13, 0.5)).toBe(0);
+		});
+
+		it("fades a held note in, however its length rounds", async () => {
+			const count = 300;
+			const length = (i) => {
+				return 0.01 + i * 0.00001;
+			};
+			const { peak } = await render(count * 0.02, () => {
+				for (let i = 0; i < count; i++) {
+					// the first half of a square this low: its level is the envelope
+					audio.tone({
+						freq: 20,
+						wave: "square",
+						duration: length(i),
+						delay: i * 0.02,
+						gain: 0.5,
+						attack: 1,
+						sustain: 1,
+						release: 1,
+					});
+				}
+			});
+			// the attack is the first half of each, and not skipped
+			for (let i = 0; i < count; i++) {
+				const start = i * 0.02;
+				expect(
+					peak(start + length(i) * 0.3, start + length(i) * 0.4),
+				).toBeGreaterThan(0.25);
+			}
 		});
 
 		it("holds a noise too, and one held at 0 is silent", async () => {
@@ -215,6 +247,77 @@ describe("generated sounds", () => {
 			near(peak(1.02, 1.5), 0.5);
 		});
 
+		// what a pause of 1 s, `after` it was started, does to a sound
+		const paused = async (after, options) => {
+			const { peak } = await render(4, () => {
+				audio.tone({
+					freq: 1000,
+					duration: Infinity,
+					gain: 0.5,
+					...options,
+				});
+			}, [
+				[
+					after,
+					() => {
+						audio.pauseAll();
+					},
+				],
+				[
+					after + 1,
+					() => {
+						audio.resumeAll();
+					},
+				],
+			]);
+			return peak;
+		};
+
+		it("holds its delay too", async () => {
+			const peak = await paused(0.5, { delay: 1 });
+			expect(peak(0, 1.98)).toBe(0);
+			near(peak(2.02, 2.2), 0.5);
+		});
+
+		it("goes on with its attack from where it was", async () => {
+			const peak = await paused(0.5, { attack: 1 });
+			near(peak(0.48, 0.5), 0.25, 0.02);
+			expect(peak(0.52, 1.49)).toBe(0);
+			near(peak(1.52, 1.54), 0.27, 0.02);
+			near(peak(1.98, 2.02), 0.5, 0.02);
+		});
+
+		it("goes on with its decay from where it was", async () => {
+			const peak = await paused(0.5, { attack: 0.001, decay: 1, sustain: 0.1 });
+			near(peak(0.48, 0.5), 0.161, 0.01);
+			near(peak(1.52, 1.54), 0.151, 0.01);
+			near(peak(2.1, 2.5), 0.05);
+		});
+
+		it("fades one stopped while it is being paused", async () => {
+			let sound;
+			const { left, peak } = await render(1, () => {
+				sound = audio.tone({ freq: 100, duration: Infinity, gain: 0.5 });
+			}, [
+				[
+					// near the top of the wave, once rounded up to 128 samples
+					0.5015,
+					() => {
+						audio.pauseAll();
+						sound.stop();
+						audio.resumeAll();
+					},
+				],
+			]);
+			expect(sound.playing).toBe(false);
+			expect(peak(0.52, 1)).toBe(0);
+			let jump = 0;
+			for (let i = 1; i < left.length; i++) {
+				jump = Math.max(jump, Math.abs(left[i] - left[i - 1]));
+			}
+			expect(jump).toBeLessThan(0.01);
+		});
+
 		it("does not bring back one stopped meanwhile", async () => {
 			let sound;
 			const { peak } = await render(1.5, () => {
@@ -240,6 +343,60 @@ describe("generated sounds", () => {
 				],
 			]);
 			expect(peak(0.52, 1.5)).toBe(0);
+		});
+	});
+
+	describe("the context", () => {
+		const sleeps = (start) => {
+			const { ctx, state } = audioEngine;
+			const suspend = vi.spyOn(ctx, "suspend").mockResolvedValue();
+			suspend.mockClear();
+			vi.spyOn(ctx, "resume").mockResolvedValue();
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+			try {
+				start();
+				audioEngine._autoSuspend();
+				vi.advanceTimersByTime(31000);
+				return suspend.mock.calls.length > 0;
+			} finally {
+				vi.useRealTimers();
+				audioEngine.state = state;
+			}
+		};
+
+		it("is kept awake by a sound that plays, and no more once it is paused or stopped", () => {
+			audio.getAudioContext();
+			let sound;
+			expect(
+				sleeps(() => {
+					sound = audio.tone({ freq: 440, duration: Infinity, gain: 0 });
+				}),
+			).toBe(false);
+			expect(
+				sleeps(() => {
+					audio.pauseAll();
+				}),
+			).toBe(true);
+			expect(
+				sleeps(() => {
+					audio.resumeAll();
+				}),
+			).toBe(false);
+			expect(
+				sleeps(() => {
+					audio.pauseAll();
+					sound.stop();
+					audio.resumeAll();
+				}),
+			).toBe(true);
+		});
+
+		it("takes its sounds with it when it is replaced", () => {
+			const sound = audio.noise({ duration: Infinity, gain: 0 });
+			expect(sound.playing).toBe(true);
+			audioEngine.unload();
+			expect(sound.playing).toBe(false);
+			expect(audioEngine._generated.size).toBe(0);
 		});
 	});
 
@@ -338,8 +495,9 @@ describe("generated sounds", () => {
 			near(await pitchAt(1, { pitchVariation: 0.1 }), 484, 0.5);
 		});
 
-		it("leaves a tone without it alone", async () => {
+		it("leaves a tone without it alone, and the game's random numbers", async () => {
 			near(await pitchAt(1), 440, 0.5);
+			expect(Math.random).not.toHaveBeenCalled();
 		});
 	});
 

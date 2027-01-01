@@ -18,7 +18,6 @@
  * helpers, plus the barrel re-exports that compose the namespace.
  */
 
-import { clamp } from "../math/math.ts";
 import { pauseVoices, play, resumeVoice } from "./playback.ts";
 import { releaseSpatialClip } from "./spatial.ts";
 import {
@@ -226,6 +225,7 @@ export function playTrack(
 	getSoundOrThrow(sound_name)._soundById(id)?.setChannel("music");
 	audioState.currentTrackId = sound_name;
 	audioState.currentTrackVoiceId = id;
+	audioState.currentTrackOptions = options;
 
 	if (previousName !== null && previousVoice !== undefined) {
 		audioState.tracks[previousName]?.stop(previousVoice);
@@ -294,11 +294,10 @@ export function resumeTrack(): void {
 	// second copy of it.
 	if (id === undefined || !resumeVoice(sound, id)) {
 		// no voice of the track left to resume (its clip was stopped): start
-		// the clip, which is what this has always done with nothing paused
-		const started = sound.play();
-		if (started !== null) {
-			sound._soundById(started)?.setChannel("music");
-		}
+		// it again as it was played. A bare play() could resume an effect of
+		// the same clip instead
+		audioState.currentTrackVoiceId = undefined;
+		playTrack(audioState.currentTrackId, audioState.currentTrackOptions);
 	}
 }
 
@@ -333,7 +332,7 @@ export function setVolume(volume: number, channel?: AudioChannel): void {
 	if (channel === undefined) {
 		setGlobalVolume(volume);
 	} else {
-		setChannelVolume(checkChannel(channel), clamp(volume, 0, 1));
+		setChannelVolume(checkChannel(channel), volume);
 	}
 }
 

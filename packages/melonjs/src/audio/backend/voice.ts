@@ -178,6 +178,9 @@ export class Voice {
 			}
 		} else if (!audioEngine.noAudio) {
 			this._node = audioEngine._obtainHtml5Audio();
+			// the rate moves the pitch too, as it does for a decoded clip: an
+			// element keeps the pitch unless told otherwise
+			this._node.preservesPitch = false;
 
 			this._errorFn = this._errorListener.bind(this);
 			this._node.addEventListener("error", this._errorFn, false);

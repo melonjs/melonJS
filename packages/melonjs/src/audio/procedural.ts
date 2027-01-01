@@ -13,10 +13,13 @@
  */
 
 import { clamp } from "../math/math.ts";
+import type { GeneratedVoice } from "./backend/engine.ts";
 import {
 	getAudioContext,
 	getEffectsOutput,
+	getGeneratedVoices,
 	resumeAudioContext,
+	sleepWhenIdle,
 } from "./state.ts";
 import type {
 	GeneratedSound,
@@ -41,7 +44,10 @@ const PAUSE_FADE = 0.01;
  * @internal
  */
 export function vary(value: number, variation: number): number {
-	return value * (1 + (Math.random() * 2 - 1) * variation);
+	// with none, no random number is drawn: a seeded game counts on them
+	return variation === 0
+		? value
+		: value * (1 + (Math.random() * 2 - 1) * variation);
 }
 
 /**
@@ -63,6 +69,54 @@ function rampGain(
 	}
 }
 
+/** the shape of a sound that is held, in seconds and in gain */
+interface HeldShape {
+	gain: number;
+	attack: number;
+	decay: number;
+	level: number;
+}
+
+/**
+ * Write the attack and the decay of a held sound that started at `t0`, from
+ * `now` on: from the start of it, or from where it was paused.
+ * @ignore
+ * @internal
+ */
+function scheduleHeld(
+	param: AudioParam,
+	{ gain, attack, decay, level }: HeldShape,
+	t0: number,
+	now: number,
+): void {
+	const position = now - t0;
+	if (position >= attack + decay) {
+		param.setValueAtTime(level, now);
+		return;
+	}
+	if (position >= attack) {
+		// in the decay, somewhere along its curve
+		const k = (position - attack) / decay;
+		const value =
+			gain > SILENCE
+				? gain * (Math.max(SILENCE, level) / gain) ** k
+				: gain + (level - gain) * k;
+		param.setValueAtTime(value, now);
+		rampGain(param, value, level, t0 + attack + decay);
+		return;
+	}
+	if (position > 0) {
+		param.setValueAtTime((gain * position) / attack, now);
+	} else {
+		param.setValueAtTime(0, now);
+		param.setValueAtTime(0, t0);
+	}
+	param.linearRampToValueAtTime(gain, t0 + attack);
+	if (decay > 0) {
+		rampGain(param, gain, level, t0 + attack + decay);
+	}
+}
+
 /**
  * Build the gain envelope of a sound: how loud it is from its start to its
  * end.
@@ -70,6 +124,7 @@ function rampGain(
  * Without `sustain`, a linear attack and a decay over all the rest. With it,
  * or with no end, the attack, a decay to that level, the level held, and the
  * release.
+ * @returns the gain, and the shape of a sound that is held
  * @ignore
  * @internal
  */
@@ -78,20 +133,20 @@ function buildEnvelope(
 	t0: number,
 	duration: number,
 	opts: ToneOptions | NoiseOptions,
-): GainNode {
+): { env: GainNode; shape?: HeldShape } {
 	const { gain = 0.1, attack = 0.005, decay = 0.1, release = 0.02 } = opts;
 	const env = ctx.createGain();
 	const param = env.gain;
-	param.setValueAtTime(0, t0);
 
 	if (opts.sustain === undefined && duration !== Infinity) {
 		// Clamp attack to `[0.001, duration / 2]`. For very short durations
 		// (< 2 ms) the range is degenerate — the upper bound wins so the
 		// envelope still fits inside the playback window.
 		const atk = Math.min(duration / 2, Math.max(0.001, attack));
+		param.setValueAtTime(0, t0);
 		param.linearRampToValueAtTime(gain, t0 + atk);
 		rampGain(param, gain, 0, t0 + duration);
-		return env;
+		return { env };
 	}
 
 	const sustain = clamp(opts.sustain ?? 1, 0, 1);
@@ -104,16 +159,18 @@ function buildEnvelope(
 		dec *= duration / needed;
 		rel *= duration / needed;
 	}
-	const level = gain * sustain;
-	param.linearRampToValueAtTime(gain, t0 + atk);
-	if (dec > 0) {
-		rampGain(param, gain, level, t0 + atk + dec);
-	}
+	const shape = { gain, attack: atk, decay: dec, level: gain * sustain };
+	scheduleHeld(param, shape, t0, t0);
 	if (duration !== Infinity) {
-		param.setValueAtTime(level, t0 + duration - rel);
-		rampGain(param, level, 0, t0 + duration);
+		// never before the end of what comes first, by a rounding: that ramp
+		// would then be skipped
+		param.setValueAtTime(
+			shape.level,
+			Math.max(t0 + atk + dec, t0 + duration - rel),
+		);
+		rampGain(param, shape.level, 0, t0 + duration);
 	}
-	return env;
+	return { env, shape };
 }
 
 /**
@@ -146,42 +203,56 @@ function buildFilter(
 	return biquad;
 }
 
-/** the sounds with no end that play: `stop()` and `pauseAll()` reach them */
-const held = new Set<PlayingSound>();
-
 /**
  * A sound that was started: its sources, and what they go through on their
- * way out, `sources -> chain[0] -> ... -> the effects volume`.
+ * way out, `sources -> envelope -> ... -> gate -> the effects volume`.
  * @ignore
  * @internal
  */
-class PlayingSound implements GeneratedSound {
+class PlayingSound implements GeneratedSound, GeneratedVoice {
+	readonly held: boolean;
+	playing = true;
 	private readonly ctx: AudioContext;
 	private readonly sources: AudioScheduledSourceNode[];
-	private readonly chain: AudioNode[];
-	// the last of the chain, its gain left at 1 until the sound is stopped or
-	// paused: the envelope's own is a schedule already written
+	private readonly nodes: AudioNode[];
+	private readonly envelope: AudioParam;
+	private readonly shape: HeldShape | undefined;
+	// the last one, at 1 until the sound is stopped or paused
 	private readonly gate: GainNode;
-	private readonly startTime: number;
+	// where the gate goes, from when, and for how long: what a gain is at a
+	// given time cannot be read back in every browser
+	private from = 1;
+	private to = 1;
+	private since = 0;
+	private over = 0;
+	private startTime: number;
 	private readonly release: number;
 	private sounding: number;
 	private readonly pausedBy = new Set<string>();
-	playing = true;
+	private pausedAt = 0;
 
 	constructor(
 		ctx: AudioContext,
 		sources: AudioScheduledSourceNode[],
-		chain: AudioNode[],
+		filter: AudioNode | undefined,
 		t0: number,
 		duration: number,
 		opts: ToneOptions | NoiseOptions,
 	) {
 		this.ctx = ctx;
+		this.held = duration === Infinity;
 		this.sources = sources;
 		this.sounding = sources.length;
 		this.startTime = t0;
 		this.release = Math.max(0.001, opts.release ?? 0.02);
 
+		const { env, shape } = buildEnvelope(ctx, t0, duration, opts);
+		this.envelope = env.gain;
+		this.shape = shape;
+		const chain: AudioNode[] = [env];
+		if (filter !== undefined) {
+			chain.push(filter);
+		}
 		const pan = clamp(opts.pan ?? 0, -1, 1);
 		if (pan !== 0) {
 			const panner = ctx.createStereoPanner();
@@ -190,16 +261,16 @@ class PlayingSound implements GeneratedSound {
 		}
 		this.gate = ctx.createGain();
 		chain.push(this.gate);
-		this.chain = chain;
 		for (let i = 1; i < chain.length; i++) {
 			chain[i - 1].connect(chain[i]);
 		}
 		// the effects volume, and the master one after it, so that `setVolume`
 		// and `muteAll` apply
 		this.gate.connect(getEffectsOutput() ?? ctx.destination);
+		this.nodes = [...sources, ...chain];
 
 		for (const source of sources) {
-			source.connect(chain[0]);
+			source.connect(env);
 			source.onended = () => {
 				// the last of them takes the rest down
 				if (--this.sounding === 0) {
@@ -207,15 +278,17 @@ class PlayingSound implements GeneratedSound {
 				}
 			};
 			source.start(t0);
-			if (duration !== Infinity) {
+			if (!this.held) {
 				// Small tail so the exponential ramp has room to settle
 				// before the node is torn down.
 				source.stop(t0 + duration + 0.02);
 			}
 		}
-		if (duration === Infinity) {
-			held.add(this);
-		}
+		getGeneratedVoices().add(this);
+	}
+
+	get paused(): boolean {
+		return this.pausedBy.size > 0;
 	}
 
 	stop(): void {
@@ -223,48 +296,81 @@ class PlayingSound implements GeneratedSound {
 			return;
 		}
 		const now = this.ctx.currentTime;
-		if (now < this.startTime || this.pausedBy.size > 0) {
+		if (now < this.startTime || (this.paused && this.gateAt(now) === 0)) {
 			// not heard yet, or not any more: there is nothing to fade
-			for (const source of this.sources) {
-				source.stop();
-			}
 			this.end();
 			return;
 		}
 		this.playing = false;
-		held.delete(this);
-		this.fade(0, this.release);
+		// one being paused is fading out already
+		const end = this.paused ? this.since + this.over : now + this.release;
+		if (!this.paused) {
+			this.fade(0, this.release);
+		}
 		for (const source of this.sources) {
-			source.stop(now + this.release);
+			source.stop(end);
 		}
 	}
 
 	pause(by: string): void {
+		if (!this.playing) {
+			return;
+		}
+		if (!this.paused) {
+			this.pausedAt = this.ctx.currentTime;
+			this.fade(0, PAUSE_FADE);
+		}
 		this.pausedBy.add(by);
-		this.fade(0, PAUSE_FADE);
+		sleepWhenIdle();
 	}
 
 	resume(by: string): void {
-		if (this.pausedBy.delete(by) && this.pausedBy.size === 0) {
-			this.fade(1, PAUSE_FADE);
+		if (!this.playing || !this.pausedBy.delete(by) || this.paused) {
+			return;
 		}
+		// the context may have gone to sleep meanwhile
+		resumeAudioContext();
+		const now = this.ctx.currentTime;
+		if (this.shape !== undefined && this.gateAt(now) === 0) {
+			// its delay, its attack and its decay waited too
+			this.startTime += now - this.pausedAt;
+			this.envelope.cancelScheduledValues(0);
+			scheduleHeld(this.envelope, this.shape, this.startTime, now);
+		}
+		this.fade(1, PAUSE_FADE);
+	}
+
+	end(): void {
+		if (!getGeneratedVoices().delete(this)) {
+			return;
+		}
+		this.playing = false;
+		for (const source of this.sources) {
+			source.onended = null;
+			source.stop();
+		}
+		for (const node of this.nodes) {
+			node.disconnect();
+		}
+		sleepWhenIdle();
+	}
+
+	private gateAt(time: number): number {
+		const k = this.over > 0 ? clamp((time - this.since) / this.over, 0, 1) : 1;
+		// exactly `to` at the end
+		return k === 1 ? this.to : this.from + (this.to - this.from) * k;
 	}
 
 	private fade(to: number, seconds: number): void {
 		const now = this.ctx.currentTime;
 		const { gain } = this.gate;
-		const from = gain.value;
-		gain.cancelScheduledValues(now);
-		gain.setValueAtTime(from, now);
+		this.from = this.gateAt(now);
+		this.to = to;
+		this.since = now;
+		this.over = seconds;
+		gain.cancelScheduledValues(0);
+		gain.setValueAtTime(this.from, now);
 		gain.linearRampToValueAtTime(to, now + seconds);
-	}
-
-	private end(): void {
-		this.playing = false;
-		held.delete(this);
-		for (const node of [...this.sources, ...this.chain]) {
-			node.disconnect();
-		}
 	}
 }
 
@@ -280,8 +386,10 @@ const SILENT: GeneratedSound = {
  * @internal
  */
 export function stopHeld(): void {
-	for (const sound of [...held]) {
-		sound.stop();
+	for (const sound of [...getGeneratedVoices()]) {
+		if (sound.held) {
+			sound.stop();
+		}
 	}
 }
 
@@ -291,8 +399,10 @@ export function stopHeld(): void {
  * @internal
  */
 export function pauseHeld(by: string): void {
-	for (const sound of held) {
-		sound.pause(by);
+	for (const sound of getGeneratedVoices()) {
+		if (sound.held) {
+			sound.pause(by);
+		}
 	}
 }
 
@@ -302,7 +412,7 @@ export function pauseHeld(by: string): void {
  * @internal
  */
 export function resumeHeld(by: string): void {
-	for (const sound of held) {
+	for (const sound of getGeneratedVoices()) {
 		sound.resume(by);
 	}
 }
@@ -396,20 +506,17 @@ export function tone(opts: ToneOptions): GeneratedSound {
 		return osc;
 	});
 
-	const chain: AudioNode[] = [buildEnvelope(ctx, t0, duration, opts)];
-	if (filter !== undefined) {
-		chain.push(
-			buildFilter(
-				ctx,
-				filter,
-				filter.frequency,
-				opts.filterSweep ?? 1,
-				t0,
-				duration,
-			),
+	const biquad =
+		filter &&
+		buildFilter(
+			ctx,
+			filter,
+			filter.frequency,
+			opts.filterSweep ?? 1,
+			t0,
+			duration,
 		);
-	}
-	return new PlayingSound(ctx, oscillators, chain, t0, duration, opts);
+	return new PlayingSound(ctx, oscillators, biquad, t0, duration, opts);
 }
 
 /**
@@ -586,18 +693,15 @@ export function noise(opts: NoiseOptions): GeneratedSound {
 	source.buffer = buildNoise(ctx, type, duration);
 	source.loop = duration === Infinity;
 
-	const chain: AudioNode[] = [buildEnvelope(ctx, t0, duration, opts)];
-	if (filter !== undefined) {
-		chain.push(
-			buildFilter(
-				ctx,
-				filter,
-				vary(filter.frequency, opts.pitchVariation ?? 0),
-				opts.filterSweep ?? 1,
-				t0,
-				duration,
-			),
+	const biquad =
+		filter &&
+		buildFilter(
+			ctx,
+			filter,
+			vary(filter.frequency, opts.pitchVariation ?? 0),
+			opts.filterSweep ?? 1,
+			t0,
+			duration,
 		);
-	}
-	return new PlayingSound(ctx, [source], chain, t0, duration, opts);
+	return new PlayingSound(ctx, [source], biquad, t0, duration, opts);
 }
