@@ -3,7 +3,7 @@ import { DRAGEND, on } from "../system/event.ts";
 import type { Draggable } from "./draggable.ts";
 
 /**
- * A place to let a {@link Draggable} go: a slot, a pile of cards, a bin. Its
+ * A place to let a {@link Draggable} or a {@link DraggableSprite} go: a slot, a pile of cards, a bin. Its
  * {@link DropTarget#drop} is called with each one let go on it. It draws
  * nothing by itself: give it a `draw()`.
  *
@@ -13,6 +13,7 @@ import type { Draggable } from "./draggable.ts";
  * that takes it has to leave a sign for the next ones, such as the object's new
  * place.
  * @see Draggable
+ * @see DraggableSprite
  * @category Game Objects
  * @example
  * // a slot that takes one card, with the `Card` of {@link Draggable}'s example

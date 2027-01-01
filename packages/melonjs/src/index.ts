@@ -46,6 +46,7 @@ import Collectable from "./renderable/collectable.ts";
 import ColorLayer from "./renderable/colorlayer.ts";
 import Container from "./renderable/container.js";
 import { Draggable } from "./renderable/draggable.ts";
+import { DraggableSprite } from "./renderable/draggablesprite.ts";
 import { DropTarget } from "./renderable/dragndrop.ts";
 import Entity from "./renderable/entity/entity.js";
 import FrameAnimation from "./renderable/frameAnimation.js";
@@ -365,6 +366,7 @@ export {
 	DissolveEffect,
 	DitherEffect,
 	Draggable,
+	DraggableSprite,
 	DropShadowEffect,
 	DropTarget,
 	Entity, // eslint-disable-line @typescript-eslint/no-deprecated

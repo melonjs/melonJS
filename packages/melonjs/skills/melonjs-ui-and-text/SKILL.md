@@ -1278,7 +1278,7 @@ device.unlockOrientation();
   `"landscape-primary"`. A native app built with Capacitor uses the Capacitor
   plugin's own `lockOrientation` (see `melonjs-plugins`).
 
-### Dragging: `isDraggable`, or `Draggable` and `DropTarget`
+### Dragging: `isDraggable`, or `DraggableSprite` and `DropTarget`
 
 Any UI element follows the pointer while held once `isDraggable` is set:
 `onClick` is the pick-up, `onMove(event)` runs after each move with `pos`
@@ -1300,18 +1300,24 @@ class Token extends UISpriteElement {
 }
 ```
 
-When something else has to notice the drop, `Draggable` and `DropTarget` are
-the pair. Both are plain `Renderable`s, in the world unless you make them
-`floating`, that draw nothing until you give them a `draw()`. A `Draggable`
-follows the pointer while held (`dragStart(e)` / `dragEnd(e)` to override,
-calling `super`), and when it is let go every `DropTarget` its bounds overlap
-gets `drop(draggable)`; after `setCheckMethod(target.CHECKMETHOD_CONTAINS)`
-only one it lies wholly inside does.
+When something else has to notice the drop, a `DraggableSprite` and a
+`DropTarget` are the pair, in the world unless you make them `floating`. A
+`DraggableSprite` (20.27) is a `Sprite`, with the same settings and animations,
+that follows the pointer while held (`dragStart(e)` / `dragEnd(e)` to override,
+calling `super`). When it is let go every `DropTarget` its bounds overlap gets
+`drop(draggable)`; after `setCheckMethod(target.CHECKMETHOD_CONTAINS)` only one
+it lies wholly inside does.
+
+For something you draw yourself, `Draggable` is the same without the picture:
+`super(x, y, width, height)` and a `draw()`. A `DropTarget` draws nothing either
+until you give it one.
 
 ```js
-class Card extends Draggable {
-    home = { x: this.pos.x, y: this.pos.y };
-
+class Card extends DraggableSprite {
+    constructor(x, y, atlas, name) {
+        super(x, y, { image: atlas, region: name, anchorPoint: "top-left" });
+        this.home = { x, y };
+    }
     dragStart(e) {
         if (!this.faceUp) {
             return;                          // stays where it is
@@ -1331,6 +1337,10 @@ class Card extends Draggable {
 }
 
 class Slot extends DropTarget {
+    constructor(x, y, width, height) {
+        super(x, y, width, height);
+        this.anchorPoint.set(0, 0);
+    }
     drop(card) {
         if (!this.card) {
             this.card = card;
@@ -1339,6 +1349,10 @@ class Slot extends DropTarget {
     }
 }
 ```
+
+The anchor point matters here: a sprite's `pos` is its center by default, and a
+`DropTarget`'s its top left corner once you `anchorPoint.set(0, 0)`. With both at
+the top left, as above, one position serves for both.
 
 `drop()` and `dragEnd()` come in the order the two objects were created, so
 write them to work either way round, as above: both go through one `settle()`.

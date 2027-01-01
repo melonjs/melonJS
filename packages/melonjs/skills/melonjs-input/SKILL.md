@@ -165,7 +165,7 @@ floor.isKinematic = false;                 // ...though it still collides
 const hit = camera.pick(pointer.gameScreenX, pointer.gameScreenY, app.world);
 ```
 
-`Container`, `Camera2d`, `Draggable`, `DropTarget` and the `UI*` elements set it
+`Container`, `Camera2d`, `Draggable`, `DraggableSprite`, `DropTarget` and the `UI*` elements set it
 to `false` for you, and so does giving it a physics body (a `bodyDef` on any
 adapter, or a `Body`) — so plain `Renderable` and `Sprite` subclasses with no
 body are the ones that catch people. Before melonJS 20.14, matter-adapter
@@ -339,7 +339,7 @@ Do not use a raw `globalThis.addEventListener("pointerup", …)` for this any
 more: it hands over the browser's coordinates, not the game's, and is easy to
 forget to remove.
 
-For plain drag-and-drop, `Draggable` / `DropTarget` already wire all of this up
+For plain drag-and-drop, `DraggableSprite` / `Draggable` and `DropTarget` already wire all of this up
 and emit `event.DRAGSTART` / `event.DRAGEND`, and follow the pointer under any
 camera, scrolled or zoomed. The drag ends wherever the pointer comes up (20.27;
 before, only when the release landed on the draggable itself).

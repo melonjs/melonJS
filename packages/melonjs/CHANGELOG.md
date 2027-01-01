@@ -8,6 +8,7 @@
 - Audio: `sustain`, `decay` and `release` options on `audio.tone()` and `audio.noise()` hold a note instead of fading it from its start
 - Audio: `filter` and `filterSweep` options on `audio.tone()`, as `audio.noise()` has
 - Audio: a `pitchVariation` option on `audio.play()`, `playRandom()`, `tone()` and `noise()` changes the pitch a little each time, so that a sound played often does not repeat exactly
+- DraggableSprite: a sprite the player picks up and moves, and drops on a `DropTarget`. A `Draggable` has no picture of its own
 - Application: `requestFullscreen()` returns a promise of whether the game is fullscreen, so that `device.lockOrientation()` can wait for it
 - Utils: `utils.array.shuffle()` puts an array in a random order, such as a deck of cards
 
