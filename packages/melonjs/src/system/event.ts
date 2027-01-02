@@ -114,7 +114,7 @@ export const GAME_RESET = "me.game.onReset";
 
 /**
  * event for when the engine is about to start a new game loop
- * Data passed : {number} time the current time stamp
+ * Data passed : {number} time the current time stamp, in ms (not the time since the last frame)
  * @see event.on
  */
 export const GAME_BEFORE_UPDATE = "me.game.beforeUpdate";
@@ -128,7 +128,14 @@ export const GAME_AFTER_UPDATE = "me.game.afterUpdate";
 
 /**
  * Event for when the game is updated (will be impacted by frame skip, frame interpolation and pause/resume state) <br>
- * Data passed : {number} time the current time stamp
+ * Data passed : {number} time the current time stamp, in ms <br>
+ * This is not the time since the last update: that one is what {@link Renderable#update} and {@link Stage#update}
+ * receive, and {@link Application#updateDelta} in a listener.
+ * @example
+ * event.on(event.GAME_UPDATE, () => {
+ *     // 100 pixels per second
+ *     sprite.pos.x += (100 * app.updateDelta) / 1000;
+ * });
  * @see event.on
  */
 export const GAME_UPDATE = "me.game.onUpdate";
