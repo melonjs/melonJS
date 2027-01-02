@@ -342,6 +342,8 @@ courtesy. The files are renamed, and `vehicles.xml` gives the new name of its
 picture; they are otherwise unchanged. The circuit, `circuit.tmj`, was made for
 this example. The sounds, `smoke.png` and the typeface are those of
 `toyCarRace` above.
+The `cacheAsTexture` example uses `vehicles.png` and `vehicles.xml` too, with a
+font of `raptorRush` below.
 
 ### `petParade` example
 

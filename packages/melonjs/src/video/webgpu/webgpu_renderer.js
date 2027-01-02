@@ -1708,6 +1708,24 @@ export default class WebGPURenderer extends GPURenderer {
 	}
 
 	/**
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_drawTarget(target, x, y, width, height, alpha) {
+		// (what is queued was placed under the projection this replaces)
+		this.drawPending();
+		const batcher = this.setBatcher("quad");
+		// a blit is not placed by the transform: it goes in the projection
+		blitSavedProjection.copy(this.projectionMatrix);
+		this.projectionMatrix.multiply(this.currentTransform);
+		this.pushFrameGlobals();
+		batcher.blitTexture(target, x, y, width, height, undefined, true, alpha);
+		this.projectionMatrix.copy(blitSavedProjection);
+		this.pushFrameGlobals();
+	}
+
+	/**
 	 * a draw is about to be recorded outside the clear()/flush() bracket
 	 * (unit tests, user code) — open a pass that preserves the canvas.
 	 * Also the pass-restart primitive: masks break the pass to clear the

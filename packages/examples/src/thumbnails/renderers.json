@@ -7,6 +7,7 @@
 	"billboard": ["WebGPU", "WebGL"],
 	"blend-mode-renderables": ["WebGPU", "WebGL", "Canvas"],
 	"blend-modes": ["WebGPU", "WebGL", "Canvas"],
+	"cache-as-texture": ["WebGPU", "WebGL", "Canvas"],
 	"clipping": ["WebGPU", "WebGL", "Canvas"],
 	"compressed-textures": ["WebGPU", "WebGL", "Canvas"],
 	"device-test": ["WebGPU", "WebGL", "Canvas"],

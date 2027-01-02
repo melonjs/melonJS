@@ -15,6 +15,7 @@ import {
 import { reportedBlendMode } from "../blendmodes.js";
 import AmbientLightEffect from "../effects/ambientlight.js";
 import RadialGradientEffect from "../effects/radialGradient.ts";
+import ShaderEffect from "../effects/shadereffect.js";
 import GPURenderer from "../gpu/gpurenderer.ts";
 import { meshAlwaysBlended, meshUsesLitPipeline } from "../gpu/meshmaterial.js";
 import { TILELAYER_ORIENTATIONS } from "../gpu/tilelayer_orientation.js";
@@ -54,7 +55,6 @@ import { GLSamplerCache } from "./utils/samplercache.js";
  * @import {CompressedImage} from "../../loader/parsers/compressed_textures/compressed_image.js";
  * @import GLShader from "./glshader.js";
  * @import {ApplicationSettings} from "../../application/settings.ts";
- * @import ShaderEffect from "../effects/shadereffect.js";
  * @import {Box3d} from "../../geometries/box3d.ts";
  * @import {Sphere} from "../../geometries/sphere.ts";
  * @import {default as WarmProgress} from "../gpu/warm_progress.ts";
@@ -1130,6 +1130,8 @@ export default class WebGLRenderer extends GPURenderer {
 		 * @internal
 		 */
 		this._toneMapEffect = undefined;
+		this._targetEffect?.destroy();
+		this._targetEffect = undefined;
 
 		// Unregister first: every handler closes over `this`, so leaving them
 		// on the bus keeps the renderer (and transitively its batchers and GL
@@ -2015,6 +2017,35 @@ export default class WebGLRenderer extends GPURenderer {
 		this.currentTransform.copy(_savedTransform);
 		this.projectionMatrix.copy(_savedProjection);
 		batcher.setProjection(this.projectionMatrix);
+	}
+
+	/**
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_drawTarget(target, x, y, width, height, alpha) {
+		// (compiling the effect changes the program in use: what is pending first)
+		this.flush();
+		/**
+		 * a blit goes through an effect: one that changes nothing
+		 * @ignore
+		 * @internal
+		 */
+		this._targetEffect ??= new ShaderEffect(
+			this,
+			"vec4 apply(vec4 color, vec2 uv) { return color; }",
+		);
+		// placed by the current transform, and read bottom-up
+		this.setBatcher("quad").blitTexture(
+			target.texture,
+			x,
+			y,
+			width,
+			height,
+			this._targetEffect,
+			alpha,
+		);
 	}
 
 	/**
