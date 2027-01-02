@@ -41,6 +41,7 @@
 - Container: its mask still applies to what comes after a child with a mask of its own. Those children were drawn whole
 - Renderer: an object with a mask, or in a container with one, is drawn when it has several post effects. It was missing with WebGL, and in such a container with WebGPU and `antiAlias`
 - WebGPU: with `antiAlias`, what has a mask is drawn in the blend modes such as `"overlay"` or `"difference"`. It was missing
+- Application: a game starts on a page that has an element with the id `canvas` which is not a canvas, such as a `<div>`. It failed to
 
 ## [20.26.0] (melonJS 2) - _2026-12-31_
 

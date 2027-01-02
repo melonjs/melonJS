@@ -74,9 +74,10 @@ export default class Renderer {
 			options.height,
 			// with no canvas given, a global one is used: WeChat's adapter has
 			// its on-screen canvas there. A given canvas wins, as a page's
-			// `<canvas id="canvas">` is a global `canvas` too
+			// `<canvas id="canvas">` is a global `canvas` too, and so is any
+			// other element with that id, which is not one to draw on
 			typeof options.canvas === "undefined" &&
-				typeof globalThis.canvas !== "undefined"
+				typeof globalThis.canvas?.getContext === "function"
 				? Object.assign(options, { canvas: globalThis.canvas })
 				: options,
 		);
