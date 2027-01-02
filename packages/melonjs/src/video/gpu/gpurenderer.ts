@@ -22,6 +22,7 @@ import RenderTargetPool from "../rendertarget/render_target_pool.js";
 import type RenderTarget from "../rendertarget/rendertarget.ts";
 import type AdvancedBlend from "./advancedblend.js";
 import type { Batcher } from "./batcher.js";
+import { placeClip } from "./cliparea.ts";
 import EffectSpace from "./effectspace.ts";
 import PostEffects from "./posteffects.ts";
 import Shapes from "./shapes.ts";
@@ -56,6 +57,9 @@ const MAX_GRADIENTS = 64;
 
 /** for `transform()` to take six numbers without making a matrix each time */
 const sixNumbers = new Matrix3d();
+
+/** where a clip being set lands: left, top, width and height, in pixels */
+const clipBox = new Int32Array(4);
 
 // whether the next `restore()` changes what is clipped
 function clipWillChange(state: RenderState) {
@@ -305,6 +309,113 @@ export default abstract class GPURenderer extends Renderer {
 	 * @internal
 	 */
 	abstract _applyScissor(): void;
+
+	/**
+	 * Clip what is drawn next to a rectangle, where anything drawn in its
+	 * place would be: it is moved, scaled and zoomed with the transform and the
+	 * camera. Turned, it is the box around it. Inside another clip, what is
+	 * left is what is in both.
+	 * `save()` keeps the current clip, and `restore()` brings it back.
+	 * @param x - the left of the rectangle
+	 * @param y - the top of the rectangle
+	 * @param width - its width
+	 * @param height - its height
+	 */
+	override clipRect(x: number, y: number, width: number, height: number) {
+		this._clip(x, y, width, height, false);
+	}
+
+	override _clipScreen(x: number, y: number, width: number, height: number) {
+		this._clip(x, y, width, height, true);
+	}
+
+	/**
+	 * Clip to a rectangle, inside what is clipped already
+	 * @param x - the left of the rectangle
+	 * @param y - the top of the rectangle
+	 * @param width - its width
+	 * @param height - its height
+	 * @param isScreen - whether it is given on the screen, and not to a camera
+	 * @ignore
+	 * @internal
+	 */
+	_clip(
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+		isScreen: boolean,
+	) {
+		// with a size that has no end, as that of a `ColorLayer`, it is nowhere:
+		// what is clipped already stays so, as a clip only takes away
+		const snap = this._snapsToPixels();
+		if (!placeClip(clipBox, this, x, y, width, height, snap, isScreen)) {
+			return;
+		}
+		let [left, top, w, h] = clipBox;
+		if (this.renderState._scissorActive) {
+			const [outerLeft, outerTop, outerWidth, outerHeight] =
+				this.currentScissor;
+			const right = Math.min(left + w, outerLeft + outerWidth);
+			const bottom = Math.min(top + h, outerTop + outerHeight);
+			left = Math.max(left, outerLeft);
+			top = Math.max(top, outerTop);
+			// with nothing in both, nothing is drawn
+			w = Math.max(0, right - left);
+			h = Math.max(0, bottom - top);
+		}
+		const surface = this.getCanvas();
+		if (
+			left <= 0 &&
+			top <= 0 &&
+			left + w >= surface.width &&
+			top + h >= surface.height
+		) {
+			this.disableScissor();
+			return;
+		}
+		this._setScissor(left, top, w, h);
+	}
+
+	/**
+	 * Enable the scissor test with the given rectangle, placed as `clipRect()`
+	 * places it, but in place of what is clipped already.
+	 * @param x - x coordinate of the scissor rectangle
+	 * @param y - y coordinate of the scissor rectangle
+	 * @param width - width of the scissor rectangle
+	 * @param height - height of the scissor rectangle
+	 */
+	override enableScissor(x: number, y: number, width: number, height: number) {
+		if (placeClip(clipBox, this, x, y, width, height, false, false)) {
+			this._setScissor(clipBox[0], clipBox[1], clipBox[2], clipBox[3]);
+		}
+	}
+
+	/**
+	 * Clip to these pixels, from the top-left corner of what is drawn into
+	 * @ignore
+	 * @internal
+	 */
+	_setScissor(left: number, top: number, width: number, height: number) {
+		const current = this.currentScissor;
+		if (
+			this.renderState._scissorActive &&
+			current[0] === left &&
+			current[1] === top &&
+			current[2] === width &&
+			current[3] === height
+		) {
+			return;
+		}
+		// what is waiting was drawn under the previous clip
+		this.drawPending();
+		current[0] = left;
+		current[1] = top;
+		current[2] = width;
+		current[3] = height;
+		this.renderState._scissorActive = true;
+		this._applyScissor();
+	}
 
 	/**
 	 * Clip to what was clipped at the last `save()`, for what an effect gives to

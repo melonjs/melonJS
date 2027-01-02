@@ -2851,6 +2851,20 @@ export default class Renderer {
 	clipRect(x, y, width, height) {}
 
 	/**
+	 * Clip to a rectangle of the screen, in its pixels: that of a camera,
+	 * whatever the camera shows in it.
+	 * @param {number} x - x position of the rectangle
+	 * @param {number} y - y position of the rectangle
+	 * @param {number} width - width of the rectangle
+	 * @param {number} height - height of the rectangle
+	 * @ignore
+	 * @internal
+	 */
+	_clipScreen(x, y, width, height) {
+		this.clipRect(x, y, width, height);
+	}
+
+	/**
 	 * Fill what is clipped, or the whole screen without a clip, with a color.
 	 * @param {Color|string} [color="#000000"] - CSS color
 	 * @param {boolean} [opaque=false] - allow transparency (the default), or clear the surface completely
