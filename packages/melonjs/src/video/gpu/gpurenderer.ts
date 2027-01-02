@@ -22,7 +22,7 @@ import RenderTargetPool from "../rendertarget/render_target_pool.js";
 import type RenderTarget from "../rendertarget/rendertarget.ts";
 import type AdvancedBlend from "./advancedblend.js";
 import type { Batcher } from "./batcher.js";
-import { placeClip } from "./cliparea.ts";
+import { placeClip, placeScreenClip } from "./clipplacement.ts";
 import EffectSpace from "./effectspace.ts";
 import PostEffects from "./posteffects.ts";
 import Shapes from "./shapes.ts";
@@ -322,59 +322,55 @@ export default abstract class GPURenderer extends Renderer {
 	 * @param height - its height
 	 */
 	override clipRect(x: number, y: number, width: number, height: number) {
-		this._clip(x, y, width, height, false);
-	}
-
-	override _clipScreen(x: number, y: number, width: number, height: number) {
-		this._clip(x, y, width, height, true);
+		// with a size that has no end, as that of a `ColorLayer`, it is nowhere:
+		// what is clipped already stays so, as a clip only takes away
+		const snap = this._snapsToPixels();
+		if (placeClip(clipBox, this, x, y, width, height, snap)) {
+			this._clipInside(clipBox);
+		}
 	}
 
 	/**
-	 * Clip to a rectangle, inside what is clipped already
+	 * Clip to a rectangle of the screen, which the whole of what is drawn into
+	 * shows: that of a camera, whatever the camera shows in it.
 	 * @param x - the left of the rectangle
 	 * @param y - the top of the rectangle
 	 * @param width - its width
 	 * @param height - its height
-	 * @param isScreen - whether it is given on the screen, and not to a camera
 	 * @ignore
 	 * @internal
 	 */
-	_clip(
-		x: number,
-		y: number,
-		width: number,
-		height: number,
-		isScreen: boolean,
-	) {
-		// with a size that has no end, as that of a `ColorLayer`, it is nowhere:
-		// what is clipped already stays so, as a clip only takes away
-		const snap = this._snapsToPixels();
-		if (!placeClip(clipBox, this, x, y, width, height, snap, isScreen)) {
-			return;
+	override _clipScreen(x: number, y: number, width: number, height: number) {
+		if (placeScreenClip(clipBox, this, x, y, width, height)) {
+			this._clipInside(clipBox);
 		}
-		let [left, top, w, h] = clipBox;
+	}
+
+	/**
+	 * Clip to these pixels, inside what is clipped already
+	 * @param box - its left, top, width and height
+	 * @ignore
+	 * @internal
+	 */
+	_clipInside(box: Int32Array) {
+		let left = box[0];
+		let top = box[1];
+		let right = left + box[2];
+		let bottom = top + box[3];
 		if (this.renderState._scissorActive) {
-			const [outerLeft, outerTop, outerWidth, outerHeight] =
-				this.currentScissor;
-			const right = Math.min(left + w, outerLeft + outerWidth);
-			const bottom = Math.min(top + h, outerTop + outerHeight);
-			left = Math.max(left, outerLeft);
-			top = Math.max(top, outerTop);
+			const outer = this.currentScissor;
+			left = Math.max(left, outer[0]);
+			top = Math.max(top, outer[1]);
 			// with nothing in both, nothing is drawn
-			w = Math.max(0, right - left);
-			h = Math.max(0, bottom - top);
+			right = Math.max(left, Math.min(right, outer[0] + outer[2]));
+			bottom = Math.max(top, Math.min(bottom, outer[1] + outer[3]));
 		}
-		const surface = this.getCanvas();
-		if (
-			left <= 0 &&
-			top <= 0 &&
-			left + w >= surface.width &&
-			top + h >= surface.height
-		) {
+		const { width, height } = this.getCanvas();
+		if (left <= 0 && top <= 0 && right >= width && bottom >= height) {
 			this.disableScissor();
 			return;
 		}
-		this._setScissor(left, top, w, h);
+		this._setScissor(left, top, right - left, bottom - top);
 	}
 
 	/**
@@ -386,7 +382,7 @@ export default abstract class GPURenderer extends Renderer {
 	 * @param height - height of the scissor rectangle
 	 */
 	override enableScissor(x: number, y: number, width: number, height: number) {
-		if (placeClip(clipBox, this, x, y, width, height, false, false)) {
+		if (placeClip(clipBox, this, x, y, width, height, false)) {
 			this._setScissor(clipBox[0], clipBox[1], clipBox[2], clipBox[3]);
 		}
 	}

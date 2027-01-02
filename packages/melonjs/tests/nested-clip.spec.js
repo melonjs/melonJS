@@ -188,7 +188,7 @@ describe("nested clipping containers draw inside both clips", () => {
 				_snapsToPixels: () => {
 					return true;
 				},
-				_clip: WebGPURenderer.prototype._clip,
+				_clipInside: WebGPURenderer.prototype._clipInside,
 				_setScissor: WebGPURenderer.prototype._setScissor,
 			};
 		};

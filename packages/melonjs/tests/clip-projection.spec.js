@@ -9,7 +9,7 @@
  * The same container is drawn twice: filled to its edges with no clip, then
  * with a fill larger than it, clipped. Both give the same picture.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	Camera2d,
 	Camera3d,
@@ -20,6 +20,7 @@ import {
 } from "../src/index.js";
 import { useGPUApp } from "./helpers/backends.js";
 import { grabFrame } from "./helpers/pixels.js";
+import { random as seeded } from "./helpers/random.js";
 
 const SIZE = 128;
 
@@ -75,13 +76,6 @@ for (const [name, backend] of [
 		const getApp = useGPUApp(backend, SIZE, {
 			antiAlias: false,
 			subPixel: false,
-		});
-		const added = [];
-
-		afterEach(() => {
-			for (const one of added.splice(0)) {
-				one.parentApp?.world.removeChildNow(one);
-			}
 		});
 
 		/** draw the world with only this in it, through these cameras */
@@ -186,6 +180,110 @@ for (const [name, backend] of [
 			// and it shows
 			expect(found[2] - found[0]).toBeGreaterThan(8);
 			expect(found[3] - found[1]).toBeGreaterThan(8);
+		});
+
+		it("through any camera and any transform", async (ctx) => {
+			const app = getApp(ctx);
+			const { renderer } = app;
+			const random = seeded(20280);
+			const between = (low, high) => {
+				return low + (high - low) * random();
+			};
+			try {
+				for (let i = 0; i < 150; i++) {
+					// a draw lands on whole pixels, or where it falls
+					renderer.settings.subPixel = i % 2 === 1;
+					const settings = {
+						zoom: [1, 0.5, 2, between(0.3, 3)][i % 4],
+						screenX: i % 3 === 0 ? 0 : Math.floor(between(-20, 60)),
+						screenY: i % 3 === 0 ? 0 : Math.floor(between(-20, 60)),
+					};
+					const at = [between(0, 50), between(0, 50)];
+					const size = [between(4, 60), between(4, 60)];
+					const scale = [between(0.4, 2), between(0.4, 2)].map((value) => {
+						return random() < 0.25 ? -value : value;
+					});
+					const turn = i % 5 === 0 ? between(0, Math.PI * 2) : 0;
+					const scroll = [between(-30, 30), between(-30, 30)];
+					const seen = [];
+					for (const clipped of [false, true]) {
+						const view = camera(settings);
+						view.pos.set(scroll[0], scroll[1]);
+						const outer = new Container(at[0], at[1], SIZE, SIZE);
+						outer.clipping = false;
+						outer.scale(scale[0], scale[1]);
+						if (turn !== 0) {
+							outer.rotate(turn);
+						}
+						outer.addChild(box(3.3, 2.6, size[0], size[1], clipped));
+						seen.push(await draw(app, outer, [view]));
+					}
+					const [filled, clip] = seen;
+					// on fractions of pixels, it covers every pixel it touches. Turned,
+					// it is the box around it on a GPU (see the next test), also
+					// around what of it is out of view: it only has to cut nothing
+					const subPixel = renderer.settings.subPixel ? 1 : 0;
+					const room = turn === 0 ? subPixel : SIZE;
+					const say = `case ${i}: ${JSON.stringify({ settings, at, size, scale, turn, scroll, filled, clip })}`;
+					if (filled[2] === -1) {
+						const area = (clip[2] - clip[0]) * (clip[3] - clip[1]);
+						expect(clip[2] === -1 || (room > 0 && area < 2 * SIZE), say).toBe(
+							true,
+						);
+						continue;
+					}
+					for (let edge = 0; edge < 4; edge++) {
+						// how far the clip goes past what is filled
+						const past =
+							edge < 2 ? filled[edge] - clip[edge] : clip[edge] - filled[edge];
+						expect(past, say).toBeGreaterThanOrEqual(0);
+						expect(past, say).toBeLessThanOrEqual(room);
+					}
+				}
+			} finally {
+				renderer.settings.subPixel = false;
+			}
+		});
+
+		it("turned, it is around what it clips", async (ctx) => {
+			const app = getApp(ctx);
+			for (const turn of [0.3, Math.PI / 4, 2, 4, 5.9]) {
+				const seen = [];
+				for (const clipped of [false, true]) {
+					const outer = new Container(64, 64, SIZE, SIZE);
+					outer.rotate(turn);
+					outer.addChild(box(-20, -12, 40, 24, clipped));
+					seen.push(
+						await draw(app, outer, [
+							camera({ zoom: 1.5, screenX: -32, screenY: -32 }),
+						]),
+					);
+				}
+				for (let edge = 0; edge < 4; edge++) {
+					// the last pixel a corner fills can be just inside the box
+					expect(
+						Math.abs(seen[1][edge] - seen[0][edge]),
+						`turned ${turn}: ${seen.join(" and ")}`,
+					).toBeLessThanOrEqual(2);
+				}
+			}
+		});
+
+		it("with no size, or a size that is not a number, it breaks nothing", async (ctx) => {
+			const app = getApp(ctx);
+			const view = () => {
+				return camera({ zoom: 0.5 });
+			};
+			expect((await draw(app, box(10, 10, 0, 20, true), [view()]))[2]).toBe(-1);
+			const { renderer } = app;
+			for (const bad of [NaN, Infinity]) {
+				renderer.save();
+				renderer.clipRect(0, 0, bad, 10);
+				renderer.restore();
+			}
+			expect(await draw(app, box(24, 16, 16, 24, true), [view()])).toEqual([
+				12, 8, 20, 20,
+			]);
 		});
 
 		if (backend !== video.CANVAS) {

@@ -2,6 +2,10 @@
 
 ## [20.28.0] (melonJS 2) - _unreleased_
 
+### Fixed
+- WebGL, WebGPU: `clipRect()` and a clipping `Container` clip at the right place under a zoomed camera, in a minimap and in a 3D view
+- Canvas: `clipRect()` with an endless size clips nothing, as on WebGL and WebGPU, where it clipped everything
+
 ## [20.27.0] (melonJS 2) - _2027-01-02_
 
 **Highlights:** separate volumes for music and effects, sprites to drag and drop, and masks that work inside one another on every renderer.

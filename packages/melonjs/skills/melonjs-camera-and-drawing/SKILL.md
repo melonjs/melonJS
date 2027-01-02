@@ -269,7 +269,8 @@ size; what floats (the HUD) and the camera's effects stay flat, and
   with a blend mode where nothing is under it (no ground, no `ColorLayer`)
   blends with nothing there.
 - Set `subPixel: true` on the `Application`: nothing sits on whole pixels.
-- A container with `clipping` still clips where it would be in a flat view.
+- A container with `clipping` leans with the floor: on WebGL and WebGPU it clips
+  to the box around it, and on Canvas to its exact shape.
 
 ## Coordinate conversion
 
@@ -625,6 +626,10 @@ renderable.mask = new Ellipse(/* … */);  // shape mask on an object
 renderer.setMask(shape);              // the same, for a part of a draw()
 renderer.clearMask();
 ```
+
+A clip is where what it clips is drawn, whatever the camera: zoomed, a minimap,
+a 3D view. Turned, or leaning in a 3D view, it is the box around it on WebGL and
+WebGPU, and turns with it on Canvas: use a mask for a turned shape.
 
 Masks add up: a child shows where its own mask and those of its containers
 overlap, and so does what a `draw()` masks with `setMask()`. `clearMask()` ends
