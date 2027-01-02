@@ -1881,7 +1881,7 @@ export default class Camera2d extends Renderable {
 		// clip to camera viewport on screen (skip when rendering to FBO —
 		// the FBO itself defines the render area)
 		if (!usePostEffect) {
-			r.clipRect(this.screenX, this.screenY, this.width, this.height);
+			r._clipScreen(this.screenX, this.screenY, this.width, this.height);
 		}
 
 		// set camera projection for non-default cameras
@@ -2035,7 +2035,7 @@ export default class Camera2d extends Renderable {
 			// the darkness is larger than the view, more so a turned one: it
 			// stays off the cameras next to this one
 			if (!usePostEffect) {
-				r.clipRect(this.screenX, this.screenY, this.width, this.height);
+				r._clipScreen(this.screenX, this.screenY, this.width, this.height);
 			}
 			renderer.setProjection(
 				isNonDefault ? this.worldProjection : this.projectionMatrix,

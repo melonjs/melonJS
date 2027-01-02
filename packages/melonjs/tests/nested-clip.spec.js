@@ -15,10 +15,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	Application,
-	Bounds,
 	boot,
 	Container,
-	Matrix2d,
+	Matrix3d,
 	Renderable,
 	video,
 } from "../src/index.js";
@@ -170,7 +169,7 @@ describe("nested clipping containers draw inside both clips", () => {
 
 	describe("WebGPU (clipRect, without a device)", () => {
 		/**
-		 * The renderer's own `clipRect` and `setScissorRect`, on a stand-in
+		 * The renderer's own `clipRect`, on a stand-in
 		 * holding only what they read: WebGPU is missing from most test
 		 * environments, and the scissor math is all this fix touches.
 		 */
@@ -179,16 +178,18 @@ describe("nested clipping containers draw inside both clips", () => {
 				getCanvas: () => {
 					return { width: SIZE, height: SIZE };
 				},
-				currentTransform: new Matrix2d(),
-				clipAABB: new Bounds(),
+				currentTransform: new Matrix3d(),
+				projectionMatrix: new Matrix3d().ortho(0, SIZE, SIZE, 0, -1, 1),
+				viewportRect: null,
 				currentScissor: new Int32Array(4),
 				renderState: { _scissorActive: false },
-				currentBatcher: { flush() {} },
+				drawPending() {},
 				_applyScissor() {},
 				_snapsToPixels: () => {
 					return true;
 				},
-				setScissorRect: WebGPURenderer.prototype.setScissorRect,
+				_clipInside: WebGPURenderer.prototype._clipInside,
+				_setScissor: WebGPURenderer.prototype._setScissor,
 			};
 		};
 		const clip = (h, x, y, w, hh) => {

@@ -2252,6 +2252,11 @@ export default class CanvasRenderer extends Renderer {
 	 * @param {number} height
 	 */
 	clipRect(x, y, width, height) {
+		// with a size that has no end, as that of a `ColorLayer`, it is nowhere:
+		// the context would take it for an empty one, and clip everything
+		if (!Number.isFinite(x + y + width + height)) {
+			return;
+		}
 		// clipped on whole pixels as anything drawn is, so a clipped
 		// container keeps the edge its content is drawn to
 		const r = this._pixelSnapRect(x, y, width, height);

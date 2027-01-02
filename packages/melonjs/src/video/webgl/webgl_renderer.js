@@ -2,7 +2,6 @@ import { warnOnce } from "../../lang/console.ts";
 import Light2d from "../../lighting/light2d.ts";
 import { shaderList } from "../../loader/cache.js";
 import { Matrix3d } from "../../math/matrix3d.ts";
-import { Bounds } from "../../physics/bounds.ts";
 import { releaseShadowQuads } from "../../renderable/groundshadow.js";
 import {
 	CANVAS_ONRESIZE,
@@ -279,14 +278,6 @@ export default class WebGLRenderer extends GPURenderer {
 			this.gl,
 			this.settings.highPrecisionShader !== false,
 		);
-
-		// scratch AABB reused by `clipRect` for screen-space corner
-		// transforms, kept on the instance so the call doesn't allocate.
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._clipAABB = new Bounds();
 
 		// an effect pass's capture is a framebuffer, read bottom-up
 		this._captureFlipsY = true;
@@ -2199,36 +2190,6 @@ export default class WebGLRenderer extends GPURenderer {
 	}
 
 	/**
-	 * Enable the scissor test with the given rectangle.
-	 * @param {number} x - x coordinate of the scissor rectangle
-	 * @param {number} y - y coordinate of the scissor rectangle
-	 * @param {number} width - width of the scissor rectangle
-	 * @param {number} height - height of the scissor rectangle
-	 */
-	enableScissor(x, y, width, height) {
-		// Derive the screen-space AABB via `Bounds.addFrame`, which
-		// short-circuits the 4-corner walk when `currentTransform` is
-		// identity. `currentScissor` stores screen-space coords directly
-		// so save/restore can re-apply without re-running transform math
-		// and so a scaled or rotated parent transform is honored — not
-		// just translation. Issue #1349.
-		const aabb = this._clipAABB;
-		aabb.clear();
-		aabb.addFrame(x, y, x + width, y + height, this.currentTransform);
-		const sx = Math.floor(aabb.min.x);
-		const sy = Math.floor(aabb.min.y);
-		const sw = Math.ceil(aabb.max.x - sx);
-		const sh = Math.ceil(aabb.max.y - sy);
-		this.flush();
-		this.currentScissor[0] = sx;
-		this.currentScissor[1] = sy;
-		this.currentScissor[2] = sw;
-		this.currentScissor[3] = sh;
-		this.renderState._scissorActive = true;
-		this._applyScissor();
-	}
-
-	/**
 	 * Clip what is drawn to `currentScissor`, or not at all when it is not
 	 * active
 	 * @ignore
@@ -2929,105 +2890,6 @@ export default class WebGLRenderer extends GPURenderer {
 		// happen.
 		super.setHDR(enable);
 		this._resolveColorFormat();
-	}
-
-	/**
-	 * clip the given region from the original canvas. Once a region is clipped,
-	 * all future drawing will be limited to the clipped region.
-	 * You can however save the current region using the save(),
-	 * and restore it (with the restore() method) any time in the future.
-	 * (<u>this is an experimental feature !</u>)
-	 * @param {number} x - x axis of the coordinate for the upper-left corner of the rectangle to start clipping from.
-	 * @param {number} y - y axis of the coordinate for the upper-left corner of the rectangle to start clipping from.
-	 * @param {number} width - the width of the rectangle to start clipping from.
-	 * @param {number} height - the height of the rectangle to start clipping from.
-	 */
-	clipRect(x, y, width, height) {
-		const canvas = this._surface;
-
-		// `ColorLayer`-style hosts have `Infinity` dimensions + a 0.5
-		// anchor, leaving `currentTransform.tx/ty = -Infinity`. Running
-		// transform math on that produces NaN corners and a broken
-		// `gl.scissor`. Treat a non-finite transform as "no further clip":
-		// the clip already active, if any, stays, as a clip can only narrow.
-		const m = this.currentTransform;
-		if (!Number.isFinite(m.tx) || !Number.isFinite(m.ty)) {
-			return;
-		}
-
-		// derive the screen-space AABB by feeding the rect's 4 corners
-		// through `currentTransform` via `Bounds.addFrame` (which short-
-		// circuits the corner walk when the transform is identity).
-		// `gl.scissor` is not transform-aware, so any rotation collapses
-		// to the rotated-rect AABB on screen — Canvas's `context.clip()`
-		// would produce a true polygonal clip, but downstream rendering
-		// only observes the AABB anyway. Issue #1349.
-		const aabb = this._clipAABB;
-		aabb.clear();
-		aabb.addFrame(x, y, x + width, y + height, m);
-		// on whole pixels unless `subPixel` is set: each edge rounded to its
-		// nearest, as any draw is (see _pixelSnapBegin). Otherwise, or turned,
-		// the box covering every pixel the clip touches
-		const snap = this._snapsToPixels();
-		let sx = snap ? Math.round(aabb.min.x) : Math.floor(aabb.min.x);
-		let sy = snap ? Math.round(aabb.min.y) : Math.floor(aabb.min.y);
-		let sw = snap ? Math.round(aabb.max.x) - sx : Math.ceil(aabb.max.x - sx);
-		let sh = snap ? Math.round(aabb.max.y) - sy : Math.ceil(aabb.max.y - sy);
-
-		// A clip inside a clip is the overlap of the two, as Canvas's
-		// `context.clip()` is: a clipping container nested in another, or
-		// a scrolling panel in a clipping parent, stays inside both.
-		// `save()` / `restore()` bring the outer clip back.
-		const cs = this.currentScissor;
-		if (this.renderState._scissorActive) {
-			const left = Math.max(sx, cs[0]);
-			const top = Math.max(sy, cs[1]);
-			const right = Math.min(sx + sw, cs[0] + cs[2]);
-			const bottom = Math.min(sy + sh, cs[1] + cs[3]);
-			sx = left;
-			sy = top;
-			// no overlap: an empty scissor, so nothing draws
-			sw = Math.max(0, right - left);
-			sh = Math.max(0, bottom - top);
-		}
-
-		// If the resulting screen AABB covers the whole canvas, treat as
-		// no-clip and disable the scissor. Caller intent: "clip to the
-		// full viewport" → no scissor needed. Works regardless of the
-		// transform that produced the AABB. (With a clip already active
-		// the overlap is inside it, so this only matches when that clip
-		// covered the canvas too.)
-		if (
-			sx <= 0 &&
-			sy <= 0 &&
-			sx + sw >= canvas.width &&
-			sy + sh >= canvas.height
-		) {
-			this.disableScissor();
-			return;
-		}
-
-		// `currentScissor` now stores screen-space coords directly so
-		// `restore()` can re-apply without re-running the transform math.
-		if (
-			this.renderState._scissorActive &&
-			cs[0] === sx &&
-			cs[1] === sy &&
-			cs[2] === sw &&
-			cs[3] === sh
-		) {
-			return; // already at the right scissor
-		}
-		// flush the batcher BEFORE enabling/changing scissor — pending
-		// vertices were queued under the previous clip state and need to
-		// drain there.
-		this.flush();
-		cs[0] = sx;
-		cs[1] = sy;
-		cs[2] = sw;
-		cs[3] = sh;
-		this.renderState._scissorActive = true;
-		this._applyScissor();
 	}
 
 	/**

@@ -139,7 +139,7 @@ export default class PostEffects {
 
 		renderer.settleRenderTarget();
 		if (isCameraClipped) {
-			renderer.clipRect(
+			renderer._clipScreen(
 				camera.screenX,
 				camera.screenY,
 				renderable.width,

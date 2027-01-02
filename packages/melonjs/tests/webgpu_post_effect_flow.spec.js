@@ -136,7 +136,7 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 				);
 				alphas.push(`${effect.name}@${alpha}`);
 			},
-			clipRect(x, y, w, h) {
+			_clipScreen(x, y, w, h) {
 				log.push(`clip:${x},${y},${w},${h}`);
 			},
 			currentScissor: new Int32Array(4),
