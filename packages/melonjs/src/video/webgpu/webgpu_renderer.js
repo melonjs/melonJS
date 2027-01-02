@@ -2969,7 +2969,7 @@ export default class WebGPURenderer extends GPURenderer {
 	 * @param {number} height - the height of the region
 	 */
 	clipRect(x, y, width, height) {
-		const canvas = this.currentRenderTarget ?? this.getCanvas();
+		const canvas = this._surface;
 		// treat a non-finite transform as "no further clip": the clip
 		// already active, if any, stays, as a clip can only narrow
 		const m = this.currentTransform;
@@ -3034,7 +3034,7 @@ export default class WebGPURenderer extends GPURenderer {
 	 * @internal
 	 */
 	setScissorRect(sx, sy, sw, sh) {
-		const canvas = this.currentRenderTarget ?? this.getCanvas();
+		const canvas = this._surface;
 		// clamp to the canvas — WebGPU raises a validation error on any
 		// out-of-attachment scissor where GL silently clamps; degenerate
 		// boxes become a 0-sized scissor (nothing draws), not an error
