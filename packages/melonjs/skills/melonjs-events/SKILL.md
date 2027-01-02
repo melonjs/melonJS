@@ -54,10 +54,21 @@ game events in a `.ts` project.
 
 | event | when |
 |---|---|
-| `GAME_BEFORE_UPDATE` / `GAME_UPDATE` / `GAME_AFTER_UPDATE` | around the world update — `GAME_UPDATE` is **not** emitted while paused |
+| `GAME_BEFORE_UPDATE` / `GAME_UPDATE` / `GAME_AFTER_UPDATE` | around the world update — `GAME_UPDATE` is **not** emitted while paused. They pass a **timestamp** in ms, not `dt` (see below) |
 | `GAME_BEFORE_DRAW` / `GAME_AFTER_DRAW` | around the draw pass, which follows every update, paused or not, whether or not something changed |
 | `WORLD_STEP` | after the physics step |
 | `TICK` | the raw engine tick |
+
+**`GAME_UPDATE` does not pass `dt`.** Its argument is the current time in ms,
+so `pos.x += speed * time` throws the object off screen on the first frame.
+Motion belongs in a renderable's `update(dt)` or a `Stage`'s `update(dt)`. In a
+listener, the same `dt` is `app.updateDelta`:
+
+```js
+event.on(event.GAME_UPDATE, () => {
+    sprite.pos.x += (100 * app.updateDelta) / 1000;   // 100 px per second
+});
+```
 
 **Lifecycle**
 
@@ -101,12 +112,11 @@ the rule that keeps pooled objects working:
 
 ```js
 onActivateEvent() {
-    this._tick = this.update.bind(this);
-    event.on(event.GAME_UPDATE, this._tick);
+    event.on(event.GAME_UPDATE, this.onTick, this);   // not `update`: the engine calls it already
     input.registerPointerEvent("pointerdown", this, this._onDown);
 }
 onDeactivateEvent() {
-    event.off(event.GAME_UPDATE, this._tick);
+    event.off(event.GAME_UPDATE, this.onTick, this);
     input.releasePointerEvent("pointerdown", this);
 }
 ```
@@ -147,6 +157,7 @@ Use `removeChild()`, or flag the work and drain it from `Stage.update`.
 
 | symptom | cause |
 |---|---|
+| a `GAME_UPDATE` handler moves things off screen at once, or works out `dt` with `performance.now()` | the event passes a timestamp, not `dt`: use `app.updateDelta`, or `update(dt)` |
 | handler still fires after removing the object | `event.off` given a different function reference, or a different `context` than `on` got |
 | handlers accumulate on pooled objects | subscribed in the constructor rather than `onActivateEvent` |
 | cleanup never runs on a pooled object | pooled removal does not fire `onDestroyEvent` |

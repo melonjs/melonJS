@@ -453,7 +453,12 @@ class Sound {
 			if (!this._playLock) {
 				let num = 0;
 				for (let i = 0; i < this._sounds.length; i++) {
-					if (this._sounds[i]._paused && !this._sounds[i]._ended) {
+					// (one about to start is not free: this is another play)
+					if (
+						this._sounds[i]._paused &&
+						!this._sounds[i]._ended &&
+						this._sounds[i]._startTimer === undefined
+					) {
 						num++;
 						id = this._sounds[i]._id;
 					}
@@ -473,9 +478,9 @@ class Sound {
 			return null;
 		}
 
-		// played again while its refused start waits for a gesture: this
-		// play replaces that one
-		this._cancelGestureWait(sound);
+		// played again while its start is still to come: this play replaces
+		// that one
+		this._cancelPendingStart(sound);
 
 		if (id && !sprite) {
 			sprite = sound._sprite || "__default";
@@ -579,6 +584,12 @@ class Sound {
 			}
 		} else if (node && isHTMLAudioElement(node)) {
 			const playHtml5 = () => {
+				// taken again below, for as long as the start is pending
+				this._playLock = false;
+				if (sound._node !== node) {
+					// unloaded meanwhile: the element is another clip's by now
+					return;
+				}
 				node.currentTime = seek;
 				node.muted =
 					sound._muted || this._muted || audioEngine._muted || node.muted;
@@ -624,6 +635,17 @@ class Sound {
 							})
 							.catch((error: unknown) => {
 								this._playLock = false;
+								// Paused by the system before it was heard: that
+								// is a pause, which said so and can be resumed,
+								// not a start that failed
+								if (
+									sound._paused &&
+									!sound._ended &&
+									failureOf(error) === "interrupted"
+								) {
+									this._loadQueue();
+									return;
+								}
 								// its end timer counted down a start that never came
 								this._clearTimer(sound._id);
 								sound._ended = true;
@@ -683,19 +705,7 @@ class Sound {
 						return;
 					}
 
-					if (sprite !== "__default" || sound._loop) {
-						this._endTimers[sound._id] = setTimeout(
-							this._ended.bind(this, sound),
-							timeout,
-						);
-					} else {
-						const endHandler = () => {
-							this._ended(sound);
-							node.removeEventListener("ended", endHandler, false);
-						};
-						this._endTimers[sound._id] = setTimeout(endHandler, timeout);
-						node.addEventListener("ended", endHandler, false);
-					}
+					this._watchEnd(sound, node, seek);
 				} catch (err: unknown) {
 					this._emit(
 						"playerror",
@@ -724,8 +734,19 @@ class Sound {
 			if (node.readyState >= 3 || loadedNoReadyState) {
 				// deferred a tick: on iOS a play() issued immediately after pause()
 				// races the audio node, which pauses again right after starting
-				// (goldfire/howler.js#1761)
-				setTimeout(playHtml5, 0);
+				// (goldfire/howler.js#1761). Not locked until then: what is set
+				// in between (a volume, a rate) is there from the start, and a
+				// pause() or a stop() cancels it
+				const from = sound._seek;
+				sound._startTimer = setTimeout(() => {
+					sound._startTimer = undefined;
+					if (sound._seek === from) {
+						playHtml5();
+					} else {
+						// moved in between: what depends on it is worked out again
+						this.play(sound._id, internal);
+					}
+				}, 0);
 			} else {
 				this._playLock = true;
 				this._state = "loading";
@@ -763,19 +784,11 @@ class Sound {
 
 			const sound = this._soundById(ids[i]);
 
-			// paused before the gesture its refused start waits for: it stays
-			// paused, and play() resumes it
-			if (sound) {
-				this._cancelGestureWait(sound);
-			}
+			// paused before it started: it stays paused, and play() resumes it
+			const cancelled = sound !== null && this._cancelPendingStart(sound);
 
 			if (sound && !sound._paused) {
-				const seekResult = this.seek(ids[i]);
-				sound._seek = typeof seekResult === "number" ? seekResult : 0;
-				sound._rateSeek = 0;
-				sound._paused = true;
-
-				this._stopFade(ids[i]);
+				this._markPaused(sound);
 
 				if (sound._node) {
 					if (this._webAudio && isGainNode(sound._node)) {
@@ -798,9 +811,75 @@ class Sound {
 			if (!internal) {
 				this._emit("pause", sound ? sound._id : null);
 			}
+			if (cancelled) {
+				// its play is done with, if it was a queued one
+				this._loadQueue("play");
+			}
 		}
 
 		return this;
+	}
+
+	/**
+	 * Hold a playing voice where it is: what a pause does, whoever asked.
+	 * @param sound - the voice, playing
+	 * @ignore
+	 * @internal
+	 */
+	_markPaused(sound: Voice): void {
+		const position = this.seek(sound._id);
+		sound._seek = typeof position === "number" ? position : 0;
+		sound._rateSeek = 0;
+		sound._paused = true;
+		this._stopFade(sound._id);
+	}
+
+	/**
+	 * Have a voice on an `<audio>` element end: by a timer, and when the
+	 * element says so if it plays the whole clip once. `_clearTimer` undoes it.
+	 * @param sound - the voice, playing
+	 * @param node - its element
+	 * @param from - where it plays from, in seconds
+	 * @ignore
+	 * @internal
+	 */
+	_watchEnd(sound: Voice, node: HTMLAudioElement, from: number): void {
+		this._clearTimer(sound._id);
+		this._setEndTimer(sound, sound._stop! - from);
+		if (sound._sprite === "__default" && !sound._loop) {
+			sound._endedFn = () => {
+				this._ended(sound);
+			};
+			node.addEventListener("ended", sound._endedFn, false);
+		}
+	}
+
+	/**
+	 * A playing voice's `<audio>` element was paused by something else than
+	 * this library: the system giving way to a video, a media key.
+	 * @param sound - the voice
+	 * @ignore
+	 * @internal
+	 */
+	_pausedOutside(sound: Voice): void {
+		this._clearTimer(sound._id);
+		this._markPaused(sound);
+		// no queued pause is done by this one: it can be another voice's
+		this._notify("pause", sound._id);
+	}
+
+	/**
+	 * A paused voice's `<audio>` element was started by something else than
+	 * this library: the system giving back the sound it took, a media key.
+	 * @param sound - the voice
+	 * @param node - its element
+	 * @ignore
+	 * @internal
+	 */
+	_resumedOutside(sound: Voice, node: HTMLAudioElement): void {
+		sound._paused = false;
+		this._watchEnd(sound, node, node.currentTime);
+		this._notify("play", sound._id);
 	}
 
 	stop(id?: number, internal?: boolean): this {
@@ -825,9 +904,8 @@ class Sound {
 			const sound = this._soundById(ids[i]);
 
 			if (sound) {
-				// stopped before the gesture its refused start waits for: it
-				// does not start on it
-				this._cancelGestureWait(sound);
+				// stopped before it started: it does not start
+				const cancelled = this._cancelPendingStart(sound);
 				sound._seek = sound._start || 0;
 				sound._rateSeek = 0;
 				sound._paused = true;
@@ -857,6 +935,9 @@ class Sound {
 
 				if (!internal) {
 					this._emit("stop", sound._id);
+				}
+				if (cancelled) {
+					this._loadQueue("play");
 				}
 			}
 		}
@@ -1456,12 +1537,15 @@ class Sound {
 
 		const sounds = this._sounds;
 		for (let i = 0; i < sounds.length; i++) {
-			// a start waiting for a gesture is paused, so the stop below
-			// would not reach it
-			this._cancelGestureWait(sounds[i]);
+			// a voice still to start is paused, so the stop below would not
+			// reach it
+			this._cancelPendingStart(sounds[i]);
 			if (!sounds[i]._paused) {
 				this.stop(sounds[i]._id);
 			}
+			// while the voice has its element, which goes back to the pool: the
+			// stop above only waits in the queue when a start is pending
+			this._clearTimer(sounds[i]._id);
 
 			const node = sounds[i]._node;
 			if (!this._webAudio && node && isHTMLAudioElement(node)) {
@@ -1479,13 +1563,18 @@ class Sound {
 				if (endFn) {
 					node.removeEventListener("ended", endFn, false);
 				}
-
+				const pauseFn = sounds[i]._pauseFn;
+				if (pauseFn) {
+					node.removeEventListener("pause", pauseFn, false);
+				}
+				const playFn = sounds[i]._playFn;
+				if (playFn) {
+					node.removeEventListener("play", playFn, false);
+				}
 				audioEngine._releaseHtml5Audio(node);
 			}
 
 			sounds[i]._node = null;
-
-			this._clearTimer(sounds[i]._id);
 		}
 
 		const index = audioEngine.sounds.indexOf(this);
@@ -1588,25 +1677,44 @@ class Sound {
 	}
 
 	/**
-	 * Stops a voice waiting for a gesture to retry a start the autoplay
-	 * policy refused.
+	 * Cancels the start of a voice that has not reached its element: due in a
+	 * tick, or waiting for a gesture after the autoplay policy refused it.
 	 * @param sound - the voice
+	 * @returns whether there was one
 	 * @ignore
 	 * @internal
 	 */
-	_cancelGestureWait(sound: Voice): void {
-		if (sound._gestureWait !== undefined) {
-			sound._gestureWait();
-			sound._gestureWait = undefined;
+	_cancelPendingStart(sound: Voice): boolean {
+		if (sound._startTimer === undefined && sound._gestureWait === undefined) {
+			return false;
 		}
+		clearTimeout(sound._startTimer);
+		sound._startTimer = undefined;
+		sound._gestureWait?.();
+		sound._gestureWait = undefined;
+		return true;
 	}
 
+	// send an event, and take the queued call it completes off the queue
 	_emit(
 		event: string,
 		id?: number | null,
 		msg?: string,
 		error?: unknown,
 	): this {
+		this._notify(event, id, msg, error);
+		this._loadQueue(event);
+
+		return this;
+	}
+
+	// send an event to its listeners, and nothing else
+	_notify(
+		event: string,
+		id?: number | null,
+		msg?: string,
+		error?: unknown,
+	): void {
 		const events = (this as unknown as Record<string, EventListener[]>)[
 			`_on${event}`
 		];
@@ -1623,10 +1731,6 @@ class Sound {
 				}
 			}
 		}
-
-		this._loadQueue(event);
-
-		return this;
 	}
 
 	_loadQueue(event?: string): this {
@@ -1657,7 +1761,13 @@ class Sound {
 			!sound._node.ended &&
 			sound._node.currentTime < sound._stop!
 		) {
-			setTimeout(this._ended.bind(this, sound), 100);
+			// kept with the end timers, so that a pause() or a stop() meanwhile
+			// cancels it
+			clearTimeout(this._endTimers[sound._id]);
+			this._endTimers[sound._id] = setTimeout(
+				this._ended.bind(this, sound),
+				100,
+			);
 			return this;
 		}
 
@@ -1732,7 +1842,9 @@ class Sound {
 	 */
 	_setEndTimer(sound: Voice, seconds: number): void {
 		const timeout = (seconds * 1000) / Math.abs(sound._rate);
-		this._clearTimer(sound._id);
+		// the timer alone: an element still says when it has ended
+		clearTimeout(this._endTimers[sound._id]);
+		delete this._endTimers[sound._id];
 		// (at a rate of 0 it never does: `rate()` sets the timer again)
 		if (Number.isFinite(timeout)) {
 			this._endTimers[sound._id] = setTimeout(
@@ -1742,18 +1854,15 @@ class Sound {
 		}
 	}
 
+	// stop waiting for a voice to end: its timer, and its element's `ended`
 	_clearTimer(id: number): this {
-		if (this._endTimers[id]) {
-			if (typeof this._endTimers[id] !== "function") {
-				clearTimeout(this._endTimers[id]);
-			} else {
-				const sound = this._soundById(id);
-				if (sound && sound._node) {
-					sound._node.removeEventListener("ended", this._endTimers[id], false);
-				}
-			}
+		clearTimeout(this._endTimers[id]);
+		delete this._endTimers[id];
 
-			delete this._endTimers[id];
+		const sound = this._soundById(id);
+		if (sound?._endedFn) {
+			sound._node?.removeEventListener("ended", sound._endedFn, false);
+			sound._endedFn = undefined;
 		}
 
 		return this;

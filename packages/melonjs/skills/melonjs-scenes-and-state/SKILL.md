@@ -346,7 +346,10 @@ There is no loop you own. Logic goes in `update(dt)` overrides, or a
 `GAME_UPDATE` subscription for scene-level animation:
 
 ```js
-event.on(event.GAME_UPDATE, () => { /* per frame */ });
+event.on(event.GAME_UPDATE, () => {
+    // per frame. The event passes a timestamp: `dt` is app.updateDelta here
+    sky.pos.x -= (20 * app.updateDelta) / 1000;
+});
 ```
 
 `update(dt)` returns `true` when the object changed, or `super.update(dt)`. The

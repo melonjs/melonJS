@@ -101,6 +101,23 @@ export class Voice {
 	 * @ignore
 	 * @internal
 	 */
+	_pauseFn?: (event: Event) => void;
+	/**
+	 * @ignore
+	 * @internal
+	 */
+	_playFn?: (event: Event) => void;
+	/**
+	 * Ends the voice when its element says it has ended; set only while it
+	 * plays.
+	 * @ignore
+	 * @internal
+	 */
+	_endedFn?: (() => void) | undefined;
+	/**
+	 * @ignore
+	 * @internal
+	 */
 	_start?: number;
 	/**
 	 * @ignore
@@ -129,6 +146,12 @@ export class Voice {
 	 * @internal
 	 */
 	_gestureWait?: (() => void) | undefined;
+	/**
+	 * Starts the element a tick after `play()`; set only until then.
+	 * @ignore
+	 * @internal
+	 */
+	_startTimer?: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(sound: Sound) {
 		this._parent = sound;
@@ -194,6 +217,12 @@ export class Voice {
 
 			this._endFn = this._endListener.bind(this);
 			this._node.addEventListener("ended", this._endFn, false);
+
+			this._pauseFn = this._pauseListener.bind(this);
+			this._node.addEventListener("pause", this._pauseFn, false);
+
+			this._playFn = this._playListener.bind(this);
+			this._node.addEventListener("play", this._playFn, false);
 
 			const src =
 				typeof parent._src === "string"
@@ -308,6 +337,35 @@ export class Voice {
 				this._loadFn,
 				false,
 			);
+		}
+	}
+
+	_pauseListener(): void {
+		const node = this._node;
+		if (!node || !isHTMLAudioElement(node)) {
+			return;
+		}
+		// An element also sends `pause` when it reaches its end, and a moment
+		// after a pause() of ours, by when it may play again. Only one still
+		// paused, short of its end, in a voice that should be playing, was
+		// paused by something else.
+		if (node.paused && !node.ended && !this._paused) {
+			this._parent._pausedOutside(this);
+		}
+	}
+
+	_playListener(): void {
+		const node = this._node;
+		// (a play() of ours has marked the voice by the time this runs)
+		if (!node || !isHTMLAudioElement(node) || node.paused || !this._paused) {
+			return;
+		}
+		if (this._ended) {
+			// stopped, or over: a media key does not bring it back, as nothing
+			// in the game could stop it again
+			node.pause();
+		} else {
+			this._parent._resumedOutside(this, node);
 		}
 	}
 

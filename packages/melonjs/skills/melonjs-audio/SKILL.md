@@ -549,6 +549,14 @@ so every clip queued for the life of the page while generated sound played
 normally. Fixed in 20.9, and the lesson generalises: a clip that will not play
 is a state question, not a hardware one.
 
+A streamed clip can also be paused by the system itself: iOS does it when a
+video with sound starts, and a media key does too. The clip is then paused like
+any other: its `on.pause` runs, `playing()` is `false`, and `resume()` or
+`resumeTrack()` goes on from there (as the engine's own does when the page gets
+the focus back). When the system starts it again itself, after a call or with
+the same key, its `on.play` runs. Otherwise it waits for the game: show a "play
+music" button, or call `resumeTrack()` after the video.
+
 Playback also starts **asynchronously**: `play()` returns an id while the
 instance is still starting, so `playing()` can legitimately be `false` on the
 very next line.

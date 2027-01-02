@@ -8,6 +8,8 @@
 ### Fixed
 - WebGL, WebGPU: `clipRect()` and a clipping `Container` clip at the right place under a zoomed camera, in a minimap and in a 3D view (thanks @fcfim)
 - Canvas: `clipRect()` with an endless size clips nothing, as on WebGL and WebGPU, where it clipped everything
+- Audio: a streamed clip the system pauses or starts again (a call, a video, a media key) sends `pause` and `play`, and can be resumed
+- Audio: a streamed clip sends `end` once however often it was paused, and a `pause()` or `stop()` right after `play()` is kept
 
 ## [20.27.0] (melonJS 2) - _2027-01-02_
 
