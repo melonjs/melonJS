@@ -386,6 +386,14 @@ export default class Renderer {
 		this._sky3d = null;
 
 		/**
+		 * whether the camera drawing shows a 3D world with no perspective (an
+		 * orthographic Camera3d)
+		 * @ignore
+		 * @internal
+		 */
+		this._orthographic3d = false;
+
+		/**
 		 * true while a tile layer draws its tiles one by one, between
 		 * `beginTileLayer` and `endTileLayer`
 		 * @type {boolean}

@@ -81,7 +81,8 @@ export default class EffectSpace {
 
 	/**
 	 * How many pixels of the target each of its own covers, across and down;
-	 * `null` for a camera's, or outside a chain.
+	 * for a camera each pixel of the screen; `null` when they are the same, or
+	 * outside a chain.
 	 */
 	scale: number[] | null = null;
 
@@ -127,7 +128,7 @@ export default class EffectSpace {
 	/**
 	 * The chain of a renderable is about to be drawn: `space` and `scale` are
 	 * its own until {@link EffectSpace#end}. A camera is never placed: its effects
-	 * measure in the screen's pixels.
+	 * measure in the screen's pixels, whatever the size of what it is drawn into.
 	 * @param renderable - the renderable whose chain it is
 	 */
 	begin(renderable: Renderable) {
@@ -138,6 +139,17 @@ export default class EffectSpace {
 		}
 		if (placement.hasScale) {
 			this.scale = placement.scale;
+		}
+		if (renderable._postEffectManaged) {
+			const surface = this.#renderer._surface;
+			const screen = this.#renderer.getCanvas();
+			const across = surface.width / screen.width;
+			const down = surface.height / screen.height;
+			if (across !== 1 || down !== 1) {
+				placement.scale[0] = across;
+				placement.scale[1] = down;
+				this.scale = placement.scale;
+			}
 		}
 		// used once: its next chain is placed anew
 		placement.hasSpace = false;

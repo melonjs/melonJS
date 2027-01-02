@@ -28,6 +28,12 @@ export default class AdvancedBlend {
 		this.capture = undefined;
 		/** the target the draw goes to */
 		this.target = undefined;
+		// What is drawn into a target of the caller's has its own two, of its
+		// own size: a frame that draws on and off the screen would otherwise
+		// make them again each time it goes from one to the other.
+		this.isOffScreen = false;
+		/** the two not in use */
+		this.others = { capture: undefined, target: undefined };
 		/** the target the draw was headed to, for `setRenderTarget` */
 		this.parent = null;
 		/** whether a draw is waiting to be mixed */
@@ -80,6 +86,21 @@ export default class AdvancedBlend {
 	}
 
 	/**
+	 * Mix what is drawn next on the screen, or in a target of the caller's.
+	 * @param {boolean} isOffScreen - whether it is in such a target
+	 */
+	useOffScreen(isOffScreen) {
+		if (isOffScreen !== this.isOffScreen) {
+			this.isOffScreen = isOffScreen;
+			const { capture, target } = this;
+			this.capture = this.others.capture;
+			this.target = this.others.target;
+			this.others.capture = capture;
+			this.others.target = target;
+		}
+	}
+
+	/**
 	 * Whether a draw is waiting, or being sent or mixed: never as a frame
 	 * starts, unless the one before failed.
 	 * @returns {boolean} true when it is
@@ -95,6 +116,7 @@ export default class AdvancedBlend {
 		this.isOpen = false;
 		this.parent = null;
 		this.suspended = 0;
+		this.useOffScreen(false);
 	}
 
 	/**
@@ -236,10 +258,12 @@ export default class AdvancedBlend {
 	destroy() {
 		this.effect?.destroy();
 		this.effect = undefined;
-		this.capture?.destroy();
-		this.capture = undefined;
-		this.target?.destroy();
-		this.target = undefined;
+		for (const pair of [this, this.others]) {
+			pair.capture?.destroy();
+			pair.capture = undefined;
+			pair.target?.destroy();
+			pair.target = undefined;
+		}
 		this.cancel();
 	}
 }

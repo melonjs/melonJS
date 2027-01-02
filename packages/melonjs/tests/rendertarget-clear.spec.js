@@ -146,8 +146,9 @@ for (const [name, backend] of GPU_BACKENDS) {
 				};
 				expect(await cleared("#ff0000")).toEqual([255, 0, 0, 255]);
 				expect(await cleared(new Color(0, 0, 255))).toEqual([0, 0, 255, 255]);
-				// a target holds its colors multiplied by their alpha
-				near(await cleared(new Color(255, 0, 0, 0.5)), [128, 0, 0, 128]);
+				// a target holds its colors multiplied by their alpha, and reading
+				// them back gives them as they were
+				near(await cleared(new Color(200, 0, 0, 0.5)), [200, 0, 0, 128]);
 				expect(await cleared()).toEqual([0, 0, 0, 0]);
 				target.destroy();
 				renderer.flush();

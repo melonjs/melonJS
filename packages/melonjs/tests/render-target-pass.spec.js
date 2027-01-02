@@ -6,10 +6,8 @@
 import "./helpers/webgpu-globals.js";
 import { describe, expect, it } from "vitest";
 import {
-	Bounds,
 	CanvasRenderer,
 	Color,
-	Matrix2d,
 	Matrix3d,
 	Mesh,
 	Rect,
@@ -662,7 +660,7 @@ describe("RenderTargetPool, around a target of the caller's", () => {
 		const { pool, made, mine } = make();
 		pool.enter(mine);
 		expect(pool.getCaptureTarget()).toBe(mine);
-		expect(pool.activeBase).toBe(2);
+		expect(pool.activeBase).toBe(1000);
 		expect(made).toHaveLength(0);
 		expect(pool.end()).toBeNull();
 		expect(pool.activeBase).toBe(-1);
@@ -673,7 +671,7 @@ describe("RenderTargetPool, around a target of the caller's", () => {
 		const { pool, mine } = make();
 		pool.enter(mine);
 		const capture = pool.begin(false, 2, 48, 24);
-		expect(pool.activeBase).toBe(4);
+		expect(pool.activeBase).toBe(1002);
 		expect(capture).not.toBe(mine);
 		expect(pool.getCaptureTarget()).toBe(capture);
 		expect(pool.getParentTarget()).toBe(mine);
@@ -685,7 +683,7 @@ describe("RenderTargetPool, around a target of the caller's", () => {
 		const { pool, mine } = make();
 		const camera = pool.begin(true, 1, 320, 200);
 		pool.enter(mine);
-		expect(pool.activeBase).toBe(2);
+		expect(pool.activeBase).toBe(1000);
 		expect(pool.end()).toBe(camera);
 		// a sprite pass at the same depth is not taken for it
 		const sprite = pool.begin(false, 1, 320, 200);
@@ -710,6 +708,51 @@ describe("RenderTargetPool, around a target of the caller's", () => {
 		pool.destroy();
 		expect(pool.activeBase).toBe(-1);
 		expect(mine.width).toBe(48);
+	});
+
+	it("has targets of its own for what is drawn into it, cameras too", () => {
+		const { pool, made, mine } = make();
+		const camera = pool.begin(true, 2, 320, 200);
+		const sprite = pool.begin(false, 2, 320, 200);
+		pool.enter(mine);
+		expect(pool.isOffScreen).toBe(true);
+		const inner = pool.begin(true, 2, 48, 24);
+		const innerSprite = pool.begin(false, 2, 48, 24);
+		const deeper = { ...mine };
+		pool.enter(deeper);
+		const innermost = pool.begin(true, 1, 16, 16);
+		expect(new Set([camera, sprite, inner, innerSprite, innermost]).size).toBe(
+			5,
+		);
+		expect([camera.width, sprite.width, inner.width]).toEqual([320, 320, 48]);
+		// and each is found again on the way out
+		expect(pool.end()).toBe(deeper);
+		expect(pool.end()).toBe(innerSprite);
+		expect(pool.getCaptureTarget()).toBe(innerSprite);
+		expect(pool.end()).toBe(inner);
+		expect(pool.end()).toBe(mine);
+		expect(pool.getCaptureTarget()).toBe(mine);
+		expect(pool.isOffScreen).toBe(true);
+		expect(pool.end()).toBe(sprite);
+		expect(pool.isOffScreen).toBe(false);
+		expect(pool.getCaptureTarget()).toBe(sprite);
+		expect(pool.end()).toBe(camera);
+		expect(pool.end()).toBeNull();
+
+		// the same again makes none, and the canvas resizes its own alone
+		const count = made.length;
+		pool.begin(true, 2, 320, 200);
+		pool.enter(mine);
+		expect(pool.begin(true, 2, 48, 24)).toBe(inner);
+		pool.resizeAll(640, 400);
+		expect(made).toHaveLength(count);
+		expect([camera.width, inner.width]).toEqual([640, 48]);
+		pool.destroy();
+		expect(
+			made.every((target) => {
+				return target.destroyed === 1;
+			}),
+		).toBe(true);
 	});
 
 	it("reset() leaves it with every other pass", () => {
@@ -774,6 +817,9 @@ describe("a pass into a render target on WebGPU (recorded)", () => {
 			renderPass: null,
 			uniformRing: null,
 			projectionMatrix: new Matrix3d(),
+			_lightSpace: new Matrix3d(),
+			_lights: null,
+			batchers: new Map(),
 			backgroundColor: new Color(0, 0, 0),
 			currentBatcher: null,
 			device: {},
@@ -929,8 +975,7 @@ describe("a pass into a render target on WebGPU (recorded)", () => {
 	it("measures a scissor and a clip set inside it against its size", () => {
 		const { renderer, log, mine } = make();
 		Object.assign(renderer, {
-			currentTransform: new Matrix2d(),
-			clipAABB: new Bounds(),
+			currentTransform: new Matrix3d(),
 			_snapsToPixels() {
 				return true;
 			},

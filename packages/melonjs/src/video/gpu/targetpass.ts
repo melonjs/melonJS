@@ -1,27 +1,25 @@
 import { Matrix3d } from "../../math/matrix3d.ts";
 import type RenderTarget from "../rendertarget/rendertarget.ts";
 import type GPURenderer from "./gpurenderer.ts";
+import type { DepthState, ViewState } from "./gpurenderer.ts";
 
 /** what is put back once a target is drawn into */
 interface Pass {
 	projection: Matrix3d;
 	viewport: GPURenderer["viewportRect"];
-	/** what the renderer keeps of the target left, see `_enterTarget` */
-	kept: unknown[];
+	depth: DepthState;
+	view: ViewState;
 }
 
-/** the view of the rectangle a target shows */
-const view = new Matrix3d();
+/** the projection of the rectangle a target shows */
+const projection = new Matrix3d();
 
 /**
  * Draws into a target of the caller's, of any size, for both GPU renderers:
  * what is drawn between {@link TargetPass#begin} and {@link TargetPass#end}
  * lands in it, under no transform, opacity, tint, blend mode, shader, clip,
- * mask or viewport set around them, all found again after. One can be inside
+ * mask, viewport, fog, sky or light set around them, all found again after. One can be inside
  * another, and inside or around what {@link PostEffects} draws.
- *
- * A clip is measured in the target's pixels: it lands where it is asked for
- * when the rectangle shown is the target's own, from 0, 0.
  * @ignore
  */
 export default class TargetPass {
@@ -64,26 +62,38 @@ export default class TargetPass {
 		const pass = (this.#passes[pool.depth] ??= {
 			projection: new Matrix3d(),
 			viewport: null,
-			kept: [],
+			depth: { owner: null, needsClear: true },
+			view: {
+				fog: null,
+				sky: null,
+				lights: null,
+				lightSpace: new Matrix3d(),
+				hasLightSpace: false,
+				isOrthographic3d: false,
+				screenSpaceDepth: 0,
+			},
 		});
 		pass.projection.copy(renderer.projectionMatrix);
 		pass.viewport = renderer.viewportRect;
 
-		renderer._enterTarget(target, pass.kept);
+		renderer._leaveDepth(target, pass.depth);
+		renderer._leaveView(pass.view);
 		// it has a stencil of its own, which the masks around it are not in
 		renderer._suspendMasks();
 		pool.enter(target);
+		renderer._advancedBlend.useOffScreen(true);
 		renderer.setRenderTarget(target);
 		renderer.disableScissor();
-		renderer.viewportRect = null;
-		renderer.applyViewport();
+		renderer._setViewportRect(null);
 
 		renderer.resetTransform();
 		renderer.setGlobalAlpha(1);
 		renderer.setBlendMode("normal");
 		renderer.clearTint();
 		renderer.customShader = undefined;
-		renderer.setProjection(view.ortho(x, x + width, y + height, y, -1e6, 1e6));
+		renderer.setProjection(
+			projection.ortho(x, x + width, y + height, y, -1e6, 1e6),
+		);
 		renderer.clearRenderTarget();
 	}
 
@@ -105,10 +115,11 @@ export default class TargetPass {
 		renderer.settleRenderTarget();
 
 		renderer.setRenderTarget(pool.end());
+		renderer._advancedBlend.useOffScreen(pool.isOffScreen);
 		renderer._resumeMasks();
-		renderer._leaveTarget(pass.kept);
-		renderer.viewportRect = pass.viewport;
-		renderer.applyViewport();
+		renderer._resumeDepth(pass.depth);
+		renderer._resumeView(pass.view);
+		renderer._setViewportRect(pass.viewport);
 		renderer.restore();
 		renderer.setProjection(pass.projection);
 	}

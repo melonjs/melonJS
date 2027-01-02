@@ -304,6 +304,78 @@ for (const [name, backend] of [
 				}
 			});
 
+			it("off screen, at any size, as on the screen", async (ctx) => {
+				const app = getApp(ctx);
+				const { renderer, world } = app;
+				const one = box(24, 16, 16, 24, true);
+				world.addChild(one);
+				// a view next to another, in 2D and in 3D
+				const views = [
+					[[24, 16, 40, 40], camera()],
+					[
+						[70, 68, 74, 74],
+						camera({ zoom: 0.25, screenX: 64, screenY: 64 }, Camera2d, 64),
+					],
+				];
+				try {
+					world.update(16);
+					for (const [expected, view] of views) {
+						for (const scale of [1, 0.5, 2]) {
+							const target = renderer.createRenderTarget(
+								SIZE * scale,
+								SIZE * scale,
+							);
+							renderer.clear();
+							renderer._targetPass.begin(target, 0, 0, SIZE, SIZE);
+							view.draw(renderer, world);
+							renderer._targetPass.end();
+							renderer.flush();
+							const found = whiteBox(await target.toImageData());
+							target.destroy();
+							expect(found, `at ${scale}`).toEqual(
+								expected.map((edge) => {
+									return edge * scale;
+								}),
+							);
+						}
+					}
+				} finally {
+					world.removeChildNow(one);
+				}
+			});
+
+			it("a 3D view next to another, off screen at half the size", async (ctx) => {
+				const app = getApp(ctx);
+				const { renderer, world } = app;
+				const make = () => {
+					const made = box(-20, -12, 30, 20, true);
+					made.pos.z = 200;
+					return made;
+				};
+				const view = camera({ screenX: 64, screenY: 32 }, Camera3d, 64);
+				const shown = await draw(app, make(), [view]);
+				const one = make();
+				expect(shown[0]).toBeGreaterThanOrEqual(64);
+				expect(shown[2] - shown[0]).toBeGreaterThan(4);
+				const target = renderer.createRenderTarget(SIZE / 2, SIZE / 2);
+				world.addChild(one);
+				try {
+					renderer.clear();
+					world.update(16);
+					renderer._targetPass.begin(target, 0, 0, SIZE, SIZE);
+					view.draw(renderer, world);
+					renderer._targetPass.end();
+					renderer.flush();
+					const found = whiteBox(await target.toImageData());
+					for (let i = 0; i < 4; i++) {
+						expect(Math.abs(found[i] - shown[i] / 2)).toBeLessThanOrEqual(1);
+					}
+				} finally {
+					target.destroy();
+					world.removeChildNow(one);
+				}
+			});
+
 			it("a scissor too, and the one around it is found again", async (ctx) => {
 				const app = getApp(ctx);
 				const { renderer } = app;

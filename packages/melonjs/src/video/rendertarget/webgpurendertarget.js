@@ -1,5 +1,6 @@
 import { clearValueOf } from "./clearvalue.ts";
 import RenderTarget from "./rendertarget.ts";
+import { straightColors } from "./straightcolor.ts";
 
 /**
  * additional import for TypeScript
@@ -47,7 +48,7 @@ function halfToFloat(h) {
  * mask has another one, so that the mask is still there when the capture is
  * drawn (see `WebGPURenderer#_useStencil`). A target of the caller's, of any
  * size, is drawn with those of its own, kept here (see
- * `WebGPURenderer#_enterTarget`).
+ * `WebGPURenderer#_leaveDepth`).
  *
  * Under the recording model "binding" a target is a pass break: draws
  * recorded after {@link WebGPURenderer#setRenderTarget} land in a new pass
@@ -98,9 +99,18 @@ export default class WebGPURenderTarget extends RenderTarget {
 		this.msaaTexture = null;
 		/** @type {GPUTextureView|null} */
 		this.msaaView = null;
-		/** its own depth-stencil, when it is drawn with one @type {GPUTexture|null} */
+		/**
+		 * its own depth-stencil, when it is drawn with one
+		 * @type {GPUTexture|null}
+		 * @ignore
+		 * @internal
+		 */
 		this.depthTexture = null;
-		/** @type {GPUTexture|null} */
+		/**
+		 * @type {GPUTexture|null}
+		 * @ignore
+		 * @internal
+		 */
 		this.msaaDepthTexture = null;
 		// those not in use, and which is: see `WebGPURenderer#_useStencil`
 		/** @type {(Array<GPUTexture|null>|undefined)[]} */
@@ -308,31 +318,17 @@ export default class WebGPURenderTarget extends RenderTarget {
 			await buffer.mapAsync(GPUMapMode.READ);
 			const out = new Uint8ClampedArray(width * height * 4);
 			if (half) {
-				// Clamped, not tone mapped. A value above 1 has nowhere to go
-				// in an 8-bit `ImageData`, and quietly applying a curve here
-				// would make the readback disagree with what the canvas
-				// showed: the frame on screen went through whatever tone map
-				// the game installed, and guessing a different one would be
-				// worse than clipping.
 				const words = new Uint16Array(buffer.getMappedRange());
+				const floats = new Float32Array(out.length);
 				const stride = bytesPerRow / 2;
+				const rowSize = width * 4;
 				for (let row = 0; row < height; row++) {
-					const src = row * stride;
-					const dst = row * width * 4;
-					for (let px = 0; px < width; px++) {
-						const s = src + px * 4;
-						const d = dst + px * 4;
-						// Uint8ClampedArray does the clamping; the 255 scale
-						// is the only arithmetic needed
-						out[d] = halfToFloat(words[s]) * 255;
-						out[d + 1] = halfToFloat(words[s + 1]) * 255;
-						out[d + 2] = halfToFloat(words[s + 2]) * 255;
-						out[d + 3] = halfToFloat(words[s + 3]) * 255;
+					for (let i = 0; i < rowSize; i++) {
+						floats[row * rowSize + i] = halfToFloat(words[row * stride + i]);
 					}
 				}
 				buffer.unmap();
-				buffer.destroy();
-				return new ImageData(out, width, height);
+				return new ImageData(straightColors(out, floats, 1), width, height);
 			}
 			const mapped = new Uint8Array(buffer.getMappedRange());
 			// rgba16float is RGBA by name; only the 8-bit surface format can
@@ -360,7 +356,7 @@ export default class WebGPURenderTarget extends RenderTarget {
 				}
 			}
 			buffer.unmap();
-			return new ImageData(out, width, height);
+			return new ImageData(straightColors(out, out, 255), width, height);
 		} finally {
 			buffer.destroy();
 		}

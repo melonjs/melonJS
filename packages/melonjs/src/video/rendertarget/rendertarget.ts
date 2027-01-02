@@ -72,6 +72,8 @@ export default abstract class RenderTarget {
 	 * asynchronously, so its render targets cannot answer until a frame has
 	 * been awaited. A {@link CanvasRenderTarget} also offers
 	 * {@link CanvasRenderTarget#getImageData}, which answers at once.
+	 *
+	 * The colors are not multiplied by their opacity, as in any `ImageData`.
 	 * @param x - x coordinate of the top-left corner (default 0)
 	 * @param y - y coordinate of the top-left corner (default 0)
 	 * @param width - width of the area to read (default full width)

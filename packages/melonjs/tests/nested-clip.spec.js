@@ -175,9 +175,7 @@ describe("nested clipping containers draw inside both clips", () => {
 		 */
 		const host = () => {
 			return {
-				getCanvas: () => {
-					return { width: SIZE, height: SIZE };
-				},
+				_surface: { width: SIZE, height: SIZE },
 				currentTransform: new Matrix3d(),
 				projectionMatrix: new Matrix3d().ortho(0, SIZE, SIZE, 0, -1, 1),
 				viewportRect: null,

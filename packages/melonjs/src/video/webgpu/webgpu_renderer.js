@@ -27,12 +27,6 @@ import WebGPURenderTarget from "../rendertarget/webgpurendertarget.js";
 import WebGPUScreenTarget from "../rendertarget/webgpuscreentarget.js";
 import { createAtlas, TextureAtlas } from "../texture/atlas.js";
 import TextureCache from "../texture/cache.js";
-// pure CPU lighting math shared with the GL backend (published std140
-// layout, no GL calls)
-import {
-	createLightUniformScratch,
-	packLights,
-} from "../webgl/lighting/pack.ts";
 import WebGPUAdvancedBlend from "./advancedblend.js";
 import WebGPULitMeshBatcher from "./batchers/lit_mesh_batcher.js";
 import WebGPULitQuadBatcher from "./batchers/lit_quad_batcher.js";
@@ -602,7 +596,7 @@ export default class WebGPURenderer extends GPURenderer {
 
 	/**
 	 * (re)create the shared depth-stencil attachment, or that of the target
-	 * drawn with its own (see `_enterTarget`). Defaults to the canvas
+	 * drawn with its own (see `_leaveDepth`). Defaults to the canvas
 	 * size; `beginPass` passes the active target's size because every
 	 * attachment of a pass must have identical dimensions (in the 2D flow
 	 * all targets are canvas-sized, so this recreates nothing per frame).
@@ -879,10 +873,10 @@ export default class WebGPURenderer extends GPURenderer {
 	 * @ignore
 	 * @internal
 	 */
-	_enterTarget(target, kept) {
-		kept[0] = this._depthOwner;
-		// no depth is stored before the first mesh
-		kept[1] = this.pendingDepthClear || this.meshDepthActive !== true;
+	_leaveDepth(target, depth) {
+		depth.owner = this._depthOwner;
+		// none is stored before the first mesh
+		depth.needsClear = this.pendingDepthClear || this.meshDepthActive !== true;
 		this._depthOwner = target;
 	}
 
@@ -891,9 +885,9 @@ export default class WebGPURenderer extends GPURenderer {
 	 * @ignore
 	 * @internal
 	 */
-	_leaveTarget(kept) {
-		this._depthOwner = kept[0];
-		this.pendingDepthClear = kept[1];
+	_resumeDepth(depth) {
+		this._depthOwner = depth.owner;
+		this.pendingDepthClear = depth.needsClear;
 	}
 
 	/**
@@ -2741,42 +2735,6 @@ export default class WebGPURenderer extends GPURenderer {
 			return `with WebGPU, its size, ${width}x${height}, has to be a multiple of ${block.blockW}x${block.blockH}`;
 		}
 		return super._whyNotCompressed(texture);
-	}
-
-	/**
-	 * Pack the active 2D lights and hand the std140 block to the lit
-	 * batcher — the WebGPU realization of the backend-neutral lighting
-	 * contract (Camera2d calls this once per camera per frame).
-	 * @param {Set<Light2d>|Array<Light2d>} lights - active lights
-	 * @param {Color} ambient - the ambient lighting floor
-	 * @param {number} [translateX=0] - camera translate x
-	 * @param {number} [translateY=0] - camera translate y
-	 * @param {Matrix3d|null} [turn] - how a turned camera turns its view
-	 * @override
-	 */
-	setLightUniforms(
-		lights,
-		ambient,
-		translateX = 0,
-		translateY = 0,
-		turn = null,
-	) {
-		if (this.lightUniformsScratch === undefined) {
-			this.lightUniformsScratch = createLightUniformScratch();
-		}
-		const packed = packLights(
-			lights,
-			ambient,
-			translateX,
-			translateY,
-			this.lightUniformsScratch,
-			turn,
-		);
-		this.activeLightCount = packed.count;
-		const lit = this.batchers.get("litQuad");
-		if (lit && typeof lit.setLightUniforms === "function") {
-			lit.setLightUniforms(packed);
-		}
 	}
 
 	/**
