@@ -101,7 +101,7 @@ function snapEdges() {
  * @param renderer - the renderer
  */
 function projectCorners(renderer: GPURenderer) {
-	const surface = renderer.getCanvas();
+	const surface = renderer._surface;
 	const viewport = renderer.viewportRect;
 	const width = viewport?.width ?? surface.width;
 	const height = viewport?.height ?? surface.height;
@@ -150,7 +150,7 @@ function write(out: Int32Array, renderer: GPURenderer, snap: boolean) {
 			return false;
 		}
 	}
-	const { width, height } = renderer.getCanvas();
+	const { width, height } = renderer._surface;
 	const left = snap ? Math.round(edges[0]) : Math.floor(edges[0]);
 	const top = snap ? Math.round(edges[1]) : Math.floor(edges[1]);
 	const right = snap ? Math.round(edges[2]) : Math.ceil(edges[2]);
@@ -184,7 +184,13 @@ export function placeScreenClip(
 	width: number,
 	height: number,
 ) {
+	const surface = renderer._surface;
+	const screen = renderer.getCanvas();
 	transformRect(renderer, x, y, width, height);
+	edges[0] *= surface.width / screen.width;
+	edges[1] *= surface.height / screen.height;
+	edges[2] *= surface.width / screen.width;
+	edges[3] *= surface.height / screen.height;
 	return write(out, renderer, renderer._snapsToPixels());
 }
 
@@ -214,7 +220,7 @@ export function placeClip(
 	height: number,
 	snap: boolean,
 ) {
-	const surface = renderer.getCanvas();
+	const surface = renderer._surface;
 	const projection = renderer.projectionMatrix;
 	const isProjected =
 		renderer.viewportRect !== null ||

@@ -27,12 +27,6 @@ import WebGPURenderTarget from "../rendertarget/webgpurendertarget.js";
 import WebGPUScreenTarget from "../rendertarget/webgpuscreentarget.js";
 import { createAtlas, TextureAtlas } from "../texture/atlas.js";
 import TextureCache from "../texture/cache.js";
-// pure CPU lighting math shared with the GL backend (published std140
-// layout, no GL calls)
-import {
-	createLightUniformScratch,
-	packLights,
-} from "../webgl/lighting/pack.ts";
 import WebGPUAdvancedBlend from "./advancedblend.js";
 import WebGPULitMeshBatcher from "./batchers/lit_mesh_batcher.js";
 import WebGPULitQuadBatcher from "./batchers/lit_quad_batcher.js";
@@ -368,6 +362,11 @@ export default class WebGPURenderer extends GPURenderer {
 		/** @ignore
 		 * @internal */
 		this.depthTexture = null;
+		// the target whose own depth-stencil passes are drawn with, when a
+		// target of another size than the canvas is drawn into
+		/** @ignore
+		 * @internal */
+		this._depthOwner = null;
 		// MSAA state (antiAlias: true): canvas passes render into a shared
 		// multisampled color texture resolving into the canvas view, with a
 		// matching multisampled depth-stencil twin. Offscreen render targets
@@ -596,7 +595,8 @@ export default class WebGPURenderer extends GPURenderer {
 	}
 
 	/**
-	 * (re)create the shared depth-stencil attachment. Defaults to the canvas
+	 * (re)create the shared depth-stencil attachment, or that of the target
+	 * drawn with its own (see `_leaveDepth`). Defaults to the canvas
 	 * size; `beginPass` passes the active target's size because every
 	 * attachment of a pass must have identical dimensions (in the 2D flow
 	 * all targets are canvas-sized, so this recreates nothing per frame).
@@ -612,7 +612,8 @@ export default class WebGPURenderer extends GPURenderer {
 		// single-sampled and multisampled passes each keep their own
 		// attachment (a pass's attachments must share one sample count)
 		const slot = sampleCount > 1 ? "msaaDepthTexture" : "depthTexture";
-		const current = this[slot];
+		const owner = this._depthOwner ?? this;
+		const current = owner[slot];
 		if (current && current.width === width && current.height === height) {
 			return;
 		}
@@ -620,7 +621,7 @@ export default class WebGPURenderer extends GPURenderer {
 			// recorded passes may reference the old attachment — retire it
 			this.retireTexture(current);
 		}
-		this[slot] = this.device.createTexture({
+		owner[slot] = this.device.createTexture({
 			label: `melonJS depth-stencil${sampleCount > 1 ? " msaa" : ""}`,
 			size: [width, height],
 			format: DEPTH_STENCIL_FORMAT,
@@ -691,6 +692,7 @@ export default class WebGPURenderer extends GPURenderer {
 		this.pipelineCache.inFrame = true;
 		// a frame always begins on the canvas
 		this.currentRenderTarget = this.screenTarget;
+		this._depthOwner = null;
 		this.stencilMode = "none";
 		this.maskLevel = 0;
 
@@ -770,13 +772,14 @@ export default class WebGPURenderer extends GPURenderer {
 			this.pendingDepthClear,
 		);
 		this.pendingDepthClear = false;
+		const depthOwner = this._depthOwner ?? this;
 		this.renderPass = this.commandEncoder.beginRenderPass({
 			label: "melonJS pass",
 			colorAttachments: [colorAttachment],
 			depthStencilAttachment: {
 				view: (sampleCount > 1
-					? this.msaaDepthTexture
-					: this.depthTexture
+					? depthOwner.msaaDepthTexture
+					: depthOwner.depthTexture
 				).createView(),
 				depthLoadOp,
 				depthClearValue: 1.0,
@@ -860,6 +863,31 @@ export default class WebGPURenderer extends GPURenderer {
 		// the depth is cleared once for each target, whichever way it changes:
 		// it is shared, and holds that of the previous one
 		this.pendingDepthClear = true;
+	}
+
+	/**
+	 * The target is drawn with a depth-stencil of its own, as are those drawn
+	 * into inside it, which are as large: the renderer's one is as large as
+	 * the canvas, and holds the masks of the target being left.
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_leaveDepth(target, depth) {
+		depth.owner = this._depthOwner;
+		// none is stored before the first mesh
+		depth.needsClear = this.pendingDepthClear || this.meshDepthActive !== true;
+		this._depthOwner = target;
+	}
+
+	/**
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_resumeDepth(depth) {
+		this._depthOwner = depth.owner;
+		this.pendingDepthClear = depth.needsClear;
 	}
 
 	/**
@@ -962,7 +990,7 @@ export default class WebGPURenderer extends GPURenderer {
 			// validation error, not a GL-style silent clip (stale rects
 			// survive canvas resizes)
 			// (which measures from the top)
-			const top = this.getCanvas().height - rect.y - rect.height;
+			const top = targetHeight - rect.y - rect.height;
 			x = Math.min(Math.max(rect.x, 0), targetWidth);
 			y = Math.min(Math.max(top, 0), targetHeight);
 			width = Math.min(rect.width, targetWidth - x);
@@ -1963,6 +1991,7 @@ export default class WebGPURenderer extends GPURenderer {
 		// an abandoned frame may have died inside a post-effect bracket —
 		// never leave an offscreen target active for the next frame
 		this.currentRenderTarget = this.screenTarget;
+		this._depthOwner = null;
 		this.pendingStencilClear = false;
 		this.pendingDepthClear = false;
 		this.currentPipeline = null;
@@ -2709,42 +2738,6 @@ export default class WebGPURenderer extends GPURenderer {
 	}
 
 	/**
-	 * Pack the active 2D lights and hand the std140 block to the lit
-	 * batcher — the WebGPU realization of the backend-neutral lighting
-	 * contract (Camera2d calls this once per camera per frame).
-	 * @param {Set<Light2d>|Array<Light2d>} lights - active lights
-	 * @param {Color} ambient - the ambient lighting floor
-	 * @param {number} [translateX=0] - camera translate x
-	 * @param {number} [translateY=0] - camera translate y
-	 * @param {Matrix3d|null} [turn] - how a turned camera turns its view
-	 * @override
-	 */
-	setLightUniforms(
-		lights,
-		ambient,
-		translateX = 0,
-		translateY = 0,
-		turn = null,
-	) {
-		if (this.lightUniformsScratch === undefined) {
-			this.lightUniformsScratch = createLightUniformScratch();
-		}
-		const packed = packLights(
-			lights,
-			ambient,
-			translateX,
-			translateY,
-			this.lightUniformsScratch,
-			turn,
-		);
-		this.activeLightCount = packed.count;
-		const lit = this.batchers.get("litQuad");
-		if (lit && typeof lit.setLightUniforms === "function") {
-			lit.setLightUniforms(packed);
-		}
-	}
-
-	/**
 	 * Draw a Light2d glow quad through the radial-gradient effect's
 	 * single-effect fast path — the light's color and intensity ride the
 	 * per-vertex tint, so back-to-back lights share the same pipeline.
@@ -2992,20 +2985,33 @@ export default class WebGPURenderer extends GPURenderer {
 	 * @internal
 	 */
 	_useStencil(index) {
-		if (index === this._stencilIndex) {
+		const owner = this._depthOwner ?? this;
+		if (index === owner._stencilIndex) {
 			return;
 		}
 		this.endPass();
-		this._stencils[this._stencilIndex] = [
-			this.depthTexture,
-			this.msaaDepthTexture,
+		owner._stencils[owner._stencilIndex] = [
+			owner.depthTexture,
+			owner.msaaDepthTexture,
 		];
-		[this.depthTexture, this.msaaDepthTexture] = this._stencils[index] ?? [
+		[owner.depthTexture, owner.msaaDepthTexture] = owner._stencils[index] ?? [
 			null,
 			null,
 		];
-		this._stencils[index] = undefined;
-		this._stencilIndex = index;
+		owner._stencils[index] = undefined;
+		owner._stencilIndex = index;
+	}
+
+	/**
+	 * A frame that failed while a target was drawn into left the depth-stencil
+	 * of that target in use
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_forgetMasks() {
+		this._depthOwner = null;
+		super._forgetMasks();
 	}
 
 	/**

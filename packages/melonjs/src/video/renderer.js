@@ -17,6 +17,7 @@ import { drawnType } from "./utils/drawn_type.js";
 import { is2dTransform, pixelSnap } from "./utils/pixel_snap.js";
 
 /**
+ * @import RenderTarget from "./rendertarget/rendertarget.ts";
  * @import RenderTargetPool from "./rendertarget/render_target_pool.js";
  * @import Application from "../application/application.ts";
  * @import {ApplicationSettings} from "../application/settings.ts";
@@ -383,6 +384,14 @@ export default class Renderer {
 		this._fog3d = null;
 		// the sky installed by the camera drawing (Camera3d#setSky), or null
 		this._sky3d = null;
+
+		/**
+		 * whether the camera drawing shows a 3D world with no perspective (an
+		 * orthographic Camera3d)
+		 * @ignore
+		 * @internal
+		 */
+		this._orthographic3d = false;
 
 		/**
 		 * true while a tile layer draws its tiles one by one, between
@@ -1419,7 +1428,7 @@ export default class Renderer {
 	_getPixelScale() {
 		const v = this.currentTransform.val;
 		const p = this.projectionMatrix.val;
-		const canvas = this.getCanvas();
+		const canvas = this.currentRenderTarget ?? this.getCanvas();
 		const w = p[3] * v[12] + p[7] * v[13] + p[11] * v[14] + p[15];
 		const x = (canvas.width / 2) * (p[0] / w);
 		const y = (canvas.height / 2) * (p[5] / w);
@@ -1456,6 +1465,20 @@ export default class Renderer {
 			this.customShader = undefined;
 		}
 		return false;
+	}
+
+	/**
+	 * Make a target to draw into, of any size.
+	 * @param {number} width - its width in pixels, a whole number
+	 * @param {number} height - its height in pixels, a whole number
+	 * @param {object} [options] - what it is for
+	 * @returns {RenderTarget|null} the target, or `null` on a renderer that draws into none: the Canvas one
+	 * @ignore
+	 * @internal
+	 */
+	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
+	createRenderTarget(width, height, options) {
+		return null;
 	}
 
 	/**

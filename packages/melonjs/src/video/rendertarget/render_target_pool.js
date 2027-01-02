@@ -3,6 +3,12 @@
  */
 
 /**
+ * The indices each target of the caller's, one open inside another, has for
+ * the passes drawn into it: more than any scene nests.
+ */
+const LEVEL = 1000;
+
+/**
  * Manages a pool of {@link RenderTarget} instances for post-effect processing.
  * Renderer-agnostic — the actual RenderTarget creation is delegated to a
  * factory function provided by the renderer (WebGL, WebGPU, etc.).
@@ -12,6 +18,10 @@
  * renderable drawn inside another multi-effect renderable) gets its own pair
  * above that (4/5, 6/7, …), tracked by a stack of active bases so begin/end
  * pairs compose like save/restore.
+ * What is drawn into a target of the caller's (see `enter()`) has the same pairs
+ * again, `LEVEL` above, both for the camera pair not to be the one being drawn
+ * into around it, and for a frame that draws on and off the screen not to
+ * resize them each time it goes from one to the other.
  * Render targets are lazily created and resized to match the required dimensions.
  * @ignore
  * @internal
@@ -42,6 +52,14 @@ export default class RenderTargetPool {
 		 * @internal
 		 */
 		this._baseStack = [];
+		/**
+		 * the targets given to `enter()`, each at the place of its pass in
+		 * `_baseStack`
+		 * @type {RenderTarget[]}
+		 * @ignore
+		 * @internal
+		 */
+		this._entered = [];
 	}
 
 	/**
@@ -80,7 +98,7 @@ export default class RenderTargetPool {
 			// target, which would subtract what is behind
 			this._pool[index] = this._factory(width, height, {
 				antiAlias: index % 2 === 0,
-				hdr: index < 2,
+				hdr: index % LEVEL < 2,
 			});
 		} else {
 			this._pool[index].resize(width, height);
@@ -98,26 +116,67 @@ export default class RenderTargetPool {
 	 * @returns {RenderTarget} the capture target (ready to bind)
 	 */
 	begin(isCamera, effectCount, width, height) {
-		let newBase;
-		if (isCamera) {
-			newBase = 0;
-		} else {
-			// each nested sprite pass gets its own capture/ping-pong pair
-			// (2/3, then 4/5, 6/7, … — lazily allocated)
-			let depth = 0;
-			for (const base of this._baseStack) {
-				if (base >= 2) {
-					depth++;
-				}
-			}
-			newBase = 2 + depth * 2;
-		}
+		const newBase = isCamera ? this._levelBase() : this._nextSpriteBase();
 		this._baseStack.push(newBase);
 		const rt = this.get(newBase, width, height);
 		if (effectCount > 1) {
 			this.get(newBase + 1, width, height);
 		}
 		return rt;
+	}
+
+	/**
+	 * Begin a pass into a target of the caller's, which the pool neither
+	 * resizes nor destroys.
+	 * @param {RenderTarget} target - the target the pass draws into
+	 */
+	enter(target) {
+		this._entered[this._baseStack.length] = target;
+		this._baseStack.push(this._levelBase());
+	}
+
+	/**
+	 * Whether what is drawn goes into a target of the caller's, if only in the
+	 * end.
+	 * @returns {boolean} true when it does
+	 */
+	get isOffScreen() {
+		return this._entered.length > 0;
+	}
+
+	/**
+	 * The index of the camera pair where what is drawn goes: on the screen, or
+	 * in a target of the caller's.
+	 * @returns {number}
+	 * @ignore
+	 * @internal
+	 */
+	_levelBase() {
+		let level = 0;
+		for (const target of this._entered) {
+			if (target !== undefined) {
+				level++;
+			}
+		}
+		return level * LEVEL;
+	}
+
+	/**
+	 * The base of the next sprite pass: each nested one gets its own
+	 * capture/ping-pong pair (2/3, then 4/5, 6/7, … — lazily allocated).
+	 * @returns {number}
+	 * @ignore
+	 * @internal
+	 */
+	_nextSpriteBase() {
+		// those of this level come after the last target entered
+		let base = this._levelBase() + 2;
+		for (let i = this._entered.length; i < this._baseStack.length; i++) {
+			if (this._baseStack[i] % LEVEL >= 2) {
+				base += 2;
+			}
+		}
+		return base;
 	}
 
 	/**
@@ -150,7 +209,7 @@ export default class RenderTargetPool {
 		if (base < 0) {
 			return undefined;
 		}
-		return this._pool[base];
+		return this._entered[this._baseStack.length - 1] ?? this._pool[base];
 	}
 
 	/**
@@ -170,8 +229,8 @@ export default class RenderTargetPool {
 	 * @returns {RenderTarget|null} the capture target of the pass around it, or null for the screen
 	 */
 	getParentTarget() {
-		const base = this._baseStack[this._baseStack.length - 2];
-		return this._pool[base] ?? null;
+		const at = this._baseStack.length - 2;
+		return this._entered[at] ?? this._pool[this._baseStack[at]] ?? null;
 	}
 
 	/**
@@ -182,6 +241,15 @@ export default class RenderTargetPool {
 	end() {
 		const parent = this.getParentTarget();
 		this._baseStack.pop();
+		if (this._entered.length > this._baseStack.length) {
+			// back to the one entered before it, if there is one
+			do {
+				this._entered.pop();
+			} while (
+				this._entered.length > 0 &&
+				this._entered[this._entered.length - 1] === undefined
+			);
+		}
 		return parent;
 	}
 
@@ -190,31 +258,31 @@ export default class RenderTargetPool {
 	 */
 	reset() {
 		this._baseStack.length = 0;
+		this._entered.length = 0;
 	}
 
 	/**
-	 * Resize all existing render targets in the pool to the given dimensions.
+	 * Resize the render targets of what is drawn on the screen. The others are
+	 * of the size of what was drawn into, and are resized as they are used.
 	 * @param {number} width - new width in pixels
 	 * @param {number} height - new height in pixels
 	 */
 	resizeAll(width, height) {
-		for (const rt of this._pool) {
-			if (rt) {
-				rt.resize(width, height);
+		this._pool.forEach((target, index) => {
+			if (index < LEVEL) {
+				target?.resize(width, height);
 			}
-		}
+		});
 	}
 
 	/**
 	 * Destroy all render targets and clear the pool.
 	 */
 	destroy() {
-		for (const rt of this._pool) {
-			if (rt) {
-				rt.destroy();
-			}
-		}
+		this._pool.forEach((target) => {
+			target?.destroy();
+		});
 		this._pool.length = 0;
-		this._baseStack.length = 0;
+		this.reset();
 	}
 }

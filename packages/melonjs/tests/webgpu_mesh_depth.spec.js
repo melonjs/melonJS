@@ -354,6 +354,7 @@ describe("WebGPU mesh depth policy", () => {
 					flush() {},
 				},
 				viewportRect: null,
+				_surface: { width: 640, height: 480 },
 				renderPass: {
 					setViewport(...args) {
 						applied.push(args);
@@ -366,6 +367,7 @@ describe("WebGPU mesh depth policy", () => {
 					return [640, 480];
 				},
 				setViewport: WebGPURenderer.prototype.setViewport,
+				_setViewportRect: WebGPURenderer.prototype._setViewportRect,
 				applyViewport: WebGPURenderer.prototype.applyViewport,
 			});
 		}

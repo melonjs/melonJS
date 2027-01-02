@@ -6,6 +6,7 @@ import type { Rect } from "../../geometries/rectangle.ts";
 import type { RoundRect } from "../../geometries/roundrect.ts";
 import type { Sphere } from "../../geometries/sphere.ts";
 import { warnOnce } from "../../lang/console.ts";
+import type Light2d from "../../lighting/light2d.ts";
 import type { Color } from "../../math/color.ts";
 import type { Matrix2d } from "../../math/matrix2d.ts";
 import { Matrix3d } from "../../math/matrix3d.ts";
@@ -20,12 +21,20 @@ import Renderer from "../renderer.js";
 import type RenderState from "../renderstate.js";
 import RenderTargetPool from "../rendertarget/render_target_pool.js";
 import type RenderTarget from "../rendertarget/rendertarget.ts";
+// it only does the math, and is the same for every renderer
+import {
+	createLightUniformScratch,
+	type LightUniformScratch,
+	type LightUniforms,
+	packLights,
+} from "../webgl/lighting/pack.ts";
 import type AdvancedBlend from "./advancedblend.js";
 import type { Batcher } from "./batcher.js";
 import { placeClip, placeScreenClip } from "./clipplacement.ts";
 import EffectSpace from "./effectspace.ts";
 import PostEffects from "./posteffects.ts";
 import Shapes from "./shapes.ts";
+import TargetPass from "./targetpass.ts";
 
 /** a part of a target, in pixels, from its bottom-left corner */
 interface Viewport {
@@ -33,6 +42,36 @@ interface Viewport {
 	y: number;
 	width: number;
 	height: number;
+}
+
+/**
+ * What a renderer knows of the depth it draws with
+ * @ignore
+ */
+export interface DepthState {
+	/** the target it is that of, `null` for the one everything else shares */
+	owner: RenderTarget | null;
+	/** whether it is to be cleared before the next mesh */
+	needsClear: boolean;
+}
+
+/**
+ * What a camera sets for its world, see `GPURenderer#_leaveView`
+ * @ignore
+ */
+export interface ViewState {
+	fog: object | null;
+	sky: object | null;
+	lights: LightUniforms | null;
+	lightSpace: Matrix3d;
+	hasLightSpace: boolean;
+	isOrthographic3d: boolean;
+	screenSpaceDepth: number;
+}
+
+/** the batcher of lit sprites, which takes the lights */
+interface LitBatcher extends Batcher {
+	setLightUniforms(lights: LightUniforms): void;
 }
 
 type Shape =
@@ -181,6 +220,13 @@ export default abstract class GPURenderer extends Renderer {
 	_effectSpace: EffectSpace = new EffectSpace(this);
 
 	/**
+	 * Draws into a target of the caller's
+	 * @ignore
+	 * @internal
+	 */
+	_targetPass: TargetPass = new TargetPass(this);
+
+	/**
 	 * The `customShader` that shapes were last drawn under, none of which read
 	 * it (see `PostEffects#end`)
 	 * @ignore
@@ -207,6 +253,15 @@ export default abstract class GPURenderer extends Renderer {
 	 * @internal
 	 */
 	declare currentRenderTarget: RenderTarget | null;
+
+	/**
+	 * What is drawn into now, for its size: the current target, or the canvas
+	 * @ignore
+	 * @internal
+	 */
+	get _surface(): { width: number; height: number } {
+		return this.currentRenderTarget ?? this.getCanvas();
+	}
 
 	/**
 	 * The part of the target a camera draws on, from its bottom-left corner,
@@ -240,7 +295,7 @@ export default abstract class GPURenderer extends Renderer {
 	 * @ignore
 	 * @internal
 	 */
-	abstract createRenderTarget(
+	abstract override createRenderTarget(
 		width: number,
 		height: number,
 		options?: { antiAlias?: boolean; hdr?: boolean },
@@ -265,6 +320,132 @@ export default abstract class GPURenderer extends Renderer {
 	 * @internal
 	 */
 	abstract _bindRenderTarget(target: RenderTarget | null): void;
+
+	/**
+	 * A target of the caller's is about to be drawn into, with a depth and a
+	 * stencil of its own: keep what is known of the depth being left.
+	 * @param target - the target
+	 * @param depth - where to keep it
+	 * @ignore
+	 * @internal
+	 */
+	abstract _leaveDepth(target: RenderTarget, depth: DepthState): void;
+
+	/**
+	 * Draw with the depth left by `_leaveDepth` again, as it was
+	 * @param depth - what was kept
+	 * @ignore
+	 * @internal
+	 */
+	abstract _resumeDepth(depth: DepthState): void;
+
+	/**
+	 * The lights of the camera drawing, as the lit shaders take them
+	 * @ignore
+	 * @internal
+	 */
+	_lights: LightUniforms | null = null;
+
+	/**
+	 * What they are written in
+	 * @ignore
+	 * @internal
+	 */
+	_lightScratch: LightUniformScratch | null = null;
+
+	/**
+	 * Light the sprites drawn next, those with a normal map. Called by each
+	 * camera, for its view.
+	 * @param lights - the lights, none when left out
+	 * @param ambient - the light there is everywhere, black when left out
+	 * @param [translateX=0] - how far the camera moves the world, across
+	 * @param [translateY=0] - how far the camera moves the world, down
+	 * @param [turn] - how a turned camera turns its view
+	 */
+	override setLightUniforms(
+		lights?: Iterable<object>,
+		ambient?: object,
+		translateX = 0,
+		translateY = 0,
+		turn: Matrix3d | null = null,
+	) {
+		this._lightScratch ??= createLightUniformScratch();
+		this._applyLights(
+			packLights(
+				lights as Iterable<Light2d> | undefined,
+				ambient as Color | undefined,
+				translateX,
+				translateY,
+				this._lightScratch,
+				turn,
+			),
+		);
+	}
+
+	/**
+	 * Give these lights to what draws lit sprites
+	 * @param lights - the lights
+	 * @ignore
+	 * @internal
+	 */
+	_applyLights(lights: LightUniforms) {
+		this._lights = lights;
+		this.activeLightCount = lights.count;
+		const batcher = this.batchers.get("litQuad") as LitBatcher | undefined;
+		batcher?.setLightUniforms?.(lights);
+	}
+
+	/**
+	 * What is drawn from now on is not in the world of the camera drawing: keep
+	 * its fog, its sky and its lights, and draw without them.
+	 * @param view - where to keep them
+	 * @ignore
+	 * @internal
+	 */
+	_leaveView(view: ViewState) {
+		view.fog = this._fog3d;
+		view.sky = this._sky3d;
+		view.lights = this._lights;
+		view.hasLightSpace = this._lightSpaceValid;
+		view.lightSpace.copy(this._lightSpace);
+		view.isOrthographic3d = this._orthographic3d;
+		view.screenSpaceDepth = this._screenSpaceDepth ?? 0;
+		if (view.lights !== null && view.lights.count > 0) {
+			// not to be written over by a camera drawn meanwhile
+			this._lightScratch = null;
+		}
+		this._lights = null;
+		this.activeLightCount = 0;
+		this._fog3d = null;
+		this._sky3d = null;
+		this._lightSpaceValid = false;
+		this._orthographic3d = false;
+		this._screenSpaceDepth = 0;
+	}
+
+	/**
+	 * Draw in the world left by `_leaveView` again
+	 * @param view - what was kept
+	 * @ignore
+	 * @internal
+	 */
+	_resumeView(view: ViewState) {
+		this._fog3d = view.fog;
+		this._sky3d = view.sky;
+		this._lightSpaceValid = view.hasLightSpace;
+		this._lightSpace.copy(view.lightSpace);
+		this._orthographic3d = view.isOrthographic3d;
+		this._screenSpaceDepth = view.screenSpaceDepth;
+		const { lights } = view;
+		view.lights = null;
+		if (lights !== null && lights.count > 0) {
+			this._lightScratch = lights;
+			this._applyLights(lights);
+		} else {
+			this._lights = null;
+			this.activeLightCount = 0;
+		}
+	}
 
 	/**
 	 * Clear the current target
@@ -365,7 +546,7 @@ export default abstract class GPURenderer extends Renderer {
 			right = Math.max(left, Math.min(right, outer[0] + outer[2]));
 			bottom = Math.max(top, Math.min(bottom, outer[1] + outer[3]));
 		}
-		const { width, height } = this.getCanvas();
+		const { width, height } = this._surface;
 		if (left <= 0 && top <= 0 && right >= width && bottom >= height) {
 			this.disableScissor();
 			return;
@@ -442,7 +623,7 @@ export default abstract class GPURenderer extends Renderer {
 			// what is waiting was drawn under the current clip
 			this.drawPending();
 		}
-		const { width, height } = this.getCanvas();
+		const { width, height } = this._surface;
 		const restored = renderState.restore(width, height);
 		if (restored !== null) {
 			this.setBlendMode(restored.blendMode);
@@ -596,10 +777,10 @@ export default abstract class GPURenderer extends Renderer {
 	): void;
 
 	/**
-	 * Sets the part of the current target that is drawn on, the whole of it by
-	 * default.
-	 * @param [x=0] - the left of it, in pixels
-	 * @param [y=0] - the bottom of it, in pixels, from the bottom of the target
+	 * Sets the part of the screen that is drawn on, the whole of it by default.
+	 * Drawn into a target, it is the same part of that target.
+	 * @param [x=0] - the left of it, in pixels of the screen
+	 * @param [y=0] - the bottom of it, in pixels, from the bottom of the screen
 	 * @param [w] - its width, in pixels, that of the canvas by default
 	 * @param [h] - its height, in pixels, that of the canvas by default
 	 */
@@ -609,11 +790,38 @@ export default abstract class GPURenderer extends Renderer {
 		w = this.getCanvas().width,
 		h = this.getCanvas().height,
 	) {
+		const { width, height } = this.getCanvas();
+		if (x === 0 && y === 0 && w === width && h === height) {
+			this._setViewportRect(null);
+			return;
+		}
+		const surface = this._surface;
+		if (surface.width === width && surface.height === height) {
+			this._setViewportRect({ x, y, width: w, height: h });
+			return;
+		}
+		// the whole screen is over the whole of what is drawn into. Its edges go
+		// to whole pixels, for those next to one another to leave no gap
+		const left = Math.round((x * surface.width) / width);
+		const bottom = Math.round((y * surface.height) / height);
+		this._setViewportRect({
+			x: left,
+			y: bottom,
+			width: Math.round(((x + w) * surface.width) / width) - left,
+			height: Math.round(((y + h) * surface.height) / height) - bottom,
+		});
+	}
+
+	/**
+	 * Draw on a part of the current target from now on
+	 * @param rect - the part, in pixels of the target, `null` for the whole
+	 * @ignore
+	 * @internal
+	 */
+	_setViewportRect(rect: Viewport | null) {
 		// what is waiting was meant for the previous one
 		this.currentBatcher?.flush();
-		const { width, height } = this.getCanvas();
-		const isWhole = x === 0 && y === 0 && w === width && h === height;
-		this.viewportRect = isWhole ? null : { x, y, width: w, height: h };
+		this.viewportRect = rect;
 		this.applyViewport();
 	}
 
@@ -644,17 +852,12 @@ export default abstract class GPURenderer extends Renderer {
 		const viewport = this.viewportRect;
 		try {
 			if (viewport !== null) {
-				this.setViewport();
+				this._setViewportRect(null);
 			}
 			this._blit(source, x, y, width, height, effect, keepBlend, alpha);
 		} finally {
 			if (viewport !== null) {
-				this.setViewport(
-					viewport.x,
-					viewport.y,
-					viewport.width,
-					viewport.height,
-				);
+				this._setViewportRect(viewport);
 			}
 			this._advancedBlend.resume();
 		}
@@ -948,7 +1151,7 @@ export default abstract class GPURenderer extends Renderer {
 
 	/** fill the whole target, whatever the view and the clip */
 	#cover() {
-		const { width, height } = this.getCanvas();
+		const { width, height } = this._surface;
 		const [whole, current] = this._coverProjections;
 		current.copy(this.projectionMatrix);
 		this.disableScissor();

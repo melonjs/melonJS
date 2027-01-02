@@ -31,7 +31,6 @@ import MeshBatcher from "./batchers/mesh_batcher";
 import PrimitiveBatcher from "./batchers/primitive_batcher";
 import QuadBatcher from "./batchers/quad_batcher";
 import { markContextLost } from "./buffer/deletable.js";
-import { createLightUniformScratch, packLights } from "./lighting/pack.ts";
 import TileLayerGPURenderer from "./renderers/tilelayer/tilelayer.js";
 import { WebGLTextureStore } from "./texture/store.js";
 import { applyBlendState } from "./utils/blend.js";
@@ -1628,64 +1627,6 @@ export default class WebGLRenderer extends GPURenderer {
 	}
 
 	/**
-	 * Upload per-frame Light2d uniforms used by the lit sprite pipeline.
-	 *
-	 * Packs the active lights into pre-allocated scratch buffers, then
-	 * forwards to `LitQuadBatcher`. Light positions are translated from
-	 * world-space (where `light.getBounds().centerX/Y` lives) into the
-	 * renderer's pre-projection coords by subtracting `(translateX, translateY)`,
-	 * matching what `Stage.drawLighting` does for the cutout pass — so
-	 * the lit fragment's `lightPos - vWorldPos` math lines up with the
-	 * camera's view.
-	 *
-	 * Lights past `MAX_LIGHTS` are silently dropped. Also caches the
-	 * active light count on the renderer so `drawImage` can dispatch
-	 * normal-mapped sprites to the lit batcher only when there's
-	 * something to light them with.
-	 * @param {Iterable<object>} [lights] - active `Light2d` instances; falsy/empty no-ops the lit pipeline
-	 * @param {object} [ambient] - ambient lighting color (0..255 RGB); defaults to black
-	 * @param {number} [translateX=0] - world-to-screen X translate (matches `Camera2d.draw()`)
-	 * @param {number} [translateY=0] - world-to-screen Y translate
-	 * @param {Matrix3d|null} [turn] - how a turned camera turns its view
-	 */
-	setLightUniforms(
-		lights,
-		ambient,
-		translateX = 0,
-		translateY = 0,
-		turn = null,
-	) {
-		// scratch is allocated lazily on first call so non-lit scenes
-		// don't pay for it
-		if (this._lightUniformsScratch === undefined) {
-			/**
-			 * @ignore
-			 * @internal
-			 */
-			this._lightUniformsScratch = createLightUniformScratch();
-		}
-		const u = packLights(
-			lights,
-			ambient,
-			translateX,
-			translateY,
-			this._lightUniformsScratch,
-			turn,
-		);
-
-		this.activeLightCount = u.count;
-		const lit = this.batchers.get("litQuad");
-		if (lit && typeof lit.setLightUniforms === "function") {
-			// A uniform-buffer upload does not touch `useProgram`, so this no
-			// longer disturbs the active shader. It used to: the light data
-			// went through `GLShader.setUniform`, which binds litQuad's program
-			// to write, and litQuad is rarely the *active* batcher — leaving it
-			// bound fed 4-attribute vertex data to a 5-attribute shader.
-			lit.setLightUniforms(u);
-		}
-	}
-
-	/**
 	 * Claim the next indexed `UNIFORM_BUFFER` binding point.
 	 *
 	 * Binding points are context-wide: two uniform blocks sharing one silently
@@ -1826,7 +1767,7 @@ export default class WebGLRenderer extends GPURenderer {
 	 */
 	_toFrameTexture(options = {}) {
 		const gl = this.gl;
-		const canvas = this.getCanvas();
+		const canvas = this._surface;
 
 		// resolve the capture rect in framebuffer pixels (default: everything).
 		// a Bounds — or any object exposing numeric x/y/width/height (a Rect via
@@ -2094,7 +2035,7 @@ export default class WebGLRenderer extends GPURenderer {
 	 * @internal
 	 */
 	applyViewport() {
-		const { width, height } = this.getCanvas();
+		const { width, height } = this._surface;
 		const rect = this.viewportRect;
 		if (rect === null) {
 			this.gl.viewport(0, 0, width, height);
@@ -2136,6 +2077,25 @@ export default class WebGLRenderer extends GPURenderer {
 		} else {
 			target.bind();
 		}
+	}
+
+	/**
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_leaveDepth(target, depth) {
+		depth.needsClear = this._meshDepthDirty;
+	}
+
+	/**
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_resumeDepth(depth) {
+		// it was not drawn into meanwhile
+		this._meshDepthDirty = depth.needsClear;
 	}
 
 	/**
@@ -2184,7 +2144,7 @@ export default class WebGLRenderer extends GPURenderer {
 			// from the top of the screen, where GL counts from the bottom
 			gl.scissor(
 				box[0],
-				this.getCanvas().height - box[3] - box[1],
+				this._surface.height - box[3] - box[1],
 				box[2],
 				box[3],
 			);

@@ -80,6 +80,9 @@ function makeMockGL(extras = {}) {
 		bindTexture: vi.fn(),
 		bindFramebuffer: vi.fn(),
 		bindRenderbuffer: vi.fn(),
+		isEnabled: vi.fn(() => {
+			return false;
+		}),
 		// configuration
 		texImage2D: vi.fn((...args) => {
 			calls.texImage2D.push(args);

@@ -1,5 +1,6 @@
 import { clearValueOf } from "./clearvalue.ts";
 import RenderTarget from "./rendertarget.ts";
+import { straightColors } from "./straightcolor.ts";
 
 /**
  * additional import for TypeScript
@@ -398,36 +399,52 @@ export default class WebGLRenderTarget extends RenderTarget {
 		// clamp to render target bounds
 		x = Math.max(0, Math.min(Math.floor(x), this.width - 1));
 		y = Math.max(0, Math.min(Math.floor(y), this.height - 1));
-		width = Math.max(1, Math.min(width, this.width - x));
-		height = Math.max(1, Math.min(height, this.height - y));
+		width = Math.max(1, Math.min(Math.floor(width), this.width - x));
+		height = Math.max(1, Math.min(Math.floor(height), this.height - y));
 		const pixels = new Uint8ClampedArray(width * height * 4);
+
+		// what is being drawn into is found again after, and a clip set there
+		// does not cut what is read
+		const bound = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+		const clipped = gl.isEnabled(gl.SCISSOR_TEST);
+		if (clipped) {
+			gl.disable(gl.SCISSOR_TEST);
+		}
 		// reads must come from the single-sampled resolve half — readPixels
 		// on a multisampled framebuffer is a GL error
 		this.resolve();
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
+		// its rows are bottom-up, so the area is measured from there
+		const bottom = this.height - y - height;
 		if (this.format === gl.RGBA8) {
-			gl.readPixels(x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+			gl.readPixels(
+				x,
+				bottom,
+				width,
+				height,
+				gl.RGBA,
+				gl.UNSIGNED_BYTE,
+				pixels,
+			);
+			straightColors(pixels, pixels, 255);
 		} else {
 			// A half-float attachment cannot be read as UNSIGNED_BYTE: that
 			// is INVALID_OPERATION and fills the buffer with zeros, so every
 			// screenshot came back a silent black rectangle. Read the floats
 			// and bring them down here, since `ImageData` is 8 bits per
 			// channel whatever the target was.
-			//
-			// Clamped, not tone mapped. A value above 1 has nowhere to go in
-			// an 8-bit screenshot, and quietly applying a curve would make
-			// `toDataURL` disagree with what the canvas showed — the frame
-			// on screen went through whatever tone map the game installed,
-			// and guessing a different one here would be worse than clipping.
 			const floats = new Float32Array(width * height * 4);
-			gl.readPixels(x, y, width, height, gl.RGBA, gl.FLOAT, floats);
-			for (let i = 0; i < floats.length; i++) {
-				// Uint8ClampedArray clamps for us; the 255 scale is the only
-				// arithmetic needed
-				pixels[i] = floats[i] * 255;
-			}
+			gl.readPixels(x, bottom, width, height, gl.RGBA, gl.FLOAT, floats);
+			straightColors(pixels, floats, 1);
 		}
-		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, bound);
+		if (clipped) {
+			gl.enable(gl.SCISSOR_TEST);
+		}
+		if (bound !== null && bound === this.renderFramebuffer) {
+			// it may be drawn into again
+			this._needsResolve = true;
+		}
 		// gl.readPixels returns bottom-up rows, flip to top-down
 		const rowSize = width * 4;
 		const temp = new Uint8ClampedArray(rowSize);
