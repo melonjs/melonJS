@@ -1,5 +1,7 @@
 # Changelog
 
+## [20.28.0] (melonJS 2) - _unreleased_
+
 ## [20.27.0] (melonJS 2) - _2027-01-02_
 
 **Highlights:** separate volumes for music and effects, sprites to drag and drop, and masks that work inside one another on every renderer.
