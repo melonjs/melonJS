@@ -3,7 +3,7 @@ import type { ExampleMeta } from "../../catalog/types";
 export default {
 	title: "Masking",
 	description:
-		"The cabin of a submarine, where everything stays behind its glass: masks up to four deep, turned, inverted, with effects and blend modes, and containers that clip. Move the torch with the pointer.",
+		"A clipping and masking demo: the cabin of a submarine, where everything stays behind its glass. Masks up to four deep, turned, inverted, with effects and blend modes, and containers that clip. Move the torch with the pointer.",
 	slug: "masking",
 	module: "ExampleMasking.tsx",
 	component: "ExampleMasking",
