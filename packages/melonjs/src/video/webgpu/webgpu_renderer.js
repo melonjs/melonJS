@@ -2,7 +2,6 @@ import { warnOnce } from "../../lang/console.ts";
 import Light2d from "../../lighting/light2d.ts";
 import { shaderList } from "../../loader/cache.js";
 import { Matrix3d } from "../../math/matrix3d.ts";
-import { Bounds } from "../../physics/bounds.ts";
 import { releaseShadowQuads } from "../../renderable/groundshadow.js";
 import {
 	CANVAS_ONRESIZE,
@@ -247,10 +246,6 @@ export default class WebGPURenderer extends GPURenderer {
 		 */
 		this.cache = new TextureCache(this);
 
-		// scratch bounds for the clipRect screen-space AABB derivation
-		/** @ignore
-		 * @internal */
-		this.clipAABB = new Bounds();
 		/**
 		 * the batchers registered with this renderer, by name
 		 * @type {Map<string, object>}
@@ -2920,143 +2915,6 @@ export default class WebGPURenderer extends GPURenderer {
 		// warm the resident texture + sampler pairing
 		this.textureStore.getBinding(texture);
 		return texture;
-	}
-
-	/**
-	 * clip the given region from the canvas — all future drawing is
-	 * limited to it. The clip is a transform-derived screen-space AABB
-	 * applied through the pass scissor (WebGPU's `setScissorRect` is
-	 * top-left-origin, so the stored coords apply without the GL y-flip;
-	 * it validates containment, so the box is clamped to the canvas).
-	 * @param {number} x - x axis of the upper-left corner of the region
-	 * @param {number} y - y axis of the upper-left corner of the region
-	 * @param {number} width - the width of the region
-	 * @param {number} height - the height of the region
-	 */
-	clipRect(x, y, width, height) {
-		const canvas = this.getCanvas();
-		// treat a non-finite transform as "no further clip": the clip
-		// already active, if any, stays, as a clip can only narrow
-		const m = this.currentTransform;
-		if (!Number.isFinite(m.tx) || !Number.isFinite(m.ty)) {
-			return;
-		}
-
-		// derive the screen-space AABB by feeding the rect's 4 corners
-		// through `currentTransform` — any rotation collapses to the
-		// rotated-rect AABB on screen, same as the GL scissor (#1349)
-		const aabb = this.clipAABB;
-		aabb.clear();
-		aabb.addFrame(x, y, x + width, y + height, m);
-		// on whole pixels unless `subPixel` is set: each edge rounded to its
-		// nearest, as any draw is (see _pixelSnapBegin). Otherwise, or turned,
-		// the box covering every pixel the clip touches
-		const snap = this._snapsToPixels();
-		let sx = snap ? Math.round(aabb.min.x) : Math.floor(aabb.min.x);
-		let sy = snap ? Math.round(aabb.min.y) : Math.floor(aabb.min.y);
-		let sw = snap ? Math.round(aabb.max.x) - sx : Math.ceil(aabb.max.x - sx);
-		let sh = snap ? Math.round(aabb.max.y) - sy : Math.ceil(aabb.max.y - sy);
-
-		// a clip inside a clip is the overlap of the two, as Canvas's
-		// `context.clip()` is; `save()` / `restore()` bring the outer back
-		if (this.renderState._scissorActive) {
-			const cs = this.currentScissor;
-			const left = Math.max(sx, cs[0]);
-			const top = Math.max(sy, cs[1]);
-			const right = Math.min(sx + sw, cs[0] + cs[2]);
-			const bottom = Math.min(sy + sh, cs[1] + cs[3]);
-			sx = left;
-			sy = top;
-			// no overlap: an empty scissor, so nothing draws
-			sw = Math.max(0, right - left);
-			sh = Math.max(0, bottom - top);
-		}
-
-		// full-canvas coverage → caller intent is "no clip" (with a clip
-		// already active, only when that clip covered the canvas too)
-		if (
-			sx <= 0 &&
-			sy <= 0 &&
-			sx + sw >= canvas.width &&
-			sy + sh >= canvas.height
-		) {
-			this.disableScissor();
-			return;
-		}
-
-		this.setScissorRect(sx, sy, sw, sh);
-	}
-
-	/**
-	 * Clamp a screen-space scissor box to the canvas and make it the
-	 * active scissor (shared tail of {@link WebGPURenderer#clipRect} and
-	 * {@link WebGPURenderer#enableScissor}).
-	 * @param {number} sx - screen-space x
-	 * @param {number} sy - screen-space y
-	 * @param {number} sw - width
-	 * @param {number} sh - height
-	 * @ignore
-	 * @internal
-	 */
-	setScissorRect(sx, sy, sw, sh) {
-		const canvas = this.getCanvas();
-		// clamp to the canvas — WebGPU raises a validation error on any
-		// out-of-attachment scissor where GL silently clamps; degenerate
-		// boxes become a 0-sized scissor (nothing draws), not an error
-		if (sx < 0) {
-			sw += sx;
-			sx = 0;
-		}
-		if (sy < 0) {
-			sh += sy;
-			sy = 0;
-		}
-		sw = Math.max(0, Math.min(sw, canvas.width - sx));
-		sh = Math.max(0, Math.min(sh, canvas.height - sy));
-
-		const cs = this.currentScissor;
-		if (
-			this.renderState._scissorActive &&
-			cs[0] === sx &&
-			cs[1] === sy &&
-			cs[2] === sw &&
-			cs[3] === sh
-		) {
-			return; // already at the right scissor
-		}
-		// drain vertices queued under the previous clip state
-		this.currentBatcher?.flush();
-		this.renderState._scissorActive = true;
-		cs[0] = sx;
-		cs[1] = sy;
-		cs[2] = sw;
-		cs[3] = sh;
-		this._applyScissor();
-	}
-
-	/**
-	 * Enable the scissor test with the given rectangle (transformed by the
-	 * current transform, like the WebGL renderer). Unlike
-	 * {@link WebGPURenderer#clipRect} a full-canvas rectangle still
-	 * enables the scissor rather than reading as "no clip".
-	 * @param {number} x - x coordinate of the scissor rectangle
-	 * @param {number} y - y coordinate of the scissor rectangle
-	 * @param {number} width - width of the scissor rectangle
-	 * @param {number} height - height of the scissor rectangle
-	 * @override
-	 */
-	enableScissor(x, y, width, height) {
-		const aabb = this.clipAABB;
-		aabb.clear();
-		aabb.addFrame(x, y, x + width, y + height, this.currentTransform);
-		const sx = Math.floor(aabb.min.x);
-		const sy = Math.floor(aabb.min.y);
-		this.setScissorRect(
-			sx,
-			sy,
-			Math.ceil(aabb.max.x - sx),
-			Math.ceil(aabb.max.y - sy),
-		);
 	}
 
 	/**
