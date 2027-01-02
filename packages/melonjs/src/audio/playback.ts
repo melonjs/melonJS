@@ -744,7 +744,7 @@ function isOn(sound: SpatialSound, voice: Voice): boolean {
 		return !voice._ended;
 	}
 	if (!sound._playLock && sound.state() === "loaded") {
-		return voice._gestureWait !== undefined;
+		return voice._gestureWait !== undefined || voice._startTimer !== undefined;
 	}
 	// what was asked of the clip meanwhile waits in its queue
 	const asked = sound._queue.filter(({ event }) => {

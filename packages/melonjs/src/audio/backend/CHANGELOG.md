@@ -15,6 +15,25 @@ the full notice.
 ## [3.1.0] - _unreleased_
 
 ### Fixed
+- An HTML5 voice whose element was paused from outside (iOS giving way to a
+  video, a media key) was not told: `playing()` stayed true, `play()` could not
+  resume it, and its end timer later reported an `end`. The element's `pause`
+  event now pauses the voice, and sends `pause`. Only when the element is still
+  paused and short of its end: it sends the same event at its natural end, and
+  a moment after a `pause()` of ours, when the voice may already play again.
+  Paused while its start is pending, it is paused and not a failed start.
+  Started again from outside, the voice plays again, with its end timer and its
+  loop, and sends `play`; one already stopped or over is silenced. Upstream
+  goldfire/howler.js#1750
+- Each `play()` of an HTML5 voice added an `ended` listener that a `pause()`
+  did not remove: a voice sent one `end` per resume, and an element given back
+  to the pool still ended the unloaded voice. `_clearTimer` removes it
+- The end timer's second look, 100 ms later when it ran before the element was
+  done, could not be cancelled: a voice paused meanwhile ended
+- An HTML5 start is deferred a tick (goldfire/howler.js#1761): a `pause()`,
+  `stop()` or `seek()` made in between was lost, a second `play()` took the same
+  voice, and an unloaded voice still started. The first two and `unload()` now
+  cancel it
 - The position of a Web Audio loop started over from 0 each time its end timer
   ran, which is always a little late, while the buffer looped on time: `seek()`,
   the `end` events and where a `pause()` resumes fell behind what was heard,

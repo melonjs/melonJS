@@ -58,8 +58,11 @@ function collectGarbageInWatchMode(): Plugin {
 	};
 }
 
-/** the spec files that click for real, with `userEvent` */
-const CLICKS = ["audio-errors.spec.js"];
+/**
+ * The spec files that click for real, with `clickPage`, in the order they run:
+ * the first one needs a page that was not clicked yet.
+ */
+const CLICKS = ["audio-errors.spec.js", "audio-stream-system-pause.spec.js"];
 
 /**
  * Runs the spec files that click for real after all the others.
@@ -71,17 +74,23 @@ const CLICKS = ["audio-errors.spec.js"];
  */
 class ClicksLast extends BaseSequencer {
 	override async sort(files: TestSpecification[]) {
-		const clicks = (file: TestSpecification) => {
-			return CLICKS.some((name) => {
+		const place = (file: TestSpecification) => {
+			return CLICKS.findIndex((name) => {
 				return file.moduleId.endsWith(name);
 			});
 		};
 		const sorted = await super.sort(files);
 		return [
 			...sorted.filter((file) => {
-				return !clicks(file);
+				return place(file) < 0;
 			}),
-			...sorted.filter(clicks),
+			...sorted
+				.filter((file) => {
+					return place(file) >= 0;
+				})
+				.sort((a, b) => {
+					return place(a) - place(b);
+				}),
 		];
 	}
 }

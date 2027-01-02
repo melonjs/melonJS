@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
 import { audioEngine, Sound } from "../src/audio/backend/core.ts";
 import { failureOf } from "../src/audio/backend/errors.ts";
 import { load as loadSound } from "../src/audio/playback.ts";
 import { setStopOnAudioError, state } from "../src/audio/state.ts";
 import { audio, loader } from "../src/index.js";
+import { clickPage } from "./helpers/click-page.js";
 
 /**
  * How the audio backend reports a clip that cannot load or play, and what
@@ -16,7 +16,7 @@ import { audio, loader } from "../src/index.js";
  * again: music started on a title screen stayed silent for good, while a
  * buffered clip played at the same moment started on the first click.
  *
- * The test page has had no gesture, so audio is locked. `userEvent.click`
+ * The test page has had no gesture, so audio is locked. `clickPage`
  * is a real (trusted) click, the gesture a player would make.
  */
 
@@ -194,7 +194,7 @@ describe("audio: a streamed clip refused before the first gesture", () => {
 		// waiting, not failed
 		expect(errors.length).toBe(0);
 
-		await userEvent.click(document.body);
+		await clickPage();
 
 		expect(
 			await until(() => {
@@ -229,7 +229,7 @@ describe("audio: a streamed clip refused before the first gesture", () => {
 		expect(errors.length).toBe(0);
 
 		plays.unblock();
-		await userEvent.click(document.body);
+		await clickPage();
 
 		expect(
 			await until(() => {
@@ -253,7 +253,7 @@ describe("audio: a streamed clip refused before the first gesture", () => {
 
 		// the gesture it waited for
 		plays.unblock();
-		await userEvent.click(document.body);
+		await clickPage();
 		await sleep(100);
 		expect(audio.playing("held-music", id)).toBe(false);
 
@@ -275,14 +275,14 @@ describe("audio: a streamed clip refused before the first gesture", () => {
 		await sleep(50);
 
 		// still refused at the first gesture (a touchstart, in some browsers)
-		await userEvent.click(document.body);
+		await clickPage();
 		await sleep(50);
 		expect(plays.calls()).toBe(2);
 		expect(audio.playing("again-music", id)).toBe(false);
 		expect(voices("again-music")[0]._gestureWait).toBeTypeOf("function");
 
 		plays.unblock();
-		await userEvent.click(document.body);
+		await clickPage();
 		expect(
 			await until(() => {
 				return audio.playing("again-music", id);
@@ -303,7 +303,7 @@ describe("audio: a streamed clip refused before the first gesture", () => {
 		audio.stopTrack();
 		expect(audioEngine._gestureWaiters.length).toBe(0);
 		plays.unblock();
-		await userEvent.click(document.body);
+		await clickPage();
 		await sleep(200);
 
 		expect(plays.calls()).toBe(1);
@@ -322,7 +322,7 @@ describe("audio: a streamed clip refused before the first gesture", () => {
 
 		audio.pause("paused-music", id);
 		plays.unblock();
-		await userEvent.click(document.body);
+		await clickPage();
 		await sleep(200);
 		expect(plays.calls()).toBe(1);
 		expect(audio.playing("paused-music", id)).toBe(false);
@@ -351,7 +351,7 @@ describe("audio: a streamed clip refused before the first gesture", () => {
 		expect(audioEngine._gestureWaiters.length).toBe(1);
 
 		plays.unblock();
-		await userEvent.click(document.body);
+		await clickPage();
 		expect(
 			await until(() => {
 				return audio.playing("twice-music", id);
@@ -380,7 +380,7 @@ describe("audio: a streamed clip refused before the first gesture", () => {
 		declared.splice(declared.indexOf("unloaded-music"), 1);
 		expect(audioEngine._gestureWaiters.length).toBe(0);
 		plays.unblock();
-		await userEvent.click(document.body);
+		await clickPage();
 		await sleep(100);
 		expect(plays.calls()).toBe(2);
 	});
