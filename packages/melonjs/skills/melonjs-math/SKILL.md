@@ -359,8 +359,13 @@ outright rather than add to it, start from `currentTransform.identity()`:
 const along = b.clone().sub(a);
 beam.currentTransform.identity();
 beam.rotate(new Quaternion().setFromUnitVectors(new Vector3d(1, 0, 0), along));
-beam.currentTransform.scale(along.length(), 1, 1);
+beam.scale(along.length(), 1, 1);
 ```
+
+End with the renderable's own `rotate()` or `scale()`, as here: they update its
+bounds, which a change to `currentTransform` alone does not. The engine draws
+what its bounds say is in view, so a picture stretched through the matrix alone
+can vanish while it still covers the screen.
 
 `Matrix3d#rotate(q)` and `Renderable#rotate(q)` normalize `q`, and a zero or
 `NaN` one turns nothing. `Matrix3d#compose(t, q, s)` overwrites the whole
@@ -382,6 +387,7 @@ math.degToRad(deg);  math.radToDeg(rad);
 math.random(lo, hi);             // integer, hi EXCLUDED: random(1, 6) never gives 6
 math.randomFloat(lo, hi);
 math.weightedRandom(lo, hi);     // integer, biased toward LO, hi excluded
+utils.array.random(list);        // one of a list; `utils.array.shuffle(list)` puts it in a random order (20.27)
 math.round(n, decimals);        // nearest; a tie goes up, as Math.round: -2.5 → -2
 math.pow(n);                     // n squared
 math.lerpArray([1, 0.5, 0], t);  // a value along evenly spaced samples, t in 0..1 (past 1 the last; below 0 extended)

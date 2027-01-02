@@ -37,6 +37,38 @@ describe("utils", () => {
 		it("base", () => {
 			expect(utils.array.remove(arr, "foo").includes("foo")).toEqual(false);
 		});
+
+		it("shuffle keeps every element, in the same array", () => {
+			const deck = Array.from({ length: 52 }, (_, i) => {
+				return i;
+			});
+			const shuffled = utils.array.shuffle(deck);
+			expect(shuffled).toBe(deck);
+			expect(
+				shuffled.slice().sort((a, b) => {
+					return a - b;
+				}),
+			).toEqual(
+				Array.from({ length: 52 }, (_, i) => {
+					return i;
+				}),
+			);
+			expect(utils.array.shuffle([])).toEqual([]);
+			expect(utils.array.shuffle(["a"])).toEqual(["a"]);
+		});
+
+		it("shuffle gives each order as often as the others", () => {
+			const seen = {};
+			for (let i = 0; i < 60000; i++) {
+				const order = utils.array.shuffle(["a", "b", "c"]).join("");
+				seen[order] = (seen[order] ?? 0) + 1;
+			}
+			expect(Object.keys(seen)).toHaveLength(6);
+			for (const count of Object.values(seen)) {
+				// 10000 each, give or take six standard deviations
+				expect(Math.abs(count - 10000)).toBeLessThan(550);
+			}
+		});
 	});
 
 	describe("Function", () => {
@@ -194,6 +226,14 @@ describe("utils", () => {
 			expect(utils.string.isNumeric("12,3")).toEqual(false);
 			expect(utils.string.isNumeric("-123")).toEqual(true);
 			expect(utils.string.isNumeric("+123")).toEqual(true);
+		});
+
+		it("toHex", () => {
+			expect(utils.string.toHex("melon")).toEqual("6d656c6f6e");
+			// with one digit each, these two read as "a9", a copyright sign
+			expect(utils.string.toHex("\n\t")).toEqual("0a09");
+			expect(utils.string.toHex("\0")).toEqual("00");
+			expect(utils.string.toHex("")).toEqual("");
 		});
 
 		it("isDataUrl", () => {

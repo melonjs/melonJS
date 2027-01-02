@@ -56,7 +56,7 @@ function makePassStub({ canvasSampleCount = 4, target = null } = {}) {
 		msaaDepthTexture: null,
 		preferredFormat: "bgra8unorm",
 		currentPipeline: {},
-		maskVisibleRef: 0,
+		maskLevel: 0,
 		viewportRect: null,
 		renderState: { _scissorActive: false },
 		canvasSampleCount,

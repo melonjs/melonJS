@@ -107,7 +107,7 @@ const LevelSelector = () => {
 			style={{
 				position: "absolute",
 				top: 44,
-				left: 16,
+				left: "calc(16px + var(--notch-left, 0px))",
 				zIndex: 1000,
 			}}
 		>

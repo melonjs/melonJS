@@ -1,5 +1,48 @@
 # Changelog
 
+## [20.27.0] (melonJS 2) - _unreleased_
+
+### Added
+- Audio: a volume for the music and one for the effects, under the global one: `audio.setVolume(0.3, "music")` and `audio.setVolume(0.5, "effects")`. The music is what `playTrack()` plays
+- Audio: `audio.tone()` and `audio.noise()` return the sound, to `stop()` it. With `duration: Infinity` it plays until then, as an alarm or the wind does
+- Audio: `sustain`, `decay` and `release` options on `audio.tone()` and `audio.noise()` hold a note instead of fading it from its start
+- Audio: `filter` and `filterSweep` options on `audio.tone()`, as `audio.noise()` has
+- Audio: a `pitchVariation` option on `audio.play()`, `playRandom()`, `tone()` and `noise()` changes the pitch a little each time, so that a sound played often does not repeat exactly
+- DraggableSprite: a sprite the player picks up and moves, and drops on a `DropTarget`. A `Draggable` has no picture of its own
+- Input: a `"dblclick"` event in `registerPointerEvent()`, for a double click or a double tap on an object, and `input.setDoubleClickTime()` for the time between the two (500 ms by default)
+- Application: `requestFullscreen()` returns a promise of whether the game is fullscreen, so that `device.lockOrientation()` can wait for it
+- Utils: `utils.array.shuffle()` puts an array in a random order, such as a deck of cards
+
+### Fixed
+- Sprite, Sprite3d: `pause()` in an animation callback holds that frame, also in a long tick, and `stop()` goes back to the first one. The animation went on, or held its last frame (thanks @Andres-devp)
+- Loader: an SVG image loads from a data URI, a `blob:` url or an address without `.svg` (thanks @Andres-devp)
+- Loader: a video that failed to load is fetched again the next time. It counted as loaded, and never played; `getVideo()` now gives `null` for it (thanks @Andres-devp)
+- Audio: the `rate` of a streamed clip changes its pitch with its speed, as it does for any other clip. Only the speed changed
+- Audio: `resumeTrack()` after the clip was stopped plays it as `playTrack()` did, in a loop and at its volume. It played once, at full volume
+- Audio, Loader: a sound that failed to load is fetched again the next time. It counted as loaded, and stayed silent (thanks @Andres-devp)
+- Loader: an MTL color given as one number, such as `Kd 0.8`, is that gray. It came out red, or black on Canvas (thanks @seifeddineamireche)
+- Loader: an MTL material without a name no longer changes the one before it, and a number left out keeps its default instead of `NaN` (thanks @garvit-pandia)
+- Loader: an OBJ file whose long lines are wrapped with a backslash, as Rhino can export, loads whole. Faces were missing (thanks @seifeddineamireche)
+- Loader: an OBJ file whose faces end with a slash, such as `f 1/ 2/ 3/`, shows its model. It was empty (thanks @garvit-pandia)
+- Draggable: a card is dropped once, and only if it was dragged, and `dragMove()` is called only during a drag (thanks @sikhunit10)
+- Draggable: a press on several that overlap, such as a pile of cards, picks up the top one only. It picked them all up
+- Draggable: it is let go wherever the pointer comes up. Under something drawn over it, or outside the canvas, it stayed stuck to the pointer
+- Input: a finger held on the canvas no longer selects it, or opens a menu of the browser
+- Canvas: the `textureFilter` setting applies, so pixel art stays crisp with `antiAlias: true`. It was ignored
+- UIPanel: `autoSize` makes room for a title wider than the content, which stuck out of the panel
+- Container: `moveToTop()`, `moveToBottom()`, `moveUp()` and `moveDown()` work on a child just added. It could end up at the other end
+- TypeScript: `TextureAtlas.getRegion()` says what it returns: the region's name, offset and size. It was an `object` with nothing to read
+- BitmapText: a text `.fnt` file loads without `padding`, with its values in any order, and keeps its decimals, as an XML one does
+- Text: a font size in `rem`, `%`, `cm` or any other CSS unit works. The text was not drawn (thanks @seifeddineamireche)
+- Loader: OBJ and MTL values the format makes optional are read: `map_Kd` with `-cc` or without a file (the model failed to load), `d -halo`, and `vt` with one number
+- Utils: `string.toHex()` gives two digits for a line break, a tab and the other control characters (thanks @seifeddineamireche)
+- RoundRect: once rotated or mirrored, as a capsule of a Tiled map can be, it is drawn, masked, hit-tested and copied that way. Only its collisions were (thanks @Jivhesh)
+- Canvas: a mask set inside another one leaves only what is in both, as on WebGL and WebGPU. It had no effect, or cut a hole in the first one
+- Container: its mask still applies to what comes after a child with a mask of its own. Those children were drawn whole
+- Renderer: an object with a mask, or in a container with one, is drawn when it has several post effects. It was missing with WebGL, and in such a container with WebGPU and `antiAlias`
+- WebGPU: with `antiAlias`, what has a mask is drawn in the blend modes such as `"overlay"` or `"difference"`. It was missing
+- Application: a game starts on a page that has an element with the id `canvas` which is not a canvas, such as a `<div>`. It failed to
+
 ## [20.26.0] (melonJS 2) - _2026-12-31_
 
 **Highlights:** games start sooner and run faster: shaders compile in about a third less time on a first visit, and texts, gradients and moving 3D scenery cost far less per frame. With WebGPU in Safari, texts and gradients no longer flicker, and lines and shapes now look the same on every renderer. Half of the 40 fixes come from the community: thank you!

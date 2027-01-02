@@ -1,7 +1,8 @@
 /**
  * The side panels of an example's page, one open at a time: "About", and
  * "Show Code", where each source file is a page of its own, highlighted at
- * build time, fetched when its tab is chosen.
+ * build time, fetched when its tab is chosen. And the button that brings the
+ * bar in, on a phone held sideways.
  */
 const panel = document.getElementById("code-panel");
 const body = panel?.querySelector<HTMLElement>(".editor-body");
@@ -57,17 +58,21 @@ const show = async (tab: HTMLButtonElement) => {
 const toggles = [
 	...document.querySelectorAll<HTMLButtonElement>("button[data-panel]"),
 ];
+/** Open the panel of one of the buttons, or none, and close the others. */
+const openPanel = (toggle?: HTMLButtonElement) => {
+	for (const other of toggles) {
+		const open = other === toggle;
+		other.setAttribute("aria-expanded", String(open));
+		const target = document.getElementById(other.dataset.panel ?? "");
+		if (target) {
+			target.hidden = !open;
+		}
+	}
+};
 for (const toggle of toggles) {
 	toggle.addEventListener("click", () => {
 		const opening = toggle.getAttribute("aria-expanded") !== "true";
-		for (const other of toggles) {
-			const open = opening && other === toggle;
-			other.setAttribute("aria-expanded", String(open));
-			const target = document.getElementById(other.dataset.panel ?? "");
-			if (target) {
-				target.hidden = !open;
-			}
-		}
+		openPanel(opening ? toggle : undefined);
 		// the code panel loads its first file when first opened
 		const selected = tabs.find(
 			(t) => t.getAttribute("aria-selected") === "true",
@@ -80,3 +85,18 @@ for (const toggle of toggles) {
 for (const tab of tabs) {
 	tab.addEventListener("click", () => void show(tab));
 }
+
+const menu = document.querySelector<HTMLButtonElement>(".example-menu");
+const setMenu = (open: boolean) => {
+	menu?.setAttribute("aria-expanded", String(open));
+	if (!open) {
+		openPanel();
+	}
+};
+menu?.addEventListener("click", () => {
+	setMenu(menu.getAttribute("aria-expanded") !== "true");
+});
+// a tap beside the bar closes it, and does not reach the game
+document
+	.querySelector(".example-backdrop")
+	?.addEventListener("click", () => setMenu(false));

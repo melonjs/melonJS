@@ -78,6 +78,7 @@ export default class PostEffects {
 			width,
 			height,
 		);
+		renderer._suspendMasks();
 		renderer.setRenderTarget(target);
 		renderer.disableScissor();
 		renderer.setGlobalAlpha(1);
@@ -174,6 +175,7 @@ export default class PostEffects {
 		if (!isCamera) {
 			renderer._resumeSavedClip();
 		}
+		renderer._resumeMasks();
 		this.#draw(
 			source,
 			effects[last],

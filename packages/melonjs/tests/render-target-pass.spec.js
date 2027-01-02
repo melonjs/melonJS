@@ -484,6 +484,64 @@ for (const [name, backend] of GPU_BACKENDS) {
 				release(renderer, [target]);
 			});
 
+			it("masks inside one another are all there again after", async (ctx) => {
+				const renderer = getRenderer(ctx);
+				const target = makeTarget(renderer, 32, 16);
+				renderer.clear();
+				// the left half, less its upper half
+				renderer.setMask(new Rect(0, 0, 32, SIZE));
+				renderer.setMask(new Rect(0, 0, SIZE, 32), true);
+				renderer._targetPass.begin(target, 0, 0, 32, 16);
+				renderer.setMask(new Rect(0, 0, 16, 16));
+				renderer.setMask(new Rect(0, 0, 32, 8));
+				fill(renderer, "#ff0000", 0, 0, 32, 16);
+				renderer._targetPass.end();
+				fill(renderer, "#0000ff", 0, 0, SIZE, SIZE);
+				renderer.clearMask();
+				const frame = await grabFrame(renderer);
+				expect(at(frame, 16, 48)).toEqual(BLUE);
+				expect(at(frame, 16, 16)).not.toEqual(BLUE);
+				expect(at(frame, 48, 48)).not.toEqual(BLUE);
+				const image = await target.toImageData();
+				expect(at(image, 8, 4)).toEqual(RED);
+				expect(at(image, 24, 4)).toEqual(NONE);
+				expect(at(image, 8, 12)).toEqual(NONE);
+				release(renderer, [target]);
+			});
+
+			it("a mask set inside it goes on after an object with effects, and a mask of its own", async (ctx) => {
+				const renderer = getRenderer(ctx);
+				const target = makeTarget(renderer, 32, 16);
+				const pass = effectPass(renderer);
+				renderer.clear();
+				// around the pass, for both stencils to be in use
+				renderer.setMask(new Rect(0, 0, 8, SIZE));
+				renderer._targetPass.begin(target, 0, 0, 32, 16);
+				// the left half of the target
+				renderer.setMask(new Rect(0, 0, 16, 16));
+				renderer.beginPostEffect(pass);
+				// its upper half
+				renderer.setMask(new Rect(0, 0, 32, 8));
+				fill(renderer, "#ff0000", 0, 0, 32, 16);
+				renderer.clearMask();
+				renderer.endPostEffect(pass);
+				// the last row, under the mask of the target alone
+				fill(renderer, "#00ff00", 0, 12, 32, 4);
+				renderer._targetPass.end();
+				fill(renderer, "#0000ff", 0, 0, SIZE, SIZE);
+				renderer.clearMask();
+				const frame = await grabFrame(renderer);
+				expect(at(frame, 4, 32)).toEqual(BLUE);
+				expect(at(frame, 40, 32)).not.toEqual(BLUE);
+				const image = await target.toImageData();
+				expect(at(image, 8, 4)).toEqual(RED);
+				expect(at(image, 24, 4)).toEqual(NONE);
+				expect(at(image, 8, 10)).toEqual(NONE);
+				expect(at(image, 8, 14)).toEqual(GREEN);
+				expect(at(image, 24, 14)).toEqual(NONE);
+				release(renderer, [target], pass);
+			});
+
 			it("keeps its transparent draws apart from those around it", (ctx) => {
 				const renderer = getRenderer(ctx);
 				const target = makeTarget(renderer, 32, 16);
@@ -684,6 +742,8 @@ describe("a pass into a render target on WebGPU (recorded)", () => {
 				pendingClear: null,
 				depthTexture: null,
 				msaaDepthTexture: null,
+				_stencils: [],
+				_stencilIndex: 0,
 				resize(w, h) {
 					this.width = w;
 					this.height = h;
@@ -702,8 +762,13 @@ describe("a pass into a render target on WebGPU (recorded)", () => {
 			viewportRect: null,
 			_depthOwner: null,
 			maskLevel: 0,
+			_maskBase: 0,
+			_maskBases: [],
+			_maskInverted: false,
+			_suspendedMasks: [],
+			_stencils: [],
+			_stencilIndex: 0,
 			stencilMode: "none",
-			maskVisibleRef: 0,
 			meshDepthActive: false,
 			pendingDepthClear: false,
 			renderPass: null,
@@ -807,23 +872,38 @@ describe("a pass into a render target on WebGPU (recorded)", () => {
 		const { renderer, mine } = make();
 		Object.assign(renderer, {
 			maskLevel: 2,
+			_maskBase: 1,
+			_maskBases: [0],
+			_maskInverted: true,
 			stencilMode: "test",
-			maskVisibleRef: 2,
 		});
 		renderer._targetPass.begin(mine, 0, 0, 48, 24);
 		expect(renderer.maskLevel).toBe(0);
+		expect(renderer._maskBase).toBe(0);
+		expect(renderer._maskInverted).toBe(false);
 		expect(renderer.stencilMode).toBe("none");
-		expect(renderer.maskVisibleRef).toBe(0);
 		expect(renderer._depthOwner).toBe(mine);
 		// a mask of its own, left on: the pass ends it
 		renderer.maskLevel = 1;
 		renderer.stencilMode = "test";
-		renderer.maskVisibleRef = 1;
 		renderer._targetPass.end();
 		expect(renderer.maskLevel).toBe(2);
+		expect(renderer._maskBase).toBe(1);
+		expect(renderer._maskBases).toEqual([0]);
+		expect(renderer._maskInverted).toBe(true);
 		expect(renderer.stencilMode).toBe("test");
-		expect(renderer.maskVisibleRef).toBe(2);
 		expect(renderer._depthOwner).toBeNull();
+		// the stencil those masks are in was not exchanged for another
+		expect(renderer._stencilIndex).toBe(0);
+	});
+
+	it("a frame that failed inside it leaves the next one the shared depth-stencil", () => {
+		const { renderer, mine } = make();
+		renderer._targetPass.begin(mine, 0, 0, 48, 24);
+		renderer.drawPending = () => {};
+		renderer._forgetMasks();
+		expect(renderer._depthOwner).toBeNull();
+		expect(renderer._suspendedMasks).toEqual([]);
 	});
 
 	it("keeps the depth of the meshes drawn before it, when there is one to keep", () => {

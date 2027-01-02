@@ -43,11 +43,11 @@ function halfToFloat(h) {
  * coexist compiled.
  * The depth-stencil attachment is NOT per-target: every pass shares the
  * renderer's canvas-sized depth-stencil texture (targets in this flow are
- * canvas-sized, only one pass is open at a time — and sharing the stencil
- * means a mask active around a post-effect renderable keeps clipping its
- * offscreen content, which is what masks promise). A target of the caller's,
- * of any size, is the exception: it is drawn with one of its own, kept here
- * (see `WebGPURenderer#_enterTarget`).
+ * canvas-sized, only one pass is open at a time). What is captured inside a
+ * mask has another one, so that the mask is still there when the capture is
+ * drawn (see `WebGPURenderer#_useStencil`). A target of the caller's, of any
+ * size, is drawn with those of its own, kept here (see
+ * `WebGPURenderer#_enterTarget`).
  *
  * Under the recording model "binding" a target is a pass break: draws
  * recorded after {@link WebGPURenderer#setRenderTarget} land in a new pass
@@ -102,6 +102,10 @@ export default class WebGPURenderTarget extends RenderTarget {
 		this.depthTexture = null;
 		/** @type {GPUTexture|null} */
 		this.msaaDepthTexture = null;
+		// those not in use, and which is: see `WebGPURenderer#_useStencil`
+		/** @type {(Array<GPUTexture|null>|undefined)[]} */
+		this._stencils = [];
+		this._stencilIndex = 0;
 		/**
 		 * bumped whenever the backing texture is reallocated — cached bind
 		 * groups referencing the old view key on this
@@ -377,12 +381,19 @@ export default class WebGPURenderTarget extends RenderTarget {
 			this.msaaTexture = null;
 			this.msaaView = null;
 		}
-		for (const slot of ["depthTexture", "msaaDepthTexture"]) {
-			if (this[slot] !== null) {
-				this.renderer.retireTexture(this[slot]);
-				this[slot] = null;
+		for (const texture of [
+			this.depthTexture,
+			this.msaaDepthTexture,
+			...this._stencils.flat(),
+		]) {
+			if (texture) {
+				this.renderer.retireTexture(texture);
 			}
 		}
+		this.depthTexture = null;
+		this.msaaDepthTexture = null;
+		this._stencils.length = 0;
+		this._stencilIndex = 0;
 		this.materialBindGroup = null;
 		this.width = 0;
 		this.height = 0;

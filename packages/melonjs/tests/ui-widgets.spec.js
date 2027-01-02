@@ -681,6 +681,31 @@ describe("UI widgets", () => {
 			expect(b.label.pos.x).toBe(100);
 		});
 
+		it("autoSize makes room for a title wider than the content", () => {
+			for (const layout of ["column", "row"]) {
+				const panel = place(
+					new UIPanel(0, 0, {
+						width: 10,
+						height: 10,
+						title: "NO MORE MOVES LEFT",
+						titleFontSize: 40,
+						layout,
+						padding: 8,
+						align: "center",
+						autoSize: true,
+					}),
+				);
+				const button = panel.addChild(box(20, 20));
+				const title = panel.title.getBounds().width;
+				expect(title).toBeGreaterThan(200);
+				// 8 padding on each side
+				expect(panel.width).toBe(Math.ceil(title + 16));
+				if (layout === "column") {
+					expect(button.pos.x + 10).toBeCloseTo(panel.width / 2, 0);
+				}
+			}
+		});
+
 		it("autoSize fits the panel, skin included, to the content", () => {
 			const atlas = makeAtlas();
 			const spy = vi.spyOn(SkinDrawer.prototype, "draw");

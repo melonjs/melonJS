@@ -26,7 +26,7 @@ SOFTWARE.
 
 ## Third-party assets
 
-### `aquarium` example
+### `aquarium` and `masking` examples
 
 The texture atlas in `public/assets/aquarium/aquarium.webp` was contributed by
 a melonJS user with their aquarium demo (adapted here to the `toFrameTexture`
@@ -34,6 +34,7 @@ API). It packs a top-down seabed background ("Free Top-Down Seabed Objects
 Pixel Art"), a fish animation sheet, and a water-surface texture. Provided by
 the contributor for use in the melonJS examples; refer to the original asset
 packs for any upstream attribution terms.
+The `masking` example uses its fish.
 
 ### `pool-matter` example
 
@@ -192,6 +193,16 @@ glTF file, unchanged apart from their tangents (removed); the file is then
 quantized and compressed with meshopt. Every other texture in the example is
 drawn at run time.
 
+### `solitaire` example
+
+The cards (`public/assets/solitaire/cards.png`) are from **"Playing Cards
+Pack"** published by Kenney:
+
+<https://kenney.nl/assets/playing-cards-pack>
+
+Released under **CC0 1.0 Universal (Public Domain Dedication)** — no attribution
+legally required, credited here as a courtesy.
+
 ### `text` example
 
 Pixel bitmap fonts `minogram` and `thick` in `public/assets/text/` are from
@@ -201,9 +212,9 @@ Pixel bitmap fonts `minogram` and `thick` in `public/assets/text/` are from
 
 Credited here to the author; refer to the pack page for its license terms. The
 originals are AngelCode BMFont **XML** (`minogram_6x10` / `thick_8x8`); they were
-converted to the `.fnt` text format for this example (the PNG atlases are
-unchanged).
-The `aseprite` example uses `minogram` too.
+converted to the `.fnt` text format for this example (in the PNG
+atlases, only the room between the letters was changed).
+The `aseprite` example uses `minogram` too, and the `solitaire` example both.
 
 The dialogue panel `panel.png` and the web font `kenvector_future.woff2` in the
 same folder are from UI packs published by **Kenney** (<https://www.kenney.nl>),

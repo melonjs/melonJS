@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.2] - _2027-01-01_
+
+### Fixed
+- Assets, Profiler: a size just under 1 MB reads `1 MB`, not `1024 kB` (thanks @SwastikTripathi)
+
 ## [0.5.1] - _2026-12-31_
 
 ### Fixed

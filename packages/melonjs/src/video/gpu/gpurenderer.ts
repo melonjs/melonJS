@@ -5,6 +5,7 @@ import type { Polygon } from "../../geometries/polygon.ts";
 import type { Rect } from "../../geometries/rectangle.ts";
 import type { RoundRect } from "../../geometries/roundrect.ts";
 import type { Sphere } from "../../geometries/sphere.ts";
+import { warnOnce } from "../../lang/console.ts";
 import type { Color } from "../../math/color.ts";
 import type { Matrix2d } from "../../math/matrix2d.ts";
 import { Matrix3d } from "../../math/matrix3d.ts";
@@ -12,6 +13,7 @@ import type { Bounds } from "../../physics/bounds.ts";
 import type InstancedMesh from "../../renderable/instanced_mesh.js";
 import type Renderable from "../../renderable/renderable.js";
 import { emit, RENDER_TARGET_CHANGED } from "../../system/event.ts";
+import { isAdvancedBlendMode } from "../blendmodes.js";
 import type ShaderEffect from "../effects/shadereffect.js";
 import GradientBakes from "../gradientbakes.ts";
 import Renderer from "../renderer.js";
@@ -69,6 +71,38 @@ function clipWillChange(state: RenderState) {
 		current[2] !== next[2] ||
 		current[3] !== next[3]
 	);
+}
+
+/** the masks that fit in the stencil, below `MARK` */
+const MAX_MASKS = 0x7f;
+
+/** the bit of the stencil that marks a shape: see `GPURenderer#gradientMask` */
+const MARK = 0x80;
+
+/** how big the stencil's values are drawn over: see `GPURenderer#setMask` */
+export type StencilStep =
+	/** where it is this value: one more */
+	| "grow"
+	/** where it is this value: one less */
+	| "shrink"
+	/** where it is more than this value: this value */
+	| "trim"
+	/** where it is this value, `MARK` aside: this value, `MARK` included */
+	| "mark";
+
+/** the masks around a capture: see `GPURenderer#_suspendMasks` */
+interface SuspendedMasks {
+	level: number;
+	base: number;
+	bases: number[];
+	inverted: boolean;
+}
+
+// how many captures have masks around them, each to be found again
+function stencilInUse(suspended: SuspendedMasks[]) {
+	return suspended.filter(({ level }) => {
+		return level > 0;
+	}).length;
 }
 
 /**
@@ -248,7 +282,7 @@ export default abstract class GPURenderer extends Renderer {
 	/**
 	 * A target of the caller's is about to be drawn into, with a depth and a
 	 * stencil of its own: keep what is to be found again in those of the
-	 * target being left, its mask and the depth of its meshes.
+	 * target being left: the depth of its meshes.
 	 * @param target - the target
 	 * @param kept - where to keep it
 	 * @ignore
@@ -257,8 +291,8 @@ export default abstract class GPURenderer extends Renderer {
 	abstract _enterTarget(target: RenderTarget, kept: unknown[]): void;
 
 	/**
-	 * The target left by `_enterTarget` is drawn into again, with its mask and
-	 * the depth of its meshes.
+	 * The target left by `_enterTarget` is drawn into again, with the depth of
+	 * its meshes.
 	 * @param kept - what `_enterTarget` kept
 	 * @ignore
 	 * @internal
@@ -652,14 +686,242 @@ export default abstract class GPURenderer extends Renderer {
 	}
 
 	/**
-	 * Draw something where a shape is, and nowhere else: mark the pixels of the
-	 * shape, then draw over them. How to mark them is up to the graphics API.
+	 * Draw something where a shape is, and nowhere else, inside the masks there
+	 * are: the pixels of the shape are marked in the stencil, then drawn over.
 	 * @param drawShape - draws the shape, in any color, called once or twice
 	 * @param drawInside - draws what shows through it
 	 * @ignore
 	 * @internal
 	 */
-	abstract gradientMask(drawShape: () => void, drawInside: () => void): void;
+	gradientMask(drawShape: () => void, drawInside: () => void) {
+		// Each of these draws would be mixed on its own, and the ones that mark
+		// have nothing to mix: it is drawn as "normal", and that is said.
+		if (isAdvancedBlendMode(this.currentBlendMode)) {
+			this._advancedBlend.warnFallback("gradient fills");
+		}
+		this.drawPending();
+		this._advancedBlend.suspend();
+
+		const level = this.maskLevel;
+		if (level === 0) {
+			// what the last one marked
+			this._clearStencil(0);
+		}
+		this._writeStencil("mark", MARK | level);
+		drawShape();
+		this.drawPending();
+
+		this._testStencil(MARK | level);
+		drawInside();
+		this.drawPending();
+
+		if (level > 0) {
+			// the masks are still in use: take the mark off
+			this._writeStencil("mark", level);
+			drawShape();
+			this.drawPending();
+		}
+		this._testStencil(level);
+		this._advancedBlend.resume();
+	}
+
+	/**
+	 * Whether the last mask set is an inverted one
+	 * @ignore
+	 * @internal
+	 */
+	_maskInverted = false;
+
+	/**
+	 * The masks around each capture in progress
+	 * @ignore
+	 * @internal
+	 */
+	_suspendedMasks: SuspendedMasks[] = [];
+
+	/**
+	 * The projection while the stencil is trimmed, and the one it is put back to
+	 * @ignore
+	 * @internal
+	 */
+	_coverProjections = [new Matrix3d(), new Matrix3d()] as const;
+
+	/**
+	 * A mask limits rendering elements to the shape and position of the given mask object.
+	 * So, if the renderable is larger than the mask, only the intersecting part of the renderable will be visible.
+	 * Set inside another mask, it leaves what is in both, or with `invert` what is in the first one only.
+	 * (Note Mask are not preserved through renderer context save and restore and need so be manually cleared)
+	 *
+	 * The stencil holds, for each pixel, how many of the masks it shows through,
+	 * from the outermost in: what is drawn lands where it shows through them all,
+	 * which is where the stencil is `maskLevel`.
+	 * @param [mask] - the shape defining the mask to be applied, the current path if omitted
+	 * @param [invert=false] - either the given shape should define what is visible (default) or the opposite
+	 * @see {@link GPURenderer#clearMask}
+	 */
+	override setMask(mask?: Shape, invert = false) {
+		// what is waiting was drawn under the masks there are
+		this.drawPending();
+
+		// one more hole in an inverted mask is not one more mask
+		const isHole =
+			invert && this._maskInverted && this.maskLevel > this._maskBase;
+		const outer = this.maskLevel;
+		if (!isHole) {
+			if (outer === MAX_MASKS) {
+				warnOnce(`melonJS: a mask inside ${MAX_MASKS} others: it is ignored`);
+				return;
+			}
+			if (outer === 0) {
+				this._clearStencil(invert ? 1 : 0);
+			} else if (invert) {
+				// all that shows, then less the shape
+				this.#drawStencil("grow", outer, () => {
+					this.#cover();
+				});
+			}
+			this.maskLevel++;
+		}
+		this.#drawStencil(
+			invert ? "shrink" : "grow",
+			invert ? this.maskLevel : outer,
+			() => {
+				this.fill(mask);
+			},
+		);
+		this._maskInverted = invert;
+		this._testStencil(this.maskLevel);
+	}
+
+	/**
+	 * disable (remove) the rendering masks set through setMask. In the `draw()`
+	 * of a renderable, the masks of what contains it, and its own, go on.
+	 * @see {@link GPURenderer#setMask}
+	 */
+	override clearMask() {
+		if (this.maskLevel <= this._maskBase) {
+			return;
+		}
+		this.drawPending();
+		this.maskLevel = this._maskBase;
+		this._maskInverted = false;
+		if (this.maskLevel > 0) {
+			// where the masks that go left more
+			this.#drawStencil("trim", this.maskLevel, () => {
+				this.#cover();
+			});
+		}
+		this._testStencil(this.maskLevel);
+	}
+
+	/**
+	 * Draw without the current masks, in a target of its own: what they leave of
+	 * it is decided when that target is drawn, after `_resumeMasks()`. What is
+	 * drawn in between can set masks as well.
+	 * @ignore
+	 * @internal
+	 */
+	_suspendMasks() {
+		this._suspendedMasks.push({
+			level: this.maskLevel,
+			base: this._maskBase,
+			bases: this._maskBases,
+			inverted: this._maskInverted,
+		});
+		this.maskLevel = this._maskBase = 0;
+		this._maskBases = [];
+		this._maskInverted = false;
+		this._useStencil(stencilInUse(this._suspendedMasks));
+		this._testStencil(0);
+	}
+
+	/**
+	 * Have the masks there were at the last `_suspendMasks()` again
+	 * @ignore
+	 * @internal
+	 */
+	_resumeMasks() {
+		const masks = this._suspendedMasks.pop();
+		if (masks !== undefined) {
+			this.maskLevel = masks.level;
+			this._maskBase = masks.base;
+			this._maskBases = masks.bases;
+			this._maskInverted = masks.inverted;
+			this._useStencil(stencilInUse(this._suspendedMasks));
+			this._testStencil(this.maskLevel);
+		}
+	}
+
+	override _forgetMasks() {
+		this._suspendedMasks.length = 0;
+		this._useStencil(0);
+		super._forgetMasks();
+	}
+
+	/**
+	 * Draw into the stencil, and nowhere else
+	 * @param step - what it does to the values in the stencil
+	 * @param value - the value it compares them with
+	 * @param draw - draws where
+	 */
+	#drawStencil(step: StencilStep, value: number, draw: () => void) {
+		// a shape is where it is, whatever it would be painted with
+		this.save();
+		this.setColor("#ffffff");
+		this.setGlobalAlpha(1);
+		this.setBlendMode("normal");
+		this._writeStencil(step, value);
+		this.drawMaskShape(draw);
+		this.drawPending();
+		this.restore();
+	}
+
+	/** fill the whole target, whatever the view and the clip */
+	#cover() {
+		const { width, height } = this._surface;
+		const [whole, current] = this._coverProjections;
+		current.copy(this.projectionMatrix);
+		this.disableScissor();
+		this.resetTransform();
+		this.setDepth(0);
+		this.setProjection(whole.ortho(0, width, height, 0, -1, 1));
+		this.fillRect(0, 0, width, height);
+		this.setProjection(current);
+	}
+
+	/**
+	 * Set the whole stencil to a value
+	 * @param value - the value
+	 * @ignore
+	 * @internal
+	 */
+	abstract _clearStencil(value: number): void;
+
+	/**
+	 * Have draws change the stencil from now on, and nothing else
+	 * @param step - what they do to the values in the stencil
+	 * @param value - the value they compare them with
+	 * @ignore
+	 * @internal
+	 */
+	abstract _writeStencil(step: StencilStep, value: number): void;
+
+	/**
+	 * Have draws land where the stencil is a value from now on
+	 * @param value - the value, 0 for everywhere
+	 * @ignore
+	 * @internal
+	 */
+	abstract _testStencil(value: number): void;
+
+	/**
+	 * Have a stencil of its own for what is captured inside masks, which are in
+	 * the one before. Nothing to do when each target has its own.
+	 * @param _index - which, 0 for the one there always is
+	 * @ignore
+	 * @internal
+	 */
+	_useStencil(_index: number) {}
 
 	/**
 	 * Draw a shape that only marks pixels, for a mask: it is not seen, so the

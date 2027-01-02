@@ -1149,17 +1149,20 @@ export default class UIPanel extends UIBaseElement {
 			const frameW = fx * 2;
 			const frameH = fy * 2 + this._titleHeight;
 			const pad = this.padding * 2;
+			// a title wider than the content is not to stick out of the panel
+			const titleW = this.title?.getBounds().width ?? 0;
+			const fitW = frameW + pad + Math.max(contentW, titleW);
 			let width = this.width;
 			let height = this.height;
 			if (this.layout === "column" || this.layout === "grid") {
 				height = frameH + pad + contentH;
 			}
 			if (this.layout === "row") {
-				width = frameW + pad + contentW;
+				width = fitW;
 			}
 			if (align !== "stretch") {
 				if (this.layout === "column") {
-					width = frameW + pad + contentW;
+					width = fitW;
 				} else if (this.layout === "row") {
 					height = frameH + pad + contentH;
 				}

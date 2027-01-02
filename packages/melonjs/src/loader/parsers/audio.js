@@ -1,6 +1,6 @@
 import { unload, unloadAll } from "../../audio/audio.ts";
 import { load } from "../../audio/playback.ts";
-import { state } from "../../audio/state.ts";
+import { hasClip, state } from "../../audio/state.ts";
 
 /**
  * parse/preload an Audio file
@@ -43,7 +43,7 @@ export function unloadAudio(name) {
  * @internal
  */
 export function hasAudioAsset(name) {
-	return typeof state.tracks[name] !== "undefined";
+	return hasClip(name);
 }
 
 /**
@@ -53,9 +53,7 @@ export function hasAudioAsset(name) {
  * @internal
  */
 export function audioAssetNames() {
-	return Object.keys(state.tracks).filter((name) => {
-		return state.tracks[name] !== undefined;
-	});
+	return Object.keys(state.tracks).filter(hasClip);
 }
 
 /**

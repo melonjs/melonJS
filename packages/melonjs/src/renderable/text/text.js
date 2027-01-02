@@ -51,6 +51,24 @@ const genericFontFamilies = new Set([
 ]);
 
 /**
+ * the pixels of a CSS size whose unit is not listed above, such as "1.5rem" or
+ * "150%", as the canvas a text is drawn on reads it
+ * @param {CanvasRenderingContext2D} context - the context of that canvas
+ * @param {string} size - the CSS size
+ * @returns {number} the size in pixels, 10 for one that is not valid CSS
+ * @ignore
+ */
+function readSize(context, size) {
+	const font = context.font;
+	// kept by the canvas if it cannot read the size
+	context.font = "10px serif";
+	context.font = size + " serif";
+	const pixels = parseFloat(context.font);
+	context.font = font;
+	return pixels;
+}
+
+/**
  * a Text object: draws a string using a system or web font.
  *
  * The text is rasterised to a cached texture, again only when its picture
@@ -76,7 +94,7 @@ export default class Text extends Renderable {
 	 * @param {number} y - position of the text object
 	 * @param {object} settings - the text configuration
 	 * @param {string} settings.font - a CSS font family: a specific name (`"Arial"`), a generic keyword (`"sans-serif"`, `"monospace"`, …), or a web font loaded via the `fontface` loader (referenced by its family name)
-	 * @param {number|string} settings.size - the font size: a number in pixels, or a CSS size string with a unit (`"24px"` / `"18pt"` / `"1.5em"`, an `em` being 10 pixels)
+	 * @param {number|string} settings.size - the font size: a number in pixels, or a CSS size string with a unit (`"24px"` / `"18pt"` / `"1.5em"`, an `em` being 10 pixels, or any other, such as `"1.5rem"`, read when it is set)
 	 * @param {Color|Gradient|string} [settings.fillStyle="#000000"] - a CSS color value used to fill the glyphs, or a {@link Gradient} to ramp them
 	 * @param {boolean} [settings.gradientPerLine=true] - restart a gradient fill on every line; `false` spans one ramp across the whole block, as a plain canvas does
 	 * @param {Color|string} [settings.strokeStyle="#000000"] - a CSS color value used for the glyph outline (drawn when `lineWidth` > 0)
@@ -501,17 +519,6 @@ export default class Text extends Renderable {
 		// without laying that out, `setText` below does it once for the new one
 		this._lines = undefined;
 
-		// font name and type
-		this.setFont(settings.font, settings.size);
-
-		// additional font styles
-		if (settings.bold === true) {
-			this.bold();
-		}
-		if (settings.italic === true) {
-			this.italic();
-		}
-
 		// the canvas Texture used to render this text
 		// offscreenCanvas is currently disabled for text rendering due to issue in WebGL mode
 		// see https://github.com/melonjs/melonJS/issues/1180
@@ -524,6 +531,17 @@ export default class Text extends Renderable {
 			this.canvasTexture = new CanvasRenderTarget(2, 2, {
 				offscreenCanvas: false,
 			});
+		}
+
+		// font name and type
+		this.setFont(settings.font, settings.size);
+
+		// additional font styles
+		if (settings.bold === true) {
+			this.bold();
+		}
+		if (settings.italic === true) {
+			this.italic();
 		}
 
 		/**
@@ -585,7 +603,7 @@ export default class Text extends Renderable {
 	 * set the font family and size. The text is measured, and wrapped, again in
 	 * the new font.
 	 * @param {string} font - a CSS font name
-	 * @param {number|string} [size=10] - size in px, or size + suffix (px, pt, em: 10 pixels)
+	 * @param {number|string} [size=10] - size in px, or a CSS size (px, pt, em: 10 pixels, rem...)
 	 * @returns {Text} this object for chaining
 	 * @example
 	 * font.setFont("Arial", 20);
@@ -614,7 +632,16 @@ export default class Text extends Renderable {
 			const CSSval = size.match(/([-+]?[\d.]*)(.*)/);
 			this.fontSize = parseFloat(CSSval[1]);
 			if (CSSval[2]) {
-				this.fontSize *= toPX[runits.indexOf(CSSval[2])];
+				const unit = runits.indexOf(CSSval[2]);
+				if (unit !== -1) {
+					this.fontSize *= toPX[unit];
+				} else {
+					this.fontSize = readSize(this.canvasTexture.context, size);
+					// drawn at the size it is measured at: the canvas keeps its
+					// last font if it cannot read this one, and one in "vw"
+					// changes with the window
+					size = this.fontSize + "px";
+				}
 			} else {
 				// no unit define, assume px
 				size += "px";

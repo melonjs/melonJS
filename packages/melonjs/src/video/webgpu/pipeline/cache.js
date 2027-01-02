@@ -60,8 +60,9 @@ export const DEPTH_STENCIL_FORMAT = "depth24plus-stencil8";
  * Stencil-mode → depthStencil/colorWriteMask pipeline states, realizing the
  * GL stencil mask machinery (`setMask`/`clearMask`) as pipeline variants:
  * - "none"  — stencil ignored (default 2D drawing)
- * - "write" — the mask write phase: color writes off, every fragment
- *   increments the stencil (GL's `colorMask(false) + stencilOp INCR`)
+ * - "grow", "shrink" and "trim" — a mask is set or removed: color writes off,
+ *   every fragment adds one to the stencil, takes one off or replaces it, where
+ *   it compares with the dynamic reference (see `GPURenderer#setMask`)
  * - "test"  — the masked render phase: fragments pass only where stencil
  *   equals the dynamic `setStencilReference` (GL's `stencilFunc(EQUAL, ref)`)
  * @ignore
@@ -79,12 +80,34 @@ const STENCIL_STATES = {
 		writeMask: 0,
 		colorWriteMask: 0xf,
 	},
-	write: {
+	grow: {
 		stencil: {
-			compare: "always",
+			compare: "equal",
 			failOp: "keep",
 			depthFailOp: "keep",
 			passOp: "increment-clamp",
+		},
+		readMask: 0xff,
+		writeMask: 0xff,
+		colorWriteMask: 0,
+	},
+	shrink: {
+		stencil: {
+			compare: "equal",
+			failOp: "keep",
+			depthFailOp: "keep",
+			passOp: "decrement-clamp",
+		},
+		readMask: 0xff,
+		writeMask: 0xff,
+		colorWriteMask: 0,
+	},
+	trim: {
+		stencil: {
+			compare: "less",
+			failOp: "keep",
+			depthFailOp: "keep",
+			passOp: "replace",
 		},
 		readMask: 0xff,
 		writeMask: 0xff,
@@ -101,24 +124,8 @@ const STENCIL_STATES = {
 		writeMask: 0,
 		colorWriteMask: 0xf,
 	},
-	// gradient-mask phases (see `gradientMask`):
-	// - "tag" stamps the shape's pixels with the dynamic stencil reference
-	//   on a cleared stencil (GL's ALWAYS/REPLACE, color writes off) —
-	//   replace, not increment, so overdrawing shape geometry is harmless
-	// - "mark" writes the reference only where the stencil's low 7 bits
-	//   already equal the reference's low bits — tags/untags the high-bit
-	//   marker inside an active mask without disturbing mask levels
-	tag: {
-		stencil: {
-			compare: "always",
-			failOp: "keep",
-			depthFailOp: "keep",
-			passOp: "replace",
-		},
-		readMask: 0xff,
-		writeMask: 0xff,
-		colorWriteMask: 0,
-	},
+	// the shape a gradient is drawn through (see `GPURenderer#gradientMask`):
+	// the high bit, no part of the masks' values, goes on or off
 	mark: {
 		stencil: {
 			compare: "equal",
@@ -545,7 +552,7 @@ export default class WebGPUPipelineCache {
 	 * @param {string} topology - portable topology name ("triangle-list", …)
 	 * @param {string} blendMode - blend mode (normalized internally)
 	 * @param {boolean} premultipliedAlpha - source premultiplication flag
-	 * @param {string} [stencilMode="none"] - "none" | "write" | "test" | "tag" | "mark"
+	 * @param {string} [stencilMode="none"] - "none" | "test" | "grow" | "shrink" | "trim" | "mark"
 	 * @param {object} [meshState] - the mesh pass state, see {@link WebGPUPipelineCache#get}
 	 * @param {string} [format] - colour target format, the current one by default
 	 * @param {number} [sampleCount] - pass sample count, the current one by default
@@ -604,7 +611,7 @@ export default class WebGPUPipelineCache {
 	 * @param {string} topology - portable topology name ("triangle-list", …)
 	 * @param {string} blendMode - blend mode (normalized internally)
 	 * @param {boolean} premultipliedAlpha - source premultiplication flag
-	 * @param {string} [stencilMode="none"] - "none" | "write" | "test" | "tag" | "mark"
+	 * @param {string} [stencilMode="none"] - "none" | "test" | "grow" | "shrink" | "trim" | "mark"
 	 * @param {{cullMode: string, frontFace: string, depthWrite?: boolean, depthTest?: boolean, fog?: boolean, overlay?: boolean}} [meshState] - mesh pass
 	 *   state: its presence switches the depth half of the attachment on —
 	 *   depth writes enabled, "less-equal" testing (the GL mesh mode's

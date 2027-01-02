@@ -101,6 +101,54 @@ describe("WebGPU mesh depth policy", () => {
 			expect(stub.retired).toEqual([old]);
 		});
 
+		it("each stencil in use is made once, and found again", () => {
+			const { _useStencil, createDepthTexture } = WebGPURenderer.prototype;
+			const made = [];
+			const stub = {
+				depthTexture: null,
+				msaaDepthTexture: null,
+				_stencils: [],
+				_stencilIndex: 0,
+				passes: 0,
+				endPass() {
+					this.passes++;
+				},
+				retireTexture() {
+					throw new Error("one that is still in use was let go");
+				},
+				device: {
+					createTexture({ size }) {
+						made.push({ width: size[0], height: size[1] });
+						return made.at(-1);
+					},
+				},
+				getCanvas() {
+					return { width: 64, height: 48 };
+				},
+			};
+			createDepthTexture.call(stub);
+			createDepthTexture.call(stub, 64, 48, 4);
+			const before = [stub.depthTexture, stub.msaaDepthTexture];
+
+			// the same one: nothing ends
+			_useStencil.call(stub, 0);
+			expect(stub.passes).toBe(0);
+
+			_useStencil.call(stub, 1);
+			expect(stub.passes).toBe(1);
+			expect(stub.depthTexture).toBeNull();
+			createDepthTexture.call(stub, 64, 48);
+			const inner = stub.depthTexture;
+			expect(before).not.toContain(inner);
+
+			_useStencil.call(stub, 0);
+			expect([stub.depthTexture, stub.msaaDepthTexture]).toEqual(before);
+			_useStencil.call(stub, 1);
+			expect(stub.depthTexture).toBe(inner);
+			createDepthTexture.call(stub, 64, 48);
+			expect(made).toHaveLength(3);
+		});
+
 		it("abandonFrame resets the armed clear with the rest of the pending state", () => {
 			const stub = withScreen({
 				renderPass: null,
@@ -184,7 +232,7 @@ describe("WebGPU mesh depth policy", () => {
 				meshDepthActive: false,
 				depthTexture: null,
 				currentPipeline: {},
-				maskVisibleRef: 0,
+				maskLevel: 0,
 				viewportRect: null,
 				renderState: { _scissorActive: false },
 				canvasSampleCount: 1,

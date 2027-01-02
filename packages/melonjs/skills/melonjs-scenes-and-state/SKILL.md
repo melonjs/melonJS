@@ -713,6 +713,7 @@ When `setStorage()` switches storage:
 | a tween does nothing | `.start()` never called |
 | an array (path) tween wanders further on each replay, or goes `NaN` with `yoyo` | before 20.13 `start()` re-prepended the start value to the path and `yoyo` swapped the array into the start value; upgrade |
 | a repeating or `yoyo` tween runs a single cycle when started again (a pulse pulses once, a yoyo stays at the far end) | before 20.13 `start()` did not restore the `repeat` count the first run had used up; upgrade |
+| `Cannot read properties of undefined` from a tween, now and then | it still moves an object another tween's `onComplete` removed: remove the object when the LAST of its tweens ends, or `stop()` the others first |
 | effect stops during a hit-stop | tween needs `updateWhenPaused = true` |
 | a tween on the pause menu stopped animating (20.21) | a tween started during the pause waits for the game, as one already running does: set `updateWhenPaused = true` |
 | `stop()` or `start()` called from a tween's `onUpdate` is ignored on its last frame: `onComplete` runs and the chained tweens start | update: before 20.26.0 that frame went on to complete the tween |

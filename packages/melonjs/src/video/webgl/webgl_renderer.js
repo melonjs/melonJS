@@ -13,7 +13,7 @@ import {
 	off,
 	on,
 } from "../../system/event.ts";
-import { isAdvancedBlendMode, reportedBlendMode } from "../blendmodes.js";
+import { reportedBlendMode } from "../blendmodes.js";
 import AmbientLightEffect from "../effects/ambientlight.js";
 import RadialGradientEffect from "../effects/radialGradient.ts";
 import GPURenderer from "../gpu/gpurenderer.ts";
@@ -287,16 +287,6 @@ export default class WebGLRenderer extends GPURenderer {
 		 * @internal
 		 */
 		this._clipAABB = new Bounds();
-
-		// the stencil value of currently-VISIBLE pixels under the innermost
-		// active mask, as installed by setMask (0 for an inverted mask,
-		// maskLevel otherwise) — the single source gradientMask gates and
-		// restores against
-		/**
-		 * @ignore
-		 * @internal
-		 */
-		this._maskVisibleRef = 0;
 
 		// an effect pass's capture is a framebuffer, read bottom-up
 		this._captureFlipsY = true;
@@ -2163,9 +2153,7 @@ export default class WebGLRenderer extends GPURenderer {
 	 * @internal
 	 */
 	_enterTarget(target, kept) {
-		kept[0] = this.maskLevel;
-		kept[1] = this._maskVisibleRef;
-		kept[2] = this._meshDepthDirty;
+		kept[0] = this._meshDepthDirty;
 	}
 
 	/**
@@ -2174,15 +2162,8 @@ export default class WebGLRenderer extends GPURenderer {
 	 * @internal
 	 */
 	_leaveTarget(kept) {
-		if (kept[0] > 0) {
-			const gl = this.gl;
-			this.maskLevel = kept[0];
-			this._maskVisibleRef = kept[1];
-			gl.enable(gl.STENCIL_TEST);
-			gl.stencilFunc(gl.EQUAL, kept[1], 0xff);
-		}
 		// its depth was not drawn into meanwhile
-		this._meshDepthDirty = kept[2];
+		this._meshDepthDirty = kept[0];
 	}
 
 	/**
@@ -2951,86 +2932,6 @@ export default class WebGLRenderer extends GPURenderer {
 	}
 
 	/**
-	 * Draw something where a shape is, and nowhere else, through the stencil.
-	 * @param {Function} drawShape - draws the shape into the stencil buffer
-	 * @param {Function} drawInside - draws what shows through it
-	 * @ignore
-	 * @internal
-	 */
-	gradientMask(drawShape, drawInside) {
-		const gl = this.gl;
-		const hasMask = this.maskLevel > 0;
-
-		// A gradient fill drives the stencil itself — marking, clipping, then
-		// clearing its marker — and draws the shape twice to do it.
-		// Bracketing any of that for an advanced blend mode would corrupt the
-		// mask level, so the whole span is locked out of the bracket and the
-		// fill falls back to source-over. Loudly: a silent, data-dependent
-		// fallback is precisely what advanced blend support exists to remove.
-		const bracketed = isAdvancedBlendMode(this.currentBlendMode);
-		if (bracketed === true) {
-			this._advancedBlend.warnFallback("gradient fills");
-			this._advancedBlend.drain();
-		}
-		this._advancedBlend.suspend();
-
-		this.flush();
-
-		gl.enable(gl.STENCIL_TEST);
-		gl.colorMask(false, false, false, false);
-
-		// The stencil value of currently-VISIBLE pixels, as installed by
-		// setMask (its single source of truth). The shape's visible pixels
-		// are tagged with a high-bit marker (mask levels only use the low 7
-		// bits, so the marker can never collide with one), the gradient is
-		// clipped to the marker, then the marker is cleared and setMask's
-		// exact render test is re-installed.
-		const visibleRef = this._maskVisibleRef;
-		let markRef = 1;
-
-		if (hasMask) {
-			markRef = 0x80 | visibleRef;
-			// tag: only pixels that are visible under the active mask
-			// (low bits == visibleRef) get the marker written
-			gl.stencilFunc(gl.EQUAL, markRef, 0x7f);
-			gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-		} else {
-			gl.clear(gl.STENCIL_BUFFER_BIT);
-			gl.stencilFunc(gl.ALWAYS, 1, 0xff);
-			gl.stencilOp(gl.REPLACE, gl.REPLACE, gl.REPLACE);
-		}
-
-		drawShape();
-		this.flush();
-
-		// use stencil to clip what is inside to the marked pixels
-		gl.colorMask(true, true, true, true);
-		gl.stencilFunc(gl.EQUAL, markRef, 0xff);
-		gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-
-		drawInside();
-		this.flush();
-
-		if (hasMask) {
-			// clear the marker: write the visible value back on the shape's
-			// pixels (REPLACE writes the func ref — a no-op on unmarked
-			// visible pixels, and it strips the high bit from marked ones)
-			gl.colorMask(false, false, false, false);
-			gl.stencilFunc(gl.EQUAL, visibleRef, 0x7f);
-			gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-			drawShape();
-			this.flush();
-			gl.colorMask(true, true, true, true);
-			// re-install the exact render test setMask had established
-			gl.stencilFunc(gl.EQUAL, visibleRef, 0xff);
-			gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-		} else {
-			gl.disable(gl.STENCIL_TEST);
-		}
-		this._advancedBlend.resume();
-	}
-
-	/**
 	 * clip the given region from the original canvas. Once a region is clipped,
 	 * all future drawing will be limited to the clipped region.
 	 * You can however save the current region using the save(),
@@ -3130,79 +3031,53 @@ export default class WebGLRenderer extends GPURenderer {
 	}
 
 	/**
-	 * A mask limits rendering elements to the shape and position of the given mask object.
-	 * If the drawing or rendering area is larger than the mask, only the intersecting part of the renderable will be visible.
-	 * (Note Mask are not preserved through renderer context save and restore and need so be manually cleared)
-	 * @see CanvasRenderer#clearMask
-	 * @param {Rect|RoundRect|Polygon|Line|Ellipse} [mask] - a shape defining the mask to be applied
-	 * @param {boolean} [invert=false] - either the given shape should define what is visible (default) or the opposite
+	 * @override
+	 * @ignore
+	 * @internal
 	 */
-	setMask(mask, invert = false) {
+	_clearStencil(value) {
 		const gl = this.gl;
-
-		// flush the batcher
-		this.flush();
-
-		if (this.maskLevel === 0) {
-			// Enable and setup GL state to write to stencil buffer
-			gl.enable(gl.STENCIL_TEST);
-			gl.clear(gl.STENCIL_BUFFER_BIT);
-		}
-
-		this.maskLevel++;
-		if (this.maskLevel > 0x7f) {
-			// mask levels live in the stencil's low 7 bits — the high bit is
-			// reserved as gradientMask's temporary marker, and an 8-bit
-			// stencil couldn't represent deeper nesting anyway
-			this.maskLevel = 0x7f;
-			warnOnce("melonJS: setMask nesting deeper than 127 — mask level clamped");
-		}
-
-		// Write phase: increment stencil for the drawn shape's pixels so each
-		// setMask call adds +1 to stencil inside the shape. This lets chained
-		// inverted masks (e.g. multi-light cutouts) accumulate correctly:
-		// stencil > 0 means "covered by some mask shape"; stencil == 0 means
-		// "outside every mask shape".
-		gl.colorMask(false, false, false, false);
-		gl.stencilMask(0xff);
-		gl.stencilFunc(gl.ALWAYS, 0, 0xff);
-		gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-
-		// fill the given mask shape
-		this.drawMaskShape(() => {
-			this.fill(mask);
-		});
-
-		// flush the batcher
-		this.flush();
-
-		gl.colorMask(true, true, true, true);
-
-		// Render phase:
-		// - invert=true: render where no mask shape covers (stencil == 0).
-		//   With chained invert calls this naturally produces canvas \ ⋃ shapes.
-		// - invert=false: render where the just-added mask covers
-		//   (stencil == maskLevel, i.e. the intersection of all masks so far).
-		if (invert === true) {
-			gl.stencilFunc(gl.EQUAL, 0, 0xff);
-		} else {
-			gl.stencilFunc(gl.EQUAL, this.maskLevel, 0xff);
-		}
-		gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-		this._maskVisibleRef = invert === true ? 0 : this.maskLevel;
+		gl.clearStencil(value);
+		gl.clear(gl.STENCIL_BUFFER_BIT);
+		// any other clear of it is to 0
+		gl.clearStencil(0);
 	}
 
 	/**
-	 * disable (remove) the rendering mask set through setMask.
-	 * @see WebGLRenderer#setMask
+	 * @override
+	 * @ignore
+	 * @internal
 	 */
-	clearMask() {
-		if (this.maskLevel > 0) {
-			// flush the batcher
-			this.flush();
-			this.maskLevel = 0;
-			this._maskVisibleRef = 0;
-			this.gl.disable(this.gl.STENCIL_TEST);
+	_writeStencil(step, value) {
+		const gl = this.gl;
+		gl.enable(gl.STENCIL_TEST);
+		gl.colorMask(false, false, false, false);
+		gl.stencilFunc(
+			step === "trim" ? gl.LESS : gl.EQUAL,
+			value,
+			step === "mark" ? 0x7f : 0xff,
+		);
+		gl.stencilOp(
+			gl.KEEP,
+			gl.KEEP,
+			step === "grow" ? gl.INCR : step === "shrink" ? gl.DECR : gl.REPLACE,
+		);
+	}
+
+	/**
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_testStencil(value) {
+		const gl = this.gl;
+		gl.colorMask(true, true, true, true);
+		if (value === 0) {
+			gl.disable(gl.STENCIL_TEST);
+			return;
 		}
+		gl.enable(gl.STENCIL_TEST);
+		gl.stencilFunc(gl.EQUAL, value, 0xff);
+		gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
 	}
 }

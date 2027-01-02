@@ -301,7 +301,7 @@ export default class ImageLayer extends Sprite {
 	 * `viewport.zoom` and across multiple cameras. Coordinate-independent
 	 * setup (alpha, post-effects, tint, blend) stays here. The inherited
 	 * `Renderable.postDraw` cleans up symmetrically (`clearTint` /
-	 * `clearMask` / `endPostEffect` / `restore`).
+	 * `endPostEffect` / `restore`).
 	 * @ignore
 	 * @internal
 	 */
@@ -419,6 +419,11 @@ export default class ImageLayer extends Sprite {
 		}
 
 		renderer.drawPattern(this._pattern, 0, 0, drawW, drawH);
+
+		// before the effects put on the screen what they captured
+		if (this.mask) {
+			renderer.clearMask();
+		}
 	}
 
 	// called when the layer is removed from the game world or a container

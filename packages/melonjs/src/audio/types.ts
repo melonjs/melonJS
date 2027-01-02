@@ -176,8 +176,29 @@ export interface PannerAttributes {
 }
 
 /**
- * Optional band-shaping filter applied to the procedural noise burst
- * produced by `noise`. Mirrors a subset of the WebAudio `BiquadFilterNode`
+ * The two volumes under the global one: the music, which is what
+ * {@link audio.playTrack | `audio.playTrack`} plays, and the effects, which
+ * are every other sound.
+ * @category Audio
+ */
+export type AudioChannel = "music" | "effects";
+
+/**
+ * A sound made by `tone` or `noise`, to stop it before its end.
+ * @category Audio
+ */
+export interface GeneratedSound {
+	/** Whether it plays, or waits for its `delay`. */
+	readonly playing: boolean;
+	/**
+	 * Stop the sound. It fades out over its `release`, and one still waiting
+	 * for its `delay` is never heard. Does nothing once the sound has ended.
+	 */
+	stop(): void;
+}
+
+/**
+ * Optional band-shaping filter applied to a sound made by `noise` or `tone`. Mirrors a subset of the WebAudio `BiquadFilterNode`
  * configuration so users can sculpt the spectral colour without dropping
  * to a custom WebAudio graph.
  * @category Audio
@@ -200,7 +221,10 @@ export interface NoiseFilter {
  * @category Audio
  */
 export interface NoiseOptions {
-	/** Total burst length in seconds (envelope decays over this window). */
+	/**
+	 * Total length in seconds, its fade-out included. `Infinity` holds the
+	 * sound until {@link GeneratedSound.stop}: a motor, an alarm, the wind.
+	 */
 	duration: number;
 	/**
 	 * Spectral colour of the noise source:
@@ -221,6 +245,27 @@ export interface NoiseOptions {
 	 */
 	attack?: number;
 	/**
+	 * How loud the sound is held after its attack, from `0` to `1`, as a part
+	 * of `gain`. Left out, the sound fades from its attack to its end, as a
+	 * bell does. Given, it is held, as an organ note is: it goes down to this
+	 * level over `decay`, stays there, and fades out over the `release` its
+	 * `duration` ends with.
+	 */
+	sustain?: number;
+	/**
+	 * Seconds to go from `gain` down to the `sustain` level. Only with
+	 * `sustain`. Defaults to `0.1`.
+	 */
+	decay?: number;
+	/**
+	 * Seconds to fade out, at the end of a sound with `sustain`, and when
+	 * {@link GeneratedSound.stop} is called. Defaults to `0.02`.
+	 *
+	 * An attack, a decay and a release longer together than `duration` are
+	 * shortened to fit in it.
+	 */
+	release?: number;
+	/**
 	 * Stereo pan, `-1` (full left) to `1` (full right). Defaults to `0`.
 	 */
 	pan?: number;
@@ -236,9 +281,15 @@ export interface NoiseOptions {
 	 * over `duration` as an exponential ramp. `1` = no sweep (default);
 	 * `>1` = filter opens upward (rising swoosh, laser pew);
 	 * `<1` = filter closes downward (descending thunk, explosion settle).
-	 * Has no effect when `filter` is unset.
+	 * Has no effect when `filter` is unset, nor on a sound with no end.
 	 */
 	filterSweep?: number;
+	/**
+	 * How much the `filter` frequency changes from one call to the next: at
+	 * `0.1`, up to 10% higher or lower, at random. Has no effect when `filter`
+	 * is unset. Defaults to `0`.
+	 */
+	pitchVariation?: number;
 	/**
 	 * Seconds to wait before the sound starts, scheduled on the audio
 	 * clock rather than a timer. `0` (the default) plays immediately.
@@ -263,7 +314,10 @@ export interface ToneOptions {
 	 * share the gain envelope, pan, and pitch slide.
 	 */
 	freq: number | number[];
-	/** Total sound length in seconds (envelope decays over this window). */
+	/**
+	 * Total length in seconds, its fade-out included. `Infinity` holds the
+	 * sound until {@link GeneratedSound.stop}: a motor, an alarm, the wind.
+	 */
 	duration: number;
 	/** Oscillator waveform. Defaults to `"sine"`. */
 	wave?: OscillatorType;
@@ -277,6 +331,27 @@ export interface ToneOptions {
 	 */
 	attack?: number;
 	/**
+	 * How loud the sound is held after its attack, from `0` to `1`, as a part
+	 * of `gain`. Left out, the sound fades from its attack to its end, as a
+	 * bell does. Given, it is held, as an organ note is: it goes down to this
+	 * level over `decay`, stays there, and fades out over the `release` its
+	 * `duration` ends with.
+	 */
+	sustain?: number;
+	/**
+	 * Seconds to go from `gain` down to the `sustain` level. Only with
+	 * `sustain`. Defaults to `0.1`.
+	 */
+	decay?: number;
+	/**
+	 * Seconds to fade out, at the end of a sound with `sustain`, and when
+	 * {@link GeneratedSound.stop} is called. Defaults to `0.02`.
+	 *
+	 * An attack, a decay and a release longer together than `duration` are
+	 * shortened to fit in it.
+	 */
+	release?: number;
+	/**
 	 * Stereo pan, `-1` (full left) to `1` (full right). Defaults to `0`.
 	 */
 	pan?: number;
@@ -284,9 +359,26 @@ export interface ToneOptions {
 	 * Frequency multiplier applied over `duration` as an exponential
 	 * ramp. `1` = no slide (default); `0.5` = slide an octave down;
 	 * `2` = slide an octave up. Useful for percussive impacts (small
-	 * value < 1) or rising stings (value > 1).
+	 * value < 1) or rising stings (value > 1). Has no effect on a sound with
+	 * no end.
 	 */
 	pitchSlide?: number;
+	/**
+	 * How much the pitch changes from one call to the next: at `0.1`, up to
+	 * 10% higher or lower, at random, so a sound played often does not repeat
+	 * exactly. The partials of `freq` move together. Defaults to `0`.
+	 */
+	pitchVariation?: number;
+	/**
+	 * Optional {@link NoiseFilter} applied to the tone. A `"lowpass"` makes a
+	 * `"square"` or a `"sawtooth"` softer.
+	 */
+	filter?: NoiseFilter;
+	/**
+	 * Frequency multiplier applied to {@link NoiseFilter.frequency} over
+	 * `duration`, as `filterSweep` of `noise`. `1` = no sweep (default).
+	 */
+	filterSweep?: number;
 	/**
 	 * Seconds to wait before the sound starts, scheduled on the audio
 	 * clock rather than a timer. `0` (the default) plays immediately.
@@ -330,6 +422,12 @@ export interface PlayOptions {
 	 * It changes speed and pitch together. Defaults to the clip's own rate.
 	 */
 	rate?: number | undefined;
+	/**
+	 * How much the pitch, and the speed with it, changes from one play to the
+	 * next: at `0.1`, up to 10% higher or lower than `rate`, at random, so that
+	 * footsteps or coins do not sound all the same. Defaults to `0`.
+	 */
+	pitchVariation?: number | undefined;
 	/**
 	 * Place this sound at a renderable and keep it there, re-reading its world
 	 * position every frame. Tracking stops when the renderable is destroyed,

@@ -11,6 +11,7 @@ import { createCanvas } from "./../canvas_factory.js";
 import Renderer from "./../renderer.js";
 import TextureCache from "./../texture/cache.js";
 import { CanvasFrameTexture } from "./../texture/frametexture.js";
+import { drawnType } from "./../utils/drawn_type.js";
 import { pixelSnap, pointsBox } from "./../utils/pixel_snap.js";
 import LeaningSurface from "./leaningsurface.ts";
 
@@ -25,7 +26,7 @@ const NO_PROJECTION = [1, 1, 0, 0];
  * is not snapped, and any other shape
  */
 function maskBox(mask) {
-	switch (mask.type) {
+	switch (drawnType(mask)) {
 		case "RoundRect":
 		case "Rectangle":
 		case "Bounds":
@@ -130,6 +131,7 @@ export default class CanvasRenderer extends Renderer {
 		// inherit the failed attempt's context type from the shared settings
 		super(Object.assign(options, { context: "2d" }));
 
+		this._syncSmoothing();
 		this.setBlendMode(this.settings.blendMode);
 
 		// apply the default color to the 2d context
@@ -168,7 +170,13 @@ export default class CanvasRenderer extends Renderer {
 		 * @ignore
 		 * @internal
 		 */
-		this._otherMasks = 0;
+		this._otherMasks = { level: 0, base: 0, bases: [] };
+		/**
+		 * whether the current path has the rect an inverted mask puts around it
+		 * @ignore
+		 * @internal
+		 */
+		this._maskOuterInPath = false;
 
 		// context lost & restore event for canvas
 		this.getCanvas().addEventListener(
@@ -270,13 +278,46 @@ export default class CanvasRenderer extends Renderer {
 		}
 		const { lineWidth, lineJoin, miterLimit } = this;
 		super.resize(width, height);
-		this.renderTarget.setAntiAlias(this.settings.antiAlias);
+		this._syncSmoothing();
 		this.setBlendMode(this.currentBlendMode);
 		this.setColor(this.renderState.currentGradient ?? this.currentColor);
 		this.lineWidth = lineWidth;
 		this.lineJoin = lineJoin;
 		this.miterLimit = miterLimit;
 		this.getContext().setLineDash(this.renderState.lineDash);
+	}
+
+	/**
+	 * Set how images are scaled, from the `textureFilter` setting, and how the
+	 * browser stretches the frame, from `antiAlias`.
+	 * @ignore
+	 * @internal
+	 */
+	_syncSmoothing() {
+		this.renderTarget.setAntiAlias(this.settings.antiAlias);
+		this.getContext().imageSmoothingEnabled =
+			this.getDefaultTextureFilter() === "linear";
+	}
+
+	/**
+	 * enable/disable image smoothing (scaling interpolation)
+	 * @param {boolean} [enable=false]
+	 */
+	setAntiAlias(enable = false) {
+		if (this.settings.antiAlias !== enable) {
+			super.setAntiAlias(enable);
+			this._syncSmoothing();
+		}
+	}
+
+	/**
+	 * Set how images are scaled, at runtime: crisp, or smooth.
+	 * @param {"auto"|"nearest"|"linear"|"linear-mipmap"} [mode="auto"] - `"auto"`
+	 * follows `antiAlias`, `"linear-mipmap"` is the same as `"linear"`
+	 */
+	setTextureFilter(mode = "auto") {
+		super.setTextureFilter(mode);
+		this._syncSmoothing();
 	}
 
 	/**
@@ -289,12 +330,13 @@ export default class CanvasRenderer extends Renderer {
 			// setting its size empties it in every browser.
 			const canvas = this.getCanvas();
 			canvas.width = Number(canvas.width);
-			this.renderTarget.setAntiAlias(this.settings.antiAlias);
+			this._syncSmoothing();
 			this._leaning = undefined;
 			this._saves = 0;
 			this._changed.length = 0;
 			this._projection = NO_PROJECTION;
-			this.maskLevel = this._otherMasks = 0;
+			this.maskLevel = 0;
+			this._otherMasks = { level: 0, base: 0, bases: [] };
 		}
 		super.reset();
 		this.clear();
@@ -1426,6 +1468,7 @@ export default class CanvasRenderer extends Renderer {
 	 */
 	beginPath() {
 		this.getContext().beginPath();
+		this._maskOuterInPath = false;
 	}
 
 	/**
@@ -2327,9 +2370,15 @@ export default class CanvasRenderer extends Renderer {
 	 * @internal
 	 */
 	_swapMasks() {
-		const masks = this.maskLevel;
-		this.maskLevel = this._otherMasks;
-		this._otherMasks = masks;
+		const { level, base, bases } = this._otherMasks;
+		this._otherMasks = {
+			level: this.maskLevel,
+			base: this._maskBase,
+			bases: this._maskBases,
+		};
+		this.maskLevel = level;
+		this._maskBase = base;
+		this._maskBases = bases;
 	}
 
 	/**
@@ -2343,27 +2392,24 @@ export default class CanvasRenderer extends Renderer {
 	setMask(mask, invert = false) {
 		const context = this._stateContext();
 
-		if (this.maskLevel === 0) {
-			// only save context on the first mask
+		if (this.maskLevel === this._maskBase) {
+			// the first of those `clearMask` removes together
 			context.save();
-			if (typeof mask !== "undefined") {
-				context.beginPath();
-			}
-			// else use the current path
-			/**
-			 * @ignore
-			 * @internal
-			 */
-			this._maskInvertOuterAdded = false;
 		}
 
+		// without a shape, the current path is the mask
 		if (typeof mask !== "undefined") {
+			// a path of its own, also inside another mask: `clip()` already
+			// keeps what is in both, and in one path with the outer shape the
+			// two would add up instead
+			context.beginPath();
+			this._maskOuterInPath = false;
 			// on whole pixels as the shape is drawn (see _pixelSnapBegin), as the
 			// GPU renderers draw a mask, with `fill`
 			const box = maskBox(mask);
 			const snapped =
 				box !== null && this._pixelSnapBegin(box[0], box[1], box[2], box[3]);
-			switch (mask.type) {
+			switch (drawnType(mask)) {
 				// RoundRect
 				case "RoundRect":
 					context.roundRect(
@@ -2424,13 +2470,10 @@ export default class CanvasRenderer extends Renderer {
 		this.maskLevel++;
 
 		if (invert === true) {
-			// draw a full-canvas rect as the outer path, then close the
-			// inner shape(s) — clipping with "evenodd" makes the shape a hole.
-			// The outer rect is added only once per mask sequence so chained
-			// invert masks accumulate their cutouts correctly (each new
-			// shape adds another hole to the same evenodd path) instead of
-			// duplicate full-canvas rects cancelling under evenodd parity.
-			if (this._maskInvertOuterAdded !== true) {
+			// a rect of the whole canvas around the shape: clipping with
+			// "evenodd" makes the shape a hole in it. Once per path: a second
+			// one would cancel the first
+			if (!this._maskOuterInPath) {
 				// the whole canvas, in canvas pixels whatever the transform: a
 				// path takes the transform current at each command, and a
 				// scrolled or zoomed view put the outer edge somewhere in the
@@ -2439,7 +2482,7 @@ export default class CanvasRenderer extends Renderer {
 				context.setTransform(1, 0, 0, 1, 0, 0);
 				context.rect(0, 0, context.canvas.width, context.canvas.height);
 				context.setTransform(transform);
-				this._maskInvertOuterAdded = true;
+				this._maskOuterInPath = true;
 			}
 			context.clip("evenodd");
 		} else {
@@ -2452,8 +2495,8 @@ export default class CanvasRenderer extends Renderer {
 	 * @see CanvasRenderer#setMask
 	 */
 	clearMask() {
-		if (this.maskLevel > 0) {
-			this.maskLevel = 0;
+		if (this.maskLevel > this._maskBase) {
+			this.maskLevel = this._maskBase;
 			this._stateContext().restore();
 		}
 	}

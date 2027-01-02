@@ -13,8 +13,10 @@
  */
 
 import { audioEngine } from "./backend/core.ts";
+import type { GeneratedVoice } from "./backend/engine.ts";
 import { failureOf } from "./backend/errors.ts";
 import type { SpatialSound } from "./backend/spatial.ts";
+import type { AudioChannel, TrackOptions } from "./types.ts";
 
 /**
  * Whether to stop on an audio loading error.
@@ -63,6 +65,8 @@ export function setStopOnAudioError(value: boolean): void {
  *   while the clip is loading or the context is still locked, and a queued
  *   group stop resolves its ids when it finally runs, by which point the
  *   replacement voice is among them and gets stopped too.
+ * - `currentTrackOptions` — what `playTrack` was given, to start the track
+ *   again when its voice is gone.
  * - `retryCounters` — per-sound retry counters for `soundLoadError`'s
  *   back-off, keyed by sound name (a single shared counter let parallel
  *   loads steal each other's retry budget).
@@ -74,9 +78,29 @@ export const state = {
 	tracks: {} as Record<string, SpatialSound | undefined>,
 	currentTrackId: null as string | null,
 	currentTrackVoiceId: undefined as number | undefined,
+	currentTrackOptions: {} as TrackOptions,
 	retryCounters: {} as Record<string, number>,
 	audioExts: [] as string[],
 };
+
+/**
+ * The clips whose load was reported as failed. They stay in `tracks`, so that
+ * a game that goes on without one can still name it, but they do not count as
+ * loaded: the next load replaces them.
+ * @ignore
+ * @internal
+ */
+export const failedClips = new WeakSet<SpatialSound>();
+
+/**
+ * Whether a clip is loaded, or loading, under this name.
+ * @ignore
+ * @internal
+ */
+export function hasClip(sound_name: string): boolean {
+	const sound = state.tracks[sound_name];
+	return sound !== undefined && !failedClips.has(sound);
+}
 
 /**
  * Look up a loaded `Sound` instance by logical name, or throw a
@@ -202,6 +226,17 @@ export function getMasterGain(): GainNode | null {
 }
 
 /**
+ * Where the sounds made in code go: the volume of the effects, then the master
+ * one. `null` when there is no Web Audio.
+ * @ignore
+ * @internal
+ */
+export function getEffectsOutput(): GainNode | null {
+	if (!getAudioContext()) return null;
+	return audioEngine._channelGains?.effects ?? null;
+}
+
+/**
  * Which of the browser's two ways of playing sound the game's sounds go
  * through: `"webaudio"`, an `AudioContext`, the usual one; `"html5"`,
  * `<audio>` elements, the fallback where the browser has no Web Audio or
@@ -263,6 +298,24 @@ export function setGlobalVolume(v: number): void {
 }
 
 /**
+ * Get the volume of one channel.
+ * @ignore
+ * @internal
+ */
+export function getChannelVolume(channel: AudioChannel): number {
+	return audioEngine._channelVolumes[channel];
+}
+
+/**
+ * Set the volume of one channel.
+ * @ignore
+ * @internal
+ */
+export function setChannelVolume(channel: AudioChannel, volume: number): void {
+	audioEngine.setChannelVolume(channel, volume);
+}
+
+/**
  * Make the shared context run for a caller about to produce sound outside
  * a `Sound` (the procedural generators). Same path a `Sound#play` takes, so
  * the engine's own state and "resume" event follow; the generators used to
@@ -277,6 +330,25 @@ export function resumeAudioContext(): void {
 	// and left the engine's own state behind: one context, two owners, and
 	// only one of them keeping the books.
 	audioEngine.contextOwner.requestResume();
+}
+
+/**
+ * The sounds made in code that are not over. The context is kept awake while
+ * one that is not paused is in it.
+ * @ignore
+ * @internal
+ */
+export function getGeneratedVoices(): Set<GeneratedVoice> {
+	return audioEngine._generated;
+}
+
+/**
+ * Let the context go to sleep after a while, if nothing plays any more.
+ * @ignore
+ * @internal
+ */
+export function sleepWhenIdle(): void {
+	audioEngine._autoSuspend();
 }
 
 /**

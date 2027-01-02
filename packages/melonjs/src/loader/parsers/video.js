@@ -20,8 +20,7 @@ export function preloadVideo(data, onload, onerror, settings) {
 		return 0;
 	}
 
-	const videoElement = (videoList[data.name] =
-		globalThis.document.createElement("video"));
+	const videoElement = globalThis.document.createElement("video");
 
 	if (isDataUrl(data.src)) {
 		const mimeMatch = data.src.match(/[^:]\w+\/[\w-+\d.]+(?=;|,)/);
@@ -39,16 +38,27 @@ export function preloadVideo(data, onload, onerror, settings) {
 		}
 	}
 
+	videoList[data.name] = videoElement;
+
+	let loaded = false;
+	const onfailed = (error) => {
+		// a video that could not load is not kept: the next load would find
+		// it in the cache, and take it for loaded. One that breaks later,
+		// while it plays, stays: the game is using it
+		if (!loaded && videoList[data.name] === videoElement) {
+			delete videoList[data.name];
+		}
+		if (typeof onerror === "function") {
+			onerror(error);
+		}
+	};
+
 	if (isDataUrl(data.src)) {
 		fetchData(data.src, "blob", settings)
 			.then((blob) => {
 				videoElement.src = globalThis.URL.createObjectURL(blob);
 			})
-			.catch((error) => {
-				if (typeof onerror === "function") {
-					onerror(error);
-				}
-			});
+			.catch(onfailed);
 	} else {
 		// just a url path
 		videoElement.src = data.src;
@@ -77,34 +87,26 @@ export function preloadVideo(data, onload, onerror, settings) {
 		videoElement.setAttribute("loop", "true");
 	}
 
-	if (typeof onload === "function") {
-		// some mobile browsers (e.g. safari) won't emit the canplay event
-		// unless the video actually plays — only wait for it when autoplay
-		// was explicitly requested; everywhere else (including the common
-		// case of autoplay simply omitted) loadedmetadata is the reliable
-		// "preloaded" signal, otherwise preload hangs forever on
-		// autoplay-restricted browsers. Streaming videos always use
-		// loadedmetadata — their preload="metadata" never buffers to canplay.
-		if (data.stream === true || data.autoplay !== true) {
-			videoElement.onloadedmetadata = () => {
-				if (typeof onload === "function") {
-					onload();
-				}
-			};
-		} else {
-			videoElement.oncanplay = () => {
-				if (typeof onload === "function") {
-					onload();
-				}
-			};
+	const onready = () => {
+		loaded = true;
+		if (typeof onload === "function") {
+			onload();
 		}
+	};
+	// some mobile browsers (e.g. safari) won't emit the canplay event
+	// unless the video actually plays — only wait for it when autoplay
+	// was explicitly requested; everywhere else (including the common
+	// case of autoplay simply omitted) loadedmetadata is the reliable
+	// "preloaded" signal, otherwise preload hangs forever on
+	// autoplay-restricted browsers. Streaming videos always use
+	// loadedmetadata — their preload="metadata" never buffers to canplay.
+	if (data.stream === true || data.autoplay !== true) {
+		videoElement.onloadedmetadata = onready;
+	} else {
+		videoElement.oncanplay = onready;
 	}
 
-	if (typeof onerror === "function") {
-		videoElement.onerror = (error) => {
-			onerror(error);
-		};
-	}
+	videoElement.onerror = onfailed;
 
 	videoElement.load();
 

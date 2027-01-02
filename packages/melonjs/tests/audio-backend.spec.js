@@ -1294,6 +1294,11 @@ describe("audio backend", () => {
 			expect(resume).toHaveBeenCalledTimes(1);
 			await tick();
 			expect(audioEngine.state).toBe("running");
+			// the context does not really run here, so the tone never ends, and
+			// one that is not over keeps the engine awake
+			for (const voice of [...audioEngine._generated]) {
+				voice.end();
+			}
 		});
 
 		it("comes back from an idle suspension the browser never acknowledged", async () => {

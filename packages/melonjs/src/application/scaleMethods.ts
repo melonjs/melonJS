@@ -22,13 +22,20 @@ export const ScaleMethods = {
 	Fit: "fit",
 
 	/**
-	 * Canvas is resized to fit minimum design resolution; content is scaled to design aspect ratio
+	 * The whole design resolution is always visible, and the canvas fills the
+	 * space: a screen of another shape shows more of the world, to the sides
+	 * when it is wider and below when it is taller.
+	 *
+	 * The one for a game made for phones and desktops alike: the design
+	 * resolution is the least the player sees.
 	 * <img src="images/scale-fill-min.png"/>
 	 */
 	FillMin: "fill-min",
 
 	/**
-	 * Canvas is resized to fit maximum design resolution; content is scaled to design aspect ratio
+	 * The canvas fills the space and never shows more than the design
+	 * resolution: a screen of another shape shows less of the world, cut at the
+	 * right when it is narrower and at the bottom when it is flatter.
 	 * <img src="images/scale-fill-max.png"/>
 	 */
 	FillMax: "fill-max",

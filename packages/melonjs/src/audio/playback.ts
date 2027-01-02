@@ -9,10 +9,12 @@
 import { warnOnce } from "../lang/console.ts";
 import { clamp } from "../math/math.ts";
 import { isDataUrl } from "../utils/string.ts";
+import { unload } from "./audio.ts";
 import { Sound } from "./backend/core.ts";
 import { failureOf } from "./backend/errors.ts";
 import type { SpatialSound } from "./backend/spatial.ts";
 import type { Voice } from "./backend/voice.ts";
+import { pauseHeld, resumeHeld, stopHeld, vary } from "./procedural.ts";
 import {
 	applySpatialPlacement,
 	releaseSpatialClip,
@@ -20,7 +22,9 @@ import {
 } from "./spatial.ts";
 import {
 	state as audioState,
+	failedClips,
 	getSoundOrThrow,
+	hasClip,
 	soundLoadError,
 	stopAllPlayback,
 	stopOnAudioError,
@@ -60,9 +64,11 @@ export function load(
 	// re-preloading a manifest (e.g. re-entering a stage that preloads) used
 	// to silently replace the Sound and leak the old instance's decoded
 	// buffers / HTML5 nodes. Unload first to genuinely reload a clip.
-	if (typeof audioState.tracks[sound.name] !== "undefined") {
+	if (hasClip(sound.name)) {
 		return 0;
 	}
+	// one that failed to load makes way for the new attempt
+	unload(sound.name);
 	const urls: string[] = [];
 	if (audioState.audioExts.length === 0) {
 		throw new Error(
@@ -80,7 +86,7 @@ export function load(
 	}
 
 	// the spatial plugin augments every instance via its onSoundCreate hook
-	audioState.tracks[sound.name] = new Sound({
+	const clip = new Sound({
 		src: urls,
 		// the clip's own level, not the global volume: that one is the master
 		// gain (and the HTML5 multiplier), which every sound already goes
@@ -118,7 +124,15 @@ export function load(
 			? { xhr: { withCredentials: settings.withCredentials } }
 			: {}),
 		onloaderror(_id: number | null, message: string, error?: unknown) {
-			soundLoadError(sound.name, onerrorcb, stopOnAudioError, onloadcb, {
+			const onfailed = () => {
+				// this one, and not whichever has its name by now. Nor one that
+				// had loaded and breaks later: the game is using it
+				if (clip.state() !== "loaded") {
+					failedClips.add(clip);
+				}
+				onerrorcb?.();
+			};
+			soundLoadError(sound.name, onfailed, stopOnAudioError, onloadcb, {
 				message,
 				error,
 			});
@@ -142,6 +156,7 @@ export function load(
 			}
 		},
 	}) as SpatialSound;
+	audioState.tracks[sound.name] = clip;
 
 	// `preload: false` asks the backend NOT to fetch anything now, so neither
 	// `onload` nor `onloaderror` will ever fire — a preload manifest waiting on
@@ -178,6 +193,8 @@ export function load(
  * me.audio.play("sfx", { sprite: "jump", volume: 0.5 });
  * // play the "laser" audio clip slower, and pitched down
  * me.audio.play("laser", { rate: 0.7 });
+ * // a little higher or lower each time
+ * me.audio.play("coin", { pitchVariation: 0.1 });
  * @category Audio
  */
 export function play(
@@ -225,7 +242,10 @@ export function play(
 	// to be the default here as well, which played a new sound at the square
 	// of the slider and left one started at volume 0 silent for good.
 	sound.volume(typeof level === "number" ? clamp(level, 0.0, 1.0) : 1, id);
-	if (options.rate !== undefined) {
+	if (options.pitchVariation !== undefined) {
+		const rate = vary(options.rate ?? sound._rate, options.pitchVariation);
+		sound.rate(clamp(rate, 0.5, 4), id);
+	} else if (options.rate !== undefined) {
 		sound.rate(options.rate, id);
 	}
 	if (typeof endCallback === "function") {
@@ -600,7 +620,8 @@ export function panner(
 /**
  * Stop the specified sound on all channels.
  * @param sound_name - Audio clip name (case-sensitive). When omitted,
- *   every sound currently playing is stopped.
+ *   every sound currently playing is stopped, a {@link tone} or a
+ *   {@link noise} with no end included. One with an end plays to it.
  * @param id - Sound instance ID. When omitted, all sounds in the group
  *   are stopped.
  * @example
@@ -620,6 +641,7 @@ export function stop(sound_name?: string, id?: number): void {
 	}
 	if (sound_name === undefined) {
 		stopAllPlayback();
+		stopHeld();
 		return;
 	}
 	const sound = getSoundOrThrow(sound_name);
@@ -767,7 +789,8 @@ export function resumeVoice(sound: SpatialSound, id: number): boolean {
  * goes on with them, and leaves alone what was paused before.
  *
  * What is played afterwards is heard, such as the clicks of that menu. A
- * {@link tone} or a {@link noise} already started plays to its end.
+ * {@link tone} or a {@link noise} already started plays to its end, and one
+ * with no end is paused.
  * {@link muteAll} silences the game instead, its sounds playing on unheard,
  * and {@link pauseTrack} pauses the music alone. A sound paused by its name
  * meanwhile, or the music with `pauseTrack`, stays so after `resumeAll`.
@@ -783,6 +806,7 @@ export function resumeVoice(sound: SpatialSound, id: number): boolean {
  * @category Audio
  */
 export function pauseAll(by = "game"): void {
+	pauseHeld(by);
 	for (const voice of pausedVoices) {
 		voice.by.add(by);
 	}
@@ -810,6 +834,7 @@ export function pauseAll(by = "game"): void {
  * @category Audio
  */
 export function resumeAll(by = "game"): void {
+	resumeHeld(by);
 	const voices = pausedVoices.filter((voice) => {
 		return voice.by.delete(by) && voice.by.size === 0;
 	});

@@ -960,14 +960,17 @@ export default class Application {
 	 * any sibling HUD / overlay markup inside that container go fullscreen
 	 * together.
 	 * Must be called from a USER GESTURE, a click or a key press. Browsers
-	 * refuse it otherwise: the returned promise rejects, this logs the
-	 * rejection and nothing happens on screen. That is why the example below
+	 * refuse it otherwise: this logs the refusal and nothing happens on
+	 * screen. That is why the example below
 	 * hangs the call off a key rather than calling it at startup, and why a
 	 * game offering fullscreen puts it behind a button or a menu entry.
 	 *
 	 * Does nothing when the browser has no fullscreen support, or when the
 	 * application is already fullscreen.
 	 * @param element - optional element to fullscreen instead of `this.parentElement`
+	 * @returns a promise of whether the application is fullscreen, once the
+	 * browser has answered. It never rejects. What is only allowed in
+	 * fullscreen, such as {@link device.lockOrientation}, waits for it.
 	 * @example
 	 * import { event, input } from "melonjs";
 	 *
@@ -985,9 +988,14 @@ export default class Application {
 	 *         app.requestFullscreen();
 	 *     }
 	 * });
+	 * @example
+	 * // a button that also keeps a phone in landscape
+	 * if (await app.requestFullscreen()) {
+	 *     await device.lockOrientation("landscape");
+	 * }
 	 * @category Application
 	 */
-	requestFullscreen(element?: Element): void {
+	async requestFullscreen(element?: Element): Promise<boolean> {
 		if (device.hasFullscreenSupport && !this.isFullscreen()) {
 			const target = (element ??
 				this.parentElement) as ElementWithLegacyFullscreen;
@@ -998,9 +1006,13 @@ export default class Application {
 				target.mozRequestFullScreen ||
 				target.msRequestFullscreen;
 			/* eslint-enable @typescript-eslint/unbound-method */
-			const result = request?.call(target);
-			if (result instanceof Promise) result.catch(console.error);
+			try {
+				await request?.call(target);
+			} catch (error) {
+				console.error(error);
+			}
 		}
+		return this.isFullscreen();
 	}
 
 	/**

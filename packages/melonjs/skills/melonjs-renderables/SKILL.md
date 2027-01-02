@@ -66,7 +66,7 @@ class Button extends Renderable {
 
 The symptom is a handler that is registered, looks correct, and never fires.
 
-Note that `Container`, `Camera2d`, `Draggable`, `DropTarget` and the `UI*`
+Note that `Container`, `Camera2d`, `Draggable`, `DraggableSprite`, `DropTarget` and the `UI*`
 elements set it to `false` for you, and so does giving a renderable a body (a
 `bodyDef`, on every physics adapter, or a `Body`, which covers `Entity`) — so a
 plain `Renderable` or `Sprite` subclass with no body is the case that catches

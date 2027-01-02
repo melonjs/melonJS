@@ -212,7 +212,7 @@ export function parseOBJ(text) {
 			return NO_UV;
 		}
 		const second = part.indexOf(SLASH_CHAR, slashIdx + 1);
-		if (second === -1) {
+		if (second === -1 || second + 1 >= part.length) {
 			return NO_UV;
 		}
 		return readIndex(
@@ -230,7 +230,11 @@ export function parseOBJ(text) {
 	 * @internal
 	 */
 	function parseUVIndex(part, slashIdx) {
-		if (slashIdx !== -1 && part[slashIdx + 1] !== SLASH_CHAR) {
+		if (
+			slashIdx !== -1 &&
+			slashIdx + 1 < part.length &&
+			part[slashIdx + 1] !== SLASH_CHAR
+		) {
 			return readIndex(
 				part.substring(slashIdx + 1),
 				texcoords.length / UV_STRIDE,
@@ -282,12 +286,19 @@ export function parseOBJ(text) {
 	// parse lines and build geometry in a single pass
 	const lines = text.split("\n");
 	for (let i = 0; i < lines.length; i++) {
-		const line = lines[i].trim();
+		let line = lines[i].trim();
 		if (line.length === 0 || line[0] === COMMENT_CHAR) {
 			continue;
 		}
-
 		const first = line[0];
+		// a backslash at the end of a vertex or a face joins the next line to
+		// it. Not after a name, which can end with a folder of Windows
+		if (first === VERTEX_PREFIX || first === FACE_PREFIX) {
+			while (line.endsWith("\\")) {
+				line = (line.slice(0, -1) + " " + (lines[++i] ?? "")).trim();
+			}
+		}
+
 		// tokenize once for keyword + argument lookup. The v/vt/f
 		// paths below also split on `\s+`, so this is just hoisting
 		// the same parse — handles tabs and multiple-space separators
@@ -312,7 +323,8 @@ export function parseOBJ(text) {
 					parseFloat(parts[3]),
 				);
 			} else if (parts[0] === TEXCOORD_PREFIX) {
-				texcoords.push(parseFloat(parts[1]), 1.0 - parseFloat(parts[2]));
+				// the second number is optional, 0 when it is left out
+				texcoords.push(parseFloat(parts[1]), 1.0 - (parseFloat(parts[2]) || 0));
 			} else if (parts[0] === NORMAL_PREFIX) {
 				// stored raw: the Y/Z axis bridge is applied at draw through
 				// the model matrix (`mat3(uModelMatrix) * aNormal`), exactly
@@ -335,6 +347,9 @@ export function parseOBJ(text) {
 
 			let prevIdx = -1;
 			for (let j = 2; j < parts.length; j++) {
+				if (parts[j][0] === COMMENT_CHAR) {
+					break;
+				}
 				slashIdx = parts[j].indexOf(SLASH_CHAR);
 				const v = readIndex(parts[j], positions.length / POS_STRIDE);
 				const vt = parseUVIndex(parts[j], slashIdx);

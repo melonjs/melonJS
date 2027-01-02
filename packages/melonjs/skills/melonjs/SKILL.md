@@ -33,7 +33,7 @@ it: a project outside the first list is better served by something else.
 **A good fit when:**
 
 - **The game runs in a browser**, or in a web view: desktop and mobile web, a
-  games portal (YouTube Playables, Facebook Instant Games, Poki, CrazyGames,
+  games portal (YouTube Playables, Facebook Instant Games, Snapchat, Poki, CrazyGames,
   WeChat), or an app wrapped with Capacitor or Cordova. `melonjs-platforms`
   covers each.
 - **It is 2D, of any kind**: tile maps authored in Tiled (orthogonal,
@@ -89,7 +89,7 @@ lists the few stale calls some examples still carry.)
 | tower defence, units that find their way | `@melonjs/pathfinding-plugin` (A* on a grid built from a Tiled layer), `melonjs-tilemaps`, `melonjs-performance`, `melonjs-ui-and-text` | [Isometric Dungeon](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/isometricDungeon) for click to move on a grid |
 | physics puzzle: stacking, catapult, pinball, pool | `melonjs-physics`, which names the adapter for each: `@melonjs/planck-adapter`, `@melonjs/matter-adapter`, `@melonjs/rapier2d-adapter`, or `@melonjs/rapier3d-adapter` in 3D | [Slingshot](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/slingshot), [Pool](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/pool-matter), [Plinko](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/plinko-planck) |
 | endless runner | `melonjs-3d` or `melonjs-tilemaps`, `melonjs-performance` for recycling what scrolls past | [Jungle Rabbit](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/jungleRabbit) |
-| card game, menu-driven or idle game | `melonjs-ui-and-text` (widgets, drag and drop), `melonjs-scenes-and-state` for tweens and saved data | [UI](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/ui), [Drag and Drop](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/dragAndDrop) |
+| card game, menu-driven or idle game | `melonjs-ui-and-text` (widgets, drag and drop), `melonjs-scenes-and-state` for tweens and saved data | [UI](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/ui), [Solitaire](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/solitaire) |
 | 3D platformer, a character walking and jumping on a 3D level | `melonjs-3d` first (its "A character on a level"), then `melonjs-3d-assets` and `melonjs-physics`: the built-in physics is enough, no adapter to download; `@melonjs/gamepad-plugin` for touch | [3D Platformer](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/platformer3d) |
 | 3D arcade game | `melonjs-3d` first, then `melonjs-3d-assets`; `@melonjs/rapier3d-adapter` once things have to tumble, stack or topple | [AfterBurner Clone](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/afterBurner), [Earth Defender](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/earthDefender) |
 | racing game | seen from above in 2D: `melonjs-physics` (`@melonjs/planck-adapter`, no gravity), `melonjs-tilemaps` for the circuit; in 3D: `melonjs-3d` and `melonjs-3d-assets`, `@melonjs/rapier3d-adapter` for `addVehicle` (suspension, steering, grip). In both, a `Curve2d` or `Curve3d` down the middle of the road (`melonjs-math`) for laps, places and the computer drivers, and `melonjs-audio` for an engine that follows the speed | [Pocket Racers](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/pocketRacers) (2D), [Toy Car Race](https://github.com/melonjs/melonJS/tree/master/packages/examples/src/examples/toyCarRace) (3D) |
@@ -167,7 +167,7 @@ what it is called here:
 | [melonjs-particles-and-trails](../melonjs-particles-and-trails/SKILL.md) | `ParticleEmitter`, burst versus stream, `referenceSpace`, and the `Trail` renderable. |
 | [melonjs-lighting](../melonjs-lighting/SKILL.md) | 2D dynamic lighting — `Light2d`, stage ambient, normal-mapped sprites. |
 | [melonjs-deployment](../melonjs-deployment/SKILL.md) | Scaffolding a project, building, browser support and transpiling, bundle size. |
-| [melonjs-platforms](../melonjs-platforms/SKILL.md) | Running inside YouTube Playables, Facebook Instant Games, Poki, CrazyGames or WeChat Mini Games, as a Capacitor or Cordova app, or with no DOM (nx.js on the Nintendo Switch, Web Workers): handing pausing, saving and sound to the platform. |
+| [melonjs-platforms](../melonjs-platforms/SKILL.md) | Running inside YouTube Playables, Facebook Instant Games, Snapchat, Poki, CrazyGames or WeChat Mini Games, as a Capacitor or Cordova app, or with no DOM (nx.js on the Nintendo Switch, Web Workers): handing pausing, saving and sound to the platform. |
 | [melonjs-loading-assets](../melonjs-loading-assets/SKILL.md) | Resource descriptors, the asset type list, a multi-level game's assets as bundles (`common` + one per level), loading and freeing a level's assets, base URLs, cross-origin, progress events. |
 | [melonjs-renderer-backends](../melonjs-renderer-backends/SKILL.md) | A feature works on one machine but not another; choosing or pinning a backend; degrading gracefully. |
 | [melonjs-display-and-scaling](../melonjs-display-and-scaling/SKILL.md) | Blurry, soft or cropped output; the design resolution, how the canvas fills its page, and pixel-perfect integer scaling. |
@@ -330,7 +330,7 @@ check for:
 - **UI:** `UIPanel` (laid out, scrolling, skinnable), `UITextButton`,
   `UICheckbox` (a radio button with a `group`), `UISlider`, `ProgressBar`,
   `UISpriteElement`, keyboard and gamepad navigation between widgets once one
-  has `focus()`, `NineSliceSprite`, `Draggable` / `DropTarget`.
+  has `focus()`, `NineSliceSprite`, `DraggableSprite` / `DropTarget`.
 - **Text:** `BitmapText` for every label of a game made to ship. `Text` is for a
   quick prototype, or words a bitmap font cannot hold.
 - **Art:** `TextureAtlas` (TexturePacker, ShoeBox, Aseprite, and any tool that

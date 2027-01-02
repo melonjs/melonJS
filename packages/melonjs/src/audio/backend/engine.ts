@@ -1,6 +1,8 @@
 // Import helper functions directly for better tree-shaking
+import { clamp } from "../../math/math.ts";
 import { hasDOM } from "../../system/dom.ts";
 import { AudioContextOwner } from "../context.ts";
+import type { AudioChannel } from "../types.ts";
 import type { Sound } from "./sound.ts";
 import { installSpatialOnEngine } from "./spatial.ts";
 import {
@@ -31,6 +33,23 @@ const AUDIO_FORMATS = [
 	"flac",
 ];
 
+/**
+ * A sound made in code, by `tone` or `noise`: the engine has no voice for it,
+ * but must not put the context to sleep under it.
+ * @ignore
+ * @internal
+ */
+export interface GeneratedVoice {
+	/** it has no end, and plays until it is stopped */
+	readonly held: boolean;
+	readonly paused: boolean;
+	stop(): void;
+	pause(by: string): void;
+	resume(by: string): void;
+	/** take it down at once, heard or not */
+	end(): void;
+}
+
 export class AudioEngine {
 	/**
 	 * @ignore
@@ -49,6 +68,12 @@ export class AudioEngine {
 	 */
 	_codecs: Record<string, boolean> = {};
 	sounds: Sound[] = [];
+	/**
+	 * the sounds made in code that are not over
+	 * @ignore
+	 * @internal
+	 */
+	readonly _generated: Set<GeneratedVoice> = new Set();
 	/**
 	 * @ignore
 	 * @internal
@@ -70,6 +95,19 @@ export class AudioEngine {
 	 */
 	_navigator: Navigator | null = null;
 	masterGain: GainNode | null = null;
+	/**
+	 * The volume of each channel, and the gain its sounds go through on their
+	 * way to the master one. An `<audio>` element has no gain: its own volume
+	 * is multiplied instead, see {@link AudioEngine#_elementLevel}.
+	 * @ignore
+	 * @internal
+	 */
+	_channelVolumes: Record<AudioChannel, number> = { music: 1, effects: 1 };
+	/**
+	 * @ignore
+	 * @internal
+	 */
+	_channelGains: Record<AudioChannel, GainNode> | null = null;
 	noAudio: boolean = false;
 	usingWebAudio: boolean = true;
 	autoSuspend: boolean = true;
@@ -168,23 +206,63 @@ export class AudioEngine {
 					this.masterGain!.gain.setValueAtTime(vol, this.ctx.currentTime);
 				}
 
-				for (let i = 0; i < this.sounds.length; i++) {
-					if (!this.sounds[i]._webAudio) {
-						const ids = this.sounds[i]._getSoundIds();
-						for (let j = 0; j < ids.length; j++) {
-							const sound = this.sounds[i]._soundById(ids[j]);
-							if (sound && sound._node && isHTMLAudioElement(sound._node)) {
-								sound._node.volume = sound._volume * vol;
-							}
-						}
-					}
-				}
+				this._updateElements();
 
 				return this;
 			}
 		}
 
 		return this._volume;
+	}
+
+	/**
+	 * Set the volume of one channel, under the master one. What is not a number
+	 * is ignored, as the master one does.
+	 * @ignore
+	 * @internal
+	 */
+	setChannelVolume(channel: AudioChannel, value: number): void {
+		const volume = clamp(parseFloat(String(value)), 0, 1);
+		if (Number.isNaN(volume)) {
+			return;
+		}
+		this._channelVolumes[channel] = volume;
+		if (this.ensureContext() && this._channelGains) {
+			this._channelGains[channel].gain.setValueAtTime(
+				volume,
+				this.ctx!.currentTime,
+			);
+		}
+		this._updateElements();
+	}
+
+	/**
+	 * What the volume of an `<audio>` element is multiplied by: it goes through
+	 * none of the gains.
+	 * @ignore
+	 * @internal
+	 */
+	_elementLevel(channel: AudioChannel): number {
+		return this._volume * this._channelVolumes[channel];
+	}
+
+	/**
+	 * Give every `<audio>` element its volume again.
+	 * @ignore
+	 * @internal
+	 */
+	_updateElements(): void {
+		for (const sound of this.sounds) {
+			if (sound._webAudio) {
+				continue;
+			}
+			for (const voice of sound._sounds) {
+				if (voice._node && isHTMLAudioElement(voice._node)) {
+					voice._node.volume =
+						voice._volume * this._elementLevel(voice._channel);
+				}
+			}
+		}
 	}
 
 	mute(muted: boolean): this {
@@ -235,6 +313,10 @@ export class AudioEngine {
 			void this.ctx.close();
 			this.ctx = null;
 			this.contextOwner.detach();
+			// they were on the context just closed
+			for (const voice of [...this._generated]) {
+				voice.end();
+			}
 			this.ensureContext();
 		}
 
@@ -289,10 +371,28 @@ export class AudioEngine {
 			this.ctx.currentTime,
 		);
 		this.masterGain.connect(this.ctx.destination);
+		this._channelGains = {
+			music: this._createChannelGain("music"),
+			effects: this._createChannelGain("effects"),
+		};
 
 		this.contextOwner.attach(this.ctx);
 		this._setup();
 		return this.ctx;
+	}
+
+	/**
+	 * @ignore
+	 * @internal
+	 */
+	_createChannelGain(channel: AudioChannel): GainNode {
+		const gain = this.ctx!.createGain();
+		gain.gain.setValueAtTime(
+			this._channelVolumes[channel],
+			this.ctx!.currentTime,
+		);
+		gain.connect(this.masterGain!);
+		return gain;
 	}
 
 	_setup(): this {
@@ -634,6 +734,12 @@ export class AudioEngine {
 						return;
 					}
 				}
+			}
+		}
+
+		for (const voice of this._generated) {
+			if (!voice.paused) {
+				return;
 			}
 		}
 

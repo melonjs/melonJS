@@ -70,8 +70,8 @@ export default class TargetPass {
 		pass.viewport = renderer.viewportRect;
 
 		renderer._enterTarget(target, pass.kept);
-		// it has a stencil of its own, which the mask around it is not in
-		renderer.clearMask();
+		// it has a stencil of its own, which the masks around it are not in
+		renderer._suspendMasks();
 		pool.enter(target);
 		renderer.setRenderTarget(target);
 		renderer.disableScissor();
@@ -99,13 +99,13 @@ export default class TargetPass {
 		// what waits for the end of this target is drawn while it is there
 		renderer.flushTransparentPass();
 		renderer.drawPending();
-		renderer.clearMask();
 		// a clip left on is in this target's pixels: `restore()` applies the
 		// one around it only when it differs
 		renderer.disableScissor();
 		renderer.settleRenderTarget();
 
 		renderer.setRenderTarget(pool.end());
+		renderer._resumeMasks();
 		renderer._leaveTarget(pass.kept);
 		renderer.viewportRect = pass.viewport;
 		renderer.applyViewport();

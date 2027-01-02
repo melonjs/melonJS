@@ -1,6 +1,6 @@
 ---
 name: melonjs-input
-description: "Use this skill for keyboard, pointer, mouse, touch and gamepad input in melonJS. Covers named actions, registerPointerEvent on regions, the isKinematic requirement that silently blocks pointer events, which overlapping object receives an event, world vs screen coordinates, pointer events on 3D meshes, and gamepads on the same actions. Triggers on: input, bindKey, isKeyPressed, isKeyJustPressed, getAxis, getVector, KEY, bindPointer, mouse button, vibrateGamepad, rumble, activeGamepad, registerPointerEvent, releasePointerEvent, pointerdown, pointerup, pointermove, POINTERMOVE, gamepad, bindGamepad, triggerKeyEvent, virtual gamepad, touch controls, joystick, gamepad-plugin, floating stick, floating button, floating joystick, two thumbs, tap to fire, hideAtRest, mobile controls, KEYDOWN, KEYUP, press any key, splash screen, click, touch, drag, POINTERUP, hit test, event propagation, stop propagating, overlapping, which object gets the click, click a mesh, hit3d, 3D picking."
+description: "Use this skill for keyboard, pointer, mouse, touch and gamepad input in melonJS. Covers named actions, registerPointerEvent on regions, the isKinematic requirement that silently blocks pointer events, which overlapping object receives an event, world vs screen coordinates, pointer events on 3D meshes, and gamepads on the same actions. Triggers on: input, bindKey, isKeyPressed, isKeyJustPressed, getAxis, getVector, KEY, bindPointer, mouse button, vibrateGamepad, rumble, activeGamepad, registerPointerEvent, releasePointerEvent, pointerdown, pointerup, pointermove, dblclick, double tap, POINTERMOVE, gamepad, bindGamepad, triggerKeyEvent, virtual gamepad, touch controls, joystick, gamepad-plugin, floating stick, floating button, floating joystick, two thumbs, tap to fire, hideAtRest, mobile controls, KEYDOWN, KEYUP, press any key, splash screen, click, touch, drag, POINTERUP, hit test, event propagation, stop propagating, overlapping, which object gets the click, click a mesh, hit3d, 3D picking."
 license: MIT
 ---
 
@@ -165,7 +165,7 @@ floor.isKinematic = false;                 // ...though it still collides
 const hit = camera.pick(pointer.gameScreenX, pointer.gameScreenY, app.world);
 ```
 
-`Container`, `Camera2d`, `Draggable`, `DropTarget` and the `UI*` elements set it
+`Container`, `Camera2d`, `Draggable`, `DraggableSprite`, `DropTarget` and the `UI*` elements set it
 to `false` for you, and so does giving it a physics body (a `bodyDef` on any
 adapter, or a `Body`) — so plain `Renderable` and `Sprite` subclasses with no
 body are the ones that catch people. Before melonJS 20.14, matter-adapter
@@ -189,7 +189,7 @@ screen's viewport and never fires.
 
 The accepted event names are exactly `"pointerdown"`, `"pointerup"`,
 `"pointermove"`, `"pointercancel"`, `"pointerenter"`, `"pointerover"`,
-`"pointerleave"` and `"wheel"`. Anything else — `"click"`, `"mousedown"`,
+`"pointerleave"`, `"wheel"` and `"dblclick"`. Anything else — `"click"`, `"mousedown"`,
 `"touchstart"` — makes both `registerPointerEvent` and `releasePointerEvent`
 throw `invalid event type`. melonJS maps the canonical name onto whichever
 mouse/touch events the device actually supports, so you always register the
@@ -199,6 +199,26 @@ A region can listen to `"pointerup"` alone, to act on release: it gets the
 release of a press made on it. With several fingers on one region, each finger
 that pressed it gets its own `pointerup` / `pointercancel`; `pointerenter` and
 `pointerleave` still follow one pointer per region.
+
+`"dblclick"` (20.27) is two quick clicks or taps on the same region, by mouse,
+finger or pen. It comes after the second `"pointerup"`, so the two presses and
+releases have been heard by then: what one click does must be harmless to do
+twice. A drag is not a click, so it works on a `Draggable` too. Two taps may
+land further apart than two clicks, as a finger is not precise:
+
+```js
+input.registerPointerEvent("dblclick", card, () => {
+    card.play();
+});
+```
+
+The second press has 500 ms to follow the first; `input.setDoubleClickTime(300)`
+changes it for the whole game.
+
+A finger held on the canvas does not select it or open the browser's menu, as
+long as `input.setPreventDefault` is on. A press an object takes, by returning
+`false`, is hidden from the browser altogether. The page around the canvas is
+yours: give its texts `user-select: none` if a long press selects them.
 
 ## Which object gets the event
 
@@ -339,12 +359,10 @@ Do not use a raw `globalThis.addEventListener("pointerup", …)` for this any
 more: it hands over the browser's coordinates, not the game's, and is easy to
 forget to remove.
 
-For plain drag-and-drop, `Draggable` / `DropTarget` already wire all of this up
-(`pointerdown` / `pointerup` / `pointercancel` regions plus a global
-`POINTERMOVE` listener) and emit `event.DRAGSTART` / `event.DRAGEND`, and
-follow the pointer under any camera, scrolled or zoomed. `DRAGEND` still
-originates from a region handler, so it only fires when the release lands on
-the draggable itself.
+For plain drag-and-drop, `DraggableSprite` / `Draggable` and `DropTarget` already wire all of this up
+and emit `event.DRAGSTART` / `event.DRAGEND`, and follow the pointer under any
+camera, scrolled or zoomed. The drag ends wherever the pointer comes up (20.27;
+before, only when the release landed on the draggable itself).
 
 ## Gamepad
 

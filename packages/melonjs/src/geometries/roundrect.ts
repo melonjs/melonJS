@@ -1,7 +1,7 @@
 import { Vector2d } from "../math/vector2d.ts";
 import { createPool } from "../system/pool.ts";
 import { XYPoint } from "../utils/types.ts";
-import { Polygon } from "./polygon.ts";
+import { Polygon, PolygonVertices } from "./polygon.ts";
 
 // https://developer.chrome.com/blog/canvas2d/#round-rect
 
@@ -20,6 +20,21 @@ for (let i = 0; i <= CORNER_SEGMENTS; i++) {
 	const angle = (i / CORNER_SEGMENTS) * (Math.PI / 2);
 	CORNER_COS[i] = Math.cos(angle);
 	CORNER_SIN[i] = Math.sin(angle);
+}
+
+/**
+ * Whether a point is this far from the position, to either side of it.
+ * @param point - a point of the outline
+ * @param x - distance across
+ * @param y - distance down
+ * @param margin - the error to accept
+ * @returns true if it is
+ */
+function isAt(point: Vector2d, x: number, y: number, margin: number) {
+	return (
+		Math.abs(Math.abs(point.x) - x) <= margin &&
+		Math.abs(Math.abs(point.y) - y) <= margin
+	);
 }
 
 /**
@@ -294,7 +309,7 @@ export class RoundRect extends Polygon {
 	/**
 	 * Whether the outline still is the box its size describes, mirrored or not:
 	 * `rotate()`, `toIso()` and a skew turn the points and leave the size as it
-	 * was. Two of the points tell, as no other turn leaves both in place.
+	 * was. The ends of the four sides tell.
 	 * @ignore
 	 * @internal
 	 */
@@ -302,16 +317,37 @@ export class RoundRect extends Polygon {
 		const w = this._width;
 		const h = this._height;
 		const r = this._radius;
-		// where the top side ends, and where the right one does
+		if (this.points.length < (r > 0 ? ROUNDED_VERTEX_COUNT : 4)) {
+			// `setVertices()` gave it another outline
+			return false;
+		}
+		// where the top, the right, the bottom and the left side end
 		const top = this.points[r > 0 ? 0 : 1];
 		const right = this.points[r > 0 ? CORNER_SEGMENTS + 1 : 2];
+		const bottom = this.points[r > 0 ? 2 * (CORNER_SEGMENTS + 1) : 3];
+		const left = this.points[r > 0 ? 3 * (CORNER_SEGMENTS + 1) : 0];
 		const margin = 1e-6 * Math.max(w, h);
 		return (
-			Math.abs(Math.abs(top.x) - (w - r)) <= margin &&
-			Math.abs(top.y) <= margin &&
-			Math.abs(Math.abs(right.x) - w) <= margin &&
-			Math.abs(Math.abs(right.y) - (h - r)) <= margin
+			isAt(top, w - r, 0, margin) &&
+			isAt(right, w, h - r, margin) &&
+			isAt(bottom, r, h, margin) &&
+			isAt(left, 0, r, margin)
 		);
+	}
+
+	/**
+	 * Whether only the points tell where the outline is: `rotate()`, `toIso()`, a
+	 * skew and a mirror move them, and leave the position and the size.
+	 * @ignore
+	 * @internal
+	 */
+	_isReshaped() {
+		if (!this._isUpright()) {
+			return true;
+		}
+		// where the right side ends: on the other side once mirrored
+		const right = this.points[this._radius > 0 ? CORNER_SEGMENTS + 1 : 2];
+		return right.x < 0 || right.y < 0;
 	}
 
 	/**
@@ -349,14 +385,26 @@ export class RoundRect extends Polygon {
 	}
 
 	/**
-	 * copy the position, size and radius of the given rounded rectangle into this one
+	 * copy the position, size and radius of the given rounded rectangle into this
+	 * one, turned the same way
 	 * @param rrect - source rounded rectangle
 	 * @returns this rounded rectangle
 	 */
 	copy(rrect: RoundRect) {
 		this.pos.set(rrect.pos.x, rrect.pos.y);
-		this.setSize(rrect.width, rrect.height);
-		this.radius = rrect.radius;
+		if (rrect._isReshaped()) {
+			this._width = rrect._width;
+			this._height = rrect._height;
+			this._radius = rrect._radius;
+			this.setVertices(
+				rrect.points.map((point) => {
+					return new Vector2d(point.x, point.y);
+				}) as PolygonVertices,
+			);
+		} else {
+			this.setSize(rrect.width, rrect.height);
+			this.radius = rrect.radius;
+		}
 		return this;
 	}
 
@@ -379,6 +427,10 @@ export class RoundRect extends Polygon {
 		} else {
 			_x = xOrVector;
 			_y = y!;
+		}
+
+		if (this._isReshaped()) {
+			return super.contains(_x, _y);
 		}
 
 		// check whether point is outside the bounding box
@@ -470,13 +522,14 @@ export class RoundRect extends Polygon {
 	 * @returns new RoundRect
 	 */
 	override clone() {
-		return roundedRectanglePool.get(
+		const clone = roundedRectanglePool.get(
 			this.pos.x,
 			this.pos.y,
 			this._width,
 			this._height,
 			this._radius,
 		);
+		return this._isReshaped() ? clone.copy(this) : clone;
 	}
 }
 

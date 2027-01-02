@@ -622,7 +622,13 @@ app.world.addChild(cave, 1);      // its draw order, given as it is added
 ```js
 renderer.clipRect(x, y, w, h);        // rectangular clip
 renderable.mask = new Ellipse(/* … */);  // shape mask on an object
+renderer.setMask(shape);              // the same, for a part of a draw()
+renderer.clearMask();
 ```
+
+Masks add up: a child shows where its own mask and those of its containers
+overlap, and so does what a `draw()` masks with `setMask()`. `clearMask()` ends
+the masks set in that `draw()`, never those of the object or its containers.
 
 Note that a `Container` with `clipping` enabled clips **after** its own
 `translate(pos)`, in container-local coordinates — `clipRect(0, 0, width,

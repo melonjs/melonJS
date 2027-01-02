@@ -1,6 +1,6 @@
 ---
 name: melonjs-display-and-scaling
-description: "Use this skill when a melonJS game looks blurry, soft, shimmering or cropped, or when choosing how the canvas fills its page. Covers the design resolution, scale and scaleMethod, scaleTarget, scaleRounding for pixel-perfect integer scaling, antiAlias, textureFilter and linear-mipmap for what is drawn small, subPixel, syncToDisplay for steady motion, devicePixelRatio, and which setting does which job. Triggers on: blurry, soft, fuzzy, shimmering, pixel art, pixel perfect, crisp, nearest, linear, scale, scaleMethod, scaleTarget, scaleRounding, integer scaling, antiAlias, textureFilter, linear-mipmap, mipmaps, minimap shimmer, zoomed out, subPixel, syncToDisplay, stutter, judder, uneven scrolling, devicePixelRatio, retina, hidpi, design resolution, canvas size, canvas cropped, letterbox, image-rendering, upscale, resolution."
+description: "Use this skill when a melonJS game looks blurry, soft, shimmering or cropped, or when choosing how the canvas fills its page. Covers the design resolution, scale and scaleMethod, scaleTarget, scaleRounding for pixel-perfect integer scaling, antiAlias, textureFilter and linear-mipmap for what is drawn small, subPixel, syncToDisplay for steady motion, devicePixelRatio, and which setting does which job. Triggers on: blurry, soft, fuzzy, shimmering, pixel art, pixel perfect, crisp, nearest, linear, scale, scaleMethod, scaleTarget, scaleRounding, integer scaling, antiAlias, textureFilter, linear-mipmap, mipmaps, minimap shimmer, zoomed out, subPixel, syncToDisplay, stutter, judder, uneven scrolling, devicePixelRatio, retina, hidpi, design resolution, canvas size, canvas cropped, letterbox, image-rendering, upscale, resolution, phone and desktop, responsive, aspect ratio, black bars, fill-min, layout on resize, landscape only, turn your phone."
 license: MIT
 ---
 
@@ -50,9 +50,10 @@ automatic scaling on, the number is ignored.
 - **`"fit"`** keeps the design resolution and the aspect ratio, scaling to the
   largest factor that fits. Leftover space becomes margin. This is the one to
   use when the game is authored for a fixed frame.
-- **`"fill-min"` / `"fill-max"`** keep the aspect ratio but RESIZE the
-  renderer, so the design resolution changes with the window and the game sees
-  more or less of the world.
+- **`"fill-min"`** fills the space and always shows the WHOLE design
+  resolution: a wider screen shows more at the sides, a taller one more below.
+- **`"fill-max"`** fills the space and never shows MORE than the design
+  resolution: a screen of another shape cuts some of it off.
 - **`"flex"`, `"flex-width"`, `"flex-height"`** resize the renderer on one or
   both axes.
 - **`"stretch"`** scales each axis independently, so the aspect ratio is not
@@ -63,6 +64,50 @@ automatic scaling on, the number is ignored.
 The distinction that matters: **`fit` scales a fixed frame; everything else
 changes how much of the world is visible.** A game whose layout assumes a
 known frame wants `fit`.
+
+### One resolution for phones and desktops
+
+Screens go from 4:3 (a tablet) to 16:9 (a monitor) to 20:9 (a phone on its
+side). Design for the least the player must see, 16:9 for a landscape game, and
+let `"fill-min"` show more of the world on the others, with no black bars:
+
+```js
+const app = new Application(1440, 810, {
+    scale: "auto",
+    scaleMethod: "fill-min",
+});
+// 16:9 sees 1440x810, a 16:10 laptop 1440x900, a 20:9 phone 1800x810
+```
+
+The size of the view is then not known beforehand, and changes while playing:
+the window is resized, the phone turned, fullscreen entered. Place things from
+`viewport.width` / `height` in one method, and call it again each time:
+
+```js
+class PlayStage extends Stage {
+    onResetEvent(app) {
+        this.app = app;
+        this.score = app.world.addChild(new ScorePanel());
+        this.layOut();
+        event.on(event.VIEWPORT_ONRESIZE, this.layOut, this);
+    }
+    onDestroyEvent() {
+        event.off(event.VIEWPORT_ONRESIZE, this.layOut, this);
+    }
+    layOut() {
+        const { width } = this.app.viewport;
+        this.score.pos.x = width - this.score.width - 20;   // the right edge
+    }
+}
+```
+
+A landscape game on a phone held upright shows its full width, tiny, at the top
+of a very tall view. Cover it with a "turn your phone" panel while
+`device.isMobile && viewport.height > viewport.width`, checked in the same
+place, and lock the orientation where the browser can (`melonjs-ui-and-text`,
+"Locking the screen's orientation"). Check the size of what a finger has to hit
+too: with 810 units on a phone 390 points high, a button 100 units high is 48
+points, just over the 44 usually advised as the smallest.
 
 ## `scaleTarget`: what gets measured
 
@@ -149,7 +194,7 @@ This is the setting most likely to surprise, because it is not one switch:
 1. the texture filter, but only while `textureFilter` is `"auto"` (the
    default), which TRACKS it: linear when on, nearest when off. Setting
    `textureFilter` explicitly decouples the two
-2. `imageSmoothingEnabled` on the 2D context
+2. polygon-edge smoothing (MSAA) on the GPU backends
 3. the canvas CSS `image-rendering`: `pixelated` when off, `auto` when on
 
 So `antiAlias: false` gives hard-edged textures AND a hard-edged upscale of
@@ -158,7 +203,8 @@ what a smooth 3D scene wants, because it also disables MSAA, the smoothing
 of polygon edges on the GPU backends.
 
 `textureFilter: "nearest" | "linear"` separates the texture half, so a scene
-can have smooth model edges and nearest-sampled sprites. The presentation half
+can have smooth model edges and nearest-sampled sprites. It is the same with
+the Canvas renderer (20.27), whose images it scales crisp or smooth. The presentation half
 is not separable: there is no way to get MSAA silhouettes and a hard-edged
 upscale at the same time.
 
@@ -409,5 +455,7 @@ On a phone, prefer the second in a heavy scene: MSAA costs a lot there. With
 | textures are smoothed when they should be blocky | `antiAlias: true` makes the default texture filter linear; set `textureFilter: "nearest"` |
 | `scaleRounding: "integer"` changes nothing | it applies to `scaleMethod: "fit"` only; the others resize the renderer |
 | text is soft but sprites are crisp | the glyphs were anti-aliased when `Text` baked them; use `BitmapText` (see below) |
+| black bars on a phone, or at the sides of a wide window | `"fit"` keeps the frame: `"fill-min"` shows more of the world there instead |
+| the HUD is not at the edge any more once the window is resized, the phone turned or fullscreen entered | with `fill-*` and `flex-*` the viewport changes size: place it again at each `event.VIEWPORT_ONRESIZE` |
 | the game shows more world on a bigger window | that is `fill-*` or `flex-*` doing their job; use `"fit"` to keep a fixed frame |
 | a numeric `scale` (say `2`) is ignored | a `scaleMethod` other than `"manual"` turns automatic scaling on, which ignores the number |

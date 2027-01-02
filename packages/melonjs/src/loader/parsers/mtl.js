@@ -66,6 +66,7 @@ const MAP_OPTIONS = new Map([
 	// these take a word, not a number ("on"/"off", a channel letter, a type
 	// name), so their value count is exact rather than a maximum
 	["-clamp", [1, false]],
+	["-cc", [1, false]],
 	["-blendu", [1, false]],
 	["-blendv", [1, false]],
 	["-imfchan", [1, false]],
@@ -73,18 +74,19 @@ const MAP_OPTIONS = new Map([
 ]);
 
 /**
- * The filename off a `map_*` line, with any leading option flags removed.
+ * The path of the file of a `map_*` line, with any leading option flags removed.
  *
  * The filename is everything that survives, rejoined — a path may contain
  * spaces, so it cannot simply be the last token. Only KNOWN flags are
  * consumed, so a filename that happens to start with a dash ends the scan
  * rather than being eaten.
  * @param {string[]} parts - the whitespace-split line, keyword included
- * @returns {string} the filename, or an empty string if the line carried none
+ * @param {string} basePath - the folder of the MTL file, which it is relative to
+ * @returns {string|undefined} its path, or undefined if the line carried none
  * @ignore
  * @internal
  */
-function mapFilename(parts) {
+function mapPath(parts, basePath) {
 	let i = 1;
 	while (i < parts.length) {
 		const option = MAP_OPTIONS.get(parts[i]);
@@ -104,7 +106,44 @@ function mapFilename(parts) {
 			taken += 1;
 		}
 	}
-	return parts.slice(i).join(" ");
+	const file = parts.slice(i).join(" ");
+	return file === "" ? undefined : basePath + file;
+}
+
+/**
+ * Read the color of a `Kd`, `Ke`, `Ka` or `Ks` line. Green and blue are
+ * optional in the format, and the same as red when they are left out.
+ * @param {string[]} parts - the line, split on whitespace
+ * @returns {number[]|undefined} [r, g, b], or undefined for a color that is not given as RGB
+ * @ignore
+ * @internal
+ */
+function readColor(parts) {
+	const r = parseFloat(parts[1]);
+	if (Number.isNaN(r)) {
+		// a spectral curve file or CIE XYZ values
+		console.warn(
+			"MTL: '" +
+				parts.slice(0, 2).join(" ") +
+				"' is not supported and will be ignored",
+		);
+		return undefined;
+	}
+	const g = parseFloat(parts[2]);
+	const b = parseFloat(parts[3]);
+	return [r, Number.isNaN(g) ? r : g, Number.isNaN(b) ? r : b];
+}
+
+/**
+ * Read the number of a line such as `Ns`, `d` or `illum`.
+ * @param {string} [text] - what follows the keyword
+ * @returns {number|undefined} the number, or undefined if there is none
+ * @ignore
+ * @internal
+ */
+function readNumber(text) {
+	const value = parseFloat(text);
+	return Number.isFinite(value) ? value : undefined;
 }
 
 /**
@@ -163,6 +202,7 @@ export function parseMTL(text, basePath) {
 			case "newmtl": {
 				if (!parts[1]) {
 					console.warn("MTL: newmtl missing material name, skipping");
+					current = null;
 					break;
 				}
 				// a name may contain spaces, and `usemtl` in the OBJ keeps them
@@ -213,11 +253,7 @@ export function parseMTL(text, basePath) {
 
 			case "Kd":
 				if (current) {
-					current.Kd = [
-						parseFloat(parts[1]),
-						parseFloat(parts[2]),
-						parseFloat(parts[3]),
-					];
+					current.Kd = readColor(parts) ?? current.Kd;
 				}
 				break;
 
@@ -225,40 +261,28 @@ export function parseMTL(text, basePath) {
 				// emissive color (self-illumination — Blender's OBJ exporter
 				// writes it for materials with an emission shader)
 				if (current) {
-					current.Ke = [
-						parseFloat(parts[1]),
-						parseFloat(parts[2]),
-						parseFloat(parts[3]),
-					];
+					current.Ke = readColor(parts) ?? current.Ke;
 				}
 				break;
 
 			case "Ka":
 				// ambient colour, read but not shaded with
 				if (current) {
-					current.Ka = [
-						parseFloat(parts[1]),
-						parseFloat(parts[2]),
-						parseFloat(parts[3]),
-					];
+					current.Ka = readColor(parts) ?? current.Ka;
 				}
 				break;
 
 			case "illum":
 				// illumination model, read but not obeyed
 				if (current) {
-					current.illum = parseInt(parts[1], 10);
+					current.illum = readNumber(parts[1]) ?? current.illum;
 				}
 				break;
 
 			case "Ks":
 				// specular color — the highlight's tint and strength
 				if (current) {
-					current.Ks = [
-						parseFloat(parts[1]),
-						parseFloat(parts[2]),
-						parseFloat(parts[3]),
-					];
+					current.Ks = readColor(parts) ?? current.Ks;
 				}
 				break;
 
@@ -267,7 +291,7 @@ export function parseMTL(text, basePath) {
 				// highlight is. 0 means none, which is why Ks alone is not
 				// enough to turn specular on
 				if (current) {
-					current.Ns = parseFloat(parts[1]);
+					current.Ns = readNumber(parts[1]) ?? current.Ns;
 				}
 				break;
 
@@ -276,34 +300,38 @@ export function parseMTL(text, basePath) {
 				// (and `Pm`) for every material, so these are already in the
 				// assets people bring to the engine
 				if (current) {
-					current.Pr = parseFloat(parts[1]);
+					current.Pr = readNumber(parts[1]) ?? current.Pr;
 				}
 				break;
 
 			case "Pm":
 				// PBR extension: metalness
 				if (current) {
-					current.Pm = parseFloat(parts[1]);
+					current.Pm = readNumber(parts[1]) ?? current.Pm;
 				}
 				break;
 
 			case "d":
 				if (current) {
-					current.d = parseFloat(parts[1]);
+					// `-halo` fades it toward the middle, which is not shaded
+					current.d =
+						readNumber(parts[1] === "-halo" ? parts[2] : parts[1]) ?? current.d;
 				}
 				break;
 
 			case "Tr":
 				// Tr is inverse of d (transparency = 1 - opacity)
 				if (current) {
-					current.d = 1.0 - parseFloat(parts[1]);
+					const value = readNumber(parts[1]);
+					if (value !== undefined) {
+						current.d = 1.0 - value;
+					}
 				}
 				break;
 
 			case "map_Kd":
 				if (current) {
-					// resolve texture path relative to MTL file location
-					current.map_Kd = basePath + mapFilename(parts);
+					current.map_Kd = mapPath(parts, basePath) ?? current.map_Kd;
 				}
 				break;
 
@@ -321,11 +349,7 @@ export function parseMTL(text, basePath) {
 				// the same keyword with the capital the exporters actually
 				// write; the format is case-sensitive, so it needs saying.
 				if (current) {
-					// a line whose options consumed everything names no file
-					const file = mapFilename(parts);
-					if (file !== "") {
-						current.map_bump = basePath + file;
-					}
+					current.map_bump = mapPath(parts, basePath) ?? current.map_bump;
 				}
 				break;
 
@@ -333,7 +357,7 @@ export function parseMTL(text, basePath) {
 				// per-texel opacity, driving the mesh alpha cutout per pixel
 				// rather than per material
 				if (current) {
-					current.map_d = basePath + mapFilename(parts);
+					current.map_d = mapPath(parts, basePath) ?? current.map_d;
 				}
 				break;
 		}

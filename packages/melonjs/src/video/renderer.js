@@ -13,6 +13,7 @@ import { Gradient } from "./gradient.js";
 import GradientBakes from "./gradientbakes.ts";
 import RenderState from "./renderstate.js";
 import CanvasRenderTarget from "./rendertarget/canvasrendertarget.js";
+import { drawnType } from "./utils/drawn_type.js";
 import { is2dTransform, pixelSnap } from "./utils/pixel_snap.js";
 
 /**
@@ -74,9 +75,10 @@ export default class Renderer {
 			options.height,
 			// with no canvas given, a global one is used: WeChat's adapter has
 			// its on-screen canvas there. A given canvas wins, as a page's
-			// `<canvas id="canvas">` is a global `canvas` too
+			// `<canvas id="canvas">` is a global `canvas` too, and so is any
+			// other element with that id, which is not one to draw on
 			typeof options.canvas === "undefined" &&
-				typeof globalThis.canvas !== "undefined"
+				typeof globalThis.canvas?.getContext === "function"
 				? Object.assign(options, { canvas: globalThis.canvas })
 				: options,
 		);
@@ -321,6 +323,22 @@ export default class Renderer {
 		 * @internal
 		 */
 		this.maskLevel = 0;
+
+		/**
+		 * how many of the masks belong to what contains the renderable being
+		 * drawn: `clearMask()` leaves those
+		 * @ignore
+		 * @internal
+		 */
+		this._maskBase = 0;
+
+		/**
+		 * the same, for each renderable with a mask around it
+		 * @type {number[]}
+		 * @ignore
+		 * @internal
+		 */
+		this._maskBases = [];
 
 		// the projectionMatrix (set through setProjection)
 		this.projectionMatrix = new Matrix3d();
@@ -601,6 +619,7 @@ export default class Renderer {
 	resetFrameState() {
 		this._screenSpaceDepth = 0;
 		this._lightSpaceValid = false;
+		this._forgetMasks();
 		// Purge anything a previous frame left queued. Only `reset()` did this,
 		// and that runs on a stage change, not per frame — so a frame abandoned
 		// between `beginPostEffect` and `endPostEffect` left entries keyed to a
@@ -1175,7 +1194,7 @@ export default class Renderer {
 		this.setLineDash([]);
 		this.clearTint();
 		this.cache.clear();
-		this.clearMask();
+		this._forgetMasks();
 	}
 
 	/**
@@ -2466,8 +2485,8 @@ export default class Renderer {
 	 *
 	 * Backend-neutral on purpose: it returns the mode as a string so each GPU
 	 * backend maps it to its own enum (WebGL `gl.LINEAR` / `gl.NEAREST`, a future
-	 * WebGPU renderer `GPUFilterMode`). The Canvas renderer has no per-texture
-	 * filtering, so this is informational there.
+	 * WebGPU renderer `GPUFilterMode`). The Canvas renderer smooths images, or
+	 * not, by it.
 	 * @returns {"linear"|"nearest"} the resolved default filter mode
 	 */
 	getDefaultTextureFilter() {
@@ -2510,8 +2529,7 @@ export default class Renderer {
 	/**
 	 * Set the default texture magnification/minification filter at runtime,
 	 * decoupled from {@link Renderer#setAntiAlias}. The base implementation just
-	 * records the setting (the Canvas renderer has no per-texture filtering);
-	 * GPU backends override this to re-apply the filter to live textures.
+	 * records the setting; each renderer overrides this to apply it.
 	 * @param {"auto"|"nearest"|"linear"|"linear-mipmap"} [mode="auto"] - `"auto"` follows `antiAlias`
 	 * @example
 	 * // smooth, and from the mipmaps wherever something is drawn small
@@ -2635,7 +2653,7 @@ export default class Renderer {
 	 * @see [stroke in the HTML standard](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-stroke)
 	 */
 	stroke(shape, fill) {
-		switch (shape.type) {
+		switch (drawnType(shape)) {
 			// RoundRect
 			case "RoundRect":
 				if (fill) {
@@ -3454,6 +3472,7 @@ export default class Renderer {
 	/**
 	 * A mask limits rendering elements to the shape and position of the given mask object.
 	 * So, if the renderable is larger than the mask, only the intersecting part of the renderable will be visible.
+	 * Set inside another mask, it leaves what is in both, or with `invert` what is in the first one only.
 	 * Mask are not preserved through renderer context save and restore.
 	 * @param {Rect|RoundRect|Polygon|Line|Ellipse} [mask] - the shape defining the mask to be applied
 	 * @param {boolean} [invert=false] - either the given shape should define what is visible (default) or the opposite
@@ -3462,10 +3481,48 @@ export default class Renderer {
 	setMask(mask, invert) {}
 
 	/**
-	 * disable (remove) the rendering mask set through setMask.
+	 * disable (remove) the rendering masks set through setMask. In the `draw()`
+	 * of a renderable, the masks of what contains it, and its own, go on.
 	 * @see Renderer#setMask
 	 */
 	clearMask() {}
+
+	/**
+	 * Set the mask of a renderable: what it draws next, its children included,
+	 * is inside of it until `popMask()`, whatever masks they set and clear.
+	 * @param {Rect|RoundRect|Polygon|Line|Ellipse} mask - its mask
+	 * @ignore
+	 * @internal
+	 */
+	pushMask(mask) {
+		this.setMask(mask);
+		this._maskBases.push(this._maskBase);
+		this._maskBase = this.maskLevel;
+	}
+
+	/**
+	 * Remove the mask of a renderable, and none of those around it
+	 * @ignore
+	 * @internal
+	 */
+	popMask() {
+		// one set as it was drawn, and not cleared
+		this.clearMask();
+		this._maskBase = this._maskBases.pop() ?? 0;
+		this.clearMask();
+	}
+
+	/**
+	 * Remove all the masks: a frame that failed in the middle of a draw leaves
+	 * its own
+	 * @ignore
+	 * @internal
+	 */
+	_forgetMasks() {
+		this._maskBases.length = 0;
+		this._maskBase = 0;
+		this.clearMask();
+	}
 
 	/**
 	 * set a coloring tint for sprite based renderables

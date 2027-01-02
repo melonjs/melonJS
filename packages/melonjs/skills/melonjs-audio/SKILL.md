@@ -1,6 +1,6 @@
 ---
 name: melonjs-audio
-description: "Use this skill for sound and music in melonJS — loading audio, playing effects, background tracks, audio sprites, volume and muting, spatial audio, procedural tone/noise generation, and effects such as reverb or a compressor on the whole mix. Covers the mandatory audio.init format list, the directory-not-file src convention, playTrack versus play, the fixed listener and pixel-scale distances of positional sound, and browser autoplay unlocking. Triggers on: audio, sound, audio.init, audio.play, playTrack, stopTrack, audio.load, sfx, music, volume, mute, pauseAll, resumeAll, fade, rate, pitch, sprite audio, stereo, panner, position, listener, refDistance, reverb, echo, delay, compressor, distortion, filter, audio effect, audio.tone, audio.noise, getAudioContext, getMasterGain, getBackend, hasAudio, hasFormat, autoplay, no sound, sound stopped working, context suspended, silent after idle, clips silent but tones play."
+description: "Use this skill for sound and music in melonJS — loading audio, playing effects, background tracks, audio sprites, volume, music and effects sliders, muting, spatial audio, procedural tone/noise generation, and effects such as reverb or a compressor on the whole mix. Covers the mandatory audio.init format list, the directory-not-file src convention, playTrack versus play, the fixed listener and pixel-scale distances of positional sound, and browser autoplay unlocking. Triggers on: audio, sound, audio.init, audio.play, playTrack, stopTrack, audio.load, sfx, music, volume, mute, pauseAll, resumeAll, fade, rate, pitch, sprite audio, stereo, panner, position, listener, refDistance, reverb, echo, delay, compressor, distortion, filter, audio effect, audio.tone, audio.noise, sustain, release, alarm, pitchVariation, getAudioContext, getMasterGain, getBackend, hasAudio, hasFormat, autoplay, no sound, sound stopped working, context suspended, silent after idle, clips silent but tones play."
 license: MIT
 ---
 
@@ -73,6 +73,10 @@ audio.playRandom(STEPS, { volume: 0.3 });             // same options as play()
 The last take is remembered for the array itself, so a list written in the call
 (`playRandom(["a", "b"])`) can repeat. Give two characters that share the same
 clips a copy each.
+
+With one take only, `pitchVariation` (20.27) keeps it from sounding like a
+machine: `audio.play("coin", { pitchVariation: 0.1 })` plays it up to 10%
+higher or lower each time, around its `rate`. It works with `playRandom` too.
 
 Use **`playTrack`** for music, not `play`. `playTrack(name, volume?)` (or
 `playTrack(name, { volume, sprite })`, to loop one region of the clip) always
@@ -195,9 +199,24 @@ audio.muted();                  // global mute state
 
 `setVolume` is a master level over everything; the `volume` given to a `play`
 or `playTrack` is that sound's own level, 1 when left out, and what is heard is
-the product of the two. So a music slider sets the track's own level
-(`audio.volume(name, v)`, or `audio.fade(name, v, v, 1)` before 20.24) and a
-master slider calls `setVolume`.
+the product of the two.
+
+**An options screen has a slider for the music and one for the effects**
+(20.27). Both are `setVolume` with a second argument, and the global volume
+scales them on top:
+
+```js
+audio.setVolume(0.3, "music");      // what playTrack() plays
+audio.setVolume(0.5, "effects");    // everything else, tone() and noise() included
+audio.getVolume("music");           // 0.3
+```
+
+They apply to what is already playing, streamed music included. The music is
+what `playTrack` plays and nothing else, so an ambience started with `play()`
+follows the effects. The engine does not remember them from one visit to the
+next: keep them with `save`, and set them when the game starts. Before 20.27,
+a music slider set the track's own level (`audio.volume(name, v)`), and there
+was none for the effects.
 
 `audio.unload(name)` / `audio.unloadAll()` free the decoded buffers; `unload`
 also clears the current-track pointer if it named that clip.
@@ -219,8 +238,9 @@ state.resume();
 
 What was paused before stays paused, and so does what is paused by name
 meanwhile (`pause(name)`, or `pauseTrack()` from the menu's "music off"). What
-is played afterwards is heard, so the menu keeps its clicks. A `tone` or a `noise` already started plays to
-its end. `muteAll()` is the other way: the sounds play on, unheard.
+is played afterwards is heard, so the menu keeps its clicks. A `tone` or a
+`noise` already started plays to its end, and one with no end
+(`duration: Infinity`) is paused and resumed with the rest. `muteAll()` is the other way: the sounds play on, unheard.
 
 ### Losing focus mutes everything
 
@@ -377,10 +397,43 @@ audio.tone({ freq: [440, 660, 880], duration: 0.4 });   // layered partials
 audio.noise({ duration: 0.5, filter: { type: "lowpass", frequency: 800 } });
 ```
 
-`tone` also takes `wave` (default `"sine"`), `attack` (`0.005`) and `pitchSlide`
-(`1`). `noise` takes `type` (`"white"` | `"pink"` | `"brown"`, default
-`"white"`), `attack`, `pan`, `filter` and `filterSweep`. `gain` defaults to `0.1`
-on both.
+`tone` also takes `wave` (default `"sine"`) and `pitchSlide` (`1`). `noise` takes
+`type` (`"white"` | `"pink"` | `"brown"`, default `"white"`). Both take `gain`
+(`0.1`), `attack` (`0.005`), `pan`, `filter` and `filterSweep` (on `tone` since
+20.27: a `"lowpass"` softens a `"square"` or a `"sawtooth"`), and
+`pitchVariation` (20.27), which moves the pitch of a tone, or the `filter` of a
+noise, by up to that much from one call to the next.
+
+### Hold a sound, and stop it (20.27)
+
+By default a sound fades from its attack to its end, as a bell does. `sustain`
+holds it instead, at that part of `gain`: it gets there over `decay`, and fades
+out over the `release` its `duration` ends with.
+
+```js
+// a note held at 60%
+audio.tone({ freq: 440, duration: 0.5, sustain: 0.6, decay: 0.1, release: 0.15 });
+```
+
+`tone` and `noise` return the sound, with `stop()` and `playing`.
+`duration: Infinity` holds it until it is stopped, for an alarm, a motor or the
+wind. `stop()` fades it out over `release`, so there is no click:
+
+```js
+onActivateEvent() {
+    this.rain = audio.noise({
+        duration: Infinity, attack: 2, release: 2,
+        filter: { type: "highpass", frequency: 2500 },
+    });
+}
+onDeactivateEvent() {
+    this.rain.stop();       // or it rains on in the next scene
+}
+```
+
+A sound with no end belongs to nobody: stop it when what makes it leaves.
+`audio.stop()` with no name stops them all. `pitchSlide` and `filterSweep` need
+a `duration` to run over, so they do nothing on it.
 
 ### Sequencing: `delay`, not `setTimeout`
 
@@ -569,6 +622,8 @@ preload when a clip cannot be loaded after its retries: the error reaches the
 loader, so `await loader.preload(...)` rejects and your `catch` runs, and the
 reason is logged (`failed loading <name>: <reason>`). A file that is not audio,
 or a format no codec here plays, is not retried: it would fail the same way.
+A game that catches the error can go on: playing that clip is silent, and
+loading it again (`loader.load(asset)`, or its bundle) fetches it again.
 Turn the flag off and the engine mutes audio, warns
 (`failed loading <name>: <reason>, disabling audio`) and lets the load *continue* — the
 preload finishes and the game reaches the next scene without sound.
@@ -605,6 +660,9 @@ either way — blank screen, empty console.
 | audio on another origin behind a login fails, or the preload hangs | `loader.setOptions({ withCredentials: true })` — the same switch every asset type uses. Audio on the game's own origin needs nothing (before 20.13 it needed it too) |
 | a streamed clip ignores `withCredentials` | `stream: true` plays through an `<audio>` element; preload it buffered instead |
 | `audio.tone(440, {...})` does nothing / errors | `tone` takes a single options object with a required `duration` |
+| a `tone` or `noise` with `duration: Infinity` plays on in the next scene | nothing stops it but `stop()` on what it returned (in `onDeactivateEvent`), or `audio.stop()` |
+| `decay` changes nothing on a `tone` or a `noise` | it goes down to the `sustain` level, so it needs `sustain` |
+| the music does not follow the `"music"` volume | it was started with `play()`: use `playTrack()` |
 | `tone` / `noise` are silent with no error | no WebAudio context — `getAudioContext()` returned `null` |
 | a positioned sound is silent, or only audible right next to the player | placed by hand with `audio.position()`, which keeps WebAudio's metre defaults (`refDistance: 1`) — use `follow` / `at`, or set `refDistance` in pixels with `audio.panner()` |
 | a positioned sound does not follow the player | nothing is placing it — `audio.play(name, { follow: entity })`, and `audio.setListener(player)` once |

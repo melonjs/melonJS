@@ -79,6 +79,7 @@ describe("WebGPU advanced-blend bracket (recorded primitives)", () => {
 				end() {
 					log.push("pass:end");
 				},
+				setStencilReference() {},
 			},
 			commandEncoder: {
 				finish() {
