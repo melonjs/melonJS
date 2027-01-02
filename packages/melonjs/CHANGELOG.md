@@ -2,8 +2,11 @@
 
 ## [20.28.0] (melonJS 2) - _unreleased_
 
+### Added
+- WebGL, WebGPU: the renderer can draw a whole scene off screen, into a render target of any size, as it looks on the screen. Internal for now, and the base for features to come, starting with cached containers (thanks @fcfim)
+
 ### Fixed
-- WebGL, WebGPU: `clipRect()` and a clipping `Container` clip at the right place under a zoomed camera, in a minimap and in a 3D view
+- WebGL, WebGPU: `clipRect()` and a clipping `Container` clip at the right place under a zoomed camera, in a minimap and in a 3D view (thanks @fcfim)
 - Canvas: `clipRect()` with an endless size clips nothing, as on WebGL and WebGPU, where it clipped everything
 
 ## [20.27.0] (melonJS 2) - _2027-01-02_
