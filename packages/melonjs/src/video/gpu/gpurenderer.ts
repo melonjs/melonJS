@@ -777,6 +777,26 @@ export default abstract class GPURenderer extends Renderer {
 	): void;
 
 	/**
+	 * Draw a target as one quad, in the current transform, blend mode and mask
+	 * @param target - the target to draw, not the one drawn into
+	 * @param x - the left of the quad
+	 * @param y - its top
+	 * @param width - its width
+	 * @param height - its height
+	 * @param alpha - the opacity it is drawn at
+	 * @ignore
+	 * @internal
+	 */
+	abstract _drawTarget(
+		target: RenderTarget,
+		x: number,
+		y: number,
+		width: number,
+		height: number,
+		alpha: number,
+	): void;
+
+	/**
 	 * Sets the part of the screen that is drawn on, the whole of it by default.
 	 * Drawn into a target, it is the same part of that target.
 	 * @param [x=0] - the left of it, in pixels of the screen

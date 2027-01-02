@@ -8,7 +8,7 @@ import {
 	resolveBodyDefinition,
 } from "../physics/physicseditor.js";
 import state from "../state/state.ts";
-import { CANVAS_ONRESIZE, off, on } from "../system/event.ts";
+import { CANVAS_ONRESIZE, ONCONTEXT_LOST, off, on } from "../system/event.ts";
 import { releaseToOwningPool } from "../system/pool.ts";
 import { defer } from "../utils/function";
 import { createGUID } from "../utils/utils";
@@ -195,6 +195,8 @@ function deactivateChild(child) {
 	) {
 		child.onDeactivateEvent();
 		if (child instanceof Container) {
+			// (here too: an override may not call the one of Container)
+			child._releaseCache();
 			child.forEach(deactivateChild);
 		}
 	}
@@ -768,6 +770,134 @@ let globalFloatingCounter = 0;
 let globalPausedCounter = 0;
 
 /**
+ * How many {@link Container#cacheAsTexture} containers are being drawn into
+ * their texture, one inside the other. Inside one, the children are drawn
+ * whether in view or not: the texture outlives the place of the camera.
+ * @ignore
+ * @internal
+ */
+let globalCacheDepth = 0;
+
+/**
+ * Whether a child drawn into such a texture was drawn without its post
+ * effect: one that draws shapes is only found out by its first draw, and is
+ * right from the next one on (see `PostEffects#end`).
+ * @ignore
+ * @internal
+ */
+let globalCacheEffectMissed = false;
+
+/**
+ * The layers drawn into such a texture while its children are updated, 0
+ * outside one: it holds them in view or not, so one that changed out of view
+ * is one to draw again.
+ * @ignore
+ * @internal
+ */
+let globalCacheLayers = 0;
+
+/**
+ * Whether something drawn into such a texture has changed since it was last
+ * drawn: what is on none of its layers is never drawn, and stays dirty.
+ * @param {Renderable} obj - what to look at
+ * @param {number} layers - the layers the texture shows
+ * @param {boolean} deep - look into a container too: one that was not updated
+ * @returns {boolean} true when it is to be drawn again
+ * @ignore
+ * @internal
+ */
+function changedInCache(obj, layers, deep) {
+	if (((obj.visibilityLayer ?? 1) & layers) === 0) {
+		return false;
+	}
+	if (obj.isDirty === true) {
+		return true;
+	}
+	if (deep === true && typeof obj.getChildren === "function") {
+		for (const child of obj.getChildren()) {
+			if (changedInCache(child, layers, true)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+/** what stands for the view under no projection, where a unit is a pixel */
+const NO_PROJECTION = { width: 2, height: 2 };
+
+/** the projection and the transform a container is drawn under, as one */
+const cacheMatrix = new Matrix3d();
+
+/**
+ * How many pixels a unit takes on what is drawn into, through a matrix
+ * @param {Renderer} renderer - the renderer drawing
+ * @param {Matrix3d} matrix - from units to clip space
+ * @returns {number} the pixels for a unit, along the axis that has the most
+ * @ignore
+ * @internal
+ */
+function pixelsPerUnit(renderer, matrix) {
+	const m = matrix.val;
+	// (before any camera has set a projection, a unit is a pixel)
+	const view = renderer.projectionMatrix.isIdentity()
+		? NO_PROJECTION
+		: (renderer.viewportRect ?? renderer._surface);
+	return (
+		Math.max(
+			Math.hypot(m[0] * view.width, m[1] * view.height),
+			Math.hypot(m[4] * view.width, m[5] * view.height),
+		) / 2
+	);
+}
+
+/**
+ * How many pixels of its texture a {@link Container#cacheAsTexture} container
+ * gives each of its units, when its children are drawn into it: the scale it
+ * has on the screen at that moment, the zoom of its camera included, and never
+ * less than 1. It is not asked again until they are next drawn: scaling or
+ * zooming shows the same texture.
+ * @param {Renderer} renderer - the renderer drawing the container
+ * @returns {number} the pixels for a unit
+ * @ignore
+ * @internal
+ */
+function cacheDensity(renderer) {
+	return Math.max(
+		1,
+		pixelsPerUnit(
+			renderer,
+			cacheMatrix
+				.copy(renderer.projectionMatrix)
+				.multiply(renderer.currentTransform),
+		),
+	);
+}
+
+/**
+ * Whether anything in a container has no place in a texture drawn in the
+ * container's own space: a `floating` child, drawn in screen space, or a tile
+ * layer, which only draws the tiles its camera sees.
+ * @param {Container} container - the container to look into
+ * @returns {boolean} true when it has such a descendant
+ * @ignore
+ * @internal
+ */
+function cannotCache(container) {
+	for (const child of container.getChildren()) {
+		if (
+			child.floating === true ||
+			// (a `TileLayer`, which imports this module)
+			typeof child.cellAt === "function" ||
+			(typeof child.getChildren === "function" && cannotCache(child))
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
  * additional import for TypeScript
  * @import {Color} from "./../math/color.ts";
  * @import Entity from "./entity/entity.js";
@@ -888,6 +1018,18 @@ export default class Container extends Renderable {
 		 * @default false
 		 */
 		this.clipping = false;
+
+		/**
+		 * `cacheAsTexture` state: the flag, the texture with what it was
+		 * drawn for (none until a draw uses it), whether the children have
+		 * changed since, and whether they were found unfit for it
+		 * @ignore
+		 * @internal
+		 */
+		this._cacheAsTexture = false;
+		this._cache = null;
+		this._cacheStale = true;
+		this._cacheRefused = false;
 
 		/**
 		 * a callback to be extended, triggered after a child has been added or removed
@@ -1163,7 +1305,7 @@ export default class Container extends Renderable {
 		}
 
 		// mark the container for repaint
-		this.isDirty = true;
+		this.invalidateCache();
 
 		// triggered callback if defined
 		this.onChildChange.call(this, this.getChildren().length - 1);
@@ -1226,7 +1368,7 @@ export default class Container extends Renderable {
 			}
 
 			// mark the container for repaint
-			this.isDirty = true;
+			this.invalidateCache();
 
 			// triggered callback if defined
 			this.onChildChange.call(this, index);
@@ -1289,7 +1431,7 @@ export default class Container extends Renderable {
 			this.getChildren()[index] = child2;
 			this.getChildren()[index2] = child;
 			// mark the container as dirty
-			this.isDirty = true;
+			this.invalidateCache();
 		} else {
 			throw new Error(
 				child +
@@ -1648,7 +1790,7 @@ export default class Container extends Renderable {
 			}
 
 			// mark the container for repaint
-			this.isDirty = true;
+			this.invalidateCache();
 
 			// triggered callback if defined
 			this.onChildChange.call(this, childIndex);
@@ -1675,6 +1817,7 @@ export default class Container extends Renderable {
 			}
 			child[prop] = value;
 		});
+		this.invalidateCache();
 	}
 
 	/**
@@ -1688,7 +1831,7 @@ export default class Container extends Renderable {
 			// note : we use an inverted loop
 			this.swapChildren(child, this.getChildAt(childIndex - 1));
 			// mark the container as dirty
-			this.isDirty = true;
+			this.invalidateCache();
 		}
 	}
 
@@ -1703,7 +1846,7 @@ export default class Container extends Renderable {
 			// note : we use an inverted loop
 			this.swapChildren(child, this.getChildAt(childIndex + 1));
 			// mark the container as dirty
-			this.isDirty = true;
+			this.invalidateCache();
 		}
 	}
 
@@ -1737,7 +1880,7 @@ export default class Container extends Renderable {
 				child.pos.z = children[1].pos.z + 1;
 			}
 			// mark the container as dirty
-			this.isDirty = true;
+			this.invalidateCache();
 		}
 	}
 
@@ -1768,7 +1911,7 @@ export default class Container extends Renderable {
 				child.pos.z = last.pos.z - 1;
 			}
 			// mark the container as dirty
-			this.isDirty = true;
+			this.invalidateCache();
 		}
 	}
 
@@ -1831,7 +1974,7 @@ export default class Container extends Renderable {
 				// clear the defer id
 				this.pendingSort = null;
 				// make sure we redraw everything
-				this.isDirty = true;
+				this.invalidateCache();
 			}, this);
 		}
 	}
@@ -1858,7 +2001,7 @@ export default class Container extends Renderable {
 				captureViewAxes(this);
 				children.sort(this._comparator);
 			}
-			this.isDirty = true;
+			this.invalidateCache();
 		}
 		if (recursive === true) {
 			for (let i = 0; i < children.length; i++) {
@@ -1879,6 +2022,7 @@ export default class Container extends Renderable {
 	 */
 	onDeactivateEvent(..._args) {
 		this.forEach(deactivateChild);
+		this._releaseCache();
 	}
 
 	/**
@@ -2055,6 +2199,7 @@ export default class Container extends Renderable {
 		// empty the container. NOT via `reset()`: that is public and a
 		// subclass may have redefined it to mean something else entirely.
 		this.clearChildren();
+		this.cacheAsTexture = false;
 		// blanked before it goes back to the pool, which `reset()` used to do
 		// on this path: the next caller to take this instance out must not
 		// find the colour still on it
@@ -2094,6 +2239,7 @@ export default class Container extends Renderable {
 		// loop in the engine, to buy nothing this does not.
 		if (this.root === true) {
 			globalPausedCounter = 0;
+			globalCacheLayers = 0;
 		}
 		// whether a pause is already opted out of for everything in here
 		const inherited = globalPausedCounter > 0 || this.updateWhenPaused === true;
@@ -2113,6 +2259,18 @@ export default class Container extends Renderable {
 		// during the pass are still not visited until the next frame, matching
 		// the previous behaviour (the loop started from a captured length).
 		const pass = children.slice();
+		// (put back after the loop: what a throw leaves only costs a redraw)
+		const cacheLayers = globalCacheLayers;
+		if (this._cache !== null) {
+			globalCacheLayers = this._cache.cullMask;
+			if (
+				this.isFinite() &&
+				(this._cache.width !== this.width || this._cache.height !== this.height)
+			) {
+				// resized: known here for a cached container around this one
+				this.invalidateCache();
+			}
+		}
 		for (let i = pass.length, obj; i--, (obj = pass[i]); ) {
 			// removed by an earlier sibling's update: it is still in the
 			// snapshot but no longer ours to step
@@ -2168,14 +2326,35 @@ export default class Container extends Renderable {
 			// for every continuously-visible object
 			obj.inViewport = inView(cameras, obj, isFloating);
 
-			// update our object
-			this.isDirty |= (obj.inViewport || obj.alwaysUpdate) && obj.update(dt);
+			// update our object (in two steps: what its update marks on this
+			// container is kept)
+			const updates = obj.inViewport || obj.alwaysUpdate;
+			const layer = obj.visibilityLayer ?? 1;
+			const updated = updates && obj.update(dt);
+			if (
+				updated &&
+				((layer | (obj.visibilityLayer ?? 1)) & globalCacheLayers) === 0 &&
+				globalCacheLayers !== 0
+			) {
+				// on no layer of the texture, before or after: it is never
+				// drawn, and says it has changed on every frame
+				this.isDirty = true;
+			} else if (
+				updated ||
+				// changed out of view: not updated, and in the texture of a
+				// `cacheAsTexture` container as it was
+				(globalCacheLayers !== 0 &&
+					changedInCache(obj, globalCacheLayers, !updates))
+			) {
+				this.invalidateCache();
+			}
 
 			globalPausedCounter = previousPaused;
 			if (globalFloatingCounter > 0) {
 				globalFloatingCounter--;
 			}
 		}
+		globalCacheLayers = cacheLayers;
 
 		// an "x" / "y" sort follows its children every frame, now that they
 		// have all moved, by physics or by their own update (see `autoSort`)
@@ -2212,7 +2391,7 @@ export default class Container extends Renderable {
 		for (let i = 1; i < children.length; i++) {
 			if (compare(children[i - 1], children[i]) > 0) {
 				children.sort(compare);
-				this.isDirty = true;
+				this.invalidateCache();
 				return;
 			}
 		}
@@ -2372,6 +2551,277 @@ export default class Container extends Renderable {
 			renderer.clearColor(this.backgroundColor);
 		}
 
+		if (
+			this._cacheAsTexture !== true ||
+			this._drawCached(renderer, viewport) !== true
+		) {
+			this._drawChildren(renderer, viewport);
+		}
+	}
+
+	/**
+	 * Whether the children are drawn once into a texture, and the container
+	 * from it as a single quad, on WebGL and WebGPU. For a subtree that
+	 * seldom changes: a panel of sprites and labels, a static group of props.
+	 *
+	 * The texture is drawn in the container's own space. Scrolling or zooming
+	 * the camera, or moving, scaling, rotating or fading the container, draws
+	 * the same texture and not the children. They are drawn again, on the next
+	 * draw, when one is added, removed or reordered, when the `update()` of
+	 * one returns true (an animation, a move), or when the container is
+	 * resized. **A change the engine is not told of needs
+	 * {@link Container#invalidateCache}**: a child changed outside its
+	 * `update()` (its `alpha`, `mask`, `blendMode` or `floating` set by hand,
+	 * anything while the game is paused or after the world was updated in
+	 * this frame), or whose `update()` returns false.
+	 * A subtree that changes on every frame is drawn into the texture on
+	 * every frame, which costs more than no cache.
+	 *
+	 * The texture covers the container's rectangle (`width` by `height`, or
+	 * the bounds of its children with {@link Container#enableChildBoundsUpdate}
+	 * and no size): what a child draws outside it is cut. It is drawn at the
+	 * scale the container has on the screen at that moment (for the first
+	 * camera to draw it), the zoom of the camera included, never below 1, and
+	 * lower when the renderer allows no texture that large. A container that grows a lot afterwards looks soft
+	 * until a child changes, or until {@link Container#invalidateCache}. The
+	 * texture is not created before the first draw that uses it, and is
+	 * released when the flag is cleared, when the container leaves the world
+	 * or is destroyed, and when the graphics context is lost.
+	 *
+	 * What differs from the same container without the flag:
+	 * - scaled or rotated, it shows the texture resampled, as a sprite is,
+	 *   not the children drawn at that size, and a clip inside turns with
+	 *   it; between two pixels, it is put on whole pixels as one picture (or
+	 *   resampled, with `subPixel`);
+	 * - faded, it fades as one picture: where two children overlap, the one
+	 *   behind does not show through the one in front;
+	 * - a child with a `blendMode` other than `"normal"` blends with the
+	 *   other children, not with what is behind the container;
+	 * - the texture is not in the world of the camera: a sprite with a normal
+	 *   map is drawn without its lights, one with an `extrusion` keeps the
+	 *   sides it had when drawn, and a post effect that reads what is behind
+	 *   its object reads the texture.
+	 *
+	 * The children are drawn one by one, as without the flag, with the Canvas
+	 * renderer, for a container with no bounds (no size and no
+	 * `enableChildBoundsUpdate`), for one too large for a texture at a scale
+	 * of 1, with a `floating` child or a tile layer anywhere
+	 * below it (a tile layer has `preRender` for this), under a
+	 * {@link Camera3d}, and by a camera that draws other layers
+	 * ({@link Camera2d#cullMask}) than the one the texture was drawn for: a
+	 * second camera, or the same one after its mask changed, until the
+	 * children are next drawn again.
+	 * Pointer events are not affected: they are tested against the children.
+	 * @type {boolean}
+	 * @default false
+	 * @example
+	 * // a panel of many static sprites and labels, drawn as one quad
+	 * const panel = new me.Container(16, 16, 320, 240);
+	 * panel.cacheAsTexture = true;
+	 * // ...later, after changing a child by hand
+	 * icon.alpha = 0.5;
+	 * panel.invalidateCache();
+	 */
+	get cacheAsTexture() {
+		return this._cacheAsTexture;
+	}
+
+	set cacheAsTexture(value) {
+		this._cacheAsTexture = value === true;
+		if (this._cacheAsTexture === false) {
+			this._releaseCache();
+		}
+		this.isDirty = true;
+	}
+
+	/**
+	 * Have the children drawn again into the {@link Container#cacheAsTexture}
+	 * texture on the next draw, after a change the container is not told of.
+	 */
+	invalidateCache() {
+		this._cacheStale = true;
+		this.isDirty = true;
+		if (this._cacheAsTexture === true) {
+			// its texture is in that of a cached container around it
+			for (let parent = this.ancestor; parent; parent = parent.ancestor) {
+				if (parent._cacheAsTexture === true) {
+					parent._cacheStale = true;
+				}
+			}
+		}
+	}
+
+	/**
+	 * Release the texture kept of the children.
+	 * @param {Renderer} [lost] - the renderer whose context is lost: another
+	 * application's leaves this texture alone
+	 * @returns {boolean} false, for `_drawCached` to return
+	 * @ignore
+	 * @internal
+	 */
+	_releaseCache(lost) {
+		if (
+			this._cache !== null &&
+			(lost === undefined || lost === this._cache.renderer)
+		) {
+			off(ONCONTEXT_LOST, this._releaseCache, this);
+			this._cache.target.destroy();
+			this._cache = null;
+		}
+		return false;
+	}
+
+	/**
+	 * Draw the children from their texture, drawing them into it first when
+	 * it is stale.
+	 * @param {Renderer} renderer - a renderer instance
+	 * @param {Camera2d} [viewport] - the viewport to (re)draw
+	 * @returns {boolean} false when the children cannot be cached: nothing was drawn
+	 * @ignore
+	 * @internal
+	 */
+	_drawCached(renderer, viewport) {
+		if (
+			this.root === true ||
+			// the Canvas renderer
+			renderer._targetPass === undefined ||
+			isPerspective(renderer)
+		) {
+			// (a `Camera3d` beside the camera the texture is for leaves it)
+			return false;
+		}
+		let cache = this._cache;
+		if (cache !== null && cache.renderer !== renderer) {
+			cache = this._releaseCache() || null;
+		}
+		const stale = this._cacheStale;
+		if (stale === true) {
+			this._cacheStale = false;
+			this._cacheRefused = cannotCache(this);
+		}
+		if (this._cacheRefused === true) {
+			return this._releaseCache();
+		}
+
+		// the rectangle the texture covers, in the space of the children
+		let x = 0;
+		let y = 0;
+		let width = this.width;
+		let height = this.height;
+		if (!this.isFinite() && this.enableChildBoundsUpdate === true) {
+			if (stale === true || cache === null) {
+				// the children's bounds, which count no transform of this container
+				const bounds = this.getBounds();
+				const origin = this.getAbsolutePosition();
+				// on whole units, for the children to land on the same pixels
+				x = Math.floor(bounds.left - origin.x);
+				y = Math.floor(bounds.top - origin.y);
+				width = Math.ceil(bounds.right - origin.x) - x;
+				height = Math.ceil(bounds.bottom - origin.y) - y;
+			} else {
+				// measured when they last changed: moving the container is free
+				x = cache.x;
+				y = cache.y;
+				width = cache.width;
+				height = cache.height;
+			}
+		}
+
+		const cullMask = viewport?.cullMask ?? -1;
+		if (
+			stale === true ||
+			cache === null ||
+			cache.x !== x ||
+			cache.y !== y ||
+			cache.width !== width ||
+			cache.height !== height
+		) {
+			const max = renderer.maxTextureSize;
+			// the scale it has on the screen now, or the largest one that fits
+			const density = Math.min(
+				cacheDensity(renderer),
+				max / width,
+				max / height,
+			);
+			const w = Math.min(max, Math.ceil(width * density - 1e-3));
+			const h = Math.min(max, Math.ceil(height * density - 1e-3));
+			// (no bounds: not a number, or none finite)
+			if (!(density >= 1 && w >= 1 && h >= 1)) {
+				return this._releaseCache();
+			}
+			// the zoom of the camera stays in the projection, as on the screen,
+			// but for a texture less sharp than it: its pixels are what to snap to
+			const zoom = Math.min(
+				density,
+				pixelsPerUnit(renderer, renderer.projectionMatrix),
+			);
+			// (what is pending is drawn before a target is made or resized)
+			renderer.drawPending();
+			if (cache === null) {
+				cache = this._cache = {
+					// as smooth as the canvas is
+					target: renderer.createRenderTarget(w, h, { antiAlias: true }),
+					renderer,
+				};
+				on(ONCONTEXT_LOST, this._releaseCache, this);
+			} else if (cache.target.width !== w || cache.target.height !== h) {
+				cache.target.resize(w, h);
+			}
+			cache.x = x;
+			cache.y = y;
+			cache.width = width;
+			cache.height = height;
+			cache.density = density;
+			cache.cullMask = cullMask;
+
+			const outer = globalCacheDepth;
+			if (outer === 0) {
+				globalCacheEffectMissed = false;
+			}
+			renderer._targetPass.begin(cache.target, 0, 0, w / zoom, h / zoom);
+			globalCacheDepth = outer + 1;
+			try {
+				renderer.scale(density / zoom, density / zoom);
+				renderer.translate(-x, -y);
+				this._drawChildren(renderer, viewport);
+			} finally {
+				globalCacheDepth = outer;
+				renderer._targetPass.end();
+			}
+			// not to be kept: drawn again on the next draw, as without a cache
+			if (globalCacheEffectMissed === true) {
+				this._cacheStale = true;
+			}
+		} else if (cache.cullMask !== cullMask) {
+			// a camera that draws other layers of it: drawing the children
+			// clears what says that one has changed since the last update
+			for (const child of this.getChildren()) {
+				if (changedInCache(child, cache.cullMask, true)) {
+					this.invalidateCache();
+					break;
+				}
+			}
+			return false;
+		}
+
+		renderer.setBlendMode("normal");
+		const tw = cache.target.width / cache.density;
+		const th = cache.target.height / cache.density;
+		// on whole pixels unless `subPixel` is set, as a sprite is
+		const snapped = renderer._pixelSnapBegin(x, y, tw, th);
+		renderer._drawTarget(cache.target, x, y, tw, th, renderer.globalAlpha());
+		renderer._pixelSnapEnd(snapped);
+		return true;
+	}
+
+	/**
+	 * Draw the children of this container.
+	 * @param {Renderer} renderer - a renderer instance
+	 * @param {Camera2d} [viewport] - the viewport to (re)draw
+	 * @ignore
+	 * @internal
+	 */
+	_drawChildren(renderer, viewport) {
 		// viewport is documented optional — legacy subclass overrides call
 		// `super.draw(renderer)` without one; treat that as the default camera
 		const isNonDefaultCamera = viewport ? !viewport.isDefault : false;
@@ -2395,7 +2845,7 @@ export default class Container extends Renderable {
 				continue;
 			}
 
-			if (obj.inViewport || isFloating) {
+			if (obj.inViewport || isFloating || globalCacheDepth > 0) {
 				if (isFloating && skipsFloating && !obj.visibleInAllCameras) {
 					continue;
 				}
@@ -2423,9 +2873,13 @@ export default class Container extends Renderable {
 					}
 				}
 
+				const captured = obj.postEffectNeedsCapture;
 				obj.preDraw(renderer);
 				obj.draw(renderer, viewport);
 				obj.postDraw(renderer);
+				if (obj.postEffectNeedsCapture !== captured) {
+					globalCacheEffectMissed = true;
+				}
 
 				if (isFloating) {
 					// Put down anything the overlay itself queued, while its

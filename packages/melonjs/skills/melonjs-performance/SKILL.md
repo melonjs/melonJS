@@ -244,6 +244,11 @@ once into a `CanvasRenderTarget` and draw the result as a single sprite. This is
 the sanctioned idiom before reaching for a custom shader — hundreds of draws
 collapse to one.
 
+For a group of existing objects, a `Container` does it for you:
+`cacheAsTexture = true` draws the children once into a texture and the
+container as one quad from then on, until a child changes (WebGL and WebGPU).
+See `melonjs-renderables` for what draws it again and what it costs.
+
 ## Instancing in 3D
 
 Opaque meshes of one model and one material are drawn as one instanced draw

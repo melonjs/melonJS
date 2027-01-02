@@ -4,6 +4,7 @@
 
 ### Added
 - WebGL, WebGPU: the renderer can draw a whole scene off screen, into a render target of any size, as it looks on the screen. Internal for now, and the base for features to come, starting with cached containers (thanks @fcfim)
+- Container: `cacheAsTexture` draws the children once into a texture, then the container as one picture, on WebGL and WebGPU: for a group that seldom changes. `invalidateCache()` draws it again after a change the engine cannot see ([#1655](https://github.com/melonjs/melonJS/issues/1655)) (thanks @fcfim)
 
 ### Fixed
 - WebGL, WebGPU: `clipRect()` and a clipping `Container` clip at the right place under a zoomed camera, in a minimap and in a 3D view (thanks @fcfim)
