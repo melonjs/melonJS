@@ -37,6 +37,11 @@
 - Loader: OBJ and MTL values the format makes optional are read: `map_Kd` with `-cc` or without a file (the model failed to load), `d -halo`, and `vt` with one number
 - Utils: `string.toHex()` gives two digits for a line break, a tab and the other control characters (thanks @seifeddineamireche)
 - RoundRect: once rotated or mirrored, as a capsule of a Tiled map can be, it is drawn, masked, hit-tested and copied that way. Only its collisions were (thanks @Jivhesh)
+- Canvas: a mask set inside another one leaves only what is in both, as on WebGL and WebGPU. It had no effect, or cut a hole in the first one
+- Container: its mask still applies to what comes after a child with a mask of its own. Those children were drawn whole
+- Renderer: an object with a mask, or in a container with one, is drawn when it has several post effects. It was missing with WebGL, and in such a container with WebGPU and `antiAlias`
+- WebGPU: with `antiAlias`, what has a mask is drawn in the blend modes such as `"overlay"` or `"difference"`. It was missing
+- Application: a game starts on a page that has an element with the id `canvas` which is not a canvas, such as a `<div>`. It failed to
 
 ## [20.26.0] (melonJS 2) - _2026-12-31_
 

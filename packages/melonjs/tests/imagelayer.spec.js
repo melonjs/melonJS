@@ -108,6 +108,7 @@ describe("ImageLayer", () => {
 				translate: vi.fn(),
 				scale: vi.fn(),
 				setMask: vi.fn(),
+				clearMask: vi.fn(),
 				beginPostEffect: vi.fn(),
 				drawPattern: vi.fn(),
 				setTint: vi.fn(),
@@ -168,6 +169,7 @@ describe("ImageLayer", () => {
 				translate: vi.fn(),
 				scale: vi.fn(),
 				setMask: vi.fn(),
+				clearMask: vi.fn(),
 				drawPattern: vi.fn(),
 			};
 		}
@@ -200,6 +202,17 @@ describe("ImageLayer", () => {
 			const r = makeRendererStub();
 			layer.draw(r, makeViewport());
 			expect(r.setMask).toHaveBeenCalledWith(layer.mask);
+		});
+
+		it("clears the mask once drawn, before the effects end", () => {
+			const layer = makeLayer();
+			layer.mask = new Rect(0, 0, 32, 32);
+			const r = makeRendererStub();
+			layer.draw(r, makeViewport());
+			expect(r.clearMask).toHaveBeenCalledTimes(1);
+			expect(r.clearMask.mock.invocationCallOrder[0]).toBeGreaterThan(
+				r.drawPattern.mock.invocationCallOrder[0],
+			);
 		});
 
 		it("does not call setMask when this.mask is undefined", () => {
@@ -360,6 +373,7 @@ describe("ImageLayer", () => {
 					events.push({ kind: "scale", args: [x, y] });
 				}),
 				setMask: vi.fn(),
+				clearMask: vi.fn(),
 				drawPattern: vi.fn(),
 			};
 		}

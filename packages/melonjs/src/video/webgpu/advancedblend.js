@@ -3,9 +3,6 @@ import AdvancedBlend from "../gpu/advancedblend.js";
 
 /**
  * {@link AdvancedBlend} for the WebGPU renderer.
- *
- * A mask needs nothing here: every target is drawn with the renderer's one
- * stencil, so the draw is masked on its way into `target`.
  * @ignore
  * @internal
  */

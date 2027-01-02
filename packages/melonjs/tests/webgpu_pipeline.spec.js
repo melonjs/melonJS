@@ -360,17 +360,25 @@ describe("WebGPU pipeline (device-free units)", () => {
 			expect(blend("none")).toBeUndefined();
 		});
 
-		it("stencil variants: write masks color off and increments; test compares equal", () => {
+		it("stencil variants: grow, shrink and trim change the stencil alone; test compares equal", () => {
 			const { cache } = makeCache();
 			const descriptorFor = (stencilMode) => {
 				return cache.get("quad", "triangle-list", "normal", true, stencilMode)
 					.descriptor;
 			};
 
-			const write = descriptorFor("write");
-			expect(write.fragment.targets[0].writeMask).toBe(0);
-			expect(write.depthStencil.stencilFront.passOp).toBe("increment-clamp");
-			expect(write.depthStencil.stencilWriteMask).toBe(0xff);
+			for (const [mode, compare, passOp] of [
+				["grow", "equal", "increment-clamp"],
+				["shrink", "equal", "decrement-clamp"],
+				["trim", "less", "replace"],
+			]) {
+				const { fragment, depthStencil } = descriptorFor(mode);
+				expect(fragment.targets[0].writeMask).toBe(0);
+				expect(depthStencil.stencilFront.compare).toBe(compare);
+				expect(depthStencil.stencilFront.passOp).toBe(passOp);
+				expect(depthStencil.stencilBack).toEqual(depthStencil.stencilFront);
+				expect(depthStencil.stencilWriteMask).toBe(0xff);
+			}
 
 			const test = descriptorFor("test");
 			expect(test.fragment.targets[0].writeMask).toBe(0xf);
@@ -382,21 +390,12 @@ describe("WebGPU pipeline (device-free units)", () => {
 			expect(none.depthStencil.stencilWriteMask).toBe(0);
 		});
 
-		it("gradient-mask variants: tag replaces unconditionally, mark replaces behind the low-7-bit compare", () => {
+		it("the variant for gradients replaces behind the low-7-bit compare", () => {
 			const { cache } = makeCache();
 			const descriptorFor = (stencilMode) => {
 				return cache.get("quad", "triangle-list", "normal", true, stencilMode)
 					.descriptor;
 			};
-
-			// tag: stamp the shape's pixels with the dynamic reference on a
-			// cleared stencil — replace (not increment) so shape overdraw
-			// (fan/earcut geometry) can never double-count
-			const tag = descriptorFor("tag");
-			expect(tag.fragment.targets[0].writeMask).toBe(0);
-			expect(tag.depthStencil.stencilFront.compare).toBe("always");
-			expect(tag.depthStencil.stencilFront.passOp).toBe("replace");
-			expect(tag.depthStencil.stencilWriteMask).toBe(0xff);
 
 			// mark: only pixels whose low 7 bits equal the reference's get
 			// the full reference written (mask levels never use the high

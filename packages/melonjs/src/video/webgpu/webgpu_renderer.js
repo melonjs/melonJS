@@ -13,7 +13,7 @@ import {
 	off,
 	on,
 } from "../../system/event.ts";
-import { isAdvancedBlendMode, reportedBlendMode } from "../blendmodes.js";
+import { reportedBlendMode } from "../blendmodes.js";
 import AmbientLightEffect from "../effects/ambientlight.js";
 import { meshHostingBlocker } from "../effects/mesh_splice.js";
 import RadialGradientEffect from "../effects/radialGradient.ts";
@@ -251,11 +251,6 @@ export default class WebGPURenderer extends GPURenderer {
 		/** @ignore
 		 * @internal */
 		this.clipAABB = new Bounds();
-		// the stencil reference the masked render phase compares against
-		/** @ignore
-		 * @internal */
-		this.maskVisibleRef = 0;
-
 		/**
 		 * the batchers registered with this renderer, by name
 		 * @type {Map<string, object>}
@@ -395,6 +390,13 @@ export default class WebGPURenderer extends GPURenderer {
 		/** @ignore
 		 * @internal */
 		this.msaaDepthTexture = null;
+		// the depth-stencil attachments not in use: see `_useStencil`
+		/** @ignore
+		 * @internal */
+		this._stencils = [];
+		/** @ignore
+		 * @internal */
+		this._stencilIndex = 0;
 		/** @ignore
 		 * @internal */
 		this.currentPipeline = null;
@@ -405,7 +407,7 @@ export default class WebGPURenderer extends GPURenderer {
 		/** @ignore
 		 * @internal */
 		this.premultipliedAlpha = true;
-		// stencil mode consulted by the pipeline lookup: "none"|"write"|"test"
+		// stencil mode consulted by the pipeline lookup: see `STENCIL_STATES`
 		/** @ignore
 		 * @internal */
 		this.stencilMode = "none";
@@ -710,6 +712,7 @@ export default class WebGPURenderer extends GPURenderer {
 	 * encoder on first use), carrying out the clears that wait for it
 	 * @param {object} [opts] - load operations for the pass
 	 * @param {string} [opts.stencilLoadOp] - "clear" for a fresh mask
+	 * @param {number} [opts.stencilClearValue=0] - what it is cleared to
 	 * @ignore
 	 * @internal
 	 */
@@ -784,7 +787,7 @@ export default class WebGPURenderer extends GPURenderer {
 				depthClearValue: 1.0,
 				depthStoreOp,
 				stencilLoadOp,
-				stencilClearValue: 0,
+				stencilClearValue: opts.stencilClearValue ?? 0,
 				stencilStoreOp: "store",
 			},
 		});
@@ -793,7 +796,7 @@ export default class WebGPURenderer extends GPURenderer {
 		// a new pass resets the stencil reference to 0 — re-apply the mask
 		// reference so content masked ACROSS a pass restart (post-effect
 		// retargets, captures) keeps testing against the right level
-		this.renderPass.setStencilReference(this.maskVisibleRef);
+		this.renderPass.setStencilReference(this.maskLevel);
 		// pipeline/bind state does not carry across passes
 		this.currentPipeline = null;
 	}
@@ -1822,7 +1825,7 @@ export default class WebGPURenderer extends GPURenderer {
 		ask("primitive", "triangle-list", "additive");
 		// masks, and a gradient drawn through a shape: the shape goes into the
 		// stencil, then what it cuts out is drawn against it
-		for (const stencil of ["write", "tag", "mark", "test"]) {
+		for (const stencil of ["grow", "shrink", "trim", "mark", "test"]) {
 			ask("primitive", "triangle-list", "normal", undefined, stencil);
 		}
 		ask("quad", "triangle-list", "normal", undefined, "test");
@@ -3090,136 +3093,61 @@ export default class WebGPURenderer extends GPURenderer {
 	}
 
 	/**
-	 * A mask limits rendering elements to the shape and position of the
-	 * given mask object — realized on the stencil half of the pass's
-	 * depth-stencil attachment, exactly like the GL backend: a write
-	 * phase increments the stencil under the mask shape (color writes
-	 * off), then the render phase only passes fragments where the stencil
-	 * equals the current mask level (or 0 when inverted).
-	 *
-	 * Entering the first mask level clears the stencil, which WebGPU can
-	 * only do at a pass boundary — the frame's pass is broken and
-	 * restarted with `stencilLoadOp: "clear"` (color preserved).
-	 * (Note: masks are not preserved through save/restore and need to be
-	 * manually cleared, same as the other backends.)
-	 * @param {Rect|RoundRect|Polygon|Line|Ellipse} [mask] - the shape defining the mask to be applied
-	 * @param {boolean} [invert=false] - either the given shape should define what is visible (default) or the opposite
-	 */
-	setMask(mask, invert = false) {
-		// everything drawn before the mask changes lands first
-		if (this.maskLevel === 0) {
-			// stencil clear = pass break (color survives via loadOp "load")
-			this.endPass();
-			this.beginPass({ stencilLoadOp: "clear" });
-		} else {
-			this.currentBatcher?.flush();
-		}
-
-		this.maskLevel++;
-		if (this.maskLevel > 0xff) {
-			this.maskLevel = 0xff;
-			warnOnce("melonJS: setMask nesting deeper than 255 — mask level clamped");
-		}
-
-		// write phase: every fragment of the mask shape increments the
-		// stencil (color writes disabled by the pipeline variant)
-		this.stencilMode = "write";
-		this.drawMaskShape(() => {
-			this.fill(mask);
-		});
-		this.currentBatcher?.flush();
-
-		// render phase: draw only where the stencil matches
-		this.stencilMode = "test";
-		this.maskVisibleRef = invert === true ? 0 : this.maskLevel;
-		this.ensurePass().setStencilReference(this.maskVisibleRef);
-	}
-
-	/**
-	 * disable the current mask
-	 * @see WebGPURenderer#setMask
-	 */
-	clearMask() {
-		if (this.maskLevel === 0) {
-			return;
-		}
-		// drain masked vertices while the stencil test still applies
-		this.currentBatcher?.flush();
-		this.maskLevel = 0;
-		this.stencilMode = "none";
-		this.maskVisibleRef = 0;
-	}
-
-	/**
-	 * Draw something where a shape is, and nowhere else, through the stencil:
-	 * the WebGL renderer's `gradientMask` as pipeline stencil variants.
-	 *
-	 * Outside a mask: the stencil is cleared (a pass break), the shape's
-	 * pixels are stamped with reference 1 ("tag": always/replace, color
-	 * writes off), and the gradient rect draws under the "test" mode.
-	 * Inside a mask: the shape's VISIBLE pixels (stencil low 7 bits equal
-	 * to the mask's visible value — mask levels never use the high bit)
-	 * get a high-bit marker via "mark", the gradient clips to the marker,
-	 * then the marker is stripped and the mask's exact render test is
-	 * re-installed.
-	 * @param {Function} drawShape - draws the shape into the stencil
-	 * @param {Function} drawInside - draws what shows through it
+	 * A clear happens as a pass opens: the open one ends, and its colors are
+	 * kept.
+	 * @override
 	 * @ignore
 	 * @internal
 	 */
-	gradientMask(drawShape, drawInside) {
-		const hasMask = this.maskLevel > 0;
+	_clearStencil(value) {
+		this.endPass();
+		this.beginPass({ stencilLoadOp: "clear", stencilClearValue: value });
+	}
 
-		// A gradient fill drives the stencil itself and draws the shape
-		// twice to do it. Bracketing any of that for an advanced blend mode
-		// would corrupt the mask level, so the whole span is locked out and
-		// the fill falls back to source-over — loudly, because a silent
-		// data-dependent fallback is what this feature exists to remove.
-		if (isAdvancedBlendMode(this.currentBlendMode) === true) {
-			this._advancedBlend.warnFallback("gradient fills");
-			this._advancedBlend.drain();
+	/**
+	 * What the GL backend sets on its context is a pipeline here: the next draw
+	 * asks for the one of this mode.
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_writeStencil(step, value) {
+		this.stencilMode = step;
+		this.ensurePass().setStencilReference(value);
+	}
+
+	/**
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_testStencil(value) {
+		this.stencilMode = value === 0 ? "none" : "test";
+		// a pass that is not open yet takes it from `maskLevel`
+		this.renderPass?.setStencilReference(value);
+	}
+
+	/**
+	 * The targets share the stencil, as they do the depth it comes with
+	 * @override
+	 * @ignore
+	 * @internal
+	 */
+	_useStencil(index) {
+		if (index === this._stencilIndex) {
+			return;
 		}
-		this._advancedBlend.suspend();
-
-		const visibleRef = this.maskVisibleRef;
-		let markRef = 1;
-
-		if (hasMask) {
-			this.currentBatcher?.flush();
-			markRef = 0x80 | visibleRef;
-			this.stencilMode = "mark";
-			this.ensurePass().setStencilReference(markRef);
-		} else {
-			// stencil clear = pass break (color survives via loadOp "load")
-			this.endPass();
-			this.beginPass({ stencilLoadOp: "clear" });
-			this.stencilMode = "tag";
-			this.ensurePass().setStencilReference(markRef);
-		}
-		drawShape();
-		this.currentBatcher?.flush();
-
-		// clip the gradient fill (a baked-texture quad) to the marked pixels
-		this.stencilMode = "test";
-		this.ensurePass().setStencilReference(markRef);
-		drawInside();
-		this.currentBatcher?.flush();
-
-		if (hasMask) {
-			// clear the marker: replace writes the reference — a no-op on
-			// unmarked visible pixels, and it strips the high bit from the
-			// marked ones
-			this.stencilMode = "mark";
-			this.ensurePass().setStencilReference(visibleRef);
-			drawShape();
-			this.currentBatcher?.flush();
-			// re-install the exact render test setMask had established
-			this.stencilMode = "test";
-		} else {
-			this.stencilMode = "none";
-		}
-		this.ensurePass().setStencilReference(this.maskVisibleRef);
-		this._advancedBlend.resume();
+		this.endPass();
+		this._stencils[this._stencilIndex] = [
+			this.depthTexture,
+			this.msaaDepthTexture,
+		];
+		[this.depthTexture, this.msaaDepthTexture] = this._stencils[index] ?? [
+			null,
+			null,
+		];
+		this._stencils[index] = undefined;
+		this._stencilIndex = index;
 	}
 
 	/**
@@ -3426,6 +3354,8 @@ export default class WebGPURenderer extends GPURenderer {
 		this.tileLayerRenderers.clear();
 		this.depthTexture = null;
 		this.msaaDepthTexture = null;
+		this._stencils.length = 0;
+		this._stencilIndex = 0;
 		this.msaaColorTexture = null;
 		this.msaaColorView = null;
 		this.device = undefined;
@@ -3549,6 +3479,10 @@ export default class WebGPURenderer extends GPURenderer {
 			this.depthTexture = null;
 			this.msaaDepthTexture?.destroy();
 			this.msaaDepthTexture = null;
+			for (const texture of this._stencils.flat()) {
+				texture?.destroy();
+			}
+			this._stencils.length = 0;
 			this.msaaColorTexture?.destroy();
 			this.msaaColorTexture = null;
 			this.msaaColorView = null;

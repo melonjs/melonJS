@@ -43,9 +43,9 @@ function halfToFloat(h) {
  * coexist compiled.
  * The depth-stencil attachment is NOT per-target: every pass shares the
  * renderer's canvas-sized depth-stencil texture (targets in this flow are
- * canvas-sized, only one pass is open at a time — and sharing the stencil
- * means a mask active around a post-effect renderable keeps clipping its
- * offscreen content, which is what masks promise).
+ * canvas-sized, only one pass is open at a time). What is captured inside a
+ * mask has another one, so that the mask is still there when the capture is
+ * drawn (see `WebGPURenderer#_useStencil`).
  *
  * Under the recording model "binding" a target is a pass break: draws
  * recorded after {@link WebGPURenderer#setRenderTarget} land in a new pass

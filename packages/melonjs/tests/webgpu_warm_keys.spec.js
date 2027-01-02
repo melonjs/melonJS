@@ -888,8 +888,9 @@ describe("warm-up keys match the draw path (WebGPU)", () => {
 			for (const format of TARGETS) {
 				bindTarget(renderer, format, 1);
 				for (const [family, stencil] of [
-					["primitive", "write"],
-					["primitive", "tag"],
+					["primitive", "grow"],
+					["primitive", "shrink"],
+					["primitive", "trim"],
 					["primitive", "mark"],
 					["primitive", "test"],
 					["quad", "test"],

@@ -90,6 +90,17 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 				return this.alpha;
 			},
 			_effectSpace: new EffectSpace(renderer),
+			// no mask
+			maskLevel: 0,
+			_maskBase: 0,
+			_maskBases: [],
+			_maskInverted: false,
+			_suspendedMasks: [],
+			_stencils: [],
+			_stencilIndex: 0,
+			stencilMode: "none",
+			renderPass: null,
+			endPass() {},
 			projectionMatrix: new Matrix3d(),
 			backgroundColor: new Color(16, 32, 48),
 			currentBatcher: null,
@@ -183,6 +194,55 @@ describe("WebGPU post-effect control flow (recorded primitives)", () => {
 			"pushGlobals",
 		]);
 		expect(renderer._postEffects.depth).toBe(0);
+	});
+
+	it("what is in a mask is captured without it, and lands in it", () => {
+		const masks = [];
+		const blit = renderer.blitEffect;
+		renderer.blitEffect = function (source, x, y, w, h, effect, ...rest) {
+			masks.push([effect.name, this.stencilMode, this.maskLevel]);
+			blit.call(this, source, x, y, w, h, effect, ...rest);
+		};
+		// in two masks, the outer one of its container
+		Object.assign(renderer, {
+			maskLevel: 2,
+			_maskBase: 1,
+			_maskBases: [0],
+			stencilMode: "test",
+		});
+		const outer = makeRenderable([
+			makeEffect({ name: "fx1" }),
+			makeEffect({ name: "fx2" }),
+		]);
+		const inner = makeRenderable([
+			makeEffect({ name: "fx3" }),
+			makeEffect({ name: "fx4" }),
+		]);
+
+		renderer.beginPostEffect(outer);
+		expect(renderer.maskLevel).toBe(0);
+		expect(renderer._maskBase).toBe(0);
+		expect(renderer.stencilMode).toBe("none");
+		// the masks wait in the stencil there was
+		expect(renderer._stencilIndex).toBe(1);
+
+		// a capture in the capture, which is in no mask: no other stencil
+		renderer.beginPostEffect(inner);
+		expect(renderer._stencilIndex).toBe(1);
+		renderer.endPostEffect(inner);
+		expect(renderer.maskLevel).toBe(0);
+		renderer.endPostEffect(outer);
+
+		expect(masks).toEqual([
+			["fx3", "none", 0],
+			["fx4", "none", 0],
+			["fx1", "none", 0],
+			["fx2", "test", 2],
+		]);
+		expect(renderer._maskBase).toBe(1);
+		expect(renderer._maskBases).toEqual([0]);
+		expect(renderer._suspendedMasks).toEqual([]);
+		expect(renderer._stencilIndex).toBe(0);
 	});
 
 	it("sprite chain: transparent clear, capture AFTER the parent retarget, final blit keeps blending", () => {

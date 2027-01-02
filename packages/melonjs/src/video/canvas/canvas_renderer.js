@@ -170,7 +170,13 @@ export default class CanvasRenderer extends Renderer {
 		 * @ignore
 		 * @internal
 		 */
-		this._otherMasks = 0;
+		this._otherMasks = { level: 0, base: 0, bases: [] };
+		/**
+		 * whether the current path has the rect an inverted mask puts around it
+		 * @ignore
+		 * @internal
+		 */
+		this._maskOuterInPath = false;
 
 		// context lost & restore event for canvas
 		this.getCanvas().addEventListener(
@@ -329,7 +335,8 @@ export default class CanvasRenderer extends Renderer {
 			this._saves = 0;
 			this._changed.length = 0;
 			this._projection = NO_PROJECTION;
-			this.maskLevel = this._otherMasks = 0;
+			this.maskLevel = 0;
+			this._otherMasks = { level: 0, base: 0, bases: [] };
 		}
 		super.reset();
 		this.clear();
@@ -1461,6 +1468,7 @@ export default class CanvasRenderer extends Renderer {
 	 */
 	beginPath() {
 		this.getContext().beginPath();
+		this._maskOuterInPath = false;
 	}
 
 	/**
@@ -2362,9 +2370,15 @@ export default class CanvasRenderer extends Renderer {
 	 * @internal
 	 */
 	_swapMasks() {
-		const masks = this.maskLevel;
-		this.maskLevel = this._otherMasks;
-		this._otherMasks = masks;
+		const { level, base, bases } = this._otherMasks;
+		this._otherMasks = {
+			level: this.maskLevel,
+			base: this._maskBase,
+			bases: this._maskBases,
+		};
+		this.maskLevel = level;
+		this._maskBase = base;
+		this._maskBases = bases;
 	}
 
 	/**
@@ -2378,21 +2392,18 @@ export default class CanvasRenderer extends Renderer {
 	setMask(mask, invert = false) {
 		const context = this._stateContext();
 
-		if (this.maskLevel === 0) {
-			// only save context on the first mask
+		if (this.maskLevel === this._maskBase) {
+			// the first of those `clearMask` removes together
 			context.save();
-			if (typeof mask !== "undefined") {
-				context.beginPath();
-			}
-			// else use the current path
-			/**
-			 * @ignore
-			 * @internal
-			 */
-			this._maskInvertOuterAdded = false;
 		}
 
+		// without a shape, the current path is the mask
 		if (typeof mask !== "undefined") {
+			// a path of its own, also inside another mask: `clip()` already
+			// keeps what is in both, and in one path with the outer shape the
+			// two would add up instead
+			context.beginPath();
+			this._maskOuterInPath = false;
 			// on whole pixels as the shape is drawn (see _pixelSnapBegin), as the
 			// GPU renderers draw a mask, with `fill`
 			const box = maskBox(mask);
@@ -2459,13 +2470,10 @@ export default class CanvasRenderer extends Renderer {
 		this.maskLevel++;
 
 		if (invert === true) {
-			// draw a full-canvas rect as the outer path, then close the
-			// inner shape(s) — clipping with "evenodd" makes the shape a hole.
-			// The outer rect is added only once per mask sequence so chained
-			// invert masks accumulate their cutouts correctly (each new
-			// shape adds another hole to the same evenodd path) instead of
-			// duplicate full-canvas rects cancelling under evenodd parity.
-			if (this._maskInvertOuterAdded !== true) {
+			// a rect of the whole canvas around the shape: clipping with
+			// "evenodd" makes the shape a hole in it. Once per path: a second
+			// one would cancel the first
+			if (!this._maskOuterInPath) {
 				// the whole canvas, in canvas pixels whatever the transform: a
 				// path takes the transform current at each command, and a
 				// scrolled or zoomed view put the outer edge somewhere in the
@@ -2474,7 +2482,7 @@ export default class CanvasRenderer extends Renderer {
 				context.setTransform(1, 0, 0, 1, 0, 0);
 				context.rect(0, 0, context.canvas.width, context.canvas.height);
 				context.setTransform(transform);
-				this._maskInvertOuterAdded = true;
+				this._maskOuterInPath = true;
 			}
 			context.clip("evenodd");
 		} else {
@@ -2487,8 +2495,8 @@ export default class CanvasRenderer extends Renderer {
 	 * @see CanvasRenderer#setMask
 	 */
 	clearMask() {
-		if (this.maskLevel > 0) {
-			this.maskLevel = 0;
+		if (this.maskLevel > this._maskBase) {
+			this.maskLevel = this._maskBase;
 			this._stateContext().restore();
 		}
 	}

@@ -478,6 +478,13 @@ export default class Renderable extends Rect {
 		this._postEffectManaged = false;
 
 		/**
+		 * whether `preDraw()` set a mask, for `postDraw()` to end
+		 * @ignore
+		 * @internal
+		 */
+		this._maskPushed = false;
+
+		/**
 		 * whether this camera's post-effect pass goes OVER what is already
 		 * drawn in the frame (another camera drew first), rather than
 		 * starting the frame (see {@link Camera2d#draw})
@@ -1466,9 +1473,10 @@ export default class Renderable extends Rect {
 		}
 
 		// apply stencil mask if defined
-		if (this.mask) {
+		this._maskPushed = Boolean(this.mask);
+		if (this._maskPushed) {
 			renderer.translate(this.pos.x, this.pos.y);
-			renderer.setMask(this.mask);
+			renderer.pushMask(this.mask);
 			renderer.translate(-this.pos.x, -this.pos.y);
 		}
 
@@ -1573,14 +1581,18 @@ export default class Renderable extends Rect {
 		// remove the previously applied tint
 		renderer.clearTint();
 
-		// clear the mask if set
-		if (this.mask) {
-			renderer.clearMask();
-		}
-
 		// finalize post-effects (renderer decides what to do)
 		if (!this._postEffectManaged) {
 			renderer.endPostEffect(this);
+		}
+
+		// clear the mask if set: after the effects, whose result it applies to
+		if (this._maskPushed) {
+			this._maskPushed = false;
+			renderer.popMask();
+		} else if (this.mask) {
+			// set by a `preDraw()` or a `draw()` of its own
+			renderer.clearMask();
 		}
 
 		// restore the context (also restores customShader)
